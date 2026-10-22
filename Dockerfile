@@ -327,6 +327,23 @@ RUN chmod +x docker/entrypoint.sh \
     && find /var/www/html \( \( -type d ! -perm -o+rx \) -o \( -type f ! -perm -o+r \) \) -exec chmod o+rX {} + \
     && chown -R konventix:konventix storage bootstrap/cache
 
+# Which build this is (D-PLT-16, D-PLT-17): the commit and the moment, next to
+# the APP_VERSION above. `config/app.php` reads them as `commit` and
+# `build_date`; the console shows them, a brand-facing page never does. The
+# chart sets APP_VERSION itself at container start and does not touch these
+# two, so they survive into the cluster. Last in the stage on purpose: the
+# build date differs on every build, and every layer after a changed ENV is
+# rebuilt — placed here that costs only metadata, where beside APP_VERSION it
+# would redo the apt-get and the application COPY above on a retry of the same
+# commit. The labels are the same facts for whoever inspects the image.
+ARG APP_COMMIT=
+ARG APP_BUILD_DATE=
+ENV APP_COMMIT=${APP_COMMIT} \
+    APP_BUILD_DATE=${APP_BUILD_DATE}
+LABEL org.opencontainers.image.version="${APP_VERSION}" \
+      org.opencontainers.image.revision="${APP_COMMIT}" \
+      org.opencontainers.image.created="${APP_BUILD_DATE}"
+
 USER konventix
 
 EXPOSE 8000

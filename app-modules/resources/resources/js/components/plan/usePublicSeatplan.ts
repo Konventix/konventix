@@ -1,0 +1,208 @@
+import type { Ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+
+/**
+ * What the public seat plan block fetches (D-RES-07), in the order a visitor
+ * needs it: the plan and its occupancy — public, cacheable, no cookie — and,
+ * for a signed-in viewer, their own seats. All three are plain `fetch`es of
+ * JSON from the addresses the server put in the block's props: the plan has
+ * up to ~2000 elements and the block sits in every guest page, so none of it
+ * travels as a prop, and the page itself stays the same for everyone.
+ *
+ * Nothing is fetched before the component is mounted, so the server render
+ * and the guest page cache hold only the heading and a placeholder. There is
+ * no polling: the occupancy is as of the page view, and `refresh()` (the
+ * block's button) asks again, revalidating against the server's ETag. The
+ * viewer's own seats are best effort — a refusal or a failure leaves the plan
+ * without a highlight, never without the plan. `urls` answers null for a block
+ * that resolved to nothing (an unknown, unpublished or unlisted plan): it
+ * fetches nothing then.
+ */
+type PublicSeatplan = Konventix.Resources.Data.PublicSeatplanData;
+type Occupancy = Konventix.Resources.Data.PublicSeatplanOccupancyData;
+type Mine = Konventix.Resources.Data.MySeatplanData;
+
+export type SeatplanStatus = 'loading' | 'ready' | 'unavailable' | 'error';
+
+export type SeatplanUrls = {
+    plan: string;
+    occupancy: string;
+    mine: string;
+};
+
+type Answer<T> = { status: number; data: T | null };
+
+async function getJson<T>(
+    url: string,
+    signal: AbortSignal,
+    revalidate = false,
+): Promise<Answer<T>> {
+    const response = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+        // `no-cache` still lets the browser answer from its copy once the
+        // server says 304; it only forbids using it unasked.
+        cache: revalidate ? 'no-cache' : 'default',
+        signal,
+    });
+
+    if (!response.ok) {
+        return { status: response.status, data: null };
+    }
+
+    return { status: response.status, data: (await response.json()) as T };
+}
+
+export function usePublicSeatplan(
+    urls: () => SeatplanUrls | null,
+    signedIn: () => boolean,
+): {
+    status: Ref<SeatplanStatus>;
+    plan: Ref<PublicSeatplan | null>;
+    occupancy: Ref<Occupancy['places']>;
+    ownPlaceIds: Ref<string[]>;
+    pickerUrl: Ref<string | null>;
+    loadedAt: Ref<Date | null>;
+    refreshing: Ref<boolean>;
+    load: () => Promise<void>;
+    refresh: () => Promise<void>;
+} {
+    const status = ref<SeatplanStatus>('loading');
+    const plan = shallowRef<PublicSeatplan | null>(null);
+    const occupancy = shallowRef<Occupancy['places']>({});
+    const ownPlaceIds = ref<string[]>([]);
+    const pickerUrl = ref<string | null>(null);
+    const loadedAt = ref<Date | null>(null);
+    const refreshing = ref(false);
+    let controller: AbortController | null = null;
+
+    function fresh(): AbortSignal {
+        controller?.abort();
+        controller = new AbortController();
+
+        return controller.signal;
+    }
+
+    /** The viewer's own seats; every failure is "none". */
+    async function loadMine(signal: AbortSignal, revalidate: boolean) {
+        if (!signedIn()) {
+            ownPlaceIds.value = [];
+            pickerUrl.value = null;
+
+            return;
+        }
+
+        const known = urls();
+
+        if (known === null) {
+            return;
+        }
+
+        try {
+            const answer = await getJson<Mine>(known.mine, signal, revalidate);
+
+            ownPlaceIds.value = answer.data?.placeIds ?? [];
+            pickerUrl.value = answer.data?.pickerUrl ?? null;
+        } catch {
+            if (!signal.aborted) {
+                ownPlaceIds.value = [];
+                pickerUrl.value = null;
+            }
+        }
+    }
+
+    async function load(): Promise<void> {
+        const known = urls();
+
+        if (known === null) {
+            return;
+        }
+
+        const signal = fresh();
+        status.value = 'loading';
+
+        try {
+            const [planAnswer, occupancyAnswer] = await Promise.all([
+                getJson<PublicSeatplan>(known.plan, signal),
+                getJson<Occupancy>(known.occupancy, signal),
+                loadMine(signal, false),
+            ]);
+
+            if (signal.aborted) {
+                return;
+            }
+
+            // A plan withdrawn since the page was rendered answers 404: the
+            // block says so rather than showing nothing.
+            if (planAnswer.status === 404 || occupancyAnswer.status === 404) {
+                status.value = 'unavailable';
+
+                return;
+            }
+
+            if (planAnswer.data === null || occupancyAnswer.data === null) {
+                status.value = 'error';
+
+                return;
+            }
+
+            plan.value = planAnswer.data;
+            occupancy.value = occupancyAnswer.data.places;
+            loadedAt.value = new Date();
+            status.value = 'ready';
+        } catch {
+            if (!signal.aborted) {
+                status.value = 'error';
+            }
+        }
+    }
+
+    /** Occupancy and own seats again, revalidated; the plan is kept. */
+    async function refresh(): Promise<void> {
+        const known = urls();
+
+        if (known === null || refreshing.value || status.value !== 'ready') {
+            return;
+        }
+
+        const signal = fresh();
+        refreshing.value = true;
+
+        try {
+            const [occupancyAnswer] = await Promise.all([
+                getJson<Occupancy>(known.occupancy, signal, true),
+                loadMine(signal, true),
+            ]);
+
+            if (signal.aborted) {
+                return;
+            }
+
+            if (occupancyAnswer.status === 404) {
+                status.value = 'unavailable';
+            } else if (occupancyAnswer.data !== null) {
+                occupancy.value = occupancyAnswer.data.places;
+                loadedAt.value = new Date();
+            }
+        } catch {
+            /* the old answer stays on screen */
+        } finally {
+            refreshing.value = false;
+        }
+    }
+
+    onMounted(load);
+    onBeforeUnmount(() => controller?.abort());
+
+    return {
+        status,
+        plan,
+        occupancy,
+        ownPlaceIds,
+        pickerUrl,
+        loadedAt,
+        refreshing,
+        load,
+        refresh,
+    };
+}

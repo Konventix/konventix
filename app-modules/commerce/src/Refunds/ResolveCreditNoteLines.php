@@ -13,6 +13,7 @@ use Konventix\Commerce\Exceptions\CreditNoteLineSelectionException;
 use Konventix\Commerce\Models\CreditNoteLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Targets\ProductTargetProvider;
 use Konventix\Commerce\Tax\TaxCalculator;
 
 /**
@@ -69,6 +70,21 @@ use Konventix\Commerce\Tax\TaxCalculator;
  * line (`discount_net` 0) the credit is `unit × k` through `lineAtRate()`,
  * exactly as before coupons, so a 4-decimal unit price never grows a phantom
  * allowance. The unit price printed stays the list price (BT-146).
+ *
+ * **A deposit goes back with its goods** (D-COM-26). Crediting k units of a
+ * product line that was sold with a deposit line credits k units of that
+ * Pfand line too, in the same credit note and at its own snapshotted rate: the
+ * operator picks the goods and the deposit follows, so a refund can never
+ * leave the buyer's deposit behind (or take it twice — the amount is capped
+ * at what the deposit line has left, and a pick that already names the
+ * deposit line is not doubled, the larger of the two counts). Picking only
+ * the deposit line is still possible: a deposit given back on its own.
+ * Both callers of `handle()` get the same expansion, so the amount the
+ * provider is asked for and the credit note's lines agree. **A deposit line
+ * is credited on its gross** (D-COM-34): it was charged as quantity × the
+ * deposit including VAT, so k units credit `round(gross × through ÷ n)`
+ * cumulatively — exactly k × the deposit — and the VAT share the same way,
+ * the net the difference; the last unit takes the rest, as for every line.
  */
 final class ResolveCreditNoteLines
 {
@@ -82,7 +98,7 @@ final class ResolveCreditNoteLines
      */
     public function handle(Order $order, array $selection): CreditedLinesData
     {
-        $wanted = $this->unitsPerLine($order, $selection);
+        $wanted = $this->withTheirDeposits($order, $this->unitsPerLine($order, $selection));
 
         /** @var array<string, OrderLine> $lines */
         $lines = OrderLine::withoutBrandScope()
@@ -184,6 +200,37 @@ final class ResolveCreditNoteLines
             );
         }
 
+        $through = $credited['quantity'] + $units;
+
+        // A deposit line is entered gross (D-COM-34): its credit is the
+        // gross share — `round(line gross × (credited + k) ÷ n)`, which for a
+        // line of n × the deposit is exactly k × the deposit — and the VAT
+        // share the same way (cumulative, so never below zero), the net the
+        // rest. A unit price times the units would hand back 0.21 net + 0.04
+        // VAT per 0.25 bottle — 99 of them credited at 24.74 where the buyer
+        // paid 24.75.
+        if ($line->settles_kind === OrderLine::KIND_DEPOSIT) {
+            $gross = bcsub(
+                $this->cumulative((string) $line->line_gross, $through, $line->quantity),
+                bcadd($credited['net'], $credited['tax'], 2),
+                2,
+            );
+            $tax = bcsub($this->cumulative((string) $line->line_tax, $through, $line->quantity), $credited['tax'], 2);
+            $net = bcsub($gross, $tax, 2);
+
+            return new CalculatedLineData(
+                label: $line->label,
+                quantity: $units,
+                unitAmountNet: $unit,
+                taxClass: $line->tax_class,
+                taxRate: $rate,
+                lineNet: $net,
+                lineTax: $tax,
+                lineGross: $gross,
+                discountNet: '0.00',
+            );
+        }
+
         // An undiscounted line credits as it always did: the unit price times
         // the units, through the one rounding point. No allowance, so no
         // phantom cent from a 4-decimal unit price.
@@ -202,7 +249,6 @@ final class ResolveCreditNoteLines
         // the difference to what earlier notes took. Each note's rounding error
         // is therefore the difference of two bounded errors; none can go
         // negative, and the last credit's remainder rule lands on the ledger.
-        $through = $credited['quantity'] + $units;
         $net = bcsub($this->cumulative((string) $line->line_net, $through, $line->quantity), $credited['net'], 2);
         $tax = bcsub($this->cumulative((string) $line->line_tax, $through, $line->quantity), $credited['tax'], 2);
 
@@ -232,6 +278,64 @@ final class ResolveCreditNoteLines
             bcdiv(bcmul($total, (string) $through, TaxCalculator::SCALE), (string) $quantity, TaxCalculator::SCALE),
             2,
         );
+    }
+
+    /**
+     * Adds, for every picked product line that was sold with a deposit, the
+     * same number of units of its deposit line (D-COM-26) — capped at what
+     * the deposit line has left to credit, and never lower than what the
+     * operator already picked on it.
+     *
+     * @param  array<string, int>  $wanted  order line id => units
+     * @return array<string, int>
+     */
+    private function withTheirDeposits(Order $order, array $wanted): array
+    {
+        $goods = OrderLine::withoutBrandScope()
+            ->where('order_id', $order->getKey())
+            ->where('settles_kind', ProductTargetProvider::KIND_PRODUCT)
+            ->whereIn('id', array_keys($wanted))
+            ->get();
+
+        if ($goods->isEmpty()) {
+            return $wanted;
+        }
+
+        /** @var array<string, OrderLine> $deposits settles_ref (the variant id) => its deposit line */
+        $deposits = OrderLine::withoutBrandScope()
+            ->where('order_id', $order->getKey())
+            ->where('settles_kind', OrderLine::KIND_DEPOSIT)
+            ->whereIn('settles_ref', $goods->pluck('settles_ref')->all())
+            ->get()
+            ->keyBy('settles_ref')
+            ->all();
+
+        if ($deposits === []) {
+            return $wanted;
+        }
+
+        $credited = CreditNoteLine::creditedTotalsFor($order->brand_id, array_values(array_map(
+            static fn (OrderLine $line): string => (string) $line->getKey(),
+            $deposits,
+        )));
+
+        foreach ($goods as $line) {
+            $deposit = $deposits[$line->settles_ref] ?? null;
+
+            if ($deposit === null) {
+                continue;
+            }
+
+            $depositId = (string) $deposit->getKey();
+            $left = $deposit->quantity - ($credited[$depositId]['quantity'] ?? 0);
+            $follows = min($wanted[(string) $line->getKey()], max(0, $left));
+
+            if ($follows > ($wanted[$depositId] ?? 0)) {
+                $wanted[$depositId] = $follows;
+            }
+        }
+
+        return $wanted;
     }
 
     /**

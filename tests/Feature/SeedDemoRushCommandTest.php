@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Database\Seeders\Demo\DemoRushSeeder;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Identity\Models\User;
@@ -11,10 +12,12 @@ use Konventix\Registration\Models\RegistrationType;
 use Laravel\Pennant\Feature;
 
 /*
- * The `--rush` fixture, alone in its file: it seeds 1,200 members twice, once
- * for the shape and once to prove the seed is idempotent, and at 37s it was
- * more than a third of the 92s file it came from (#262). On its own it no
- * longer holds the other nine tests behind it.
+ * The `--rush` fixture, alone in its file: it seeds members twice, once for
+ * the shape and once to prove the seed is idempotent, and at 37s it was more
+ * than a third of the 92s file it came from (#262). Since #585 it seeds thirty
+ * rather than the k6 rush's 1,200 — the loop proves the same thing at thirty,
+ * and creating 1,200 accounts one by one was 40 s locally, two minutes on CI —
+ * and pins that the seeder, resolved without a binding, still seeds 1,200.
  */
 // The seed writes real files through StoreMediaUpload; without a fake disk
 // every run of this suite litters the configured media storage. Faked by the
@@ -33,7 +36,14 @@ beforeEach(function (): void {
  * step, not a demo walk — so no `expectsQuestion()` chain is needed here,
  * unlike every other test in this file.
  */
-it('seeds the rush brand, its capped ticket and 1,200 members', function () {
+it('seeds the rush brand, its capped ticket and its members, 1,200 by default', function () {
+    // `tests/Load/ticket-rush.js` logs in as rush+1 … rush+1200: that is the
+    // count the command gets when nothing binds another one.
+    expect((fn (): int => $this->memberCount)->call(app(DemoRushSeeder::class)))->toBe(1200)
+        ->and(DemoRushSeeder::MEMBER_COUNT)->toBe(1200);
+
+    app()->when(DemoRushSeeder::class)->needs('$memberCount')->give(30);
+
     releaseLocalhostForTest();
 
     $this->artisan('konventix:seed', ['--rush' => true])->assertSuccessful();
@@ -60,13 +70,23 @@ it('seeds the rush brand, its capped ticket and 1,200 members', function () {
         ->where('provider', SettlementAccount::PROVIDER_NULL)
         ->exists())->toBeTrue();
 
-    expect(User::query()->where('email', 'like', 'rush+%@konventix.test')->count())->toBe(1200)
+    expect(User::query()->where('email', 'like', 'rush+%@konventix.test')->count())->toBe(30)
         ->and(User::query()->firstWhere('email', 'rush+1@konventix.test')->email_verified_at)->not->toBeNull();
 
     // Re-running must top up nothing further and duplicate nothing.
     $this->artisan('konventix:seed', ['--rush' => true])->assertSuccessful();
 
-    expect(User::query()->where('email', 'like', 'rush+%@konventix.test')->count())->toBe(1200)
+    expect(User::query()->where('email', 'like', 'rush+%@konventix.test')->count())->toBe(30)
         ->and(RegistrationType::withoutBrandScope()->where('brand_id', $brand->getKey())->where('name', 'Rush ticket')->count())->toBe(1)
         ->and(Product::withoutBrandScope()->where('brand_id', $brand->getKey())->where('slug', 'rush-shirt')->count())->toBe(1);
+
+    // A run that stopped short tops up the remainder per email rather than
+    // skipping because some rush members exist (`seedMembers()`).
+    app()->when(DemoRushSeeder::class)->needs('$memberCount')->give(35);
+
+    $this->artisan('konventix:seed', ['--rush' => true])->assertSuccessful();
+
+    expect(User::query()->where('email', 'like', 'rush+%@konventix.test')->count())->toBe(35)
+        ->and(User::query()->where('email', 'rush+35@konventix.test')->exists())->toBeTrue()
+        ->and(User::query()->where('email', 'rush+1@konventix.test')->count())->toBe(1);
 });

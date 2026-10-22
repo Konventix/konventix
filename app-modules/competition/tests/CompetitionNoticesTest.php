@@ -25,6 +25,8 @@ use Konventix\Identity\Models\User;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Mail\TemplatedMail;
 use Konventix\Messaging\Sending\SendMessage;
+use Konventix\Platform\Modules\ModuleGate;
+use Laravel\Pennant\Feature;
 
 /**
  * The two §12 notices built in Task 8's fix round (design §14, "The two §12
@@ -230,9 +232,14 @@ it('tells the picked person of a fill-up and the roster of a decline, once each,
 });
 
 it('sends no notice at all for a brand that has the module off', function (): void {
-    $this->withBrand();
+    $brand = $this->withBrand();
     [$competition, $match, $sides, $members] = noticesTestMatch();
     [$short, $shorter, , $filler] = noticesTestIncompletePair();
+
+    // `competitionEligibleUser()` switched the module on so the filler holds a
+    // ticket the presence projection could record; the brand turns it off
+    // again before anything is sent.
+    Feature::for($brand)->deactivate(app(ModuleGate::class)->featureName('competition'));
 
     $sent = noticesTestRecorder();
 

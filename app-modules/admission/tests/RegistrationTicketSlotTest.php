@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\AdmissionLock;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Identity\Models\User;
 use Konventix\Registration\Models\Registration;
@@ -111,4 +112,41 @@ it('is absent once every admission it granted has been revoked', function (): vo
     $this->actingAs($user)
         ->get('/my/registrations/'.$registration->getKey())
         ->assertInertia(fn (AssertableInertia $page) => expect(ticketSlotProps($page))->toBeNull());
+});
+
+it('carries each ticket\'s locks, so the row can show what holds it', function (): void {
+    $brand = $this->withBrand();
+    $user = User::factory()->create();
+    $registration = Registration::factory()->create(['registrant_user_id' => $user->getKey()]);
+    $eventId = (string) Str::ulid();
+    ticketEventSummary($brand, $eventId);
+
+    $locked = Admission::factory()->create([
+        'registration_id' => $registration->getKey(),
+        'event_id' => $eventId,
+        'buyer_user_id' => $user->getKey(),
+        'holder_user_id' => $user->getKey(),
+        'created_at' => now()->subMinutes(2),
+    ]);
+    $free = Admission::factory()->create([
+        'registration_id' => $registration->getKey(),
+        'event_id' => $eventId,
+        'buyer_user_id' => $user->getKey(),
+        'holder_user_id' => null,
+        'created_at' => now()->subMinute(),
+    ]);
+    AdmissionLock::factory()->forAdmission($locked)->create(['label' => 'die Anmeldung zu „CS2 5on5“']);
+
+    $this->actingAs($user)
+        ->get('/my/registrations/'.$registration->getKey())
+        ->assertInertia(function (AssertableInertia $page) use ($locked, $free): void {
+            [$first, $second] = ticketSlotProps($page)['admissions'];
+
+            expect($first['id'])->toBe($locked->id)
+                ->and($first['locks'])->toHaveCount(1)
+                ->and($first['locks'][0]['label'])->toBe('die Anmeldung zu „CS2 5on5“')
+                ->and($first['locks'][0]['originModule'])->toBe('competition')
+                ->and($second['id'])->toBe($free->id)
+                ->and($second['locks'])->toBe([]);
+        });
 });

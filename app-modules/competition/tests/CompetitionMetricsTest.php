@@ -268,5 +268,6 @@ it('declares every Competition metric in the catalogue exactly once', function (
             'competition_calls_to_play_total',
             'competition_slack_minutes',
             'competition_stages_stalled',
+            'competition_ticket_losses_total',
         ]);
 });

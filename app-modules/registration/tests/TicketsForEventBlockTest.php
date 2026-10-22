@@ -257,3 +257,40 @@ it('drops a sale-over type from the cached tickets block and the cached event of
 
     expect($blockCount())->toBe(0)->and($offerCount())->toBe(0);
 });
+
+/**
+ * The same flip through the guest page cache (D-PLT-15): the page holding the
+ * block is kept fresh no longer than the block, so a guest sees "on sale" at
+ * the sale start rather than up to a page TTL (and its grace) later.
+ */
+it('flips the tickets block for guests served from the page cache once the sale starts', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
+    config([
+        'cache.stores.tickets-page-cache' => ['driver' => 'array', 'serialize' => true],
+        'cache.brand_store' => 'tickets-page-cache',
+        'platform.page_cache.enabled' => true,
+    ]);
+    app()->forgetScopedInstances();
+    $this->withBrand();
+    $summary = ticketsBlockSummary();
+    RegistrationType::factory()->forEvent($summary->event_id)->create(['sales_start' => now()->addSeconds(20)]);
+    StaticPage::factory()->published()->create([
+        'slug' => 'tickets',
+        'blocks' => [['type' => 'tickets-for-event', 'data' => ['eventId' => $summary->event_id, 'heading' => null]]],
+    ]);
+
+    $this->get('/pages/tickets')
+        ->assertHeader('X-Page-Cache', 'miss')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('blocks.0.props.offers.0.onSale', false));
+
+    $this->travel(10)->seconds();
+    app()->forgetScopedInstances();
+    $this->get('/pages/tickets')->assertHeader('X-Page-Cache', 'hit');
+
+    $this->travel(15)->seconds();
+    app()->forgetScopedInstances();
+    $this->get('/pages/tickets')
+        ->assertHeader('X-Page-Cache', 'miss')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('blocks.0.props.offers.0.onSale', true));
+});

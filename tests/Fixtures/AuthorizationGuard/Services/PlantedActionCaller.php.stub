@@ -1,0 +1,20 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Planted\Services;
+
+use Konventix\Sponsoring\Actions\SyncCompetitionSponsors;
+
+/**
+ * Planted violation of the dispatcher rule: a service outside src/Actions/
+ * that resolves an authorizing Action and runs it itself, skipping the
+ * capability check ActionDispatcher makes.
+ */
+final class PlantedActionCaller
+{
+    public function sync(string $competitionId): void
+    {
+        app(SyncCompetitionSponsors::class)->handle($competitionId, []);
+    }
+}

@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Blocks\Types\InstanceVersionBlock;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\Blocks\BlockData;
@@ -47,7 +48,14 @@ final class UpdateFooterColumns implements AuthorizesRows, AuthorizingAction
         return is_object($data) && property_exists($data, 'brandId') && $this->mayWriteScopeRow($actor, $data->brandId);
     }
 
-    private const array FOOTER_BLOCKS = ['text', 'social-links'];
+    /**
+     * The one list of block types a footer column may hold: the write below
+     * validates against it and the footer editor offers exactly these
+     * (`FooterLinksAdminController`). `instance-version` is D-PLT-18's.
+     *
+     * @var list<string>
+     */
+    public const array FOOTER_BLOCKS = ['text', 'social-links', InstanceVersionBlock::KEY];
 
     public function __construct(
         private readonly BlockRegistry $registry,

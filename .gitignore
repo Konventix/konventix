@@ -1,4 +1,5 @@
 /.phpunit.cache
+/phpunit.selection.xml
 /bootstrap/ssr
 /node_modules
 /public/build
@@ -11,6 +12,9 @@
 /resources/js/actions
 /resources/js/routes
 /resources/js/wayfinder
+# The TypeScript transformer's skip-unchanged cache. It runs without it since
+# #579; an older checkout's copy is noise nothing reads.
+/resources/js/types/typescript-transformer-manifest.json
 /vendor
 .DS_Store
 .env

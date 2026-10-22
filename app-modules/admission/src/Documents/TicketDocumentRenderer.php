@@ -311,20 +311,24 @@ final class TicketDocumentRenderer
         return $lines;
     }
 
+    /**
+     * The event's time worded in the holder's language (D-PLT-22): this runs
+     * inside the page's `Locales::within()` window, so Carbon's month names
+     * and word order are the holder's. Wall clock as stored (ADR-0027), never
+     * converted — `starts_at`/`ends_at` carry no offset, so handing a zone to
+     * the formatter would shift the printed time instead of merely labelling
+     * it. The paper cannot know where its reader is, so it always names the
+     * event's zone.
+     */
     private function eventWhenFor(?EventSummary $event): ?string
     {
-        if ($event === null) {
+        if ($event === null || $event->starts_at === null || $event->ends_at === null) {
             return null;
         }
 
-        // §4.2: wall clock as stored (ADR-0027), never converted — `starts_at`/
-        // `ends_at` carry no offset, so handing a zone to `dateTime()` would
-        // shift the printed time instead of merely labelling it. The event
-        // landing page prints the same two columns the same way.
         return sprintf(
-            '%s – %s (%s)',
-            $this->dates->dateTime($event->starts_at),
-            $this->dates->dateTime($event->ends_at),
+            '%s (%s)',
+            $this->dates->wordedRange($event->starts_at, $event->ends_at),
             $event->timezone,
         );
     }

@@ -1,0 +1,11 @@
+infopoint
+linear
+mm
+radius
+station
+symbol
+team
+token
+x
+y
+zone

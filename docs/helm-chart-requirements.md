@@ -428,7 +428,9 @@ Octane handle SIGTERM. Scheduled work (every minute: `commerce:waiting-room-tick
 `horizon:snapshot`, `health:check`, `game-ops:resync`; the 15-minute sweeps
 are offset so they never share a minute: `commerce:expire-carts` at
 3/18/33/48, `commerce:expire-registration-orders` at 8/23/38/53,
-`registration:expire-waitlist-offers` at 13/28/43/58; daily: dunning, retention, backups)
+`registration:expire-waitlist-offers` at 13/28/43/58, `commerce:remind-pickups`
+(the day-before pickup reminder, due at 09:00 in each event's own zone) at
+11/26/41/56; daily: dunning, retention, backups)
 runs only in `scheduler`.
 
 ### Network

@@ -2121,10 +2121,12 @@
                                                         ]
                                                     },
                                                     "startsAt": {
-                                                        "type": "string"
+                                                        "type": "string",
+                                                        "format": "date-time"
                                                     },
                                                     "endsAt": {
-                                                        "type": "string"
+                                                        "type": "string",
+                                                        "format": "date-time"
                                                     },
                                                     "timezone": {
                                                         "type": "string"
@@ -2293,10 +2295,12 @@
                                                     ]
                                                 },
                                                 "startsAt": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "format": "date-time"
                                                 },
                                                 "endsAt": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "format": "date-time"
                                                 },
                                                 "timezone": {
                                                     "type": "string"
@@ -3143,10 +3147,12 @@
                                                     ]
                                                 },
                                                 "startsAt": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "format": "date-time"
                                                 },
                                                 "endsAt": {
-                                                    "type": "string"
+                                                    "type": "string",
+                                                    "format": "date-time"
                                                 },
                                                 "timezone": {
                                                     "type": "string"

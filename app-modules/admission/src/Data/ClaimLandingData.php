@@ -26,6 +26,7 @@ final class ClaimLandingData extends Data
         public readonly string $role,
         public readonly ?string $managerUsername,
         public readonly ?string $intendedEmail,
+        /** ISO 8601 with offset: when the offer closes, worded in the reader's zone and language. */
         public readonly string $expiresAt,
         public readonly bool $alreadyHolderOfAnother,
         public readonly string $claimUrl,

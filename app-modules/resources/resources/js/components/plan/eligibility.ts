@@ -62,6 +62,36 @@ export function placeReason(context: PlaceContext): Reason {
     }
 }
 
+/**
+ * A place's reading without a claim — the plan editor's occupancy overlay and
+ * the public seat plan (D-RES-07). Nothing is ineligible when nobody is
+ * choosing, so the state map alone says what the place is: the viewer's own
+ * (`mine`), somebody's (`held`, `booked`), not for anyone (`unavailable`,
+ * blocked or unpublished) or free. `selectedIds` is the editor's own
+ * selection; the public plan has none.
+ */
+export function readOnlyReason(
+    placeId: string,
+    state: PlaceState | undefined,
+    selectedIds: string[] = [],
+): Reason {
+    if (selectedIds.includes(placeId)) {
+        return 'selected';
+    }
+
+    switch (state) {
+        case 'mine':
+            return 'mine';
+        case 'held':
+        case 'booked':
+            return 'taken';
+        case 'unavailable':
+            return 'unavailable';
+        default:
+            return 'free';
+    }
+}
+
 export function isSelectable(reason: Reason): boolean {
     return (
         reason === 'free' ||

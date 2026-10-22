@@ -6,6 +6,7 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
+use Konventix\Admission\Models\Admission;
 use Konventix\Competition\Gdpr\CompetitionGdprHandler;
 use Konventix\Competition\Models\AdmissionPresence;
 use Konventix\Competition\Models\EligibleRegistration;
@@ -48,8 +49,14 @@ use Konventix\Registration\Events\RegistrationSubmitted;
  */
 function erasedParticipantTestAdmission(string $brandId, string $eventId, string $holderUserId): string
 {
-    $admissionId = (string) Str::ulid();
     $registrationId = (string) Str::ulid();
+
+    // The gate asks Admission (ADR-0085): the ticket is a real row too.
+    $admissionId = Admission::factory()->forRegistration($registrationId)->assigned($holderUserId)->create([
+        'brand_id' => $brandId,
+        'event_id' => $eventId,
+        'buyer_user_id' => $holderUserId,
+    ])->id;
 
     event(new AdmissionIssued(
         admissionId: $admissionId,
@@ -82,7 +89,7 @@ it('tombstones the profile on UserAnonymized and drops the person from eligibili
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
 
-    competitionEligibleUser($eventId, $brand->id, $userId);
+    competitionConfirmedRegistrant($eventId, $brand->id, $userId);
     competitionParticipantName($userId, 'Erik Erased', 'erik');
     $admissionId = erasedParticipantTestAdmission($brand->id, $eventId, $userId);
 
@@ -161,7 +168,7 @@ it('keeps the eligibility row and nulls the registrant when registration:announc
         grants: [],
     ));
 
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeTrue();
+    expect(EligibleRegistration::withoutBrandScope()->where('registration_id', $registrationId)->where('user_id', $userId)->exists())->toBeTrue();
 
     event(new UserAnonymized(userId: $userId, anonymizedAt: now()->toIso8601String()));
 
@@ -273,7 +280,7 @@ it('tombstones rather than deletes on the GDPR handler path', function (): void 
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
 
-    competitionEligibleUser($eventId, $brand->id, $userId);
+    competitionConfirmedRegistrant($eventId, $brand->id, $userId);
     competitionParticipantName($userId, 'Gustav Gelöscht', 'gustav');
     $admissionId = erasedParticipantTestAdmission($brand->id, $eventId, $userId);
 

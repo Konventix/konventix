@@ -11,6 +11,7 @@ use Konventix\Commerce\Data\MyOrderDetailData;
 use Konventix\Commerce\Documents\GiroCodeImage;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Fulfillment\DescribeFulfillment;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Queries\MyCreditNotesQuery;
@@ -143,6 +144,10 @@ final class MyOrdersController
                 onSite: $deferred === null ? null : $this->instructions->onSiteFor($model),
                 settlementOverdue: $deferred !== null && $this->paymentWindow->dueDayHasPassed($model),
                 settledPayment: $settledPayment,
+                // F5b (ADR-0087): the pickup point or address, as it is now.
+                fulfillment: app(DescribeFulfillment::class)->forOrder($model),
+                // F5c (ADR-0087 point 5): and, once it is paid, its pickup code.
+                pickup: app(DescribeFulfillment::class)->pickupFor($model),
             )->toArray(),
         ]);
     }

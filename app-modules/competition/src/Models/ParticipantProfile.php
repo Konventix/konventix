@@ -94,14 +94,61 @@ class ParticipantProfile extends Model
     }
 
     /**
-     * The console's person search (design §5.2): people the §5.1 gate lets
-     * into this event's competitions — a confirmed registration in this
-     * module's own read model, or since #330 a non-revoked admission in their
-     * name (§5.1 addendum) — whose name or username contains `$term`, at
-     * most `$limit` of them, by name.
+     * Handles (`username`) for a set of user ids, keyed by id — the only
+     * name a participant or public page may print (ADR-0065). A person with
+     * no row yet, a row projected before the column existed, or a tombstone
+     * (#336, which clears the handle) maps to null; the caller prints a
+     * neutral placeholder, never `display_name`, the e-mail or the ULID.
      *
-     * The two legs sit in one closure so the `orWhereIn` cannot escape into
-     * the name condition that follows.
+     * @param  list<string>  $userIds
+     * @return array<string, string|null>
+     */
+    public static function usernamesFor(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        /** @var array<string, string|null> $usernames */
+        $usernames = self::query()
+            ->whereIn('user_id', array_values(array_unique($userIds)))
+            ->whereNull('anonymized_at')
+            ->pluck('username', 'user_id')
+            ->all();
+
+        $resolved = [];
+
+        foreach ($userIds as $userId) {
+            $username = $usernames[$userId] ?? null;
+            $resolved[$userId] = is_string($username) && $username !== '' ? $username : null;
+        }
+
+        return $resolved;
+    }
+
+    /**
+     * `usernamesFor()` as one printable word each, for a sentence a
+     * participant reads (a refusal naming the teammates who are still
+     * missing): `@mia`, or the neutral "Player" for somebody with no handle.
+     * Never the display name — that is the desk's sentence, built from
+     * `displayNamesFor()` (ADR-0065).
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string>
+     */
+    public static function handleLabelsFor(array $userIds): array
+    {
+        return array_map(
+            static fn (?string $username): string => $username === null ? __('Player') : '@'.$username,
+            self::usernamesFor($userIds),
+        );
+    }
+
+    /**
+     * The console's person search (design §5.2): people the §5.1 gate lets
+     * into this event's competitions — a non-revoked admission in their own
+     * name, crew included (D-CMP-40) — whose name or username contains
+     * `$term`, at most `$limit` of them, by name.
      *
      * Only somebody who could actually be added is offered: `AddTeamMember`
      * refuses anybody else, and a search that listed them would be a list of
@@ -124,13 +171,7 @@ class ParticipantProfile extends Model
             // them up — this just keeps the desk from seeing the name at
             // all.
             ->whereNull('anonymized_at')
-            ->where(fn ($query) => $query
-                ->whereIn('user_id', EligibleRegistration::withoutBrandScope()
-                    ->select('user_id')
-                    ->where('brand_id', $brandId)
-                    ->where('event_id', $eventId)
-                    ->where('is_confirmed', true))
-                ->orWhereIn('user_id', AdmissionPresence::holderIdsQuery($brandId, $eventId)))
+            ->whereIn('user_id', AdmissionPresence::holderIdsQuery($brandId, $eventId))
             ->where(fn ($query) => $query
                 ->where('display_name', 'ilike', $pattern)
                 ->orWhere('username', 'ilike', $pattern)

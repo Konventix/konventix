@@ -15,6 +15,7 @@ use Konventix\Resources\Plans\PlanConflicts;
 use Konventix\Resources\Plans\PlanDiff;
 use Konventix\Resources\Plans\PlanInvariants;
 use Konventix\Resources\Plans\PlanWarnings;
+use Konventix\Resources\Plans\StationProjector;
 
 /**
  * The dry run of `SavePlan` (design §6.1): steps 0–5 with the same refusals
@@ -28,6 +29,7 @@ final class ValidatePlan
     public function __construct(
         private readonly PlanDiff $diff,
         private readonly PlanConflicts $conflicts,
+        private readonly StationProjector $stations,
     ) {}
 
     public function dryRun(Plan $plan, PlanSaveData $data): PlanValidationData
@@ -40,8 +42,10 @@ final class ValidatePlan
 
         $diff = $this->diff->compute($plan, $data->document);
 
-        if ($diff->foreign !== []) {
-            throw ValidationException::withMessages($diff->foreignErrors($data->document));
+        $foreign = [...$diff->foreignErrors($data->document), ...$this->stations->foreignErrors($plan, $data->document)];
+
+        if ($foreign !== []) {
+            throw ValidationException::withMessages($foreign);
         }
 
         return new PlanValidationData(

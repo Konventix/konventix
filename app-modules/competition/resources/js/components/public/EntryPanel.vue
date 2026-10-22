@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { Link, router, useForm } from '@inertiajs/vue3';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { login } from '@/routes';
+import { store as holderStore } from '@/routes/admission/holder';
 import { store as enterStore } from '@/routes/competition/entries';
 import {
     destroy as interestDestroy,
@@ -31,6 +33,13 @@ import { edit as editLinkedAccounts } from '@/routes/linked-accounts';
  * (design §5.6). The panel says so to every reader, and a signed-in viewer
  * who has not linked it gets the link to their account settings, the same
  * place the refusal sends them.
+ *
+ * A booking's tickets have no holder until somebody is named on them
+ * (D-CMP-49). A viewer who bought their own ticket and never said "this one
+ * is mine" holds none and cannot play, so the panel offers that one click:
+ * Admission's own `admission.holder.store`, whose answer comes back to this
+ * page — now eligible, the signup continues here. Its refusal arrives as the
+ * `holder` error and is shown beside the button.
  */
 const props = defineProps<{
     event: Konventix.Competition.Data.EventRefData;
@@ -61,6 +70,33 @@ function registerInterest(): void {
         preserveScroll: true,
         onSuccess: () => interest.reset(),
     });
+}
+
+const page = usePage();
+
+/** Admission's refusal of "this one is mine" (`HolderController`). */
+const holderError = computed<string | undefined>(
+    () => page.props.errors?.holder,
+);
+
+const assigning = ref(false);
+
+function assignTicketToMe(): void {
+    const admission = props.viewer.unnamedTicketId;
+
+    if (!admission) {
+        return;
+    }
+
+    router.post(
+        holderStore(admission).url,
+        {},
+        {
+            preserveScroll: true,
+            onStart: () => (assigning.value = true),
+            onFinish: () => (assigning.value = false),
+        },
+    );
 }
 
 function withdrawInterest(): void {
@@ -125,13 +161,39 @@ function withdrawInterest(): void {
             >.
         </p>
 
-        <p v-else-if="!props.viewer.eligible" class="text-sm text-text-muted">
-            {{
-                $t(
-                    'Anyone with a confirmed registration for the event or a ticket in their own name can play.',
-                )
-            }}
-        </p>
+        <div v-else-if="!props.viewer.eligible" class="flex flex-col gap-2">
+            <p class="text-sm text-text-muted">
+                {{
+                    $t(
+                        'Anyone with a ticket in their own name for the event can play.',
+                    )
+                }}
+            </p>
+            <template v-if="props.viewer.unnamedTicketId">
+                <p id="unnamed-ticket-hint" class="text-sm text-text">
+                    {{
+                        $t(
+                            'You bought a ticket for this event that has no name on it yet. Put your name on it to play.',
+                        )
+                    }}
+                </p>
+                <div>
+                    <Button
+                        type="button"
+                        :disabled="assigning"
+                        :aria-describedby="
+                            holderError
+                                ? 'unnamed-ticket-hint unnamed-ticket-error'
+                                : 'unnamed-ticket-hint'
+                        "
+                        @click="assignTicketToMe"
+                    >
+                        {{ $t('Assign this ticket to me') }}
+                    </Button>
+                </div>
+                <InputError id="unnamed-ticket-error" :message="holderError" />
+            </template>
+        </div>
 
         <template v-else>
             <p v-if="props.viewer.enteredTeamName" class="text-sm text-text">

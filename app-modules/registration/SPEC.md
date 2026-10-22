@@ -171,6 +171,68 @@ is entitled to what*; other modules materialize those entitlements.
   `settlement`, `userId`, `previewUrl`, `inviteToken`). Commerce fills it with the code field
   for an `invoice` type and with the personal coupons an `instant` registrant
   holds for the event.
+- **The `ticket-stats` static-page block** (D-REG-25, D-REG-26, #601) — how
+  many tickets of an event are sold, on any composed page, registered through
+  `registerBlockTypes()` beside `tickets-for-event` (ADR-0003). Stored
+  payload, `Data\TicketStatsBlockData`: `eventId`; `mode` `event` (one
+  event-wide sum) or `types` (one row per selected type, at least one);
+  `registrationTypeIds` (in `event` mode an optional restriction — none means
+  every type of the event); `display` `numbers` (sold, total and a bar — the
+  default) or `status` (available / only a few left / sold out);
+  `fewLeftThreshold` (remaining places at or below which a row says "only a
+  few left"; 0 never does; default 10); an optional `label`. Resolved into
+  `Data\TicketStatsResolvedData` (`found`, `heading`, `display`, `rows`), each
+  row a `TicketStatsRowData` (`name`, `state`, `salesStart`, `sold`, `total`,
+  `available`). The block answers `found: false` for an unknown, cross-brand,
+  draft, unlisted or archived event (`EventSummary::scopeListedPublicly()`,
+  as `tickets-for-event`) and when its selection resolves to no type — a draft
+  event's sales never reach a public page.
+  *The figures* are `Stats\PublicTicketStats`' — SQL aggregates, not
+  `EventRegistrationStats`, which loads every row into PHP for the console.
+  **Sold** is `SUM(quantity)` of the active registrations (`Submitted`,
+  `Approved`, `Confirmed` — a cart hold is a `Submitted` registration and
+  counts), per type; never `quota.consumed`, which a blocked place, a place
+  reserved for the organisation (`AdjustQuotaOnPlaceSupplyChanged`) and an
+  open waitlist offer move as a sale does. **Available** is
+  `capacity - consumed` of the quota (a blocked place is not available).
+  **Total** is the capacity minus the units the quota holds *without* a
+  registration behind them — `consumed` minus the active registrations of
+  every type that draws on the quota — so sold and available always add up
+  to it. A *group* of types (one type, or the event sum) has one ceiling
+  (D-REG-26): the distinct quotas of its types, where a quota that covers
+  *every* type of the group (the event capacity) replaces the narrower ones —
+  several such quotas are conjunctive, the tightest (least available) decides
+  — and the totals and availabilities of what remains are added. Sold is the
+  group's active registrations, each once. A group with a type on no quota has
+  no ceiling: `total` and `available` are null, the row prints "N sold" and no
+  bar. `state` is `before-sale` (no type of the group is on sale and a start
+  lies ahead; `salesStart` is the earliest), else `sold-out` (a ceiling and
+  nothing available — even after the window closed), else `after-sale` (no
+  type is on sale), else `few-left`, else `on-sale`. In `status` display the
+  rows carry the state and nothing else: `sold`, `total` and `available` are
+  null in the props, not merely hidden by the component.
+  *Caching*: `ViewerIndependent` (the same for everyone) and `LimitsCacheTtl`
+  at the next sale start or end of the selected types, so the composition
+  cache and the guest page cache flip "starts on…" to "on sale" on time
+  (`PublicOffers::ttlFor`). The aggregates are cached once per event, for all
+  blocks and selections, as plain arrays in `BrandCache::rememberIn()` — scope
+  `event:{id}`, 30 seconds — and the state is computed from the snapshot's sales
+  windows at resolve time, never cached with the numbers. A registration does
+  not move the scope: bumping per sale would switch the cache off during the
+  rush it exists for, and the composition cache above it would not see the
+  bump anyway; the TTLs are the freshness (seconds to a few minutes on a guest
+  page, no polling). A write to a type does move the scope
+  (`InvalidateShopOffers`); a quota's capacity or link edit waits for the TTL.
+  *Editor*: `ProvidesEditorContext` hands the composer
+  `Data\TicketStatsEditorOptionsData` — the brand's registration types of
+  events that are not archived, with their visibility — typed through
+  `BlockEditorProps<Data, Options>`; the editor shows a placeholder with one
+  sentence on what the block will show, because no live preview exists, and
+  warns that a link- or invitation-only type listed in `types` mode is named
+  on the public page. *Accessibility*: a status region with a labelled
+  heading, every figure printed as text beside a decorative bar, colour never
+  the only carrier of a state, design tokens only, the sale start through the
+  shared date helpers in the reader's zone.
 - **Who is registered for an event, for Messaging** — answers Messaging's
   `Contracts\RegisteredAudience` (`Audience\ConfirmedRegistrantsAudience`,
   #102): every account with a confirmed registration for the event on that

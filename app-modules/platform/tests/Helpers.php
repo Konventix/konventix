@@ -11,6 +11,9 @@ use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Blocks\LimitsCacheTtl;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Enums\CommentMode;
@@ -34,6 +37,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Rooms\RoomSubjectDescription;
 use Konventix\Platform\Rooms\RoomSubjectKind;
 use Konventix\Platform\Rooms\RoomSubjectType;
+use Konventix\Platform\Tests\Fixtures\Blocks\ProbeBlock;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\EnsureBrandTheme;
 use Laravel\Pennant\Feature;
@@ -718,4 +722,37 @@ function platformConsoleSignIn(Operator $operator, User $user, ?string $activeBr
     if ($activeBrandId !== null) {
         $scope->activate($activeBrandId);
     }
+}
+
+/**
+ * Registers a block type for the renderer tests (D-PLT-15) and returns it, so
+ * a test can count how often it was resolved. `$limit` makes it limit its
+ * freshness to that many seconds (`LimitsCacheTtl`).
+ */
+function blockCacheProbe(string $key, bool $viewerIndependent, ?int $limit = null): ProbeBlock
+{
+    $probe = match (true) {
+        $viewerIndependent && $limit !== null => new class extends ProbeBlock implements LimitsCacheTtl, ViewerIndependent
+        {
+            public function cacheTtlFor(array $data, int $maxSeconds): int
+            {
+                return min($maxSeconds, (int) $this->limit);
+            }
+        },
+        $viewerIndependent => new class extends ProbeBlock implements ViewerIndependent {},
+        $limit !== null => new class extends ProbeBlock implements LimitsCacheTtl
+        {
+            public function cacheTtlFor(array $data, int $maxSeconds): int
+            {
+                return min($maxSeconds, (int) $this->limit);
+            }
+        },
+        default => new class extends ProbeBlock {},
+    };
+
+    $probe->probeKey = $key;
+    $probe->limit = $limit;
+    app(BlockRegistry::class)->register($probe);
+
+    return $probe;
 }

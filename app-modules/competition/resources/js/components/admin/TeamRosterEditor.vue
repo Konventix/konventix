@@ -23,9 +23,8 @@ import {
  * component offers, it does not decide.
  *
  * The search asks the page for its `people` prop by partial reload, and the
- * server lists only people with a confirmed registration for the event or
- * a ticket in their own name for it (§5.1 and its #330 addendum), which is
- * everyone `AddTeamMember` would accept.
+ * server lists only people with a ticket in their own name for the event
+ * (§5.1, D-CMP-40), which is everyone `AddTeamMember` would accept.
  */
 type Member = { userId: string; displayName: string };
 
@@ -195,11 +194,7 @@ function move(member: Member): void {
                     </Button>
                 </li>
                 <li v-if="props.people.length === 0" class="text-text-muted">
-                    {{
-                        $t(
-                            'Nobody with a confirmed registration or a ticket in their name matches.',
-                        )
-                    }}
+                    {{ $t('Nobody with a ticket in their own name matches.') }}
                 </li>
             </ul>
         </div>

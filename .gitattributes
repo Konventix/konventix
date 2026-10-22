@@ -6,6 +6,11 @@
 *.md diff=markdown
 *.php diff=php
 
+# Written by `php artisan typescript:transform` (#579): collapsed in merge
+# request diffs. GitLab reads this from the default branch only, so it takes
+# effect once it is on develop.
+resources/js/types/generated/*.d.ts gitlab-generated
+
 CHANGELOG.md export-ignore
 README.md export-ignore
 .github/workflows/browser-tests.yml export-ignore

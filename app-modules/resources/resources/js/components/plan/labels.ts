@@ -1,4 +1,6 @@
 import { trans, transChoice } from 'laravel-vue-i18n';
+import type { Orientation, Point } from './transform';
+import { counterRotation, isIdentityOrientation } from './transform';
 
 /**
  * Label visibility and the sentences the live region speaks (design §7.4:
@@ -62,6 +64,95 @@ export function assignedByOrganiserMessage(): string {
     return trans('Your seat will be assigned by the organiser.');
 }
 
+/**
+ * Where an upright `<text>` or glyph goes when the plan is turned (D-RES-02:
+ * labels stay horizontal, they are never turned or mirrored with the plan).
+ * The
+ * anchor is a world point — the one the caller picked so the label keeps
+ * its place on *screen*, e.g. `orientedCorner()` for "above the group" —
+ * and `offset` is the label's offset from it in screen directions (down is
+ * +y, right is +x). The identity gives plain `x`/`y` and no `transform`,
+ * so an unturned plan renders the markup it always did; a turn puts the
+ * text at `offset` inside a frame counter-rotated about the anchor
+ * (`counterRotation`).
+ */
+export type UprightFrame = {
+    x: number;
+    y: number;
+    transform: string | undefined;
+};
+
+export function uprightFrame(
+    anchor: Point,
+    offset: Point,
+    orientation: Orientation,
+): UprightFrame {
+    const transform = counterRotation(anchor, orientation);
+
+    return transform === undefined
+        ? { x: anchor.x + offset.x, y: anchor.y + offset.y, transform }
+        : { x: offset.x, y: offset.y, transform };
+}
+
+/** The width of an average glyph in ems: the SVG has no text metrics before layout, so a turned annotation is centred on an estimate. */
+export const GLYPH_WIDTH_EM = 0.55;
+/** From the baseline up to the middle of lower-case text, in ems. */
+export const TEXT_MIDDLE_EM = 0.35;
+
+/**
+ * A free-text annotation is drawn from its origin to the right, which no
+ * single upright anchor can keep once the plan is turned a quarter: the
+ * text would run along the wrong axis. A turned annotation is therefore
+ * centred on the middle of where its text lies in the plan (width
+ * estimated, `GLYPH_WIDTH_EM`) and drawn `text-anchor: middle` upright
+ * there, so it keeps its place on the thing it annotates. The identity
+ * keeps the origin-anchored text of an unturned plan.
+ */
+export function annotationFrame(
+    origin: Point,
+    text: string,
+    fontSizeMm: number,
+    orientation: Orientation,
+): UprightFrame & { textAnchor: 'middle' | undefined } {
+    if (isIdentityOrientation(orientation)) {
+        return {
+            x: origin.x,
+            y: origin.y,
+            transform: undefined,
+            textAnchor: undefined,
+        };
+    }
+
+    const lift = fontSizeMm * TEXT_MIDDLE_EM;
+    const centre = {
+        x: origin.x + (text.length * fontSizeMm * GLYPH_WIDTH_EM) / 2,
+        y: origin.y - lift,
+    };
+
+    return {
+        ...uprightFrame(centre, { x: 0, y: lift }, orientation),
+        textAnchor: 'middle',
+    };
+}
+
+/**
+ * The sentence the live region speaks after the view is turned
+ * (`SceneZoomControls.vue`): the angle the plan is drawn at, clockwise.
+ * One function so the announcement and a future label never word it twice.
+ */
+export function orientationAnnouncement(orientation: Orientation): string {
+    switch (orientation.quarterTurns) {
+        case 1:
+            return trans('View rotated by 90° clockwise');
+        case 2:
+            return trans('View rotated by 180°');
+        case 3:
+            return trans('View rotated by 90° counter-clockwise');
+        default:
+            return trans('View in plan orientation');
+    }
+}
+
 /** `pxPerUnit` is screen pixels per viewBox millimetre at zoom 1. */
 export function labelsVisible(
     zoom: number,
@@ -121,6 +212,7 @@ export function elementKindLabel(kind: string): string {
         place: trans('Place'),
         fixture: trans('Fixture'),
         annotation: trans('Annotation'),
+        station: trans('Station'),
     };
 
     return labels[kind] ?? kind;
@@ -133,6 +225,7 @@ export function elementKindPluralLabel(kind: string): string {
         place: trans('Places'),
         fixture: trans('Fixtures'),
         annotation: trans('Annotations'),
+        station: trans('Stations'),
     };
 
     return labels[kind] ?? kind;

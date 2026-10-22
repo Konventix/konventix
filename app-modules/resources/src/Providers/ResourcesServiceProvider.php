@@ -12,9 +12,25 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Competition\Events\CompetitionAnnounced;
+use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionCreated;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
+use Konventix\Competition\Events\CompetitionFinished;
+use Konventix\Competition\Events\CompetitionPublished;
+use Konventix\Competition\Events\CompetitionStarted;
+use Konventix\Competition\Events\CompetitionUnpublished;
+use Konventix\Competition\Events\EntrantAnnounced;
+use Konventix\Competition\Events\EntrantCheckedIn;
+use Konventix\Competition\Events\EntrantRegistered;
+use Konventix\Competition\Events\EntrantUpdated;
+use Konventix\Competition\Events\EntrantWithdrawn;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventAnnounced;
+use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
@@ -23,6 +39,7 @@ use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
@@ -41,12 +58,14 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
+use Konventix\Resources\Blocks\PublicSeatplanBlock;
 use Konventix\Resources\Console\AssignPlaceCommand;
 use Konventix\Resources\Console\ExpireResourceHoldsCommand;
 use Konventix\Resources\Console\PlanExportCommand;
 use Konventix\Resources\Console\PlanImportCommand;
 use Konventix\Resources\Console\ProbeSeatRace;
 use Konventix\Resources\Console\ReplaySeatsCommand;
+use Konventix\Resources\Console\ReplayStationsCommand;
 use Konventix\Resources\Dashboard\ResourcesAttention;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Enums\Permission;
@@ -65,6 +84,8 @@ use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
 use Konventix\Resources\Listeners\MoveResourcesDataOnAccountsMerged;
 use Konventix\Resources\Listeners\ProjectAdmission;
+use Konventix\Resources\Listeners\ProjectCompetition;
+use Konventix\Resources\Listeners\ProjectCompetitionEntrant;
 use Konventix\Resources\Listeners\ProjectEventVenue;
 use Konventix\Resources\Listeners\ProjectEventWindow;
 use Konventix\Resources\Listeners\ReduceSeatClaimOnRegistrationQuantityReduced;
@@ -73,12 +94,17 @@ use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationCancelled;
 use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationRejected;
 use Konventix\Resources\Metrics\ResourcesGauges;
 use Konventix\Resources\Metrics\ResourcesMetrics;
+use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
+use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Observers\InvalidatePublicSeatplan;
 use Konventix\Resources\Queries\EventPlanSeatsQuery;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
+use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
 use Konventix\Resources\Support\BuildRegistrationSeatCard;
+use Konventix\Resources\Support\BuildSeatLocatorSlot;
 use Konventix\Resources\Support\BuildSeatSummary;
 use Konventix\Resources\Support\BuildTicketSeat;
 use Konventix\Resources\Support\HasFreePlaceForClaim;
@@ -133,6 +159,16 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         $this->app->make(MetricCatalog::class)->register(...ResourcesMetrics::definitions());
 
         Prometheus::registerCollectorClasses([ResourcesGauges::class]);
+    }
+
+    /**
+     * The public seat plan (D-RES-07): Resources registers its own block
+     * type (ADR-0003); Platform keeps no list. Gateable like the module — a
+     * brand with Resources off neither offers nor renders it.
+     */
+    protected function registerBlockTypes(): void
+    {
+        $this->app->make(BlockRegistry::class)->register(new PublicSeatplanBlock);
     }
 
     /**
@@ -192,10 +228,10 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * Design §8.1: the two console screens, in the operator area
-     * (ADR-0029). Admin entries carry no brand gate — there is no brand on
-     * that host — so the capability is the only filter; the registry
-     * applies it at render time.
+     * Design §8.1: the console screens, in the operator area (ADR-0029) —
+     * categories, the plan list and, F3b, the organiser's plan view. Admin
+     * entries carry no brand gate — there is no brand on that host — so the
+     * capability is the only filter; the registry applies it at render time.
      */
     protected function registerNavigation(): void
     {
@@ -216,6 +252,17 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 icon: 'armchair',
                 order: 41,
                 query: PlansAdminQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            // F3b (D-RES-04): the organiser's read-only plan view, open to
+            // `view-resources` — the Resource Desk role has no "Seating plans".
+            new NavigationItem(
+                module: 'resources',
+                label: 'Plan view',
+                url: '/admin/seating/plan',
+                icon: 'eye',
+                order: 42,
+                query: PlansViewQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -376,6 +423,27 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             ],
             order: 10,
         );
+
+        // The check-in desks (F3c, D-RES-04): Admission's Einlass → Check-in
+        // page and Competition's check-in list carry a slot each, and the
+        // host binds the tickets or the people it has selected. The panel
+        // fetches the places and the plan from this module's own endpoints
+        // (ADR-0004); the props only say whether to draw anything at all.
+        $slots->add(
+            slot: 'admission.entrance.check-in',
+            module: 'resources',
+            component: 'resources/SeatLocatorPanel',
+            props: static fn (array $context): array => app(BuildSeatLocatorSlot::class)->handle($context, 'admission', 'admission-desk'),
+            order: 10,
+        );
+
+        $slots->add(
+            slot: 'competition.desk.check-in',
+            module: 'resources',
+            component: 'resources/SeatLocatorPanel',
+            props: static fn (array $context): array => app(BuildSeatLocatorSlot::class)->handle($context, 'user', 'competition-desk'),
+            order: 10,
+        );
     }
 
     protected function registerListeners(): void
@@ -411,6 +479,17 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(EventRescheduled::class, [ProjectEventWindow::class, 'handleRescheduled']);
         Event::listen(EventDetailsUpdated::class, [ProjectEventWindow::class, 'handleDetailsUpdated']);
 
+        // Whether the event may be named on a public page (D-RES-07), the
+        // projection of Event's listing rule — ungated like the window.
+        Event::listen(EventAnnounced::class, [ProjectEventWindow::class, 'handleAnnounced']);
+        Event::listen(EventPublished::class, [ProjectEventWindow::class, 'handlePublished']);
+        Event::listen(EventArchived::class, [ProjectEventWindow::class, 'handleArchived']);
+
+        // The public seat plan's cached answer (D-RES-07), in the event's
+        // `seating:{event}` scope: a plan or a category written drops it.
+        Plan::observe(InvalidatePublicSeatplan::class);
+        ResourceType::observe(InvalidatePublicSeatplan::class);
+
         // The event's venues, for the plan dialog's venue select (#378).
         Event::listen(VenueAssigned::class, [ProjectEventVenue::class, 'handleAssigned']);
         Event::listen(VenueUnassigned::class, [ProjectEventVenue::class, 'handleUnassigned']);
@@ -426,6 +505,24 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectAdmission::class, 'handleOwnershipAnnounced']);
         // Ungated like the other release listeners (#292 §6.5).
         Event::listen(AdmissionRevoked::class, ReleaseBookingOnAdmissionRevoked::class);
+
+        // Competitions and their entries, for the plan view's team and status
+        // overlays (F3d, D-RES-05). Ungated read models, like the admissions:
+        // `competition:announce-competitions` / `competition:announce-entrants`
+        // backfill them.
+        Event::listen(CompetitionCreated::class, [ProjectCompetition::class, 'handleCreated']);
+        Event::listen(CompetitionPublished::class, [ProjectCompetition::class, 'handlePublished']);
+        Event::listen(CompetitionDetailsChanged::class, [ProjectCompetition::class, 'handleDetailsChanged']);
+        Event::listen(CompetitionUnpublished::class, [ProjectCompetition::class, 'handleUnpublished']);
+        Event::listen(CompetitionStarted::class, [ProjectCompetition::class, 'handleStarted']);
+        Event::listen(CompetitionFinished::class, [ProjectCompetition::class, 'handleFinished']);
+        Event::listen(CompetitionCancelled::class, [ProjectCompetition::class, 'handleCancelled']);
+        Event::listen(CompetitionAnnounced::class, [ProjectCompetition::class, 'handleAnnounced']);
+        Event::listen(EntrantRegistered::class, [ProjectCompetitionEntrant::class, 'handleRegistered']);
+        Event::listen(EntrantUpdated::class, [ProjectCompetitionEntrant::class, 'handleUpdated']);
+        Event::listen(EntrantCheckedIn::class, [ProjectCompetitionEntrant::class, 'handleCheckedIn']);
+        Event::listen(EntrantWithdrawn::class, [ProjectCompetitionEntrant::class, 'handleWithdrawn']);
+        Event::listen(EntrantAnnounced::class, [ProjectCompetitionEntrant::class, 'handleAnnounced']);
 
         // ADR-0059: Resources' own metrics, from its own events.
         Event::listen(
@@ -449,7 +546,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class, ReplaySeatsCommand::class]);
+            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class, ReplaySeatsCommand::class, ReplayStationsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

@@ -147,6 +147,75 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   implementation against its own `registrations` table (the same inversion as
   `WaitingRoom\WaitingRoomGate`), and with nothing bound the answer is "no"
   for everyone — fail closed.
+
+  **The block contract.** A module contributes a block type from its own
+  `registerBlockTypes()` hook (ADR-0003); Platform keeps no list of other
+  modules' blocks and learns everything about a type from the interfaces it
+  implements beside `Blocks\BlockType` (key, module, component, data class):
+  - `ResolvesBlockProps` — the props are computed server-side, inside the
+    owning module, from the stored payload (an event ULID becomes a name and
+    a schedule).
+  - `HasBlockEditor` — the type appears in the composer with a label, an
+    editor component and a fresh payload.
+  - `ViewerIndependent` (D-PLT-15) — the resolved props read nothing of the
+    viewer: no user, session, role, consent or capability, and no draft that
+    only an editor would see. Only such a type is rendered once per window
+    by `BlockCompositionRenderer::renderCached()` and shared by every viewer
+    of the brand (static pages and footer columns alike); any other type is
+    kept as a placeholder and resolved live on each request. Opt-in on
+    purpose: a type nobody classified costs speed, never a leak between
+    viewers. The marker replaced the renderer's central allow-list of keys;
+    `BlockCompositionCacheTest` pins that every key on that list still
+    declares it and that no gallery block does.
+  - `LimitsCacheTtl` — the rendering goes stale at a known moment (a sale
+    opening): on a viewer-independent type the shared rendering is kept no
+    longer than `cacheTtlFor()`, and on any type the guest page cache keeps
+    the page fresh no longer than that either (below).
+  - `RendersGuestForm` — a guest can post from it, so a page holding it is
+    never stored by the guest page cache.
+  - `ProvidesEditorContext` (D-PLT-15) — the editor needs options of the
+    type's own module beyond the shared context (`brandId`, `media`,
+    `events`): the registration types of each event, the seat plans of each
+    event, the competitions of each event. `editorContext(BlockEditorTarget)`
+    returns the type's own Data object (or null for nothing to offer);
+    `Blocks\BlockEditorContexts` collects it on the static page editor and on
+    the footer column editor, only for the types that composer offers, with
+    the composition's brand in context (`BrandContext::withBrand()`, so a
+    `BelongsToBrand` read narrows to it on the admin host; the target's
+    `brandId` is null for an operator-wide footer column). The result travels
+    as `context.options[<key>]` (`Data\Blocks\BlockEditorContextData`), and
+    `BlockComposer.vue` hands each editor only its own entry as the `options`
+    prop, typed by the editor with `BlockEditorProps<Payload, Options>`
+    (`resources/js/types/blocks.ts`). A provider that throws is reported and
+    costs its own options, never the editor page.
+
+  A new block therefore declares, in its own module: the payload Data class,
+  `ResolvesBlockProps` when it reads anything, `ViewerIndependent` only when
+  the answer is the same for every viewer, `LimitsCacheTtl` when it flips on
+  the clock, and `ProvidesEditorContext` when its editor needs choices.
+- **Per-brand caching** (spec 0.24.0 §4a/§4b, D-PLT-15). `Caching\BrandCache`
+  holds what every request reads, under a per-brand version (and per-scope
+  versions inside it) that a write bumps, with the release in every key.
+  Expiry is stale-while-revalidate: a value is fresh for its TTL and kept for
+  a short grace beyond it (`BrandCache::STALE_SECONDS`, at most the TTL); the
+  first reader past the TTL that wins the value's fill lock
+  (`brand-fill:{key}`, on the store's lock connection, never waited for)
+  recomputes it, and every other reader meanwhile gets the stale value — a
+  hot key expiring under load is one computation, not one per request in
+  flight. A bump changes the key, so a stale value never outlives a write; a
+  value unread for its whole grace, and every value right after a bump, is
+  computed like any miss (accepted, as for the guest page cache).
+  `Caching\GuestPageCache` stores whole pages for guests with the same
+  stale-while-revalidate shape; whatever rendered the page may shorten its
+  freshness for that request (`GuestPageCache::limitTtl()`), and
+  `BlockCompositionRenderer` does so for a composition holding a
+  `LimitsCacheTtl` block — the guest TTL is the shorter of the route's and the
+  composition's remaining window, so a sale start reaches a guest on time.
+  Both fail open (`Caching\CacheOutage`): with the cache instance or its lock
+  connection unreachable, a reader computes directly and nothing is stored.
+  Neither keeps request state outside the scoped `BrandCache` instance and
+  the request's own attributes, so neither leaks between requests on an
+  Octane worker.
 - **The brand menu.** `brand_menu_items` (`Models\BrandMenuItem`,
   `BelongsToBrand`): the entries a brand shows in its topbar after the module
   entries the navigation registry contributes. One level of hierarchy —
@@ -186,7 +255,70 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   server — every mail and document that prints a human-facing date goes
   through it — and by `resources/js/lib/datetime.ts` in the browser via the
   shared `dateTimeFormat` prop, so an invoice, a dunning mail and a console
-  table never disagree about how a date is written.
+  table never disagree about how a date is written. **Words follow the
+  language, digits follow the operator** (ADR-0088, D-PLT-19): a worded date
+  (month names, weekdays, `dateStyle`) is always in the reader's language
+  (`numberLocale(getActiveLanguage())`, `de_formal` as `de`), never in the
+  locale a numeric pattern belongs to; the numeric pattern is the operator's
+  — `DD.MM.YYYY`, `MM/DD/YYYY`, `YYYY-MM-DD` — or `automatic`, for both date
+  and clock, which leaves the digits to the language (`08.09.2026 14:05` in
+  German, `09/08/2026 2:05 PM` in English; Carbon `L`/`LT` on the server).
+  A new operator starts on `automatic`; an existing one keeps its value. The
+  server also words dates for what a person reads rather than files
+  (`wordedDate()`, `wordedDateTime()`, `wordedRange()`, Carbon `ll` under
+  `Locales::within()`, D-PLT-22) — today the event's time on the ticket PDF;
+  invoices and credit notes stay numeric. **Event times** (ADR-0027) reach the
+  browser as ISO 8601 instants with the event zone's offset plus the zone, and
+  `formatEventDateTime()`/`formatEventRange()` word them on the event's clock
+  (`dateStyle: 'medium'`, `Intl` `formatRange`, D-PLT-21), naming the zone by its
+  short `Intl` name only when the viewer's own clock differs (D-PLT-20). The
+  console settings page offers "Automatic (follows the language)" for both.
+- **The instance version** (D-PLT-16, D-PLT-17, D-PLT-18, #568).
+  `Environment\InstanceVersion` is the one reader of `app.version`,
+  `app.commit` and `app.build_date` (`tests/Unit/InstanceVersionSourceTest`
+  fails on a second one). The SemVer stays Helm's: the chart writes
+  `APP_VERSION` at deploy time, and the image build bakes the other two in
+  (`APP_COMMIT`, `APP_BUILD_DATE`, ISO 8601 UTC, plus the OCI labels
+  `revision`, `created` and `version`); a build that passed none answers
+  `dev` and null. There is no VERSION file, no `/version` endpoint and no
+  meta tag. The service answers in two forms. **`full()`** is the exact
+  value, for the console, support reports, the `konventix_build_info`
+  gauge, the log context and the cache keys (`BrandCache`, `GuestPageCache`
+  keep the *full* version: two patch releases of one minor must not read
+  each other's entries during a rolling deploy). **`public()`** is
+  Major.Minor of a SemVer (`0.34.2`, `v0.34.2` and `0.34.0-rc.1` all read
+  `0.34`) and `dev` for anything that is not one — a commit hash included,
+  because a hash names the build exactly, which is what the public form
+  exists to avoid. Every brand-facing surface shows only `public()`: the
+  `instance-version` footer block and the environment ribbon on a
+  non-production instance. The exact version, the short commit and the
+  build date reach the browser only as `admin.instance`
+  (`Data\InstanceVersionData`), and only for a signed-in holder of
+  `platform.access-admin`, never on the console's sign-in page; the console
+  sidebar's footer (`AdminInstanceVersion.vue`) renders it.
+  **The `instance-version` block** (D-PLT-18, #603) is how a brand's footer
+  shows the version; `AppFooter.vue` prints none of its own and the shared
+  `footer.version` prop is gone. `Blocks\Types\InstanceVersionBlock` is
+  Platform's own type, `ViewerIndependent` (one rendering for every viewer,
+  keyed by the full version like every brand-cache entry, so a deploy shows
+  the new Major.Minor at once). Its stored payload is only an optional
+  `prefix` (`Data\Blocks\InstanceVersionBlockData`, at most 30 characters;
+  null or blank reads the localized "Version"); `resolve()` returns
+  `InstanceVersionResolvedData` — the prefix and `InstanceVersion::public()`,
+  never the patch level, the commit or the date. It is on the footer
+  whitelist (`UpdateFooterColumns::FOOTER_BLOCKS`, the one list the write
+  validates against and the footer editor offers) and, like `social-links`,
+  also on a static page's composer: the registry offers every editable type
+  on every composer, and the block leaks nothing a page could not show.
+  `Footer\DefaultFooterVersion` places it where the old line was — the
+  first operator-wide column with room (an operator-wide column shows on
+  every brand of the operator), or a new heading-less column for an
+  operator without one. The data migration
+  `2026_10_29_100000_add_instance_version_block_to_the_default_footer_column`
+  runs it for every existing operator (idempotent; `down()` takes the block
+  out again), `konventix:install` for an operator it has just created, and
+  the demo seed for the demo operator; it is never a recurring job, so an
+  operator who removes the block has decided.
 - **Interactions and the event audience** (ADR-0076, #408). Comments,
   reactions and reports for every module, keyed by a subject triple and
   stored in `interaction_comments`, `interaction_reactions`,
@@ -204,7 +336,14 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   `EventAudienceContributor::userIdsFor(eventId)` (who is part of the event,
   for coupon issuing, #440). `Audience\EventAttendance::attended(userId, eventId)`
   is the contract for "has this person attended" (Admission binds it from
-  standing check-ins; unbound it answers false). `Pricing\CouponQuote` is
+  standing check-ins; unbound it answers false).
+  `Audience\TicketHolding` answers "holds a valid ticket for this event"
+  (D-PLT-23, ADR-0085) — `holds(userId, eventId)` and
+  `admissionIdFor(userId, eventId)` — from contributors tagged
+  `TicketHolding::TAG` (`TicketHoldingContributor`; Admission's, with
+  D-CMP-40's rule), false/null when none is tagged, bound `scoped()` and not
+  memoised. Narrower than `EventAudience`: a registration or a shift is not
+  a ticket. `Pricing\CouponQuote` is
   Registration's way to quote and reserve coupon codes without importing Commerce
   (`NoCouponQuote` by default; Commerce binds `CommerceCouponQuote`).
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
@@ -250,6 +389,8 @@ that has, and it is binding.
 | `StaticPagePublished` | A block-based brand page goes live | `brand_id`, `page_id`, `slug`, `published_at` | proposed |
 | `StaticPageUnpublished` | A brand page is withdrawn | `brand_id`, `page_id`, `slug` | proposed |
 | `RoleGrantsChanged` | A brand role's permission grants are edited | `brand_id`, `role_id`, `role_name` | proposed |
+| `AdmissionLockRequested` | **Dispatched by an origin module, not by Platform** (ADR-0085): its record — a competition entry, a pickup order — rests on this person keeping this ticket. Declared here so that Admission listens to one event whoever asks; the origin dispatches it after its own commit, and Admission's synchronous listener locks the admission or answers `AdmissionUnlocked` (`refused`) | `admission_id`, `brand_id`, `event_id`, `holder_user_id`, `origin_module`, `reason`, `reference_id`, `label` | implemented |
+| `AdmissionLockReleased` | **Dispatched by an origin module** (ADR-0085): it gives up its lock — one admission's, or with `admission_id` null every lock of the reference. Admission answers `AdmissionUnlocked` (`released`) per removed lock | `brand_id`, `origin_module`, `reference_id`, `admission_id` (nullable) | implemented |
 
 Activation materializes the module's default roles directly (ADR-0045); the
 remaining events stay proposed until a consumer outside Platform needs them.

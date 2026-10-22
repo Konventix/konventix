@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Admission\Actions\ClaimAdmission;
+use Konventix\Admission\Exceptions\AdmissionLockedException;
 use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
 use Konventix\Admission\Queries\ClaimLinkQuery;
 use Konventix\Admission\Queries\HeldAdmissionsQuery;
@@ -29,7 +30,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  * cannot disagree — but the Action re-checks the row anyway, since a link can
  * be revoked or claimed long before its signature lapses.
  *
- * Every failure surfaces as one 410. Distinguishing "already claimed" from
+ * Every failure surfaces as one 410 — a locked ticket's (ADR-0085) too. Distinguishing "already claimed" from
  * "not your address" would tell whoever holds a forwarded link something
  * about the other people on the booking. That is also why the link is read
  * through `ClaimLinkQuery`, which is not an own-row read (ADR-0015 step 2):
@@ -75,7 +76,7 @@ final class ClaimController
                 claimantUserId: (string) $user->getKey(),
                 claimantEmail: $user->email,
             );
-        } catch (ClaimLinkNotClaimableException) {
+        } catch (ClaimLinkNotClaimableException|AdmissionLockedException) {
             abort(410, __('This claim link is no longer usable.'));
         }
 

@@ -51,7 +51,7 @@ Proven:
 - [x] Block-based static brand pages: `BlockType` contract + registry via the
       `registerBlockTypes()` provider hook, render pipeline at `/pages/{slug}`
 - [x] `BelongsToBrand` scope + strict models + laravel-data → TS pipeline
-      (`composer types:generate` → `resources/js/types/generated.d.ts`)
+      (`composer types:generate` → `resources/js/types/generated/<module>.d.ts`)
 - [x] One registration flow with multiple RegistrationTypes (axes model),
       free settlement only: submit → (approve) → confirm emits
       `RegistrationConfirmed`; Admission issues idempotently from the payload

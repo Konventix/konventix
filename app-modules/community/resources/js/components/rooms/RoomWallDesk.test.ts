@@ -76,6 +76,7 @@ function line(id: string, fields: Record<string, unknown> = {}): WallEntry {
         id,
         roomId: 'room-1',
         authorUserId: 'u-2',
+        authorUsername: 'bob',
         authorDisplayName: 'Bob',
         body: 'Hallo',
         postedAt: '2026-10-06T10:00:00+00:00',
@@ -114,6 +115,7 @@ const lines = [
     line('01J00000000000000000000001'),
     line('01J00000000000000000000002', {
         authorUserId: null,
+        authorUsername: null,
         authorDisplayName: null,
         body: null,
         source: 'system',
@@ -122,6 +124,7 @@ const lines = [
     }),
     line('01J00000000000000000000003', {
         authorUserId: null,
+        authorUsername: null,
         authorDisplayName: null,
         source: 'game',
         authorLabel: 'player',

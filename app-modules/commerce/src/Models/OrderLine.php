@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Konventix\Commerce\Database\Factories\OrderLineFactory;
+use Konventix\Commerce\Enums\FulfillmentStatus;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
@@ -32,6 +33,13 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * stays the list price and `line_net = round(unit × quantity) − discount_net` is
  * what was charged. Per-coupon rows are `OrderLineDiscount`.
  *
+ * F5b (D-COM-24, ADR-0087): a goods line of a pickup order carries a
+ * `fulfillment_status` — `paid` once the order is paid, then `prepared`,
+ * then `handed_over` — and `handed_over_quantity`, the units that already
+ * left (a partial handover keeps the line `prepared`). Only Commerce's own
+ * Actions move it (`MarkLinePrepared`, `HandOverLines`); every other line
+ * keeps `null`.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $order_id
@@ -49,12 +57,35 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property numeric-string $line_gross
  * @property array<string, mixed>|null $binding_context
  * @property int $stock_released units an operator put back into stock on cancel/refund (#190)
+ * @property FulfillmentStatus|null $fulfillment_status
+ * @property int $handed_over_quantity
+ * @property Carbon|null $prepared_at
+ * @property Carbon|null $handed_over_at the latest handover of any of its units
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
 class OrderLine extends Model
 {
     use BelongsToBrand;
+
+    /**
+     * `settles_kind` of a deposit (Pfand) line (D-COM-26): the line Commerce
+     * adds beside a goods line whose variant carries a deposit, at the goods'
+     * tax class. Its `settles_ref` is the variant id the goods line carries
+     * too, so the pair is found by `(order_id, settles_ref)` — a cart holds
+     * one line per variant, hence one deposit line per variant and order.
+     * Registration ignores every kind but its own; nothing here is stock.
+     */
+    public const string KIND_DEPOSIT = 'deposit';
+
+    /**
+     * The units of a line an operator may still put back into stock, as SQL
+     * (#190, #597): what was sold, less what was handed over — those units
+     * left with the buyer, and putting them back would sell them twice —
+     * less what was already put back. {@see stockReleasable()} is the same
+     * rule on a loaded row.
+     */
+    public const string STOCK_RELEASABLE_SQL = '(quantity - handed_over_quantity - stock_released)';
 
     /** @use HasFactory<OrderLineFactory> */
     use HasFactory, HasUlids;
@@ -74,6 +105,11 @@ class OrderLine extends Model
         // readable straight after a create that never named it (strict
         // models).
         'discount_net' => '0.00',
+        // F5b: nothing to hand over unless the order's payment says so.
+        'fulfillment_status' => null,
+        'handed_over_quantity' => 0,
+        'prepared_at' => null,
+        'handed_over_at' => null,
     ];
 
     protected $fillable = [
@@ -105,6 +141,16 @@ class OrderLine extends Model
     }
 
     /**
+     * Units of this line that may still go back into stock (#190, #597):
+     * never the handed-over ones (F5b, `handed_over_quantity`), never the
+     * ones already put back. Callers check that the line is a product line.
+     */
+    public function stockReleasable(): int
+    {
+        return max(0, $this->quantity - $this->handed_over_quantity - $this->stock_released);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -113,6 +159,10 @@ class OrderLine extends Model
             'position' => 'integer',
             'quantity' => 'integer',
             'stock_released' => 'integer',
+            'fulfillment_status' => FulfillmentStatus::class,
+            'handed_over_quantity' => 'integer',
+            'prepared_at' => 'datetime',
+            'handed_over_at' => 'datetime',
             'tax_class' => TaxClass::class,
             'unit_amount_net' => 'decimal:2',
             'discount_net' => 'decimal:2',

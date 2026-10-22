@@ -14,6 +14,7 @@ import {
 } from '@/routes/competition/my/entries';
 import { inviteCode, leave as leaveTeam } from '@/routes/competition/my/teams';
 import { formatEventDateTime } from '../../../components/public/eventTime';
+import PersonHandle from '../../../components/public/PersonHandle.vue';
 import { usePollWhile } from '../../../components/public/usePollWhile';
 
 /**
@@ -55,10 +56,10 @@ import { usePollWhile } from '../../../components/public/usePollWhile';
  * their leaderboard scores with the desk's verdict. Polled every 30 s while
  * one of their competitions runs.
  *
- * Copy comes from the catalog (ADR-0068). Names come from the server's
- * `ParticipantProfile` read model, never from Identity.
+ * Copy comes from the catalog (ADR-0068). A teammate is a handle from the
+ * server's `ParticipantProfile` read model, never a real name (ADR-0065).
  */
-type Member = { userId: string; displayName: string; isYou: boolean };
+type Member = Konventix.Competition.Data.RosterMemberData & { isYou: boolean };
 
 type Entry = {
     id: string;
@@ -80,6 +81,9 @@ type Team = {
     eventTimezone: string | null;
     isCaptain: boolean;
     inviteCode: string | null;
+    /** The absolute join link and its QR code as SVG markup, for the captain (D-CMP-47). */
+    joinUrl: string | null;
+    joinQrSvg: string | null;
     members: Member[];
     entries: Entry[];
 };
@@ -416,13 +420,44 @@ function canWithdraw(entry: Entry): boolean {
                 }}</Button>
             </div>
 
+            <!-- D-CMP-47: the join link as a QR code; server-rendered SVG from bacon/bacon-qr-code, not user input. -->
+            <div
+                v-if="team.joinQrSvg && team.joinUrl"
+                class="flex flex-wrap items-center gap-4"
+            >
+                <div
+                    class="w-36 max-w-full shrink-0 overflow-hidden rounded-controls-xs [&>svg]:size-full"
+                    role="img"
+                    :aria-label="
+                        $t('QR code of the join link for :team', {
+                            team: team.name,
+                        })
+                    "
+                    data-test="join-qr"
+                    v-html="team.joinQrSvg"
+                />
+                <div class="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+                    <span class="text-text-muted">{{
+                        $t(
+                            'Teammates scan this with their phone camera, or open the link, to join the team.',
+                        )
+                    }}</span>
+                    <a
+                        :href="team.joinUrl"
+                        class="break-all text-text underline"
+                        data-test="join-link"
+                        >{{ team.joinUrl }}</a
+                    >
+                </div>
+            </div>
+
             <ul class="flex flex-col gap-1">
                 <li
-                    v-for="member in team.members"
-                    :key="member.userId"
+                    v-for="(member, at) in team.members"
+                    :key="at"
                     class="text-sm text-text"
                 >
-                    {{ member.displayName }}
+                    <PersonHandle :person="member" />
                     <span v-if="member.isYou" class="text-text-muted"
                         >({{ $t('you') }})</span
                     >

@@ -18,7 +18,9 @@ import { index as myOrders } from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
 import AwaitingSettlementNotice from '../../../components/AwaitingSettlementNotice.vue';
 import BankTransferInstructions from '../../../components/BankTransferInstructions.vue';
+import FulfillmentNote from '../../../components/FulfillmentNote.vue';
 import OnSiteInstructions from '../../../components/OnSiteInstructions.vue';
+import PickupCodeCard from '../../../components/PickupCodeCard.vue';
 import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
 
 /**
@@ -322,6 +324,30 @@ const billingLines = computed(() => {
                 </p>
             </CardContent>
         </Card>
+
+        <!-- F5b (ADR-0087): where the goods of a pickup order are collected. -->
+        <Card v-if="props.order.fulfillment" class="border-border bg-surface">
+            <CardHeader>
+                <CardTitle>{{ $t('Collection') }}</CardTitle>
+            </CardHeader>
+            <CardContent>
+                <FulfillmentNote
+                    :type="props.order.fulfillment.type"
+                    :pickup-point-name="props.order.fulfillment.pickupPointName"
+                    :pickup-address="props.order.fulfillment.pickupAddress"
+                    context="order"
+                />
+            </CardContent>
+        </Card>
+
+        <!--
+            F5c (ADR-0087 point 5): the pickup code and its QR, once a pickup
+            order is paid. Whoever shows it collects (D-COM-23).
+        -->
+        <PickupCodeCard
+            v-if="props.order.pickup"
+            :pickup="props.order.pickup"
+        />
 
         <Card v-if="billingLines.length > 0" class="border-border bg-surface">
             <CardHeader>

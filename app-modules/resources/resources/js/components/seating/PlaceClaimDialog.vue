@@ -24,6 +24,7 @@ import {
     chosenElsewhere,
     hasChanges,
     mayBlank,
+    prefillPlace,
     releasesOf,
 } from '../../lib/placement';
 import type { CurrentPlace, DialogRow, PlaceOption } from '../../lib/placement';
@@ -39,6 +40,12 @@ import PlaceCombobox from './PlaceCombobox.vue';
  *
  * A seated ticket row can be cleared (`canRelease` only): the ticket goes out
  * as `releaseAdmissionIds` and the backend frees its seat in the same save.
+ *
+ * `prefillPlaceId` (F3c, D-RES-04) is the place a tap on the plan chose: the
+ * first row without a place takes it once the options are in. A place this
+ * claim cannot have (another category, taken since the plan was drawn) or a
+ * claim with a place on every row leaves the rows as they were and says why,
+ * above them, instead of ignoring the tap.
  */
 type Claim = {
     id: string;
@@ -55,7 +62,12 @@ type Current = {
     admissionId: string | null;
 };
 
-const props = defineProps<{ claim: Claim | null; canRelease: boolean }>();
+const props = defineProps<{
+    claim: Claim | null;
+    canRelease: boolean;
+    /** The place a tap on the plan chose, to put on the first free row. */
+    prefillPlaceId?: string | null;
+}>();
 const open = defineModel<boolean>('open', { default: false });
 
 const http = useHttp<
@@ -68,6 +80,7 @@ const loadFailed = ref(false);
 
 const rows = ref<(DialogRow & { label: string })[]>([]);
 const current = ref<Current[]>([]);
+const prefillNotice = ref<string | null>(null);
 // The dialog is portalled; the form is the root that holds the invalid combobox.
 const formRoot = ref<HTMLFormElement | null>(null);
 const form = useForm<{
@@ -115,9 +128,37 @@ function clearable(row: DialogRow): boolean {
     );
 }
 
+/** Put the place a tap on the plan chose on its row, or say why it cannot go there. */
+function prefill(): void {
+    prefillNotice.value = null;
+
+    if (!props.prefillPlaceId) {
+        return;
+    }
+
+    const { outcome, index } = prefillPlace(
+        rows.value,
+        props.prefillPlaceId,
+        places.value,
+    );
+
+    if (outcome === 'filled' && index !== null) {
+        rows.value[index].placeId = props.prefillPlaceId;
+    } else if (outcome === 'not-offered') {
+        prefillNotice.value = trans(
+            'That place is not open to this person: it belongs to another category, or it has just been taken.',
+        );
+    } else if (outcome === 'no-empty-row') {
+        prefillNotice.value = trans(
+            'Every seat of this person has a place already. Clear one first to give them the place you chose.',
+        );
+    }
+}
+
 async function load(claim: Claim): Promise<void> {
     loading.value = true;
     loadFailed.value = false;
+    prefillNotice.value = null;
     form.clearErrors();
 
     try {
@@ -147,6 +188,8 @@ async function load(claim: Claim): Promise<void> {
                         })
                       : trans('Seat :number', { number: String(row.number) }),
         }));
+
+        prefill();
     } catch {
         loadFailed.value = true;
     } finally {
@@ -203,6 +246,15 @@ function submit(): void {
                 novalidate
                 @submit.prevent="submit"
             >
+                <p
+                    v-if="prefillNotice !== null"
+                    role="status"
+                    class="text-sm text-warning-contrast"
+                    data-test="prefill-notice"
+                >
+                    {{ prefillNotice }}
+                </p>
+
                 <div
                     v-for="(row, index) in rows"
                     :key="row.key"

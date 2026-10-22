@@ -5,6 +5,7 @@ import StatCard from '@/components/admin/StatCard.vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatMoney } from '@/lib/money';
+import { index as pickupsIndex } from '@/routes/admin/events/pickups';
 import { index as posIndex } from '@/routes/admin/events/pos';
 import { index as ordersIndex } from '@/routes/admin/orders';
 
@@ -42,6 +43,10 @@ type CommerceStats = {
     open: OpenRow[];
     reversed?: ReversedRow[];
     canBook: boolean;
+    /** F5d: may hand over pickup orders (`commerce.manage-products`). */
+    canHandOver?: boolean;
+    /** F5d: paid orders of the event with goods to collect. */
+    pickupOrders?: number;
 };
 
 const props = defineProps<{
@@ -213,6 +218,22 @@ watch(
                         :href="awaitingUrl()"
                         data-test="open-payments-link"
                         >{{ $t('Awaiting settlement') }}</Link
+                    >
+                </Button>
+                <Button
+                    v-if="stats.canHandOver && (stats.pickupOrders ?? 0) > 0"
+                    as-child
+                    size="sm"
+                    variant="outline"
+                >
+                    <Link
+                        :href="pickupsIndex({ event: eventId }).url"
+                        data-test="pickups-link"
+                        >{{
+                            $t('Pickups (:count)', {
+                                count: String(stats.pickupOrders),
+                            })
+                        }}</Link
                     >
                 </Button>
                 <Button v-if="stats.canBook" as-child size="sm">

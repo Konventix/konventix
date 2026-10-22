@@ -137,7 +137,7 @@ final readonly class ShoutboxMessagePosted
             id: $this->messageId,
             roomId: $this->roomId,
             authorUserId: $this->authorUserId,
-            authorDisplayName: $this->authorDisplayName(),
+            authorUsername: $this->authorUsername(),
             body: $message?->body,
             postedAt: $this->postedAt,
         ))->toArray();
@@ -153,9 +153,12 @@ final readonly class ShoutboxMessagePosted
     }
 
     /**
-     * From Community's own profile read model (ADR-0004) — Identity's user
-     * is never imported. Null for an account Community has not yet heard
-     * of; the client falls back to whatever it shows for a nameless author.
+     * The author's handle, from Community's own profile read model
+     * (ADR-0004) — Identity's user is never imported, and the display name is
+     * never read here: this payload goes to every subscriber of the room's
+     * channel, so a name in it is the name on every screen (ADR-0065 point 4,
+     * D-CMM-09). Null for an account Community has not yet heard of; the
+     * client prints a neutral placeholder.
      *
      * `query()` with no brand escape is correct here and not an oversight:
      * `community_profiles` carries no `brand_id` and the model uses no
@@ -163,10 +166,8 @@ final readonly class ShoutboxMessagePosted
      * `withoutBrandScope()` on it would be escaping a scope that was never
      * applied.
      */
-    private function authorDisplayName(): ?string
+    private function authorUsername(): ?string
     {
-        $name = CommunityProfile::query()->whereKey($this->authorUserId)->value('display_name');
-
-        return is_string($name) ? $name : null;
+        return CommunityProfile::usernamesFor([$this->authorUserId])[$this->authorUserId] ?? null;
     }
 }

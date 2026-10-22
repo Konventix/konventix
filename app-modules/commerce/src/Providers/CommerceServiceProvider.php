@@ -27,6 +27,7 @@ use Konventix\Commerce\Console\ExpireCartsCommand;
 use Konventix\Commerce\Console\ExpireRegistrationOrdersCommand;
 use Konventix\Commerce\Console\ProbeInvoiceNumbering;
 use Konventix\Commerce\Console\ReconcilePayments;
+use Konventix\Commerce\Console\RemindPickupOrdersCommand;
 use Konventix\Commerce\Console\ReportInvoiceRetention;
 use Konventix\Commerce\Console\RunDunningSweep;
 use Konventix\Commerce\Console\VerifyInvoiceDocuments;
@@ -48,6 +49,8 @@ use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\CouponRedeemed;
 use Konventix\Commerce\Events\CouponRedemptionReleased;
 use Konventix\Commerce\Events\OrderCancelled;
+use Konventix\Commerce\Events\OrderLineHandedOver;
+use Konventix\Commerce\Events\OrderLinePrepared;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Events\OrderRefunded;
@@ -57,7 +60,9 @@ use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\PaymentUnapplied;
+use Konventix\Commerce\Events\PickupReminderSent;
 use Konventix\Commerce\Events\StockExhausted;
+use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
 use Konventix\Commerce\Http\WebhookThrottle;
 use Konventix\Commerce\Imports\CommerceImportSummary;
@@ -68,6 +73,8 @@ use Konventix\Commerce\Listeners\Metrics\RecordCartMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordCouponMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordOrderMetrics;
 use Konventix\Commerce\Listeners\Metrics\RecordPaymentMetrics;
+use Konventix\Commerce\Listeners\Metrics\RecordPickupMetrics;
+use Konventix\Commerce\Listeners\Metrics\RecordPickupReminderMetrics;
 use Konventix\Commerce\Listeners\MoveCommerceDataOnAccountsMerged;
 use Konventix\Commerce\Listeners\MoveCouponReservationsOnWaitlistEntryConverted;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnOrderSettlementDeferred;
@@ -76,6 +83,8 @@ use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentReversalRecorded;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnPaymentUnapplied;
 use Konventix\Commerce\Listeners\NotifyOperatorsOnStockExhausted;
 use Konventix\Commerce\Listeners\ProjectCheckInOnAdmissionCheckedIn;
+use Konventix\Commerce\Listeners\ProjectEventSchedule;
+use Konventix\Commerce\Listeners\ProjectEventStation;
 use Konventix\Commerce\Listeners\ProjectIssuedAdmission;
 use Konventix\Commerce\Listeners\ProjectRegistrationEvent;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
@@ -87,6 +96,7 @@ use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
 use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SendPaymentReversedMailOnPaymentReversed;
+use Konventix\Commerce\Listeners\SendPickupCodeMailOnOrderPaid;
 use Konventix\Commerce\Listeners\SpendCouponRedemptionsOnOrderPaid;
 use Konventix\Commerce\Listeners\UnprojectCheckInOnAdmissionCheckInCancelled;
 use Konventix\Commerce\Listeners\WithdrawPayableOnRegistrationEnded;
@@ -97,6 +107,7 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
@@ -105,6 +116,7 @@ use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
 use Konventix\Commerce\Queries\CouponsQuery;
 use Konventix\Commerce\Queries\OrdersQuery;
+use Konventix\Commerce\Queries\ProductCategoriesQuery;
 use Konventix\Commerce\Queries\ProductsQuery;
 use Konventix\Commerce\Queries\RevenueQuery;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
@@ -139,6 +151,10 @@ use Konventix\Commerce\WaitingRoom\CommerceWaitingRoomGate;
 use Konventix\Commerce\WaitingRoom\RedisWaitingRoomStore;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventRescheduled;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
@@ -182,6 +198,7 @@ use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Registration\Events\RegistrationSubmitted;
 use Konventix\Registration\Events\WaitlistEntryConverted;
 use Konventix\Registration\Events\WaitlistOfferExpired;
+use Konventix\Resources\Events\StationChanged;
 use Laravel\Pennant\Feature;
 use Spatie\Prometheus\Facades\Prometheus;
 use Stripe\ApiRequestor;
@@ -197,6 +214,92 @@ use Stripe\StripeClient;
  */
 class CommerceServiceProvider extends ModuleServiceProvider
 {
+    /**
+     * F5b/F5c (ADR-0087): where the goods of a pickup order are collected and
+     * what the guest brings, one block shared by every mail that speaks of the
+     * order's pickup — the order confirmation, the bank-transfer confirmation,
+     * the payment-received mail, the pickup-code mail and the reminder. Point
+     * (or the operator's address), the forfeit note (D-COM-29), the pickup code
+     * (or the promise that it follows the payment) and the photo-ID line for
+     * 16/18 goods (D-COM-33). Every directive on a line of its own (the Blade
+     * trap in `.ai/rules/app-modules-src.md`) and every condition one field
+     * and at most one comparison (Messaging's `TemplateOverrideGuard`:
+     * `TemplateRegistryTest` round-trips every default through it). Nothing for an order without
+     * goods to collect (`fulfillmentType` `none`). Expects `fulfillmentType`,
+     * `pickupPointName`, `pickupAddress`, `pickupCode` and `minimumAge`.
+     */
+    private const string FULFILLMENT_MAIL_DE = <<<'BLADE'
+        @if ($fulfillmentType === 'pickup_at_event')
+        <p><strong>Abholung bei der Veranstaltung</strong></p>
+        @if ($pickupPointName)
+        <p>Du holst deine Bestellung bei der Veranstaltung an der Abholstation
+        <strong>{{ $pickupPointName }}</strong> ab.</p>
+        @else
+        <p>Du holst deine Bestellung bei der Veranstaltung ab; die Abholstation
+        nennen wir dir rechtzeitig vorher.</p>
+        @endif
+        <p>Was bis zum Ende der Veranstaltung nicht abgeholt ist, verfällt.</p>
+        @endif
+        @if ($fulfillmentType === 'pickup')
+        <p><strong>Abholung beim Veranstalter</strong></p>
+        @if ($pickupAddress)
+        <p>Du holst deine Bestellung hier ab: {{ $pickupAddress }}</p>
+        @else
+        <p>Wo du deine Bestellung abholst, sagt dir der Veranstalter.</p>
+        @endif
+        @endif
+        @if ($fulfillmentType !== 'none')
+        @if ($pickupCode)
+        <p>Dein Abholcode: <strong>{{ $pickupCode }}</strong><br>
+        Zeig ihn bei der Abholung vor oder lass den QR-Code scannen; wer den Code zeigt,
+        bekommt die Ware.</p>
+        @else
+        <p>Deinen Abholcode bekommst du in einer eigenen Mail, sobald deine Bestellung bezahlt ist.</p>
+        @endif
+        @if ($minimumAge)
+        <p>Ein Teil der Ware ist erst ab {{ $minimumAge }} Jahren. Bring bitte einen Ausweis
+        mit: Bei der Übergabe wird das Alter geprüft.</p>
+        @endif
+        @endif
+
+        BLADE;
+
+    private const string FULFILLMENT_MAIL_EN = <<<'BLADE'
+        @if ($fulfillmentType === 'pickup_at_event')
+        <p><strong>Pickup at the event</strong></p>
+        @if ($pickupPointName)
+        <p>You collect your order at the event, at the pickup point
+        <strong>{{ $pickupPointName }}</strong>.</p>
+        @else
+        <p>You collect your order at the event; we will tell you the pickup
+        point in good time.</p>
+        @endif
+        <p>Goods not collected by the end of the event are forfeited.</p>
+        @endif
+        @if ($fulfillmentType === 'pickup')
+        <p><strong>Pickup at the organiser</strong></p>
+        @if ($pickupAddress)
+        <p>You collect your order here: {{ $pickupAddress }}</p>
+        @else
+        <p>The organiser will tell you where to collect your order.</p>
+        @endif
+        @endif
+        @if ($fulfillmentType !== 'none')
+        @if ($pickupCode)
+        <p>Your pickup code: <strong>{{ $pickupCode }}</strong><br>
+        Show it when you collect, or have the QR code scanned; whoever shows the
+        code gets the goods.</p>
+        @else
+        <p>You will get your pickup code in a separate mail as soon as your order is paid.</p>
+        @endif
+        @if ($minimumAge)
+        <p>Part of the goods is for people aged {{ $minimumAge }} or over. Please bring
+        photo ID: the age is checked when the goods are handed over.</p>
+        @endif
+        @endif
+
+        BLADE;
+
     /**
      * Core module: always active for every brand, never gated.
      */
@@ -269,6 +372,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         RateLimiter::for('commerce-pos-poll', static fn (Request $request): Limit => Limit::perMinute(240)
             ->by('commerce-pos-poll:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
+        // F5d: the pickup console's reads and writes, including its 15 s refresh.
+        RateLimiter::for('commerce-pickups', static fn (Request $request): Limit => Limit::perMinute(240)
+            ->by('commerce-pickups:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
         RateLimiter::for('coupon-apply', static fn (Request $request): array => [
             Limit::perMinute(10)->by('coupon-apply:user:'.(string) ($request->user()?->getAuthIdentifier() ?? 'guest')),
@@ -411,6 +518,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // The shop's product DTOs and slug map (0.24.2 A2), in the `shop` scope.
         Product::observe(InvalidateShopCatalogue::class);
         ProductVariant::observe(InvalidateShopCatalogue::class);
+        // F5a: a category's name, order or description is part of the shop page.
+        ProductCategory::observe(InvalidateShopCatalogue::class);
 
         // Offerable settlement accounts per brand (0.24.2 A5), scope `settlement`.
         SettlementAccount::observe(InvalidateSettlementSnapshots::class);
@@ -460,6 +569,17 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectIssuedAdmission::class, 'handleAnnounced']);
         Event::listen(AdmissionRevoked::class, [ProjectIssuedAdmission::class, 'handleRevoked']);
 
+        // F5b (ADR-0087, D-COM-25): the stations of the events' hall plans,
+        // so an event's pickup point resolves from Commerce's own read model.
+        Event::listen(StationChanged::class, ProjectEventStation::class);
+
+        // F5c (D-COM-32): when an event starts, for the reminder the day
+        // before. Replayable with `event:replay-details --with-state`.
+        Event::listen(EventCreated::class, [ProjectEventSchedule::class, 'handleCreated']);
+        Event::listen(EventRescheduled::class, [ProjectEventSchedule::class, 'handleRescheduled']);
+        Event::listen(EventDetailsUpdated::class, [ProjectEventSchedule::class, 'handleDetailsUpdated']);
+        Event::listen(EventCancelled::class, [ProjectEventSchedule::class, 'handleCancelled']);
+
         // ADR-0048: a paid order gets its Rechnung the moment it is paid —
         // card-paid registrations and every cart order got no document
         // before this.
@@ -471,6 +591,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // registration order, and this one reads the snapshot
         // MarkInvoicePaid has just written (it emits no event of its own).
         Event::listen(OrderPaid::class, SendPaymentReceivedMailOnOrderPaid::class);
+
+        // F5c (D-COM-22): a paid pickup order's payer gets the code, whichever
+        // way it was paid. Queued after the commit, so independent of the
+        // order of the listeners above.
+        Event::listen(OrderPaid::class, SendPickupCodeMailOnOrderPaid::class);
 
         // ADR-0071 point 5: a bank transfer start issues its Rechnung at
         // placement (the invoice number is the payment reference) and the
@@ -509,6 +634,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen([CouponRedeemed::class, CouponRedemptionReleased::class], RecordCouponMetrics::class);
         Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
         Event::listen([CartExpired::class, StockExhausted::class], RecordCartMetrics::class);
+        Event::listen([OrderLinePrepared::class, OrderLineHandedOver::class], RecordPickupMetrics::class);
+        Event::listen(PickupReminderSent::class, RecordPickupReminderMetrics::class);
     }
 
     /**
@@ -704,7 +831,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // sweep that silently fails to register would look like "no invoices
         // are overdue" rather than like a bug.
         if ($this->app->runningInConsole()) {
-            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class]);
+            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class, RemindPickupOrdersCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -761,6 +888,15 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // reason as the sweep above — a slow run must not stack a
             // second tick's dispatches on top of the first's.
             $schedule->command(WaitingRoomTick::class)->everyMinute()->withoutOverlapping();
+
+            // F5c (D-COM-32): the pickup reminder is due at 09:00 on the
+            // event's own clock, so the sweep runs every quarter hour and
+            // asks each event's zone. Offset from the other sweeps.
+            // `withoutOverlapping(15)`: the mutex expires after one cadence, so a
+            // run that was killed cannot silence the reminders for a day (the
+            // default lock lives 24 hours). Overlap is harmless anyway — the
+            // order's stamp is taken under its row lock.
+            $schedule->command(RemindPickupOrdersCommand::class)->cron('11,26,41,56 * * * *')->withoutOverlapping(15);
         });
     }
 
@@ -951,6 +1087,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     @endif
                     <p>Gesamt: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
+
+                    BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
                     @if ($reservationUntil)
                     <p>Deine Reservierung gilt bis {{ $reservationUntil }} — schließ die
                     Zahlung bis dahin ab.</p>
@@ -987,6 +1125,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endforeach
                     @endif
                     <p>Total: <strong>{{ $totalGross }} {{ $currency }}</strong></p>
+
+                    BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
                     @if ($reservationUntil)
                     <p>Your reservation holds until {{ $reservationUntil }} — please
                     complete payment before then.</p>
@@ -1016,6 +1156,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'ordersUrl' => 'https://example.test/my/orders',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'payUrl' => 'https://example.test/cart',
+                'fulfillmentType' => 'pickup_at_event',
+                'pickupPointName' => 'Infopoint',
+                'pickupAddress' => null,
+                'pickupCode' => 'K7QM-4XWD',
+                'minimumAge' => 16,
             ],
         ));
 
@@ -1062,7 +1207,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @if ($invoiceNumber)
                     <p>Deine Rechnung <strong>{{ $invoiceNumber }}</strong> liegt dieser Mail bei.</p>
                     @endif
+                    @if ($fulfillmentType === 'none')
                     <p>Dein Ticket bekommst du, sobald die Überweisung bei uns eingegangen ist.</p>
+                    @endif
+
+                    BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -1098,7 +1247,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @if ($invoiceNumber)
                     <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is attached.</p>
                     @endif
+                    @if ($fulfillmentType === 'none')
                     <p>Your ticket follows once the transfer has reached us.</p>
+                    @endif
+
+                    BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
@@ -1119,6 +1272,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'giroCodeAttached' => true,
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
+                'fulfillmentType' => 'none',
+                'pickupPointName' => null,
+                'pickupAddress' => null,
+                'pickupCode' => null,
+                'minimumAge' => null,
             ],
         ));
 
@@ -1294,6 +1452,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     @endif
                     <p>Enthält deine Bestellung ein Ticket, bekommst du es gleich in einer
                     eigenen Mail.</p>
+
+                    BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
                     <p><a href="{{ $orderUrl }}">Bestellung ansehen</a></p>
                     <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
                     BLADE,
@@ -1310,6 +1470,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     <p>Your invoice <strong>{{ $invoiceNumber }}</strong> is now paid.</p>
                     @endif
                     <p>If your order includes a ticket, it follows in a separate mail.</p>
+
+                    BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
                     <p><a href="{{ $orderUrl }}">View order</a></p>
                     <p><a href="{{ $ordersUrl }}">My orders</a></p>
                     BLADE,
@@ -1325,6 +1487,222 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'invoiceNumber' => 'KVX-2026-00042',
                 'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
                 'ordersUrl' => 'https://example.test/my/orders',
+                'fulfillmentType' => 'pickup_at_event',
+                'pickupPointName' => 'Infopoint',
+                'pickupAddress' => null,
+                'pickupCode' => 'K7QM-4XWD',
+                'minimumAge' => null,
+            ],
+        ));
+
+        // F5c (D-COM-22, ADR-0087 point 5): the mail a pickup order's payer gets
+        // the moment the order is paid — whichever way it was paid, which the
+        // other payment mails do not all cover (a card payment gets the
+        // invoice mail only) — with the code in the text and its QR attached
+        // (`SendPickupCodeMailOnOrderPaid`). The block in the middle is the
+        // one every pickup mail shares. Contractual: it carries what the guest
+        // needs to collect what they paid for, so no topic and no opt-out.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.pickup-code',
+            subjects: [
+                'de' => 'Dein Abholcode zu Bestellung {{ $orderNumberShort }}',
+                'en' => 'Your pickup code for order {{ $orderNumberShort }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>deine Bestellung <strong>{{ $orderNumberShort }}</strong> ist bezahlt. Hier
+                    steht, wie du sie abholst.</p>
+                    @if ($eventName)
+                    <p>Veranstaltung: <strong>{{ $eventName }}</strong>
+                    @if ($eventStartsAt)
+                    ({{ $eventStartsAt }})
+                    @endif
+                    </p>
+                    @endif
+                    <table>
+                    <tbody>
+                    @foreach ($lines as $line)
+                    <tr>
+                    <td>{{ $line['label'] }}</td>
+                    <td>{{ $line['quantity'] }}×</td>
+                    </tr>
+                    @endforeach
+                    </tbody>
+                    </table>
+
+                    BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR-Code zum Abholcode {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>Den QR-Code findest du auch auf der Bestellseite.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung mit QR-Code ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>your order <strong>{{ $orderNumberShort }}</strong> is paid. Here is how you
+                    collect it.</p>
+                    @if ($eventName)
+                    <p>Event: <strong>{{ $eventName }}</strong>
+                    @if ($eventStartsAt)
+                    ({{ $eventStartsAt }})
+                    @endif
+                    </p>
+                    @endif
+                    <table>
+                    <tbody>
+                    @foreach ($lines as $line)
+                    <tr>
+                    <td>{{ $line['label'] }}</td>
+                    <td>{{ $line['quantity'] }}×</td>
+                    </tr>
+                    @endforeach
+                    </tbody>
+                    </table>
+
+                    BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR code for pickup code {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>You will also find the QR code on the order page.</p>
+                    <p><a href="{{ $orderUrl }}">View order with QR code</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'fulfillmentType' => 'pickup_at_event',
+                'pickupPointName' => 'Infopoint',
+                'pickupAddress' => null,
+                'pickupCode' => 'K7QM-4XWD',
+                'minimumAge' => 16,
+                'lines' => [
+                    ['label' => 'Club-Mate 0,5 l', 'quantity' => 6],
+                ],
+                'eventName' => 'SX31',
+                'eventStartsAt' => '20.11.2026 16:00 CET',
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+                // A preview cannot resolve `cid:`.
+                'qrContentId' => null,
+            ],
+        ));
+
+        // F5c (D-COM-32): the morning before the event, to everybody who
+        // still has goods to collect (`RemindPickupOrders`). Transactional,
+        // like the mail above: it repeats the code and the forfeit note of an
+        // order somebody paid for, so it carries no topic and no opt-out.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'commerce.pickup-reminder',
+            subjects: [
+                'de' => 'Erinnerung: Deine Bestellung {{ $orderNumberShort }} wartet auf dich',
+                'en' => 'Reminder: your order {{ $orderNumberShort }} is waiting for you',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    @if ($eventName)
+                    <p>morgen ist <strong>{{ $eventName }}</strong>
+                    @if ($eventStartsAt)
+                    (Beginn: {{ $eventStartsAt }})
+                    @endif
+                    — und deine Vorbestellung <strong>{{ $orderNumberShort }}</strong> wartet auf die
+                    Abholung.</p>
+                    @else
+                    <p>morgen ist die Veranstaltung — und deine Vorbestellung
+                    <strong>{{ $orderNumberShort }}</strong> wartet auf die Abholung.</p>
+                    @endif
+                    <p>Das ist noch abzuholen:</p>
+                    <table>
+                    <tbody>
+                    @foreach ($openLines as $line)
+                    <tr>
+                    <td>{{ $line['label'] }}</td>
+                    <td>{{ $line['quantity'] }}×</td>
+                    </tr>
+                    @endforeach
+                    </tbody>
+                    </table>
+
+                    BLADE.self::FULFILLMENT_MAIL_DE.<<<'BLADE'
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR-Code zum Abholcode {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>Den QR-Code findest du auch auf der Bestellseite.</p>
+                    <p><a href="{{ $orderUrl }}">Bestellung mit QR-Code ansehen</a></p>
+                    <p><a href="{{ $ordersUrl }}">Meine Bestellungen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    @if ($eventName)
+                    <p><strong>{{ $eventName }}</strong> is tomorrow
+                    @if ($eventStartsAt)
+                    (starts {{ $eventStartsAt }})
+                    @endif
+                    — and your pre-order <strong>{{ $orderNumberShort }}</strong> is waiting to be
+                    collected.</p>
+                    @else
+                    <p>The event is tomorrow — and your pre-order
+                    <strong>{{ $orderNumberShort }}</strong> is waiting to be collected.</p>
+                    @endif
+                    <p>Still to collect:</p>
+                    <table>
+                    <tbody>
+                    @foreach ($openLines as $line)
+                    <tr>
+                    <td>{{ $line['label'] }}</td>
+                    <td>{{ $line['quantity'] }}×</td>
+                    </tr>
+                    @endforeach
+                    </tbody>
+                    </table>
+
+                    BLADE.self::FULFILLMENT_MAIL_EN.<<<'BLADE'
+                    @if ($qrContentId)
+                    <p><img src="cid:{{ $qrContentId }}" alt="QR code for pickup code {{ $pickupCode }}" width="200" height="200"></p>
+                    @endif
+                    <p>You will also find the QR code on the order page.</p>
+                    <p><a href="{{ $orderUrl }}">View order with QR code</a></p>
+                    <p><a href="{{ $ordersUrl }}">My orders</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'orderNumberShort' => 'A1B2C3D4',
+                'recipientName' => 'Erika Musterfrau',
+                'fulfillmentType' => 'pickup_at_event',
+                'pickupPointName' => 'Infopoint',
+                'pickupAddress' => null,
+                'pickupCode' => 'K7QM-4XWD',
+                'minimumAge' => 16,
+                'openLines' => [
+                    ['label' => 'Club-Mate 0,5 l', 'quantity' => 4],
+                ],
+                'eventName' => 'SX31',
+                'eventStartsAt' => '20.11.2026 16:00 CET',
+                'orderUrl' => 'https://example.test/my/orders/01K5MZ6V4N8YQ2W3J7R9T1X0AB',
+                'ordersUrl' => 'https://example.test/my/orders',
+                // A preview cannot resolve `cid:`.
+                'qrContentId' => null,
             ],
         ));
 
@@ -1808,7 +2186,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                         $products = Product::query()
                             ->published()
                             ->where('event_id', $context['eventId'])
-                            ->with('variants')
+                            ->with(['variants', 'category'])
                             ->orderBy('name')
                             ->get();
 
@@ -1824,6 +2202,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
                         $smallBusinessScheme = $first === null
                             ? false
                             : app(OperatorSettings::class)->sellerForBrand($first->brand_id)->smallBusinessScheme;
+
+                        // F5b (D-COM-25): the event's pickup point, for the
+                        // goods collected there — one read, only when any is.
+                        $pickupPoint = $first === null || ! $products->contains(static fn (Product $product): bool => $product->fulfillment_type->needsEvent())
+                            ? null
+                            : app(PickupPoints::class)->forEvent($first->brand_id, $context['eventId']);
 
                         return [
                             // Whether the amounts below carry any VAT at all
@@ -1847,6 +2231,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                                     $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
                                     $taxCalculator,
                                     $smallBusinessScheme,
+                                    $pickupPoint,
                                 )->toArray())
                                 ->all(),
                         ];
@@ -2028,6 +2413,20 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 icon: 'package',
                 order: 24,
                 query: ProductsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
+        // F5a (D-COM-33): the shop's categories, beside the products and
+        // under the same capability; equal `order` keeps registration order.
+        $registry->add(
+            new NavigationItem(
+                module: 'commerce',
+                label: 'Product categories',
+                url: '/admin/product-categories',
+                icon: 'layers',
+                order: 24,
+                query: ProductCategoriesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

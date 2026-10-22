@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
-use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Admission\Models\Admission;
 use Konventix\Competition\Actions\CreateTeam;
 use Konventix\Competition\Actions\EnterCompetition;
 use Konventix\Competition\Actions\ExpressInterest;
 use Konventix\Competition\Actions\JoinTeamByCode;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\WithdrawalReason;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\AdmissionPresence;
 use Konventix\Competition\Models\Competition;
@@ -33,30 +35,32 @@ use Konventix\Platform\Models\Brand;
  * may create a team, enter, join and register interest without a
  * registration of their own, and the console's person search finds them.
  *
- * The fact comes from Competition's own door-presence projection
- * (`competition_admission_presence`), fed only by Admission's public events,
- * which is how every test here produces it. Nothing reads Admission's tables
- * (ADR-0004).
+ * Since ADR-0085 the gate asks Platform's `TicketHolding`, which Admission
+ * answers from its own rows; the person search still reads Competition's
+ * presence projection, fed by Admission's events. So every helper here does
+ * both, as Admission does: it writes the admission row and announces it. A
+ * revocation goes through Admission itself (a cancelled registration), so
+ * the lock it held is released the real way and D-CMP-39 follows.
  *
  * Two traps shape the file:
  *
  * 1. **The module gate.** `ProjectAdmissionPresence` short-circuits while
  *    `competition` is off for the event's brand, so a test that forgot
- *    `activateModule()` writes no row and passes every *refusal* for the
- *    wrong reason. Every test that expects a row activates the module, and
- *    every refusal is asked of a person who was eligible a moment earlier in
- *    the same test (`EligibilityWithdrawalTest`'s pattern).
+ *    `activateModule()` writes no row and the person search finds nobody.
+ *    Every test that expects a row activates the module, and every refusal
+ *    is asked of a person who was eligible a moment earlier in the same test
+ *    (`EligibilityWithdrawalTest`'s pattern).
  * 2. **One definition of the gate.** The Actions ask
  *    `EligibleRegistration::userMayEnter()` and nothing else; the refusals
- *    below come back as `noConfirmedRegistration`, pinned by the `D-CMP-05`
- *    tag its message carries (and keeps through #330's copy change).
+ *    below come back as `noTicketInOwnName`, pinned by the `D-CMP-05`
+ *    tag its message carries (and keeps through #330's and D-CMP-40's copy changes).
  *
  * Helper names prefixed: Pest helpers are process-global across every
  * module's test files (`.ai/rules/tests.md`).
  */
 
 /**
- * The tag only `CompetitionEntryException::noConfirmedRegistration()`
+ * The tag only `CompetitionEntryException::noTicketInOwnName()`
  * carries among that class's refusals, before and after #330's copy change.
  */
 function claimedTicketTestGateRefusal(): string
@@ -65,10 +69,11 @@ function claimedTicketTestGateRefusal(): string
 }
 
 /**
- * An admission issued for the event, the way Admission emits it. An ordinary
- * ticket from a (group) booking is issued with no holder and the buyer in its
- * own column (`IssueAdmissionsForRegistration`); a crew badge names its holder
- * here (`IssueCrewAdmission`). Returns the admission's fresh ULID.
+ * An admission issued for the event, as Admission writes and announces it.
+ * An ordinary ticket from a (group) booking is issued with no holder and the
+ * buyer in its own column (`IssueAdmissionsForRegistration`); a crew badge
+ * names its holder and comes from a shift assignment (`IssueCrewAdmission`).
+ * Returns the admission's ULID.
  */
 function claimedTicketTestIssue(
     string $brandId,
@@ -77,11 +82,23 @@ function claimedTicketTestIssue(
     ?string $buyerUserId = null,
     string $role = 'attendee',
 ): string {
-    $admissionId = (string) Str::ulid();
+    $crew = $role === 'crew';
+
+    /** @var Admission $admission */
+    $admission = Admission::factory()->create([
+        'brand_id' => $brandId,
+        'event_id' => $eventId,
+        'registration_id' => $crew ? null : (string) Str::ulid(),
+        'assignment_id' => $crew ? (string) Str::ulid() : null,
+        'role' => $role,
+        'holder_user_id' => $holderUserId,
+        'buyer_user_id' => $buyerUserId,
+        'state' => $holderUserId === null ? AdmissionState::Issued : AdmissionState::Assigned,
+    ]);
 
     event(new AdmissionIssued(
-        admissionId: $admissionId,
-        registrationId: $role === 'crew' ? null : (string) Str::ulid(),
+        admissionId: $admission->id,
+        registrationId: $admission->registration_id,
         eventId: $eventId,
         brandId: $brandId,
         role: $role,
@@ -90,12 +107,17 @@ function claimedTicketTestIssue(
         buyerUserId: $buyerUserId,
     ));
 
-    return $admissionId;
+    return $admission->id;
 }
 
 /** The ticket is claimed through its link (`ClaimAdmission`, ADR-0032). */
 function claimedTicketTestClaim(string $brandId, string $eventId, string $admissionId, string $holderUserId): void
 {
+    Admission::withoutBrandScope()->whereKey($admissionId)->update([
+        'holder_user_id' => $holderUserId,
+        'state' => AdmissionState::Assigned->value,
+    ]);
+
     event(new AdmissionHolderAssigned(
         admissionId: $admissionId,
         registrationId: (string) Str::ulid(),
@@ -107,23 +129,27 @@ function claimedTicketTestClaim(string $brandId, string $eventId, string $admiss
     ));
 }
 
-/** The ticket is revoked, e.g. because the booking behind it was refunded. */
-function claimedTicketTestRevoke(string $brandId, string $eventId, string $admissionId): void
+/**
+ * The ticket is revoked, because the booking behind it was cancelled or
+ * refunded: Admission revokes it, announces `AdmissionRevoked` and releases
+ * whatever lock it carried.
+ */
+function claimedTicketTestRevoke(string $admissionId): void
 {
-    event(new AdmissionRevoked(
-        admissionId: $admissionId,
-        registrationId: (string) Str::ulid(),
-        eventId: $eventId,
-        brandId: $brandId,
-        revokedByUserId: null,
-        reasonCode: 'registration_cancelled',
-        revokedAt: now()->toIso8601String(),
-    ));
+    competitionRevokeTicket(Admission::withoutBrandScope()->findOrFail($admissionId));
 }
 
-/** An organizer takes the holder's name off the ticket; the ticket stands. */
+/**
+ * An organizer takes the holder's name off the ticket; the ticket stands.
+ * Only for a ticket nothing holds: a locked one refuses (ADR-0085).
+ */
 function claimedTicketTestUnassign(string $brandId, string $eventId, string $admissionId, string $previousHolderUserId): void
 {
+    Admission::withoutBrandScope()->whereKey($admissionId)->update([
+        'holder_user_id' => null,
+        'state' => AdmissionState::Issued->value,
+    ]);
+
     event(new AdmissionHolderUnassigned(
         admissionId: $admissionId,
         registrationId: (string) Str::ulid(),
@@ -251,12 +277,14 @@ it('finds a ticket holder in the console\'s person search', function (): void {
     expect(ParticipantProfile::searchEligible($brand->id, $eventId, 'Tina')->pluck('user_id')->all())->toBe([$holder, $registrant]);
 });
 
-it('closes the gate when the holder is removed, and leaves the roster alone', function (): void {
+it('closes the gate when the holder is removed from a ticket nothing holds yet', function (): void {
+    // A ticket an entry rests on cannot be unassigned at all (ADR-0085,
+    // `TicketLockIntegrationTest`); one that only carries a team that has
+    // entered nothing can.
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = (string) Str::ulid();
 
-    $competition = claimedTicketTestCompetition($eventId);
     $secondCompetition = claimedTicketTestCompetition($eventId, 'side-cup');
 
     $captain = competitionEligibleUser($eventId, $brand->id);
@@ -265,11 +293,9 @@ it('closes the gate when the holder is removed, and leaves the roster alone', fu
     $holder = (string) Str::ulid();
     $admissionId = claimedTicketTestHolder($brand->id, $eventId, $holder);
 
-    // Eligible a moment ago: they found a team and entered it.
+    // Eligible a moment ago: they found a team.
     expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
     $team = app(CreateTeam::class)->handle($brand->id, $eventId, 'Tickethalter', $holder);
-    $entrant = app(EnterCompetition::class)->handle($competition, $team, [$holder]);
-    expect($entrant->state)->toBe(EntrantState::Incomplete);
 
     claimedTicketTestUnassign($brand->id, $eventId, $admissionId, $holder);
 
@@ -284,10 +310,9 @@ it('closes the gate when the holder is removed, and leaves the roster alone', fu
     expect(fn () => app(ExpressInterest::class)->handle($secondCompetition, $holder, 'Suche Team'))
         ->toThrow(CompetitionEntryException::class, claimedTicketTestGateRefusal());
 
-    // Not retroactive (§5.1 addendum, point 4): their roster and their entry
-    // are exactly as they were, and none of the refused writes landed.
+    // The team that entered nothing keeps its captain, and none of the
+    // refused writes landed.
     expect(CompetitionTeam::query()->whereKey($team->id)->firstOrFail()->memberUserIds())->toBe([$holder])
-        ->and($entrant->refresh()->state)->toBe(EntrantState::Incomplete)
         ->and($otherTeam->refresh()->memberUserIds())->toBe([$captain])
         ->and(CompetitionInterest::withoutBrandScope()->where('user_id', $holder)->exists())->toBeFalse();
 });
@@ -310,7 +335,7 @@ it('closes the gate when the ticket is revoked', function (): void {
     $team = app(CreateTeam::class)->handle($brand->id, $eventId, 'Tickethalter', $holder);
     $entrant = app(EnterCompetition::class)->handle($competition, $team, [$holder]);
 
-    claimedTicketTestRevoke($brand->id, $eventId, $admissionId);
+    claimedTicketTestRevoke($admissionId);
 
     // A revoked admission admits nobody: the row is gone (§6).
     expect(AdmissionPresence::withoutBrandScope()->whereKey($admissionId)->exists())->toBeFalse()
@@ -323,36 +348,41 @@ it('closes the gate when the ticket is revoked', function (): void {
     expect(fn () => app(ExpressInterest::class)->handle($secondCompetition, $holder, 'Suche Team'))
         ->toThrow(CompetitionEntryException::class, claimedTicketTestGateRefusal());
 
+    // D-CMP-39 (amending D-CMP-05's "removes nobody"): the holder was the
+    // entry's only player, so the entry is withdrawn with `ticket_lost`. The
+    // team itself keeps its member; it is the entry that ends.
     expect(CompetitionTeam::query()->whereKey($team->id)->firstOrFail()->memberUserIds())->toBe([$holder])
-        ->and($entrant->refresh()->state)->toBe(EntrantState::Incomplete);
+        ->and($entrant->refresh()->state)->toBe(EntrantState::Withdrawn)
+        ->and($entrant->withdrawal_reason)->toBe(WithdrawalReason::TicketLost);
 });
 
-it('keeps a holder with their own confirmed registration eligible after the ticket is revoked', function (): void {
+it('does not keep a holder eligible on a confirmed registration of their own once the ticket is revoked', function (): void {
+    // D-CMP-40: the registration leg is gone, so the ticket is the whole gate.
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = (string) Str::ulid();
 
-    $holder = competitionEligibleUser($eventId, $brand->id);
+    $holder = competitionConfirmedRegistrant($eventId, $brand->id);
     $admissionId = claimedTicketTestHolder($brand->id, $eventId, $holder);
 
-    claimedTicketTestRevoke($brand->id, $eventId, $admissionId);
+    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
 
-    // The ticket leg is gone; the registration leg still stands.
+    claimedTicketTestRevoke($admissionId);
+
     expect(AdmissionPresence::holdsAdmission($brand->id, $eventId, $holder))->toBeFalse()
-        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
+        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeFalse();
 });
 
-it('does not open the gate for a ticket at another event or another brand', function (): void {
+it('does not open the gate for a ticket at another event, this brand\'s or another\'s', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $otherBrand = Brand::factory()->create();
-    // Active on the second brand too, so its row really is written and the
-    // refusal below is the lookup's brand, not the module gate.
     $this->activateModule('competition', $otherBrand);
     $this->withBrand($brand);
 
     $eventA = (string) Str::ulid();
     $eventB = (string) Str::ulid();
+    $eventC = (string) Str::ulid();
     $holder = (string) Str::ulid();
 
     // A claimed ticket at event B of this brand.
@@ -361,11 +391,11 @@ it('does not open the gate for a ticket at another event or another brand', func
     expect(EligibleRegistration::userMayEnter($brand->id, $eventB, $holder))->toBeTrue()
         ->and(EligibleRegistration::userMayEnter($brand->id, $eventA, $holder))->toBeFalse();
 
-    // A claimed ticket at the same event id under the second brand. The
-    // lookup takes the brand explicitly, so it opens that brand's gate only.
-    claimedTicketTestHolder($otherBrand->id, $eventA, $holder);
+    // A claimed ticket at the second brand's event C opens that event only.
+    // `TicketHolding` asks by event, and an event belongs to one brand.
+    claimedTicketTestHolder($otherBrand->id, $eventC, $holder);
 
-    expect(EligibleRegistration::userMayEnter($otherBrand->id, $eventA, $holder))->toBeTrue()
+    expect(EligibleRegistration::userMayEnter($otherBrand->id, $eventC, $holder))->toBeTrue()
         ->and(EligibleRegistration::userMayEnter($brand->id, $eventA, $holder))->toBeFalse();
 });
 
@@ -383,21 +413,23 @@ it('lets a crew badge holder in', function (): void {
     expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $crew))->toBeTrue();
 });
 
-it('backfills a ticket claimed before the deploy through the ownership announcement', function (): void {
-    // #330's acceptance criterion 3 at the listener level: the only thing
-    // Competition ever hears of such a ticket is `admission:announce-ownership`.
+it('lets a ticket claimed before the deploy through without a backfill, which restates only the projection', function (): void {
+    // Since ADR-0085 the gate asks Admission; `admission:announce-ownership`
+    // is what the person search and the door still need (#330 criterion 3).
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = (string) Str::ulid();
     $holder = (string) Str::ulid();
-    $admissionId = (string) Str::ulid();
-    $registrationId = (string) Str::ulid();
 
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeFalse();
+    /** @var Admission $ticket */
+    $ticket = Admission::factory()->assigned($holder)->create(['brand_id' => $brand->id, 'event_id' => $eventId]);
+
+    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue()
+        ->and(AdmissionPresence::holdsAdmission($brand->id, $eventId, $holder))->toBeFalse();
 
     event(new AdmissionOwnershipAnnounced(
-        admissionId: $admissionId,
-        registrationId: $registrationId,
+        admissionId: $ticket->id,
+        registrationId: (string) $ticket->registration_id,
         eventId: $eventId,
         brandId: $brand->id,
         holderUserId: $holder,
@@ -405,12 +437,15 @@ it('backfills a ticket claimed before the deploy through the ownership announcem
         state: 'assigned',
     ));
 
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
+    expect(AdmissionPresence::holdsAdmission($brand->id, $eventId, $holder))->toBeTrue();
 
-    // A later run finds it revoked: the announcement deletes the row.
+    // Revoked later: Admission's own row closes the gate, and the next
+    // announcement removes the projection's row.
+    $ticket->forceFill(['state' => AdmissionState::Revoked])->save();
+
     event(new AdmissionOwnershipAnnounced(
-        admissionId: $admissionId,
-        registrationId: $registrationId,
+        admissionId: $ticket->id,
+        registrationId: (string) $ticket->registration_id,
         eventId: $eventId,
         brandId: $brand->id,
         holderUserId: $holder,
@@ -418,12 +453,15 @@ it('backfills a ticket claimed before the deploy through the ownership announcem
         state: 'revoked',
     ));
 
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeFalse();
+    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeFalse()
+        ->and(AdmissionPresence::holdsAdmission($brand->id, $eventId, $holder))->toBeFalse();
 });
 
-it('does not see a ticket claimed while the module was off, until the announcement runs after enabling', function (): void {
-    // §5.1 addendum, point 6, recorded as behaviour and not as a bug: the
-    // ticket leg inherits the presence listeners' module gate (#298).
+it('sees a ticket claimed while the module was off at once, where only the projection waits for the announcement', function (): void {
+    // §5.1 addendum, point 6, as it stands since ADR-0085: the gate asks
+    // Admission and inherits no module gate; the presence listeners do
+    // (#298), so the person search finds the holder only after
+    // `admission:announce-ownership` has run on the enable.
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $holder = (string) Str::ulid();
@@ -431,12 +469,9 @@ it('does not see a ticket claimed while the module was off, until the announceme
     $admissionId = claimedTicketTestHolder($brand->id, $eventId, $holder);
 
     expect(AdmissionPresence::withoutBrandScope()->whereKey($admissionId)->exists())->toBeFalse()
-        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeFalse();
+        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
 
     $this->activateModule('competition', $brand);
-
-    // Enabling alone changes nothing: the claim was never heard.
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeFalse();
 
     event(new AdmissionOwnershipAnnounced(
         admissionId: $admissionId,
@@ -448,7 +483,8 @@ it('does not see a ticket claimed while the module was off, until the announceme
         state: 'assigned',
     ));
 
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
+    expect(AdmissionPresence::holdsAdmission($brand->id, $eventId, $holder))->toBeTrue()
+        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $holder))->toBeTrue();
 });
 
 it('marks a holder eligible on the competition page', function (): void {

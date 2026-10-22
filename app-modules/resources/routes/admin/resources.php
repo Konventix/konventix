@@ -19,8 +19,10 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\Admin\PlanAdminController;
 use Konventix\Resources\Http\Controllers\Admin\PlanStatsController;
+use Konventix\Resources\Http\Controllers\Admin\PlanViewController;
 use Konventix\Resources\Http\Controllers\Admin\ResourceTypeAdminController;
 use Konventix\Resources\Http\Controllers\Admin\SeatAssignmentAdminController;
+use Konventix\Resources\Http\Controllers\Admin\SeatLocationController;
 
 // Categories (= ResourceType, design §8.1).
 Route::get('/resource-types', [ResourceTypeAdminController::class, 'index'])->name('admin.resource-types.index');
@@ -42,6 +44,24 @@ Route::post('/seating/claims/{claim}/place', [SeatAssignmentAdminController::cla
 Route::get('/seating/bookings/{booking}/options', [SeatAssignmentAdminController::class, 'bookingOptions'])->name('admin.seating.bookings.options');
 Route::post('/seating/bookings/{booking}/transfer', [SeatAssignmentAdminController::class, 'transfer'])->name('admin.seating.bookings.transfer');
 Route::delete('/seating/bookings/{booking}', [SeatAssignmentAdminController::class, 'release'])->name('admin.seating.bookings.release');
+
+// The organiser's plan view (F3b, D-RES-02/03/04/06): a read-only page of an
+// event's published plans for `view-resources`, its chrome-less beamer and
+// print variant, the live occupancy, and the saved views of a plan. The view
+// itself is in the URL; the server never reads it.
+Route::get('/seating/plan', [PlanViewController::class, 'events'])->name('admin.seating.plan');
+Route::get('/events/{event}/seating/plan', [PlanViewController::class, 'show'])->name('admin.events.seating.plan');
+Route::get('/events/{event}/seating/beamer', [PlanViewController::class, 'beamer'])->name('admin.events.seating.beamer');
+
+// The plan view where the organiser works (F3c, D-RES-04): the same prop as
+// JSON for the seat assignment's plan and the check-in desks' seat locator,
+// and the places of some tickets or people at one event for the locator.
+Route::get('/events/{event}/seating/plan-data', [PlanViewController::class, 'data'])->name('admin.events.seating.plan-data');
+Route::get('/events/{event}/seating/seats', SeatLocationController::class)->name('admin.events.seating.seats');
+Route::get('/seating/plans/{plan}/occupancy', [PlanViewController::class, 'occupancy'])->name('admin.seating.plans.occupancy');
+Route::post('/seating/plans/{plan}/views', [PlanViewController::class, 'store'])->name('admin.seating.plans.views.store');
+Route::put('/seating/views/{preset}', [PlanViewController::class, 'update'])->name('admin.seating.views.update');
+Route::delete('/seating/views/{preset}', [PlanViewController::class, 'destroy'])->name('admin.seating.views.destroy');
 
 // Plans (design §8.2).
 Route::get('/plans', [PlanAdminController::class, 'index'])->name('admin.plans.index');

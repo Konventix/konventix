@@ -6,6 +6,53 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] Ticket lock and "holds a valid ticket" (0.34.0 X02, #572, ADR-0085,
+      D-ADM-08, D-PLT-23, D-CMP-40): `admission_locks` with
+      `Actions\{LockAdmission,ReleaseAdmissionLocks,ReleaseLocksOfRevokedAdmission}`
+      off Platform's `AdmissionLockRequested`/`AdmissionLockReleased` and
+      Admission's own `AdmissionRevoked`; `AdmissionLocked`/`AdmissionUnlocked`
+      (`released`/`revoked`/`refused`); guards in `AssignHolder`,
+      `UnassignHolder`, `ClaimAdmission` and `IssueAdmissionClaimLink`
+      (`AdmissionLockedException` naming the labels); `AdmissionTicketHolding`
+      tagged for Platform's `TicketHolding`; the lock badge and disabled
+      holder actions in the ticket manager and on the console ticket page;
+      `admission_ticket_locks_total` on the sale dashboard.
+- [x] Lock hardening after review (#596, ADR-0085 points 8–10): one lock
+      order (reference advisory lock, admission rows in ULID order, lock
+      rows) in `LockAdmission`, `ReleaseAdmissionLocks`,
+      `ReleaseLocksOfRevokedAdmission` and `RevokeAdmissionsForRegistration`;
+      keys checked and refused at the Action's door; the repair command
+      `admission:release-locks`. `TicketLockRaceTest` races a lock and its
+      release on two connections.
+- [ ] If orphaned locks turn out to be more than a rarity, add a
+      reconciliation the origin drives (it announces its live references,
+      Admission drops the rest) instead of the hand repair.
+- [x] Wave 2 of 0.34.0: Competition requests a lock per entry member and
+      reacts to `AdmissionUnlocked` (D-CMP-39, re-asking `TicketHolding`
+      first; F1b, #590); Commerce asks `TicketHolding` before
+      `pickup_at_event` (D-COM-21, F5b, #587). Both on ADR-0085's contract,
+      nothing changed here. Competition words its labels in the brand's
+      language rather than the requester's.
+- [ ] The holder's own ticket page (`/my/tickets/{admission}`) does not say
+      the ticket is locked; only the buyer's ticket manager and the console
+      do. Add the badge there if holders ask why a friend cannot take it back.
+- [ ] Lock labels are frozen in the requester's locale (ADR-0085 point 7);
+      revisit with a Platform label registry if mixed-language consoles
+      make that a problem.
+- [ ] Locks are not in the holder's GDPR export (they carry ids and the
+      origin's label only). Add them if a subject request ever asks why a
+      ticket could not move.
+- [x] The ticket page, the claim page and the ticket manager send the event's
+      time and an invitation's expiry as ISO 8601 instants instead of server
+      strings (#569, ADR-0088); the PDF words the event's time in the holder's
+      language (`OperatorDateTimeFormat::wordedRange()`, D-PLT-22).
+- [x] The check-in desk's UI slot (F3c, #593, D-RES-04): `admission.entrance.check-in`
+      on Einlass → Check-in, resolved by `Platform\Slots\ConsoleSlots`, the
+      selected guest bound as `subject-ids`/`subject-names`, the row menu's
+      "Show seat on the plan" (`attendeeColumns`' `onShowSeat`). Resources fills
+      it with the seat on the plan. `EntranceCheckInSeatSlotTest`, vitest for the
+      page and the row action.
+
 - [x] Entrance PWA slice 1 (#328): Einlass page with Devices and Checkpoints
       tabs, device expiry, once-only pairing QR, `#pair=` pairing, token in
       IndexedDB, wipe on 401; `admission.entrance-desk` gained

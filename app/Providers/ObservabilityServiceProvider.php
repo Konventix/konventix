@@ -33,6 +33,7 @@ use Konventix\Admission\Health\AdmissionTokenPepperCheck;
 use Konventix\Commerce\Health\WaitingRoomCheck;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Environment\InstanceVersion;
 use Konventix\Platform\Observability\GaugeSnapshots;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Observability\MetricDefinition;
@@ -421,7 +422,7 @@ class ObservabilityServiceProvider extends ServiceProvider
             ->name('build_info')
             ->label('version')
             ->helpText('Always 1; the version label is the deployed image tag.')
-            ->value(fn (): array => [[1, [(string) config('app.version')]]]);
+            ->value(fn (): array => [[1, [app(InstanceVersion::class)->full()]]]);
 
         Prometheus::addGauge('Health check status')
             ->name('health_check_status')

@@ -88,7 +88,6 @@ describe('events, content, blocks, sponsoring, staffing, agenda and community (T
             '/app-modules/content/resources/js/pages/content/Show.vue',
             '/app-modules/event/resources/js/components/blocks/EventHeroBlock.vue',
             '/app-modules/event/resources/js/components/CalendarLink.vue',
-            '/app-modules/event/resources/js/components/countdown/CountdownTimer.vue',
             '/app-modules/event/resources/js/components/VenueCarousel.vue',
             '/app-modules/event/resources/js/pages/event/Index.vue',
             '/app-modules/event/resources/js/pages/event/Landing.vue',
@@ -97,6 +96,7 @@ describe('events, content, blocks, sponsoring, staffing, agenda and community (T
             '/app-modules/sponsoring/resources/js/components/blocks/SponsorHeroBlock.vue',
             '/app-modules/sponsoring/resources/js/components/EventSponsorsSection.vue',
             '/app-modules/staffing/resources/js/components/CrewSection.vue',
+            '/resources/js/components/countdown/CountdownTimer.vue',
         ],
         { query: '?raw', import: 'default', eager: true },
     );

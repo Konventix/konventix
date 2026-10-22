@@ -9,11 +9,14 @@ import {
     hitRadiusWorld,
     hitTest,
     hitTestPlaces,
+    orientedCorner,
     planTree,
     polygonPoints,
     shapeBbox,
     shapeCenter,
 } from './geometry';
+import type { QuarterTurns } from './transform';
+import { rotateVector } from './transform';
 
 type Element = Konventix.Resources.Data.PlanElementData;
 type Document = Konventix.Resources.Data.PlanDocumentData;
@@ -50,6 +53,8 @@ function element(
         fixtureType: null,
         text: null,
         fontSizeMm: null,
+        stationType: null,
+        active: null,
         ...overrides,
     };
 }
@@ -369,5 +374,76 @@ describe('hitTestPlaces', () => {
             'stage',
         );
         expect(hitTestPlaces([stage], { x: 8200, y: 5000 }, 100)).toBeNull();
+    });
+});
+
+describe('orientedCorner', () => {
+    const area = { minX: 0, minY: 0, maxX: 4000, maxY: 2000 };
+
+    it('is the plan corner itself for the identity', () => {
+        expect(orientedCorner(area, { quarterTurns: 0 }, 'top-left')).toEqual({
+            x: 0,
+            y: 0,
+        });
+        expect(orientedCorner(area, { quarterTurns: 0 }, 'top-right')).toEqual({
+            x: 4000,
+            y: 0,
+        });
+    });
+
+    it('follows the corner that lands top-left on screen as the plan turns clockwise', () => {
+        // 90° cw: the plan's bottom-left corner comes to the top-left;
+        // 180°: the bottom-right; 270°: the top-right.
+        expect(orientedCorner(area, { quarterTurns: 1 }, 'top-left')).toEqual({
+            x: 0,
+            y: 2000,
+        });
+        expect(orientedCorner(area, { quarterTurns: 2 }, 'top-left')).toEqual({
+            x: 4000,
+            y: 2000,
+        });
+        expect(orientedCorner(area, { quarterTurns: 3 }, 'top-left')).toEqual({
+            x: 4000,
+            y: 0,
+        });
+    });
+
+    it('follows the corner that lands top-right on screen', () => {
+        expect(orientedCorner(area, { quarterTurns: 1 }, 'top-right')).toEqual({
+            x: 0,
+            y: 0,
+        });
+        expect(orientedCorner(area, { quarterTurns: 2 }, 'top-right')).toEqual({
+            x: 0,
+            y: 2000,
+        });
+        expect(orientedCorner(area, { quarterTurns: 3 }, 'top-right')).toEqual({
+            x: 4000,
+            y: 2000,
+        });
+    });
+
+    it('picks the extreme corner on screen for every turn, off the origin too', () => {
+        const offset = { minX: 1500, minY: -700, maxX: 5500, maxY: 1300 };
+
+        for (const quarterTurns of [0, 1, 2, 3] as QuarterTurns[]) {
+            const o = { quarterTurns };
+            const corners = [
+                { x: offset.minX, y: offset.minY },
+                { x: offset.maxX, y: offset.minY },
+                { x: offset.maxX, y: offset.maxY },
+                { x: offset.minX, y: offset.maxY },
+            ].map((corner) => rotateVector(corner, o));
+            const left = Math.min(...corners.map((corner) => corner.x));
+            const right = Math.max(...corners.map((corner) => corner.x));
+            const top = Math.min(...corners.map((corner) => corner.y));
+
+            expect(
+                rotateVector(orientedCorner(offset, o, 'top-left'), o),
+            ).toEqual({ x: left, y: top });
+            expect(
+                rotateVector(orientedCorner(offset, o, 'top-right'), o),
+            ).toEqual({ x: right, y: top });
+        }
     });
 });

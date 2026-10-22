@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Illuminate\Support\Collection;
+use Konventix\Commerce\Enums\AgeRestriction;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Models\Product;
@@ -36,6 +38,14 @@ final class ProductData extends Data
         public readonly PriceDisplay $priceDisplay,
         public readonly bool $published,
         public readonly array $variants,
+        public readonly ?string $categoryId = null,
+        public readonly AgeRestriction $ageRestriction = AgeRestriction::None,
+        /** ISO-8601 instant; the editor turns it into a wall clock in the reader's zone. */
+        public readonly ?string $preOrderDeadlineAt = null,
+        /** D-COM-34: the deposit per unit, VAT included, as the operator entered it. */
+        public readonly ?string $depositGross = null,
+        /** F5b (D-COM-21): how the goods reach the buyer. */
+        public readonly FulfillmentType $fulfillmentType = FulfillmentType::None,
     ) {}
 
     /**
@@ -71,8 +81,14 @@ final class ProductData extends Data
                     stockCapacity: $variant->stock_capacity,
                     position: $variant->position,
                     remaining: $variant->remaining(),
+                    depositGross: $variant->deposit_gross,
                 ))
                 ->all()),
+            categoryId: $product->category_id,
+            ageRestriction: $product->age_restriction,
+            preOrderDeadlineAt: $product->pre_order_deadline_at?->toIso8601String(),
+            depositGross: $product->deposit_gross,
+            fulfillmentType: $product->fulfillment_type,
         );
     }
 }

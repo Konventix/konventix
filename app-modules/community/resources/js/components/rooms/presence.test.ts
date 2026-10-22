@@ -6,9 +6,15 @@ type Person = Konventix.Community.Data.ShoutboxPresenceData;
 
 const person = (
     ref: string,
-    displayName: string,
+    username: string,
     status: 'online' | 'away' = 'online',
-): Person => ({ ref, displayName, status, checkedIn: false });
+): Person => ({
+    ref,
+    username,
+    status,
+    checkedIn: false,
+    displayName: undefined,
+});
 
 const delta = (
     change: PresenceDelta['change'],
@@ -25,11 +31,11 @@ const delta = (
 const empty: PresenceLists = { presence: [], hub: [] };
 
 describe('sortPeople', () => {
-    it('lists online before away, then by name', () => {
+    it('lists online before away, then by handle', () => {
         const sorted = sortPeople([
-            person('c', 'Cara', 'away'),
-            person('b', 'Bob'),
-            person('a', 'Ada'),
+            person('c', 'cara', 'away'),
+            person('b', 'bob'),
+            person('a', 'ada'),
         ]);
 
         expect(sorted.map((entry) => entry.ref)).toEqual(['a', 'b', 'c']);
@@ -40,14 +46,14 @@ describe('applyDelta', () => {
     it('adds a person who joined the room', () => {
         const next = applyDelta(
             empty,
-            delta('joined', 'room', person('a', 'Ada')),
+            delta('joined', 'room', person('a', 'ada')),
         );
 
         expect(next.presence.map((entry) => entry.ref)).toEqual(['a']);
     });
 
     it('keeps the raw hub entry when somebody opens the room, and shows them once', () => {
-        const ada = person('a', 'Ada');
+        const ada = person('a', 'ada');
         const next = applyDelta(
             { presence: [], hub: [ada] },
             delta('joined', 'room', ada),
@@ -59,7 +65,7 @@ describe('applyDelta', () => {
     });
 
     it('does not show somebody on the hub who is already in the room', () => {
-        const ada = person('a', 'Ada');
+        const ada = person('a', 'ada');
         const next = applyDelta(
             { presence: [ada], hub: [] },
             delta('joined', 'hub', ada),
@@ -70,8 +76,8 @@ describe('applyDelta', () => {
     });
 
     it('shows a person on the hub again when they leave the room after a dropped hub join', () => {
-        const ada = person('a', 'Ada');
-        const bob = person('b', 'Bob');
+        const ada = person('a', 'ada');
+        const bob = person('b', 'bob');
 
         // The hub join of Ada was dropped by the socket: the beat's answer
         // listed her on the hub, she opened the room, then left it.
@@ -88,8 +94,8 @@ describe('applyDelta', () => {
 
     it('replaces a row on a status change instead of duplicating it', () => {
         const next = applyDelta(
-            { presence: [person('a', 'Ada')], hub: [] },
-            delta('status', 'room', person('a', 'Ada', 'away')),
+            { presence: [person('a', 'ada')], hub: [] },
+            delta('status', 'room', person('a', 'ada', 'away')),
         );
 
         expect(next.presence).toHaveLength(1);
@@ -97,7 +103,7 @@ describe('applyDelta', () => {
     });
 
     it('removes a person from the group they left, and only that group', () => {
-        const ada = person('a', 'Ada');
+        const ada = person('a', 'ada');
         const next = applyDelta(
             { presence: [ada], hub: [ada] },
             delta('left', 'hub', ada),

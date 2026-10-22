@@ -9,11 +9,14 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Resources\Models\Plan;
 
 /**
  * The brand's public pages, built from the block types modules register with
- * Platform's CMS: a hero, a countdown to the next event, a card row, the
- * latest-news feed Content contributes, and prose.
+ * Platform's CMS: a hero, a countdown to the next event, the event's ticket
+ * sales, a card row, the latest-news feed Content contributes, and prose — and,
+ * where the first event has a published plan, a `/pages/seating` page holding
+ * Resources' public seat plan block (D-RES-07).
  *
  * Blocks reference their media by ULID and never by URL (ADR-0043) — the
  * page resolves them through the library at render time, which is also what
@@ -55,6 +58,8 @@ final class DemoStaticPageSeeder
             ],
         );
 
+        $this->seatingPage($firstEvent);
+
         $hero = $media['hero'] ?? null;
 
         if ($hero !== null) {
@@ -63,6 +68,48 @@ final class DemoStaticPageSeeder
             // page. Idempotent, so a re-run does not stack references.
             $this->library->recordUsage($hero->getKey(), 'platform', 'static_page', $home->getKey());
         }
+    }
+
+    /**
+     * The public seat plan block (D-RES-07) on a page of its own, for the
+     * first event's published plan — the LAN's, which `DemoResourcesSeeder`
+     * publishes with its pickup point. A brand without one (the trade fair)
+     * gets no page rather than a block that renders nothing. The block loads
+     * the plan and its occupancy from Resources' public endpoints, so the
+     * page stores only the two ULIDs and the switches.
+     */
+    private function seatingPage(?Event $firstEvent): void
+    {
+        if ($firstEvent === null) {
+            return;
+        }
+
+        $plan = Plan::query()
+            ->where('event_id', $firstEvent->getKey())
+            ->whereNotNull('published_at')
+            ->orderBy('name')
+            ->first();
+
+        if ($plan === null) {
+            return;
+        }
+
+        StaticPage::query()->firstOrCreate(
+            ['slug' => 'seating'],
+            [
+                'title' => 'Seating plan',
+                'published_at' => now(),
+                'blocks' => [
+                    ['type' => 'public-seatplan', 'data' => [
+                        'eventId' => $firstEvent->getKey(),
+                        'planId' => $plan->getKey(),
+                        'showLegend' => true,
+                        'showStations' => true,
+                        'showAnnotations' => true,
+                    ]],
+                ],
+            ],
+        );
     }
 
     /**
@@ -92,6 +139,21 @@ final class DemoStaticPageSeeder
             $blocks[] = [
                 'type' => 'countdown',
                 'data' => ['eventId' => $firstEvent->getKey(), 'label' => 'Doors open in'],
+            ];
+
+            // Registration's ticket-sales block (D-REG-25): the event's sold
+            // tickets as one sum. It renders nothing until the event is
+            // listed publicly and has a registration type.
+            $blocks[] = [
+                'type' => 'ticket-stats',
+                'data' => [
+                    'eventId' => $firstEvent->getKey(),
+                    'mode' => 'event',
+                    'registrationTypeIds' => [],
+                    'display' => 'numbers',
+                    'fewLeftThreshold' => 10,
+                    'label' => null,
+                ],
             ];
         }
 

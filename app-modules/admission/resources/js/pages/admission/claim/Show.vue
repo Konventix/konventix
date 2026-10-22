@@ -4,6 +4,7 @@ import { Ticket as TicketIcon } from '@lucide/vue';
 import { ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
+import { formatDateTime } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 
 /**
@@ -94,10 +95,7 @@ function claim(): void {
                 <dd>{{ props.intendedEmail }}</dd>
             </template>
             <dt class="text-text-muted">{{ $t('Offer closes') }}</dt>
-            <!-- datetime-raw: props.expiresAt — already formatted on the
-                 server in the brand's zone, the way the invitation mail
-                 printed it. -->
-            <dd>{{ props.expiresAt }}</dd>
+            <dd>{{ formatDateTime(props.expiresAt) }}</dd>
         </dl>
 
         <p

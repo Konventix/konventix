@@ -40,6 +40,16 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `orderUrl` is the order's own page (`commerce.mine.show`, bugfix round
  * 2026-09-21, Task 9) on the brand host; `ordersUrl` stays the list the
  * template links beside it.
+ *
+ * F5b (ADR-0087): `fulfillmentType` is the order's one way of handing over,
+ * `pickupPointName` the event's pickup point when the mail was sent (null
+ * while it has none), `pickupAddress` the operator's address on one line for
+ * pickup there. Defaulted, additive like `payUrl`.
+ *
+ * F5c (D-COM-22): `pickupCode` is the order's pickup code once it is paid —
+ * set on a free order's confirmation, null on every unpaid one, whose mail
+ * then says the code follows the payment — and `minimumAge` the highest
+ * minimum age among the goods (D-COM-33), which turns on the photo-ID line.
  */
 #[TypeScript]
 final class OrderConfirmationMailData extends Data
@@ -63,5 +73,10 @@ final class OrderConfirmationMailData extends Data
         public readonly ?string $subtotalGross = null,
         /** @var list<array{code: string, discountGross: string}> one row per code */
         public readonly array $coupons = [],
+        public readonly string $fulfillmentType = 'none',
+        public readonly ?string $pickupPointName = null,
+        public readonly ?string $pickupAddress = null,
+        public readonly ?string $pickupCode = null,
+        public readonly ?int $minimumAge = null,
     ) {}
 }

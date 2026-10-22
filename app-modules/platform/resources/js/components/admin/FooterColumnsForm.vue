@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { update as updateFooterColumns } from '@/routes/admin/settings/footer/columns';
+import type { BlockEditorContext } from '@/types/blocks';
 
 /**
  * One footer column set — operator-wide, or one brand's own — edited and
@@ -23,6 +24,8 @@ const props = defineProps<{
     columns: FooterColumn[];
     brandId: string | null;
     types: TypeOption[];
+    /** The editor context for this set's composers (brand, hook options). */
+    context: BlockEditorContext;
     title: string;
     description: string;
 }>();
@@ -117,7 +120,7 @@ function submit(): void {
                         v-model="column.blocks"
                         :types="props.types"
                         :errors="form.errors"
-                        :context="{ media: [], events: [] }"
+                        :context="props.context"
                         :field="`columns.${index}.blocks`"
                     />
                 </div>

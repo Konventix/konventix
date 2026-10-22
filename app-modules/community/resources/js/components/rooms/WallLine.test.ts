@@ -39,7 +39,7 @@ function line(fields: Record<string, unknown>): WallEntry {
         id: '01J00000000000000000000001',
         roomId: 'room-1',
         authorUserId: 'u-2',
-        authorDisplayName: 'Bob',
+        authorUsername: 'bob',
         body: 'Hallo',
         postedAt: '2026-10-06T10:00:00+00:00',
         ...fields,
@@ -60,7 +60,7 @@ describe('WallLine', () => {
         const wrapper = render(
             line({
                 authorUserId: null,
-                authorDisplayName: null,
+                authorUsername: null,
                 body: null,
                 source: 'system',
                 systemKind: 'recorded',
@@ -81,7 +81,7 @@ describe('WallLine', () => {
         const wrapper = render(
             line({
                 authorUserId: null,
-                authorDisplayName: null,
+                authorUsername: null,
                 body: null,
                 source: 'system',
                 systemKind: 'corrected',
@@ -99,7 +99,7 @@ describe('WallLine', () => {
         const wrapper = render(
             line({
                 authorUserId: null,
-                authorDisplayName: null,
+                authorUsername: null,
                 body: null,
                 source: 'system',
                 systemKind: 'voided_by_correction',
@@ -116,7 +116,7 @@ describe('WallLine', () => {
         const wrapper = render(
             line({
                 authorUserId: null,
-                authorDisplayName: null,
+                authorUsername: null,
                 body: 'gg wp',
                 source: 'game',
                 authorLabel: 'xX_Sniper_Xx',
@@ -134,14 +134,14 @@ describe('WallLine', () => {
         const wrapper = render(
             line({
                 authorUserId: 'u-7',
-                authorDisplayName: 'sniper',
+                authorUsername: 'sniper',
                 body: 'gg',
                 source: 'game',
                 authorLabel: 'xX_Sniper_Xx',
             }),
         );
 
-        expect(wrapper.text()).toContain('sniper');
+        expect(wrapper.text()).toContain('@sniper');
         expect(wrapper.text()).not.toContain('(in game)');
         expect(wrapper.text()).toContain('Said in the game:');
     });
@@ -165,9 +165,44 @@ describe('WallLine', () => {
     it('shows a plain web line as before, without a chip', () => {
         const wrapper = render(line({}));
 
-        expect(wrapper.text()).toContain('Bob');
+        expect(wrapper.text()).toContain('@bob');
         expect(wrapper.text()).toContain('Hallo');
         expect(wrapper.find('.sr-only').exists()).toBe(false);
+    });
+
+    // ADR-0065, D-CMM-09: a participant's line carries a handle and no real
+    // name; a person Community has no handle for is a neutral placeholder.
+    it('prints the handle for a participant and a neutral placeholder for nobody known', () => {
+        const known = render(line({}));
+        const unknown = render(line({ authorUsername: null }));
+
+        expect(known.text()).toContain('@bob');
+        expect(unknown.text()).toContain('Participant');
+        expect(unknown.text()).not.toContain('@');
+    });
+
+    it('prints the real name the console sent to the desk, and only there', () => {
+        const desk = render(line({ authorDisplayName: 'Bob Builder' }));
+        const participant = render(line({}));
+
+        expect(desk.text()).toContain('Bob Builder');
+        expect(participant.text()).not.toContain('Bob Builder');
+        expect(participant.text()).toContain('@bob');
+    });
+
+    it('does not mistake a linked player without a handle for an unlinked one', () => {
+        const wrapper = render(
+            line({
+                authorUserId: 'u-7',
+                authorUsername: null,
+                source: 'game',
+                authorLabel: null,
+                body: 'gg',
+            }),
+        );
+
+        expect(wrapper.text()).toContain('Participant');
+        expect(wrapper.text()).not.toContain('(in game)');
     });
 
     it('shows a removed line as the tombstone, with neither body nor author', () => {

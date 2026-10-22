@@ -6,6 +6,21 @@
 
 ## Next
 
+- [x] `ticket-stats` static-page block (0.34.0, F2a, #601; D-REG-25,
+      D-REG-26). `Blocks\TicketStatsBlock` (viewer-independent, limited at
+      the selected types' sale boundaries, editor options through
+      `ProvidesEditorContext`) over `Stats\PublicTicketStats`: SQL aggregates
+      cached once per event in `event:{id}` for 30 s, sold from the active
+      registrations (never `quota.consumed`), total net of blocked and
+      reserved places, the event sum with quota de-duplication. Exact numbers
+      by default, status-only with a "few left" threshold — no number in the
+      props then. Vue block, editor with placeholder, demo home page,
+      `TicketStatsBlockTest` and vitest. Follow-ups: a quota capacity or link
+      edit could bump the event scope (today the 30 s TTL covers it, and the
+      composition cache above would need the same bump to show it sooner); a
+      percentage threshold beside the absolute one; the same figures as an
+      optional strip on `tickets-for-event` if operators ask for one.
+
 - [x] The ticket type reaches Admission (#329, attendee list Task 2).
       `RegistrationConfirmed` gains a trailing `registrationTypeName`, and
       `RegistrationStandingAnnounced` trailing `registrationTypeId`,

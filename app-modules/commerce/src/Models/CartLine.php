@@ -53,6 +53,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $label
  * @property int $quantity
  * @property numeric-string $unit_amount_net
+ * @property numeric-string|null $deposit_gross the deposit per unit, VAT included, when the line was created (D-COM-26, D-COM-34), null for none
  * @property TaxClass $tax_class
  * @property int $position
  * @property Carbon|null $sale_starts_at
@@ -78,6 +79,7 @@ class CartLine extends Model
      */
     protected $attributes = [
         'binding_context' => null,
+        'deposit_gross' => null,
     ];
 
     protected $fillable = [
@@ -88,6 +90,7 @@ class CartLine extends Model
         'label',
         'quantity',
         'unit_amount_net',
+        'deposit_gross',
         'tax_class',
         'position',
         'sale_starts_at',
@@ -95,6 +98,16 @@ class CartLine extends Model
         'binding_context',
         'removed_at',
     ];
+
+    /**
+     * The label of this line's deposit line (D-COM-26), in the language of
+     * the request that asks: the cart prints it, `CartPricing` hands it to
+     * the calculator and the order line keeps it.
+     */
+    public function depositLabel(): string
+    {
+        return __('Deposit — :item', ['item' => $this->label]);
+    }
 
     /**
      * Whether this line is inside its undo window (#219): removed from the
@@ -151,6 +164,7 @@ class CartLine extends Model
             'kind' => CartLineKind::class,
             'quantity' => 'integer',
             'unit_amount_net' => 'decimal:2',
+            'deposit_gross' => 'decimal:2',
             'tax_class' => TaxClass::class,
             'position' => 'integer',
             'sale_starts_at' => 'datetime',

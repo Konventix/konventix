@@ -41,6 +41,11 @@ use Konventix\Platform\Operators\SelectionClass;
  * answers `community.rooms.messages`), so the shared `RoomWall` renders it
  * unchanged. Console copy.
  *
+ * **The one place a room read asks for real names** (`forDesk: true`,
+ * ADR-0065 / ADR-0029, D-CMM-09): the participant routes carry handles only,
+ * the desk — on the operator host, for a moderator who has to know whom they
+ * mute — gets `authorDisplayName` beside the handle.
+ *
  * Classed `EventAddressed` like the other id-addressed event-scoped desk
  * controllers (`TournamentDeskController`, `DeskProofController`): the URL
  * names the subject (`{kind}/{subject}`), nothing is filtered by the
@@ -67,11 +72,11 @@ final class RoomDeskController
         if (is_string($validated['after'] ?? null)) {
             $since = $validated['since'] ?? null;
 
-            return response()->json($this->wall->after($room, $messages, $validated['after'], is_string($since) ? CarbonImmutable::parse($since)->utc() : null)->toArray());
+            return response()->json($this->wall->after($room, $messages, $validated['after'], is_string($since) ? CarbonImmutable::parse($since)->utc() : null, forDesk: true)->toArray());
         }
 
         if (is_string($validated['before'] ?? null)) {
-            return response()->json($this->wall->before($room, $messages, $validated['before'])->toArray());
+            return response()->json($this->wall->before($room, $messages, $validated['before'], forDesk: true)->toArray());
         }
 
         return response()->json($this->wall->snapshot(
@@ -81,6 +86,7 @@ final class RoomDeskController
             canWrite: $dispatcher->can(PostMessage::class, $room, $viewerId),
             canModerate: $dispatcher->can(LockRoom::class, $room, $viewerId),
             viewerRole: app(RoomAccess::class)->roleOf($user, $room),
+            forDesk: true,
         )->toArray());
     }
 
@@ -107,7 +113,7 @@ final class RoomDeskController
             throw ShoutboxWriteException::readOnly()->toValidationException();
         }
 
-        return response()->json($this->wall->line($message)->toArray(), 201);
+        return response()->json($this->wall->line($message, forDesk: true)->toArray(), 201);
     }
 
     public function read(Request $request, string $kind, string $subject, ActionDispatcher $dispatcher): Response

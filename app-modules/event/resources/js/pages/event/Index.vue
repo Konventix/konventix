@@ -1,43 +1,24 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import { CalendarDays, MapPin } from '@lucide/vue';
+import { formatEventDateTime, formatEventRange } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 
 /**
  * The brand's public event list — the "Events" entry in the topbar.
  *
- * Times print exactly as the organizer promised them, with the zone beside
- * them (ADR-0027): these are wall-clock strings, never parsed through
- * `new Date()`. The upcoming/past split is the server's, for the same
- * reason — only it can turn a wall-clock value into a real instant.
+ * Times are the organizer's promised wall clock (ADR-0027) sent as ISO 8601
+ * instants in the event's own zone and worded here on that clock, in the
+ * reader's language (ADR-0088). The upcoming/past split is the server's —
+ * only it compares real instants across events in different zones.
  */
-type EventSummary = {
-    slug: string;
-    name: string;
-    description: string | null;
-    state: string;
-    startsAt: string;
-    endsAt: string;
-    timezone: string;
-    venue: string | null;
-};
-
 const props = defineProps<{
-    upcoming: EventSummary[];
-    past: EventSummary[];
+    upcoming: Konventix.Event.Data.PublicEventSummaryData[];
+    past: Konventix.Event.Data.PublicEventSummaryData[];
 }>();
 </script>
 
 <template>
-    <!--
-    datetime-raw: event.startsAt
-    datetime-raw: event.endsAt
-    datetime-raw: props.event.startsAt
-    datetime-raw: props.event.endsAt
-    An event time is the organizer's wall clock plus a zone label (ADR-0027),
-    not an instant: it is printed exactly as promised, in the zone the label
-    names, and must not be converted to the reader's own.
--->
     <Head :title="$t('Events')" />
 
     <div
@@ -89,11 +70,17 @@ const props = defineProps<{
                             class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-text-muted"
                         >
                             <span class="flex items-center gap-2">
-                                <CalendarDays class="size-4 shrink-0" />
-                                {{ event.startsAt }} – {{ event.endsAt }}
-                                <span class="text-xs"
-                                    >({{ event.timezone }})</span
-                                >
+                                <CalendarDays
+                                    class="size-4 shrink-0"
+                                    aria-hidden="true"
+                                />
+                                {{
+                                    formatEventRange(
+                                        event.startsAt,
+                                        event.endsAt,
+                                        event.timezone,
+                                    )
+                                }}
                             </span>
                             <span
                                 v-if="event.venue"
@@ -136,7 +123,13 @@ const props = defineProps<{
                     >
                         <span class="font-medium">{{ event.name }}</span>
                         <span class="text-sm text-text-muted">
-                            {{ event.startsAt }}
+                            {{
+                                formatEventDateTime(
+                                    event.startsAt,
+                                    event.timezone,
+                                    { timeStyle: undefined },
+                                )
+                            }}
                         </span>
                     </Link>
                 </li>

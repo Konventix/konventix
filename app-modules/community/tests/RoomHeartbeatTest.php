@@ -106,7 +106,7 @@ it('answers the heartbeat with the lists and the live state, and lists a person 
 
         expect($beat->json())->toBe([
             'leave' => false,
-            'presence' => [['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true, 'ref' => $ref]],
+            'presence' => [['username' => communityLiveHandle($ada), 'status' => 'online', 'checkedIn' => true, 'ref' => $ref]],
             'hub' => [],
             'state' => ['notice' => null, 'mute' => null, 'retryAfterSeconds' => null],
         ])
@@ -178,7 +178,7 @@ it('tells a person who lost access to leave, takes them off the list, and refuse
 
         $this->actingAs($bob)->postJson($presence, ['status' => 'online'])->assertOk()
             ->assertJsonCount(1, 'presence')
-            ->assertJsonPath('presence.0.displayName', 'Bob');
+            ->assertJsonPath('presence.0.username', communityLiveHandle($bob));
 
         expect(app(ConnectionState::class)->forRoom($room))->not->toHaveKey($ada->id);
     } finally {
@@ -285,7 +285,7 @@ it('does not list a person whose last beat is older than the listing window', fu
 
         $this->actingAs($bob)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertOk()
             ->assertJsonCount(1, 'presence')
-            ->assertJsonPath('presence.0.displayName', 'Bob');
+            ->assertJsonPath('presence.0.username', communityLiveHandle($bob));
     } finally {
         $this->travelBack();
         communityLiveRedisCleanup($brand->getKey(), Room::withoutBrandScope()->first(), $ada, $bob);

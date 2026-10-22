@@ -305,10 +305,11 @@ describe('with competition off for the brand (§13)', function (): void {
 
         expect(LinkedIdentity::query()->where('user_id', $userId)->exists())->toBeTrue();
 
-        // The eligibility projection is ungated on purpose (design §14): a
+        // The registration projection is ungated on purpose (design §14): a
         // brand switching the module on mid-event must find its confirmed
-        // registrations already there.
-        $eligible = competitionEligibleUser($eventId, (string) $brand->getKey());
+        // registrations already there. (Since D-CMP-40 the entry gate no
+        // longer reads it; it is kept, ungated, until it is dropped.)
+        $eligible = competitionConfirmedRegistrant($eventId, (string) $brand->getKey());
 
         expect(EligibleRegistration::query()->where('user_id', $eligible)->where('is_confirmed', true)->exists())->toBeTrue();
 

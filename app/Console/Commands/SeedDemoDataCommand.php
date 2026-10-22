@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\PublicStorageLink;
 use Closure;
 use Database\Seeders\Demo\DemoAdmissionSeeder;
 use Database\Seeders\Demo\DemoCommerceSeeder;
@@ -208,6 +209,11 @@ class SeedDemoDataCommand extends Command
             // the loop; idempotent.
             if ($sponsoredCompetitionEvents !== []) {
                 Artisan::call('competition:announce-competitions');
+                // The seat plan's team and status overlays (F3d) read
+                // Resources' copy of the entries; restate them as they stand
+                // after the brackets were played, the way an operator
+                // backfills after the rollout.
+                Artisan::call('competition:announce-entrants');
 
                 foreach ($sponsoredCompetitionEvents as [$brand, $competitionEvent]) {
                     $this->inBrand($brand, fn () => $this->sponsoring->selectForCompetitions($competitionEvent));
@@ -286,13 +292,13 @@ class SeedDemoDataCommand extends Command
      */
     private function linkPublicStorage(): void
     {
-        if (file_exists(public_path('storage'))) {
-            return;
-        }
-
         // Relative, so the link resolves both inside the container and on the
-        // host that mounts the project directory.
-        Artisan::call('storage:link', ['--relative' => true], $this->output);
+        // host that mounts the project directory. PublicStorageLink tolerates
+        // a parallel seed linking it first.
+        PublicStorageLink::ensure(
+            public_path('storage'),
+            fn (): int => Artisan::call('storage:link', ['--relative' => true], $this->output),
+        );
     }
 
     private function wipeDatabase(): bool
@@ -405,6 +411,11 @@ class SeedDemoDataCommand extends Command
         $this->inBrand($brand, fn () => $this->commerce->seedShop($brand, $archetype, $firstEvent));
 
         $this->inBrand($brand, fn () => $this->compliance->handle($brand, $members));
+
+        // F5c: after the compliance seed, which prefers members who pay an
+        // order as the subjects its pages are walked as — the drinks order
+        // must not displace a Supporter payer from those.
+        $this->inBrand($brand, fn () => $this->commerce->seedPickupOrder($brand, $firstEvent, $members));
         $this->inBrand($brand, fn () => $this->content->handle($brand, $firstEvent, $members, $archetype));
         $this->inBrand($brand, fn () => $this->staticPages->handle($brand, $firstEvent, $media));
 
@@ -517,7 +528,13 @@ class SeedDemoDataCommand extends Command
         // `.occupancy`) otherwise have nothing seeded to open — independent
         // of the catalogue and the registrations below, so it can be seeded
         // as soon as the event's window exists.
-        $this->inBrand($brand, fn (): Plan => $this->resources->seedPlan($event));
+        $plan = $this->inBrand($brand, fn (): Plan => $this->resources->seedPlan($event));
+
+        // F5b (D-COM-25): a LAN sells drinks to collect at the event, and
+        // that needs the event's one pickup point on its published plan.
+        if ($archetype === EventArchetype::Lan) {
+            $this->inBrand($brand, fn () => $this->resources->seedPickupPoint($plan));
+        }
 
         $confirmed = $this->inBrand($brand, fn (): Collection => $this->registrations->handle(
             $event,

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { formatDateTime } from '@/lib/datetime';
+import { formatEventRange } from '@/lib/datetime';
 import { statusLabel } from './boardLabels';
 
 /**
@@ -43,29 +43,21 @@ const whisker = computed(() => {
         <p>
             {{ $t('Planned') }}:
             {{
-                formatDateTime(props.block.plannedStartsAt, {
-                    timeZone: props.zone ?? undefined,
-                })
-            }}
-            –
-            {{
-                formatDateTime(props.block.plannedEndsAt, {
-                    timeZone: props.zone ?? undefined,
-                })
+                formatEventRange(
+                    props.block.plannedStartsAt,
+                    props.block.plannedEndsAt,
+                    props.zone,
+                )
             }}
         </p>
         <p>
             {{ $t('Projected') }}:
             {{
-                formatDateTime(props.block.projectedStartsAt, {
-                    timeZone: props.zone ?? undefined,
-                })
-            }}
-            –
-            {{
-                formatDateTime(props.block.projectedEndsAt, {
-                    timeZone: props.zone ?? undefined,
-                })
+                formatEventRange(
+                    props.block.projectedStartsAt,
+                    props.block.projectedEndsAt,
+                    props.zone,
+                )
             }}
         </p>
         <p>

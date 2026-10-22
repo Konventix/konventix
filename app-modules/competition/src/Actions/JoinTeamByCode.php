@@ -10,6 +10,7 @@ use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\MaintainsTeamRoster;
 use Konventix\Competition\Actions\Concerns\ReadsArguments;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Platform\Authorization\Actor;
@@ -27,10 +28,10 @@ use Konventix\Platform\Authorization\Capability;
  * and when it leaks the captain regenerates it — which is a thing a captain
  * can do at two in the morning without the desk.
  *
- * The gate is §5.1's and nothing else: a confirmed registration for the
- * competition's event, or since #330 a non-revoked admission in one's own
- * name (§5.1 addendum). It is enforced in `MaintainsTeamRoster::addRosterMember()`
- * along with the roster bound, because joining a team that is already entered
+ * The gate is §5.1's, plus one person one team (D-CMP-48): a non-revoked
+ * admission in one's own name (D-CMP-40), and no other live entry in the
+ * competitions the team has entered. Both are enforced in
+ * `MaintainsTeamRoster::addRosterMember()` along with the roster bound, because joining a team that is already entered
  * puts you in the bracket exactly as entering would have.
  *
  * The code is looked up **within the brand**, which is where it is unique.
@@ -80,7 +81,30 @@ final class JoinTeamByCode implements AuthorizesRows, AuthorizingAction
                 throw CompetitionEntryException::unknownInviteCode($normalized);
             }
 
+            $this->guardSignupStillOpen($team);
+
             return $this->addRosterMember($team, $userId);
         });
+    }
+
+    /**
+     * After the signup window closes only the organizer adds people (D-CMP-42).
+     * A team that holds a slot in a competition whose signup is no longer open
+     * is not joined with a code: the join would put a new player into a field
+     * the organizer is about to fill or decline (§5.4), or into one already
+     * drawn. A team that has entered nothing yet is still being gathered, and
+     * the code works as ever; the organizer's own paths (`AddTeamMember`,
+     * `MoveTeamMember`, `FillIncompleteEntrant`) never come through here.
+     */
+    private function guardSignupStillOpen(CompetitionTeam $team): void
+    {
+        foreach ($this->slotHeldCompetitionIds($team) as $competitionId) {
+            /** @var Competition|null $competition */
+            $competition = Competition::withoutBrandScope()->whereKey($competitionId)->first();
+
+            if ($competition !== null && ! $competition->signupIsOpen()) {
+                throw CompetitionEntryException::signupClosed($competitionId);
+            }
+        }
     }
 }

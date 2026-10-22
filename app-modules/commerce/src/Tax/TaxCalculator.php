@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Tax;
 
+use InvalidArgumentException;
 use Konventix\Commerce\Data\CalculatedLineData;
 use Konventix\Commerce\Data\TaxCalculationData;
 use Konventix\Commerce\Enums\TaxClass;
@@ -38,7 +39,12 @@ final class TaxCalculator
      * `CouponPricer` computed it; absent means none, so every caller that
      * predates coupons is unchanged.
      *
-     * @param  list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string, discount_net?: numeric-string}>  $lines
+     * A line names `unit_amount_net` — the price as every price is entered —
+     * or, instead, `unit_amount_gross`: an amount fixed *including* VAT, the
+     * deposit (D-COM-34). See {@see grossLine()} for how such a line is
+     * computed; it takes no coupon allowance.
+     *
+     * @param  list<array{label: string, quantity: int, unit_amount_net?: numeric-string, unit_amount_gross?: numeric-string, tax_class: string, discount_net?: numeric-string}>  $lines
      */
     public function calculate(
         array $lines,
@@ -63,14 +69,25 @@ final class TaxCalculator
                 ? GermanVat::rateFor($taxClass)
                 : '0.00';
 
-            $calculatedLine = $this->lineAtRate(
-                label: $line['label'],
-                quantity: $line['quantity'],
-                unitAmountNet: $line['unit_amount_net'],
-                taxClass: $taxClass,
-                taxRate: $rate,
-                discountNet: $line['discount_net'] ?? '0.00',
-            );
+            $calculatedLine = isset($line['unit_amount_gross'])
+                ? $this->grossLine(
+                    label: $line['label'],
+                    quantity: $line['quantity'],
+                    unitAmountGross: $line['unit_amount_gross'],
+                    taxClass: $taxClass,
+                    taxRate: $rate,
+                    // The VAT the entered amount contains: the class's
+                    // statutory rate, except under §19, where there is none.
+                    includedRate: $treatment === TaxTreatment::SmallBusiness ? '0.00' : GermanVat::rateFor($taxClass),
+                )
+                : $this->lineAtRate(
+                    label: $line['label'],
+                    quantity: $line['quantity'],
+                    unitAmountNet: $line['unit_amount_net'] ?? throw new InvalidArgumentException(sprintf('Line [%s] names neither a net nor a gross unit amount.', $line['label'])),
+                    taxClass: $taxClass,
+                    taxRate: $rate,
+                    discountNet: $line['discount_net'] ?? '0.00',
+                );
 
             $calculated[] = $calculatedLine;
 
@@ -154,6 +171,72 @@ final class TaxCalculator
             lineTax: $lineTax,
             lineGross: bcadd($lineNet, $lineTax, 2),
             discountNet: $discount,
+        );
+    }
+
+    /**
+     * A line whose amount is fixed **including** VAT (D-COM-34): the deposit,
+     * which the operator enters as the gross the buyer pays — 0.25 EUR for a
+     * single-use bottle (§ 31 VerpackG) — so that any quantity costs exactly
+     * quantity × that amount, which a two-decimal net amount cannot promise
+     * (0.21 net × 100 = 24.99 EUR at 19 %).
+     *
+     * The line's gross is `quantity × unit gross`; its net is that total
+     * taken out of the VAT it includes — `round(gross × 100 ÷ (100 + rate))`,
+     * at the intermediate scale and half-up to cents, the conversion
+     * `CouponPricer::toNet()` makes for a gross-displayed line — and its tax
+     * is the rest, so net + tax is the gross to the cent and the rounding
+     * happens once, per line, like everywhere else here. The per-unit net is
+     * the same conversion of one unit: the closest two-decimal figure to the
+     * line, not a factor of it (at 0.25 and 100 units: 0.21 per unit, 21.01
+     * for the line), the way `CartLineData::$unitAmountGross` is.
+     *
+     * Under reverse charge (`$taxRate` zero, `$includedRate` the class's
+     * rate) the buyer pays the net the gross contains and no VAT; under §19
+     * (both zero) there is no VAT to take out and the amount is charged as
+     * entered. Never discounted: a deposit is not a coupon target.
+     *
+     * @param  numeric-string  $unitAmountGross
+     * @param  numeric-string  $taxRate  the rate charged on the line
+     * @param  numeric-string  $includedRate  the rate of the VAT the entered amount includes
+     */
+    private function grossLine(
+        string $label,
+        int $quantity,
+        string $unitAmountGross,
+        TaxClass $taxClass,
+        string $taxRate,
+        string $includedRate,
+    ): CalculatedLineData {
+        $grossTotal = bcround(bcmul($unitAmountGross, (string) $quantity, self::SCALE), 2);
+        $lineNet = self::netContainedIn($grossTotal, $includedRate);
+        $lineTax = bccomp($taxRate, '0', 2) === 0 ? '0.00' : bcsub($grossTotal, $lineNet, 2);
+
+        return new CalculatedLineData(
+            label: $label,
+            quantity: $quantity,
+            unitAmountNet: self::netContainedIn(bcadd($unitAmountGross, '0', 2), $includedRate),
+            taxClass: $taxClass,
+            taxRate: $taxRate,
+            lineNet: $lineNet,
+            lineTax: $lineTax,
+            lineGross: bcadd($lineNet, $lineTax, 2),
+            discountNet: '0.00',
+        );
+    }
+
+    /**
+     * The net a gross amount contains at `$rate` percent, half-up to cents.
+     *
+     * @param  numeric-string  $gross
+     * @param  numeric-string  $rate
+     * @return numeric-string
+     */
+    private static function netContainedIn(string $gross, string $rate): string
+    {
+        return bcround(
+            bcdiv(bcmul($gross, '100', self::SCALE), bcadd('100', $rate, self::SCALE), self::SCALE),
+            2,
         );
     }
 }

@@ -15,6 +15,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * Rechnung that is now paid, null when no invoice was marked paid by this
  * payment (a booked transfer repaying a reversed order, or one whose
  * Rechnung is withheld): the mail then names the order reference alone.
+ *
+ * F5b/F5c (ADR-0087): the order's pickup passage — `fulfillmentType`,
+ * `pickupPointName`, `pickupAddress`, the `pickupCode` the payment just made
+ * and the `minimumAge` of the goods — defaulted, additive.
  */
 #[TypeScript]
 final class PaymentReceivedMailData extends Data
@@ -29,5 +33,10 @@ final class PaymentReceivedMailData extends Data
         public readonly ?string $invoiceNumber,
         public readonly string $orderUrl,
         public readonly string $ordersUrl,
+        public readonly string $fulfillmentType = 'none',
+        public readonly ?string $pickupPointName = null,
+        public readonly ?string $pickupAddress = null,
+        public readonly ?string $pickupCode = null,
+        public readonly ?int $minimumAge = null,
     ) {}
 }

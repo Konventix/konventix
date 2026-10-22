@@ -16,6 +16,7 @@ use Konventix\Platform\Data\BrandThemeData;
 use Konventix\Platform\Data\BrandThemeSettingsData;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Enums\FooterLinkKind;
+use Konventix\Platform\Footer\DefaultFooterVersion;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
@@ -264,6 +265,11 @@ final class DemoPlatformSeeder
             ]]]],
             'position' => 1,
         ]);
+
+        // D-PLT-18: the version line is a block in the default column. The
+        // same call the migration and `konventix:install` make, so the demo
+        // footer is what a migrated or freshly installed one looks like.
+        app(DefaultFooterVersion::class)->forOperator((string) $operator->getKey());
     }
 
     /**

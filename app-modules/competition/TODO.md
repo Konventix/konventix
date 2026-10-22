@@ -28,6 +28,19 @@ ADR-0062). The build order for #32, each item its own merge request:
 - [x] Check-in (D-CMP-18, #298): the presence read model from Admission's
       events, `CheckInEntrant` / `UndoCheckIn`, self-service window, desk
       list.
+- [x] The check-in desk's UI slot (F3c, #593, D-RES-04):
+      `competition.desk.check-in` on the check-in list, resolved by
+      `Platform\Slots\ConsoleSlots`; a "Show seats" toggle per team binds the
+      roster to the panel (`subject-ids`, `subject-names`, heading), Resources
+      fills it with the members' seats on the plan. `CheckInSeatSlotTest`, vitest
+      for the page.
+- [x] The seat overlay's contract (F3d, D-RES-05): `EntrantRegistered`
+      carries `teamName`; `EntrantUpdated` restates every live entry of a team
+      after a roster change (`MaintainsTeamRoster`, `AnnouncesEntrants`), a
+      rename (`RenameTeam`) and an undone check-in (`UndoCheckIn`);
+      `competition:announce-entrants` restates every entry as the
+      projection-only `EntrantAnnounced`. Resources projects them into its own
+      read model. `EntrantUpdatedTest`.
 - [x] Leaderboard format (D-CMP-16, #299): `competition_score_entries`,
       `LeaderboardSettings`, `LeaderboardStandingsCalculator`,
       `SubmitScoreEntry` / `VerifyScoreEntry`; `entry_source` /
@@ -165,11 +178,70 @@ Found on the way and not built. Each one is still true as of #302.
       `AdmissionPresence::holdsAdmission()`, and the console's person search
       unions `AdmissionPresence::holderIdsQuery()`. Not retroactive, crew
       badges count, and `admission:announce-ownership` is the backfill, to be
-      run after every enable of the module.
-- [ ] **Expiry and the ticket leg** (design §5.1 addendum, point 7): the
-      ticket leg keeps an `expired` admission's holder, and whoever builds
-      expiry owes it a listen. `AdmissionState::Expired` has no producing
-      Action yet.
+      run after every enable of the module. **Since 0.34.0 (D-CMP-40, #571)
+      it is the only leg**: the registration leg is gone from the gate and
+      the search.
+- [x] **Pre-signup, wave 1** (Round 11, D-CMP-37 to D-CMP-48, #571), `SPEC.md`
+      "Pre-signup": the gate is a ticket only (D-CMP-40); one live entry per
+      person per competition in every door onto a roster (D-CMP-48); after
+      the close only the organizer adds (`JoinTeamByCode` refuses a team
+      entered in a closed competition) and the form suggests the event start
+      as the close (D-CMP-42); the mails `competition.entry-confirmed`,
+      "team complete" on `competition.roster-filled` and the reminder
+      `RemindSignupClosing` (D-CMP-43); the demand overview per event and the
+      CSV per competition (D-CMP-45); the captain's QR code of the join link
+      (D-CMP-47).
+- [x] **Pre-signup, wave 2: the ticket lock** (Round 11, D-CMP-39, D-CMP-40,
+      D-CMP-43, D-CMP-48, D-CMP-49, ADR-0085, #590), `SPEC.md` "Pre-signup":
+      the gate asks Platform's `TicketHolding` (the `TODO(ADR-0085)` markers
+      are gone; `AdmissionPresence` stays for the door, the person search,
+      the CSV reference and the D-CMP-49 offer); every path onto a live entry
+      locks the player's ticket and every path off it releases it, finished
+      and cancelled competitions included (`LocksEntryTickets`,
+      `competition_entry_tickets`); a lost ticket takes the member out
+      (`RemoveLostTicketHolder` on `AdmissionUnlocked`: another valid ticket
+      is locked instead; a solo entry is withdrawn with `ticket_lost`, in a
+      team only the member leaves) and sends
+      `competition.entry-withdrawn-by-system`; D-CMP-48 is a unique index;
+      the signup page and the join form offer "Dieses Ticket mir zuweisen"
+      on Admission's `admission.holder.store`; the system's withdrawal mail is
+      transactional on the non-suppressible `competition.ticket-lost`
+      (in-app and mail); `competition:lock-entry-tickets`
+      backfills entries made before the lock; metric
+      `competition_ticket_losses_total`.
+- [ ] **Lock labels outlive a brand's language change** (ADR-0085 point 7):
+      the label is worded in the brand's language when the lock is asked for,
+      and only a rename (or `competition:lock-entry-tickets`) asks again.
+- [ ] **Drop the dormant registration projection** (D-CMP-40 follow-up):
+      `competition_eligible_registrations` is still projected from
+      Registration's five events and erased on GDPR and merge, but nothing
+      reads it for a decision. Remove the model, `ProjectEligibleRegistration`,
+      `ProjectEligibilityOnRegistrationEvents` and its five listeners, the
+      steps in `Gdpr\ForgetPerson` and `MoveCompetitionDataOnAccountsMerged`, the
+      table (a migration), `competitionConfirmedRegistrant()` and the tests
+      that start from it, the `registration:announce-standing` paragraph
+      of `docs/operations.md`, and the docblock of Registration's
+      `RegistrationStandingAnnounced` that still names Competition's table as
+      the §5.1 gate.
+- [ ] **No knock-out per entry is announced** (F3d follow-up): Resources' seat
+      overlay can say "playing" and "finished" but not "eliminated", because
+      a knocked-out entry is a standing here and no contract event. A narrow
+      `EntrantEliminated` (entry, competition, stage, round) from the bracket
+      advance would let it, once somebody needs it.
+- [ ] **The demand CSV has no seat column** (D-CMP-45): the seat lives in
+      Resources and Competition has no read model of it; it needs a new
+      contract. The ticket column is empty for an admission projected before
+      `ticket_reference` existed until `admission:announce-ownership` has run.
+- [x] **One live entry per person is checked, not constrained** (D-CMP-48):
+      since #590 `competition_entry_tickets` is unique on (competition,
+      person), so of two simultaneous joins of one person into one
+      competition only one commits.
+- [ ] **Expiry and the ticket leg** (design §5.1 addendum, point 7): since
+      ADR-0085 the gate asks `TicketHolding`, which counts no `expired`
+      admission, but an entry's lock is only released — and its player only
+      taken out (D-CMP-39) — on `AdmissionRevoked`. Whoever builds expiry
+      must emit it (ADR-0085, Consequences). `AdmissionState::Expired` has no
+      producing Action yet.
 - [x] **`CompetitionUnpublished`** before Agenda's competition half ships
       (design §14; Agenda's `TODO.md` names it as its precondition).
       Emitted by `UnpublishCompetition` from 0.9.1 (#331), and
@@ -291,8 +363,7 @@ Found on the way and not built. Each one is still true as of #302.
       correction cascade never leaves its stage (Task 5 M-3);
       `usePollWhile()` leaves a `Poll` in the SSR process per server render
       of a polled page (final review, part 3, M1).
-- [ ] Final review minors not taken in fix wave B: `members[].userId` on
-      *Meine Turniere* sends teammates' account ULIDs (part 2, M6); the
+- [ ] Final review minors not taken in fix wave B: the
       invite code renders under `ViewCompetitions` (M7); the Tournaments
       dashboard stats `sum` a per-replica gauge (M8); German `detail` inside
       English notice bodies (M9); a re-report mails the other roster again
@@ -304,6 +375,17 @@ Found on the way and not built. Each one is still true as of #302.
       prop types on three pages (M9); "Meine Competitions", "Event" and the
       S / N / U column order (M6's remaining rows); a leaderboard value on
       *Meine Turniere* and the desk still prints with a decimal point.
+- [ ] **`competition-prizes` is the odd block out**: it still fetches its
+      choices over HTTP (`CompetitionChoicesController`, `useCompetitionChoices`,
+      the `admin.competitions.choices` route; Platform's TODO names it too) and
+      keeps the tournament pages' looser rule, so it shows the prizes of an
+      `unlisted` event the four new blocks refuse. Move it onto
+      `CompetitionBlockOptions` and `CompetitionBlockReader::listedCompetition()`,
+      then delete the controller, the route, the composable and (if nothing else
+      asks) `CompetitionChoiceData`.
+- [ ] **A block's signup button goes to the page, not to the signup panel**: the
+      competition page has no stable anchor for its "Play" panel, so the button
+      cannot land on the form. Give the panel an `id` and link to it.
 
 ## Backlog
 
@@ -387,9 +469,34 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Done
 
+- [x] **Handles, not real names, on the participant pages** (0.34.0, D-CMP-50,
+      #598, ADR-0065), `SPEC.md` "Personal data": the competition page, the
+      team page and *Meine Turniere* print `@username` (a profile link where
+      Community is on and the viewer may open it, "Player" without a handle),
+      their props carry no display name, e-mail or account ULID
+      (`Support\ParticipantHandles`, `Data\RosterMemberData`), and the
+      linked-account and "not admitted yet" refusals name teammates by handle.
+      The console keeps real names. Also closes the *Meine Turniere*
+      `members[].userId` leak (final review part 2, M6). Follow-up: once the
+      page-builder blocks (#595) are on develop, their `ParticipantMemberData`
+      and `RosterMemberData` are the same shape under two names; fold them into
+      one.
+
 - [x] ADR-0015 everywhere, step 4 (0.31.0, `docs/superpowers/specs/2026-10-19-adr-0015-step-4-competition.md`, plan `docs/superpowers/plans/2026-10-19-adr-0015-step-4.md`): every write an authorizing Action, every controller read a Query, listeners and commands under named system actors, desk flags from `DeskPowers`, channels and rooms without a gate, the module in the app-wide guard; dashboard lines for open disputes and unconfirmed scores. Follow-up: `competition.view-entrant-contacts` still gates nothing (#516).
 
 - [x] Competition sponsors and prizes (0.23.4, `docs/superpowers/plans/2026-10-11-competition-sponsors-and-prizes.md`): prizes, `CompetitionCreated`, draft `CompetitionDetailsChanged`, page/overview/hub/block surfaces.
+- [x] **Page-builder blocks** (0.34.0, D-CMP-46, #595), `SPEC.md` "Page-builder
+      blocks": `competition-list`, `competition-widget`,
+      `competition-participants` and `competition-signup-countdown`, all
+      `ViewerIndependent` with their editor options from
+      `ProvidesEditorContext` (no HTTP fetch), the three that flip on the clock
+      `LimitsCacheTtl`; they name only publicly listed events
+      (`competition_event_summaries.visibility`, `scopeListedPublicly()`) and
+      never a draft; the participant list shows handles (ADR-0065), never
+      real names, through the same `ParticipantHandles` as the participant
+      pages; the shared `CountdownTimer` moved to the host's components and
+      got an after-state (`finished` slot); the demo seeds a `tournaments` page
+      holding all four.
 
 - [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
       with filters, live pings, the open room in Community's desk panel and a

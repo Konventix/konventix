@@ -20,6 +20,10 @@ import type { BlockEditorContext } from '@/types/blocks';
  * the grip), remove one, and hand each block to the editor component its
  * type named — it knows no field of any block. Position is the array index
  * and the whole list is part of the surrounding form's single submit.
+ *
+ * Every editor gets the shared `context`; a type that contributes editor
+ * options of its own (D-PLT-15) gets its entry of `context.options` as the
+ * `options` prop, so no editor reads another type's options.
  */
 type Block = Konventix.Platform.Data.Blocks.BlockData;
 type TypeOption = Konventix.Platform.Data.Blocks.BlockTypeOptionData;
@@ -90,6 +94,11 @@ function errorsFor(index: number): Record<string, string> {
             .filter(([key]) => key.startsWith(prefix))
             .map(([key, message]) => [key.slice(prefix.length), message]),
     );
+}
+
+/** The options this block's type contributed for its editor, if any. */
+function optionsFor(block: Block): unknown {
+    return props.context.options[block.type];
 }
 
 function editorFor(block: Block) {
@@ -176,6 +185,7 @@ function editorFor(block: Block) {
                     :model-value="block.data"
                     :errors="errorsFor(index)"
                     :context="props.context"
+                    :options="optionsFor(block)"
                     @update:model-value="
                         (data: Record<string, unknown>) =>
                             updateData(index, data)

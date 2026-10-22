@@ -8,10 +8,14 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\AdjustsVariantStockLast;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
+use Konventix\Commerce\Actions\Concerns\GuardsPreOrderDeadline;
 use Konventix\Commerce\Actions\Concerns\LocksTheCartBeforeItsLines;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Events\StockExhausted;
+use Konventix\Commerce\Exceptions\FulfillmentRefusedException;
+use Konventix\Commerce\Exceptions\PreOrderClosedException;
 use Konventix\Commerce\Exceptions\StockExhaustedException;
+use Konventix\Commerce\Fulfillment\CartFulfillment;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\ProductVariant;
@@ -34,12 +38,30 @@ use Konventix\Platform\Authorization\Capability;
  *
  * `$quantity` is a delta for *this call*, not a target total: adding 3 then
  * 2 of the same variant consumes 5 and leaves one line at quantity 5.
+ *
+ * **The pre-order deadline** (D-COM-33) is checked first, before any lock: a
+ * product whose deadline has passed (its own, else its category's default)
+ * is refused with `PreOrderClosedException`. **The deposit** (D-COM-26) is
+ * snapshotted per unit on a new line like the price is (`effectiveDepositGross()`,
+ * the variant's own amount over the product's, VAT included — D-COM-34); a
+ * second add merges into the line and keeps the snapshot it was created with.
+ *
+ * **The fulfillment rule** (F5b, D-COM-21, ADR-0087): the product must be
+ * orderable by the payer — never `shipping`; for `pickup_at_event` an event
+ * with exactly one pickup point and a valid ticket of the payer's to it
+ * (`TicketHolding`), asked before any lock — and it must share the cart's one
+ * fulfillment target, asked under the cart's row lock so two concurrent adds
+ * of different types cannot both land. Either refusal is a
+ * `FulfillmentRefusedException` whose message the controller shows.
  */
 final class AddProductToCart implements AuthorizesRows, AuthorizingAction
 {
     use AdjustsVariantStockLast;
     use ChecksPayer;
+    use GuardsPreOrderDeadline;
     use LocksTheCartBeforeItsLines;
+
+    public function __construct(private readonly CartFulfillment $fulfillment) {}
 
     public static function capability(): BackedEnum
     {
@@ -53,6 +75,11 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
         return $cart instanceof Cart && $this->mayActAsPayer($actor, (string) $cart->payer_user_id);
     }
 
+    /**
+     * @throws FulfillmentRefusedException
+     * @throws PreOrderClosedException
+     * @throws StockExhaustedException
+     */
     public function handle(Cart $cart, ProductVariant $variant, int $quantity): CartLine
     {
         // Cheap pre-check outside the transaction: a sold-out add takes no
@@ -63,6 +90,9 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
             ->whereKey($variant->getKey())
             ->firstOrFail();
 
+        $this->guardPreOrderOpen($fresh->product);
+        $this->fulfillment->guardOrderable($fresh->product, (string) $cart->payer_user_id);
+
         if (! $fresh->hasStockFor($quantity)) {
             throw StockExhaustedException::forVariant($fresh);
         }
@@ -70,6 +100,9 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
         return DB::transaction(function () use ($cart, $fresh, $quantity): CartLine {
             // Global order (#233, 0.24.2): carts, cart_lines, product_variants.
             $this->lockCart($cart->getKey());
+
+            // D-COM-21: one fulfillment target per cart, under the lock.
+            $this->fulfillment->guardJoins($cart, $fresh->product);
 
             $line = CartLine::query()
                 ->where('cart_id', $cart->getKey())
@@ -90,6 +123,7 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
                         : "{$fresh->product->name} — {$fresh->label}",
                     'quantity' => $quantity,
                     'unit_amount_net' => $fresh->effectiveUnitAmountNet(),
+                    'deposit_gross' => $fresh->effectiveDepositGross(),
                     'tax_class' => $fresh->product->tax_class,
                     'position' => $cart->lines()->count(),
                 ]);

@@ -24,9 +24,8 @@ use Konventix\Platform\Authorization\Capability;
 /**
  * "I would play this" (design §5.3).
  *
- * The gate is §5.1's — a confirmed registration for the event, or since #330
- * a ticket in one's own name (§5.1 addendum) — because the
- * list is public and its whole purpose is that people find each other: a list
+ * The gate is §5.1's — a ticket in one's own name for the event (D-CMP-40) —
+ * because the list is public and its whole purpose is that people find each other: a list
  * anybody could write into would be a recruiting board for people who are not
  * coming.
  *
@@ -76,7 +75,7 @@ final class ExpressInterest implements AuthorizesRows, AuthorizingAction
             }
 
             if (! EligibleRegistration::userMayEnter($competition->brand_id, $competition->event_id, $userId)) {
-                throw CompetitionEntryException::noConfirmedRegistration($userId, $competition->event_id);
+                throw CompetitionEntryException::noTicketInOwnName($userId, $competition->event_id);
             }
 
             $teamId = $this->enteredTeamOf($competition, $userId);

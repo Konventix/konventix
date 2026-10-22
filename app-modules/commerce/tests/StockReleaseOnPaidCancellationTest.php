@@ -7,6 +7,7 @@ use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Actions\RecordRefund;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Actions\ReturnOrderStock;
+use Konventix\Commerce\Data\OrderCreditLineData;
 use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\CreditNote;
@@ -15,6 +16,7 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Compliance\Models\AuditLogEntry;
 
 /**
@@ -254,4 +256,74 @@ it('refuses return-to-stock for an order without the note, and for a person with
         ->toThrow(RuntimeException::class);
 
     commerceAssertDenied(ReturnOrderStock::class, $order, [], true);
+});
+
+it('never puts handed-over units back into stock on a refund (#597)', function (): void {
+    [$order, $lines, $variants] = stockReleaseTestPaidOrder();
+    // One of the two units of the first line left with the buyer at the
+    // pickup point (F5b), both of the second.
+    $lines[0]->forceFill(['handed_over_quantity' => 1])->save();
+    $lines[1]->forceFill(['handed_over_quantity' => 2])->save();
+
+    expect(OrderCreditLineData::ofLine($lines[0]->fresh(), 0)->stockReleasable)->toBe(1)
+        ->and(OrderCreditLineData::ofLine($lines[1]->fresh(), 0)->stockReleasable)->toBe(0);
+
+    // Both units of the first line: refused before any money moves.
+    expect(fn () => app(RefundOrder::class)->handle(
+        $order,
+        reasonCode: 'customer-request',
+        stockReleases: [new StockReleaseSelectionData((string) $lines[0]->getKey(), 2)],
+    ))->toThrow(RuntimeException::class);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Paid)
+        ->and($variants[0]->refresh()->stock_consumed)->toBe(3);
+
+    // A unit of the fully handed-over line: refused too.
+    expect(fn () => app(RefundOrder::class)->handle(
+        $order->fresh(),
+        reasonCode: 'customer-request',
+        stockReleases: [new StockReleaseSelectionData((string) $lines[1]->getKey(), 1)],
+    ))->toThrow(RuntimeException::class);
+
+    // The one unit that never left goes back; nothing is left to put back, so
+    // the order carries no "stock not released" note.
+    $refunded = app(RefundOrder::class)->handle(
+        $order->fresh(),
+        reasonCode: 'customer-request',
+        stockReleases: [new StockReleaseSelectionData((string) $lines[0]->getKey(), 1)],
+    );
+
+    expect($refunded->status)->toBe(OrderStatus::Refunded)
+        ->and($variants[0]->refresh()->stock_consumed)->toBe(2)
+        ->and($variants[1]->refresh()->stock_consumed)->toBe(3)
+        ->and($lines[0]->refresh()->stock_released)->toBe(1)
+        ->and($lines[1]->refresh()->stock_released)->toBe(0)
+        ->and($refunded->stock_note)->toBeNull();
+});
+
+it('clamps a late stock release to the units still not handed over (#597)', function (): void {
+    [$order, $lines, $variants] = stockReleaseTestPaidOrder();
+    $lines[0]->forceFill(['handed_over_quantity' => 1])->save();
+
+    // The lenient half (the provider has already refunded): a pick of both
+    // units puts back only the one that never left.
+    $released = app(ReleaseOrderStock::class)->release($order, [new StockReleaseSelectionData((string) $lines[0]->getKey(), 2)], null);
+
+    expect($released)->toBe([(string) $lines[0]->getKey() => 1])
+        ->and($variants[0]->refresh()->stock_consumed)->toBe(2)
+        ->and($lines[0]->refresh()->stock_released)->toBe(1);
+});
+
+it('keeps the stock note only for units neither handed over nor put back (#597)', function (): void {
+    [$order, $lines] = stockReleaseTestPaidOrder();
+    $lines[0]->forceFill(['handed_over_quantity' => 2])->save();
+
+    $refunded = app(RefundOrder::class)->handle($order, reasonCode: 'customer-request');
+
+    // The second line still has two units that may be in the storeroom.
+    expect($refunded->stock_note)->toBe(CancelOrderForUnpaidReversal::STOCK_NOTE);
+
+    $lines[1]->forceFill(['handed_over_quantity' => 2])->save();
+
+    expect(app(ReleaseOrderStock::class)->hasUnreleased($order))->toBeFalse();
 });

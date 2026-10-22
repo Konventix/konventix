@@ -20,7 +20,10 @@ use RuntimeException;
  *
  * A paid order's goods may already have been handed out, so cancelling it
  * never releases stock by itself; the operator says, per product line,
- * "not handed out yet". This is a collaborator of `RefundOrder` /
+ * "not handed out yet". Where the shop recorded a handover (F5b,
+ * `handed_over_quantity`) those units are out of reach outright (#597): they
+ * left with the buyer, and putting them back would let the shop sell them a
+ * second time. This is a collaborator of `RefundOrder` /
  * `RecordRefund` (which authorise), not an Action: it neither authorises nor
  * is reachable on its own. `validate()` (strict) runs before any money moves,
  * `release()` (lenient, never throws) inside the order transaction.
@@ -33,7 +36,8 @@ final class ReleaseOrderStock
 
     /**
      * Refuses a pick that names a line which is not a product line of this
-     * order, a duplicate, or more units than the line still has unreleased.
+     * order, a duplicate, or more units than the line still has unreleased —
+     * handed-over units are never unreleased (`OrderLine::stockReleasable()`).
      *
      * @param  list<StockReleaseSelectionData>  $selection
      * @return array<string, OrderLine> the picked lines by id
@@ -60,7 +64,7 @@ final class ReleaseOrderStock
                 throw new RuntimeException(__('The line to put back into stock is not a product line of this order.'));
             }
 
-            if ($pick->quantity > $line->quantity - $line->stock_released) {
+            if ($pick->quantity > $line->stockReleasable()) {
                 throw new RuntimeException(__('More units were picked for ":item" than are left to put back into stock.', ['item' => $line->label]));
             }
         }
@@ -105,11 +109,11 @@ final class ReleaseOrderStock
                 $line = $lines->get($pick->orderLineId);
                 $left = $line === null || $line->settles_ref === null
                     ? 0
-                    : max(0, $line->quantity - $line->stock_released);
+                    : $line->stockReleasable();
                 $take = min($pick->quantity, $left);
 
                 if ($take < $pick->quantity) {
-                    Log::warning('Fewer units went back to stock than the operator picked; the rest was already released or the line is gone (#190).', [
+                    Log::warning('Fewer units went back to stock than the operator picked; the rest was already released, handed over, or the line is gone (#190).', [
                         'order_id' => $order->getKey(),
                         'order_line_id' => $pick->orderLineId,
                         'picked' => $pick->quantity,
@@ -164,14 +168,15 @@ final class ReleaseOrderStock
     }
 
     /**
-     * Whether any product line of the order still has units nobody put back.
+     * Whether any product line of the order still has units nobody put back
+     * and nobody handed over.
      */
     public function hasUnreleased(Order $order): bool
     {
         return OrderLine::withoutBrandScope()
             ->where('order_id', $order->getKey())
             ->where('settles_kind', 'product')
-            ->whereColumn('quantity', '>', 'stock_released')
+            ->whereRaw(OrderLine::STOCK_RELEASABLE_SQL.' > 0')
             ->exists();
     }
 

@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+| What tests/Feature/DryRunTest.php needs to know about this module's routes
+| (keys: `skipped`, `gated`, `redirectAllowed`, `redirectTargets`; each may be
+| left out). The dry run walks the whole route table against the demo seed,
+| so a route that is not a screen, or a module gate that is off for a seeded
+| brand, is declared here, next to the module, instead of in the shared test.
+*/
+return [
+    'skipped' => [
+        // The entrance device API (ADR-0033) authenticates with a device
+        // token, not a session, and returns a delta feed rather than a page.
+        'entrance.delta' => 'device-token API',
+        'entrance.signing-keys' => 'device-token API',
+        'entrance.search' => 'device-token API',
+        // Reached from an emailed link and nowhere else: it carries a
+        // one-time credential in the URL that seeded data cannot produce.
+        // Its own test mints one.
+        'admission.claim.show' => 'needs a signed claim link (#292 §4.3); the same URL the POST takes',
+    ],
+    'redirectTargets' => [
+        // Console routes that are a dispatcher, not a screen: they redirect to
+        // the first tab the user may open, so the walk asserts the redirect
+        // target instead of a 200. The tabs themselves are walked as ordinary
+        // screens. `EntranceConsoleController::index` (#328) sends the operator
+        // admin, who holds every capability, to the check-in tab.
+        'admin.events.entrance.index' => 'admin.events.entrance.check-in',
+    ],
+];

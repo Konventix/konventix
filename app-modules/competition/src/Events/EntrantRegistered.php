@@ -24,6 +24,11 @@ namespace Konventix\Competition\Events;
  * `state` distinguishes the two ways an entry begins (§5.4): `registered`
  * when the roster already equals the discipline's team size, `incomplete`
  * when it is short and holding a slot until it is filled or declined.
+ *
+ * `teamName` (F3d, D-RES-05) is additive in the same way: the team's name at
+ * the moment of entry, for a read model that labels the seats of a team
+ * (Resources' plan view) without reading this module's tables. A rename
+ * later is `EntrantUpdated`'s. Null only on a payload built before it.
  */
 final readonly class EntrantRegistered
 {
@@ -39,5 +44,6 @@ final readonly class EntrantRegistered
         public string $registeredAt,
         public array $memberUserIds = [],
         public string $state = 'registered',
+        public ?string $teamName = null,
     ) {}
 }

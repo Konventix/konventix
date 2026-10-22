@@ -13,8 +13,8 @@ use Konventix\Platform\Actions\CreateStaticPage;
 use Konventix\Platform\Actions\DeleteStaticPage;
 use Konventix\Platform\Actions\SaveStaticPage;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Blocks\BlockEditorContexts;
 use Konventix\Platform\Blocks\BlockRegistry;
-use Konventix\Platform\Brands\BrandConsoleReader;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Data\Blocks\BlockTypeOptionData;
@@ -23,10 +23,8 @@ use Konventix\Platform\Data\StaticPageData;
 use Konventix\Platform\Data\StaticPageRowData;
 use Konventix\Platform\Data\UpdateStaticPageData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
-use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Navigation\BrandMenuReader;
-use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -93,10 +91,14 @@ class StaticPageAdminController
         return to_route('admin.pages.edit', $page->getKey());
     }
 
-    public function edit(string $page, BlockRegistry $registry, MediaLibrary $library, ConsoleEventSources $events, BrandContext $brandContext, BrandUrl $brandUrl, ConsoleScope $scope, ActionDispatcher $dispatcher, BrandConsoleReader $reader, BrandMenuReader $menu): Response
+    public function edit(string $page, BlockRegistry $registry, BlockEditorContexts $contexts, BrandContext $brandContext, BrandUrl $brandUrl, ConsoleScope $scope, ActionDispatcher $dispatcher, BrandMenuReader $menu): Response
     {
         $model = $dispatcher->query(StaticPagesAdminQuery::class)->whereKey($page)->firstOrFail();
         $brand = $scope->brand($model->brand_id) ?? abort(404);
+
+        // Editable types are resolved with the page's brand in context:
+        // the gate answers per brand, and the admin host has none.
+        $editable = $brandContext->withBrand($brand, fn (): array => $registry->editable());
 
         return Inertia::render('admin/pages/Edit', [
             'page' => StaticPageData::ofModel(
@@ -105,17 +107,13 @@ class StaticPageAdminController
                 $model->published_at === null ? null : $this->publicUrl($brandUrl->baseFor($brand), $model),
                 inMenu: $menu->linksPage($brand->getKey(), $model->getKey()),
             )->toArray(),
-            // Editable types are resolved with the page's brand in context:
-            // the gate answers per brand, and the admin host has none.
-            'types' => $brandContext->withBrand($brand, fn (): array => array_values(array_map(
+            'types' => array_values(array_map(
                 fn ($type): array => BlockTypeOptionData::ofType($type)->toArray(),
-                $registry->editable(),
-            ))),
-            'context' => [
-                'brandId' => $brand->getKey(),
-                'media' => $reader->pickableMedia($brand, $library, libraryOnly: false),
-                'events' => $events->hasAny() ? $events->eventsFor($brand->getKey()) : [],
-            ],
+                $editable,
+            )),
+            // The shared keys plus each offered type's own editor options
+            // (D-PLT-15, `Blocks\ProvidesEditorContext`).
+            'context' => $contexts->forPage($brand, $editable)->toArray(),
         ]);
     }
 

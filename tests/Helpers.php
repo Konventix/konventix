@@ -8,6 +8,8 @@ use Illuminate\Testing\TestResponse;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
+use Tests\SharedSeed;
+use Tests\TestCase;
 
 /**
  * Helpers the root suite's seed tests share. They live here rather than in one
@@ -37,6 +39,27 @@ function seedDemoDataForTest(object $test, int $registrations = 12, int $events 
         ->expectsQuestion('How many events per brand?', (string) $events)
         ->expectsQuestion('How many registrations per event?', (string) $registrations)
         ->assertSuccessful();
+}
+
+/**
+ * `releaseLocalhostForTest()` plus `seedDemoDataForTest()`, once per file
+ * (#585): the file's first test seeds, every later test of the same file
+ * starts from that seed instead of running its own (`Tests\SharedSeed`). Call
+ * it from the file's `beforeEach()`, after the media disk is faked, so every
+ * test in the file shares it — a test that needs its own run, or none, lives
+ * in another file.
+ */
+function seedDemoDataOncePerFileForTest(TestCase $test, int $registrations = 12, int $events = 1, int $brands = 1): void
+{
+    SharedSeed::once(
+        $test,
+        "konventix:seed, {$brands} brand(s), {$events} event(s), {$registrations} registrations",
+        [mediaDiskNameForTest(), (string) config('filesystems.invoices_disk', 'invoices')],
+        function () use ($test, $registrations, $events, $brands): void {
+            releaseLocalhostForTest();
+            seedDemoDataForTest($test, $registrations, $events, $brands);
+        },
+    );
 }
 
 /**

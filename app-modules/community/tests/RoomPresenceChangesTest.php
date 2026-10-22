@@ -40,7 +40,7 @@ it('broadcasts presence.changed on join, status change and leave, and not on a r
                 'change' => 'joined',
                 'group' => 'room',
                 'ref' => $ref,
-                'person' => ['displayName' => 'Ada', 'status' => 'online', 'checkedIn' => true, 'ref' => $ref],
+                'person' => ['username' => communityLiveHandle($ada), 'status' => 'online', 'checkedIn' => true, 'ref' => $ref],
             ])
             ->and(json_encode($spy->sent))->not->toContain($ada->id);
 
@@ -113,13 +113,13 @@ it('lists the people on the hub as their own group, and moves them to the room w
         // Bob opens the room: she is in the hub group, not in the room's.
         $beat = $this->actingAs($bob)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertOk();
 
-        expect(array_column($beat->json('presence'), 'displayName'))->toBe(['Bob'])
-            ->and(array_column($beat->json('hub'), 'displayName'))->toBe(['Ada']);
+        expect(array_column($beat->json('presence'), 'username'))->toBe([communityLiveHandle($bob)])
+            ->and(array_column($beat->json('hub'), 'username'))->toBe([communityLiveHandle($ada)]);
 
         // She opens the room too: one row, in the room's group.
         $beat = $this->actingAs($ada)->postJson('/live/shoutbox/presence', ['status' => 'online'])->assertOk();
 
-        expect(array_column($beat->json('presence'), 'displayName'))->toBe(['Ada', 'Bob'])
+        expect(array_column($beat->json('presence'), 'username'))->toBe([communityLiveHandle($ada), communityLiveHandle($bob)])
             ->and($beat->json('hub'))->toBe([]);
 
         // Leaving the hub scope removes her hub entry only.
@@ -175,7 +175,7 @@ it('broadcasts a leave for a person who lost access and keeps their ref out of t
         $bob = communityLiveAdmitted($brand, $eventId, 'Bob');
         $beat = $this->actingAs($bob)->postJson($presence, ['status' => 'online'])->assertOk();
 
-        expect(array_column($beat->json('presence'), 'displayName'))->toBe(['Bob'])
+        expect(array_column($beat->json('presence'), 'username'))->toBe([communityLiveHandle($bob)])
             ->and($beat->json('hub'))->toBe([])
             ->and(json_encode($beat->json()))->not->toContain(PresenceRef::of(Room::withoutBrandScope()->sole()->id, $ada->id));
     } finally {

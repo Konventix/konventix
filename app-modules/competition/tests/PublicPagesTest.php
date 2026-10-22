@@ -829,7 +829,7 @@ it('lets a captain enter their team and nobody enter a team they do not captain'
     $this->actingAs($captain)
         ->post('/tournaments/'.$competition->id.'/entries', ['teamId' => $team->id])
         ->assertSessionHasErrors([
-            'teamId' => 'Everyone on the team needs a confirmed registration for the event or a ticket in their name before you can sign up.',
+            'teamId' => 'Everyone on the team needs a ticket in their own name for the event before you can sign up.',
         ]);
 
     expect(Entrant::query()->where('competition_id', $competition->id)->exists())->toBeFalse();
@@ -1040,7 +1040,7 @@ it('keeps the proof upload in one component and nowhere else on a competition sc
  * ---------------------------------------------------------------------------
  */
 
-it('shows rosters and the interested list with names from the participant profiles', function (): void {
+it('shows rosters and the interested list with the handles from the participant profiles', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = publicPagesEvent($brand);
@@ -1057,8 +1057,8 @@ it('shows rosters and the interested list with names from the participant profil
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->has('page.teams', 4)
             ->where('page.teams.0.teamId', $a->competition_team_id)
-            ->where('page.teams.0.members', ['Anna Beispiel'])
-            ->where('page.interested', [['displayName' => 'Bernd Suchend', 'note' => 'Spiele Support']])
+            ->where('page.teams.0.members', [['username' => 'anna', 'profileUrl' => null]])
+            ->where('page.interested', [['username' => 'bernd', 'profileUrl' => null, 'note' => 'Spiele Support']])
             ->where('page.competition.entrants', 4));
 });
 

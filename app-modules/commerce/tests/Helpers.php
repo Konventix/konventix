@@ -5,13 +5,17 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Konventix\Admission\Models\Admission;
 use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\OpenCart;
+use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Models\EventStation;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
@@ -33,6 +37,7 @@ use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -503,4 +508,169 @@ function commerceAwaitingBankTransferOrder(Brand $brand, string $dueOn): Order
     $payment->save();
 
     return $order;
+}
+
+/**
+ * F5b (ADR-0087) fixtures, shared by the fulfillment test files — names
+ * prefixed `fulfillment*` (Pest helpers are process-global). A brand with an
+ * operator whose address is set, so `pickup` has somewhere to be collected.
+ */
+function fulfillmentBrand(): Brand
+{
+    $brand = test()->withBrand();
+    $brand->operator()->associate(Operator::factory()->create([
+        'legal_name' => 'SXLAN e.V.',
+        'address_line' => 'Hauptstraße 1',
+        'postal_code' => '24937',
+        'city' => 'Flensburg',
+    ]))->save();
+
+    return $brand;
+}
+
+/**
+ * A published product of the given fulfillment type with one variant of
+ * twenty units; `pickup_at_event` products name `$eventId`.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function fulfillmentVariant(FulfillmentType $type = FulfillmentType::None, ?string $eventId = null, array $attributes = []): ProductVariant
+{
+    $product = Product::factory()->published()->create([
+        'name' => match ($type) {
+            FulfillmentType::PickupAtEvent => 'Club Mate',
+            FulfillmentType::Pickup => 'Hoodie',
+            FulfillmentType::Shipping => 'Poster',
+            FulfillmentType::None => 'Sticker',
+        },
+        'unit_amount_net' => '2.00',
+        'fulfillment_type' => $type,
+        'event_id' => $eventId,
+        ...$attributes,
+    ]);
+
+    return ProductVariant::factory()->for($product, 'product')->withCapacity(20)->create();
+}
+
+/** The one offered pickup point of `$eventId`, as Commerce's read model holds it. */
+function fulfillmentPickupPoint(string $eventId, string $name = 'Infopoint', array $attributes = []): EventStation
+{
+    return EventStation::factory()->forEvent($eventId)->create(['name' => $name, ...$attributes]);
+}
+
+/** A valid ticket (an assigned admission) of `$userId` to `$eventId` (D-CMP-40). */
+function fulfillmentTicket(string $eventId, string $userId): Admission
+{
+    return Admission::factory()->assigned($userId)->create(['event_id' => $eventId]);
+}
+
+/** A `pickup_at_event` setup: the event, its pickup point, a buyer holding a ticket, a product. */
+function fulfillmentPickupAtEvent(): array
+{
+    $eventId = (string) Str::ulid();
+    $buyer = User::factory()->create();
+
+    fulfillmentPickupPoint($eventId);
+    $ticket = fulfillmentTicket($eventId, (string) $buyer->getKey());
+
+    return [$eventId, $buyer, $ticket, fulfillmentVariant(FulfillmentType::PickupAtEvent, $eventId)];
+}
+
+/**
+ * F5c (D-COM-22, D-COM-32) fixtures, shared by the pickup-code test files —
+ * names prefixed `pickupCode*` (Pest helpers are process-global). A real cart
+ * order of `$quantity` units of a pickup product, placed through
+ * `PlaceOrderFromCart`: for `pickup_at_event` a ticket of `$payer`'s to
+ * `$eventId` and the event's pickup point are created first (`$eventId` null
+ * draws a fresh event). The order is pending; `commerceBookPayment()` pays it.
+ *
+ * @param  array<string, mixed>  $productAttributes
+ */
+function pickupCodeOrder(
+    Brand $brand,
+    User $payer,
+    int $quantity = 6,
+    FulfillmentType $type = FulfillmentType::PickupAtEvent,
+    ?string $eventId = null,
+    array $productAttributes = [],
+): Order {
+    $eventId ??= (string) Str::ulid();
+
+    if ($type === FulfillmentType::PickupAtEvent) {
+        if (! EventStation::withoutBrandScope()->where('event_id', $eventId)->exists()) {
+            fulfillmentPickupPoint($eventId);
+        }
+
+        fulfillmentTicket($eventId, (string) $payer->getKey());
+    }
+
+    $variant = fulfillmentVariant($type, $type === FulfillmentType::PickupAtEvent ? $eventId : null, $productAttributes);
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $payer->getKey());
+    app(AddProductToCart::class)->handle($cart, $variant, $quantity);
+    $account = SettlementAccount::query()->where('provider', SettlementAccount::PROVIDER_STRIPE)->first() ?? cartCheckoutAccount();
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($payer));
+
+    return Order::query()->where('payer_user_id', $payer->getKey())->latest('created_at')->latest('id')->firstOrFail();
+}
+
+/**
+ * A pickup order of `$payer` paid by a booking (so it holds its pickup code),
+ * with its single goods line — see `pickupCodeOrder()`.
+ *
+ * @param  array<string, mixed>  $productAttributes
+ * @return array{0: Order, 1: OrderLine}
+ */
+function pickupCodePaidOrder(
+    Brand $brand,
+    User $payer,
+    int $quantity = 6,
+    FulfillmentType $type = FulfillmentType::PickupAtEvent,
+    ?string $eventId = null,
+    array $productAttributes = [],
+): array {
+    $order = commerceBookPayment(pickupCodeOrder($brand, $payer, $quantity, $type, $eventId, $productAttributes))->fresh();
+
+    return [$order, OrderLine::query()->where('order_id', $order->getKey())->where('settles_kind', 'product')->sole()];
+}
+
+/** A buyer the mail pipeline can address, speaking German. */
+function pickupCodeBuyer(Brand $brand, string $locale = 'de'): User
+{
+    $buyer = orderMailsRecipient($brand->getKey(), $locale);
+    $buyer->forceFill(['locale' => $locale])->save();
+
+    return $buyer;
+}
+
+/**
+ * A console user of `$brand`'s operator holding `$permissions`, signed in the
+ * way a console request leaves the process: the operator's team on the
+ * permission registrar and a resolved console scope (F5c's lookup tests;
+ * `LineFulfillmentStatusTest` has the same shape under its own prefix).
+ *
+ * @param  list<string>  $permissions
+ */
+function pickupCodeActAs(Brand $brand, array $permissions = ['platform.access-admin', 'commerce.manage-products']): User
+{
+    $operator = $brand->operator ?? throw new LogicException('The brand needs an operator.');
+    $operator->forceFill(['admin_host' => 'admin.'.$operator->getKey().'.test'])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Infopoint '.Str::random(6), 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $role->givePermissionTo($permissions);
+
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($admin->fresh());
+    app(ConsoleScope::class)->resolve($operator, $admin);
+
+    return $admin;
 }

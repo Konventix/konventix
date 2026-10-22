@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Database\Factories\OrderFactory;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\TaxTreatment;
@@ -64,6 +65,23 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * begins with the first Konventix sale — `IssueInvoiceOnOrderPaid` skips
  * it and `IssueInvoice` refuses it. Null on every order Konventix took.
  *
+ * `fulfillment_type` is the order's one way of handing over its goods
+ * (F5b, D-COM-21, ADR-0087) — `none` for every order placed before and every
+ * order of tickets. A `pickup_at_event` order is bound to its event
+ * (`event_id`, the product's event) and to the ticket the buyer held at
+ * checkout (`admission_id`, `TicketHolding::admissionIdFor()`, ADR-0085) —
+ * a plain ULID, shown as a hint at the handover and never locked
+ * (D-COM-23). The pickup point is the event's, resolved when read
+ * (`Fulfillment\PickupPoints`), never stored here.
+ *
+ * `pickup_code` (F5c, D-COM-22, ADR-0087 point 5) is the opaque `XXXX-XXXX`
+ * code of a paid order that has goods to collect, drawn by
+ * `Fulfillment\PickupCodes` in the transaction that marks the order paid —
+ * null before that and for every order with nothing to collect. Whoever
+ * shows it collects (D-COM-23). `pickup_reminder_sent_at` is when the
+ * reminder of the day before the event went out (D-COM-32); once set, no
+ * sweep sends another.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $settles_type
@@ -87,6 +105,10 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $stock_note operator hint left by the unpaid-reversal sweep (#190)
  * @property string|null $legacy_source
  * @property string|null $legacy_reference
+ * @property FulfillmentType $fulfillment_type
+ * @property string|null $admission_id
+ * @property string|null $pickup_code
+ * @property Carbon|null $pickup_reminder_sent_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -114,6 +136,21 @@ class Order extends Model
         'paid_at',
         'legacy_source',
         'legacy_reference',
+        'fulfillment_type',
+        'admission_id',
+    ];
+
+    /**
+     * Readable straight after a create that never named them (strict models,
+     * see `OrderLine`): every order that is not a pickup order says `none`.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'fulfillment_type' => 'none',
+        'admission_id' => null,
+        'pickup_code' => null,
+        'pickup_reminder_sent_at' => null,
     ];
 
     /**
@@ -262,6 +299,8 @@ class Order extends Model
             'settlement_reminded_at' => 'datetime',
             'settlement_confirmation_sent_at' => 'datetime',
             'first_failed_attempt_at' => 'datetime',
+            'fulfillment_type' => FulfillmentType::class,
+            'pickup_reminder_sent_at' => 'datetime',
         ];
     }
 

@@ -14,6 +14,7 @@ use Konventix\Commerce\Data\BankTransferMailData;
 use Konventix\Commerce\Data\OnSiteMailData;
 use Konventix\Commerce\Documents\GiroCodeImage;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Fulfillment\DescribeFulfillment;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\SettlementInstructions;
@@ -238,6 +239,9 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
         ?string $attachedInvoiceNumber,
         bool $giroCodeAttached,
     ): BankTransferMailData {
+        // F5b (ADR-0087): where the goods are collected, as it is now.
+        $fulfillment = app(DescribeFulfillment::class)->mailFieldsFor($order);
+
         return new BankTransferMailData(
             orderNumberShort: SettlementInstructions::orderReference($order),
             recipientName: $order->billing_party?->displayName(),
@@ -254,6 +258,11 @@ final class SendSettlementInstructions implements AuthorizesRows, AuthorizingAct
             giroCodeAttached: $giroCodeAttached,
             orderUrl: $this->urls->order($order),
             ordersUrl: $this->urls->orders($order->brand_id),
+            fulfillmentType: $fulfillment['fulfillmentType'],
+            pickupPointName: $fulfillment['pickupPointName'],
+            pickupAddress: $fulfillment['pickupAddress'],
+            pickupCode: $fulfillment['pickupCode'],
+            minimumAge: $fulfillment['minimumAge'],
         );
     }
 

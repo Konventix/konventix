@@ -38,6 +38,7 @@ use Konventix\Resources\Plans\PlanDiff;
 use Konventix\Resources\Plans\PlanDiffResult;
 use Konventix\Resources\Plans\PlanInvariants;
 use Konventix\Resources\Plans\PlanWarnings;
+use Konventix\Resources\Plans\StationProjector;
 
 /**
  * Saves a plan document and projects it into `resources` (design §6.1), in
@@ -54,10 +55,13 @@ use Konventix\Resources\Plans\PlanWarnings;
  *    rows and their bookings locked, conflicts re-detected under the lock,
  *    resolutions applied through `ReleaseResourceBooking` (claims back to
  *    `unplaced`), projection upserted in batches with `brand_id` from the
- *    plan, removed places soft-deleted, version row written, `version++`,
+ *    plan, removed places soft-deleted, the document's stations projected
+ *    into `resource_stations` (ADR-0086), version row written, `version++`,
  *    versions beyond fifty pruned;
  * 7. after the commit: `PlanSaved`, `PlaceSupplyChanged` for every place
- *    whose `blocked` flag flipped, and the deferred booking events.
+ *    whose `blocked` flag flipped, `StationChanged` for every station that
+ *    appeared, left or changed name, type or switch, and the deferred booking
+ *    events.
  *
  * Steps 3 and 4 run once before any lock so a refused save costs nothing,
  * and again inside the transaction because a place can be booked between
@@ -79,6 +83,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
         private readonly PlanDiff $diff,
         private readonly PlanConflicts $conflicts,
         private readonly ReleaseResourceBooking $release,
+        private readonly StationProjector $stations,
     ) {}
 
     public static function capability(): BackedEnum
@@ -142,7 +147,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
         $this->guardInvariants($plan, $data->document);
 
         $preview = $this->diff->compute($plan, $data->document);
-        $this->refuseForeignIds($preview, $data->document);
+        $this->refuseForeignIds($plan, $preview, $data->document);
         $this->guardConflicts($this->conflicts->detect($plan, $preview), $data->resolutions);
 
         $warnings = PlanWarnings::collect($data->document);
@@ -154,7 +159,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
             $this->guardVersion($plan, $data->expectedVersion);
 
             $diff = $this->diff->compute($plan, $data->document);
-            $this->refuseForeignIds($diff, $data->document);
+            $this->refuseForeignIds($plan, $diff, $data->document);
             $this->lockAffectedRows($diff);
 
             $conflicts = $this->conflicts->detect($plan, $diff, lock: true);
@@ -162,6 +167,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
             $this->applyResolutions($conflicts);
 
             $this->project($plan, $diff);
+            $stationEvents = $this->stations->project($plan, $data->document);
 
             $version = $plan->version + 1;
             $this->writeVersion($plan, $data->document, $version, $source, $actorUserId);
@@ -193,6 +199,10 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
                     direction: $change['direction'],
                     places: $change['places'],
                 ));
+            }
+
+            foreach ($stationEvents as $stationEvent) {
+                AfterCommit::dispatch($stationEvent);
             }
 
             return ['version' => $version, 'changed' => $changed];
@@ -251,10 +261,12 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
         );
     }
 
-    private function refuseForeignIds(PlanDiffResult $diff, PlanDocumentData $document): void
+    private function refuseForeignIds(Plan $plan, PlanDiffResult $diff, PlanDocumentData $document): void
     {
-        if ($diff->foreign !== []) {
-            throw ValidationException::withMessages($diff->foreignErrors($document));
+        $errors = [...$diff->foreignErrors($document), ...$this->stations->foreignErrors($plan, $document)];
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
         }
     }
 

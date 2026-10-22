@@ -38,7 +38,6 @@ declare module '@inertiajs/core' {
                         props: Record<string, unknown>;
                     }[];
                 }[];
-                version: string | null;
                 /** The brand's support address (#97); null when neither brand nor operator has one. */
                 supportEmail: string | null;
             };

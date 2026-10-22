@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
 use Konventix\Competition\Actions\Concerns\RetractsAnnouncement;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -33,6 +34,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 final class CancelCompetition implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
+    use LocksEntryTickets;
     use RetractsAnnouncement, TransitionsCompetitionStatus;
 
     public static function capability(): BackedEnum
@@ -54,6 +56,10 @@ final class CancelCompetition implements AuthorizesRows, AuthorizingAction
     {
         return DB::transaction(function () use ($competition): Competition {
             $competition = $this->transition($competition, CompetitionStatus::Cancelled);
+
+            // D-CMP-39, ADR-0085: locks end at the latest with the
+            // competition — nothing rests on a player's ticket any more.
+            $this->releaseCompetitionEntryTickets($competition);
 
             // Every announced match still to be played is off (D-GOP-11);
             // a finished one stays announced, it was played.

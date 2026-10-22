@@ -1,0 +1,163 @@
+declare namespace Konventix {
+    namespace Event {
+        namespace Data {
+            export type EventData = {
+                readonly name: string;
+                readonly slug: string;
+                readonly description: string | null;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+                readonly visibility: Konventix.Event.Enums.EventVisibility;
+                readonly reentryPolicy: Konventix.Event.Enums.ReentryPolicy;
+                readonly predecessorEventId: string | null;
+                readonly bannerMediaId: string | null;
+                readonly ticketImageMediaId: string | null;
+                readonly attendeeListVisibility: Konventix.Event.Enums.AttendeeListVisibility;
+                readonly legacySlug: string | null;
+            };
+            export type EventLandingData = {
+                readonly event: Konventix.Event.Data.PublicEventData;
+                readonly days: Konventix.Event.Data.PublicEventDayData[];
+                readonly venues: Konventix.Event.Data.PublicEventVenueData[];
+            };
+            export type HubLayoutEntryData = {
+                readonly key: string;
+                readonly visible: boolean;
+            };
+            export type NextEventCardData = {
+                readonly events: Konventix.Event.Data.NextEventData[];
+            };
+            export type NextEventData = {
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly eventId: string;
+                readonly eventName: string;
+                readonly running: boolean;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+                readonly daysToStart: number | null;
+                readonly url: string;
+            };
+            export type OpeningPeriodData = {
+                readonly dayOfWeek: number;
+                readonly opensAt: string;
+                readonly closesAt: string;
+            };
+            export type PublicEventData = {
+                readonly name: string;
+                readonly description: string | null;
+                readonly bannerUrl: string | null;
+                readonly bannerAlt: string | null;
+                readonly state: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+            };
+            export type PublicEventDayData = {
+                readonly date: string;
+                readonly sequence: number;
+                readonly label: string | null;
+            };
+            export type PublicEventSummaryData = {
+                readonly slug: string;
+                readonly name: string;
+                readonly description: string | null;
+                readonly state: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+                readonly venue: string | null;
+            };
+            export type PublicEventVenueData = {
+                readonly slug: string;
+                readonly name: string;
+                readonly addressLine1: string;
+                readonly postalCode: string;
+                readonly city: string;
+                readonly isPrimary: boolean;
+                readonly imageUrl: string | null;
+                readonly imageAlt: string | null;
+            };
+            export type VenueData = {
+                readonly name: string;
+                readonly addressLine1: string;
+                readonly addressLine2: string | null;
+                readonly postalCode: string;
+                readonly city: string;
+                readonly countryCode: string;
+                readonly latitude: number | null;
+                readonly longitude: number | null;
+                readonly accessNotes: string | null;
+                readonly openingTimes: Konventix.Event.Data.OpeningPeriodData[];
+                readonly slug: string | null;
+                readonly description: string | null;
+                readonly entryLatitude: number | null;
+                readonly entryLongitude: number | null;
+                readonly seatPlanReference: string | null;
+                readonly publicTransport: string | null;
+                readonly parkingSpots: Konventix.Event.Data.VenuePlaceData[];
+                readonly loadingZones: Konventix.Event.Data.VenuePlaceData[];
+                readonly imageMediaIds: string[];
+                readonly primaryMediaId: string | null;
+            };
+            export type VenuePlaceData = {
+                readonly label: string;
+                readonly address: string | null;
+                readonly latitude: number | null;
+                readonly longitude: number | null;
+            };
+            namespace Blocks {
+                export type CountdownBlockData = {
+                    readonly eventId: string;
+                    readonly label: string | null;
+                };
+                export type CountdownResolvedData = {
+                    readonly found: boolean;
+                    readonly label: string | null;
+                    readonly eventName: string | null;
+                    readonly targetIso: string | null;
+                    readonly slug: string | null;
+                };
+                export type EventHeroBlockData = {
+                    readonly eventId: string;
+                };
+                export type EventHeroResolvedData = {
+                    readonly found: boolean;
+                    readonly name: string | null;
+                    readonly startsAt: string | null;
+                    readonly endsAt: string | null;
+                    readonly timezone: string | null;
+                    readonly venueCity: string | null;
+                    readonly slug: string | null;
+                    readonly bannerUrl: string | null;
+                    readonly bannerAlt: string | null;
+                };
+            }
+        }
+        namespace Enums {
+            export type AttendeeListVisibility = 'off' | 'members' | 'public';
+            export type EventLifecycleState =
+                | 'draft'
+                | 'announced'
+                | 'published'
+                | 'running'
+                | 'concluded'
+                | 'archived'
+                | 'cancelled';
+            export type EventVisibility = 'public' | 'unlisted';
+            export type Permission =
+                | 'event.view-events'
+                | 'event.create-event'
+                | 'event.update-event'
+                | 'event.publish-event'
+                | 'event.cancel-event'
+                | 'event.archive-event'
+                | 'event.view-venues'
+                | 'event.manage-venues';
+            export type ReentryPolicy =
+                'once_only' | 'once_per_day' | 'unlimited';
+        }
+    }
+}

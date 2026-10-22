@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Resources\Support;
+
+use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Caching\BrandCache;
+use Konventix\Resources\Data\CategoryData;
+use Konventix\Resources\Data\PlanViewData;
+use Konventix\Resources\Data\PublicSeatplanData;
+use Konventix\Resources\Data\PublicSeatplanOccupancyData;
+use Konventix\Resources\Enums\ElementKind;
+use Konventix\Resources\Models\Plan;
+use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Models\ResourceType;
+
+/**
+ * What the public may read about a seat plan (D-RES-07): the plan itself and
+ * which of its places are free, occupied or blocked — for a *published* plan
+ * of an event that may be *named* on a public page, and nothing else.
+ *
+ * Both answers are built once and served as JSON text from `BrandCache`
+ * (`rememberIn('seating:{event}')`, so 10k viewers are reads of one cached
+ * string, not 10k trips through Eloquent): the plan for five minutes — it
+ * changes only when somebody saves it, and the scope is bumped then
+ * (`Observers\InvalidatePublicSeatplan`, `ProjectEventWindow`) — and the
+ * occupancy for the picker's own three seconds, derived from the very map
+ * the picker reads (`ComputePlanAvailability::publicStates()`). Each entry
+ * carries the body and an ETag of it, so the controller can answer
+ * `If-None-Match` without encoding anything. Plain strings, as the cache
+ * demands (`.ai/rules/config.md`).
+ *
+ * The listing check runs when an entry is built, not on every read: a draft,
+ * unlisted, archived or foreign event, an unpublished or unknown plan builds
+ * `null`, which `BrandCache` never stores — those requests pay two indexed
+ * reads each and fill nothing, so a stranger guessing ids cannot grow the
+ * cache. Brand scoping is the ambient brand (`BelongsToBrand`): the lean
+ * routes resolve it from the host, and another brand's plan is simply not
+ * there.
+ */
+final class PublicSeatplanReader
+{
+    /** Changes on a save; the scope is bumped then, the TTL is the safety net. */
+    public const int PLAN_TTL_SECONDS = 300;
+
+    /** The picker's shared map, no staler. */
+    public const int OCCUPANCY_TTL_SECONDS = ComputePlanAvailability::SHARED_TTL_SECONDS;
+
+    public function __construct(
+        private readonly ComputePlanAvailability $availability,
+        private readonly PublicSeatplanDocument $document,
+        private readonly BrandContext $brands,
+    ) {}
+
+    /**
+     * The published plan of a publicly listed event of the current brand, or
+     * null. The one rule the block, the editor hint and both endpoints share.
+     */
+    public function openPlan(string $eventId, string $planId): ?Plan
+    {
+        $listed = ResourceEventWindow::query()
+            ->listedPublicly()
+            ->where('event_id', $eventId)
+            ->exists();
+
+        if (! $listed) {
+            return null;
+        }
+
+        return Plan::query()
+            ->where('event_id', $eventId)
+            ->whereNotNull('published_at')
+            ->whereKey($planId)
+            ->first();
+    }
+
+    /**
+     * @return array{etag: string, body: string}|null
+     */
+    public function planBody(string $eventId, string $planId): ?array
+    {
+        $brand = $this->brands->current();
+
+        if ($brand === null) {
+            return null;
+        }
+
+        /** @var array{etag: string, body: string}|null */
+        return app(BrandCache::class)->rememberIn(
+            (string) $brand->getKey(),
+            'seating:'.$eventId,
+            'public-plan:'.$planId,
+            fn (): ?array => $this->buildPlan($eventId, $planId),
+            self::PLAN_TTL_SECONDS,
+        );
+    }
+
+    /**
+     * @return array{etag: string, body: string}|null
+     */
+    public function occupancyBody(string $eventId, string $planId): ?array
+    {
+        $brand = $this->brands->current();
+
+        if ($brand === null) {
+            return null;
+        }
+
+        $brandId = (string) $brand->getKey();
+
+        /** @var array{etag: string, body: string}|null */
+        return app(BrandCache::class)->rememberIn(
+            $brandId,
+            'seating:'.$eventId,
+            'public-occupancy:'.$planId,
+            fn (): ?array => $this->buildOccupancy($brandId, $eventId, $planId),
+            self::OCCUPANCY_TTL_SECONDS,
+        );
+    }
+
+    /**
+     * @return array{etag: string, body: string}|null
+     */
+    private function buildPlan(string $eventId, string $planId): ?array
+    {
+        $plan = $this->openPlan($eventId, $planId);
+
+        if ($plan === null) {
+            return null;
+        }
+
+        $document = $this->document->of($plan->document);
+
+        $categoryIds = [];
+
+        foreach ($document->elements as $element) {
+            if ($element->kind === ElementKind::Place && $element->resourceTypeId !== null) {
+                $categoryIds[$element->resourceTypeId] = true;
+            }
+        }
+
+        $categories = $categoryIds === [] ? [] : array_values(ResourceType::query()
+            ->where('event_id', $eventId)
+            ->whereIn('id', array_keys($categoryIds))
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->map(static fn (ResourceType $type): CategoryData => new CategoryData(
+                id: $type->id,
+                name: $type->name,
+                token: $type->token,
+                symbol: $type->symbol,
+                // An organiser's note for registrants, not for the street.
+                description: null,
+                mode: $type->mode,
+            ))
+            ->all());
+
+        return $this->entry(new PublicSeatplanData(
+            eventId: $eventId,
+            plan: new PlanViewData(
+                id: $plan->id,
+                name: $plan->name,
+                floorLabel: $plan->floor_label,
+                widthMm: $plan->width_mm,
+                heightMm: $plan->height_mm,
+                // A raster is a media id of the library, not of this page.
+                background: null,
+                document: $document,
+            ),
+            categories: $categories,
+        )->toArray());
+    }
+
+    /**
+     * @return array{etag: string, body: string}|null
+     */
+    private function buildOccupancy(string $brandId, string $eventId, string $planId): ?array
+    {
+        if ($this->openPlan($eventId, $planId) === null) {
+            return null;
+        }
+
+        $payload = (new PublicSeatplanOccupancyData(
+            eventId: $eventId,
+            planId: $planId,
+            places: $this->availability->publicStates($brandId, $eventId, $planId),
+        ))->toArray();
+
+        // An empty plan is `{}` on the wire, not `[]`: the client reads a map.
+        $payload['places'] = (object) $payload['places'];
+
+        return $this->entry($payload);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array{etag: string, body: string}
+     */
+    private function entry(array $payload): array
+    {
+        $body = json_encode($payload, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+
+        return ['etag' => md5($body), 'body' => $body];
+    }
+}

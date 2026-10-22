@@ -34,6 +34,15 @@ export function readCookie(name: string): string | null {
 }
 
 /**
+ * The prefix of every `localStorage` key that holds a functional
+ * convenience, beyond `appearance` (a module that remembers a view per
+ * device, F3b's organiser plan view, names its keys under it). Withdrawing
+ * functional storage clears every key that starts with it, so a module never
+ * has to teach the cookie dialog its own key.
+ */
+export const FUNCTIONAL_STORAGE_PREFIX = 'konventix.functional.';
+
+/**
  * Withdraws functional storage immediately (Art. 7(3) GDPR: as easy to take
  * back as it was to give). `localStorage.removeItem` throws in a browser
  * that blocks site data, so the removal is best-effort — the appearance
@@ -42,6 +51,14 @@ export function readCookie(name: string): string | null {
 export function clearFunctionalStorage(): void {
     try {
         localStorage.removeItem('appearance');
+
+        for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+            const key = localStorage.key(index);
+
+            if (key?.startsWith(FUNCTIONAL_STORAGE_PREFIX)) {
+                localStorage.removeItem(key);
+            }
+        }
     } catch {
         // Site data blocked or unavailable — nothing was persisted to clear.
     }

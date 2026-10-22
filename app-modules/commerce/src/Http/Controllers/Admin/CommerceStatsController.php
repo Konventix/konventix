@@ -12,6 +12,7 @@ use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Queries\EventCreditNotesQuery;
 use Konventix\Commerce\Queries\EventOrdersQuery;
+use Konventix\Commerce\Queries\PickupOrdersQuery;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -42,6 +43,7 @@ final class CommerceStatsController
         $brandIds = $scope->brandIds();
 
         $orders = $dispatcher->query(EventOrdersQuery::class, $brandIds, $event);
+        $canHandOver = $dispatcher->canQuery(PickupOrdersQuery::class);
 
         /** @var array<string, array{currency: string, gross: numeric-string, count: int, refunded: numeric-string}> $paid */
         $paid = [];
@@ -126,6 +128,10 @@ final class CommerceStatsController
             'reversed' => $reversed,
             // The cash desk's own capability, `BookPayment` (ADR-0018).
             'canBook' => $dispatcher->can(CancelUncollectedOnSiteOrders::class, $event, $brandIds),
+            // The pickup point's console (F5d, D-COM-31): offered to whoever may hand
+            // goods over, and only once the event has a paid pickup order to hand over.
+            'canHandOver' => $canHandOver,
+            'pickupOrders' => $canHandOver ? $dispatcher->query(PickupOrdersQuery::class, $brandIds, $event)->count() : 0,
         ]);
     }
 }

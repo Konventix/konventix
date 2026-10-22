@@ -24,11 +24,13 @@ use Konventix\Event\Events\EventHubLayoutChanged;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
+use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\CardsBlock;
 use Konventix\Platform\Blocks\Types\HeroBlock;
+use Konventix\Platform\Blocks\Types\InstanceVersionBlock;
 use Konventix\Platform\Blocks\Types\SocialLinksBlock;
 use Konventix\Platform\Blocks\Types\TextBlock;
 use Konventix\Platform\Branding\BrandIdentityResolver;
@@ -51,6 +53,7 @@ use Konventix\Platform\Dashboard\NoEventTimeline;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\Environment\InstanceVersion;
 use Konventix\Platform\Events\ReportFiled;
 use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
@@ -388,6 +391,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // none bound answers "nobody" (fail closed). Scoped: the memo is per request.
         $this->app->scoped(EventAudience::class, fn (Application $app): EventAudience => new EventAudience($app->tagged(EventAudience::TAG)));
 
+        // D-PLT-23, ADR-0085: "holds a valid ticket" — Admission tags the one
+        // contributor; none tagged answers false/null (fail closed).
+        $this->app->scoped(TicketHolding::class, fn (Application $app): TicketHolding => new TicketHolding($app->tagged(TicketHolding::TAG)));
+
         // These hold only boot-time registrations, which a long-lived worker
         // may safely share across requests.
         $this->app->singleton(ModuleGate::class);
@@ -482,6 +489,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Config-derived and request-free: which kind of instance this is
         // does not change between two requests a worker serves.
         $this->app->singleton(DeploymentEnvironment::class);
+
+        // The same, for which build runs (D-PLT-16, D-PLT-17): the one reader
+        // of `app.version`, `app.commit` and `app.build_date`.
+        $this->app->singleton(InstanceVersion::class);
 
         // The locale vocabulary reads config, the resolver reads models it is
         // handed and the scoped contexts at call time (ADR-0068 §4) — neither
@@ -591,6 +602,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $registry->register(new HeroBlock);
         $registry->register(new CardsBlock);
         $registry->register(new SocialLinksBlock);
+        $registry->register(new InstanceVersionBlock($this->app->make(InstanceVersion::class)));
     }
 
     /**

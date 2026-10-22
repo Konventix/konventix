@@ -147,7 +147,8 @@ it('renders the operator\'s footer on every brand page, in order', function (): 
             $labels = collect($page->toArray()['props']['footer']['links'])->pluck('label')->all();
 
             expect($labels)->toBe(['Imprint', 'Privacy']);
-            expect($page->toArray()['props']['footer']['version'])->toBe(config('app.version'));
+            // The version is a block in a column now (D-PLT-18), not a prop of its own.
+            expect($page->toArray()['props']['footer'])->not->toHaveKey('version');
         });
 });
 
@@ -193,7 +194,7 @@ it('replaces only the operator-wide list, leaving a brand\'s own rows untouched'
 
 it('refuses a brand that is not the operator\'s', function (): void {
     [, $admin] = footerOperator('admin.footerforeign.test');
-    $foreign = Brand::factory()->create(['slug' => 'ft-foreign']);
+    $foreign = Brand::factory()->for(Operator::factory())->create(['slug' => 'ft-foreign']);
 
     $this->actingAs($admin)
         ->from('http://admin.footerforeign.test/admin/settings/footer')

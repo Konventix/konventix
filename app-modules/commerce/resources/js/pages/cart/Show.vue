@@ -15,10 +15,12 @@ import {
     update as updateLine,
 } from '@/routes/commerce/cart/lines';
 import { index as shopIndex } from '@/routes/commerce/shop';
+import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
 import CartBillingFields from '../../components/CartBillingFields.vue';
 import CartCoupons from '../../components/CartCoupons.vue';
 import CartRemovedLines from '../../components/CartRemovedLines.vue';
 import CartTotals from '../../components/CartTotals.vue';
+import FulfillmentNote from '../../components/FulfillmentNote.vue';
 
 /**
  * The person-owned cart (ADR-0047, Task 11): line list with quantity
@@ -46,6 +48,17 @@ import CartTotals from '../../components/CartTotals.vue';
  * ADR-0079: `CartCoupons` (codes, the field, "Available for you") sits
  * between the lines and `CartTotals` (list subtotal, one row per code,
  * total). A €0 cart (`cart.zeroTotal`) is Task 5's.
+ *
+ * F5a: a product line shows its youth-protection mark, and a line whose
+ * pre-order deadline has passed says so (the checkout refuses it, D-COM-33).
+ * A **deposit row** (`kind === 'deposit'`, D-COM-26) is the line's Pfand: it
+ * has no quantity controls and no remove button — it follows the goods.
+ *
+ * F5b (ADR-0087): how the goods reach the buyer (`cart.fulfillment`, e.g.
+ * the event's pickup point) and, where the checkout would refuse the cart
+ * for a fulfillment reason (two kinds of handover, no ticket, no pickup
+ * point), that reason — `cart.fulfillmentProblem` — with the Continue
+ * buttons disabled and described by it. The server refuses regardless.
  */
 type CartLine = Konventix.Commerce.Data.CartLineData;
 type Cart = Konventix.Commerce.Data.CartData;
@@ -66,6 +79,19 @@ const quantityError = computed(() => page.props.errors.quantity);
  * are wired inside `CartBillingFields`.
  */
 const accountField = useFormField('account', { scope: 'cart' });
+const fulfillmentProblemId = 'cart-fulfillment-problem';
+
+/** The Continue buttons' description: the refusal, else the blocking reason. */
+function continueDescribedBy(): string | undefined {
+    return (
+        [
+            props.cart.fulfillmentProblem ? fulfillmentProblemId : null,
+            accountField.describedBy(accountError.value) ?? null,
+        ]
+            .filter((id): id is string => id !== null)
+            .join(' ') || undefined
+    );
+}
 const cartQuantity = useFormField('quantity', { scope: 'cart' });
 const quantityLineId = ref<string | null>(null);
 
@@ -242,6 +268,12 @@ const lapsed = computed(
                     v-for="line in cart.lines"
                     :key="line.id"
                     class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat sm:flex-row sm:items-center sm:justify-between"
+                    :class="line.kind === 'deposit' && 'ml-4 py-3'"
+                    :data-test="
+                        line.kind === 'deposit'
+                            ? 'cart-deposit-line'
+                            : 'cart-line'
+                    "
                 >
                     <div class="flex min-w-0 flex-1 flex-col gap-1">
                         <Link
@@ -254,6 +286,34 @@ const lapsed = computed(
                         <span v-else class="font-medium text-text">{{
                             line.label
                         }}</span>
+                        <span
+                            v-if="
+                                line.ageRestriction &&
+                                line.ageRestriction !== 'none'
+                            "
+                            class="flex flex-wrap items-center gap-2 text-sm text-text-muted"
+                        >
+                            <AgeRestrictionBadge
+                                :restriction="line.ageRestriction"
+                            />
+                            {{
+                                $t(
+                                    'Youth protection: the goods are handed over to people of this age only.',
+                                )
+                            }}
+                        </span>
+                        <span
+                            v-if="line.preOrderClosed"
+                            class="text-sm font-medium text-danger"
+                            role="alert"
+                            data-test="pre-order-closed"
+                        >
+                            {{
+                                $t(
+                                    'The pre-order deadline for this item has passed. Remove it to continue.',
+                                )
+                            }}
+                        </span>
                         <span class="text-sm text-text-muted">
                             {{
                                 $t(':amount each', {
@@ -342,6 +402,7 @@ const lapsed = computed(
                         </span>
 
                         <button
+                            v-if="line.kind !== 'deposit'"
                             type="button"
                             class="inline-flex size-9 shrink-0 items-center justify-center rounded-controls text-text-muted transition hover:bg-danger/10 hover:text-danger disabled:pointer-events-none disabled:opacity-50 sm:size-8"
                             :disabled="busyLineId === line.id"
@@ -354,6 +415,12 @@ const lapsed = computed(
                         >
                             <Trash2 class="size-4" />
                         </button>
+                        <!-- Keeps the amounts of a deposit row in their column. -->
+                        <span
+                            v-else
+                            class="hidden size-8 shrink-0 sm:block"
+                            aria-hidden="true"
+                        />
                     </div>
                 </li>
             </ul>
@@ -393,6 +460,45 @@ const lapsed = computed(
                 :errors="page.props.errors"
             />
 
+            <FulfillmentNote
+                v-if="cart.fulfillment"
+                :type="cart.fulfillment.type"
+                :pickup-point-name="cart.fulfillment.pickupPointName"
+                :pickup-address="cart.fulfillment.pickupAddress"
+                context="order"
+            />
+
+            <p
+                v-if="cart.fulfillmentProblem"
+                :id="fulfillmentProblemId"
+                class="rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 text-sm font-medium text-danger shadow-surfaces-flat"
+                role="alert"
+                data-test="fulfillment-problem"
+            >
+                {{ cart.fulfillmentProblem }}
+                <Link
+                    v-if="cart.fulfillmentProblemUrl"
+                    :href="cart.fulfillmentProblemUrl"
+                    class="ml-1 underline underline-offset-4"
+                    data-test="fulfillment-problem-link"
+                >
+                    {{ $t('Open My tickets') }}
+                </Link>
+            </p>
+
+            <!--
+                D-COM-35: a bank transfer withheld because the goods are
+                collected at the event too soon for one is said, not just
+                missing from the buttons below.
+            -->
+            <p
+                v-if="cart.transferNotice"
+                class="text-sm text-text-muted"
+                data-test="transfer-notice"
+            >
+                {{ cart.transferNotice }}
+            </p>
+
             <!--
                 #75: how and when what was bought arrives has to be stated
                 before the order is placed, not only in the confirmation.
@@ -408,8 +514,11 @@ const lapsed = computed(
                 <Button
                     v-for="account in cart.accounts"
                     :key="account.id"
-                    :disabled="startingAccount === account.id"
-                    :aria-describedby="accountField.describedBy(accountError)"
+                    :disabled="
+                        startingAccount === account.id ||
+                        cart.fulfillmentProblem !== null
+                    "
+                    :aria-describedby="continueDescribedBy()"
                     @click="choose(account.id)"
                 >
                     <CreditCard class="size-4" />
@@ -437,8 +546,11 @@ const lapsed = computed(
             -->
             <div v-if="cart.zeroTotal" class="flex flex-col items-start gap-2">
                 <Button
-                    :disabled="startingAccount === 'none'"
-                    :aria-describedby="accountField.describedBy(accountError)"
+                    :disabled="
+                        startingAccount === 'none' ||
+                        cart.fulfillmentProblem !== null
+                    "
+                    :aria-describedby="continueDescribedBy()"
                     @click="choose('none')"
                 >
                     {{ $t('Continue — no payment needed') }}

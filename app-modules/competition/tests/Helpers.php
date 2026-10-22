@@ -7,6 +7,10 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Konventix\Admission\Actions\RevokeAdmissionsForRegistration;
+use Konventix\Admission\Events\AdmissionIssued;
+use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\AdmissionLock;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Data\CompetitionPrizesInput;
@@ -35,6 +39,7 @@ use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Data\SponsorChoiceData;
@@ -148,10 +153,14 @@ function competitionConsoleEvent(Brand $brand, string $name = 'SXLan 2027', ?str
 }
 
 /**
- * Somebody who may enter (design §5.1, D-CMP-05): a confirmed registration
- * for the event, arriving the only sanctioned way — through Registration's
- * contract events, never by writing Competition's read model directly
- * (ADR-0004, ADR-0006). Returns the user's ULID.
+ * Somebody who may enter (design §5.1, D-CMP-40): a non-revoked admission in
+ * their own name for the event. Returns the user's ULID; the admission is
+ * `competitionTicket()`'s.
+ *
+ * **It switches `competition` on for the brand if it is off**, so the
+ * presence projection fed by the same issue sees the ticket too (the door,
+ * the person search and the demand export still read it). A test about the
+ * module gate itself issues its own admission instead.
  *
  * Lives here rather than in a test file because two of this module's files
  * call it: under `--parallel` each worker loads only the files it was handed,
@@ -159,6 +168,100 @@ function competitionConsoleEvent(Brand $brand, string $name = 'SXLan 2027', ?str
  * running the other (.ai/rules/tests.md).
  */
 function competitionEligibleUser(string $eventId, string $brandId, ?string $userId = null): string
+{
+    $userId ??= (string) Str::ulid();
+
+    competitionTicket($eventId, $brandId, $userId);
+
+    return $userId;
+}
+
+/**
+ * A ticket in this person's own name for the event, as Admission holds it
+ * and announces it. Since ADR-0085 the gate asks Platform's `TicketHolding`,
+ * which Admission answers from its own `admissions` rows, and an entry locks
+ * that very row — so the admission is real (Admission's factory, which a
+ * test may use; ADR-0004 binds `src/`), bought by its holder and issued for
+ * a registration of its own, and `AdmissionIssued` tells Competition's
+ * presence projection about it. Returns the admission.
+ */
+function competitionTicket(string $eventId, string $brandId, string $holderUserId, ?string $buyerUserId = null): Admission
+{
+    $brand = Brand::query()->withoutGlobalScopes()->find($brandId);
+
+    if ($brand !== null) {
+        Feature::for($brand)->activate(app(ModuleGate::class)->featureName('competition'));
+    }
+
+    $reference = strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4));
+
+    /** @var Admission $admission */
+    $admission = Admission::factory()->forRegistration((string) Str::ulid())->assigned($holderUserId)->create([
+        'brand_id' => $brandId,
+        'event_id' => $eventId,
+        'buyer_user_id' => $buyerUserId ?? $holderUserId,
+        'role' => 'attendee',
+    ]);
+
+    event(new AdmissionIssued(
+        admissionId: $admission->id,
+        registrationId: (string) $admission->registration_id,
+        eventId: $eventId,
+        brandId: $brandId,
+        role: 'attendee',
+        holderUserId: $holderUserId,
+        issuedAt: now()->toIso8601String(),
+        buyerUserId: $buyerUserId ?? $holderUserId,
+        ticketReference: $reference,
+    ));
+
+    return $admission;
+}
+
+/**
+ * The ticket ends the way a refund or a cancellation ends it: Admission's
+ * `RevokeAdmissionsForRegistration`, dispatched as its own listener on
+ * `RegistrationCancelled` dispatches it, revokes every admission of the
+ * registration, emits `AdmissionRevoked` and releases their locks with
+ * `AdmissionUnlocked` (`revoked`) — the path D-CMP-39 reacts to. The
+ * Action rather than the event, so Registration's own cancellation mail
+ * stays out of a test that replaces Messaging's sender.
+ */
+function competitionRevokeTicket(Admission $admission): void
+{
+    app(ActionDispatcher::class)->as(Actor::system('admission:revoke-for-registration'))->dispatch(
+        RevokeAdmissionsForRegistration::class,
+        registrationId: (string) $admission->registration_id,
+        revokedByUserId: null,
+    );
+}
+
+/**
+ * The locks Admission holds for this module, as (admission => entrant)
+ * pairs, oldest first — what a test asserts about ADR-0085's requests.
+ *
+ * @return list<array{admission: string, entrant: string}>
+ */
+function competitionLocks(?string $admissionId = null): array
+{
+    return AdmissionLock::withoutBrandScope()
+        ->where('origin_module', 'competition')
+        ->when($admissionId !== null, fn ($query) => $query->where('admission_id', $admissionId))
+        ->orderBy('created_at')
+        ->orderBy('id')
+        ->get()
+        ->map(fn (AdmissionLock $lock): array => ['admission' => $lock->admission_id, 'entrant' => $lock->reference_id])
+        ->all();
+}
+
+/**
+ * Somebody with a confirmed registration for the event, arriving through
+ * Registration's contract events. **That opens no gate any more** (D-CMP-40):
+ * the entry gate reads tickets. The registration projection
+ * (`competition_eligible_registrations`) is still maintained and erased, and
+ * its tests, and only they, start from here. Returns the user's ULID.
+ */
+function competitionConfirmedRegistrant(string $eventId, string $brandId, ?string $userId = null): string
 {
     $userId ??= (string) Str::ulid();
     $registrationId = (string) Str::ulid();
@@ -343,6 +446,39 @@ function competitionPublicEvent(string $brandId, ?string $eventId = null): strin
         brandId: $brandId,
         publishedAt: '2026-10-01T10:00:00+00:00',
     ));
+
+    return $eventId;
+}
+
+/**
+ * An event the page-builder blocks may name (D-CMP-46): created and published
+ * like `competitionPublicEvent()`, with the visibility `EventCreated` carries
+ * (`public`, or `unlisted` for the event a listing must not name) and a name
+ * a test can read back. Returns the event's ULID.
+ */
+function competitionListedEvent(string $brandId, string $name = 'SXLan 2027', string $visibility = 'public', bool $published = true): string
+{
+    $eventId = (string) Str::ulid();
+
+    event(new EventCreated(
+        eventId: $eventId,
+        brandId: $brandId,
+        slug: 'event-'.strtolower($eventId),
+        name: $name,
+        startsAt: '2026-11-20 10:00:00',
+        endsAt: '2026-11-22 18:00:00',
+        timezone: 'Europe/Berlin',
+        predecessorEventId: null,
+        visibility: $visibility,
+    ));
+
+    if ($published) {
+        event(new EventPublished(
+            eventId: $eventId,
+            brandId: $brandId,
+            publishedAt: '2026-10-01T10:00:00+00:00',
+        ));
+    }
 
     return $eventId;
 }

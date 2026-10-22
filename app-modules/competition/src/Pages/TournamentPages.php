@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Pages;
 
 use Closure;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Str;
@@ -24,6 +25,7 @@ use Konventix\Competition\Data\MatchConnectData;
 use Konventix\Competition\Data\MatchHistoryRowData;
 use Konventix\Competition\Data\MatchPageData;
 use Konventix\Competition\Data\MatchViewerData;
+use Konventix\Competition\Data\RosterMemberData;
 use Konventix\Competition\Data\TeamMatchData;
 use Konventix\Competition\Data\TeamOptionData;
 use Konventix\Competition\Data\TeamPageData;
@@ -52,11 +54,12 @@ use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
-use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Prizes\PrizeShowcase;
 use Konventix\Competition\Rooms\MatchRoomSubject;
+use Konventix\Competition\Support\ParticipantHandles;
+use Konventix\Competition\Teams\UnnamedTicketOffer;
 use Konventix\Platform\Caching\BrandCache;
 
 /**
@@ -74,7 +77,9 @@ use Konventix\Platform\Caching\BrandCache;
  * cannot disagree about who plays whom (D-CMP-22). Names are read in one
  * query each for the whole field, as the desk does, rather than per match.
  *
- * Person names come from `ParticipantProfile` (§10), never from Identity.
+ * People come from `ParticipantProfile` (§10), never from Identity, and as
+ * handles — `username` and a profile link where Community is on, never the
+ * display name (ADR-0065): the props of a public page are public.
  * Prizes and sponsors come from `Prizes\PrizeShowcase` (competition sponsors
  * and prizes design §5).
  */
@@ -89,7 +94,10 @@ final class TournamentPages
     /** Competition sponsors and prizes design §5: logos per overview card before "+N". */
     public const int CARD_SPONSORS = 3;
 
-    public function __construct(private readonly PrizeShowcase $showcase) {}
+    public function __construct(
+        private readonly PrizeShowcase $showcase,
+        private readonly ParticipantHandles $handles,
+    ) {}
 
     /**
      * Every competition of the event that is not a draft, soonest first.
@@ -192,6 +200,7 @@ final class TournamentPages
         );
 
         if ($userId !== null) {
+            $props = $this->withProfileLinksOf($props, auth()->user());
             $props['viewer'] = $this->competitionViewer(
                 $competition,
                 $this->stageOf($competition),
@@ -199,6 +208,56 @@ final class TournamentPages
                 $userId,
             )->toArray();
         }
+
+        return $props;
+    }
+
+    /**
+     * The shared public part carries the profile links a guest may open. A
+     * signed-in viewer may open more (a `members`-only profile) or, rarely,
+     * fewer, so their links are worked out again from the handles the part
+     * already holds (ADR-0065 point 2: a link that would 404 is not printed).
+     *
+     * @param  array<string, mixed>  $props
+     * @return array<string, mixed>
+     */
+    private function withProfileLinksOf(array $props, ?Authenticatable $viewer): array
+    {
+        /** @var list<array<string, mixed>> $teams */
+        $teams = $props['teams'] ?? [];
+        /** @var list<array<string, mixed>> $interested */
+        $interested = $props['interested'] ?? [];
+
+        $usernames = [];
+
+        foreach ($teams as $team) {
+            /** @var list<array{username: string|null}> $members */
+            $members = $team['members'] ?? [];
+
+            foreach ($members as $member) {
+                $usernames[] = $member['username'];
+            }
+        }
+
+        foreach ($interested as $person) {
+            $usernames[] = $person['username'];
+        }
+
+        $urls = $this->handles->profileUrlsFor(
+            array_values(array_unique(array_filter($usernames, is_string(...)))),
+            $viewer,
+        );
+
+        $relink = static fn (array $person): array => [
+            ...$person,
+            'profileUrl' => is_string($person['username'] ?? null) ? ($urls[$person['username']] ?? null) : null,
+        ];
+
+        $props['teams'] = array_map(static fn (array $team): array => [
+            ...$team,
+            'members' => array_map($relink, $team['members'] ?? []),
+        ], $teams);
+        $props['interested'] = array_map($relink, $interested);
 
         return $props;
     }
@@ -239,10 +298,19 @@ final class TournamentPages
 
         $teams = $this->teamsOf($entrants);
         $rosters = $this->rostersOf($teams->modelKeys());
-        $names = ParticipantProfile::displayNamesFor(array_values(array_unique(array_merge(...array_values($rosters) ?: [[]]))));
 
         $interests = CompetitionInterest::forCompetition($competition->brand_id, $competition->id);
-        $interestNames = ParticipantProfile::displayNamesFor(array_values($interests->pluck('user_id')->all()));
+
+        // The viewer is the guest unless the caller names a person: this page's
+        // public part is cached and shared (`competitionPageProps()`), so it
+        // must not depend on whoever happened to fill the cache.
+        $people = $this->handles->for(
+            array_values(array_unique([
+                ...array_merge(...array_values($rosters) ?: [[]]),
+                ...array_map(strval(...), $interests->pluck('user_id')->all()),
+            ])),
+            $userId === null ? null : auth()->user(),
+        );
 
         return new CompetitionPageData(
             event: $this->eventRef($event),
@@ -254,14 +322,15 @@ final class TournamentPages
                     name: $teams->get($entrant->competition_team_id)->name ?? '—',
                     state: $entrant->state,
                     members: array_map(
-                        fn (string $memberId): string => $names[$memberId] ?? '—',
+                        fn (string $memberId): RosterMemberData => $people[$memberId] ?? new RosterMemberData(null, null),
                         $rosters[$entrant->competition_team_id] ?? [],
                     ),
                 ))
                 ->values()
                 ->all(),
             interested: $interests->map(fn (CompetitionInterest $interest): InterestedPersonData => new InterestedPersonData(
-                displayName: $interestNames[$interest->user_id] ?? '—',
+                username: ($people[$interest->user_id] ?? null)?->username,
+                profileUrl: ($people[$interest->user_id] ?? null)?->profileUrl,
                 note: $interest->note,
             ))->values()->all(),
             bracket: $stage === null || $stage->isLeaderboard() || ! $stage->isGenerated() ? null : $this->bracket($competition, $stage),
@@ -351,7 +420,7 @@ final class TournamentPages
         abort_if($team === null, 404);
 
         $roster = $team->memberUserIds();
-        $names = ParticipantProfile::displayNamesFor($roster);
+        $people = $this->handles->for($roster, auth()->user());
 
         /** @var Collection<int, Competition> $competitions */
         $competitions = Competition::query()
@@ -393,7 +462,7 @@ final class TournamentPages
             event: $this->eventRef($event),
             competition: $this->detail($competition, $this->stageOf($competition)),
             teamName: $team->name,
-            members: array_map(fn (string $memberId): string => $names[$memberId] ?? '—', $roster),
+            members: array_map(fn (string $memberId): RosterMemberData => $people[$memberId] ?? new RosterMemberData(null, null), $roster),
             matches: $matchData,
             pollSeconds: $competitions->contains(
                 fn (Competition $candidate): bool => $candidate->status === CompetitionStatus::Running,
@@ -670,6 +739,7 @@ final class TournamentPages
                 && $entered->isActive(),
             missingLinkedAccount: $this->missingLinkedAccount($competition, $userId),
             entrantId: $entered !== null && $entered->isActive() ? $entered->id : null,
+            unnamedTicketId: $eligible ? null : app(UnnamedTicketOffer::class)->forCompetition($competition, $userId),
         );
     }
 

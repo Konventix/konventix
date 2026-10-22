@@ -5,6 +5,7 @@ import { trans } from 'laravel-vue-i18n';
 import { useId } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import MediaPicker from '@/components/admin/MediaPicker.vue';
+import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -16,12 +17,18 @@ import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
 import { useConfirm } from '@/composables/useConfirm';
 import { useDragReorder } from '@/composables/useDragReorder';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 import {
     destroy as destroyProduct,
     index as productsIndex,
     update as updateProduct,
 } from '@/routes/admin/products';
-import { priceDisplayLabel, taxClassLabel } from '../../../lib/labels';
+import ProductFulfillmentField from '../../../components/admin/ProductFulfillmentField.vue';
+import {
+    ageRestrictionLabel,
+    priceDisplayLabel,
+    taxClassLabel,
+} from '../../../lib/labels';
 
 type Product = Konventix.Commerce.Data.ProductData;
 type Variant = Konventix.Commerce.Data.ProductVariantData;
@@ -30,8 +37,20 @@ const props = defineProps<{
     product: Product;
     taxClasses: Konventix.Commerce.Enums.TaxClass[];
     priceDisplays: Konventix.Commerce.Enums.PriceDisplay[];
+    ageRestrictions: Konventix.Commerce.Enums.AgeRestriction[];
+    /** F5a: the product's brand's categories, in shop order. */
+    categories: { id: string; name: string }[];
     media: Konventix.Platform.Data.MediaItemData[];
     events: { id: string; name: string; brandId: string }[];
+    /** F5b (D-COM-21, D-COM-28): every type, `shipping` not selectable yet. */
+    fulfillmentTypes: {
+        value: Konventix.Commerce.Enums.FulfillmentType;
+        selectable: boolean;
+    }[];
+    /** F5b (D-COM-25): each event of the brand and its pickup point. */
+    pickupPoints: Konventix.Commerce.Data.PickupPointStatusData[];
+    /** F5b (D-COM-28): where `pickup` is collected, one line per part. */
+    pickupAddress: string[];
 }>();
 const { canManageMedia } = useAdminCapabilities();
 
@@ -45,6 +64,15 @@ const form = useForm<{
     unitAmountNet: string;
     priceDisplay: Konventix.Commerce.Enums.PriceDisplay;
     published: boolean;
+    // F5a (D-COM-26, D-COM-33). The deadline is typed as the reader's wall
+    // clock and sent as an instant (`toInstant`), like a sales window.
+    categoryId: string | null;
+    ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
+    preOrderDeadlineAt: string;
+    // D-COM-34: entered gross, VAT included — the amount the buyer pays.
+    depositGross: string | null;
+    // F5b: how the goods reach the buyer; one type per order (D-COM-21).
+    fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
     // Only read by the server when `variants` is empty — the capacity of
     // the single implicit variant a product with none still needs.
     stockCapacity: number;
@@ -59,6 +87,11 @@ const form = useForm<{
     unitAmountNet: props.product.unitAmountNet,
     priceDisplay: props.product.priceDisplay,
     published: props.product.published,
+    categoryId: props.product.categoryId,
+    ageRestriction: props.product.ageRestriction,
+    preOrderDeadlineAt: toLocalDateTimeInput(props.product.preOrderDeadlineAt),
+    depositGross: props.product.depositGross,
+    fulfillmentType: props.product.fulfillmentType,
     stockCapacity: props.product.variants[0]?.stockCapacity ?? 0,
     variants: props.product.variants.map((variant) => ({ ...variant })),
 });
@@ -90,6 +123,7 @@ function addVariant(): void {
             stockCapacity: 0,
             position: form.variants.length,
             remaining: null,
+            depositGross: null,
         },
     ];
 }
@@ -110,11 +144,15 @@ function submit(): void {
     // always lands correctly regardless of how the rows got here.
     form.transform((data) => ({
         ...data,
+        preOrderDeadlineAt: toInstant(data.preOrderDeadlineAt),
+        // An emptied input posts '' — read as "no deposit of its own".
+        depositGross: data.depositGross || null,
         variants: data.variants.map((variant, index) => ({
             id: variant.id,
             label: variant.label,
             sku: variant.sku,
             unitAmountNet: variant.unitAmountNet,
+            depositGross: variant.depositGross || null,
             stockCapacity: variant.stockCapacity,
             position: index,
         })),
@@ -199,11 +237,21 @@ async function remove(): Promise<void> {
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
-                                    'Optional — ties this product to one edition, for display only.',
+                                    'Optional — ties this product to one edition. Pickup at the event needs it.',
                                 )
                             }}
                         </p>
                         <InputError :message="form.errors.eventId" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <ProductFulfillmentField
+                            v-model="form.fulfillmentType"
+                            :event-id="form.eventId"
+                            :fulfillment-types="props.fulfillmentTypes"
+                            :pickup-points="props.pickupPoints"
+                            :pickup-address="props.pickupAddress"
+                            :error="form.errors.fulfillmentType"
+                        />
                     </div>
                     <div class="grid gap-2">
                         <MediaPicker
@@ -269,6 +317,91 @@ async function remove(): Promise<void> {
                         </p>
                         <InputError :message="form.errors.unitAmountNet" />
                     </div>
+                    <div class="grid gap-2">
+                        <Label for="product-deposit">{{
+                            $t('Deposit (gross)')
+                        }}</Label>
+                        <Input
+                            id="product-deposit"
+                            v-model="form.depositGross"
+                            inputmode="decimal"
+                            :placeholder="$t('No deposit')"
+                        />
+                        <p class="text-xs text-text-muted">
+                            {{
+                                $t(
+                                    'Per unit, including VAT at the tax class above — the amount the buyer pays, e.g. 0.25 for a single-use bottle. It is charged as its own line, “Deposit”, on the cart, the order and the invoice, at exactly quantity × this amount; the net and the VAT are taken out of that. A variant may override it. Taking empties back is not part of the shop.',
+                                )
+                            }}
+                        </p>
+                        <InputError :message="form.errors.depositGross" />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="product-category">{{
+                            $t('Category')
+                        }}</Label>
+                        <NativeSelect
+                            id="product-category"
+                            v-model="form.categoryId"
+                        >
+                            <option :value="null">
+                                {{ $t('No category') }}
+                            </option>
+                            <option
+                                v-for="category in props.categories"
+                                :key="category.id"
+                                :value="category.id"
+                            >
+                                {{ category.name }}
+                            </option>
+                        </NativeSelect>
+                        <p class="text-xs text-text-muted">
+                            {{
+                                $t(
+                                    'The shop groups products by category; products without one are listed last.',
+                                )
+                            }}
+                        </p>
+                        <InputError :message="form.errors.categoryId" />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="product-age-restriction">{{
+                            $t('Age restriction')
+                        }}</Label>
+                        <NativeSelect
+                            id="product-age-restriction"
+                            v-model="form.ageRestriction"
+                        >
+                            <option
+                                v-for="restriction in props.ageRestrictions"
+                                :key="restriction"
+                                :value="restriction"
+                            >
+                                {{ ageRestrictionLabel(restriction) }}
+                            </option>
+                        </NativeSelect>
+                        <p class="text-xs text-text-muted">
+                            {{
+                                $t(
+                                    'Shown in the shop, on the product page and in the cart. The age check at the handover comes with the pickup.',
+                                )
+                            }}
+                        </p>
+                        <InputError :message="form.errors.ageRestriction" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <DateTimeField
+                            id="product-pre-order-deadline"
+                            v-model="form.preOrderDeadlineAt"
+                            :label="$t('Pre-order deadline')"
+                            :hint="
+                                $t(
+                                    'Ordering stops at this moment, in the cart and at checkout. Overrides the category’s default; leave it empty to use the category’s deadline, or none.',
+                                )
+                            "
+                            :error="form.errors.preOrderDeadlineAt"
+                        />
+                    </div>
                     <div v-if="form.variants.length === 0" class="grid gap-2">
                         <Label for="product-stock">{{
                             $t('Stock capacity')
@@ -309,6 +442,14 @@ async function remove(): Promise<void> {
                     <CardTitle>{{ $t('Variants') }}</CardTitle>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-4">
+                    <p class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'One variant per size or pack, each with its own price, deposit and stock: label them with the size, e.g. “0,33 l”, “0,5 l” or “Crate of 20 × 0,5 l”.',
+                            )
+                        }}
+                    </p>
+
                     <p :id="reorderHintId" class="sr-only">
                         {{
                             $t(
@@ -398,7 +539,7 @@ async function remove(): Promise<void> {
                             </Button>
                         </div>
                         <div
-                            class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+                            class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
                         >
                             <div class="grid gap-2">
                                 <Label :for="`variant-${index}-label`">
@@ -407,6 +548,7 @@ async function remove(): Promise<void> {
                                 <Input
                                     :id="`variant-${index}-label`"
                                     v-model="variant.label"
+                                    :placeholder="$t('e.g. 0,33 l')"
                                 />
                                 <InputError
                                     :message="errorFor(index, 'label')"
@@ -434,6 +576,20 @@ async function remove(): Promise<void> {
                                 />
                                 <InputError
                                     :message="errorFor(index, 'unitAmountNet')"
+                                />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label :for="`variant-${index}-deposit`">
+                                    {{ $t('Deposit override (gross)') }}
+                                </Label>
+                                <Input
+                                    :id="`variant-${index}-deposit`"
+                                    v-model="variant.depositGross"
+                                    inputmode="decimal"
+                                    :placeholder="$t('Use product deposit')"
+                                />
+                                <InputError
+                                    :message="errorFor(index, 'depositGross')"
                                 />
                             </div>
                             <div class="grid gap-2">

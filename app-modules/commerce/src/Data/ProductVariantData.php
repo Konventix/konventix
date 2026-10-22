@@ -49,5 +49,12 @@ final class ProductVariantData extends Data
         /** Read-only; a save never looks at this. */
         #[Nullable, IntegerType]
         public readonly ?int $remaining = null,
+        /**
+         * The deposit (Pfand) per unit of this variant, gross — VAT included,
+         * the amount the buyer pays (D-COM-26, D-COM-34). Null inherits the
+         * product's; `0.00` means this size carries none.
+         */
+        #[Nullable, Regex('/^\d+(\.\d{1,2})?$/')]
+        public readonly ?string $depositGross = null,
     ) {}
 }

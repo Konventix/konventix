@@ -419,6 +419,45 @@ export default dashboard({
                     '{{brand}} stock exhausted',
                 ),
             ]),
+            timeseries(
+                'Fulfillment refusals per hour by reason',
+                [
+                    prom(
+                        `sum by (brand, reason) (increase(konventix_fulfillment_refusals_total{${J}}[1h]))`,
+                        '{{brand}} {{reason}}',
+                    ),
+                ],
+                {
+                    description:
+                        'Products refused at the cart or the checkout for how they are handed over (ADR-0087): mixed (two ways in one cart), other_event, no_ticket (pickup at the event without a ticket), no_pickup_point (the event has none, or several), no_event, not_available. A run of no_pickup_point on the sale day is an organiser who has not drawn, or has drawn two, pickup points on the hall plan.',
+                },
+            ),
+            timeseries(
+                'Pickup lines per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_pickup_lines_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    description:
+                        'Goods lines of pickup orders moved on (D-COM-24): prepared by the packers, partial (some units handed over), handed_over (the last unit).',
+                },
+            ),
+            timeseries(
+                'Pickup reminders per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_pickup_reminders_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    description:
+                        'The day-before reminders to guests who still have goods to collect (D-COM-32): sent, refused (the guest has no address) and failed (the mail threw; tried again on the next quarter hour). A run of failed on the morning before an event is a mail pipeline that is down.',
+                },
+            ),
             stat(
                 'Confirmed seats kept (range)',
                 [
@@ -702,6 +741,20 @@ export default dashboard({
                     ),
                 ],
                 { w: 12 },
+            ),
+            timeseries(
+                'Ticket locks per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_admission_ticket_locks_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 12,
+                    description:
+                        'Tickets locked by another module (a competition entry, a pickup order, ADR-0085) and how the locks ended: released by that module, revoked with the ticket, or refused because the ticket could no longer be locked. A run of refused is a holder change racing an entry.',
+                },
             ),
         ]),
         row('Tickets and calendars', [

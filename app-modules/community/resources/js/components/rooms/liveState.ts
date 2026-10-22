@@ -1,4 +1,5 @@
 import { trans, transChoice } from 'laravel-vue-i18n';
+import { handleLabel } from './handle';
 import type { WallLine } from './wall';
 
 /**
@@ -93,8 +94,8 @@ export function muteSentence(reason: string, seconds: number | null): string {
 }
 
 /**
- * What a screen reader hears for a line that arrived live: "name: text", and
- * for a line from the game server "name said in the game: text", so a
+ * What a screen reader hears for a line that arrived live: "@handle: text", and
+ * for a line from the game server "@handle said in the game: text", so a
  * listener knows it did not come from the wall. Null for the viewer's own
  * line (they just typed it; pass '' where there is no viewer) and for a line
  * with no body (a tombstone, or one the server could not read back).
@@ -110,7 +111,11 @@ export function announcementOf(
         return null;
     }
 
-    const name = line.authorDisplayName ?? line.authorLabel ?? trans('Unknown');
+    // The handle, never a real name (ADR-0065); an unlinked player in the
+    // game is the in-game name.
+    const name = line.authorUsername
+        ? handleLabel(line.authorUsername)
+        : (line.authorLabel ?? handleLabel(null));
 
     return line.source === 'game'
         ? trans(':name said in the game: :body', { name, body: line.body })

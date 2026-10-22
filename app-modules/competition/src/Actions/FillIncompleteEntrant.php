@@ -58,6 +58,15 @@ final class FillIncompleteEntrant implements AuthorizesRows, AuthorizingAction
     }
 
     /**
+     * The people picked are told by this Action's own notice below, once; a
+     * second "team complete" mail for the same moment would only repeat it.
+     */
+    protected function announcesCompletion(): bool
+    {
+        return false;
+    }
+
+    /**
      * The console row rule (ADR-0015 step 4, §5.1): every row's brand inside
      * the console scope with Competition on (`ChecksConsoleBrand`); a system
      * actor passes.

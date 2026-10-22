@@ -82,6 +82,30 @@ final class CartData extends Data
          * reservation instead of a silently empty cart.
          */
         public readonly bool $expiredRecently = false,
+        /**
+         * F5b (ADR-0087): how this cart's goods would reach the buyer — null
+         * for an empty cart and for one whose lines name more than one way.
+         */
+        public readonly ?FulfillmentData $fulfillment = null,
+        /**
+         * F5b: why the checkout would refuse this cart for a fulfillment
+         * reason (mixed kinds, no ticket, no pickup point), in the buyer's
+         * words; null when nothing stands in the way. The checkout asks
+         * again (`PlaceOrderFromCart`), this is the page saying it first.
+         */
+        public readonly ?string $fulfillmentProblem = null,
+        /**
+         * F5c follow-up: where the buyer fixes `fulfillmentProblem` when it is
+         * a missing ticket — "My tickets", to assign one to themselves; null
+         * for every other reason.
+         */
+        public readonly ?string $fulfillmentProblemUrl = null,
+        /**
+         * D-COM-35 (#597): why the brand's bank transfer is missing from
+         * `accounts` — the cart's goods are collected at an event too soon
+         * for a transfer to be due by the day before it; null otherwise.
+         */
+        public readonly ?string $transferNotice = null,
     ) {}
 
     /**
@@ -110,6 +134,10 @@ final class CartData extends Data
         bool $acceptsCodes = false,
         ?array $dropped = null,
         bool $expiredRecently = false,
+        ?FulfillmentData $fulfillment = null,
+        ?string $fulfillmentProblem = null,
+        ?string $fulfillmentProblemUrl = null,
+        ?string $transferNotice = null,
     ): self {
         return new self(
             lines: $lines,
@@ -135,6 +163,10 @@ final class CartData extends Data
             acceptsCodes: $acceptsCodes,
             zeroTotal: $priced !== null && $priced->isZeroTotal(),
             expiredRecently: $expiredRecently,
+            fulfillment: $fulfillment,
+            fulfillmentProblem: $fulfillmentProblem,
+            fulfillmentProblemUrl: $fulfillmentProblemUrl,
+            transferNotice: $transferNotice,
         );
     }
 }

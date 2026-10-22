@@ -8,6 +8,11 @@
 
 (nothing outstanding — Slice 3 closed this section; see Done)
 
+- [x] Event times reach the browser as ISO 8601 instants plus the zone (#569,
+      ADR-0088): `EventLandingData`/`PublicEventSummaryData`, the hero block,
+      the console list and dashboard and the token API; the pages word them
+      with `formatEventRange()`. The edit form keeps the wall-clock parts.
+
 ## Backlog
 
 - [ ] A calendar entry per event day or per session, once Agenda exists

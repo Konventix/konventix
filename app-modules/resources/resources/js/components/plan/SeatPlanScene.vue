@@ -3,7 +3,12 @@ import { useElementSize } from '@vueuse/core';
 import { trans } from 'laravel-vue-i18n';
 import { computed, reactive, ref, watch } from 'vue';
 import type { Reason } from './eligibility';
-import { isSelectable, placeReason, stateText } from './eligibility';
+import {
+    isSelectable,
+    placeReason,
+    readOnlyReason,
+    stateText,
+} from './eligibility';
 import {
     absoluteOrigin,
     contentBbox,
@@ -18,9 +23,18 @@ import PlanBackdrop from './PlanBackdrop.vue';
 import PlanDefs from './PlanDefs.vue';
 import PlanPlace from './PlanPlace.vue';
 import SceneZoomControls from './SceneZoomControls.vue';
-import type { Bbox, Point, View } from './transform';
-import { fitToBbox, minZoomFor, worldTransform } from './transform';
+import type { Bbox, Orientation, Point, View } from './transform';
+import {
+    FIT_PADDING,
+    IDENTITY_ORIENTATION,
+    fitToBbox,
+    minZoomFor,
+    orientedViewport,
+    rotateOrientation,
+    worldTransform,
+} from './transform';
 import { useScenePointer } from './useScenePointer';
+import { sameView } from './viewpoints';
 
 /**
  * The plan as an SVG scene (design §7.4): a fixed viewBox of the plan's
@@ -40,10 +54,44 @@ import { useScenePointer } from './useScenePointer';
  * circles, whose paint order let one seat swallow its neighbours' taps.
  * Hovering a place shows its label as the native `<title>` tooltip.
  *
+ * The view can be turned in quarter turns (`orientation`, D-RES-02): a pure
+ * view transform folded into the one world transform (transform.ts), with
+ * the viewBox swapped for a quarter turn, every label and glyph stood
+ * upright again (PlanBackdrop, PlanPlace) and the tap's world point
+ * carried back through the inverse, so hit testing is unchanged. The host
+ * owns it — `v-model:orientation`, or nothing, for the identity — and
+ * `rotatable` adds the turn buttons (SceneZoomControls); the picker and the
+ * plan editor pass neither and render exactly as before. A turn keeps pan
+ * and zoom: both are the same in viewBox units for all four turns.
+ *
+ * The organiser's plan view (F3b) drives the scene further: `v-model:view` is
+ * the pan and zoom the host wants to keep — in the URL, on the device — and
+ * is `null` while the view is the default one (the whole plan fitted), so a
+ * link to an untouched view stays bare; a host that sets it moves the scene,
+ * and one that sets `null` fits it again. `showUnavailable` draws a blocked
+ * place as unavailable instead of free (the editor keeps its look), `fill`
+ * lets the scene take the height its parent gives it (beamer, print) instead
+ * of `60vh`, `description` (the public plan's too) replaces the picker's
+ * description of the image, and `place` reports every tap that hits a place
+ * — what the organiser's view opens its details with — besides `toggle` and
+ * `hint`.
+ *
  * Not the keyboard path: the SVG is an image with a pointer; the list the
  * picker's Accessibility button reveals is the same choice as buttons.
  * Every ineligible place still renders, hatched and with a text state in
  * the list.
+ *
+ * `readonly` is the public seat plan (D-RES-07): nothing can be chosen, so a
+ * tap does nothing and no place looks clickable; a place is what the state
+ * map says (`readOnlyReason`, which — unlike the editor's reading — shows a
+ * blocked place as unavailable) and its tooltip and accessible name carry
+ * that state as words. The description the image announces is the host's
+ * (`description`), because "click a place to choose it" would be false.
+ * The plan sits in the middle of a content page, so it must not trap the
+ * page's scrolling the way the full-screen picker may: the wheel zooms only
+ * with Ctrl or Cmd held (the way embedded maps do), and while the plan is
+ * unzoomed a finger's vertical swipe scrolls the page (`touch-pan-y`) —
+ * once zoomed in, the plan takes every gesture until "Show the whole plan".
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
@@ -71,22 +119,54 @@ const props = withDefaults(
         availability: Record<string, PlaceState>;
         claim?: Claim | null;
         selectedIds?: string[];
+        /** Offer the turn buttons — the organiser's point of view, not the picker or the editor. */
+        rotatable?: boolean;
+        /** Show only: no tap, no choosing — the public seat plan (D-RES-07). */
+        readonly?: boolean;
+        /** What the image announces; the host's, once it is not a picker (the public plan, the organiser's view). */
+        description?: string | null;
+        /** Draw a blocked place as unavailable (hatched, muted) rather than free, when there is no claim. */
+        showUnavailable?: boolean;
+        /** Take the height of the parent instead of 60vh. */
+        fill?: boolean;
     }>(),
-    { claim: null, selectedIds: () => [] },
+    {
+        claim: null,
+        selectedIds: () => [],
+        rotatable: false,
+        readonly: false,
+        description: null,
+        showUnavailable: false,
+        fill: false,
+    },
 );
+
+const orientation = defineModel<Orientation>('orientation', {
+    default: () => IDENTITY_ORIENTATION,
+});
+
+/** Pan and zoom to keep; `null` is the default view, the whole plan fitted. */
+const viewModel = defineModel<View | null>('view', { default: null });
 
 const emit = defineEmits<{
     toggle: [placeId: string];
     hint: [reason: Reason];
+    place: [placeId: string];
 }>();
 
 const svgRef = ref<SVGSVGElement | null>(null);
 const { width: clientWidth, height: clientHeight } = useElementSize(svgRef);
 
-const viewport = computed(() => ({
+/** The plan's page in plan orientation, in mm. */
+const page = computed(() => ({
     width: props.plan.widthMm,
     height: props.plan.heightMm,
 }));
+
+/** The viewBox actually rendered: the page, with width and height swapped for a quarter turn. */
+const viewport = computed(() =>
+    orientedViewport(page.value, orientation.value),
+);
 
 /** Screen pixels per viewBox unit under `preserveAspectRatio="xMidYMid meet"`. */
 const pxPerUnit = computed(() => {
@@ -102,24 +182,53 @@ const pxPerUnit = computed(() => {
 
 const index = computed(() => elementIndex(props.plan.document));
 const bbox = computed(() => contentBbox(props.plan.document));
-const minZoom = computed(() => minZoomFor(bbox.value, viewport.value));
+const minZoom = computed(() =>
+    minZoomFor(bbox.value, viewport.value, FIT_PADDING, orientation.value),
+);
 
 function initialView(): View {
     const box = bbox.value ?? {
         minX: 0,
         minY: 0,
-        maxX: viewport.value.width,
-        maxY: viewport.value.height,
+        maxX: page.value.width,
+        maxY: page.value.height,
     };
 
-    return fitToBbox(box, viewport.value, { minZoom: minZoom.value });
+    return fitToBbox(box, viewport.value, {
+        minZoom: minZoom.value,
+        orientation: orientation.value,
+    });
 }
 
-const view = reactive<View>(initialView());
+const view = reactive<View>(viewModel.value ?? initialView());
+
+/** The host's view, or the whole plan fitted when it has none. */
+function wantedView(): View {
+    return viewModel.value ?? initialView();
+}
 
 watch(
     () => props.plan.id,
-    () => Object.assign(view, initialView()),
+    () => Object.assign(view, wantedView()),
+);
+
+watch(viewModel, () => {
+    const wanted = wantedView();
+
+    if (!sameView(wanted, view)) {
+        Object.assign(view, wanted);
+    }
+});
+
+watch(
+    () => [view.panX, view.panY, view.zoom],
+    () => {
+        const next = sameView(view, initialView()) ? null : { ...view };
+
+        if (!sameView(next, viewModel.value)) {
+            viewModel.value = next;
+        }
+    },
 );
 
 const {
@@ -129,13 +238,38 @@ const {
     onWheel,
     zoomStep,
     svgPoint,
-} = useScenePointer(svgRef, view, viewport, minZoom, pxPerUnit, onTap);
+} = useScenePointer(
+    svgRef,
+    view,
+    viewport,
+    orientation,
+    minZoom,
+    pxPerUnit,
+    onTap,
+);
 
-const transform = computed(() => worldTransform(view, viewport.value));
+const transform = computed(() =>
+    worldTransform(view, viewport.value, orientation.value),
+);
 const showLabels = computed(() =>
     labelsVisible(view.zoom, pxPerUnit.value, CONTAINER_LABEL_MM),
 );
 const hitRadius = computed(() => hitRadiusWorld(pxPerUnit.value, view.zoom));
+/** Zoomed in past the whole-plan fit: a gesture on the plan is the plan's. */
+const zoomedIn = computed(() => view.zoom > minZoom.value * 1.001);
+const touchAction = computed(() =>
+    props.readonly && !zoomedIn.value ? 'touch-pan-y' : 'touch-none',
+);
+
+/** The wheel zooms the plan; a read-only plan in a page leaves the page its scrolling unless Ctrl or Cmd is held. */
+function onSceneWheel(event: WheelEvent): void {
+    if (props.readonly && !event.ctrlKey && !event.metaKey) {
+        return;
+    }
+
+    event.preventDefault();
+    onWheel(event);
+}
 const categoryById = computed(
     () => new Map(props.categories.map((category) => [category.id, category])),
 );
@@ -148,6 +282,10 @@ const categoryById = computed(
  * as "not in your category".
  */
 function reasonFor(element: Element): Reason {
+    if (props.readonly) {
+        return readOnlyReason(element.id, props.availability[element.id]);
+    }
+
     const claim = props.claim;
 
     if (claim === null) {
@@ -161,6 +299,8 @@ function reasonFor(element: Element): Reason {
             case 'held':
             case 'booked':
                 return 'taken';
+            case 'unavailable':
+                return props.showUnavailable ? 'unavailable' : 'free';
             default:
                 return 'free';
         }
@@ -197,11 +337,17 @@ const places = computed<RenderedPlace[]>(() =>
 );
 
 function onTap(point: Point): void {
+    if (props.readonly) {
+        return;
+    }
+
     const item = hitTestPlaces(places.value, point, hitRadius.value);
 
     if (item === null) {
         return;
     }
+
+    emit('place', item.element.id);
 
     if (isSelectable(item.reason)) {
         emit('toggle', item.element.id);
@@ -216,7 +362,7 @@ function onTap(point: Point): void {
 function placeTitle(item: RenderedPlace): string {
     const label = placeLabel(item.element);
 
-    return props.claim === null
+    return props.claim === null && !props.readonly
         ? label
         : trans(':place: :state', {
               place: label,
@@ -228,28 +374,49 @@ function resetView(): void {
     Object.assign(view, initialView());
 }
 
+/** One quarter turn: positive clockwise, negative counter-clockwise. */
+function turn(quarterTurns: number): void {
+    orientation.value = rotateOrientation(orientation.value, quarterTurns);
+}
+
 /** Move the view so `box` fills it — the editor's "fit" button and "reveal this element". */
 function fitToBboxExposed(box: Bbox): void {
     Object.assign(
         view,
-        fitToBbox(box, viewport.value, { minZoom: minZoom.value }),
+        fitToBbox(box, viewport.value, {
+            minZoom: minZoom.value,
+            orientation: orientation.value,
+        }),
     );
 }
 
-defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
+/** The pan and zoom on screen right now, default or not — what "save this view" keeps. */
+function currentView(): View {
+    return { ...view };
+}
+
+defineExpose({ svgPoint, fitToBbox: fitToBboxExposed, currentView });
 </script>
 
 <template>
     <div
         class="relative overflow-hidden rounded-surfaces edge-surfaces border-border bg-surface-raised shadow-surfaces-flat"
+        :class="fill ? 'h-full' : ''"
     >
         <svg
             ref="svgRef"
             :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
             preserveAspectRatio="xMidYMid meet"
-            class="block h-[60vh] w-full touch-none select-none"
+            class="block w-full select-none"
+            :class="[fill ? 'h-full' : 'h-[60vh]', touchAction]"
+            :data-quarter-turns="
+                orientation.quarterTurns === 0
+                    ? undefined
+                    : orientation.quarterTurns
+            "
             role="img"
             :aria-label="
+                description ??
                 $t(
                     'Seating plan :name. Click or tap a place to choose it; drag to pan, pinch or scroll to zoom. The Accessibility button above lists every place as a button for keyboard use.',
                     { name: plan.name },
@@ -259,7 +426,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
-            @wheel.prevent="onWheel"
+            @wheel="onSceneWheel"
         >
             <PlanDefs :categories="categories" />
 
@@ -267,6 +434,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
                 <PlanBackdrop
                     :document="plan.document"
                     :show-labels="showLabels"
+                    :orientation="orientation"
                 />
 
                 <g
@@ -276,9 +444,11 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
                     :data-state="item.reason"
                     :aria-label="placeTitle(item)"
                     :class="
-                        isSelectable(item.reason)
-                            ? 'cursor-pointer'
-                            : 'cursor-not-allowed'
+                        readonly
+                            ? undefined
+                            : isSelectable(item.reason)
+                              ? 'cursor-pointer'
+                              : 'cursor-not-allowed'
                     "
                 >
                     <title>{{ placeTitle(item) }}</title>
@@ -289,6 +459,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
                         :center="item.center"
                         :category="item.category"
                         :reason="item.reason"
+                        :orientation="orientation"
                     />
                 </g>
 
@@ -297,16 +468,28 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
                     selection rings, drag ghosts and marquee (S7). It sits
                     inside the world transform, so its children are written
                     in plan millimetres like every other element, and it is
-                    last so it paints over the places.
+                    last so it paints over the places. It is handed the scene's
+                    scale — screen pixels per plan millimetre is
+                    `pxPerUnit * zoom` — for marks that must stay findable
+                    at any zoom (the check-in desks' highlights, F3c).
                 -->
-                <slot name="overlay" />
+                <slot
+                    name="overlay"
+                    :px-per-unit="pxPerUnit"
+                    :zoom="view.zoom"
+                />
             </g>
         </svg>
 
         <SceneZoomControls
+            :rotatable="rotatable"
+            :orientation="orientation"
             @zoom-in="zoomStep(1.25)"
             @zoom-out="zoomStep(0.8)"
             @reset="resetView"
+            @rotate-left="turn(-1)"
+            @rotate-right="turn(1)"
+            @reset-rotation="orientation = IDENTITY_ORIENTATION"
         />
     </div>
 </template>

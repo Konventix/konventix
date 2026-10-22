@@ -53,7 +53,9 @@ function participantCopyReachable(): array
         'emptyRoster' => CompetitionEntryException::emptyRoster($id),
         'rosterFull' => CompetitionEntryException::rosterFull($id, $id, 2, 3),
         // Enter, create a team, register interest.
-        'noConfirmedRegistration' => CompetitionEntryException::noConfirmedRegistration($id, $id),
+        'noTicketInOwnName' => CompetitionEntryException::noTicketInOwnName($id, $id),
+        // Enter, join by code, add a member: one person, one team per contest (D-CMP-48).
+        'alreadyPlayingElsewhere' => CompetitionEntryException::alreadyPlayingElsewhere($id, $id, $id),
         'alreadyOnTeam' => CompetitionEntryException::alreadyOnTeam($id, $id),
         // Withdraw and self-service check-in on `/my/tournaments`.
         'competitionOver' => CompetitionEntryException::competitionOver($id),
@@ -61,7 +63,7 @@ function participantCopyReachable(): array
         'entrantNotCheckable' => CompetitionEntryException::entrantNotCheckable($id, 'incomplete'),
         'selfServiceCheckInClosed' => CompetitionEntryException::selfServiceCheckInClosed($id),
         'notTheCaptain' => CompetitionEntryException::notTheCaptain($id, $id),
-        'rosterNotAtTheDoor' => CompetitionEntryException::rosterNotAtTheDoor($id, ['Mia', 'Tom']),
+        'rosterNotAtTheDoor' => CompetitionEntryException::rosterNotAtTheDoor($id, ['Mia', 'Tom'], ['@mia', '@tom']),
         // Interest once the competition runs or is over (fix wave B, M4).
         'interestClosed' => CompetitionEntryException::interestClosed($id, 'running'),
         // Join by code.
@@ -132,18 +134,21 @@ it('fills the numbers and names in', function (): void {
         ->toBe('This tournament is full: all 16 slots are taken.')
         ->and(CompetitionEntryException::rosterFull('t', 'c', 2, 3)->participantMessage())
         ->toBe('With 3 people the team would be too big: one of its tournaments allows at most 2 per team.')
-        ->and(CompetitionEntryException::rosterNotAtTheDoor('e', ['Mia', 'Tom'])->participantMessage())
-        ->toBe('Check-in opens once everyone on the team has been through the entrance. Not admitted yet: Mia, Tom.');
+        ->and(CompetitionEntryException::rosterNotAtTheDoor('e', ['Mia Muster', 'Tom Test'], ['@mia', '@tom'])->participantMessage())
+        ->toBe('Check-in opens once everyone on the team has been through the entrance. Not admitted yet: @mia, @tom.')
+        ->and(CompetitionEntryException::rosterNotAtTheDoor('e', ['Mia Muster', 'Tom Test'], ['@mia', '@tom'])->getMessage())
+        ->toContain('(Mia Muster, Tom Test)')
+        ->not->toContain('@mia');
 });
 
 it('answers an unknown invite code with the join form\'s one sentence, and names no cause', function (): void {
     expect(CompetitionEntryException::unknownInviteCode('ZZZZZZZZ')->participantMessage())
         ->toBe(CompetitionEntryException::joinRefusal())
         ->and(CompetitionEntryException::joinRefusal())
-        ->toBe('This code does not work — it is unknown, the team is full, you are already on it, or you are not registered for this event.');
+        ->toBe('This code does not work — it is unknown, the team is full, you already play in this tournament, you have no ticket in your own name for this event, or signup has closed.');
 });
 
-it('refuses interest from somebody without a registration in German', function (): void {
+it('refuses interest from somebody without a ticket in German', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
 
@@ -153,7 +158,7 @@ it('refuses interest from somebody without a registration in German', function (
     $this->actingAs($stranger)
         ->post('/tournaments/'.$competition->getKey().'/interest', ['note' => null])
         ->assertSessionHasErrors([
-            'note' => 'This needs a confirmed registration for the event or a ticket in your own name – for you and for everyone on the team.',
+            'note' => 'This needs a ticket in your own name for the event – for you and for everyone on the team.',
         ]);
 });
 

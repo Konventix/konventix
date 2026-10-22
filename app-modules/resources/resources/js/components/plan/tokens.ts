@@ -32,4 +32,6 @@ export const STATE_FILL = {
     zone: 'var(--surface-muted)',
     text: 'var(--text)',
     textMuted: 'var(--text-muted)',
+    /** The ring behind a seat label (F3d) so it reads on any fill: the page's own surface. */
+    halo: 'var(--surface)',
 } as const;

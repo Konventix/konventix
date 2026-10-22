@@ -9,6 +9,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Cart\ShopProductCache;
 use Konventix\Commerce\Data\ShopProductData;
+use Konventix\Commerce\Enums\FulfillmentType;
+use Konventix\Commerce\Fulfillment\OperatorPickupAddress;
+use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Http\Controllers\Concerns\ReadsAsViewer;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Queries\PublishedProductsQuery;
@@ -43,6 +46,8 @@ final class ShopController
         private readonly OperatorSettings $operatorSettings,
         private readonly SlotRegistry $slots,
         private readonly ShopProductCache $cache,
+        private readonly PickupPoints $pickupPoints,
+        private readonly OperatorPickupAddress $pickupAddress,
     ) {}
 
     public function index(Request $request, ActionDispatcher $dispatcher, BrandContext $brandContext): Response
@@ -58,6 +63,9 @@ final class ShopController
             // currency symbol, here or in a contributed offer's end price.
             'currency' => $this->operatorSettings->currencyForBrand($brandId),
             'products' => $products,
+            // F5b (D-COM-28): where `pickup` goods are collected — asked only
+            // when the page lists any, and never cached with the products.
+            'pickupAddress' => $this->pickupAddressFor($brandId, $products),
             // What else this brand offers, from modules Commerce knows
             // nothing about (GitLab #240): Registration hangs its own types
             // here, exactly the way Commerce hangs `ShopLandingCard` off
@@ -87,12 +95,32 @@ final class ShopController
      */
     private function indexSnapshot(Request $request, ActionDispatcher $dispatcher, BrandContext $brandContext, string $brandId): array
     {
+        // F5a: the shop is grouped by category (D-COM-33) — the categories
+        // by position, products without one last, each group by name. Sorted
+        // here on the loaded heading rather than in SQL: the keys are plain
+        // values of rows already in hand, and the order is part of the cache.
         $products = $this->reader($request, $dispatcher)
             ->query(PublishedProductsQuery::class, $brandId)
-            ->orderBy('name')
-            ->get();
+            ->get()
+            ->sortBy(static fn (Product $product): array => [
+                $product->category === null ? 1 : 0,
+                $product->category->position ?? 0,
+                mb_strtolower($product->category->name ?? ''),
+                (string) $product->category_id,
+                mb_strtolower($product->name),
+            ])
+            ->values();
 
         $smallBusinessScheme = $this->smallBusinessScheme($brandContext);
+
+        // F5b (D-COM-25): the pickup point of every event a
+        // `pickup_at_event` product names, in one read.
+        $pickupPoints = $this->pickupPoints->forEvents($brandId, array_values(array_unique(array_map(
+            strval(...),
+            $products->filter(static fn (Product $product): bool => $product->fulfillment_type->needsEvent() && $product->event_id !== null)
+                ->pluck('event_id')
+                ->all(),
+        ))));
 
         // Every product's picture in one media lookup (0.24.0 spec §4d)
         // rather than one per product.
@@ -107,6 +135,7 @@ final class ShopController
                 $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),
                 $this->taxCalculator,
                 $smallBusinessScheme,
+                $product->event_id === null ? null : ($pickupPoints[$product->event_id] ?? null),
             )->toArray())
             ->all());
     }
@@ -133,14 +162,20 @@ final class ShopController
                 $this->imageUrl($product),
                 $this->taxCalculator,
                 $this->smallBusinessScheme($brandContext),
+                $product->fulfillment_type->needsEvent() && $product->event_id !== null
+                    ? $this->pickupPoints->forEvent($brandId, $product->event_id)
+                    : null,
             )->toArray();
         });
 
         abort_if($cached === null, 404);
 
+        $products = $this->cache->withLiveStock([$cached]);
+
         return Inertia::render('shop/Show', [
             'currency' => $this->operatorSettings->currencyForBrand($brandId),
-            'product' => $this->cache->withLiveStock([$cached])[0],
+            'product' => $products[0],
+            'pickupAddress' => $this->pickupAddressFor($brandId, $products),
         ]);
     }
 
@@ -175,6 +210,25 @@ final class ShopController
         abort_if($brand === null, 404);
 
         return $brand->id;
+    }
+
+    /**
+     * The operator's address, one line per part, when any of the products
+     * is collected there (D-COM-28); empty otherwise, so a shop without such
+     * goods asks nothing.
+     *
+     * @param  list<array<string, mixed>>  $products  `ShopProductData` arrays
+     * @return list<string>
+     */
+    private function pickupAddressFor(string $brandId, array $products): array
+    {
+        foreach ($products as $product) {
+            if (($product['fulfillmentType'] ?? null) === FulfillmentType::Pickup->value) {
+                return $this->pickupAddress->linesFor($brandId);
+            }
+        }
+
+        return [];
     }
 
     private function imageUrl(Product $product): ?string

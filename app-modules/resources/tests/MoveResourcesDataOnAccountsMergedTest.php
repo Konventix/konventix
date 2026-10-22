@@ -10,6 +10,7 @@ use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\ResourceCompetitionEntrant;
 
 /**
  * #285 (spec B8): seat claims, the seating copy of the person's tickets
@@ -78,4 +79,26 @@ it('previews a merge without moving anything', function (): void {
         ->and($claim->refresh()->registrant_user_id)->toBe((string) $closed->getKey())
         ->and(ResourceAdmission::withoutBrandScope()->find($ticket->getKey())->holder_user_id)->toBe((string) $closed->getKey())
         ->and($reserved->refresh()->holder_id)->toBe((string) $closed->getKey());
+});
+
+it('moves the person on the seat overlay\'s tournament rosters, once when both accounts were on one (F3d)', function (): void {
+    $brand = $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $eventId = (string) Str::ulid();
+    $one = ['entrantId' => (string) Str::ulid(), 'competitionId' => (string) Str::ulid(), 'teamId' => (string) Str::ulid(), 'eventId' => $eventId];
+    $both = ['entrantId' => (string) Str::ulid(), 'competitionId' => (string) Str::ulid(), 'teamId' => (string) Str::ulid(), 'eventId' => $eventId];
+    $untouched = ['entrantId' => (string) Str::ulid(), 'competitionId' => (string) Str::ulid(), 'teamId' => (string) Str::ulid(), 'eventId' => $eventId];
+    seatingEntrantRegistered($brand->getKey(), $one, [$closed, 'mate'], teamName: 'Fragzone');
+    seatingEntrantRegistered($brand->getKey(), $both, [$survivor, $closed], teamName: 'Duo');
+    seatingEntrantRegistered($brand->getKey(), $untouched, ['mate'], teamName: 'Solo');
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect(ResourceCompetitionEntrant::withoutBrandScope()->findOrFail($one['entrantId'])->member_user_ids)->toBe([$survivor, 'mate'])
+        ->and(ResourceCompetitionEntrant::withoutBrandScope()->findOrFail($both['entrantId'])->member_user_ids)->toBe([$survivor])
+        ->and(ResourceCompetitionEntrant::withoutBrandScope()->findOrFail($untouched['entrantId'])->member_user_ids)->toBe(['mate'])
+        ->and(collect(identityMergeLines($report, 'resources'))->pluck('count', 'what')->all())->toBe([
+            'Tournament rosters (seat plan)' => 2,
+        ]);
 });

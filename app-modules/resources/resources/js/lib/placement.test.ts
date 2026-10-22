@@ -7,6 +7,7 @@ import {
     groupByZone,
     hasChanges,
     mayBlank,
+    prefillPlace,
     releasesOf,
 } from './placement';
 import type { PlaceOption } from './placement';
@@ -207,5 +208,47 @@ describe('hasChanges', () => {
                 [{ placeId: 'p1', admissionId: null }],
             ),
         ).toBe(false);
+    });
+});
+
+describe('prefillPlace (a tap on the plan, F3c)', () => {
+    const offered = [{ id: 'p1' }, { id: 'p2' }, { id: 'p3' }];
+
+    it('puts the place on the first row without one', () => {
+        expect(
+            prefillPlace(
+                [{ placeId: 'p1' }, { placeId: '' }, { placeId: '' }],
+                'p3',
+                offered,
+            ),
+        ).toEqual({ outcome: 'filled', index: 1 });
+        expect(prefillPlace([{ placeId: '' }], 'p2', offered)).toEqual({
+            outcome: 'filled',
+            index: 0,
+        });
+    });
+
+    it('leaves a place the claim already holds alone', () => {
+        expect(
+            prefillPlace([{ placeId: 'p2' }, { placeId: '' }], 'p2', offered),
+        ).toEqual({ outcome: 'already-there', index: null });
+    });
+
+    it('says so when the claim may not have the place: another category, or taken since', () => {
+        expect(prefillPlace([{ placeId: '' }], 'p9', offered)).toEqual({
+            outcome: 'not-offered',
+            index: null,
+        });
+        // Not offered is the answer even when no row is free: the place is the reason.
+        expect(prefillPlace([{ placeId: 'p1' }], 'p9', offered)).toEqual({
+            outcome: 'not-offered',
+            index: null,
+        });
+    });
+
+    it('says so when every row has a place already', () => {
+        expect(
+            prefillPlace([{ placeId: 'p1' }, { placeId: 'p2' }], 'p3', offered),
+        ).toEqual({ outcome: 'no-empty-row', index: null });
     });
 });

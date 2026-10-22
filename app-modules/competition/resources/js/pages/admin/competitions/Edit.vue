@@ -27,6 +27,7 @@ import {
 } from '@/routes/admin/competitions';
 import CompetitionDeadlineField from '../../../components/admin/CompetitionDeadlineField.vue';
 import PrizesPanel from '../../../components/admin/PrizesPanel.vue';
+import SignupCloseSuggestion from '../../../components/admin/SignupCloseSuggestion.vue';
 import StagesPanel from '../../../components/admin/StagesPanel.vue';
 import {
     checkInModeLabel,
@@ -61,6 +62,8 @@ type Props = {
         entrants: number;
     };
     events: { id: string; name: string; brandId: string }[];
+    /** Event ULID => its start as an instant, for the signup-close suggestion (D-CMP-42). */
+    eventStarts: Record<string, string>;
     disciplines: {
         id: string;
         name: string;
@@ -446,6 +449,13 @@ function move(status: string): void {
                                 )
                             "
                             :error="form.errors.signupClosesAt"
+                        />
+                        <SignupCloseSuggestion
+                            :event-start="eventStarts[form.eventId] ?? null"
+                            :current="form.signupClosesAt"
+                            @use="
+                                (value: string) => (form.signupClosesAt = value)
+                            "
                         />
                         <DateTimeField
                             id="competition-starts"

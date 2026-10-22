@@ -1,0 +1,282 @@
+<script setup lang="ts">
+import { Link, usePage } from '@inertiajs/vue3';
+import { RefreshCw } from '@lucide/vue';
+import { trans } from 'laravel-vue-i18n';
+import { computed, nextTick, ref, useId } from 'vue';
+import { Button } from '@/components/ui/button';
+import { formatTime } from '@/lib/datetime';
+import PlanListView from '../plan/PlanListView.vue';
+import {
+    ownPlaceLabels,
+    placeCounts,
+    sceneAvailability,
+    shownPlan,
+} from '../plan/publicSeatplan';
+import PublicSeatplanLegend from '../plan/PublicSeatplanLegend.vue';
+import SeatPlanScene from '../plan/SeatPlanScene.vue';
+import { usePublicSeatplan } from '../plan/usePublicSeatplan';
+
+/**
+ * The `public-seatplan` static-page block (D-RES-07): one published plan of
+ * one event, read-only, on a composed page — free, taken and unavailable
+ * places in the categories' colours, a key, an accessible list of every
+ * place behind a button, and for a signed-in ticket holder their own place
+ * and the way to the booking picker.
+ *
+ * The props are tiny and the same for every viewer
+ * (`Konventix\Resources\Blocks\PublicSeatplanBlock::resolve()`): the plan has
+ * up to ~2000 elements, so geometry and occupancy are fetched after mount
+ * from the two cached endpoints the props name, and the viewer's own seat
+ * from a third that only a signed-in viewer asks (`usePublicSeatplan.ts`).
+ * The server render and the guest page cache hold the heading and a
+ * placeholder, never a count.
+ *
+ * `found: false` — an unknown, unpublished or unlisted plan, another brand's
+ * — renders nothing, like the other event blocks. A plan withdrawn since the
+ * page was rendered says so rather than leaving a hole.
+ *
+ * Accessibility (ADR-0055, BFSG): the plan is a picture with a description;
+ * the list of every place with its state in words is the alternative, one
+ * real button before the picture (`aria-expanded`, focus moves into the list
+ * when it opens). The summary line is text, not a live region — it does not
+ * tick; the own-seat line is a polite status, because it arrives after load.
+ *
+ * The props are `Konventix.Resources.Data.PublicSeatplanResolvedData`,
+ * spelled out because the SFC compiler cannot expand a global namespace
+ * type inside `defineProps<>`.
+ */
+const props = defineProps<{
+    found: boolean;
+    planName: string | null;
+    floorLabel: string | null;
+    showLegend: boolean;
+    showStations: boolean;
+    showAnnotations: boolean;
+    planUrl: string | null;
+    occupancyUrl: string | null;
+    mineUrl: string | null;
+}>();
+
+const page = usePage();
+const signedIn = computed(() => page.props.auth?.user != null);
+
+const headingId = useId();
+const listId = useId();
+
+const seatplan = usePublicSeatplan(
+    () =>
+        props.found &&
+        props.planUrl !== null &&
+        props.occupancyUrl !== null &&
+        props.mineUrl !== null
+            ? {
+                  plan: props.planUrl,
+                  occupancy: props.occupancyUrl,
+                  mine: props.mineUrl,
+              }
+            : null,
+    () => signedIn.value,
+);
+
+const plan = computed(() =>
+    seatplan.plan.value === null
+        ? null
+        : shownPlan(seatplan.plan.value.plan, {
+              stations: props.showStations,
+              annotations: props.showAnnotations,
+          }),
+);
+const categories = computed(() => seatplan.plan.value?.categories ?? []);
+const availability = computed(() =>
+    plan.value === null
+        ? {}
+        : sceneAvailability(
+              plan.value,
+              seatplan.occupancy.value,
+              seatplan.ownPlaceIds.value,
+          ),
+);
+const counts = computed(() =>
+    plan.value === null
+        ? { free: 0, occupied: 0, blocked: 0, total: 0 }
+        : placeCounts(plan.value, seatplan.occupancy.value),
+);
+const ownLabels = computed(() =>
+    plan.value === null
+        ? []
+        : ownPlaceLabels(plan.value, seatplan.ownPlaceIds.value),
+);
+const heading = computed(() =>
+    props.floorLabel
+        ? `${props.planName ?? ''} — ${props.floorLabel}`
+        : (props.planName ?? ''),
+);
+const summary = computed(() =>
+    trans(':free of :total places are free', {
+        free: String(counts.value.free),
+        total: String(counts.value.total),
+    }),
+);
+const description = computed(() =>
+    trans(
+        'Seating plan :name. Free, taken and unavailable places are shown; hold Ctrl or Cmd and scroll, pinch, or use the buttons to zoom, drag to move. The button above lists every place as text.',
+        { name: props.planName ?? '' },
+    ),
+);
+
+const showList = ref(false);
+const listRef = ref<HTMLElement | null>(null);
+
+async function toggleList(): Promise<void> {
+    showList.value = !showList.value;
+
+    if (showList.value) {
+        await nextTick();
+        listRef.value?.focus();
+    }
+}
+</script>
+
+<template>
+    <section
+        v-if="found"
+        class="flex flex-col gap-4"
+        :aria-labelledby="headingId"
+        data-public-seatplan
+    >
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 :id="headingId" class="text-lg font-medium">{{ heading }}</h2>
+            <p
+                v-if="seatplan.status.value === 'ready'"
+                class="text-sm text-text-muted"
+                data-seatplan-summary
+            >
+                {{ summary }}
+            </p>
+        </div>
+
+        <div
+            v-if="seatplan.status.value === 'loading'"
+            class="h-[40vh] animate-pulse rounded-surfaces edge-surfaces border-border bg-surface-muted"
+            role="status"
+            :aria-label="$t('Loading the seating plan')"
+        />
+
+        <p
+            v-else-if="seatplan.status.value === 'unavailable'"
+            class="text-sm text-text-muted"
+            role="status"
+        >
+            {{ $t('This seating plan is not available right now.') }}
+        </p>
+
+        <div
+            v-else-if="seatplan.status.value === 'error' || plan === null"
+            class="flex flex-wrap items-center gap-3"
+            role="alert"
+        >
+            <p class="text-sm text-text-muted">
+                {{ $t('The seating plan could not be loaded.') }}
+            </p>
+            <Button type="button" variant="outline" @click="seatplan.load()">
+                {{ $t('Try again') }}
+            </Button>
+        </div>
+
+        <template v-else>
+            <PublicSeatplanLegend
+                v-if="showLegend"
+                :categories="categories"
+                :counts="counts"
+                :has-own="seatplan.ownPlaceIds.value.length > 0"
+            />
+
+            <div class="flex flex-wrap items-center gap-3">
+                <Button
+                    type="button"
+                    variant="outline"
+                    :aria-pressed="showList"
+                    :aria-expanded="showList"
+                    :aria-controls="listId"
+                    @click="toggleList"
+                >
+                    {{ showList ? $t('Hide the list') : $t('Show as list') }}
+                </Button>
+            </div>
+
+            <SeatPlanScene
+                :plan="plan"
+                :categories="categories"
+                :availability="availability"
+                :description="description"
+                readonly
+            />
+
+            <div
+                class="flex flex-wrap items-center gap-x-4 gap-y-2"
+                aria-live="polite"
+                data-seatplan-own
+            >
+                <template v-if="ownLabels.length > 0">
+                    <p class="text-sm font-medium text-success">
+                        {{
+                            ownLabels.length === 1
+                                ? $t('Your place: :places', {
+                                      places: ownLabels.join(', '),
+                                  })
+                                : $t('Your places: :places', {
+                                      places: ownLabels.join(', '),
+                                  })
+                        }}
+                    </p>
+                </template>
+                <Link
+                    v-if="seatplan.pickerUrl.value"
+                    :href="seatplan.pickerUrl.value"
+                    class="text-sm font-medium underline underline-offset-4"
+                >
+                    {{ $t('Go to the seat picker') }}
+                </Link>
+            </div>
+
+            <section
+                v-if="showList"
+                :id="listId"
+                ref="listRef"
+                tabindex="-1"
+                class="flex flex-col gap-3 outline-none"
+                :aria-label="$t('Every place of the seating plan')"
+            >
+                <PlanListView
+                    :plan="plan"
+                    :categories="categories"
+                    :availability="availability"
+                />
+            </section>
+
+            <div
+                class="flex flex-wrap items-center gap-3 text-xs text-text-muted"
+            >
+                <span v-if="seatplan.loadedAt.value">
+                    {{
+                        $t('As of :time', {
+                            time: formatTime(
+                                seatplan.loadedAt.value.toISOString(),
+                            ),
+                        })
+                    }}
+                </span>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    :disabled="seatplan.refreshing.value"
+                    @click="seatplan.refresh()"
+                >
+                    <RefreshCw class="size-3.5" aria-hidden="true" />
+                    {{ $t('Refresh') }}
+                </Button>
+            </div>
+        </template>
+    </section>
+</template>

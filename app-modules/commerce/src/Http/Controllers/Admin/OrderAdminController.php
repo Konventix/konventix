@@ -361,6 +361,14 @@ class OrderAdminController
             array_values($lines->map(fn (OrderLine $line): string => (string) $line->getKey())->all()),
         );
 
+        // The variants whose goods were sold with a deposit line (D-COM-26;
+        // `OrderLine::KIND_DEPOSIT`, spelled out here because a controller
+        // does not reach a model's members, ADR-0015).
+        $depositRefs = array_values($lines
+            ->where('settles_kind', 'deposit')
+            ->pluck('settles_ref')
+            ->all());
+
         // Spec §9: each line's coupon allowances and codes.
         $discounts = OrderDiscounts::ofRows($dispatcher->query(OrderLineDiscountsQuery::class, $brandIds)
             ->whereIn('order_line_discounts.order_line_id', $lines->modelKeys())
@@ -437,6 +445,8 @@ class OrderAdminController
                     $line,
                     $creditedQuantities[$line->getKey()] ?? 0,
                     $discounts->forLine((string) $line->getKey()),
+                    // D-COM-26: a goods line sold with a deposit takes it along.
+                    $line->settles_kind === 'product' && in_array($line->settles_ref, $depositRefs, true),
                 )->toArray())
                 ->values()
                 ->all(),

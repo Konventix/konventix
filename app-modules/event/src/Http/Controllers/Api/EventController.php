@@ -19,7 +19,7 @@ use Konventix\Platform\Http\Api\RouteKey;
 final class EventController
 {
     #[Endpoint(summary: 'List the brand\'s events')]
-    #[Returns(list: true, shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'description' => '?string', 'startsAt' => 'string', 'endsAt' => 'string', 'timezone' => 'string', 'state' => 'string', 'visibility' => 'string', 'publishedAt' => '?datetime', 'concludedAt' => '?datetime', 'primaryVenue' => '?string'])]
+    #[Returns(list: true, shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'description' => '?string', 'startsAt' => 'datetime', 'endsAt' => 'datetime', 'timezone' => 'string', 'state' => 'string', 'visibility' => 'string', 'publishedAt' => '?datetime', 'concludedAt' => '?datetime', 'primaryVenue' => '?string'])]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $page = $dispatcher->query(EventsQuery::class)->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
@@ -28,7 +28,7 @@ final class EventController
     }
 
     #[Endpoint(summary: 'Show one event')]
-    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'description' => '?string', 'startsAt' => 'string', 'endsAt' => 'string', 'timezone' => 'string', 'state' => 'string', 'visibility' => 'string', 'publishedAt' => '?datetime', 'concludedAt' => '?datetime', 'primaryVenue' => '?string'])]
+    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'description' => '?string', 'startsAt' => 'datetime', 'endsAt' => 'datetime', 'timezone' => 'string', 'state' => 'string', 'visibility' => 'string', 'publishedAt' => '?datetime', 'concludedAt' => '?datetime', 'primaryVenue' => '?string'])]
     public function show(string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->find($dispatcher, $event);
@@ -37,7 +37,7 @@ final class EventController
     }
 
     #[Endpoint(summary: 'Assign a venue to an event', errors: ['validation_failed'], requestShape: ['isPrimary' => 'bool'])]
-    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'description' => '?string', 'startsAt' => 'string', 'endsAt' => 'string', 'timezone' => 'string', 'state' => 'string', 'visibility' => 'string', 'publishedAt' => '?datetime', 'concludedAt' => '?datetime', 'primaryVenue' => '?string'])]
+    #[Returns(shape: ['id' => 'string', 'slug' => 'string', 'name' => 'string', 'description' => '?string', 'startsAt' => 'datetime', 'endsAt' => 'datetime', 'timezone' => 'string', 'state' => 'string', 'visibility' => 'string', 'publishedAt' => '?datetime', 'concludedAt' => '?datetime', 'primaryVenue' => '?string'])]
     public function assignVenue(Request $request, string $event, string $venue, ActionDispatcher $dispatcher): JsonResponse
     {
         $isPrimary = (bool) $request->validate(['isPrimary' => ['required', 'boolean']])['isPrimary'];
@@ -67,8 +67,10 @@ final class EventController
             'slug' => $event->slug,
             'name' => $event->name,
             'description' => $event->description,
-            'startsAt' => $event->starts_at->format('Y-m-d H:i:s'),
-            'endsAt' => $event->ends_at->format('Y-m-d H:i:s'),
+            // ISO 8601 with the event zone's offset, beside `timezone`
+            // (ADR-0027, ADR-0088): the same instant the wall clock is.
+            'startsAt' => $event->startsAtInstant()->toIso8601String(),
+            'endsAt' => $event->endsAtInstant()->toIso8601String(),
             'timezone' => $event->timezone,
             'state' => $event->state->value,
             'visibility' => $event->visibility->value,

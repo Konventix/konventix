@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Data;
 
+use Konventix\Commerce\Enums\AgeRestriction;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Models\CartLine;
 use Spatie\LaravelData\Data;
@@ -39,6 +40,14 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * for a product line whose product is still published
  * (`Cart\ProductPageUrls`), null otherwise — resolved by the controller,
  * which already holds the variants, and rendered as plain text when null.
+ *
+ * F5a: `ageRestriction` is the product's youth-protection mark on a product
+ * line (null on every other row), `preOrderClosed` whether that product's
+ * pre-order deadline has passed since the line was added (D-COM-33) — the
+ * page marks the line, and the checkout will refuse it. A **deposit row**
+ * (D-COM-26, `ofDeposit()`) has `kind = 'deposit'`, an id that is its goods
+ * line's id plus `:deposit`, and no controls: it is derived from the goods
+ * line on every render, so it follows its quantity and its removal.
  */
 #[TypeScript]
 final class CartLineData extends Data
@@ -54,10 +63,18 @@ final class CartLineData extends Data
         public readonly bool $canChangeQuantity,
         public readonly ?int $maxQuantity,
         public readonly ?string $url,
+        public readonly ?AgeRestriction $ageRestriction = null,
+        public readonly bool $preOrderClosed = false,
     ) {}
 
-    public static function ofLine(CartLine $line, string $lineGross, ?int $maxQuantity, ?string $url = null): self
-    {
+    public static function ofLine(
+        CartLine $line,
+        string $lineGross,
+        ?int $maxQuantity,
+        ?string $url = null,
+        ?AgeRestriction $ageRestriction = null,
+        bool $preOrderClosed = false,
+    ): self {
         return new self(
             id: $line->getKey(),
             kind: $line->kind->value,
@@ -69,6 +86,32 @@ final class CartLineData extends Data
             canChangeQuantity: $line->kind === CartLineKind::Product,
             maxQuantity: $maxQuantity,
             url: $url,
+            ageRestriction: $ageRestriction,
+            preOrderClosed: $preOrderClosed,
+        );
+    }
+
+    /**
+     * The deposit row of a product line (D-COM-26): same quantity, no
+     * controls, the amounts of its calculated deposit line
+     * (`PricedCart::depositLineFor()`). The deposit is entered gross
+     * (D-COM-34), so the line's gross is quantity × the deposit and
+     * `unitAmountGross` reads the deposit back exactly; `unitAmountNet` is
+     * the closest net per unit the calculator took out of it.
+     */
+    public static function ofDeposit(CartLine $line, CalculatedLineData $deposit): self
+    {
+        return new self(
+            id: $line->getKey().':deposit',
+            kind: 'deposit',
+            label: $line->depositLabel(),
+            quantity: $line->quantity,
+            unitAmountNet: $deposit->unitAmountNet,
+            unitAmountGross: bcround(bcdiv($deposit->lineGross, (string) max(1, $line->quantity), 4), 2),
+            lineGross: $deposit->lineGross,
+            canChangeQuantity: false,
+            maxQuantity: null,
+            url: null,
         );
     }
 }

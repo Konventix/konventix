@@ -32,6 +32,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $slug
  * @property string|null $name
  * @property string|null $state
+ * @property string|null $visibility `EventVisibility`'s value (`public`, `unlisted`); null until the event's details were heard (D-CMP-46)
  * @property string|null $timezone the event's IANA zone (ADR-0027), for showing match times on its wall clock
  * @property string|null $starts_at the event's start, `Y-m-d H:i:s` on its wall clock (ADR-0027)
  * @property string|null $ends_at the event's end, `Y-m-d H:i:s` on its wall clock (ADR-0027)
@@ -45,7 +46,7 @@ class EventSummary extends Model
 
     protected $table = 'competition_event_summaries';
 
-    protected $fillable = ['event_id', 'slug', 'name', 'state', 'timezone', 'starts_at', 'ends_at'];
+    protected $fillable = ['event_id', 'slug', 'name', 'state', 'visibility', 'timezone', 'starts_at', 'ends_at'];
 
     /**
      * The lifecycle states in which an event's tournaments are public —
@@ -60,6 +61,9 @@ class EventSummary extends Model
      */
     private const PUBLIC_STATES = ['published', 'running', 'concluded'];
 
+    /** `EventVisibility::Public`'s value, spelled here because only Event's events may be imported (ADR-0004). */
+    public const string VISIBILITY_PUBLIC = 'public';
+
     /**
      * Whether `/events/{slug}/tournaments` and the pages under it resolve.
      * A null state is "nobody has told us yet", and the answer is no — the
@@ -68,6 +72,16 @@ class EventSummary extends Model
     public function isPublic(): bool
     {
         return in_array($this->state, self::PUBLIC_STATES, true);
+    }
+
+    /**
+     * {@see self::scopeListedPublicly()} for a row in hand: the tournaments
+     * are public and the event is a `public` one. Read by the block editors
+     * to say a page would show nothing for an event that is not listed.
+     */
+    public function isListedPublicly(): bool
+    {
+        return $this->name !== null && $this->isPublic() && $this->visibility === self::VISIBILITY_PUBLIC;
     }
 
     /**
@@ -98,6 +112,23 @@ class EventSummary extends Model
     public function scopePubliclyVisible(Builder $query): Builder
     {
         return $query->whereNotNull('name')->whereIn('state', self::PUBLIC_STATES);
+    }
+
+    /**
+     * The events a page that is addressed by no event may *name* (D-CMP-46,
+     * the page-builder blocks): the public tournament pages' rule
+     * ({@see self::scopePubliclyVisible()}) and, on top of it, a `public`
+     * rather than an `unlisted` event — `Unlisted` is reachable by direct
+     * link and never listed, the promise `tickets-for-event` keeps with
+     * Registration's `EventSummary::scopeListedPublicly()`. A row that was
+     * never told its visibility reads as not listable, the safe direction.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeListedPublicly(Builder $query): Builder
+    {
+        return $this->scopePubliclyVisible($query)->where('visibility', self::VISIBILITY_PUBLIC);
     }
 
     /** The event's start as an instant, or null until `EventCreated`/`EventRescheduled` was heard. */

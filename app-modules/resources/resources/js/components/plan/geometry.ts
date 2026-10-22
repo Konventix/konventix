@@ -1,5 +1,6 @@
 import { trans } from 'laravel-vue-i18n';
-import type { Bbox, Point } from './transform';
+import type { Bbox, Orientation, Point } from './transform';
+import { rotateVector } from './transform';
 
 /**
  * Geometry over the plan document (design §5): absolute positions from the
@@ -189,6 +190,45 @@ export function shapeCenter(shape: Shape, origin: Point): Point {
     const box = shapeBbox(shape, origin);
 
     return { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 };
+}
+
+/**
+ * The corner of `box` that lands at the top-left or top-right of the
+ * *screen* once the plan is turned by `orientation` — the world corner to
+ * hang a label on, so "above the group" and "in the zone's top-left
+ * corner" stay above and top-left whichever way the plan is turned
+ * (D-RES-02). The corner is picked among the four turned corners
+ * (`rotateVector` is a rotation about the origin, which cannot change which
+ * corner is extreme), so the identity gives `(minX, minY)` and
+ * `(maxX, minY)` exactly. Like every box here it is the unrotated one:
+ * an element's own rotation is not considered (see the module docblock).
+ */
+export function orientedCorner(
+    box: Bbox,
+    orientation: Orientation,
+    corner: 'top-left' | 'top-right',
+): Point {
+    const corners: Point[] = [
+        { x: box.minX, y: box.minY },
+        { x: box.maxX, y: box.minY },
+        { x: box.maxX, y: box.maxY },
+        { x: box.minX, y: box.maxY },
+    ];
+    const side = corner === 'top-left' ? 1 : -1;
+    let best = corners[0];
+    let bestScore = Number.POSITIVE_INFINITY;
+
+    for (const candidate of corners) {
+        const turned = rotateVector(candidate, orientation);
+        const score = side * turned.x + turned.y;
+
+        if (score < bestScore) {
+            best = candidate;
+            bestScore = score;
+        }
+    }
+
+    return best;
 }
 
 export function polygonPoints(shape: Shape, origin: Point): string {

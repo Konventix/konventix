@@ -11,6 +11,7 @@ use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Support\AdmissionLocks;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -33,6 +34,9 @@ use Konventix\Platform\Authorization\Capability;
  * Claiming sets a holder on an existing row; it never creates an admission.
  * The row, and therefore the admission's existence, predates the person who
  * ends up holding it (ADR-0032).
+ *
+ * A locked admission (ADR-0085) throws `AdmissionLockedException`, which
+ * `ClaimController` answers with the same 410 as every other refusal.
  *
  * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`, and a person
  * claims only for themselves (`$claimantUserId` is the actor). The link's
@@ -85,6 +89,9 @@ final class ClaimAdmission implements AuthorizesRows, AuthorizingAction
                 ->whereKey($link->admission_id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // ADR-0085: a locked ticket changes no hands, claim link or not.
+            AdmissionLocks::refuseHolderChange($admission);
 
             // The admission itself may have been claimed by another route, or
             // revoked, since the link was minted.

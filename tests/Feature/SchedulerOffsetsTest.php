@@ -12,12 +12,15 @@ it('offsets the fifteen minute sweeps from each other and from the five minute j
     $carts = $minutes('commerce:expire-carts');
     $orders = $minutes('commerce:expire-registration-orders');
     $waitlist = $minutes('registration:expire-waitlist-offers');
+    $pickups = $minutes('commerce:remind-pickups');
 
     expect($carts)->toBe([3, 18, 33, 48])
         ->and($orders)->toBe([8, 23, 38, 53])
-        ->and($waitlist)->toBe([13, 28, 43, 58]);
+        ->and($waitlist)->toBe([13, 28, 43, 58])
+        // F5c: the pickup reminder sweep takes the next free offsets.
+        ->and($pickups)->toBe([11, 26, 41, 56]);
 
-    foreach ([...$carts, ...$orders, ...$waitlist] as $minute) {
+    foreach ([...$carts, ...$orders, ...$waitlist, ...$pickups] as $minute) {
         expect($minute % 5)->not->toBe(0);
     }
 });

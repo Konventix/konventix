@@ -17,12 +17,17 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Admission\Events\AdmissionUnlocked;
 use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Community\Events\RoomActivityPinged;
+use Konventix\Competition\Blocks\CompetitionListBlock;
+use Konventix\Competition\Blocks\CompetitionParticipantsBlock;
 use Konventix\Competition\Blocks\CompetitionPrizesBlock;
+use Konventix\Competition\Blocks\CompetitionSignupCountdownBlock;
+use Konventix\Competition\Blocks\CompetitionWidgetBlock;
 use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
@@ -34,8 +39,10 @@ use Konventix\Competition\Brackets\Formats\RoundRobinGenerator;
 use Konventix\Competition\Brackets\Formats\SingleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Console\AnnounceCompetitionsCommand;
+use Konventix\Competition\Console\AnnounceEntrantsCommand;
 use Konventix\Competition\Console\BackfillStagePlansCommand;
 use Konventix\Competition\Console\BoardTickCommand;
+use Konventix\Competition\Console\LockEntryTicketsCommand;
 use Konventix\Competition\Console\ProtectProofsCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Dashboard\CompetitionAttention;
@@ -77,6 +84,7 @@ use Konventix\Competition\Listeners\ProjectParticipantProfile;
 use Konventix\Competition\Listeners\ProjectSessionState;
 use Konventix\Competition\Listeners\RebroadcastRoomActivity;
 use Konventix\Competition\Listeners\RecordReportedResult;
+use Konventix\Competition\Listeners\RemoveLostTicketHolders;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
 use Konventix\Competition\Prizes\PrizeSponsorUsage;
@@ -193,14 +201,22 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The "Competition prizes" page block (competition sponsors and prizes
-     * design §5), contributed to Platform's registry like Sponsoring's
-     * blocks. Platform owns pages, storage and rendering; its gate hides the
-     * block wherever `competition` is off.
+     * The page blocks (competition sponsors and prizes design §5, D-CMP-46):
+     * "Competition prizes", the event's competition list, one competition as a
+     * widget, the participant list and the signup countdown, contributed to
+     * Platform's registry like Sponsoring's blocks. Platform owns pages,
+     * storage and rendering; its gate hides every one of them wherever
+     * `competition` is off.
      */
     protected function registerBlockTypes(): void
     {
-        $this->app->make(BlockRegistry::class)->register(new CompetitionPrizesBlock);
+        $registry = $this->app->make(BlockRegistry::class);
+
+        $registry->register(new CompetitionPrizesBlock);
+        $registry->register(new CompetitionListBlock);
+        $registry->register(new CompetitionWidgetBlock);
+        $registry->register(new CompetitionParticipantsBlock);
+        $registry->register(new CompetitionSignupCountdownBlock);
     }
 
     /**
@@ -221,7 +237,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         $this->commands([
             SignupWindowTickCommand::class,
             AnnounceCompetitionsCommand::class,
+            AnnounceEntrantsCommand::class,
             BackfillStagePlansCommand::class,
+            LockEntryTicketsCommand::class,
             BoardTickCommand::class,
             ProtectProofsCommand::class,
         ]);
@@ -580,6 +598,13 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionRevoked::class, [ProjectAdmissionPresence::class, 'handleRevoked']);
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectAdmissionPresence::class, 'handleOwnershipAnnounced']);
 
+        // D-CMP-39, ADR-0085: a ticket a live entry locked stopped holding —
+        // revoked, or refused when the lock was asked for. Another valid
+        // ticket is locked instead; otherwise the member leaves (a solo
+        // entry is withdrawn with `ticket_lost`). Queued after commit and
+        // gated on the event's brand inside the listener.
+        Event::listen(AdmissionUnlocked::class, RemoveLostTicketHolders::class);
+
         // The recorders behind §13's two counters, on this module's own
         // events. They need no gate: these events only exist where a brand
         // runs tournaments.
@@ -645,7 +670,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The two messages §5.4 owes people, plus the one §8.2 does.
+     * The two messages §5.4 owes people, the one §8.2 does, and the pre-signup
+     * four of D-CMP-43 (entry confirmed, the two signup reminders, and the
+     * system withdrawal of D-CMP-39).
      *
      * Both locales ship (ADR-0068); English is the default and the fallback,
      * and the German bodies address the reader as *du*.
@@ -841,6 +868,162 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             ],
         ));
 
+        /*
+         * D-CMP-43, the pre-signup mails. Four keys: on
+         * `competition.entries` an entry that stands and the two reminders a
+         * day before signup closes (one per audience, because a template
+         * branching on who reads it is a trap, `.ai/rules/app-modules-src.md`),
+         * and on the non-suppressible `competition.ticket-lost` the
+         * transactional one the system sends when somebody's ticket takes them
+         * out of the field. The "team complete" mail is the existing
+         * `competition.roster-filled`.
+         */
+        $registry->register(new MessageTemplate(
+            key: 'competition.entry-confirmed',
+            subjects: [
+                'de' => 'Angemeldet: {{ $competitionName }}',
+                'en' => 'You are signed up: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Turnier: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>Deine Anmeldungen findest du unter „Meine Turniere".</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Tournament: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>Your entries are under "My tournaments".</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'teamName' => 'Die Kellerkinder',
+                'detail' => 'Your team is signed up for this tournament.',
+            ],
+        ));
+
+        $registry->register(new MessageTemplate(
+            key: 'competition.signup-closing-team',
+            subjects: [
+                'de' => 'Anmeldeschluss naht: {{ $competitionName }}',
+                'en' => 'Signup closes soon: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>Die Anmeldung zu <strong>{{ $competitionName }}</strong> schließt am <strong>{{ $closesAt }}</strong>.</p>
+                    <p>Dein Team <strong>{{ $teamName }}</strong> ist noch nicht vollzählig: Es fehlen noch {{ $missingPlayers }} Mitspieler. Teile den Einladungscode oder den QR-Code unter „Meine Turniere" mit ihnen, damit ihr bis dahin komplett seid. Danach entscheidet die Turnierleitung, ob euer Platz bleibt.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>Signup for <strong>{{ $competitionName }}</strong> closes on <strong>{{ $closesAt }}</strong>.</p>
+                    <p>Your team <strong>{{ $teamName }}</strong> is not complete yet: {{ $missingPlayers }} more player(s) are missing. Share the invite code or the QR code under "My tournaments" with them so you are complete by then. After that the organizers decide whether your place stays.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'closesAt' => '20.11.2026 10:00 CET',
+                'teamName' => 'Die Kellerkinder',
+                'missingPlayers' => 2,
+            ],
+        ));
+
+        $registry->register(new MessageTemplate(
+            key: 'competition.signup-closing-interest',
+            subjects: [
+                'de' => 'Anmeldeschluss naht: {{ $competitionName }}',
+                'en' => 'Signup closes soon: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>Die Anmeldung zu <strong>{{ $competitionName }}</strong> schließt am <strong>{{ $closesAt }}</strong>.</p>
+                    <p>Du stehst auf der Liste derer, die mitspielen würden, bist aber noch in keinem Team. Gründe ein Team oder tritt einem mit dem Einladungscode bei, solange die Anmeldung offen ist.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>Signup for <strong>{{ $competitionName }}</strong> closes on <strong>{{ $closesAt }}</strong>.</p>
+                    <p>You are on the list of people who would play, but you are not on a team yet. Start a team or join one with its invite code while signup is open.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'closesAt' => '20.11.2026 10:00 CET',
+            ],
+        ));
+
+        // D-CMP-39, D-CMP-43: a player's ticket stopped holding and they
+        // left the entry — sent by `RemoveLostTicketHolder` to the person and,
+        // in a team, to its captain, once per entry. Transactional: `urgent`
+        // and on the non-suppressible `competition.ticket-lost`
+        // (`NotifiesRosterMembers`). The subject fits both readers; `detail`
+        // says which of the two it is, in the reader's own locale.
+        $registry->register(new MessageTemplate(
+            key: 'competition.entry-withdrawn-by-system',
+            subjects: [
+                'de' => 'Änderung an deiner Turnieranmeldung: {{ $competitionName }}',
+                'en' => 'A change to your tournament entry: {{ $competitionName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Turnier: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>Wenn das ein Irrtum ist, sprich die Turnierleitung an.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>{{ __($detail) }}</p>
+                    <p>Tournament: <strong>{{ $competitionName }}</strong><br>
+                    Team: <strong>{{ $teamName }}</strong></p>
+                    <p>If this is a mistake, talk to the organizers.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
+                'competitionName' => 'Counter-Strike 2 — 5v5',
+                'teamName' => 'Die Kellerkinder',
+                'detail' => 'Your ticket for the event is no longer valid, so you are no longer in this tournament.',
+            ],
+        ));
+
         // Board design §8.5: the desk asks the sides of a round's open
         // matches to play. Addressed to every roster member, like the
         // result notice, because whoever is at a keyboard can start.
@@ -903,9 +1086,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The two topics the roster notices go through (#433). Until then they
-     * were sent without a topic, which means mail only and no preference
-     * gate, so a match call never reached push or the bell.
+     * The topics the roster notices go through (#433). Until then they were
+     * sent without a topic, which means mail only and no preference gate, so
+     * a match call never reached push or the bell.
      *
      * `competition.matches` is what a person is waiting on at a keyboard, so
      * push is on by default; `competition.entries` is bookkeeping about a
@@ -913,6 +1096,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      * Neither is digestable: a call to play must not wait in a 30-minute
      * window or for the end of quiet hours (`HoldPolicy` holds digestable
      * topics only).
+     *
+     * `competition.ticket-lost` carries the one transactional notice
+     * (D-CMP-43, D-CMP-39): `competition.entry-withdrawn-by-system`, sent
+     * when a lost ticket took somebody out of an entry. **Not suppressible**
+     * — the way Messaging marks a notice a preference must not silence
+     * (`commerce.dunning`, `identity.email-missing`) — so a person who turned
+     * `competition.entries` off still learns that they, or a member of their
+     * team, are out. A topic rather than none, so the bell keeps its in-app
+     * row beside the mail; push stays out, because a non-suppressible topic
+     * takes no opt-in.
      */
     protected function registerMessageTopics(): void
     {
@@ -933,6 +1126,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             suppressible: true,
             digestable: false,
             optInChannels: [Channel::Push],
+        ));
+
+        $topics->register(new Topic(
+            key: 'competition.ticket-lost',
+            label: 'Tournament entries after a ticket became invalid',
+            defaultChannels: [Channel::InApp, Channel::Mail],
+            suppressible: false,
+            digestable: false,
         ));
     }
 

@@ -18,9 +18,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * unassigned ticket or a person the projection has no handle for yet.
  * The PDF — a document — keeps the display name.
  *
- * Dates arrive already formatted: the event's times are the organizer's
- * wall clock (ADR-0027), the validity range the operator's format, both
- * exactly as the PDF prints them.
+ * The event's times are sent as the instants the organizer's wall clock is in
+ * the event's zone (ADR-0027) — ISO 8601 with the zone's offset, beside the
+ * zone's name — and worded by the browser (`formatEventRange()`, ADR-0088).
+ * The validity range stays a string in the operator's format, as the PDF
+ * prints it; the PDF words the event's time itself, in the holder's language
+ * (`OperatorDateTimeFormat::wordedRange()`).
  */
 #[TypeScript]
 final class TicketPageData extends Data
@@ -30,7 +33,9 @@ final class TicketPageData extends Data
         public readonly string $eventId,
         public readonly ?string $eventName,
         public readonly ?string $eventSlug,
-        public readonly ?string $eventWhen,
+        public readonly ?string $eventStartsAt,
+        public readonly ?string $eventEndsAt,
+        public readonly ?string $eventTimezone,
         public readonly ?string $venueLabel,
         public readonly ?string $bannerUrl,
         public readonly ?string $bannerAlt,

@@ -56,13 +56,15 @@ const { createApp } = createRenderer(nodeOps as never);
 type Person = Konventix.Community.Data.ShoutboxPresenceData;
 const ada: Person = {
     ref: 'a',
-    displayName: 'Ada',
+    username: 'ada',
+    displayName: undefined,
     status: 'online',
     checkedIn: true,
 };
 const bob: Person = {
     ref: 'b',
-    displayName: 'Bob',
+    username: 'bob',
+    displayName: undefined,
     status: 'online',
     checkedIn: false,
 };

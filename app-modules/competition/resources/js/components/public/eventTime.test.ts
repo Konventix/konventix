@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('laravel-vue-i18n', () => ({ getActiveLanguage: () => 'en' }));
+
 import { configureDateTime } from '@/lib/datetime';
 import { formatEventDateTime } from './eventTime';
 
@@ -50,5 +53,20 @@ describe('formatEventDateTime', () => {
         expect(
             formatEventDateTime('2026-11-21T18:00:00+00:00', null, clock),
         ).toBe('13:00');
+    });
+
+    it('names the event’s zone to a reader elsewhere, and only for the standard rendering', () => {
+        configureDateTime({ timezone: 'America/New_York' });
+
+        expect(
+            formatEventDateTime('2026-11-21T18:00:00+00:00', 'Europe/Berlin'),
+        ).toMatch(/^Nov 21, 2026, 19:00 \(GMT\+1\)$/);
+        expect(
+            formatEventDateTime(
+                '2026-11-21T18:00:00+00:00',
+                'Europe/Berlin',
+                clock,
+            ),
+        ).toBe('19:00');
     });
 });

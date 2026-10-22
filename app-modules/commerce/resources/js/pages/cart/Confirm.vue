@@ -10,6 +10,7 @@ import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { formatMoney } from '@/lib/money';
 import { orderWithObligationToPay, taxNote } from '@/lib/purchaseTexts';
+import FulfillmentNote from '../../components/FulfillmentNote.vue';
 import { consentListSignature } from '../pay/confirmation';
 import type { ConfirmationSlot } from '../pay/confirmation';
 
@@ -50,6 +51,8 @@ const props = defineProps<{
         coupons: Konventix.Commerce.Data.CartCouponData[];
         droppedCoupons: Konventix.Commerce.Data.DroppedCouponData[];
         lines: { label: string; quantity: number; lineGross: string }[];
+        /** F5b (ADR-0087): how the goods reach the buyer; null for none. */
+        fulfillment: Konventix.Commerce.Data.FulfillmentData | null;
     };
     account: Konventix.Commerce.Data.CheckoutAccountData | null;
     zeroTotal: boolean;
@@ -189,6 +192,16 @@ function checkout(): void {
                         })
                     }}
                 </p>
+                <FulfillmentNote
+                    v-if="props.summary.fulfillment"
+                    class="mt-2 border-t border-border pt-2"
+                    :type="props.summary.fulfillment.type"
+                    :pickup-point-name="
+                        props.summary.fulfillment.pickupPointName
+                    "
+                    :pickup-address="props.summary.fulfillment.pickupAddress"
+                    context="order"
+                />
                 <p class="mt-2 border-t border-border pt-2">
                     <template v-if="props.zeroTotal">
                         {{ $t('Nothing to pay') }}

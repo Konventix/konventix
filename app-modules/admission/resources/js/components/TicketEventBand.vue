@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { CalendarDays, MapPin } from '@lucide/vue';
 import { computed, useId } from 'vue';
+import { formatEventRange } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 
 /**
@@ -15,15 +16,32 @@ import { show as showEvent } from '@/routes/event';
  * With an `eventSlug` the whole band is one `<Link>` to the event's landing
  * page (the house pattern of `event/Index.vue`), one tab stop named by the
  * heading; without one it is a plain block.
+ *
+ * The event's time arrives as ISO 8601 instants plus the event's zone
+ * (ADR-0027) and is worded on the event's own clock in the reader's language
+ * by `formatEventRange()`, which names the zone only to a reader whose clock
+ * differs (ADR-0088). The PDF words the same time server-side.
  */
 const props = defineProps<{
     eventName: string | null;
     eventSlug: string | null;
-    eventWhen: string | null;
+    eventStartsAt: string | null;
+    eventEndsAt: string | null;
+    eventTimezone: string | null;
     venueLabel: string | null;
     bannerUrl: string | null;
     bannerAlt: string | null;
 }>();
+
+const when = computed(() =>
+    props.eventStartsAt === null
+        ? null
+        : formatEventRange(
+              props.eventStartsAt,
+              props.eventEndsAt,
+              props.eventTimezone,
+          ),
+);
 
 const headingId = useId();
 
@@ -68,13 +86,12 @@ const linkAttributes = computed(() =>
                 >
                     {{ props.eventName ?? $t('Your event') }}
                 </h1>
-                <!-- datetime-raw: props.eventWhen — the organizer's wall clock, formatted on the server (ADR-0027) -->
                 <p
-                    v-if="props.eventWhen"
+                    v-if="when"
                     class="flex items-center gap-2 text-sm opacity-90"
                 >
                     <CalendarDays class="size-4 shrink-0" aria-hidden="true" />
-                    {{ props.eventWhen }}
+                    {{ when }}
                 </p>
                 <p
                     v-if="props.venueLabel"

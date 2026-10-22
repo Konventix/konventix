@@ -16,6 +16,7 @@ use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
@@ -42,7 +43,6 @@ use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
@@ -60,6 +60,7 @@ use Konventix\Resources\Models\ResourceType;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Support\Models\SupportRequest;
 use Laravel\Pennant\Feature;
+use Tests\TestCase;
 
 /**
  * The dry run (slice 16): SXLan and Xpertise, end to end on seeded data.
@@ -82,63 +83,95 @@ use Laravel\Pennant\Feature;
  */
 beforeEach(function (): void {
     Storage::fake((string) config('filesystems.media_disk', 'media'));
+
+    // Every test here walks the same seeded instance and only reads it (a
+    // claimed admission rolls back with its test), so the file seeds once
+    // and shares it (#585): three seeds of the same answers were two thirds
+    // of this file's time.
+    dryRunSeed($this);
 });
 
 /**
+ * What each module declares about its own routes, in
+ * `app-modules/<module>/tests/dry-run.php` (see any of them): `skipped`
+ * (route name => why it is not a screen), `gated` (route-name prefix =>
+ * the feature that gates it), `redirectAllowed` and `redirectTargets` (the
+ * console routes that redirect by design). The modules own these lists so
+ * a feature that adds a route with no screen — or a gateable module — never
+ * edits this shared file; what stays below is only what no module owns.
+ * A route two files both declare is an error, not a silent override.
+ *
+ * @return array{skipped: array<string, string>, gated: array<string, string>, redirectAllowed: list<string>, redirectTargets: array<string, string>}
+ */
+function dryRunModuleRules(): array
+{
+    static $rules = null;
+
+    if ($rules !== null) {
+        return $rules;
+    }
+
+    $rules = ['skipped' => [], 'gated' => [], 'redirectAllowed' => [], 'redirectTargets' => []];
+    $owners = [];
+
+    foreach (glob(dirname(__DIR__, 2).'/app-modules/*/tests/dry-run.php') ?: [] as $file) {
+        $module = basename(dirname($file, 2));
+
+        foreach (require $file as $section => $entries) {
+            if (! array_key_exists($section, $rules)) {
+                throw new LogicException("{$module}'s dry-run.php has an unknown section '{$section}'.");
+            }
+
+            if ($section === 'redirectAllowed') {
+                $rules[$section] = [...$rules[$section], ...$entries];
+
+                continue;
+            }
+
+            foreach ($entries as $key => $value) {
+                if (isset($owners[$section][$key])) {
+                    throw new LogicException("'{$key}' is declared in {$section} by both {$owners[$section][$key]} and {$module}.");
+                }
+
+                $owners[$section][$key] = $module;
+                $rules[$section][$key] = $value;
+            }
+        }
+    }
+
+    return $rules;
+}
+
+/**
+ * Add the root's own entries to what the modules declared for one section;
+ * the same key on both sides is an error.
+ *
+ * @param  'skipped'|'gated'|'redirectTargets'  $section
+ * @param  array<string, string>  $root
+ * @return array<string, string>
+ */
+function dryRunWithModuleRules(string $section, array $root): array
+{
+    $modules = dryRunModuleRules()[$section];
+
+    foreach (array_keys(array_intersect_key($root, $modules)) as $key) {
+        throw new LogicException("'{$key}' is declared in {$section} by the root dry run and by a module.");
+    }
+
+    return [...$root, ...$modules];
+}
+
+/**
  * Routes that are not screens, and why. Everything else in the GET table is
- * expected to answer.
+ * expected to answer. These are the ones no module owns — monitoring and the
+ * framework's emailed-link auth routes; a module's own live in its
+ * `tests/dry-run.php` (see `dryRunModuleRules()`).
  *
  * @return array<string, string>
  */
 function dryRunSkippedRoutes(): array
 {
-    return [
-        // Answers a reverse proxy asking whether to mint a certificate, and
-        // deliberately lives outside the `web` group (ADR-0001).
-        'platform.caddy-ask' => 'proxy endpoint, not a page',
-
-        // Content-addressed files, not pages (ADR-0074): the URL needs the
-        // row's current hash, and ThemeAssetDeliveryTest serves both.
-        'platform.themes.stylesheet' => 'a theme stylesheet file, not a page',
-        'platform.theme-fonts.file' => 'a theme font file, not a page',
-
-        // Old Eventula links, kept alive on purpose (#461).
-        'faq.legacy' => 'answers 301 by design',
-        'faq.legacy.category' => 'answers 301 by design',
-
-        // Steam's OpenID round trip: redirecting away, and coming back with a
-        // signature this test cannot mint (D-IDN-01).
-        'social.redirect' => 'hands off to Steam',
-        'social.callback' => 'requires a signed Steam response',
-        'social.complete' => 'requires a pending social signup in session',
-
-        // Console sign-in through the operator's OIDC provider (#534): the
-        // console host only, so a brand host answers 404 by design.
-        'console-oidc.redirect' => 'hands off to the operator\'s identity provider; console host only (#534)',
-        'console-oidc.callback' => 'requires a signed OIDC response; console host only (#534)',
-
-        // The entrance device API (ADR-0033) authenticates with a device
-        // token, not a session, and returns a delta feed rather than a page.
-        'entrance.delta' => 'device-token API',
-        'entrance.signing-keys' => 'device-token API',
-        'entrance.search' => 'device-token API',
-
-        // A protected proof image, not a screen (#322): both answer a file
-        // for a seeded-less media id, and a missing or unattached one is a 404
-        // by design. ProofReadTest covers both.
-        'competition.proofs.show' => 'file response, not a screen; covered by ProofReadTest',
-        'admin.competitions.proofs.show' => 'file response, not a screen; covered by ProofReadTest',
-
-        // A JSON read addressed by a `{module}/{type}/{id}` subject (ADR-0076):
-        // the comment thread's "load more", not a page. The pages that host a
-        // thread embed its first page and are walked as screens;
-        // InteractionEndpointsTest pins the endpoint itself.
-        'interactions.comments.index' => 'subject-addressed JSON endpoint, not a page',
-
-        // A permanent redirect from the retired Content comment queue to the
-        // console's one moderation queue (ADR-0076); it answers 302 by design.
-        'admin.content.comments.index' => 'redirect to the moderation queue',
-
+    return dryRunWithModuleRules('skipped', [
         // Monitoring, not a screen: outside the `web` group so it answers on
         // any host, and gated on a shared secret rather than a session.
         'health.json' => 'monitoring endpoint behind a shared secret',
@@ -149,109 +182,7 @@ function dryRunSkippedRoutes(): array
         // Their own tests mint one.
         'password.reset' => 'needs a password-reset token',
         'verification.verify' => 'needs a signed verification link',
-        'admission.claim.show' => 'needs a signed claim link (#292 §4.3); the same URL the POST takes',
-
-        // Same shape once more: a guest's own report is reached only through
-        // the 30-day signed link in their receipt (#307, design §8.2), and
-        // `konventix:seed` files no report to mail one for. Without a
-        // signature the route deliberately answers the link-expired page
-        // rather than the screen this walk is checking, which would pass
-        // while proving nothing. `GuestAccessTest` mints a link for both
-        // sides of that.
-        'support.requests.show' => 'needs a signed 30-day reporter link',
-
-        // Same shape: konventix:seed never posts to the public data-request
-        // form, so no `DataSubjectRequestVerification` row — and therefore no
-        // valid token — exists for this route's `{token}` to point at
-        // (ADR-0050 §4). PublicDataRequestTest mints one.
-        'data-requests.public.verify' => 'needs a mailed verification token',
-
-        // Same shape again: the token only exists once
-        // `NotifySubjectOfRequestOutcome::handleExportCompleted` mails an
-        // account-less subject an archive link (ADR-0050 §9), which
-        // `konventix:seed` never triggers — no export request is ever
-        // fulfilled for a seeded person, so no `archive_token_hash` exists
-        // for this route's `{token}` to point at. `AccountLessArchiveTest`
-        // mints one directly.
-        'data-requests.public.download' => 'needs a mailed archive token',
-
-        // Same shape: the signature is half of the authorization (the other
-        // half is the payer, `MyInvoicesQuery`), minted during a render that
-        // established ownership (see MyInvoiceDocumentController). A URL
-        // built from route parameters alone cannot carry one.
-        // `RegistrationSettlementSlotTest` follows a real minted link.
-        'commerce.my.invoice.document' => 'needs a signed download link',
-        // Same reason as above (see MyCreditNoteDocumentController).
-        'commerce.my.credit-note.document' => 'needs a signed download link',
-
-        // `konventix:seed` never issues a refund, so neither archetype has a
-        // credit note for this route's `{creditNote}` parameter to point
-        // at — a genuine seed gap (ADR-0048 point 2), not a route that
-        // cannot be a screen.
-        'admin.credit-notes.document' => 'no credit note in seeded data — konventix:seed does not exercise a refund',
-
-        // The demo seed sends no mail at all — konventix:seed never calls
-        // SendMessage — so no MessageRecord exists for this route's
-        // `{message}` parameter to point at. `admin.messages.index` still
-        // walks; only the detail screen needs a row.
-        'admin.messages.show' => 'no message record after seeding — konventix:seed sends no mail',
-
-        // The order-addressed pay page (GitLab #5) authorizes on the order's
-        // own buyer and 404s for anyone else — unlike `commerce.pay.show`,
-        // where knowing the registration ULID is the authorization. The walk
-        // signs in as one member chosen for their registration and their data
-        // request, and konventix:seed leaves that person owning no order, so
-        // there is no URL this walk could build that the controller would
-        // serve. A genuine seed gap, not a route that cannot be a screen —
-        // `OrderRepayPageTest` walks the page itself, both arms of the
-        // ownership check included.
-        'commerce.pay.order.show' => 'no order owned by the walking member after seeding',
-
-        // Step two of the same pair (ADR-0066 §6.3, D-CPL-07) — the
-        // confirmation pane behind `/pay/order/{order}`. Same seed gap and
-        // the same ownership check: there is no order this walk's member
-        // owns, so there is no URL the controller would serve.
-        // `CheckoutContractConsentGateTest` walks both steps.
-        'commerce.pay.order.confirm' => 'no order owned by the walking member after seeding',
-
-        // The event shoutbox (design §8, D-COM-03) is for a member admitted
-        // to the running event, and both screens answer 404 to anyone else
-        // by design — not a redirect, because the room is derived from the
-        // viewer's own admission and there is no room to send them to.
-        // `konventix:seed` scans nobody in at a door, so the walking member
-        // has no running event and there is no URL this walk could build
-        // that the controller would serve. `ShoutboxPageTest` walks both,
-        // for an admitted participant and for a stranger.
-        'community.shoutbox.show' => 'room page for an admitted participant; 404s for anyone else by design',
-        'community.shoutbox.messages' => 'JSON catch-up feed for an admitted participant; 404s for anyone else by design',
-
-        // The generic chat rooms (spec A3, ADR-0078) are addressed by
-        // `{kind}/{subject}`, and the one GET is the JSON wall catch-up, not a
-        // screen: it answers 404 to anyone the subject module does not admit.
-        // The pages that host a room are walked as screens. `RoomAccessTest`
-        // and `MatchRoomAccessTest` pin the endpoint itself.
-        'community.rooms.messages' => 'JSON wall endpoint keyed by kind+subject, not a screen; covered by RoomAccessTest / MatchRoomAccessTest',
-
-        // The console's twin of it, for the desk inbox's panel (spec A7.2).
-        'admin.rooms.lines' => 'JSON wall of a competition/match room for the desk inbox, keyed by kind+subject, not a screen; covered by RoomDeskTest',
-
-        // The seating console's dialogs fetch their candidate places as JSON
-        // (#279); they need a claim or booking id the seed does not create.
-        'admin.seating.claims.options' => 'JSON options of the place dialog for one unplaced claim, not a screen; covered by SeatAssignmentAdminTest',
-        'admin.seating.bookings.options' => 'JSON options of the move dialog for one booking, not a screen; covered by SeatAssignmentAdminTest',
-
-        // The *Nächste Spiele* card's own refresh (competition design §10a)
-        // uses the live hub's gate the same way: it answers only a member
-        // admitted to the running event and 404s for anyone else. The
-        // walking member is scanned in nowhere, so there is nothing to
-        // serve. `HubCardsTest` walks it for an admitted viewer and for a
-        // stranger.
-        'competition.hub.next-games' => 'JSON refresh of the hub card for an admitted participant; 404s for anyone else by design',
-
-        // The board's JSON refetch needs `?event=`; without it the answer is
-        // a deliberate 404. `BoardConsoleTest` walks it with an event.
-        'admin.competitions.board-data' => 'JSON refetch of one event\'s board; 404 without ?event= by design',
-    ];
+    ]);
 }
 
 /**
@@ -294,18 +225,13 @@ function dryRunRoutes(): Collection
 
 /**
  * Runs the seed at the smallest dimensions that still produce both
- * archetypes with something on every screen.
+ * archetypes with something on every screen: two brands, twenty users each,
+ * one event, twelve registrations — once for the whole file
+ * (`seedDemoDataOncePerFileForTest()`).
  */
-function dryRunSeed(object $test): void
+function dryRunSeed(TestCase $test): void
 {
-    BrandDomain::query()->where('host', 'localhost')->delete();
-
-    $test->artisan('konventix:seed')
-        ->expectsQuestion('How many brands (besides the dev brand)?', '2')
-        ->expectsQuestion('How many users per brand?', '20')
-        ->expectsQuestion('How many events per brand?', '1')
-        ->expectsQuestion('How many registrations per event?', '12')
-        ->assertSuccessful();
+    seedDemoDataOncePerFileForTest($test, registrations: 12, events: 1, brands: 2);
 }
 
 /**
@@ -556,6 +482,12 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // The catalogue's screens take a catalogue theme; the demo seed
             // creates "Retro 90s" (DemoPlatformSeeder::seedThemeCatalogue).
             $parameter === 'theme' => Theme::query()->catalogue()->orderBy('name')->first(),
+            // F5d: the pickup point's console is walked on the event whose drinks
+            // `DemoCommerceSeeder` sold, so the list, the open panel's data and
+            // the picking list have rows to render rather than the empty page.
+            $parameter === 'event' && str_starts_with($name, 'admin.events.pickups.') => $eventQuery()
+                ->whereIn('id', Order::withoutBrandScope()->where('brand_id', $brand->getKey())->where('fulfillment_type', 'pickup_at_event')->select('event_id'))
+                ->first() ?? $eventQuery()->first(),
             $parameter === 'event' => $eventQuery()->first(),
             $parameter === 'user' => User::query()->firstWhere('email', 'admin@konventix.test'),
             $parameter === 'role' => Role::query()->where('brand_id', $brand->getKey())->first(),
@@ -581,9 +513,15 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // and a bare `first()` on a brand with several seeded orders
             // picked somebody else's whenever Postgres felt like returning
             // it first — a walk that passed or failed by heap order.
+            // F5c: and a pickup order first when there is one, so the page's
+            // pickup code and QR are part of the walk (`DemoCommerceSeeder`
+            // seeds a paid one; the walking member is its buyer when they
+            // qualify as the rest).
             $parameter === 'order' => Order::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->when($member !== null, fn (Builder $query) => $query->where('payer_user_id', $member->getKey()))
+                ->orderByRaw("case when fulfillment_type = 'pickup_at_event' then 0 else 1 end")
+                ->orderBy('id')
                 ->first(),
             $parameter === 'product' => Product::withoutBrandScope()->where('brand_id', $brand->getKey())->first(),
             // The coupon screens (#440). `konventix:seed` defines no coupon —
@@ -718,6 +656,13 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // three questions; the fair runs no FAQ, and this walk runs the
             // console against the LAN.
             $parameter === 'category' && str_starts_with($name, 'admin.faq.') => FaqCategory::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->first(),
+            // The shop's category console (`admin.product-categories.edit`,
+            // F5a). `DemoCommerceSeeder` files the LAN's two merch products
+            // under two categories; the fair sells none, and this walk runs
+            // the console against the LAN.
+            $parameter === 'category' && str_starts_with($name, 'admin.product-categories.') => ProductCategory::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->first(),
             // The GameOps game editor (`admin.game-ops.games.edit`), where
@@ -857,63 +802,46 @@ function dryRunIsConsoleRoute(RoutingRoute $route): bool
 
 /**
  * Route names that legitimately redirect rather than answer 200 during the
- * console walk, and why. The template editor's edit screen and the coupon
- * editor's create screen need a brand picked in the console shell
- * (`ConsoleSelection`, ADR-0029) — the walk logs
- * in and hits routes directly, never visiting `ConsoleSelectionController`
- * to make a pick, so the session carries no selection and the controller
- * redirects to the index with a toast rather than rendering. That is the
- * screen's own guard working, not a broken route — a plain `<400` still
- * proves it is wired up and reachable.
+ * console walk, and why: a console screen that needs a brand picked in the
+ * shell (`ConsoleSelection`, ADR-0029) redirects the walk, which never makes
+ * a pick, to the index with a toast. That is the screen's own guard working
+ * — a plain `<400` still proves it is wired up and reachable. Each module
+ * lists its own in `tests/dry-run.php` (`redirectAllowed`).
  *
  * @return list<string>
  */
 function dryRunConsoleRedirectAllowed(): array
 {
-    return ['admin.coupons.create', 'admin.messages.templates.edit'];
+    return dryRunModuleRules()['redirectAllowed'];
 }
 
 /**
  * Console routes that are a dispatcher, not a screen: they redirect to the
  * first tab the user may open, so the walk asserts the redirect target
- * instead of a 200. The tabs themselves are walked as ordinary screens.
- * `EntranceConsoleController::index` (#328) sends the operator admin, who
- * holds every capability, to the check-in tab.
+ * instead of a 200. The tabs themselves are walked as ordinary screens. A
+ * module lists its own in `tests/dry-run.php` (`redirectTargets`).
  *
  * @return array<string, string> route name => route name redirected to
  */
 function dryRunConsoleRedirectTargets(): array
 {
-    return ['admin.events.entrance.index' => 'admin.events.entrance.check-in'];
+    return dryRunModuleRules()['redirectTargets'];
 }
 
 /**
- * Route-name prefixes gated behind a per-brand feature or a module gate (ADR-0047), and the feature name that gates them.
+ * Route-name prefixes gated behind a per-brand feature or a module gate
+ * (ADR-0047), and the feature name that gates them. A gateable module
+ * declares its own in `tests/dry-run.php` (`gated`): the demo seed switches a
+ * module on for the LAN archetype only, so for the fair its pages are the
+ * gate's 404 — walking them there would only prove the 404
+ * `EnsureModuleIsActive` already gives. A module's feature name is the one
+ * `ModuleGate::featureName()` builds.
  *
  * @return array<string, string>
  */
 function dryRunFeatureGatedRoutePrefixes(): array
 {
-    return [
-        // The holding page (Task 13) sits behind its own feature, off for
-        // both seeded archetypes — walking it here would only prove the
-        // 404 `EnsureFeatureIsActive` already gives, not a working page.
-        'commerce.waiting-room.' => 'commerce:waiting-room',
-        // Competition is a gateable module (ADR-0003), and `konventix:seed`
-        // switches it on for the LAN archetype only — a trade fair runs no
-        // tournaments. Its participant pages 404 behind
-        // `ensure-module:competition` for the fair, which is the gate
-        // working; walking them there would only prove the 404
-        // `EnsureModuleIsActive` already gives. The feature name is the one
-        // `ModuleGate::featureName()` builds.
-        'competition.' => 'module:competition',
-        // Gallery is gateable the same way and seeded for the LAN only
-        // (`DemoGallerySeeder`): the fair's gallery pages are the gate's 404.
-        'gallery.' => 'module:gallery',
-        // FAQ is gateable too and seeded for the LAN only (`DemoFaqSeeder`):
-        // the fair's public help page is the gate's 404 (#461).
-        'faq.' => 'module:faq',
-    ];
+    return dryRunModuleRules()['gated'];
 }
 
 /**
@@ -947,6 +875,39 @@ function dryRunIsReachableForBrand(RoutingRoute $route, Brand $brand): bool
 }
 
 /**
+ * The exception lists are spread over the modules, so nothing else notices a
+ * route that was renamed or removed while its entry stayed behind — an entry
+ * that skips nothing hides the next route that takes its name.
+ */
+it('declares only routes that exist', function (): void {
+    $names = collect(Route::getRoutes()->getRoutes())
+        ->map(fn (RoutingRoute $route): ?string => $route->getName())
+        ->filter()
+        ->values();
+    $rules = dryRunModuleRules();
+    $missing = [];
+
+    foreach ([
+        ...array_keys(dryRunSkippedRoutes()),
+        ...$rules['redirectAllowed'],
+        ...array_keys($rules['redirectTargets']),
+        ...array_values($rules['redirectTargets']),
+    ] as $name) {
+        if (! $names->contains($name)) {
+            $missing[] = $name;
+        }
+    }
+
+    foreach (array_keys($rules['gated']) as $prefix) {
+        if (! $names->contains(fn (string $name): bool => str_starts_with($name, $prefix))) {
+            $missing[] = "{$prefix}*";
+        }
+    }
+
+    expect($missing)->toBe([]);
+});
+
+/**
  * The operator console, against everything two seeded archetypes produced.
  *
  * One sweep, not two: the console is the operator's, not a brand's — the
@@ -954,8 +915,6 @@ function dryRunIsReachableForBrand(RoutingRoute $route, Brand $brand): bool
  * archetypes at once and the parameterised ones are pointed at the LAN.
  */
 it('serves every operator console screen on seeded data', function () {
-    dryRunSeed($this);
-
     $brand = Brand::query()->firstWhere('slug', 'sxlan');
     $admin = User::query()->firstWhere('email', 'admin@konventix.test');
 
@@ -1016,8 +975,6 @@ it('serves every operator console screen on seeded data', function () {
  * are brand-scoped, and a LAN and a fair do not carry the same things.
  */
 it('serves every public and account screen for both archetypes', function (string $slug) {
-    dryRunSeed($this);
-
     $brand = Brand::query()->firstWhere('slug', $slug);
     $host = $brand->domains()->value('host');
     // One member walks every account screen, so they have to own the rows
@@ -1038,6 +995,10 @@ it('serves every public and account screen for both archetypes', function (strin
             ->where('brand_id', $brand->getKey())
             ->select('registrant_user_id'))
         ->whereIn('id', dryRunDownloadableRequests($brand)->select('subject_id'))
+        // F5c: the member who bought the demo drinks walks, when they qualify
+        // as the rest — so `/my/orders/{order}` renders a pickup code and QR.
+        ->orderByRaw("case when id in (select payer_user_id from orders where fulfillment_type = 'pickup_at_event') then 0 else 1 end")
+        ->orderBy('id')
         ->firstOrFail();
 
     // `admission.tickets.holder`'s `{admission}` (resolved below) authorizes

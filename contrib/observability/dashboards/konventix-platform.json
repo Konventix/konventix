@@ -3780,11 +3780,66 @@
     },
     {
       "type": "timeseries",
-      "title": "Matches per hour by state",
+      "title": "Lost tickets per hour by outcome",
       "gridPos": {
         "w": 8,
         "h": 8,
         "x": 8,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (outcome) (increase(konventix_competition_ticket_losses_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "Players whose locked ticket stopped holding: refunded, cancelled, reduced away or a crew badge released (D-CMP-39, ADR-0085). relocked: another valid ticket of theirs now holds the entry; member_removed: taken off a team, which keeps its slot; entry_withdrawn: the only player, so the entry was withdrawn. Each sends the system-withdrawn mail. A burst of entry_withdrawn after a mass refund is expected.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 74
+    },
+    {
+      "type": "timeseries",
+      "title": "Matches per hour by state",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
         "y": 161
       },
       "targets": [
@@ -3831,7 +3886,7 @@
           "sort": "desc"
         }
       },
-      "id": 74
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3839,8 +3894,8 @@
       "gridPos": {
         "w": 8,
         "h": 8,
-        "x": 16,
-        "y": 161
+        "x": 0,
+        "y": 169
       },
       "targets": [
         {
@@ -3885,7 +3940,7 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 76
     },
     {
       "type": "timeseries",
@@ -3893,7 +3948,7 @@
       "gridPos": {
         "w": 8,
         "h": 8,
-        "x": 0,
+        "x": 8,
         "y": 169
       },
       "targets": [
@@ -3939,7 +3994,7 @@
           "sort": "desc"
         }
       },
-      "id": 76
+      "id": 77
     },
     {
       "type": "stat",
@@ -3947,7 +4002,7 @@
       "gridPos": {
         "w": 4,
         "h": 4,
-        "x": 8,
+        "x": 16,
         "y": 169
       },
       "targets": [
@@ -3998,7 +4053,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 77
+      "id": 78
     },
     {
       "type": "timeseries",
@@ -4006,8 +4061,8 @@
       "gridPos": {
         "w": 8,
         "h": 8,
-        "x": 12,
-        "y": 169
+        "x": 0,
+        "y": 177
       },
       "targets": [
         {
@@ -4053,16 +4108,16 @@
           "sort": "desc"
         }
       },
-      "id": 78
+      "id": 79
     },
     {
-      "id": 79,
+      "id": 80,
       "type": "row",
       "title": "GameOps",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 177,
+        "y": 185,
         "w": 24,
         "h": 1
       },
@@ -4075,7 +4130,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 178
+        "y": 186
       },
       "targets": [
         {
@@ -4121,7 +4176,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 80
+      "id": 81
     },
     {
       "type": "stat",
@@ -4130,7 +4185,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 178
+        "y": 186
       },
       "targets": [
         {
@@ -4180,7 +4235,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 81
+      "id": 82
     },
     {
       "type": "stat",
@@ -4189,7 +4244,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 178
+        "y": 186
       },
       "targets": [
         {
@@ -4239,7 +4294,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 82
+      "id": 83
     },
     {
       "type": "stat",
@@ -4248,7 +4303,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 178
+        "y": 186
       },
       "targets": [
         {
@@ -4294,7 +4349,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 83
+      "id": 84
     },
     {
       "type": "timeseries",
@@ -4303,7 +4358,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 178
+        "y": 186
       },
       "targets": [
         {
@@ -4348,7 +4403,7 @@
           "sort": "desc"
         }
       },
-      "id": 84
+      "id": 85
     },
     {
       "type": "timeseries",
@@ -4357,7 +4412,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 186
+        "y": 194
       },
       "targets": [
         {
@@ -4403,7 +4458,7 @@
           "sort": "desc"
         }
       },
-      "id": 85
+      "id": 86
     },
     {
       "type": "timeseries",
@@ -4412,7 +4467,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 186
+        "y": 194
       },
       "targets": [
         {
@@ -4457,7 +4512,7 @@
           "sort": "desc"
         }
       },
-      "id": 86
+      "id": 87
     },
     {
       "type": "timeseries",
@@ -4466,7 +4521,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 186
+        "y": 194
       },
       "targets": [
         {
@@ -4512,7 +4567,7 @@
           "sort": "desc"
         }
       },
-      "id": 87
+      "id": 88
     },
     {
       "type": "timeseries",
@@ -4521,7 +4576,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -4567,7 +4622,7 @@
           "sort": "desc"
         }
       },
-      "id": 88
+      "id": 89
     },
     {
       "type": "timeseries",
@@ -4576,7 +4631,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -4622,7 +4677,7 @@
           "sort": "desc"
         }
       },
-      "id": 89
+      "id": 90
     },
     {
       "type": "timeseries",
@@ -4631,7 +4686,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 194
+        "y": 202
       },
       "targets": [
         {
@@ -4677,7 +4732,7 @@
           "sort": "desc"
         }
       },
-      "id": 90
+      "id": 91
     },
     {
       "type": "timeseries",
@@ -4686,7 +4741,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 202
+        "y": 210
       },
       "targets": [
         {
@@ -4732,16 +4787,16 @@
           "sort": "desc"
         }
       },
-      "id": 91
+      "id": 92
     },
     {
-      "id": 92,
+      "id": 93,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 210,
+        "y": 218,
         "w": 24,
         "h": 1
       },
@@ -4754,7 +4809,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 211
+        "y": 219
       },
       "targets": [
         {
@@ -4799,7 +4854,7 @@
           "sort": "desc"
         }
       },
-      "id": 93
+      "id": 94
     },
     {
       "type": "timeseries",
@@ -4808,7 +4863,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 211
+        "y": 219
       },
       "targets": [
         {
@@ -4853,7 +4908,7 @@
           "sort": "desc"
         }
       },
-      "id": 94
+      "id": 95
     },
     {
       "type": "timeseries",
@@ -4862,7 +4917,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 219
+        "y": 227
       },
       "targets": [
         {
@@ -4907,7 +4962,7 @@
           "sort": "desc"
         }
       },
-      "id": 95
+      "id": 96
     },
     {
       "type": "timeseries",
@@ -4916,7 +4971,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 219
+        "y": 227
       },
       "targets": [
         {
@@ -4961,16 +5016,16 @@
           "sort": "desc"
         }
       },
-      "id": 96
+      "id": 97
     },
     {
-      "id": 97,
+      "id": 98,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 227,
+        "y": 235,
         "w": 24,
         "h": 1
       },
@@ -4983,7 +5038,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 228
+        "y": 236
       },
       "targets": [
         {
@@ -5037,7 +5092,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 98
+      "id": 99
     },
     {
       "type": "stat",
@@ -5046,7 +5101,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 228
+        "y": 236
       },
       "targets": [
         {
@@ -5096,7 +5151,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 99
+      "id": 100
     },
     {
       "type": "timeseries",
@@ -5105,7 +5160,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 228
+        "y": 236
       },
       "targets": [
         {
@@ -5150,7 +5205,7 @@
           "sort": "desc"
         }
       },
-      "id": 100
+      "id": 101
     }
   ]
 }

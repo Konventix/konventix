@@ -13,7 +13,7 @@ use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Exceptions\IllegalMatchStateTransitionException;
 use Konventix\Competition\Exceptions\ResultSubmissionException;
-use Konventix\Competition\Support\ParticipantNames;
+use Konventix\Competition\Support\ParticipantHandles;
 
 /**
  * How a participant write answers (design §8, §10): a refusal the person can
@@ -75,7 +75,8 @@ trait AnswersTheParticipant
      * The German answer to the linked-account rule (design §5.6). When the
      * viewer is the only one missing the link, they are told so directly;
      * otherwise the teammates who still have to link an account are named,
-     * because only they can fix it.
+     * because only they can fix it — by handle (ADR-0065): the sentence is a
+     * participant's, and the real name is the desk's.
      *
      * @param  list<string>  $missingUserIds
      */
@@ -89,8 +90,8 @@ trait AnswersTheParticipant
 
         $names = [];
 
-        foreach (app(ParticipantNames::class)->for($missingUserIds) as $userId => $name) {
-            $names[] = $userId === $viewerId ? __('you') : $name;
+        foreach (app(ParticipantHandles::class)->labelsFor($missingUserIds) as $userId => $label) {
+            $names[] = $userId === $viewerId ? __('you') : $label;
         }
 
         return __('This tournament needs a linked :provider account for everyone on the team – still missing: :names.', [

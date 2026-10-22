@@ -48,7 +48,7 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   event and name: dimensions in millimetres, optional raster background,
   display unit, snap step, a `version` incremented per save, `published_at`,
   and the plan **document** (`konventix.plan/v1`, `PlanDocumentData`) with
-  zones, groups, places, fixtures and annotations. `resource_plan_versions`
+  zones, groups, places, fixtures, annotations and stations. `resource_plan_versions`
   keeps one row per save (source `editor|import|copy`), pruned to the last
   50 per plan.
 - **Geometry projection** — `SavePlan` projects every `place` element of the
@@ -56,6 +56,33 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   the derived columns, soft-deletes removed places and detects conflicts
   with occupied places. The document is the only home of geometry; booking
   logic reads only the projection and never the document.
+- **Station** (ADR-0086, D-RES-01) — a check-in desk, infopoint, tournament
+  desk, coffee bar or pickup point drawn on the plan: a `station` element of
+  the document (name = `label`, `stationType`, position, `active`, and its
+  `rotation` as the **heading**: degrees clockwise from the top edge of the
+  plan as drawn, 0 looking up, 90 right, 180 down, 270 left), at the root or
+  in a zone, shaped as a point. `SavePlan` projects each one into
+  `resource_stations` (id = element id; `brand_id`, `plan_id`, `event_id`,
+  `name`, `type`, the *world* position `x_mm`/`y_mm`, the *world*
+  `heading_degrees` in `[0, 360)`, `active`, `is_published` carried from the
+  plan by `PublishPlan`/`UnpublishPlan`, soft deletion) through
+  `Plans\StationProjector`, its only writer. A station is offered only while
+  published, active and not deleted (`Station::scopeAvailable()`). Not a
+  place: it is no row of `resources`, so no availability, occupancy, claim or
+  booking ever sees it, and it names no person. `EventStationsQuery` lists an
+  event's stations for the console; other modules build their own read model
+  from `StationChanged`.
+- **Plan view preset** (F3b, D-RES-03) — a named view of one plan the organiser
+  saved ad hoc from the plan view: `resource_plan_views` (`brand_id`,
+  `plan_id`, `name` of up to 80 characters, `quarter_turns` 0..3, `pan_x` /
+  `pan_y` in whole plan millimetres, `zoom`, `station_id` of the station it was
+  taken from, `created_by`). **Not part of the plan document**: the document,
+  the projection and the export format never see one, a plan keeps its
+  `version` when views are added, and `station_id` is a plain ULID so a view
+  outlives a removed station (it only stops ringing it). Written only by
+  `CreatePlanViewPreset`, `RenamePlanViewPreset` and `DeletePlanViewPreset`.
+  The name is unique per plan, compared without regard to case, and a plan
+  holds at most 50.
 - **ResourceClaim** — the Resources-owned snapshot of a `seating` grant
   (decision log D-EVT-06): event, registration, `registrant_user_id`,
   amendment, the category ids the registrant may choose from, the seating
@@ -84,7 +111,28 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
 - **Event window read model** — `resource_event_windows`, projected from
   Event's events with timezone-aware instants, name and slug, so whole-event
   bookings have an interval and the console can name events without reading
-  Event's models.
+  Event's models. Since D-RES-07 it also holds whether the event may be
+  *named* on a public page — `public_since` (has left `Draft`), `visibility`
+  and `archived_at`, the projection of `Event::scopeListedPublicly()` that
+  `ResourceEventWindow::scopeListedPublicly()` applies — kept from
+  `EventAnnounced`, `EventPublished`, `EventArchived` and the visibility on
+  `EventCreated`/`EventDetailsUpdated`. A window never told its visibility
+  reads as not listed.
+- **Competition read models** (F3d, D-RES-05) — who plays where, for the
+  plan view's team and status overlays, without reading Competition's
+  tables (ADR-0004): `resource_competitions` (one row per competition, the
+  row's id **is** the competition's id: event, name, `CompetitionStatus`
+  value) and `resource_competition_entrants` (one row per entry, id = the
+  entry's id: competition, event, team id and name, `EntrantState` value and
+  `member_user_ids`, the roster as a JSON list of account ULIDs). Written only
+  by `Listeners\ProjectCompetition` and `Listeners\ProjectCompetitionEntrant`
+  from Competition's contract events (see Consumes); read only by
+  `Support\SeatCompetitionReader`. Each row carries `fact_at`, the instant of
+  the last fact applied, so the events converge in any order (below).
+- **The public seat plan** (D-RES-07) — the `public-seatplan` page-builder
+  block Resources registers itself, the two public JSON answers it fetches
+  and the signed-in viewer's own seats; see "The public seat plan block"
+  below.
 
 ## Does not own
 
@@ -97,7 +145,7 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
 | Who works when and where | **Staffing**. |
 | Game servers and match sessions | **GameOps** (ADR-0012). |
 | Matches, brackets, tournament schedules that need a room | **Competition** |
-| Public brand pages that embed a seat plan | **Platform** / **Content**. |
+| A brand's static pages, the page composer, the block registry and the page caches | **Platform**. The block that shows a seat plan on such a page is Resources' own (`public-seatplan`, D-RES-07): Platform keeps no list of other modules' blocks (ADR-0003). |
 | Notifying a holder that a booking expired or a seat was released | **Messaging**. No mail is sent for a plan-conflict release in v1 (operator decision 2026-09-10). |
 | Which roles may book on someone else's behalf | **Platform** (per-brand role data, ADR-0013) |
 | Raster backgrounds of a plan | **Platform** media library (`MediaPicker`); Resources stores a media id. |
@@ -114,6 +162,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `ResourceBookingReleased` | A booking gives its interval back | `bookingId`, `resourceId`, `brandId`, `eventId`, `resourceTypeId`, `holderType`, `holderId`, `registrationId?`, `claimId?`, `label`, `ref`, `reason`, `releasedAt`; reasons `registration_cancelled`, `registration_rejected`, `plan_conflict`, `repicked`, `operator_released`, `expired`, `admissionId` (nullable, #292 §6.2 — the admission this place seats) |
 | `PlanSaved` | A plan save committed | `planId`, `eventId`, `brandId`, `version`, `changedPlaceIds` |
 | `PlanPublished` / `PlanUnpublished` | A plan reaches or leaves the picker | `planId`, `eventId`, `brandId` |
+| `StationChanged` (ADR-0086) | A station appears in a saved plan, comes back, is renamed, retyped, switched on or off, leaves the document, or its plan is published or withdrawn — after the commit, once per station and change; a move or a turn announces nothing. Commerce's pickup point (D-COM-25) is a station with `type = pickup`, offered while `published && active && ! removed`; `resources:replay-stations` announces every live station again for a late consumer | `stationId`, `planId`, `eventId`, `brandId`, `name`, `type` (`checkin\|infopoint\|tournament_desk\|coffee_bar\|pickup`), `active`, `published`, `removed` |
 | `SeatClaimCreated` | A confirmed registration with a `seating` grant may pick | `claimId`, `registrationId`, `eventId`, `brandId` |
 | `SeatClaimPlaced` | The registrant's places are confirmed | `claimId`, `registrationId`, `eventId`, `brandId`, `placeIds` |
 | `SeatClaimReleased` | The claim ended with its registration | `claimId`, `registrationId`, `eventId`, `brandId` |
@@ -141,15 +190,19 @@ Not part of the cross-module contract; other modules must not listen to them.
 | `RegistrationCancelled` | Registration | `ReleaseBookingsOnRegistrationCancelled`, **ungated** (see Activation): every active booking of the registration released with `registration_cancelled`, claims → `released` |
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | `ReduceSeatClaimOnRegistrationQuantityReduced`, **ungated** for the same reason: `resource_claims.quantity` drops by the `seating` grants' own quantity (already multiplied by the removed units), and whatever the claim now occupies above that cap is released through `ReleaseResourceBooking` with reason `registration_quantity_reduced` — unattended bookings first, newest first inside each group, so a place bound to a ticket stays and the seats picked earliest are kept. Never the whole claim: the quantity is floored at one, because a reduction always leaves a unit standing and an entitlement of zero would leave the picker with nothing to offer. Idempotent per `resource_claim_reduction_receipts.(claim_id, reduction_id)` — a decrement is not a state a replay converges on |
 | `RegistrationRejected` | Registration | `ReleaseBookingsOnRegistrationRejected`, ungated, reason `registration_rejected` |
-| `EventCreated`, `EventRescheduled`, `EventDetailsUpdated` | Event | `ProjectEventWindow`, ungated: upsert of `resource_event_windows` by `(brand_id, event_id)` with timezone-aware instants (ADR-0027), name and slug, and on a reschedule moves the event's occupying bookings from the old to the new window (#28); `event:replay-details` backfills existing events |
+| `EventCreated`, `EventRescheduled`, `EventDetailsUpdated` | Event | `ProjectEventWindow`, ungated: upsert of `resource_event_windows` by `(brand_id, event_id)` with timezone-aware instants (ADR-0027), name and slug, and on a reschedule moves the event's occupying bookings from the old to the new window (#28); `event:replay-details` backfills existing events. The visibility they carry is projected too (a payload without one leaves it alone) and bumps the event's `seating:{event}` cache scope |
+| `EventAnnounced`, `EventPublished`, `EventArchived` (D-RES-07) | Event | `ProjectEventWindow`, ungated: `public_since` (the first time the event left `Draft`; nothing clears it, because `UnpublishEvent` returns an event to `Announced`) and `archived_at` on the window, each bumping the event's `seating:{event}` cache scope after commit. A window the event has none for is left alone — only `EventCreated` makes one |
 | `AdmissionRevoked` | Admission | `ReleaseBookingOnAdmissionRevoked`, ungated like the other release listeners (#292 §6.5): releases the booking bound to the admission (`admission_revoked`). A holder change (`AdmissionHolderUnassigned`) deliberately keeps the seat — the next holder inherits it |
 | `AdmissionIssued`, `AdmissionHolderAssigned`, `AdmissionHolderUnassigned`, `AdmissionRevoked`, `AdmissionOwnershipAnnounced` | Admission | `ProjectAdmission`, ungated (#292 §6.1): upsert of `resource_admissions` by the admission's own id — registration, event, holder, buyer, state — so the per-admission seat picker knows who may seat a ticket without reading Admission's table; `admission:announce-ownership` backfills rows older than the table |
-| `AccountsMerged` (#285) | Identity | `MoveResourcesDataOnAccountsMerged`, ungated, inside the merge transaction: `resource_claims.registrant_user_id`, `resource_admissions.holder_user_id` / `buyer_user_id` and `resource_bookings.holder_id` where `holder_type = 'operator'` move to the surviving account. A registration-held booking names a registration and a plan's `created_by` is authorship: both stay. Writes its own tables directly (design spec Part D4) |
-| `DataExportRequested` / `UserDeletionRequested` | Compliance | `ResourcesGdprHandler` via the registry: exports claims, bookings, operator reservations, the plans the subject created and the versions they saved; erasure nulls `registrant_user_id`, `created_by` on plans and versions, and the `holder_id` of the subject's operator reservations |
+| `CompetitionCreated`, `CompetitionPublished`, `CompetitionDetailsChanged`, `CompetitionUnpublished`, `CompetitionStarted`, `CompetitionFinished`, `CompetitionCancelled`, `CompetitionAnnounced` (F3d, D-RES-05) | Competition | `ProjectCompetition`, ungated: `resource_competitions` — name, event and status — found by the competition's id **alone** (the primary key is the unique key, the #589 lesson: never look a projection's row up by more columns than its unique index). The payload's brand wins; a rival insert between the read and the write is met by the unique violation in a savepoint and updated instead. A fact older than the row's `fact_at` is dropped, the same event twice writes nothing, one of the same second is taken in arrival order (Competition's instants are whole seconds), and a finished or cancelled competition stays so against anything but another closing word or the backfill. `CompetitionAnnounced` (the backfill, `competition:announce-competitions`) has no instant and counts as now. Signup opening and closing are not followed: before its start a competition reads as a field still forming either way |
+| `EntrantRegistered`, `EntrantUpdated`, `EntrantCheckedIn`, `EntrantWithdrawn`, `EntrantAnnounced` (F3d, D-RES-05) | Competition | `ProjectCompetitionEntrant`, ungated: `resource_competition_entrants` — team, team name, roster and state — by the entry's id alone, with the same rules: the payload's brand wins, a rival insert is absorbed, an older fact is dropped, a redelivery writes nothing. A withdrawn or disqualified entry stays so (Competition never reinstates one) against anything but another final word or `EntrantAnnounced`, the backfill (`competition:announce-entrants`), which reads Competition's own rows. An `EntrantRegistered` without `teamName` (built before it carried one) leaves the name alone |
+| `AccountsMerged` (#285) | Identity | `MoveResourcesDataOnAccountsMerged`, ungated, inside the merge transaction: `resource_claims.registrant_user_id`, `resource_admissions.holder_user_id` / `buyer_user_id` and `resource_bookings.holder_id` where `holder_type = 'operator'` move to the surviving account, and the merged-away id is replaced in every `resource_competition_entrants.member_user_ids` (once, if both accounts were on the roster: Competition moves its own memberships and announces nothing). A registration-held booking names a registration, and a plan's (and a saved view's) `created_by` is authorship: they stay — a merged-away author's saved view is then changed by `manage-plans` only (`TODO.md`). Writes its own tables directly (design spec Part D4) |
+| `DataExportRequested` / `UserDeletionRequested` | Compliance | `ResourcesGdprHandler` via the registry: exports claims, bookings, operator reservations, the plans the subject created, the versions they saved, the named plan views they saved and the competition entries whose roster names them (team, state — never the other members); erasure nulls `registrant_user_id`, `created_by` on plans, versions and plan views, and the `holder_id` of the subject's operator reservations, and takes the subject off every copied roster (the entry stays) |
 
 Resources does **not** listen to Commerce: payment reaches Registration, which
 confirms, and Resources reacts to Registration only (ADR-0006). It keeps no
-read model of people — a holder is a ULID plus a holder type.
+read model of people — a holder is a ULID plus a holder type, a roster a list
+of ULIDs; names come from `UserDirectory` at read time.
 
 ## Surfaces
 
@@ -157,7 +210,17 @@ read model of people — a holder is a ULID plus a holder type.
   (`admin/resource-types`), plans (`admin/plans`: index, create, import,
   export, publish, occupancy, operator reservations) and the plan editor
   (`admin/plans/{plan}/edit`, SVG, `SavePlan` through `useHttp` with
-  `expectedVersion`; 409 stale, 422 conflicts or invalid). Console code runs
+  `expectedVersion`; 409 stale, 422 conflicts or invalid) and, for
+  `view-resources`, the organiser's plan view (`admin/events/{event}/seating/plan`,
+  its chooser `admin/seating/plan`, its beamer and print variant
+  `admin/events/{event}/seating/beamer`, the occupancy poll
+  `admin/seating/plans/{plan}/occupancy` and the saved views
+  `admin/seating/plans/{plan}/views`, `admin/seating/views/{preset}`; see
+  "Console: the organiser's plan view"), embedded where the organiser works
+  (F3c): the seat assignment's page (`admin/events/{event}/seating/unplaced`),
+  the plan data as JSON (`admin/events/{event}/seating/plan-data`) and the
+  places of some tickets or people (`admin/events/{event}/seating/seats`; see
+  "The plan view where the organiser works"). Console code runs
   without a brand: `withoutBrandScope()` at every query level, `brand_id`
   forceFilled from the plan or event window row.
 - **Picker** (brand host, `routes/web/resources.php`, module gate):
@@ -183,6 +246,12 @@ read model of people — a holder is a ULID plus a holder type.
   registration has no admissions in the read model. The claim's `quantity`
   caps the group across bound and unbound bookings; picking a place the
   group already holds unbound rebinds it.
+- **Public seat plan** (D-RES-07; brand host, module gate): the `lean`
+  routes `GET /seatplans/{event}/{plan}` (the plan's public subset and the
+  categories it uses) and `GET /seatplans/{event}/{plan}/occupancy`
+  (`routes/lean/resources.php`: no session, no cookie, no account), and behind
+  `auth` `GET /my/seatplans/{event}/{plan}` (the viewer's own seats). The block
+  page itself is a static page of the brand's. See "The public seat plan block".
 - **Slots**: `registration.mine.show` → `SeatSummarySlot` (with a row per
   ticket once admissions exist); `admission.ticket.show` →
   `TicketSeatSlot` (the way into the per-ticket picker, when the viewer may
@@ -191,8 +260,13 @@ read model of people — a holder is a ULID plus a holder type.
   `registration.quota-form.categories` (design §12b, #282) → props only, the
   quota console's own category select reads them and renders no foreign
   component; all three carry `module: 'resources'` and no feature.
+  The check-in desks (F3c, D-RES-04) are hosts' slots this module fills:
+  `admission.entrance.check-in` and `competition.desk.check-in` →
+  `SeatLocatorPanel`, props from `Support\BuildSeatLocatorSlot` (`eventId`,
+  `kind` `admission` or `user`, `surface`, `available`).
 - **Commands**: `resources:expire-holds` (every minute), `resources:plan-import`,
-  `resources:plan-export`, `resources:assign-place`.
+  `resources:plan-export`, `resources:assign-place`, `resources:replay-seats`,
+  `resources:replay-stations`.
 
 ## Capabilities
 
@@ -201,7 +275,10 @@ data (ADR-0013), with the module's defaults in
 `ResourcesServiceProvider::defaultRoles()` (ADR-0045): `resources.planner` and
 `resources.desk`.
 
-- `ViewResources` — view the booking list of an event, including holder ids.
+- `ViewResources` — view the booking list of an event, including holder ids, and
+  the organiser's plan view (F3b): the event's published plans with their live
+  occupancy and the holders' names, the stations, the saved views — and saving
+  a view of one's own.
 - `ManageResourceTypes` — categories and their booking rules.
 - `ManagePlans` — plans, the editor, import, export, publish.
 - `BookOnBehalf` — pick or reserve for somebody else (operator reservations,
@@ -217,9 +294,16 @@ to unplaced). All three set `resource_claims.operator_changed_at`, which
 "Meine Registrierung" shows as a short hint until the registrant picks
 again. The console lists claims without a seat on the page "Ohne Sitzplatz".
 
+Saved plan views (F3b, D-RES-03): **saving** one needs `view-resources`, the
+capability to look — an organiser on the stage should not need the planner role
+to keep "Stage" — and changing one is the author's, or any holder of
+`manage-plans`. **Renaming and deleting** another person's view needs
+`manage-plans`; a view whose author was erased belongs to nobody and also only
+`manage-plans` reaches it.
+
 Booking one's own places is not a capability: the claim authorises.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The console Actions take the capability of the page that offers them and the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; system actors and API tokens pass without a console scope, because a token's brand is fixed by `ResolveApiBrand`, unlike Registration and Event whose tokens resolve the scope): `SavePlan` and `UnpublishPlan` `manage-plans`; `ExportPlan` `view-resources` (the plan download of the console, the token API and `resources:plan-export` — plan geometry is no personal data, so the Resource Desk role may download it, #385); `ReservePlaceForOperator`, `ReleaseOperatorReservation`, `TransferResourceBooking` and `PlaceClaimForOperator` `book-on-behalf` (the last also needs `release-bookings` when it releases admissions); `ReleaseSeatForOperator` `release-bookings`. `Actor::can()` resolves brand-team and operator-team grants on the console, so no capability helper of the module's own is left. `AssignPlacesToRegistration` and `AssignPlaceToAdmission` are `Capability::Authenticated` with a row rule on the actor: the claim's registrant (or the admission's holder) in registrant mode, `book-on-behalf` in operator mode, system actors pass; their mode argument still selects the business rules. The booking and claim machinery (`HoldResourceBooking`, `ConfirmResourceBooking`, `ReleaseResourceBooking`, `CreateSeatClaims`, `FulfilResourceClaims`, `ReleaseSeatClaims`, `ReleaseBookingsForRegistration`, `ReduceSeatClaim`, `ShiftEventBookings`, `ExpireResourceHolds`) are inner Actions only the system may dispatch (`SystemOnly`). Readers and helpers are no Actions: `Support\ComputePlanAvailability`, `Support\HasFreePlaceForClaim`, `Support\ClaimAdmissions`, `Support\EligiblePlaces`, `Support\SeatRace` (the race constants and `isRaceFailure()`), `Support\SeatPickerReader`, `Support\BuildRegistrationSeatCard`, `Support\SeatingCategoryOptions`, `Support\BuildSeatSummary` and `Support\BuildTicketSeat` (the participant slot bodies, empty without an actor), `Support\PlanConsoleReader`, `Support\SeatAssignmentReader` and `Support\ResourceTypeConsoleReader` (console relation readers that take a row already proven by a Query and carry no capability) and `Planning\ValidatePlan`. A person's own seat is read through `MySeatClaimQuery` and `MyAdmissionSeatQuery` (`Capability::Authenticated`; a stranger's claim or ticket answers 404); the slot readers render under the authority of their host page and carry no capability of their own. The console reads through `PlansAdminQuery`, `PlanForExportQuery`, `ResourceTypesAdminQuery` (now bounded to the console scope), `SeatClaimsAdminQuery`, `SeatBookingsAdminQuery` and `UnplacedClaimsQuery`; the token API finds the event window and the row through Queries carrying the route's capability (`ApiPlanEventWindowQuery`, `ApiTypeEventWindowQuery`, `ManagedPlansQuery`, `ManagedResourceTypesQuery`; the list alone keeps `ApiEventWindowQuery`), so a token without the route's capability gets 403 before 404. The navigation entries "Seating plans" and "Categories" name `PlansAdminQuery` and `ResourceTypesAdminQuery`. Background work runs as named system actors: `resources:claim-fulfilment`, `resources:registration-release`, `resources:claim-reduction`, `resources:admission-revoked`, `resources:event-reschedule`, `resources:hold-expiry`, `resources:assign-place`, `resources:probe-seat-race`, `resources:plan-export` and `resources:plan-import`. Events raised after commit (`PlanSaved`, `PlanUnpublished`, the operator seat events, the seat events) go through `Platform\Authorization\AfterCommit`, which keeps both the dispatching actor and the ambient brand for the listeners. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The console Actions take the capability of the page that offers them and the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; system actors and API tokens pass without a console scope, because a token's brand is fixed by `ResolveApiBrand`, unlike Registration and Event whose tokens resolve the scope): `SavePlan` and `UnpublishPlan` `manage-plans`; `ExportPlan` `view-resources` (the plan download of the console, the token API and `resources:plan-export` — plan geometry is no personal data, so the Resource Desk role may download it, #385); `ReservePlaceForOperator`, `ReleaseOperatorReservation`, `TransferResourceBooking` and `PlaceClaimForOperator` `book-on-behalf` (the last also needs `release-bookings` when it releases admissions); `ReleaseSeatForOperator` `release-bookings`; `CreatePlanViewPreset` `view-resources`, and `RenamePlanViewPreset` / `DeletePlanViewPreset` `view-resources` plus the row rule of the author or `manage-plans` (`Actions\Concerns\ChecksPlanViewPresetAuthor`). `Actor::can()` resolves brand-team and operator-team grants on the console, so no capability helper of the module's own is left. `AssignPlacesToRegistration` and `AssignPlaceToAdmission` are `Capability::Authenticated` with a row rule on the actor: the claim's registrant (or the admission's holder) in registrant mode, `book-on-behalf` in operator mode, system actors pass; their mode argument still selects the business rules. The booking and claim machinery (`HoldResourceBooking`, `ConfirmResourceBooking`, `ReleaseResourceBooking`, `CreateSeatClaims`, `FulfilResourceClaims`, `ReleaseSeatClaims`, `ReleaseBookingsForRegistration`, `ReduceSeatClaim`, `ShiftEventBookings`, `ExpireResourceHolds`) are inner Actions only the system may dispatch (`SystemOnly`). Readers and helpers are no Actions: `Support\ComputePlanAvailability`, `Support\HasFreePlaceForClaim`, `Support\ClaimAdmissions`, `Support\EligiblePlaces`, `Support\SeatRace` (the race constants and `isRaceFailure()`), `Support\SeatPickerReader`, `Support\BuildRegistrationSeatCard`, `Support\SeatingCategoryOptions`, `Support\BuildSeatSummary` and `Support\BuildTicketSeat` (the participant slot bodies, empty without an actor), `Support\PlanConsoleReader`, `Support\PlanOrganiserViewReader`, `Support\SeatLocationReader`, `Support\BuildSeatLocatorSlot` (the check-in desks' slot props: the viewer's `view-resources` through `canQuery()` and a published plan, no capability of its own), `Support\SeatAssignmentReader` and `Support\ResourceTypeConsoleReader` (console relation readers that take a row already proven by a Query and carry no capability) and `Planning\ValidatePlan`. A person's own seat is read through `MySeatClaimQuery` and `MyAdmissionSeatQuery` (`Capability::Authenticated`; a stranger's claim or ticket answers 404), and on a public plan through `MyEventSeatClaimsQuery` and `MyEventSeatTicketsQuery` (the same two rules across one event; `Support\MySeatplanReader` turns them into the viewer's places and picker link); the public seat plan's own answers carry no actor at all (`Support\PublicSeatplanReader`, `Support\PublicSeatplanDocument`, `ComputePlanAvailability::publicStates()` — pure readers over the ambient brand); the slot readers render under the authority of their host page and carry no capability of their own. The console reads through `PlansAdminQuery`, `PlanForExportQuery`, `ResourceTypesAdminQuery` (now bounded to the console scope), `SeatClaimsAdminQuery`, `SeatBookingsAdminQuery`, `UnplacedClaimsQuery`, `EventStationsQuery` (`view-resources`: an event's stations, optionally of one type and only those on offer, ADR-0086), `PlansViewQuery` (`view-resources`: the plans of the organiser's plan view, the same rows as `PlansAdminQuery` for the capability to look), `PlanViewPresetsQuery` (`view-resources`: saved views, the finder of the rename and delete endpoints) and `SeatLocationQuery` (`view-resources`: an event's occupying bookings of claims, which `Support\SeatLocationReader` narrows to the tickets or people a check-in desk asks about); the token API finds the event window and the row through Queries carrying the route's capability (`ApiPlanEventWindowQuery`, `ApiTypeEventWindowQuery`, `ManagedPlansQuery`, `ManagedResourceTypesQuery`; the list alone keeps `ApiEventWindowQuery`), so a token without the route's capability gets 403 before 404. The navigation entries "Seating plans", "Plan view" and "Categories" name `PlansAdminQuery`, `PlansViewQuery` and `ResourceTypesAdminQuery`. Background work runs as named system actors: `resources:claim-fulfilment`, `resources:registration-release`, `resources:claim-reduction`, `resources:admission-revoked`, `resources:event-reschedule`, `resources:hold-expiry`, `resources:assign-place`, `resources:probe-seat-race`, `resources:plan-export` and `resources:plan-import`. Events raised after commit (`PlanSaved`, `PlanUnpublished`, the operator seat events, the seat events) go through `Platform\Authorization\AfterCommit`, which keeps both the dispatching actor and the ambient brand for the listeners. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Console dashboard
 
@@ -280,6 +364,434 @@ Geometry is edited only in the document; occupancy is read from the
 projection and never from the document. Operator reservations go through
 the `reserve`/`unreserve` actions behind `BookOnBehalf`.
 
+Stations (ADR-0086): the toolbar's station tool (`T`, with a type select
+while it is active) drops a station named after its type at the root of the
+plan; the inspector edits its name, type, heading (a number, four quick
+buttons and the direction in words) and the active switch. The scene draws
+it through `PlanStation.vue` from `PlanBackdrop.vue` — a disc with the
+type's icon, the name once labels are legible and an arrow that turns by the
+world heading (`stations.ts`, vitest-pinned against the backend's
+normalisation). A switched-off station is muted, dashed and says "Inactive".
+A station needs a name and a type, is a point, and sits at the root or in a
+zone (`PlanInvariants`, mirrored by `invariants.ts`); a station id that
+belongs to another plan or brand is refused like a place id.
+
+## The seat plan scene: transform, orientation and labels
+
+One renderer draws every plan (`components/plan/SeatPlanScene.vue`, plain
+SVG): the booking picker, the plan editor and, in the next wave, the
+organiser's plan view and the public block. It keeps a fixed viewBox of the
+plan page in millimetres and one world `<g>` whose `transform` is the whole
+view. The math is pure and lives in `transform.ts`; with `c` the viewBox
+centre and `R` the orientation:
+
+    svg   = R · (world − pan) · zoom + c
+    world = R⁻¹ · (svg − c) / zoom + pan
+
+`pan` is the plan point shown at the centre, so **a turn pivots about the
+view centre** (D-RES-02). `R` is `Orientation { quarterTurns: 0|1|2|3 }`,
+clockwise quarter turns on screen: **90° steps only, no mirror** (D-RES-02).
+It is a pure view transform: the document, the projection and the export
+format are never rotated. It is not part of `View` — the host owns it
+(`v-model:orientation` on the scene, or nothing for the identity) — and the
+default identity renders the picker, the editor and any other host exactly
+as before, down to the `transform` string (`translate() scale()`); a turn is
+one exact `matrix()`.
+
+- **Where `R⁻¹` applies:** `svgToWorld` (the tap's world point and the wheel
+  anchor), `panFrom` (a drag's screen delta, so dragging right moves the plan
+  right whichever way it is turned) and `pinch` (the drift of the midpoint).
+  `zoomAt` is world-space and needs no `R`. Hit testing (`hitTestPlaces`)
+  therefore works on plan coordinates unchanged.
+- **Viewport and fit:** `viewport` is always the rendered viewBox; a quarter
+  or three-quarter turn swaps its width and height (`orientedViewport`). The
+  fit functions (`fitZoom`, `minZoomFor`, `fitToBbox`) compare it with the
+  *rotated* extent of the content, so they give the same zoom for all four
+  turns and a turn keeps pan and zoom as they are.
+- **Labels stay horizontal and are never mirrored** (D-RES-02). Every text and
+  glyph is counter-rotated about its anchor (`counterRotation`,
+  `uprightFrame` in `labels.ts`) and the anchor moves so the label keeps its
+  place *on screen*: a group's name sits above the group at its left edge,
+  a zone's name in its top-left corner (`orientedCorner` in `geometry.ts`),
+  a fixture's name on its middle, the category symbol on the place's middle,
+  the "mine" badge in the corner that is top-right on screen. A station
+  (ADR-0086) is a disc with its type's icon and an arrow: the disc and the
+  arrow turn with the plan, because the arrow must keep pointing where the
+  station looks, while the icon and the name sit in one group counter-rotated
+  about the station's centre, the name on the screen side away from the
+  arrow. A free-text annotation runs along the plan's x axis and cannot be kept in place by one
+  upright anchor, so a turned one is centred on the estimated middle of its
+  text (0.55 em per glyph) with `text-anchor: middle`. Unturned, the markup is
+  unchanged. Labels still sit on the *unrotated* box of an element that is
+  itself rotated in the document (an older limitation, `TODO.md`).
+- **Controls and a11y:** `SceneZoomControls` shows rotate left, rotate right
+  and reset (to the plan's own orientation) only when the host passes
+  `rotatable` — the picker and the editor do not. They are native 44 px
+  buttons in a named group, and the new orientation is spoken in a polite
+  `role="status"` region ("View rotated by 180°"; not on first render). The
+  editor stays in plan orientation: no editing in a turned view.
+- **The scene as the organiser's plan** (F3b): besides `v-model:orientation`
+  the scene takes `v-model:view` — the pan and zoom a host keeps, `null` while
+  the view is the default one (the whole plan fitted) — and `showUnavailable`
+  (a blocked place drawn unavailable instead of free; the editor keeps its look),
+  `fill` (the parent's height instead of `60vh`), `description` (what the image
+  announces; the public plan's as well) and a `place` event for every tap that
+  hits a place. The picker and the editor pass none of
+  them and render as before.
+- **Highlights** (F3c): `PlanViewScene`'s `highlightedPlaceIds` rings the
+  places a desk or a dialog points at, in the overlay the scene hands its scale
+  to (`px-per-unit` and `zoom` as slot props, so a mark in plan millimetres can
+  be sized in pixels); see "The plan view where the organiser works".
+- **Not in the scene** (wave 2 of F3, later slices): names, teams and
+  competition status on the seats (F3d, D-RES-05). The public seat plan block
+  (D-RES-07) uses the same scene in plan orientation, with `readonly` and no
+  rotation controls; see below.
+
+## Console: the organiser's plan view
+
+A read-only page of an event's published plans for **`view-resources`**, not
+only `manage-plans` (D-RES-04): the Resource Desk can open it, the editor stays
+the planner's. `GET admin/events/{event}/seating/plan` is event-addressed
+(`EventAddressed`, the console's event switch follows it); the navigation entry
+"Plan view" (`admin/seating/plan`, named by `PlansViewQuery`) goes straight to
+the selected event's page or lists the events that have a published plan, and
+the event desk's seats card links to it. Every plan, saved view and occupancy
+is found through `PlansViewQuery` / `PlanViewPresetsQuery` (`PlanViewController`
+dispatches the three Actions and decides nothing); `PlanOrganiserViewReader`
+builds the one prop `PlanOrganiserViewData` — the event's published plans in tab
+order, its categories, the **stations on offer** (`StationData`: published,
+active, world position and heading, from `EventStationsQuery`), the saved views,
+`canManagePresets` (`manage-plans`) and the occupancy of the plan the URL names.
+Other plans' occupancy is fetched when their tab is opened.
+
+- **Live occupancy.** `usePlanOccupancy` polls
+  `admin/seating/plans/{plan}/occupancy` every 15 s for the plan on screen, through
+  `usePollWhileVisible` — a background tab asks nothing, a tab coming back asks
+  at once — and keeps the last occupancy on screen, with a note, when a refresh
+  fails. The endpoint is `PlanConsoleReader::occupancy()`, the editor's, behind
+  `view-resources` instead of `manage-plans` (the editor keeps its own endpoint
+  and capability): holder names where the editor shows them, and a link to the
+  registration only for a viewer who holds `registration.view-registrations`.
+  The scene draws free, taken (booked or held) and unavailable (blocked); the
+  details of a tapped place and the list say which, in words.
+- **Rotation and viewpoints** (D-RES-02/03). The scene's turn buttons turn the
+  view in quarter turns. **Every active station of the plan is a viewpoint**:
+  choosing it turns the view so the station's heading points *up* on screen
+  and pans to the station. The turn is `round(-heading / 90)` quarter turns
+  (`viewpoints.ts`): the heading goes to the **nearest quarter**, and the four
+  ties — headings at odd multiples of 45° — round clockwise, which puts every
+  one of them 45° left of up (a station looking up-right is shown looking
+  up-left). The station keeps its exact heading; its arrow on the plan still
+  shows it. The pan puts the station in the middle as far as the plan allows
+  (`panWithin`: where the view is wider than the drawing it stays centred on
+  the drawing, otherwise the station is clamped so no edge of the plan leaves
+  the view) and the **zoom stays as it was** — the whole plan when none was
+  chosen — because a viewpoint is where one stands, not how close one looks:
+  "stand on the stage and look into the hall" shows the whole hall, turned. The
+  station is ringed on the plan.
+- **Saved views per plan** (`resource_plan_views`, see Owns). "Save this view"
+  names the turn, the section and the zoom on screen (and the station, when the
+  view came from one); the viewpoint select lists the plan's stations and saved
+  views; rename and delete are offered on the active saved view to its author
+  and to `manage-plans` (see Capabilities). A saved view is a *label* on the
+  numbers, not a second source of truth — see below.
+- **The view is in the URL and on the device** (`usePlanViewState`,
+  `planViewParams.ts`, `planViewMemory.ts`). Query parameters `plan`, `turns`
+  (0..3), `x`, `y` (whole millimetres), `zoom` (three decimals), the labels
+  `preset` / `station`, and `overlay` (`name`, `team` or `status`; absent is
+  none, and a link naming one is a view of its own the device's memory does
+  not replace, F3d): `turns` alone is an orientation on the default view,
+  `x`, `y` and `zoom` come together; the labels name where the numbers came
+  from and only count while the view still is what they produce (a pan or a
+  turn afterwards drops the label, a link to a deleted saved view still opens
+  the view it was). The page reads the URL it arrived with in setup — on the
+  server as in the browser, so the first paint is the linked view — and, a
+  quarter second after the last change, rewrites the address bar with
+  `history.replaceState` (no visit; other parameters kept). Anything malformed
+  is dropped. **The last view is remembered per device**: one `localStorage`
+  key per event (`konventix.functional.plan-view.{event}`, the same query
+  string, validated by the same parser), written and read **only while
+  functional storage is allowed** (`functionalCookiesAllowed()`, WP194 §3.6;
+  refused, nothing is read, nothing is written and an earlier "yes" is
+  removed), **read in `onMounted`** — the server render has no storage — and
+  only when the URL names neither a plan nor a view (a bare link from the
+  navigation or the event desk). Withdrawing the consent clears every key under
+  the prefix through `clearFunctionalStorage()`. Switching plan fits the new
+  plan whole and keeps the turn; stations and saved views belong to one plan,
+  so the label goes.
+- **Beamer and print** (D-RES-04, D-RES-06). `admin/events/{event}/seating/beamer`
+  is the same prop and the same URL state in a shell with no console around it
+  (`PlanScreenShell`, as the attendee print view does): a toolbar (back, the
+  viewpoint select, the Fullscreen API on the page's own root element, print),
+  the plan's name, the viewpoint, the turn and the time over the plan itself,
+  and a large legend. A link to it carries the view, so a tablet on the stage
+  and the projector in the back open the same one. **Printing is the browser's**
+  (no server-side PDF or PNG): the toolbar and the zoom buttons are
+  `print:hidden`, `usePrintSheet` adds `@page { size: landscape }` for as long
+  as the page is mounted and prints in the light theme whatever the screen showed,
+  and the plan is held to one landscape page (A4 and A3 alike).
+- **Who sits there: the seat overlays** (F3d, D-RES-05). "Show on seats"
+  (`PlanOverlaySelect`, beside the viewpoint select on the page, the beamer
+  page and the embeddings) writes one of three things into every occupied
+  seat, or nothing (the default): the occupant's **name**, their **team**, or
+  their **competition status**. The data rides on the occupancy the page
+  already polls — `PlanOccupancyPlaceData.holderName` and, since F3d,
+  `competitionEntries` (`SeatCompetitionEntryData`: competition, team name,
+  `SeatCompetitionStatus`), filled by `PlanConsoleReader::occupancy(…,
+  withCompetitionEntries: true)` from Resources' own competition read models
+  (`SeatCompetitionReader`) for the same person the name is (the ticket's
+  holder, else the registrant). Only the plan view's `view-resources` path
+  asks for them (page, beamer, `plan-data`, the poll); the editor's
+  occupancy (`manage-plans`) keeps an empty list, and no public answer ever
+  carries this class. **The console shows the display name** (ADR-0065 §1:
+  the real name is the console's), on the beamer page too — a projector in
+  the hall shows what the organiser chose to show, so the overlay is off by
+  default and chosen per view; the public seat plan stays identity-free until
+  D-RES-08's opt-in (ADR-0089). The **statuses** are what Competition
+  publishes, nothing more: `incomplete` (short roster holding a slot),
+  `entered`, `checked_in`, `playing` (the competition is running and the
+  entry stands), `finished`, `withdrawn`, `disqualified`, `cancelled` (the
+  competition will not be played); an entry that left says so whatever became
+  of its competition. "Eliminated" is not among them — Competition announces
+  no knock-out per entry — and "not entered" is no status but no entry: the
+  seat stays blank under the team and status overlays. A person in several
+  competitions has their entries ranked most current first
+  (`SeatCompetitionStatus::rank()`: playing, checked in, entered, incomplete,
+  finished, disqualified, withdrawn, cancelled; then by name); the seat shows
+  the first one's status, and the team of the first entry the person still
+  plays for. **The labels** (`PlanSeatLabels`) hang on the seat's centre and
+  are counter-rotated about it, so they read horizontally under every turn
+  (D-RES-02); they are sized from the seat as drawn (a quarter turn swaps its
+  width and height on screen): at most 42 % of its height, never so large
+  that fewer than seven average characters fit across it, cut with an
+  ellipsis or reduced to initials (`seatOverlays.ts`), dark text on a halo of
+  the surface token so they read on any fill. A label smaller than 9 px on
+  screen is hidden there and printed all the same. The status carries a
+  marker before the word — a filled dot while the entry is in play or still
+  to come, a ring once it is over, in semantic tokens — and the overlay's
+  legend (`PlanOverlayLegend`) names the overlay, every marker and what a
+  blank occupied seat means; it is printed with the sheet. The chosen
+  overlay is part of the view the URL and the device keep (below), never of
+  a saved view, and never makes a view "turned or moved".
+- **Accessibility.** The SVG is an image with a pointer; the keyboard and screen
+  reader path is the same page: the rotate and zoom buttons (44 px, named), the
+  viewpoint select, an "Accessibility" toggle that lists every place as a button
+  (zone → group → place, state and holder in words, ignoring the orientation
+  like the picker's list) and opens the place's details in a polite live
+  region, an `aria-live` line for the chosen viewpoint beside the scene's own
+  announcement of the new orientation. Full screen and the print view are
+  buttons. The state is never colour alone: taken and unavailable are hatched,
+  the details and the list say the word. The seat labels are decorative
+  (`aria-hidden`): every list button's name carries the occupant's
+  competitions in words (team, competition, status) whatever the overlay, the
+  button shows the chosen overlay's text under the state, and the details
+  list every entry (F3d).
+
+## The plan view where the organiser works
+
+D-RES-04 puts the turnable, read-only plan in three more places (F3c): the seat
+assignment, the admission check-in desk and the competition check-in desk.
+All three are the plan view page's own parts in a smaller frame —
+`usePlanViewState`, `PlanViewScene`, the viewpoint select, the saved views, the
+occupancy poll — behind two components: `EventPlanEmbed` loads the event's plan
+data when it is mounted (a skeleton meanwhile, a sentence when it fails, an
+event without a published plan says so, nothing at all for a 403) and
+`EmbeddedPlanView` is the parts. There is no second viewer.
+
+- **Data.** `GET admin/events/{event}/seating/plan-data` is
+  `PlanOrganiserViewData`, the page's prop as JSON, from the same Queries
+  (`PlansViewQuery`, `PlanViewPresetsQuery`, `EventStationsQuery`;
+  `view-resources`, 403 before 404). An embedding fetches it instead of
+  receiving it with the page: a page that is mostly a table, or a desk with
+  nobody selected yet, must not ship every plan document of the event.
+- **An embedding is not the page.** It reads and writes no URL (the page's
+  address belongs to the page that hosts it: a search, a ticket) and keeps its
+  last view under a key of its own, `konventix.functional.plan-view.{event}.{surface}`
+  with the surface `assign`, `admission-desk` or `competition-desk` — same
+  parser, same consent (`functionalCookiesAllowed()`, read in `onMounted`), same
+  prefix, so withdrawing the consent clears them with the page's. A zoomed-in
+  view of the beamer page therefore never hides the seat a desk was asked
+  about. The occupancy is polled only when the host says so (`poll`): the seat
+  assignment does like the page, a desk looks once.
+- **Highlights.** The places a host points at (`highlightedPlaceIds`) are
+  ringed with the accent token and a non-scaling stroke, and the ring is never
+  smaller than 18 px on screen whatever the zoom (`ringRadiusMm`), so one seat
+  in a whole hall can be found. The view keeps them in sight (`highlights.ts`):
+  on mount — after the state has restored the device's view — and whenever the
+  places change, the plan that draws them is chosen (the first plan with one of
+  them, unless the current plan has one), and a view that would hide one goes
+  back to the whole plan (`viewRevealing`: every middle must be inside the part
+  of the plan shown; the turn stays). "Zoom to the highlighted seats" fits the
+  union of their boxes grown to at least 8 m, so a single seat is not the whole
+  screen. A ring is never the only cue: the panel names the places in words.
+- **Seat assignment** (`admin/seating/Unplaced.vue`). While a claim waits, the
+  plan stands above the table (viewpoints, saved views and their "Save this
+  view", the legend, the place list as the keyboard path; surface `assign`). A
+  tap on a place opens its details like the page's; for a **free** place, and
+  for a viewer who may place (`book-on-behalf`, the page's `canPlace`), the
+  details carry `PlaceAssignControl`: "Give this place to" the person (a claim
+  of the table; with one waiting there is nothing to choose, and the person
+  stays chosen from one tap to the next, so a group is seated place after
+  place) and "Assign this place…", which opens the **existing**
+  `PlaceClaimDialog` for that claim with `prefillPlaceId`. The dialog puts the
+  place on the first row without one once its options are in (`prefillPlace`,
+  pure, `lib/placement.ts`); a place the claim cannot have — another category,
+  or taken since the plan was drawn — and a claim with a place on every row
+  leave the rows alone and say why above them (`role="status"`), never silently.
+  The dialog and `PlaceClaimForOperator` stay the one way a seat is assigned:
+  the plan adds a way to choose, no write of its own, and the table's "Assign
+  seat" and the combobox stay. A place somebody holds shows its holder as the
+  plan view page does (the same occupancy: the name where the editor shows it,
+  the registration link only for a viewer with `registration.view-registrations`).
+  The occupancy is asked again as soon as the dialog closes.
+- **The check-in desks, and how they reach Resources (ADR-0004, ADR-0003).**
+  Admission and Competition may not read this module's tables, and a place id
+  and a plan are Resources' facts: Admission's `admission_seats` keeps a
+  place's label, not its id, and Competition knows people, not places. So the
+  desk is a **host with a slot** and Resources the contributor — the way the
+  registration page already shows the seat card: `admission.entrance.check-in`
+  (context `eventId`, `brandId`) on Einlass → Check-in and
+  `competition.desk.check-in` (context `eventId`, `brandId`, `competitionId`)
+  on the competition check-in list, both filled with `resources/SeatLocatorPanel`.
+  The host resolves the slot with the row's brand (`Platform\Slots\ConsoleSlots`:
+  the admin host has no brand), binds what it has selected as `subject-ids`
+  (ticket ids, or the roster's user ids) and `subject-names`, and renders what
+  comes back; it reads nothing of the panel. `BuildSeatLocatorSlot` sets
+  `available` from the viewer's `view-resources` (`canQuery()`, which never
+  audits) and a published plan for the event; `ConsoleSlots` drops a
+  contribution that says `available: false`, so a desk account that may check
+  guests in but not look at the hall gets no panel, no button for one, no
+  error and no denied read in the log. Not a Platform contract and not a read
+  model in the hosts: an event for this question would have to carry places
+  and plans, and a copy of them in Admission would need a replay for every plan
+  change to answer what a read of this module's own tables answers at once.
+- **The panel** (`SeatLocatorPanel`). When the host has selected somebody it
+  asks `GET admin/events/{event}/seating/seats?admissions[]=…` (tickets) or
+  `?users[]=…` (people) — ULIDs only, at most 40 of each — through
+  `SeatLocationController`: `SeatLocationQuery` first (`view-resources`, 403),
+  then the event inside the console scope (404), then `SeatLocationReader`;
+  the answer is `SeatLocationData`, one `LocatedSeatData` per id asked in the
+  order asked, each with its `LocatedPlaceData` (the place id the scene rings,
+  the plan, ref, zone label and category name; no holder name — the desk knows
+  whom it asked about). It says the answer in words first (the guest or player,
+  their place with zone and category, or **"No seat assigned"**) in a polite
+  live region, and only when there is a place does it load the plan and draw it
+  with the places ringed (`EventPlanEmbed`, surface `admission-desk` or
+  `competition-desk`, no poll, compact). The plan folds away (`aria-expanded`);
+  the words stay. An answer that arrives after the desk moved on is dropped. A
+  403 hides the panel; any other failure is one quiet sentence.
+- **Which places are whose.** A *ticket's* places are the ones bound to it
+  (`resource_bookings.admission_id`) and, when it has none of its own, the
+  places its registration holds without a ticket binding — the rule the
+  attendee list applies to its Seat column (`admission_seats`,
+  `admission_registration_seats`, #103), so the plan and the list never name
+  different places for one guest; those are flagged `fromRegistration` and the
+  panel says they are the registration's, not the ticket's. A *person's* places
+  are decided as the occupancy overlay decides who holds a place
+  (`PlanConsoleReader::occupancy()`): a ticket-bound booking is the ticket
+  holder's, any other the claim's registrant's — a team's highlight is exactly
+  what the plan view shows as theirs. A ticket or person the event does not know
+  (another event, another brand, nobody) is an entry with no places, never an
+  error and never a hint that it exists elsewhere; a place that left its plan
+  is not listed; an operator reservation is nobody's seat.
+
+## The public seat plan block (D-RES-07)
+
+A visitor to a brand's page sees one plan of one event, read-only: which
+places are free, taken or not available, in the categories' colours, with an
+accessible list of every place; a signed-in ticket holder also sees their own
+place and the way to the booking picker. **One plan per block** — several
+floors are several blocks.
+
+**The block.** `Blocks\PublicSeatplanBlock`, key `public-seatplan`, module
+`resources` (gateable: a brand with the module off neither offers nor renders
+it), registered from `ResourcesServiceProvider::registerBlockTypes()`. The
+stored payload is `PublicSeatplanBlockData { eventId, planId, showLegend,
+showStations, showAnnotations }`; `resolve()` returns
+`PublicSeatplanResolvedData` — the plan's name and floor, the three switches
+and the addresses of the three answers below — never geometry or a count, so
+the block is small enough for the page composition cache and the guest page
+cache and costs nothing in SSR. It is `ViewerIndependent` (Platform's block
+contract, D-PLT-15): the shared rendering holds nothing of the viewer, and
+the viewer's own seat is a client fetch. It implements `ProvidesEditorContext`:
+the editor gets the brand's published plans, each with whether its event is
+listed yet, and offers those of the chosen event.
+
+**What resolves.** Only a *published* plan of an event that may be *named*
+publicly, in the page's brand: out of `Draft`, `public` rather than
+`unlisted`, not archived — the listing rule `/shop` owes
+(`ResourceEventWindow::scopeListedPublicly()`, `PublicSeatplanReader::
+openPlan()`). A draft, unlisted, archived or foreign event, an unpublished,
+unknown or mismatched plan resolve to `found: false` and the component renders
+nothing; the endpoints answer the same 404 for all of them. The listing state
+is Resources' own projection of Event's events (ADR-0004), backfilled once from
+`events` by the migration.
+
+**The two public answers** (`PublicSeatplanController`, `lean` group: no
+session, no cookie, no account, so a guest page that holds the block stays
+cookie-free and cacheable). Both are one cached JSON string each, in the
+event's `seating:{event}` scope of `BrandCache` (stale-while-revalidate with
+one refill, so 10k viewers are reads of two strings), with the body's MD5 as
+ETag so a returning browser's `If-None-Match` is a 304, and `Cache-Control:
+public` (they opt out of the group's `no-store`):
+
+- **The plan** — `PublicSeatplanData { eventId, plan: PlanViewData,
+  categories }`; fresh five minutes server-side, two in the browser, bumped at
+  once by `Observers\InvalidatePublicSeatplan` when a plan or a category is
+  saved or deleted (publish, withdraw and import all end in a model save) and
+  by `ProjectEventWindow` when the event's listing changes. The document is the
+  **public subset** (`Support\PublicSeatplanDocument`): a whitelist by kind —
+  zone, group, place, fixture, annotation and station, an inactive station
+  never — and by field — each element is rebuilt without the editor's
+  bookkeeping (lock, generator origin, "moved by hand", a group's layout and
+  label schema, layer). No background (a media id of the library), and the
+  categories are those the plan's places use, without their description.
+  Whether stations and annotations are *shown* is the block's switch, applied
+  in the browser.
+- **The occupancy** — `PublicSeatplanOccupancyData { eventId, planId, places }`,
+  `free | occupied | blocked` per place (`Enums\PublicPlaceState`), derived
+  from the picker's own three-second shared map
+  (`ComputePlanAvailability::publicStates()`, same cache entry, one
+  computation per event for both audiences), ten seconds in the browser. A held
+  place reads as occupied; **no registration, claim, admission or user id** is
+  in the body (`PublicSeatplanEndpointTest` pins it). The listing check runs
+  when an entry is built, not on every read, and a refusal builds nothing, so
+  guessing ids neither reads much nor fills the cache.
+
+**The viewer's own seat.** `GET /my/seatplans/{event}/{plan}` (`auth`,
+`private, no-store`) → `MySeatplanData { placeIds, pickerUrl }`: the occupying
+bookings, on that plan, of the claims the viewer is registrant of and of the
+tickets they hold or manage (`MyEventSeatClaimsQuery`,
+`MyEventSeatTicketsQuery`), and the per-ticket picker of their first ticket —
+else the registration-level picker of a claim the read model has no ticket for.
+A person with nothing for the event gets an empty list and no link; an
+unpublished or unknown plan is a 404. The block asks only when the page's
+`auth.user` is set, shows the place as `mine` (a check badge, not colour
+alone), says "Your place: …" in a polite status and links "Go to the seat
+picker".
+
+**The client.** `components/blocks/PublicSeatplanBlock.vue` fetches after mount
+(`components/plan/usePublicSeatplan.ts`: plan and occupancy in parallel, the
+viewer's seats best-effort, a 404 as "not available right now", a failure with
+a retry), draws `SeatPlanScene` with `readonly` in plan orientation (no
+rotation controls), a key (`PublicSeatplanLegend.vue`: categories and place
+status with counts, every state a word beside a swatch that differs in
+pattern), a summary line ("12 of 300 places are free"), a "Refresh" button and
+the time of the answer — **no polling**: the occupancy is as of the page view.
+The pure rules (what a block shows, the state map, the counts) are
+`components/plan/publicSeatplan.ts`. A mobile visitor keeps the page's
+scrolling: the scene's `readonly` mode leaves the wheel to the page unless Ctrl
+or Cmd is held and the plan takes touch gestures only once zoomed in. The
+alternative to the picture is `PlanListView` without a claim: the same
+zone → group → place tree as plain list items with state and category as text,
+behind a "Show as list" button before the picture. A blocked place is
+cross-hatched (`seat-blocked`), a taken one hatched.
+
+**Not here.** Names or nicks of the people on the seats (D-RES-08, ADR-0089,
+opt-in, default off, may slip to 0.34.x), several plans in one block,
+choosing or booking a seat on the public page (the picker stays in the
+purchase flow), rotating the public plan.
+
 ## Settled questions
 
 - Capacity greater than one: per type, `unit` or `quantity` mode (ADR-0034).
@@ -295,5 +807,23 @@ the `reserve`/`unreserve` actions behind `BookOnBehalf`.
   deferred.
 - Where a seat plan lives: in this module as a document behind a typed cast,
   projected into `resources`; element id equals resource id (ADR-0060).
+- The organiser's point of view of a plan: a view-only quarter-turn
+  orientation of the shared renderer, no mirror, labels upright, pivot at the
+  view centre, editor unrotated (D-RES-02); every active station is a
+  viewpoint and named views are saved per plan, ad hoc, outside the plan
+  document (D-RES-03); the view lives in the URL and, per device, in
+  `localStorage` (D-RES-03/04); printing is the browser's (D-RES-06).
+- Who may save a plan view: `view-resources` (the capability to look); who may
+  change one: its author or `manage-plans`.
+- The plan view where the organiser works (D-RES-04, F3c): the same parts in
+  embeddings with a view and a device key of their own and no URL; the seat
+  assignment's tap asks for the existing placement dialog with the place
+  prefilled and writes nothing itself; the check-in desks are slot hosts,
+  Resources fills the slot and answers the seats from its own tables (ADR-0003,
+  ADR-0004), and a viewer without `view-resources` sees no panel and no error.
 - When a registrant picks: after confirmation, never in the registration
   form and never with a hold at submit (operator decision 2026-09-10).
+- The public seat plan (D-RES-07): one plan per block, read-only, occupancy as
+  free / occupied / blocked without identity, from cached lazy endpoints and
+  never an SSR prop; Resources registers the block itself; the signed-in
+  holder's own seat is a client fetch so the block stays viewer-independent.

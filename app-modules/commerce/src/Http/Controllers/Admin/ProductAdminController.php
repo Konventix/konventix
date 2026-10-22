@@ -11,13 +11,21 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\DeleteProduct;
 use Konventix\Commerce\Actions\SaveProduct;
+use Konventix\Commerce\Data\PickupPointStatusData;
 use Konventix\Commerce\Data\ProductData;
 use Konventix\Commerce\Data\ProductRowData;
 use Konventix\Commerce\Data\SaveProductData;
+use Konventix\Commerce\Enums\AgeRestriction;
+use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
+use Konventix\Commerce\Fulfillment\OperatorPickupAddress;
+use Konventix\Commerce\Fulfillment\PickupPointResolution;
+use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Models\Product;
+use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Queries\ManagedProductsQuery;
+use Konventix\Commerce\Queries\ProductCategoriesQuery;
 use Konventix\Commerce\Queries\ProductsQuery;
 use Konventix\Commerce\Queries\ProductVariantsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -64,6 +72,7 @@ class ProductAdminController
         $brandNames = $scope->brandNames();
 
         $products = $rows
+            ->with('category')
             ->when($request->filled('search'), function ($query) use ($request): void {
                 $term = '%'.$request->string('search')->trim().'%';
                 $query->where(fn ($inner) => $inner->where('name', 'ilike', $term)->orWhere('slug', 'ilike', $term));
@@ -88,6 +97,7 @@ class ProductAdminController
                 // ISO 8601 with the offset (#243): the table renders it in the
                 // reader's own zone and the operator's format.
                 updatedAt: $product->updated_at?->toIso8601String(),
+                categoryName: $product->category?->name,
             ))->toArray()),
             'brands' => $this->brandOptions(),
             // Commerce has no event read model of its own, so the filter's
@@ -125,8 +135,15 @@ class ProductAdminController
         return to_route('admin.products.edit', $product->getKey());
     }
 
-    public function edit(string $product, ActionDispatcher $dispatcher, MediaLibrary $library, ConsoleEventSources $events, ConsoleScope $scope): Response
-    {
+    public function edit(
+        string $product,
+        ActionDispatcher $dispatcher,
+        MediaLibrary $library,
+        ConsoleEventSources $events,
+        ConsoleScope $scope,
+        PickupPoints $pickupPoints,
+        OperatorPickupAddress $pickupAddress,
+    ): Response {
         /** @var Product|null $model */
         $model = $dispatcher->query(ProductsQuery::class, $scope->brandIds())->find($product);
 
@@ -135,13 +152,31 @@ class ProductAdminController
         $brand = $scope->brand($model->brand_id) ?? abort(404);
 
         $variants = $dispatcher->query(ProductVariantsQuery::class, $model)->get();
+        $brandEvents = $events->hasAny() ? $events->eventsFor($brand->getKey()) : [];
+        $resolutions = $pickupPoints->forEvents($brand->getKey(), array_column($brandEvents, 'id'));
 
         return Inertia::render('admin/products/Edit', [
             'product' => ProductData::ofModel($model, $brand->name, $variants)->toArray(),
             'taxClasses' => array_map(fn (TaxClass $case): string => $case->value, TaxClass::cases()),
             'priceDisplays' => array_map(fn (PriceDisplay $case): string => $case->value, PriceDisplay::cases()),
+            'ageRestrictions' => array_map(fn (AgeRestriction $case): string => $case->value, AgeRestriction::cases()),
+            // F5a: the product's own brand's categories, in shop order.
+            'categories' => $dispatcher->query(ProductCategoriesQuery::class, [$model->brand_id])->get()
+                ->map(fn (ProductCategory $category): array => ['id' => $category->getKey(), 'name' => $category->name])
+                ->values()
+                ->all(),
             'media' => $library->pickableImages($brand->getKey()),
-            'events' => $events->hasAny() ? $events->eventsFor($brand->getKey()) : [],
+            'events' => $brandEvents,
+            // F5b (D-COM-25, D-COM-28): how each event of the brand stands
+            // for pickup at the event — the editor warns when the chosen
+            // event has none or several — and where `pickup` is collected.
+            'fulfillmentTypes' => array_map(fn (FulfillmentType $case): array => ['value' => $case->value, 'selectable' => $case->isSelectable()], FulfillmentType::cases()),
+            'pickupPoints' => array_map(
+                fn (string $eventId, PickupPointResolution $resolution): array => PickupPointStatusData::ofResolution($eventId, $resolution)->toArray(),
+                array_keys($resolutions),
+                array_values($resolutions),
+            ),
+            'pickupAddress' => $pickupAddress->linesFor($brand->getKey()),
         ]);
     }
 

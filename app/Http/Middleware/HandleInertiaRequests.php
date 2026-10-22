@@ -23,7 +23,9 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Data\BrandIdentityData;
 use Konventix\Platform\Data\BrandMenuEntryData;
 use Konventix\Platform\Data\FooterLinkData;
+use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\Environment\InstanceVersion;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
@@ -211,14 +213,23 @@ class HandleInertiaRequests extends Middleware
                 // whether the button is drawn.
                 // R3/R66: the upload's capability, asked of the actor.
                 'canManageMedia' => $request->user() !== null && Actor::fromPrincipal($request->user())->can(UploadMediaItem::capability()),
+                // The exact build: version, commit, build date (D-PLT-16,
+                // D-PLT-18). The `admin` prop is present on the console's
+                // sign-in page too, where the visitor is nobody yet, so this
+                // one asks for the console capability itself instead of
+                // leaning on the route group.
+                'instance' => $request->user() !== null && Actor::fromPrincipal($request->user())->can(Permission::AccessAdmin)
+                    ? app(InstanceVersion::class)->details()->toArray()
+                    : null,
             ] : null,
             // The operator's footer, rendered by the brand shell on every
             // page (the operator console has its own chrome and renders
-            // none of this).
+            // none of this). The version is not a prop of its own: it is an
+            // `instance-version` block in a column (D-PLT-18), rendered
+            // Major.Minor-only like every brand-facing surface (D-PLT-16).
             'footer' => [
                 'links' => $this->footerLinks(),
                 'columns' => $this->footerColumns($request),
-                'version' => config('app.version'),
                 'supportEmail' => $this->supportEmail(),
             ],
             // The corner ribbon a non-production instance wears (GitLab #68):
@@ -470,9 +481,9 @@ class HandleInertiaRequests extends Middleware
      *
      * The stored rows are cached per brand (0.24.0 §4a). The rendered blocks
      * are cached on top for every viewer, per locale and URL root, but only
-     * the viewer-independent block types
-     * ({@see BlockCompositionRenderer::VIEWER_INDEPENDENT}); any other type
-     * (a gallery the viewer may see) resolves live on each request. A cached
+     * the block types that declare themselves viewer-independent
+     * (`Blocks\ViewerIndependent`, D-PLT-15); any other type (a gallery the
+     * viewer may see) resolves live on each request. A cached
      * block's own data (latest news, a countdown) may lag by up to
      * `platform.page_cache.ttl`, as it would in the guest page cache.
      *

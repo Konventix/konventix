@@ -157,4 +157,74 @@ describe('checkInvariants', () => {
             key: 'document.elements.0.shape.points',
         });
     });
+    describe('stations (ADR-0086)', () => {
+        it('accepts a station at the root and in a zone', () => {
+            const zone = newElement('zone', 'z1');
+
+            expect(
+                checkInvariants(
+                    documentOf(
+                        zone,
+                        newElement('station', 's1', { label: 'Desk' }),
+                        newElement('station', 's2', {
+                            label: 'Pickup',
+                            stationType: 'pickup',
+                            parentId: 'z1',
+                        }),
+                    ),
+                    CATEGORIES,
+                ),
+            ).toEqual([]);
+        });
+
+        it('reports a station without a name, without a type and with a shape that is not a point', () => {
+            const issues = checkInvariants(
+                documentOf(
+                    newElement('station', 's1', { label: '  ' }),
+                    newElement('station', 's2', {
+                        label: 'Desk',
+                        stationType: null,
+                    }),
+                    newElement('station', 's3', {
+                        label: 'Box',
+                        shape: {
+                            type: 'rect',
+                            w: 800,
+                            h: 800,
+                            radius: null,
+                            rx: null,
+                            ry: null,
+                            points: null,
+                        },
+                    }),
+                ),
+                CATEGORIES,
+            );
+
+            expect(issues.map((issue) => issue.key)).toEqual([
+                'document.elements.0.label',
+                'document.elements.1.stationType',
+                'document.elements.2.shape.type',
+            ]);
+        });
+
+        it('refuses a station inside a group and allows an annotation inside a station', () => {
+            const issues = checkInvariants(
+                documentOf(
+                    newElement('group', 'g1', { label: 'A' }),
+                    newElement('station', 's1', {
+                        label: 'Desk',
+                        parentId: 'g1',
+                    }),
+                    newElement('annotation', 'a1', { parentId: 's1' }),
+                ),
+                CATEGORIES,
+            );
+
+            expect(issues).toHaveLength(1);
+            expect(issues[0]).toMatchObject({
+                key: 'document.elements.1.parentId',
+            });
+        });
+    });
 });

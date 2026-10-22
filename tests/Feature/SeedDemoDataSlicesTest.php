@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-use Database\Seeders\Demo\DemoEventSeeder;
-use Database\Seeders\Demo\DemoPlatformSeeder;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event as EventFacade;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Standing;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
@@ -23,46 +23,36 @@ use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\Author;
 use Konventix\Content\Models\ContentEntry;
-use Konventix\Event\Actions\ConcludeEvent;
-use Konventix\Event\Actions\CreateEvent;
-use Konventix\Event\Actions\PublishEvent;
-use Konventix\Event\Actions\StartEvent;
 use Konventix\Event\Enums\EventLifecycleState;
-use Konventix\Event\Models\Event as EventModel;
-use Konventix\Event\Models\EventDay;
-use Konventix\Event\Models\Venue;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
 use Konventix\Messaging\Models\Suppression;
-use Konventix\Platform\Actions\CreateCatalogueTheme;
-use Konventix\Platform\Actions\UpdateBrandThemeSettings;
-use Konventix\Platform\Actions\UpdateCatalogueTheme;
-use Konventix\Platform\Authorization\ActorContext;
-use Konventix\Platform\Data\BrandThemeSettingsData;
-use Konventix\Platform\Data\CatalogueThemeData;
+use Konventix\Platform\Blocks\BlockCompositionRenderer;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\AdminFavorite;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
-use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Modules\ModuleGate;
-use Konventix\Platform\Theming\ContrastRatio;
-use Konventix\Platform\Theming\TokenCatalog;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\InvitationToken;
 use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Models\WaitlistEntry;
+use Konventix\Resources\Blocks\PublicSeatplanBlock;
+use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
-use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Models\ResourceCompetition;
+use Konventix\Resources\Models\ResourceCompetitionEntrant;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
@@ -70,9 +60,18 @@ use Laravel\Pennant\Feature;
 
 /*
  * The demo seed's lighter slices, asserted per module. Split from
- * SeedDemoDataCommandTest for the reason given there (#262); each of these
- * costs about four seconds, so they pack into one file without setting a
- * floor.
+ * SeedDemoDataCommandTest for the reason given there (#262).
+ *
+ * One seed for the whole file (#585): every test here reads the same
+ * single-brand, one-event, twelve-registration instance, which the file's
+ * first test seeds and the rest start from (`seedDemoDataOncePerFileForTest()`,
+ * `Tests\SharedSeed`); each test's own writes, the media slice's re-run
+ * included, still roll back with it. Twelve is what the registration and
+ * tournament slices need (the Late bird quota must run out, Competition needs
+ * eight eligible players); the other slices assert nothing that depends on
+ * the count. Seven separate seeds made this file the second-slowest of the
+ * suite. The tests that need a run of their own, or none, are in
+ * SeedDemoDataOwnRunTest.
  */
 // The seed writes real files through StoreMediaUpload; without a fake disk
 // every run of this suite litters the configured media storage. Faked by the
@@ -81,45 +80,8 @@ use Laravel\Pennant\Feature;
 // actually land on.
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
-});
 
-/**
- * Events go through the real lifecycle Actions, so the demo carries the
- * states the console's buttons move between — and the projections those
- * Actions emit.
- */
-it('seeds venues, event days and the full event lifecycle', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 6, events: 2);
-
-    $brand = seededDemoBrandForTest();
-
-    expect(Venue::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(2);
-
-    $events = seededDemoEventsForTest($brand)->get();
-
-    // Two live editions plus last year's concluded one and a far-future draft.
-    expect($events)->toHaveCount(4)
-        ->and($events->pluck('state'))->toContain(
-            EventLifecycleState::Running,
-            EventLifecycleState::Published,
-            EventLifecycleState::Concluded,
-            EventLifecycleState::Draft,
-        );
-
-    // The current edition is open right now — today falls inside its days,
-    // which is what lets the entrance slice scan against the real clock.
-    $running = $events->firstWhere('state', EventLifecycleState::Running);
-
-    expect($running->starts_at->isPast())->toBeTrue()
-        ->and($running->ends_at->isFuture())->toBeTrue()
-        ->and(EventDay::withoutBrandScope()->where('event_id', $running->getKey())->count())->toBe(3)
-        ->and($running->venues()->count())->toBe(1);
-
-    // `CreateEvent` emits `EventCreated`, which is what gives Resources an
-    // interval to book against — nothing can be booked without it.
-    expect(ResourceType::withoutBrandScope()->where('event_id', $running->getKey())->count())->toBe(3);
+    seedDemoDataOncePerFileForTest($this, registrations: 12);
 });
 
 /**
@@ -127,10 +89,6 @@ it('seeds venues, event days and the full event lifecycle', function () {
  * uniformly confirmed rows demonstrates nothing.
  */
 it('seeds registration states, waitlists and invitation tokens', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 12);
-
     $brand = seededDemoBrandForTest();
     $live = seededDemoEventsForTest($brand)->firstWhere('state', EventLifecycleState::Running);
 
@@ -163,14 +121,33 @@ it('seeds registration states, waitlists and invitation tokens', function () {
 });
 
 /**
+ * The public seat plan block (D-RES-07) has a page to be seen on: the LAN's
+ * first event publishes a plan with its pickup point, and `/pages/seating`
+ * holds the block pointing at it — which resolves only because the demo event
+ * is listed in Resources' own projection of Event's listing state.
+ */
+it('seeds a page with the public seat plan block for the LAN\'s published plan', function () {
+    $brand = seededDemoBrandForTest();
+
+    $page = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('slug', 'seating')->firstOrFail();
+    $block = $page->blocks->toArray()[0];
+    $plan = Plan::withoutBrandScope()->where('brand_id', $brand->getKey())->whereNotNull('published_at')->firstOrFail();
+
+    expect($block['type'])->toBe('public-seatplan')
+        ->and($block['data']['planId'])->toBe($plan->getKey())
+        ->and($block['data']['eventId'])->toBe($plan->event_id);
+
+    $props = app(BrandContext::class)->withBrand($brand, fn (): array => (new PublicSeatplanBlock)->resolve($block['data']));
+
+    expect($props['found'])->toBeTrue()
+        ->and($props['planName'])->toBe($plan->name);
+});
+
+/**
  * The gated modules (ADR-0003). Their data exists only because the features
  * were switched on before the registrations that feed them ran.
  */
 it('seeds resources, staffing and a played tournament', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 12);
-
     $brand = seededDemoBrandForTest();
     $live = seededDemoEventsForTest($brand)->firstWhere('state', EventLifecycleState::Running);
 
@@ -204,6 +181,79 @@ it('seeds resources, staffing and a played tournament', function () {
         // single elimination you finish where you were knocked out, and
         // nothing else seeded here reaches a decided state.
         ->and(Standing::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8);
+
+    // F3d: Resources' copy of the field, for the plan view's team and status
+    // overlays — every entry, named, under a competition it knows.
+    $copies = ResourceCompetitionEntrant::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
+    expect($copies)->toHaveCount(32)
+        ->and($copies->whereNull('team_name'))->toBeEmpty()
+        ->and(ResourceCompetition::withoutBrandScope()->whereIn('id', $copies->pluck('competition_id')->unique())->whereNotNull('name')->count())->toBe(4);
+});
+
+/**
+ * The page-builder blocks Competition registers (D-CMP-46) are proven end to
+ * end by a page the tournament slice seeds: it names the live event and its
+ * competitions by ULID, so it exists only after they do. Rendered the way a
+ * visitor's request renders it, through the block pipeline under the brand.
+ */
+it('seeds a tournaments page whose four Competition blocks render', function () {
+    $brand = seededDemoBrandForTest();
+    $live = seededDemoEventsForTest($brand)->firstWhere('state', EventLifecycleState::Running);
+    $page = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->firstWhere('slug', 'tournaments');
+
+    expect($page)->not->toBeNull();
+
+    $rendered = app(BrandContext::class)->withBrand($brand, fn (): array => app(BlockCompositionRenderer::class)->renderCached(
+        $brand->getKey(),
+        $page->blocks->toArray(),
+    ));
+
+    expect(array_column($rendered, 'key'))->toBe(['competition-list', 'competition-signup-countdown', 'competition-widget', 'competition-participants']);
+
+    [$list, $countdown, $widget, $participants] = array_column($rendered, 'props');
+
+    // The event's competitions, the Time Trial still open for entries; the
+    // Main Cup was played out and signup closed long ago.
+    expect($list['found'])->toBeTrue()
+        ->and($list['eventName'])->toBe($live->name)
+        ->and(array_column($list['competitions'], 'name'))->toContain('Main Cup', 'Time Trial')
+        ->and(collect($list['competitions'])->firstWhere('name', 'Time Trial')['state'])->toBe('open')
+        ->and(collect($list['competitions'])->firstWhere('name', 'Main Cup')['state'])->toBe('running')
+        ->and($countdown['competition'])->toMatchArray(['name' => 'Time Trial', 'state' => 'open'])
+        ->and($countdown['competition']['signupClosesAt'])->not->toBeNull()
+        ->and($widget['competition'])->toMatchArray(['name' => 'Time Trial', 'state' => 'open'])
+        // The eight teams of the played Main Cup, listed by the block.
+        ->and($participants)->toMatchArray(['found' => true, 'heading' => 'Main Cup field', 'entrants' => 8, 'more' => 0])
+        ->and($participants['teams'])->toHaveCount(8);
+
+    // Players are handles (ADR-0065, D-CMP-50), never the real names the
+    // roster rows are projected from. The one exception is a person the
+    // compliance slice anonymized — its fulfilled deletion request is drawn
+    // from the registrants at random, so it can be in the field, and then
+    // anywhere in the list: a tombstone has no handle and prints as a neutral
+    // "Player" (`username` null). So the assertion is the rule, not one
+    // position: everybody listed with a handle has the handle their profile
+    // carries, nobody without one is a live profile, and no real name is in
+    // the props.
+    $mainCup = Competition::withoutBrandScope()->where('brand_id', $brand->getKey())->where('name', 'Main Cup')->firstOrFail();
+    $teamIds = Entrant::withoutBrandScope()->where('competition_id', $mainCup->getKey())->pluck('competition_team_id');
+    $userIds = CompetitionTeamMember::withoutBrandScope()->whereIn('competition_team_id', $teamIds)->pluck('user_id');
+    $profiles = ParticipantProfile::query()->whereIn('user_id', $userIds)->get();
+    $erased = $profiles->whereNotNull('anonymized_at');
+    $members = collect($participants['teams'])->flatMap(static fn (array $team): array => $team['members']);
+
+    expect($userIds)->not->toBeEmpty()
+        ->and($members)->toHaveCount($userIds->count())
+        ->and($members->pluck('username')->filter()->sort()->values()->all())
+        ->toBe($profiles->whereNull('anonymized_at')->pluck('username')->filter()->sort()->values()->all())
+        ->and($members->whereNull('username'))->toHaveCount($erased->count())
+        ->and($members->every(static fn (array $member): bool => array_keys($member) === ['username', 'profileUrl']))->toBeTrue();
+
+    $json = json_encode($participants, JSON_THROW_ON_ERROR);
+
+    foreach ($profiles->whereNull('anonymized_at') as $profile) {
+        expect($json)->not->toContain($profile->display_name);
+    }
 });
 
 /**
@@ -214,10 +264,6 @@ it('seeds resources, staffing and a played tournament', function () {
  * the console's delete guard demonstrable.
  */
 it('seeds the media library with referenced and unreferenced files', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 2);
-
     $brand = seededDemoBrandForTest();
 
     // The library only: the demo gallery's photos are media items too, but
@@ -271,7 +317,7 @@ it('seeds the media library with referenced and unreferenced files', function ()
     // Re-running tops up rather than duplicating: media is idempotent per
     // filename, the badge template on the event's fallback row, the gallery
     // per brand (five library items and three gallery photos).
-    seedDemoDataForTest($this, registrations: 2);
+    seedDemoDataForTest($this, registrations: 12);
 
     expect(MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8)
         ->and(BadgeTemplate::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(1)
@@ -284,10 +330,6 @@ it('seeds the media library with referenced and unreferenced files', function ()
  * the operator console's own favorites.
  */
 it('seeds brand theming, module activation, roles and favorites', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 6);
-
     $brand = seededDemoBrandForTest();
 
     expect($brand->fresh()->theme_tokens)->toHaveKey('accent');
@@ -319,6 +361,16 @@ it('seeds brand theming, module activation, roles and favorites', function () {
     // re-run, like the favorites above.
     expect(FooterLink::query()->where('kind', 'dialog')->exists())->toBeTrue();
 
+    // ... and its first column carries the instance version (D-PLT-18), once:
+    // what the migration gives an existing instance, so the demo shows it.
+    $versionBlocks = FooterColumn::query()->orderBy('position')->get()
+        ->flatMap(fn (FooterColumn $column): array => array_map(
+            fn (array $block): array => [$column->heading, $block['type']],
+            $column->blocks?->toArray() ?? [],
+        ))
+        ->filter(fn (array $placed): bool => $placed[1] === 'instance-version');
+    expect($versionBlocks->values()->all())->toBe([['Contact', 'instance-version']]);
+
     // Every account emits UserRegistered, which is the only thing that feeds
     // the three read models of people (ADR-0004).
     expect(Registrant::query()->count())->toBe(20)
@@ -331,10 +383,6 @@ it('seeds brand theming, module activation, roles and favorites', function () {
  * empty before this slice existed.
  */
 it('seeds content, compliance paperwork and messaging history', function () {
-    releaseLocalhostForTest();
-
-    seedDemoDataForTest($this, registrations: 6);
-
     $brand = seededDemoBrandForTest();
 
     $entries = ContentEntry::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
@@ -408,90 +456,4 @@ it('seeds content, compliance paperwork and messaging history', function () {
         ->and(InboxNotification::withoutBrandScope()->where('brand_id', $brand->getKey())->count())
         ->toBeGreaterThanOrEqual(6)
         ->and(Suppression::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(2);
-});
-
-/**
- * #313: "Retro 90s" renders as one palette in both schemes. Its light
- * overrides win in dark mode (`html:root` beats `.dark`, Resolved 9), so the
- * effective dark map is dark defaults, then light tokens, then dark tokens.
- */
-it('seeds a Retro 90s whose effective palettes pass every contrast pair', function () {
-    $document = DemoPlatformSeeder::retroNineties()->toDocument();
-
-    $light = $document->tokens + TokenCatalog::lightDefaults();
-    $dark = $document->darkTokens + $document->tokens + TokenCatalog::darkDefaults();
-
-    foreach (['light' => $light, 'dark' => $dark] as $mode => $map) {
-        foreach (TokenCatalog::contrastPairs() as $pair) {
-            expect(ContrastRatio::ratio($map[$pair['text']], $map[$pair['surface']]))
-                ->toBeGreaterThanOrEqual($pair['minimum'], "{$mode}: {$pair['text']} on {$pair['surface']}");
-        }
-    }
-
-    // The tokens a light-only theme leaves alone must not fall back to dark defaults.
-    expect($dark['ring'])->toBe(TokenCatalog::lightDefaults()['ring'])
-        ->and($dark['danger'])->toBe(TokenCatalog::lightDefaults()['danger'])
-        ->and($dark['surface'])->toBe($light['surface']);
-});
-
-it('seeds the theme catalogue idempotently, repairs a stale Retro and keeps the default', function () {
-    $brand = Brand::factory()->create(['slug' => 'sxlan']);
-    $own = app(CreateCatalogueTheme::class)->handle(CatalogueThemeData::validateAndCreate([
-        'name' => 'Pixelart',
-        'tokens' => ['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)'],
-        'darkTokens' => [],
-    ]), null);
-    app(UpdateBrandThemeSettings::class)->handle($brand, new BrandThemeSettingsData(
-        defaultThemeId: (string) $own->getKey(),
-        offeredThemeIds: [(string) $own->getKey()],
-    ));
-
-    $seeder = app(DemoPlatformSeeder::class);
-    $seeder->seedThemeCatalogue(collect([$brand->fresh()]));
-
-    // A stale row, as dev has it from before the palette fix.
-    $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->sole();
-    app(UpdateCatalogueTheme::class)->handle($retro, CatalogueThemeData::validateAndCreate([
-        'name' => 'Retro 90s',
-        'tokens' => ['accent' => 'hsl(240 100% 25%)', 'on-accent' => 'hsl(0 0% 100%)'],
-        'darkTokens' => [],
-    ]));
-
-    $seeder->seedThemeCatalogue(collect([$brand->fresh()]));
-
-    $retro = Theme::query()->catalogue()->where('name', 'Retro 90s')->sole();
-    $fresh = $brand->fresh();
-
-    expect(Theme::query()->catalogue()->where('name', 'Retro 90s')->count())->toBe(1)
-        ->and($retro->document->toArray())->toBe(DemoPlatformSeeder::retroNineties()->toDocument()->toArray())
-        // Offered once, appended after the existing offer.
-        ->and($fresh->offeredThemeIds())->toBe([(string) $own->getKey(), (string) $retro->getKey()])
-        ->and($fresh->default_theme_id)->toBe((string) $own->getKey());
-});
-
-/**
- * ADR-0015 step 3 (addendum §3.3): the demo seeder runs the Event lifecycle
- * Actions as the named `event:demo-seed` system actor, through the
- * dispatcher, and no longer holds the Actions itself.
- */
-it('seeds the event lifecycle as the named event:demo-seed actor', function () {
-    releaseLocalhostForTest();
-
-    $actors = new ArrayObject;
-    EventFacade::listen('eloquent.saved: '.EventModel::class, function () use ($actors): void {
-        $actors->append(app(ActorContext::class)->current()?->id);
-    });
-
-    seedDemoDataForTest($this, registrations: 6, events: 2);
-
-    $injected = array_map(
-        fn (ReflectionParameter $parameter): string => (string) $parameter->getType(),
-        (new ReflectionClass(DemoEventSeeder::class))->getConstructor()->getParameters(),
-    );
-
-    expect($actors->getArrayCopy())->toContain('event:demo-seed')
-        ->and($injected)->not->toContain(CreateEvent::class)
-        ->and($injected)->not->toContain(PublishEvent::class)
-        ->and($injected)->not->toContain(StartEvent::class)
-        ->and($injected)->not->toContain(ConcludeEvent::class);
 });

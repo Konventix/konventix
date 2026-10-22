@@ -22,6 +22,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { formatEventRange } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { edit as editAgenda } from '@/routes/admin/events/agenda';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
@@ -181,15 +182,6 @@ function refresh(): void {
 </script>
 
 <template>
-    <!--
-    datetime-raw: event.startsAt
-    datetime-raw: event.endsAt
-    datetime-raw: props.event.startsAt
-    datetime-raw: props.event.endsAt
-    An event time is the organizer's wall clock plus a zone label (ADR-0027),
-    not an instant: it is printed exactly as promised, in the zone the label
-    names, and must not be converted to the reader's own.
--->
     <Head :title="event.name" />
 
     <div class="flex flex-col gap-6">
@@ -210,9 +202,13 @@ function refresh(): void {
                     </span>
                 </div>
                 <p class="text-sm text-text-muted">
-                    {{ event.startsAt }} – {{ event.endsAt }} ({{
-                        event.timezone
-                    }})
+                    {{
+                        formatEventRange(
+                            event.startsAt,
+                            event.endsAt,
+                            event.timezone,
+                        )
+                    }}
                 </p>
             </div>
 

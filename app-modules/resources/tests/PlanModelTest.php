@@ -156,7 +156,7 @@ it('finds the unplaced claims of a registration', function (): void {
 });
 
 it('is typed for the frontend', function (): void {
-    $generated = file_get_contents(base_path('resources/js/types/generated.d.ts'));
+    $generated = file_get_contents(base_path('resources/js/types/generated/resources.d.ts'));
     // Prettier (printWidth 80) wraps the union onto its own line at this
     // namespace depth, so the check collapses whitespace rather than
     // asserting a fragile single-line layout.
@@ -165,5 +165,5 @@ it('is typed for the frontend', function (): void {
     expect($generated)->toContain('export type PlanDocumentData')
         ->toContain('export type PlanElementData')
         ->toContain('export type SeatPickerData')
-        ->and($normalized)->toContain("export type ElementKind = 'zone' | 'group' | 'place' | 'fixture' | 'annotation'");
+        ->and($normalized)->toMatch("/export type ElementKind =( \\|)? 'zone' \\| 'group' \\| 'place' \\| 'fixture' \\| 'annotation' \\| 'station'/");
 });

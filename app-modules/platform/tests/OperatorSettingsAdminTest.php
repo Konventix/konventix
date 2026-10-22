@@ -95,6 +95,39 @@ it('saves a changed date and time format', function (): void {
         ->and($operator->time_format)->toBe('12h');
 });
 
+it('saves "automatic" for both, which leaves digits and clock to the reader’s language', function (): void {
+    // ADR-0088: the third choice next to the three patterns and the two clocks.
+    [$operator, $admin] = operatorWithSettingsAdmin();
+
+    $this->actingAs($admin)
+        ->put('http://admin.operatorsettings.test/admin/settings/operator', [
+            'name' => 'Konventix',
+            'legalName' => 'Musterverein e.V.',
+            'countryCode' => 'DE',
+            'smallBusinessScheme' => false,
+            'signupsOpen' => true,
+            'apiEnabled' => true,
+            'dateFormat' => 'automatic',
+            'timeFormat' => 'automatic',
+            'locale' => 'en',
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $operator->refresh();
+
+    expect($operator->date_format)->toBe('automatic')
+        ->and($operator->time_format)->toBe('automatic');
+
+    app(OperatorContext::class)->current()?->refresh();
+
+    $this->actingAs($admin)
+        ->get('http://admin.operatorsettings.test/admin/settings/operator')
+        ->assertInertia(fn ($page) => $page
+            ->where('operator.dateFormat', 'automatic')
+            ->where('operator.timeFormat', 'automatic'));
+});
+
 it('saves the operator closing signups', function (): void {
     // Hotfix 2026-09-13: the switch Identity's `EnsureSignupsOpen` reads
     // through `OperatorSettings::signupsOpen()`.

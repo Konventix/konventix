@@ -95,6 +95,9 @@ final class RecordReportedResult
             }
         }
 
+        // The slots come in row order, not by position; the note's scores read by position.
+        ksort($byPosition);
+
         $note = __('The game server reported a result for a match that was not running. It was not recorded.');
 
         if ($sameSides && in_array($match->state, [MatchState::Scheduled, MatchState::Live], true)) {

@@ -7,7 +7,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Events\EntrantAnnounced;
+use Konventix\Competition\Events\EntrantRegistered;
+use Konventix\Competition\Events\EntrantUpdated;
+use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -1157,4 +1162,185 @@ function resourcesConsoleSignIn(Operator $operator, User $user, ?string $activeB
             $scope->activate($activeBrandId);
         }
     }
+}
+
+/**
+ * A station element (ADR-0086): the name is `label`, the heading is
+ * `rotation`, the shape a point. Appended by X01; the builders above stay as
+ * they were.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function seatingStation(string $name, array $overrides = []): array
+{
+    return seatingRawElement('station', array_merge([
+        'label' => $name,
+        'stationType' => 'infopoint',
+        'active' => true,
+        'shape' => ['type' => 'point', 'w' => null, 'h' => null, 'radius' => null, 'rx' => null, 'ry' => null, 'points' => null],
+    ], $overrides));
+}
+
+/**
+ * Makes an event publicly *listed* in Resources' window projection (D-RES-07),
+ * through the real Event contract events: public visibility off
+ * `EventDetailsUpdated`, out of draft off `EventAnnounced`. The window is
+ * projected first when it is not there yet. Appended by F2b.
+ */
+function seatingListPublicly(string $eventId, string $brandId, string $visibility = 'public'): ResourceEventWindow
+{
+    $window = seatingWindow($eventId, $brandId);
+
+    event(new EventDetailsUpdated(
+        eventId: $eventId,
+        brandId: $brandId,
+        slug: $window->slug ?? 'e-'.Str::lower(Str::random(6)),
+        name: $window->name ?? 'Seating test event',
+        visibility: $visibility,
+    ));
+    event(new EventAnnounced(eventId: $eventId, brandId: $brandId, announcedAt: now()->toIso8601String()));
+
+    return $window->refresh();
+}
+
+/**
+ * A scene for the public seat plan (D-RES-07): an event with its window
+ * projected (and, by default, announced and public), one category and one
+ * plan of `$places` places, published by default. Appended by F2b.
+ *
+ * @return array{eventId: string, plan: Plan, places: list<BookableResource>, type: ResourceType}
+ */
+function seatplanBlockScene(Brand $brand, bool $listed = true, bool $published = true, int $places = 2): array
+{
+    $eventId = (string) Str::ulid();
+    seatingWindow($eventId, $brand->getKey());
+
+    if ($listed) {
+        seatingListPublicly($eventId, $brand->getKey());
+    }
+
+    $type = seatingCategory($eventId);
+    ['plan' => $plan, 'places' => $rows] = seatingPublishedPlan($eventId, $type, $places, $published);
+
+    return ['eventId' => $eventId, 'plan' => $plan, 'places' => $rows, 'type' => $type];
+}
+
+/**
+ * A `public-seatplan` block payload. Appended by F2b.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function seatplanBlockData(string $eventId, string $planId, array $overrides = []): array
+{
+    return [
+        'eventId' => $eventId,
+        'planId' => $planId,
+        'showLegend' => true,
+        'showStations' => true,
+        'showAnnotations' => true,
+        ...$overrides,
+    ];
+}
+
+/**
+ * A further user of the operator `seatingOperator()` built, holding exactly
+ * `$permissions` through a role of their own — for a test that needs two
+ * people with different capabilities on the same admin host (the author of a
+ * saved plan view and a colleague, F3b). `seatingOperator()` cannot be called
+ * twice: it re-creates the "Operator Admin" role of the one instance operator.
+ *
+ * @param  list<string>  $permissions
+ */
+function seatingOperatorUser(Operator $operator, array $permissions): User
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create([
+        'name' => 'Seating role '.Str::lower(Str::random(6)),
+        'guard_name' => 'web',
+        'brand_id' => $operator->getKey(),
+    ]);
+    $role->givePermissionTo($permissions);
+
+    $user = User::factory()->create();
+    $user->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+    $registrar->forgetCachedPermissions();
+
+    return $user;
+}
+
+/**
+ * Competition's `EntrantRegistered` for Resources' seat overlay read model
+ * (F3d, D-RES-05): the only way this module learns who plays where
+ * (ADR-0004). `$ids` names the entry, its competition, team and event.
+ * Appended by F3d.
+ *
+ * @param  array{entrantId: string, competitionId: string, teamId: string, eventId: string}  $ids
+ * @param  list<string>  $members
+ */
+function seatingEntrantRegistered(string $brandId, array $ids, array $members, string $state = 'registered', ?string $teamName = null, ?string $at = null): void
+{
+    event(new EntrantRegistered(
+        entrantId: $ids['entrantId'],
+        competitionId: $ids['competitionId'],
+        competitionTeamId: $ids['teamId'],
+        eventId: $ids['eventId'],
+        brandId: $brandId,
+        registeredAt: $at ?? now()->toIso8601String(),
+        memberUserIds: $members,
+        state: $state,
+        teamName: $teamName,
+    ));
+}
+
+/**
+ * Competition's `EntrantUpdated`: an entry restated after a roster change, a
+ * rename or an undone check-in. Appended by F3d.
+ *
+ * @param  array{entrantId: string, competitionId: string, teamId: string, eventId: string}  $ids
+ * @param  list<string>  $members
+ */
+function seatingEntrantUpdated(string $brandId, array $ids, array $members, string $state, string $teamName, ?string $at = null): void
+{
+    event(new EntrantUpdated(
+        entrantId: $ids['entrantId'],
+        competitionId: $ids['competitionId'],
+        competitionTeamId: $ids['teamId'],
+        eventId: $ids['eventId'],
+        brandId: $brandId,
+        teamName: $teamName,
+        memberUserIds: $members,
+        state: $state,
+        at: $at ?? now()->toIso8601String(),
+    ));
+}
+
+/**
+ * Competition's backfill restatement, `EntrantAnnounced`. Appended by F3d.
+ *
+ * @param  array{entrantId: string, competitionId: string, teamId: string, eventId: string}  $ids
+ * @param  list<string>  $members
+ */
+function seatingEntrantAnnounced(string $brandId, array $ids, array $members, string $state, string $teamName, ?string $at = null): void
+{
+    event(new EntrantAnnounced(
+        entrantId: $ids['entrantId'],
+        competitionId: $ids['competitionId'],
+        competitionTeamId: $ids['teamId'],
+        eventId: $ids['eventId'],
+        brandId: $brandId,
+        teamName: $teamName,
+        memberUserIds: $members,
+        state: $state,
+        at: $at ?? now()->toIso8601String(),
+    ));
 }

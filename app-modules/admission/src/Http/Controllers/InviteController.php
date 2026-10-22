@@ -13,6 +13,7 @@ use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Actions\RevokeClaimLink;
 use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Data\InviteData;
+use Konventix\Admission\Exceptions\AdmissionLockedException;
 use Konventix\Admission\Queries\LiveClaimLinkQuery;
 use Konventix\Admission\Queries\ManagedAdmissionQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -43,6 +44,9 @@ final class InviteController
             // 404 / 403 are answers, not a form error (ADR-0015 step 2):
             // `ModelNotFoundException` is a `RuntimeException` too.
             throw $e;
+        } catch (AdmissionLockedException $exception) {
+            // ADR-0085: the manager may know what holds their own ticket.
+            throw ValidationException::withMessages(['email' => $exception->getMessage()]);
         } catch (RuntimeException) {
             // `IssueAdmissionClaimLink` refuses a held or revoked admission
             // with a plain RuntimeException; to the manager that is a form

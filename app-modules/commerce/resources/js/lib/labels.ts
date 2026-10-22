@@ -89,6 +89,82 @@ export function priceDisplayLabel(priceDisplay: string): string {
     return labels[priceDisplay] ?? priceDisplay;
 }
 
+/**
+ * The youth-protection mark of a product (`AgeRestriction`, D-COM-33), in
+ * words — what a screen reader hears and a select offers. The visible mark
+ * is the short "16+" of `AgeRestrictionBadge`.
+ */
+export function ageRestrictionLabel(restriction: string): string {
+    const labels: Record<string, string> = {
+        none: trans('No age restriction'),
+        '16': trans('From 16 years'),
+        '18': trans('From 18 years'),
+    };
+
+    return labels[restriction] ?? restriction;
+}
+
+/**
+ * How a product's goods reach the buyer (`FulfillmentType`, F5b, D-COM-21) —
+ * the same words the server's `FulfillmentType::label()` prints in mails and
+ * refusals.
+ */
+export function fulfillmentTypeLabel(type: string): string {
+    const labels: Record<string, string> = {
+        none: trans('Nothing to collect'),
+        pickup_at_event: trans('Pickup at the event'),
+        pickup: trans('Pickup at the organiser'),
+        shipping: trans('Shipping'),
+    };
+
+    return labels[type] ?? type;
+}
+
+/**
+ * Where a goods line of a pickup order stands (`FulfillmentStatus`, F5c,
+ * D-COM-24) — the same words the server's `FulfillmentStatus::label()` prints.
+ */
+export function fulfillmentStatusLabel(status: string): string {
+    const labels: Record<string, string> = {
+        paid: trans('Paid'),
+        prepared: trans('Prepared'),
+        handed_over: trans('Handed over'),
+    };
+
+    return labels[status] ?? status;
+}
+
+/**
+ * Where a whole pickup order stands (`PickupProgress`, F5d) — the same words
+ * the server's `PickupProgress::label()` prints. `paid` reads "Paid" because it
+ * is the order-level counterpart of the line status of the same name: paid and
+ * not packed yet.
+ */
+export function pickupProgressLabel(progress: string): string {
+    const labels: Record<string, string> = {
+        paid: trans('Paid'),
+        prepared: trans('Prepared'),
+        partial: trans('Partly handed over'),
+        done: trans('Done'),
+    };
+
+    return labels[progress] ?? progress;
+}
+
+/** The status filter of the pickup console (`PickupListFilter`, F5d). */
+export function pickupFilterLabel(filter: string): string {
+    const labels: Record<string, string> = {
+        open: trans('Open'),
+        paid: trans('Paid'),
+        prepared: trans('Prepared'),
+        partial: trans('Partly handed over'),
+        done: trans('Done'),
+        all: trans('All'),
+    };
+
+    return labels[filter] ?? pickupProgressLabel(filter);
+}
+
 /** The short tax note beside an order total. */
 export function taxTreatmentLabel(treatment: string): string {
     const labels: Record<string, string> = {

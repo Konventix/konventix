@@ -87,6 +87,16 @@ final class AdmissionMetrics
                 'Door check-ins undone by the device that made them.',
                 ['brand'],
             ),
+            // D-ADM-08, ADR-0085: tickets locked by another module and how
+            // their locks ended — `locked`, then `released`, `revoked` or
+            // `refused` (AdmissionUnlockReason). Recorded by
+            // Listeners\Metrics\RecordLockMetrics.
+            new MetricDefinition(
+                'admission_ticket_locks_total',
+                MetricKind::Counter,
+                'Ticket locks written for another module, and how they ended, by outcome.',
+                ['brand', 'outcome'],
+            ),
         ];
     }
 }

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { page as teamPage } from '@/routes/competition/team';
+import PersonHandle from './PersonHandle.vue';
 
 /**
  * Who is in, and who would like to be (design §5.3, §10): the entered teams
  * with their rosters, and beside them the public "interested to play" list,
  * so people looking for a team and teams looking for people read the same
- * screen. Names from `ParticipantProfile`.
+ * screen. People are handles, never real names (ADR-0065).
  */
 const props = defineProps<{
     eventSlug: string;
@@ -62,9 +63,15 @@ function href(teamId: string): string {
                         class="ml-2 text-xs text-success"
                         >{{ $t('checked in') }}</span
                     >
-                    <p class="text-sm text-text-muted">
-                        {{ team.members.join(', ') }}
-                    </p>
+                    <ul
+                        v-if="team.members.length > 0"
+                        class="flex flex-wrap gap-x-3 text-sm text-text-muted"
+                        :aria-label="$t('Players')"
+                    >
+                        <li v-for="(member, at) in team.members" :key="at">
+                            <PersonHandle :person="member" />
+                        </li>
+                    </ul>
                 </li>
             </ul>
         </section>
@@ -96,7 +103,7 @@ function href(teamId: string): string {
                     :key="index"
                     class="text-sm text-text"
                 >
-                    {{ person.displayName }}
+                    <PersonHandle :person="person" />
                     <span v-if="person.note" class="text-text-muted">
                         – {{ person.note }}</span
                     >

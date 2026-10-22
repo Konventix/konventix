@@ -11,10 +11,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * Server-resolved props for the `event-hero` block's Vue component.
  *
- * `startsAt`/`endsAt` are deliberately the wall-clock strings the organizer
- * promised (ADR-0027), not instants — the frontend prints them as-is rather
- * than reinterpreting them through `new Date(...)`, which would silently
- * shift them into the visitor's browser timezone.
+ * `startsAt`/`endsAt` are the organizer's wall clock (ADR-0027) as the
+ * instants it is in `timezone`: ISO 8601 with that zone's offset
+ * (`startsAtInstant()`, ADR-0088). The block prints them on the event's own
+ * clock, in the reader's language, through `formatEventRange()` — it never
+ * parses the digits itself, and nothing is formatted here.
  *
  * `slug` is the event's public landing slug, set only when the event
  * `isVisibleOnLanding()` — the hero becomes a link to the landing page then.
@@ -66,8 +67,8 @@ final class EventHeroResolvedData extends Data
         return new self(
             found: true,
             name: $event->name,
-            startsAt: $event->starts_at->format('Y-m-d H:i:s'),
-            endsAt: $event->ends_at->format('Y-m-d H:i:s'),
+            startsAt: $event->startsAtInstant()->toIso8601String(),
+            endsAt: $event->endsAtInstant()->toIso8601String(),
             timezone: $event->timezone,
             venueCity: $event->primaryVenue()?->city,
             slug: $event->isVisibleOnLanding() ? $event->slug : null,

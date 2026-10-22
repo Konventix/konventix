@@ -57,6 +57,15 @@ use Spatie\LaravelData\Optional;
  *
  * The brand is the Query's: it pins the room's own brand on the builder,
  * which `RoomAccess` has already asserted is the resolved one.
+ *
+ * **A person is a handle on every participant path** (ADR-0065 point 4,
+ * D-CMM-09). `authorUsername` / `username` come from Community's profile read
+ * model, and the display name is not read at all unless `$forDesk` is set — the
+ * operator console's desk inbox (ADR-0029: real names on the console), which
+ * asks for it by name on `RoomDeskController`. The default is the participant,
+ * so a new caller that forgets the argument ships handles, not names. A line
+ * stores only `author_user_id`, so the handle is resolved at read time and a
+ * rename shows on the next read.
  */
 final class WallReader
 {
@@ -72,7 +81,7 @@ final class WallReader
     /**
      * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function wall(Room $room, Builder $messages, string $viewerId, int $lines): ShoutboxWallData
+    public function wall(Room $room, Builder $messages, string $viewerId, int $lines, bool $forDesk = false): ShoutboxWallData
     {
         $syncedAt = $this->syncInstant();
         $rows = (clone $messages)->orderByDesc('id')->limit($lines + 1)->get();
@@ -80,7 +89,7 @@ final class WallReader
 
         return new ShoutboxWallData(
             roomId: $room->id,
-            lines: $this->present($room, $rows->take($lines)->reverse()),
+            lines: $this->present($room, $rows->take($lines)->reverse(), $forDesk),
             hasOlder: $rows->count() > $lines,
             notice: $this->roomNotice($room),
             mute: $mute?->getMessage(),
@@ -101,9 +110,9 @@ final class WallReader
      *
      * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function snapshot(Room $room, Builder $messages, string $viewerId, bool $canWrite, bool $canModerate, ?string $viewerRole): RoomSnapshotData
+    public function snapshot(Room $room, Builder $messages, string $viewerId, bool $canWrite, bool $canModerate, ?string $viewerRole, bool $forDesk = false): RoomSnapshotData
     {
-        $wall = $this->wall($room, $messages, $viewerId, self::PAGE_SIZE);
+        $wall = $this->wall($room, $messages, $viewerId, self::PAGE_SIZE, $forDesk);
 
         $refusal = RoomWriteState::refusal($room, $canWrite);
         $reason = match ($refusal) {
@@ -127,7 +136,7 @@ final class WallReader
             canWrite: $reason === null,
             canModerate: $canModerate,
             readOnlyReason: $reason,
-            presence: $this->presence($room),
+            presence: $this->presence($room, $forDesk),
             viewerRole: $viewerRole,
             lastReadMessageId: RoomRead::withoutBrandScope()
                 ->forBrand($room->brand_id)
@@ -154,7 +163,7 @@ final class WallReader
      *
      * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function after(Room $room, Builder $messages, string $cursor, ?CarbonInterface $since = null): ShoutboxFeedData
+    public function after(Room $room, Builder $messages, string $cursor, ?CarbonInterface $since = null, bool $forDesk = false): ShoutboxFeedData
     {
         $syncedAt = $this->syncInstant();
 
@@ -173,7 +182,7 @@ final class WallReader
             ->all();
 
         return new ShoutboxFeedData(
-            lines: $this->present($room, $rows->take(self::CATCH_UP_LIMIT)),
+            lines: $this->present($room, $rows->take(self::CATCH_UP_LIMIT), $forDesk),
             hasMore: $rows->count() > self::CATCH_UP_LIMIT,
             removed: $removed,
             syncedAt: $syncedAt,
@@ -185,7 +194,7 @@ final class WallReader
      *
      * @param  Builder<Message>  $messages  `RoomMessagesQuery`'s answer for this room
      */
-    public function before(Room $room, Builder $messages, string $cursor): ShoutboxFeedData
+    public function before(Room $room, Builder $messages, string $cursor, bool $forDesk = false): ShoutboxFeedData
     {
         $rows = (clone $messages)
             ->where('id', '<', $cursor)
@@ -194,7 +203,7 @@ final class WallReader
             ->get();
 
         return new ShoutboxFeedData(
-            lines: $this->present($room, $rows->take(self::PAGE_SIZE)->reverse()),
+            lines: $this->present($room, $rows->take(self::PAGE_SIZE)->reverse(), $forDesk),
             hasMore: $rows->count() > self::PAGE_SIZE,
             removed: [],
             syncedAt: $this->syncInstant(),
@@ -205,15 +214,16 @@ final class WallReader
      * The line a post or a listener just stored, as the room's channel and the
      * author's compose box receive it.
      */
-    public function line(Message $message): ShoutboxLineData
+    public function line(Message $message, bool $forDesk = false): ShoutboxLineData
     {
         $room = Room::withoutBrandScope()->find($message->room_id);
         $authors = $message->author_user_id === null ? [] : [$message->author_user_id];
 
         return $this->lineOf(
             $message,
-            $this->displayNames($authors),
+            CommunityProfile::usernamesFor($authors),
             $room === null ? [] : $this->rolesIn($room, $authors),
+            $forDesk ? $this->displayNames($authors) : null,
         );
     }
 
@@ -230,7 +240,7 @@ final class WallReader
      * Who is here (design §5): everyone active in this room on the
      * connection axis — they opened the wall, so they disclosed themselves
      * to it — each with the Checked-In badge beside the dot when the door
-     * has scanned them in. Online first, then away, each by name.
+     * has scanned them in. Online first, then away, each by handle.
      *
      * **Not an attendee roster** (ADR-0064). Somebody the door checked in
      * who never opened the wall is not listed: an attendee list is opt-in
@@ -240,20 +250,21 @@ final class WallReader
      * review (I1); whether absent people who opted in may appear, by
      * username, is the operator's open question (#324).
      *
-     * No account ULID leaves here either (ADR-0064 §3): a row is a name, a
+     * No account ULID leaves here either (ADR-0064 §3): a row is a handle, a
      * dot, a badge and `ref`, the opaque per-room handle a live delta is
-     * keyed by (`PresenceRef`).
+     * keyed by (`PresenceRef`). The handle, never the display name, unless the
+     * console's desk asks (`$forDesk`, ADR-0065).
      *
      * The badge is read from Community's own projection and only displayed
      * (ADR-0067 decision 2); nothing here decides anything on it.
      *
      * @return list<ShoutboxPresenceData>
      */
-    public function presence(Room $room): array
+    public function presence(Room $room, bool $forDesk = false): array
     {
         // Reported, not raised: Redis being unreachable empties the list,
         // never the page.
-        return $this->presenceOf($room, rescue(fn (): array => app(ConnectionState::class)->forRoom($room), []));
+        return $this->presenceOf($room, rescue(fn (): array => app(ConnectionState::class)->forRoom($room), []), $forDesk);
     }
 
     /**
@@ -264,7 +275,7 @@ final class WallReader
      * @param  array<string, ConnectionStatus>  $connections  account ULID => status
      * @return list<ShoutboxPresenceData>
      */
-    public function presenceOf(Room $room, array $connections): array
+    public function presenceOf(Room $room, array $connections, bool $forDesk = false): array
     {
         $userIds = array_map(strval(...), array_keys($connections));
 
@@ -281,26 +292,29 @@ final class WallReader
                 ->all(), is_string(...))))
             : [];
 
-        $names = $this->displayNames($userIds);
+        $usernames = CommunityProfile::usernamesFor($userIds);
+        $displayNames = $forDesk ? $this->displayNames($userIds) : [];
 
         $rows = array_map(static fn (string $userId): ShoutboxPresenceData => new ShoutboxPresenceData(
-            displayName: $names[$userId] ?? null,
+            username: $usernames[$userId] ?? null,
             status: $connections[$userId],
             checkedIn: isset($badged[$userId]),
             ref: PresenceRef::of($room->id, $userId),
+            displayName: $forDesk ? ($displayNames[$userId] ?? null) : new Optional,
         ), $userIds);
 
         $rank = [ConnectionStatus::Online->value => 0, ConnectionStatus::Away->value => 1, ConnectionStatus::Offline->value => 2];
 
-        usort($rows, static fn (ShoutboxPresenceData $a, ShoutboxPresenceData $b): int => [$rank[$a->status->value], $a->displayName ?? '']
-            <=> [$rank[$b->status->value], $b->displayName ?? '']);
+        usort($rows, static fn (ShoutboxPresenceData $a, ShoutboxPresenceData $b): int => [$rank[$a->status->value], $a->username ?? '']
+            <=> [$rank[$b->status->value], $b->username ?? '']);
 
         return $rows;
     }
 
     /**
-     * One person's row, as a delta carries it. Same badge and name rules as
-     * the list.
+     * One person's row, as a delta carries it. Same badge and handle rules as
+     * the list; a delta goes to every subscriber of the room channel, so it is
+     * always the participant's row.
      */
     public function presenceRow(Room $room, string $userId, ConnectionStatus $status): ShoutboxPresenceData
     {
@@ -333,7 +347,7 @@ final class WallReader
      * @param  iterable<Message>  $messages
      * @return array<int, array<string, mixed>>
      */
-    private function present(Room $room, iterable $messages): array
+    private function present(Room $room, iterable $messages, bool $forDesk): array
     {
         $messages = Collection::make($messages)->values();
         $authors = $messages->reject(fn (Message $message): bool => $message->isRemoved())
@@ -342,13 +356,14 @@ final class WallReader
             ->unique()
             ->values()
             ->all();
-        $names = $this->displayNames($authors);
+        $usernames = CommunityProfile::usernamesFor($authors);
+        $displayNames = $forDesk ? $this->displayNames($authors) : null;
         $roles = $this->rolesIn($room, $authors);
 
         return $messages
             ->map(fn (Message $message): array => ($message->isRemoved()
                 ? $this->tombstoneOf($message)
-                : $this->lineOf($message, $names, $roles))->toArray())
+                : $this->lineOf($message, $usernames, $roles, $displayNames))->toArray())
             ->all();
     }
 
@@ -375,10 +390,11 @@ final class WallReader
     }
 
     /**
-     * @param  array<string, string>  $names
+     * @param  array<string, string>  $usernames
      * @param  array<string, string>  $roles
+     * @param  array<string, string>|null  $displayNames  only the console's desk passes them; null leaves the key out of the payload
      */
-    private function lineOf(Message $message, array $names, array $roles): ShoutboxLineData
+    private function lineOf(Message $message, array $usernames, array $roles, ?array $displayNames = null): ShoutboxLineData
     {
         $source = $message->source;
         $author = $message->author_user_id;
@@ -387,7 +403,7 @@ final class WallReader
             id: $message->id,
             roomId: $message->room_id,
             authorUserId: $author,
-            authorDisplayName: $author === null ? null : ($names[$author] ?? null),
+            authorUsername: $author === null ? null : ($usernames[$author] ?? null),
             body: $source === MessageSource::System ? null : $message->body,
             postedAt: $message->created_at?->toIso8601String() ?? '',
             source: $source === MessageSource::Web ? new Optional : $source,
@@ -395,6 +411,7 @@ final class WallReader
             authorLabel: $source === MessageSource::Game ? $message->author_label : new Optional,
             systemKind: $source === MessageSource::System ? $message->system_kind : new Optional,
             params: $source === MessageSource::System ? ($message->params ?? []) : new Optional,
+            authorDisplayName: $displayNames === null ? new Optional : ($author === null ? null : ($displayNames[$author] ?? null)),
         );
     }
 
@@ -434,8 +451,10 @@ final class WallReader
     }
 
     /**
-     * From Community's own profile read model (ADR-0004); operator-global,
-     * so there is no brand scope to escape (ADR-0016).
+     * The real names, for the console's desk inbox only (`$forDesk`): from
+     * Community's own profile read model (ADR-0004); operator-global, so
+     * there is no brand scope to escape (ADR-0016). A participant path never
+     * calls this.
      *
      * @param  array<int, mixed>  $userIds  as `pluck()` hands them over
      * @return array<string, string>

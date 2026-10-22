@@ -106,8 +106,10 @@ it('renders no timestamp straight out of a prop', function (): void {
     // (#242). A grep for the *call* could not see them; a grep for the *name*
     // can, because the codebase names its instants and dates consistently.
     //
-    // A value that is deliberately raw — an ADR-0027 wall clock, a machine
-    // attribute — says so with a `datetime-raw: <expression>` comment in the
+    // A value that is deliberately raw — a machine attribute, never an event
+    // time (ADR-0088: those go through `formatEventDateTime()`/
+    // `formatEventRange()`, and the guard below refuses "wall clock" as a
+    // reason) — says so with a `datetime-raw: <expression>` comment in the
     // same file, which is a list the next sweep starts from rather than a
     // grep it has to invent again.
     //
@@ -131,16 +133,24 @@ it('renders no timestamp straight out of a prop', function (): void {
         );
 
         // Table columns live in a `columns.ts`, not in a template, and read
-        // their value off `row.original`. Same rule, different syntax.
-        preg_match_all(
-            // Not a *test* on the value — `x !== null ? … : …` asks whether
-            // there is one to render, and the rendering itself is matched
-            // separately.
-            '/(.{0,120})(row\.original\.\w*(?:At|On|Date|Time|Deadline|Since|Until))\b(?!\s*(?:===|!==|==|!=|\?\.|&&|\|\|))/s',
-            $contents,
-            $cells,
-            PREG_SET_ORDER,
-        );
+        // their value off `row.original`. Same rule, different syntax. Only
+        // a file that names `row.original.` can match, and the leading
+        // `.{0,120}` makes the pattern backtrack 120 characters at every
+        // offset of every other file — the generated Wayfinder routes
+        // included — which was 20 of this file's 21 seconds (#585).
+        $cells = [];
+
+        if (str_contains($contents, 'row.original.')) {
+            preg_match_all(
+                // Not a *test* on the value — `x !== null ? … : …` asks whether
+                // there is one to render, and the rendering itself is matched
+                // separately.
+                '/(.{0,120})(row\.original\.\w*(?:At|On|Date|Time|Deadline|Since|Until))\b(?!\s*(?:===|!==|==|!=|\?\.|&&|\|\|))/s',
+                $contents,
+                $cells,
+                PREG_SET_ORDER,
+            );
+        }
 
         foreach ($cells as $cell) {
             // Wrapped in a `format…()` call, possibly across a line break.
@@ -187,6 +197,70 @@ it('renders no timestamp straight out of a prop', function (): void {
     }
 
     expect($offenders)->toBe([]);
+});
+
+/**
+ * The reasons every `datetime-raw:` marker in a source gives, comment
+ * delimiters stripped. A marker is `datetime-raw: <expression> — why`; the
+ * why may run on over several lines of the same comment.
+ *
+ * @return list<string>
+ */
+function datetimeRawReasons(string $contents): array
+{
+    preg_match_all('/datetime-raw:(.*?)(?:-->|\*\/|\n\s*\n|\z)/s', $contents, $matches, PREG_OFFSET_CAPTURE);
+
+    $reasons = [];
+
+    foreach ($matches[0] as $index => [, $offset]) {
+        $reason = $matches[1][$index][0];
+        $lineStart = strrpos(substr($contents, 0, $offset), "\n");
+        $before = substr($contents, $lineStart === false ? 0 : $lineStart, $offset - ($lineStart === false ? 0 : $lineStart));
+
+        // A `//` comment ends with its line; the others run to their closer.
+        if (str_contains($before, '//')) {
+            $reason = explode("\n", $reason)[0];
+        }
+
+        $reasons[] = trim(preg_replace('/\s+/', ' ', $reason) ?? $reason);
+    }
+
+    return $reasons;
+}
+
+it('does not take "wall clock" as a reason to print a time raw', function (): void {
+    // ADR-0088: an event's time is an instant plus the event's zone, and the
+    // browser words it with `formatEventDateTime()` / `formatEventRange()` on
+    // the event's own clock — in the reader's language, with the zone named
+    // for a reader whose clock differs. "It is the organizer's wall clock" was
+    // the reason ten markers gave for printing the digits as sent, which is
+    // exactly what showed an English reader a German date (B1, 0.33.0). What
+    // is left to mark is a machine attribute, never an event time.
+    $offenders = [];
+
+    foreach (frontendSources() as $path => $contents) {
+        foreach (datetimeRawReasons($contents) as $reason) {
+            if (preg_match('/wall[\s-]?clock|ADR-0027/i', $reason) === 1) {
+                $offenders[] = $path.': '.$reason;
+            }
+        }
+    }
+
+    expect($offenders)->toBe([]);
+});
+
+it('knows a wall-clock reason when it meets one', function (): void {
+    // A guard that cannot fail passes forever: prove the reader above finds a
+    // reason in each of the comment shapes the markers came in.
+    $html = "<!--\n    datetime-raw: event.startsAt\n    An event time is the organizer's wall clock (ADR-0027).\n-->";
+    $inline = '<!-- datetime-raw: props.eventWhen — the organizer\'s wall clock, formatted on the server -->';
+    $script = "// datetime-raw: invite.expiresAt — formatted on the server\nconst x = 'ADR-0027';";
+
+    expect(datetimeRawReasons($html))->toHaveCount(1)
+        ->and(datetimeRawReasons($html)[0])->toContain('wall clock')
+        ->and(datetimeRawReasons($inline)[0])->toContain('wall clock')
+        ->and(datetimeRawReasons($script)[0])->toContain('formatted on the server')
+        ->and(datetimeRawReasons($script)[0])->not->toContain('ADR-0027');
 });
 
 it('is looking at the tree it thinks it is', function (): void {

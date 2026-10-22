@@ -13,6 +13,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware as InertiaMiddleware;
 use Konventix\Platform\Cookies\CookiePreferences;
+use Konventix\Platform\Environment\InstanceVersion;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -57,7 +58,12 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * A controller that knows its answer must not be shared calls
  * {@see doNotCache()} — a page with a guest form, a live page that polls
  * faster than the cache expires, a page past the last one
- * ({@see doNotCachePastTheLastPage()}).
+ * ({@see doNotCachePastTheLastPage()}). Whatever knows its answer goes stale
+ * at a given moment calls {@see limitTtl()} instead: the page is stored, but
+ * fresh no longer than that — `BlockCompositionRenderer` does it for a
+ * composition holding a block that limits its freshness (`LimitsCacheTtl`, a
+ * sale opening), so the guest TTL is the shorter of the route's and the
+ * composition's.
  *
  * Expiry is stale-while-revalidate: an entry is fresh for its TTL and stays
  * in the store for as long again ({@see put()}). The first request after the
@@ -76,6 +82,9 @@ final class GuestPageCache
 
     /** The request attribute {@see doNotCache()} sets. */
     public const string OPT_OUT = 'konventix.guest_page_cache.opt_out';
+
+    /** The request attribute {@see limitTtl()} lowers. */
+    public const string TTL_LIMIT = 'konventix.guest_page_cache.ttl_limit';
 
     /** What every per-entry placeholder starts with (random tail, {@see put()}). */
     public const string PLACEHOLDER_PREFIX = '__KX_';
@@ -175,7 +184,7 @@ final class GuestPageCache
             ...$preferences,
         ];
 
-        $release = (string) (config('app.version') ?: 'dev');
+        $release = app(InstanceVersion::class)->full();
         $brandVersion = $this->brands->version($brandId);
 
         // version() answers 0 when it could not reach the store.
@@ -227,6 +236,29 @@ final class GuestPageCache
     public static function isOptedOut(Request $request): bool
     {
         return $request->attributes->get(self::OPT_OUT) === true;
+    }
+
+    /**
+     * Caps how long this request's answer stays fresh in the cache, should
+     * it be stored: the shortest of every cap set during the request wins
+     * over the route's TTL. A request attribute, never state on this class,
+     * so it ends with the request on an Octane worker. Harmless where nothing
+     * stores the answer (a signed-in member, a route without the middleware).
+     */
+    public static function limitTtl(Request $request, int $seconds): void
+    {
+        $seconds = max(1, $seconds);
+        $current = self::ttlLimit($request);
+
+        $request->attributes->set(self::TTL_LIMIT, $current === null ? $seconds : min($current, $seconds));
+    }
+
+    /** The cap {@see limitTtl()} set for this request, or null when nothing did. */
+    public static function ttlLimit(Request $request): ?int
+    {
+        $limit = $request->attributes->get(self::TTL_LIMIT);
+
+        return is_int($limit) ? $limit : null;
     }
 
     /**

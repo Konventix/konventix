@@ -13,6 +13,8 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentUnapplied;
+use Konventix\Commerce\Fulfillment\PaidHandoverLines;
+use Konventix\Commerce\Fulfillment\PickupCodes;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -130,6 +132,15 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
             'status' => OrderStatus::Paid,
             'paid_at' => now(),
         ])->save();
+
+        // F5b (D-COM-24): the goods of a pickup order are now `paid` — the
+        // first step of their handover — in this same transaction.
+        app(PaidHandoverLines::class)->mark($order);
+
+        // F5c (D-COM-22): and it has its pickup code from this moment, never
+        // before — the same transaction, so a paid pickup order without a
+        // code cannot exist. A repaid order keeps the one it had.
+        app(PickupCodes::class)->assign($order);
 
         // ADR-0071: the order is paid, so a transfer, door payment or booking the
         // payer was waiting on is no longer awaited. Left pending, it

@@ -3,15 +3,48 @@
 #
 #   docs/ branch, with or without MR  ~1 min   the docs-only guard, secrets
 #   feature branch, no merge request  ~2 min   format, phpstan, vitest, secrets
-#   merge request                     ~8 min   + eslint, vue-tsc, the Pest suite
-#   develop push                     ~16 min   + the image, built beside all of
-#                                              that and published after it
-#   main push                        ~16 min   + gitlab-advanced-sast and
-#                                              gemnasium-dependency_scanning,
+#   merge request, review pipeline    varies   + eslint, vue-tsc, and the Pest
+#   (merged result, PIPELINE_ROLE              directories the diff maps to
+#   review)                                    (#565) - never the whole suite
+#                                              (#583): where the diff would
+#                                              owe it, the unit and root
+#                                              feature suites and the touched
+#                                              modules' tests stand in,
+#                                              `build:image` waits to be
+#                                              pressed, and pint and prettier
+#                                              check only the files the diff
+#                                              changed (#580). Early
+#                                              feedback; the verdict is the
+#                                              train's
+#   merge request, merge train        varies   the same jobs as the review,
+#   (PIPELINE_ROLE train)                      with the bar #565 set: all the
+#                                              Pest directories the diff maps
+#                                              to, the whole suite when it
+#                                              reaches every test, holds a
+#                                              path no rule covers, or the
+#                                              target is main; `build:image`
+#                                              automatic. Measured 22-25 min
+#                                              with the whole suite in one
+#                                              `test:php` job, 12-15 min split
+#                                              over three shards behind one
+#                                              build (#582, pipelines 3311,
+#                                              3317, 3323). A failed job
+#                                              cancels the rest: the merge
+#                                              request is out of the train
+#                                              anyway
+#   develop push                   12-15 min   + the whole suite and the image,
+#                                              built beside all of that and
+#                                              published after it
+#   main push                     as develop   + gemnasium-dependency_scanning,
 #                                              automatic alongside the tests
 #                                              (#345), so the commit a release
-#                                              tag names has already been
-#                                              scanned once
+#                                              tag names has already had its
+#                                              dependencies scanned once.
+#                                              `gitlab-advanced-sast`, which
+#                                              made main a 30 min pipeline
+#                                              while it was automatic here, is
+#                                              manual for the 0.34.0 cycle
+#                                              (#565)
 #   a tag                            <2 min    `release:image` alone (#345):
 #                                              it retags the sha image main
 #                                              already published, and fails
@@ -21,19 +54,24 @@
 # The scanners and gates are still advisory: a report full of findings is a
 # successful scanner job, and the manual, `allow_failure: true` gates
 # (`scan:gate`, `scan:gate:image`) are what turn a finding into a verdict, on
-# demand. Nothing in the publishing chain waits for one. Two of the three
-# regular scanners (`gitlab-advanced-sast`, `gemnasium-dependency_scanning`)
-# are the exception since #345: automatic on a push to main, parallel to the
-# tests, because that is the one push per release commit and a release tag is
-# the same commit — scanning the tag too would be the same report twice.
-# `semgrep-sast` stays manual everywhere, including main: it shares
-# gl-sast-report.json with the advanced analyzer and the two must never both
-# be automatic on one ref. `container_scanning` and both gates stay manual
-# throughout, the trade recorded when the cross-file SAST alone took 27-50
-# minutes on every candidate and release tag and the release it existed to
-# protect spent two days blocked on three findings in browser code (v0.6.4,
-# pipelines 1828 and 1833). Press `container_scanning` and the gates by hand
-# on the branch that just built the image, and read the security widget.
+# demand. Nothing in the publishing chain waits for one. One of the three
+# regular scanners (`gemnasium-dependency_scanning`) is the exception since
+# #345: automatic on a push to main, parallel to the tests, because that is
+# the one push per release commit and a release tag is the same commit —
+# scanning the tag too would be the same report twice. `gitlab-advanced-sast`
+# was the second exception until the 0.34.0 cycle (#565): its cross-file
+# analysis took 1787 s of a 30 minute main pipeline (pipelines 3237-3240) and
+# was the critical path, so while `SAST_ON_MAIN` below says "manual" it is
+# playable by hand on main like everywhere else — press it once on the release
+# commit before tagging. `semgrep-sast` stays manual everywhere, including
+# main: it shares gl-sast-report.json with the advanced analyzer and the two
+# must never both be automatic on one ref. `container_scanning` and both
+# gates stay manual throughout, the trade recorded when the cross-file SAST
+# alone took 27-50 minutes on every candidate and release tag and the release
+# it existed to protect spent two days blocked on three findings in browser
+# code (v0.6.4, pipelines 1828 and 1833). Press `container_scanning` and the
+# gates by hand on the branch that just built the image, and read the
+# security widget.
 #
 # develop is the integration branch and the default: feature branches merge into
 # it, and it merges into main for a release.
@@ -69,6 +107,22 @@ default:
   # runner: with several agents in the repository the runners are the scarce
   # resource.
   interruptible: true
+  # One automatic retry when the runner, not the code, failed (#599): a job
+  # that hung on an overloaded host (pipeline 3411: `analyse:php` and
+  # `build:test-assets` 68 min on ci-runner, normally 2-3 min)
+  # or a runner that died used to drop the merge request from the merge train
+  # and hold every car behind it. A test failure (`script_failure`) is never
+  # retried: the code is the answer there. `job_execution_timeout` is the
+  # `timeout:` below firing (pipeline 3463: three 2-minute jobs killed at 20 min
+  # on ci-runner, reported as `server_timeout_running`, not retried).
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+      - job_execution_timeout
+      - scheduler_failure
+      - api_failure
 
 stages:
   - prepare
@@ -86,14 +140,53 @@ stages:
   - publish
   - release
 
+# A merge request runs two pipelines (#583), both `merge_request_event`:
+#
+#   review  CI_MERGE_REQUEST_EVENT_TYPE merged_result (ref refs/merge-requests/N/merge)
+#           or detached (…/head): on every push, for early feedback. Several per
+#           merge request.
+#   train   CI_MERGE_REQUEST_EVENT_TYPE merge_train (ref …/train): once the merge
+#           request is queued, on develop's head plus every car ahead of it. The
+#           verdict that decides the merge.
+#
+# GitLab builds the train pipeline from scratch (it does not reuse a merged
+# results pipeline, even for the first car on an unmoved develop), so the two
+# cannot share a run. What can be shared is the work: `PIPELINE_ROLE` says which
+# of the two this is, and the review is the cheaper one — it is the train that
+# tests the tree that lands on develop. Anything but `merged_result` or
+# `detached` is the train: if GitLab ever names a third type, or the variable is
+# empty, the pipeline gets the strict role rather than the light one.
+# `REVIEW_PIPELINE_DEPTH: "full"` (below) turns the difference off.
 workflow:
   rules:
     # A docs/ branch gets the documentation shape — see `docs:only` below. The
-    # branch name is read only here; every job reads the variable.
+    # branch name is read only here; every job reads the variable. The role is
+    # carried for completeness: the shape has no job that reads it.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^docs\// && ($CI_MERGE_REQUEST_EVENT_TYPE == "merged_result" || $CI_MERGE_REQUEST_EVENT_TYPE == "detached")
+      variables:
+        PIPELINE_SHAPE: docs
+        PIPELINE_ROLE: review
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^docs\//
       variables:
         PIPELINE_SHAPE: docs
+        PIPELINE_ROLE: train
+      auto_cancel:
+        on_job_failure: all
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && ($CI_MERGE_REQUEST_EVENT_TYPE == "merged_result" || $CI_MERGE_REQUEST_EVENT_TYPE == "detached")
+      variables:
+        PIPELINE_ROLE: review
+    # The train. A failed job decides the merge request's fate, but GitLab
+    # drops it only when the whole pipeline has finished: !152's `test:js`
+    # failed after 211 s and the merge request left the train 17 minutes
+    # later, when `test:php` ended, with everything behind it waiting to
+    # restart. So the jobs still running (the Pest suite is 20 minutes of them)
+    # are work for nobody. Only here: a review pipeline lets every job finish,
+    # because the author wants every red job in one push, not one per push.
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        PIPELINE_ROLE: train
+      auto_cancel:
+        on_job_failure: all
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_BRANCH == "develop"
@@ -141,11 +234,13 @@ workflow:
   # explicit `allow_failure: true` on the job, since the security templates
   # set `false`). No tag entry: a release tag is the same commit main already
   # scanned, and scanning it twice would be the double-write this file warns
-  # about below. `gemnasium-dependency_scanning` uses this tier as-is;
-  # `gitlab-advanced-sast` too, because it is the fuller PHP/Vue analyzer
-  # (`GITLAB_ADVANCED_SAST_ENABLED`); `semgrep-sast` does not — see its own
-  # rules — because it shares `gl-sast-report.json` with the advanced
-  # analyzer and both must never be automatic on the same ref.
+  # about below. Only `gemnasium-dependency_scanning` uses this tier as-is
+  # now. `gitlab-advanced-sast`, the fuller PHP/Vue analyzer
+  # (`GITLAB_ADVANCED_SAST_ENABLED`), has rules of its own since #565 so that
+  # `SAST_ON_MAIN` can make it manual on main without touching this anchor;
+  # `semgrep-sast` has its own too — see its rules — because it shares
+  # `gl-sast-report.json` with the advanced analyzer and both must never be
+  # automatic on the same ref.
   scan: &tier-scan
     - if: $PIPELINE_SHAPE == "docs"
       when: never
@@ -166,6 +261,23 @@ variables:
   # docs/ branch; the tiers and the hand-ruled jobs read it, nothing else does.
   PIPELINE_SHAPE: full
 
+  # Which of a merge request's two pipelines this is (#583): `review`
+  # (merged_result, detached) or `train` (merge_train); `push` for every
+  # pipeline that is not a merge request's. Set in `workflow:rules`, read by
+  # `build:image` and by contrib/ci-test-selection.sh — and by any job that
+  # wants to do less in the review than in the train. Treat anything other
+  # than `review` as "the verdict": the train and the long-lived branches run
+  # the whole bar.
+  PIPELINE_ROLE: push
+
+  # How much lighter the review pipeline is than the train (#583). `light`:
+  # the Pest selection never answers `full` in a review (it runs the unit and
+  # root feature suites and the touched modules instead) and `build:image`
+  # waits to be pressed there; the train does both in full. `full`: the review
+  # is the train again, as before #583 — the one-line revert, and what a
+  # workflow that merges on the review's verdict (skip-train) needs.
+  REVIEW_PIPELINE_DEPTH: "light"
+
   # The security templates skip merge request pipelines unless this is set:
   # every scanner's rules read `$AST_ENABLE_MR_PIPELINES == "true" &&
   # $CI_PIPELINE_SOURCE == "merge_request_event"`. Without it the scans would
@@ -180,7 +292,17 @@ variables:
   # documentation and agent rules, the verification scripts, the module
   # stubs, storage, the dev seeders, and the generated TypeScript types —
   # every one of them walked by both SAST analyzers before this.
-  SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, docs, .ai, .claude, contrib, stubs, storage, database/seeders, resources/js/types/generated.d.ts"
+  SAST_EXCLUDED_PATHS: "spec, test, tests, tmp, docs, .ai, .claude, contrib, stubs, storage, database/seeders, resources/js/types/generated"
+
+  # Whether `gitlab-advanced-sast` starts by itself on a push to main (#565).
+  # "manual" is the operator's decision for the 0.34.0 cycle: it made the
+  # cross-file analysis the critical path of every main pipeline (1787 s of
+  # 30 min, pipelines 3237-3240), so on main it waits to be pressed — once on
+  # the release commit, before the tag. Any other value ("auto") puts it back
+  # to automatic there, as #345 left it; that is the one-line revert after
+  # 0.34.0. Nothing else reads this, and `semgrep-sast` stays manual on main
+  # whatever it says.
+  SAST_ON_MAIN: "manual"
 
   # The CI image is the Dockerfile's `toolchain` stage. Bump the tag when that
   # stage changes in a way the published image must reflect immediately —
@@ -210,6 +332,12 @@ variables:
   services:
     - name: docker:29.1.4-dind
       alias: docker
+      # The project runners on WSL and the operator's laptop sit behind a
+      # tunnel with MTU 1420; dind's own bridge defaults to 1500, so every
+      # TLS download inside the build (composer, npm) stalled with "SSL
+      # connection timeout" (pipeline 3342, #586). 1400 fits under every
+      # runner here and costs the shared hosts nothing measurable.
+      command: ["--mtu=1400"]
   variables:
     # dind's TLS certificates live in a volume the job container only sees when
     # the runner is configured to share `/certs/client`; these runners are not,
@@ -419,6 +547,8 @@ docs:only:
 # file nobody formatted — in about a minute and a half rather than six.
 
 verify:format:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: verify
   extends: .php-js
   variables: *offline-services
@@ -439,11 +569,52 @@ verify:format:
         files: [package-lock.json]
       paths: [.cache/npm]
       policy: pull-push
+    # prettier's result cache (#580): which files passed with which content.
+    # The file inside is named after a hash of everything that configures
+    # prettier, so one constant key is safe — see `contrib/ci-format.sh`. Only
+    # the full check uses it; runner-local on the project runners, which have
+    # no distributed cache.
+    - key: prettier
+      paths: [.cache/prettier]
+      policy: pull-push
   script:
-    - composer lint:check
-    - npm run format:check
+    # What pint and prettier owe (#580). The whole repository cost 52 s of
+    # pint and 126 s of prettier on top of the install (pipelines 3265-3304,
+    # 155-525 s per job). The review pipeline of a merge request into develop
+    # (`PIPELINE_ROLE` review, `REVIEW_PIPELINE_DEPTH` not full, #583) checks
+    # only the files its diff changed — `CI_MERGE_REQUEST_DIFF_BASE_SHA`
+    # against HEAD, `contrib/ci-changed-files.sh`, the same diff `test:php`
+    # takes — pint on the `.php` files, `prettier --check --ignore-unknown` on
+    # what `npm run format:check` covers. Every other pipeline runs the whole
+    # check as before, prettier now with its cache: the merge train (the
+    # verdict on the tree that lands; the script never looks at its event
+    # type, any role but `review` is strict), develop and main, a merge
+    # request into main, a diff that cannot be computed, and a change to a
+    # formatter's configuration (pint.json, .prettierrc*, .editorconfig,
+    # package.json and the lockfiles, the Tailwind stylesheet). A selection
+    # that cannot be made is never a skipped check. The log says which and why
+    # on the `format selection:` lines; `.ai/rules/ci.md` has the rest.
+    #
+    # Steps below this one are independent of it and of each other's order.
+    - bash contrib/ci-format.sh
+    # The committed TypeScript types must be what the Data classes generate
+    # (#579). The transformer rewrites every file under
+    # resources/js/types/generated and removes the ones no module produces any
+    # more, so anything git reports there afterwards is a missed
+    # `php artisan typescript:transform`. Measured locally at about a second:
+    # no services, no wayfinder, prettier over twenty files.
+    - php artisan typescript:transform
+    - |
+      if [ -n "$(git status --porcelain -- resources/js/types/generated)" ]; then
+        git status --short -- resources/js/types/generated
+        git --no-pager diff --stat -- resources/js/types/generated
+        echo "The committed TypeScript types are stale: run php artisan typescript:transform and commit resources/js/types/generated." >&2
+        exit 1
+      fi
 
 verify:lint:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: verify
   extends: .php-js
   variables: *offline-services
@@ -486,6 +657,8 @@ verify:observability:
 ########## analyse ##########
 
 analyse:php:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: analyse
   extends: .php
   variables: *offline-services
@@ -501,6 +674,8 @@ analyse:php:
     - php artisan api:openapi --check
 
 analyse:js:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: analyse
   extends: .js
   # Tier 1. Inherits verify:lint's generated routes and actions rather than
@@ -513,6 +688,8 @@ analyse:js:
 ########## test ##########
 
 test:js:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: test
   extends: .js
   # Tier 0. vitest.config.ts is deliberately standalone — no Laravel, no
@@ -522,16 +699,146 @@ test:js:
   script:
     - npm run test:js
 
-test:php:
-  stage: test
+build:test-assets:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
+  # In `prepare`, beside the toolchain image: it is what the test stage runs
+  # on, not a check of its own. `needs:` orders it after the image.
+  stage: prepare
   extends: .php-js
-  # Tier 1, and the critical path of every merge request. It deliberately does
-  # not wait for verify:lint: `npm run build:ssr` runs wayfinder itself, so
-  # starting at pipeline time and generating its own copy beats idling for four
-  # minutes to inherit one. Worth re-measuring now that #140 has cut the suite
-  # itself: the shorter the suite, the more the wait would dominate.
+  # Everything the `test:php` shards would otherwise each make for themselves
+  # (#582): the Vite manifest and bundle, the SSR bundle, the generated
+  # Wayfinder routes, and the merge request's test selection. Built once here
+  # and handed on as an artifact, so three shards do not pay ~100 s of
+  # `build:ssr` three times on the same shared hosts.
+  #
+  # Tier 1, like the shards — it exists for them. Nothing it runs needs a
+  # database or a cache (wayfinder and Vite read files), so it runs offline:
+  # the same five values the Dockerfile's build stage sets for the same
+  # `build:ssr` (#264), which also keeps the wayfinder boot at about a second.
+  # Vite bakes only `VITE_*`, and those come from the `.env.example` copy here
+  # exactly as they did inside `test:php`.
+  variables: *offline-services
   rules: *tier-reviewed
   needs: [prepare:toolchain]
+  script:
+    # What runs (#565), decided here once so that every shard reads the same
+    # answer: computed per shard, a fetch that failed in one shard and not in
+    # another would let two shards plan over different file lists and drop a
+    # file between them. develop and main run the whole suite: `publish:image`
+    # needs `test:php`, and the integration branch is where a break between two
+    # modules has to show. A merge request into develop runs only the test
+    # directories its diff maps to — `contrib/ci-test-selection.sh`, built on
+    # the mapping `composer verify` already uses — plus tests/Unit, whose
+    # architecture test guards the module boundaries. The whole suite runs
+    # instead when the diff reaches every test (config, routes, database, the
+    # lockfile, the platform module, the test bootstrap), holds a path no rule
+    # of the mapping covers (lang/, the Dockerfile, this file …), or cannot be
+    # computed at all: a selection that could not be made is never a skipped
+    # test. A merge request into main — the release — runs everything. The
+    # trade is accepted: a change in one module that breaks another module's
+    # tests is first seen on develop. Every branch of this logs a
+    # `test selection:` line, and the shards repeat the answer.
+    #
+    # Which of a merge request's two pipelines this is matters too (#583):
+    # the selection script reads `PIPELINE_ROLE` and `REVIEW_PIPELINE_DEPTH`
+    # from the pipeline's variables and, in a light review, never answers
+    # `full` — the merge train runs the whole suite. The release shortcut
+    # below follows the same contract: it does less only when the role is
+    # exactly `review` and the depth is not `full`, so a release merge
+    # request's review gets the bounded selection and its train the whole
+    # suite. It never branches on `merge_train`.
+    #
+    # The diff is `CI_MERGE_REQUEST_DIFF_BASE_SHA` (the merge base) against
+    # HEAD. The shallow clone usually holds the base already; when it does not,
+    # fetching that one commit by sha is cheaper than `GIT_DEPTH: "0"`, which
+    # `docs:only` can afford only because it is a two-second alpine job.
+    # `--no-renames`: a moved file must list its old path too, or the module
+    # it left would not be tested.
+    - |
+      selection=full
+      light_review=
+      if [ "${PIPELINE_ROLE:-}" = review ] && [ "${REVIEW_PIPELINE_DEPTH:-light}" != full ]; then
+        light_review=yes
+      fi
+      if [ "$CI_PIPELINE_SOURCE" != "merge_request_event" ]; then
+        echo "test selection: full suite (a push to develop or main runs everything)"
+      elif [ "$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" = "main" ] && [ -z "$light_review" ]; then
+        echo "test selection: full suite (merge request into main, pipeline role ${PIPELINE_ROLE:-unset})"
+      else
+        base="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-}"
+        echo "test selection: merge request diff against ${base:-<no base sha>}"
+        if [ -n "$base" ] \
+           && { git cat-file -e "$base^{commit}" 2>/dev/null \
+                || git fetch --quiet --no-tags --depth=1 origin "$base"; } \
+           && changed=$(git diff --name-only --no-renames "$base" HEAD) \
+           && selection=$(printf '%s\n' "$changed" | bash contrib/ci-test-selection.sh); then
+          :
+        else
+          selection=full
+          echo "test selection: full suite (the merge request diff could not be turned into a selection)"
+        fi
+      fi
+      printf '%s\n' "$selection" > test-selection.txt
+    # Feature tests resolve Inertia pages through the Vite manifest, so the
+    # build has to precede the suite or every page test 500s. The Vite plugin
+    # generates wayfinder as part of this; tests/Feature/HubComponentBoundaryTest
+    # reads the generated route files, so they travel with the bundle. The SSR
+    # bundle is built too: SettingsLayoutTest asserts server-rendered HTML,
+    # which only exists when an SSR process answers (config/inertia.php has
+    # SSR on by default, ADR-0049 §6). Whatever a selection chose, this always
+    # runs, so a Vue compile error fails the pipeline here.
+    - npm run build:ssr
+    # The door's service worker must precache the offline client's whole
+    # static-import closure; a chunk Rollup splits off later breaks a cold
+    # offline start silently otherwise (Task 3.13 found two such).
+    - npm run entrance:precache-check
+  artifacts:
+    # A day, like verify:lint's routes: long enough that a shard retried the
+    # next morning still finds what it needs (a job whose `needs:` artifact
+    # has expired fails), short enough not to keep ~25 MB per pipeline.
+    expire_in: 1 day
+    paths:
+      - public/build
+      - bootstrap/ssr
+      - resources/js/routes
+      - resources/js/actions
+      - resources/js/wayfinder
+      - test-selection.txt
+    # The SSR bundle's source maps are more than half of it (~16 of 30 MB)
+    # and nothing in a test run reads them: node loads them only with
+    # --enable-source-maps.
+    exclude:
+      - bootstrap/ssr/**/*.map
+
+test:php:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 45m
+  stage: test
+  extends: .toolchain
+  # Tier 1, and the critical path of every pipeline that runs it — so it is
+  # split (#582). One job ran the whole suite in 1138-1489 s plus ~160 s of
+  # setup (pipelines 3265-3304) while most of the eight runner slots sat idle
+  # after the first few minutes; now `parallel` runs it as `test:php 1/3`,
+  # `2/3`, `3/3`, each on a duration-balanced third of the test files. The job
+  # name stays `test:php`: `needs: [test:php]` (publish:image) waits for every
+  # instance, and that is the whole gate.
+  #
+  # Three, not more. Pipeline 3311 measured 8054 s of summed test time: 2685 s
+  # per shard, ~447 s on six workers — and tests/Unit/ArchitectureTest.php
+  # alone is ~435-466 s, a floor no fourth shard lowers. Two shards can land
+  # on one host (`-alpha`/`-bravo` are slots of the same machine; 3317's
+  # shards 1 and 2 did, 622 s and 626 s of tests against 441 s alone). Every shard also pays
+  # its own install, artifact download, services and one `migrate:fresh` per
+  # worker (~130 s before the first test), and a merge request pipeline and
+  # its merge train pipeline run at the same time: 2 × 3 shards still leave
+  # two of the eight slots for everything else. Raise it once that file is
+  # faster and the shards' test time, not their setup, dominates.
+  parallel: 3
+  rules: *tier-reviewed
+  # The shards no longer build: `build:test-assets` hands them the manifest,
+  # both bundles, the generated routes and the test selection.
+  needs: [prepare:toolchain, build:test-assets]
   # The suite runs against PostgreSQL, not SQLite: phpunit.xml overrides
   # DB_DATABASE and nothing else, so the connection stays pgsql. Several tests
   # depend on that on purpose — Resources' exclusion constraints (ADR-0020) and
@@ -553,13 +860,64 @@ test:php:
     POSTGRES_USER: konventix
     POSTGRES_PASSWORD: password
     # Laravel's Dotenv is immutable: a real environment variable wins over the
-    # .env copied above, which still carries the compose hostnames.
+    # .env the setup step copies, which still carries the compose hostnames.
     DB_HOST: postgres
     DB_DATABASE: testing
     DB_USERNAME: konventix
     DB_PASSWORD: password
     REDIS_HOST: redis
   script:
+    # This shard's files, before anything is installed: the planner is plain
+    # PHP, and a shard with nothing to run should end in seconds rather than
+    # after a minute of composer and npm. `contrib/ci-test-shard.php` splits
+    # the selection `build:test-assets` made (the whole suite: phpunit.xml's
+    # own directories) by the per-file seconds in `contrib/test-timings.json`,
+    # longest first onto the shard with the least so far — deterministic, so
+    # every shard computes the same partition and keeps its own part, and
+    # every file runs in exactly one shard (tests/Unit/CiTestShardTest.php).
+    # A selection that splitting would not speed up runs whole in shard 1
+    # and the others log why and exit 0: under four minutes on one shard, or
+    # held up by one long file — tests/Unit is in every selection, and its
+    # ArchitectureTest alone was ~435 s in pipeline 3311, so three shards
+    # would all wait on it. The whole suite is always split. Paratest's own
+    # `--shard` splits by count and cannot be fed a selection, so it is not
+    # used.
+    #
+    # The files reach the runner the way the selection's directories used
+    # to: `--parallel` takes a single path (several are "Too many arguments"),
+    # so they go in as a copy of phpunit.xml with one suite of `<file>`s,
+    # `contrib/ci-test-config.sh`, heaviest first — paratest hands files to
+    # its workers in that order, so the long ones do not start last.
+    - |
+      selection=$(cat test-selection.txt 2>/dev/null || true)
+      if [ -z "$selection" ]; then
+        # Never seen; every shard downloads the same artifact, so they would
+        # all land here together and still agree on the partition.
+        echo "test selection: full suite (build:test-assets left no test-selection.txt)"
+        selection=full
+      elif [ "$selection" = full ]; then
+        echo "test selection: full suite (decided in build:test-assets)"
+      fi
+      if [ "$selection" = full ]; then
+        dirs=
+      else
+        echo "test selection: $(printf '%s\n' "$selection" | paste -sd' ' -) (decided in build:test-assets)"
+        dirs=$selection
+      fi
+      # $dirs and $shard_files are split on purpose: one word per path.
+      shard_files=$(php contrib/ci-test-shard.php "${CI_NODE_INDEX:-1}" "${CI_NODE_TOTAL:-1}" $dirs) \
+        || { echo "test shard: contrib/ci-test-shard.php could not plan this shard" >&2; exit 1; }
+      if [ -z "$shard_files" ]; then
+        exit 0
+      fi
+      bash contrib/ci-test-config.sh $shard_files > phpunit.selection.xml
+    - !reference [.setup, php]
+    # The SSR process imports vue, @inertiajs/vue3 and the UI libraries from
+    # node_modules at run time — `vite build --ssr` externalises them — and
+    # every one of them is a runtime `dependency` in package.json. Nothing
+    # else in a shard runs node, so the dev toolchain (vite, eslint,
+    # vue-tsc …) stays out: about half of `npm ci`'s tree.
+    - npm ci --omit=dev --no-audit --no-fund
     # The runner only waits for the service port to open; Postgres accepts a
     # connection slightly before initdb has handed over the database.
     - |
@@ -567,21 +925,10 @@ test:php:
         php -r 'new PDO("pgsql:host=postgres;dbname=testing", "konventix", "password");' 2>/dev/null && break
         sleep 1
       done
-    # Feature tests resolve Inertia pages through the Vite manifest, so the
-    # build has to precede the suite or every page test 500s. The Vite plugin
-    # generates wayfinder as part of this, which is what lets the job stand on
-    # its own instead of waiting for verify:lint's artifact. The SSR bundle is
-    # built too: SettingsLayoutTest asserts server-rendered HTML, which only
-    # exists when an SSR process answers (config/inertia.php has SSR on by
-    # default, ADR-0049 §6).
-    - npm run build:ssr
-    # The door's service worker must precache the offline client's whole
-    # static-import closure; a chunk Rollup splits off later breaks a cold
-    # offline start silently otherwise (Task 3.13 found two such).
-    - npm run entrance:precache-check
     # Backgrounded so it outlives this command; the runner reaps it at job end.
     # Inertia falls back to client rendering while it warms up, so the sleep is
-    # what makes the first suite request deterministic.
+    # what makes the first suite request deterministic. The bundle is
+    # build:test-assets' `bootstrap/ssr`.
     - nohup php artisan inertia:start-ssr > ssr.log 2>&1 &
     - sleep 3
     # Laravel gives every worker its own database, testing_test_1…n, created
@@ -590,25 +937,32 @@ test:php:
     # its child the resolved database name, the Redis test keys by ULID).
     # Before: 581s of suite on one core in pipeline 1609, 2265 tests.
     #
-    # Six workers, not one per core. Paratest hands out whole *files*, so the
-    # suite can never finish before its slowest file, and
-    # tests/Feature/SeedDemoDataCommandTest.php alone takes 92s of the 538s
-    # the 269 files add up to (#262). Measured on an idle 24-core machine:
+    # Six workers per shard, not one per core. Paratest hands out whole
+    # *files*, so a run can never finish before its slowest file, and
+    # tests/Feature/SeedDemoDataCommandTest.php alone took 92s of the 538s
+    # the 269 files added up to (#262). Measured on an idle 24-core machine:
     # 4 workers 91s, 8 workers 91s, 12 workers 92s, 16 workers 84s, 24
     # workers 97s. Everything from four upwards is the same number, because
     # from there the rest of the suite already hides behind that one file.
     # Six leaves a little headroom and stops a 16-core runner from spawning
     # sixteen workers, and sixteen Postgres databases, for nothing — the
     # runners are shared, and a job that grabs every core slows the jobs
-    # beside it. Raise this when #262 lowers the floor, not before.
+    # beside it, the other shards included. Raise this when #262 lowers the
+    # floor, not before.
+    #
+    # `--log-junit`: the shards' reports are GitLab's test report on the
+    # merge request, and the input `contrib/ci-test-timings.php` turns into
+    # the next `contrib/test-timings.json`.
     - |
       procs=$(nproc)
       [ "$procs" -gt 6 ] && procs=6
-      php artisan test --parallel --processes="$procs"
+      php artisan test --parallel --processes="$procs" --configuration=phpunit.selection.xml --log-junit=junit.xml
   artifacts:
     when: always
     expire_in: 1 week
-    paths: [ssr.log]
+    paths: [ssr.log, junit.xml]
+    reports:
+      junit: junit.xml
 
 ########## scan ##########
 #
@@ -616,9 +970,11 @@ test:php:
 # findings, and `scan:gate` is the manual job that turns a report into a
 # verdict — its allow_failure only covers a report going missing, not what it
 # finds. `secret_detection` is automatic everywhere it runs; since #345,
-# `gitlab-advanced-sast` and `gemnasium-dependency_scanning` are automatic on
-# main too, alongside the tests, and manual everywhere else (`semgrep-sast`
-# stays manual on main as well — see its own job). All of them carry
+# `gemnasium-dependency_scanning` is automatic on main too, alongside the
+# tests, and manual everywhere else. `gitlab-advanced-sast` was automatic on
+# main as well until the 0.34.0 cycle and is again whenever `SAST_ON_MAIN`
+# (top of this file) is not "manual" (#565); `semgrep-sast` stays manual on
+# main whatever it says — see its own job. All of them carry
 # `needs: []` and need neither the toolchain image nor a green verify, so
 # they are playable from the start. A tag runs none of them (see the top of
 # this file); pressing `container_scanning` and then both gates on the
@@ -650,15 +1006,33 @@ gitlab-advanced-sast:
   stage: scan
   # Twenty-seven to fifty minutes for the cross-file taint analysis, which is
   # the part worth having and the part no hardware shortens. Manual on a merge
-  # request and on develop; automatic on main since #345, parallel to the
-  # tests, so the commit a release tag names has already been scanned once —
-  # a tag itself runs no scanner (see the top of this file). Findings land in
-  # the security widget either way; press `scan:gate` for the verdict.
+  # request and on develop. On main it was automatic from #345, parallel to
+  # the tests, so the commit a release tag names had already been scanned
+  # once; for the 0.34.0 cycle (#565) it is manual there too, because at
+  # 1787 s it was the critical path of every main pipeline. `SAST_ON_MAIN`
+  # (top of this file) is the switch: "manual" makes the main rule below
+  # `when: manual`, any other value makes it automatic again. Press it once on
+  # the release commit before tagging — a tag itself runs no scanner (see the
+  # top of this file). Findings land in the security widget either way; press
+  # `scan:gate` for the verdict, and press this first, or the gate fails on
+  # the report it cannot find.
+  #
+  # Rules of its own rather than `*tier-scan`: `gemnasium-dependency_scanning`
+  # keeps that anchor, and its main rule has to stay automatic.
   #
   # Not in the same pipeline as `semgrep-sast`: both write gl-sast-report.json
   # and the gate reads whichever landed last. `semgrep-sast` stays manual on
   # every ref, including main, so the two can never both be automatic there.
-  rules: *tier-scan
+  rules:
+    - if: $PIPELINE_SHAPE == "docs"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "main" && $SAST_ON_MAIN == "manual"
+      when: manual
+    - if: $CI_COMMIT_BRANCH == "main"
+    - if: $CI_COMMIT_BRANCH == "develop"
+      when: manual
   needs: []
   allow_failure: true
   # The template keys the chunking metrics (`scan_metrics.csv`) by ref, with the
@@ -733,11 +1107,12 @@ gitlab-advanced-sast:
 semgrep-sast:
   stage: scan
   # Manual on every ref, including main (#345) — not `*tier-scan`, on purpose.
-  # `gitlab-advanced-sast` is automatic on main now, and both write
-  # gl-sast-report.json: automatic on both would race and leave the gate
-  # reading whichever landed last. The cheap SAST — single-file pattern
-  # matching, no cross-file dataflow, about a minute — stays a press-by-hand
-  # fallback.
+  # `gitlab-advanced-sast` is automatic on main whenever `SAST_ON_MAIN` is
+  # not "manual" (#565), and both write gl-sast-report.json: automatic on
+  # both would race and leave the gate reading whichever landed last. So this
+  # job ignores the variable and stays manual either way. The cheap SAST —
+  # single-file pattern matching, no cross-file dataflow, about a minute —
+  # stays a press-by-hand fallback.
   rules:
     - if: $PIPELINE_SHAPE == "docs"
       when: never
@@ -926,8 +1301,18 @@ build:image:
     # On a merge request only when the change could plausibly break the build.
     # A one-line Vue change cannot, and making every review wait ten minutes to
     # prove that again is the single biggest thing that was wrong here.
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      changes:
+    #
+    # And once, not twice (#583): the build is 445-611 s of dind on a merge
+    # request that touches one of the files below, and the train builds the
+    # tree that lands on develop anyway. So the review pipeline keeps the job
+    # playable — an author who changed the Dockerfile presses it for early
+    # proof — and the train runs it by itself. `allow_failure: true` is not
+    # optional beside `when: manual`, see the scanners. `REVIEW_PIPELINE_DEPTH:
+    # "full"` makes the review build automatically again.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $PIPELINE_ROLE == "review" && $REVIEW_PIPELINE_DEPTH != "full"
+      when: manual
+      allow_failure: true
+      changes: &image-inputs
         - Dockerfile
         - .dockerignore
         - docker/**/*
@@ -939,6 +1324,8 @@ build:image:
         # that publish an image are develop's and main's, not a review's or
         # a tag's (#345).
         - .gitlab-ci.yml
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: *image-inputs
   # Nothing here comes from the rest of the pipeline: the Dockerfile builds
   # from the source tree and generates its own routes and bundle inside. The
   # `needs:` list this job used to carry — verify, analyse, test, scan:gate —
@@ -985,12 +1372,22 @@ build:image:
       # start, so the running app still shows the release version there.
       # Only a bare `docker run`/compose.prod-local.yaml of this image would
       # now see the commit sha instead of a semver string.
+      #
+      # The same two facts the console shows (D-PLT-16, D-PLT-17) travel as
+      # APP_COMMIT and APP_BUILD_DATE. They are what the chart does not set:
+      # APP_VERSION is the SemVer the chart's ConfigMap writes, while the
+      # commit and the moment can only come from the build, so they are baked
+      # in and survive into the cluster. The date is the build's own clock in
+      # UTC, ISO 8601, taken once so the ENV and the OCI label agree.
+      build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
       # shellcheck disable=SC2086
       docker buildx build \
         --load \
         --tag "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" \
         --build-arg "APP_VERSION=$CI_COMMIT_SHA" \
         --build-arg "SENTRY_RELEASE=$CI_COMMIT_SHA" \
+        --build-arg "APP_COMMIT=$CI_COMMIT_SHA" \
+        --build-arg "APP_BUILD_DATE=$build_date" \
         --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE/cache:build" \
         $cache_to \
         .
@@ -1031,6 +1428,19 @@ build:image:
       grep -qE '^opcache.validate_timestamps => Off => Off$' php-i.txt || { echo "opcache.validate_timestamps is not off in the runtime image" >&2; docker stop smoke; exit 1; }
       grep -qE '^opcache.enable_cli => Off => Off$' php-i.txt || { echo "opcache.enable_cli is on, which makes validate_timestamps=0 unsafe for the entrypoint's cache calls" >&2; docker stop smoke; exit 1; }
       grep -qE '^zend.assertions => -1 => -1$' php-i.txt || { echo "zend.assertions is not -1 in the runtime image" >&2; docker stop smoke; exit 1; }
+    # D-PLT-16/D-PLT-17: the console's "which build is this" comes from these
+    # two variables and the OCI labels, and none of them is visible to a test
+    # of the application — only the built image shows that the build arguments
+    # reached the runtime stage's ENV and LABEL. The commit must be the one
+    # this job built; the date only has to be the ISO 8601 UTC form
+    # `InstanceVersion` parses, since the clock is the build's own.
+    - |
+      commit=$(docker exec smoke printenv APP_COMMIT || true)
+      test "$commit" = "$CI_COMMIT_SHA" || { echo "APP_COMMIT in the runtime image is '$commit', not $CI_COMMIT_SHA" >&2; docker stop smoke; exit 1; }
+      built=$(docker exec smoke printenv APP_BUILD_DATE || true)
+      echo "$built" | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' || { echo "APP_BUILD_DATE in the runtime image is '$built', not an ISO 8601 UTC timestamp" >&2; docker stop smoke; exit 1; }
+      revision=$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG")
+      test "$revision" = "$CI_COMMIT_SHA" || { echo "the image label org.opencontainers.image.revision is '$revision', not $CI_COMMIT_SHA" >&2; docker stop smoke; exit 1; }
     # #257: root owns the artifact and the runtime user owns only the two
     # directories it has to write. The Dockerfile test pins the text of the
     # COPY lines; only the running container can show the result — a base image

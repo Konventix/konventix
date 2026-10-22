@@ -6,6 +6,50 @@
 
 ## Next
 
+- [x] `Audience\TicketHolding` (0.34.0 X02, #572, D-PLT-23, ADR-0085):
+      "holds a valid ticket for this event" in `EventAudience`'s shape —
+      tagged `TicketHoldingContributor`s (Admission's), scoped, not
+      memoised, false/null with none tagged. `Events\AdmissionLockRequested`
+      and `Events\AdmissionLockReleased` are the request events an origin
+      module dispatches after its commit; Admission listens.
+- [x] Dates follow the reader's language (#569, ADR-0088, D-PLT-19 to
+      D-PLT-22, feedback on `event.show` in 0.33.0): worded dates in
+      `datetime.ts` use the translation locale, never the one derived from the
+      operator's numeric pattern; `DateFormat`/`TimeFormat` gain `automatic`
+      (new operators start on it, existing ones keep their value);
+      `formatEventDateTime()`/`formatEventRange()` word an event's ISO
+      instant on the event's clock with a zone hint only for a reader whose
+      clock differs; `OperatorDateTimeFormat` gains the worded methods the
+      ticket PDF uses.
+- [ ] Mail payload dates under `automatic`: a listener that bakes a date into
+      the payload (`cartHoldExpiresAt`, `offerExpiresAt`, `reservationUntil`,
+      the claim-link expiry, …) runs before Messaging resolves the recipient's
+      locale, so `automatic` writes it in the worker's locale; a fixed pattern
+      is unaffected. Move the formatting inside the recipient's
+      `Locales::within()` window, or format it at render time.
+- [ ] `en` has no abbreviation of its own for central European time, so an
+      English reader sees "GMT+1" beside an event in Berlin where a German one
+      sees "MEZ". If operators ask for "CET", the hint can borrow `en-GB`'s
+      names for the zone label only.
+- [x] One instance-version service (D-PLT-16, D-PLT-17, #568):
+      `Environment\InstanceVersion` (`full()`, `public()`, `commit()`,
+      `shortCommit()`, `buildDate()`), `APP_COMMIT`/`APP_BUILD_DATE` baked by
+      `build:image` and into the OCI labels, the footer prop and the ribbon on
+      Major.Minor, the console sidebar showing the exact build, the cache
+      keys on the full version.
+- [x] The `instance-version` block (D-PLT-18, #603): `Blocks\Types\
+      InstanceVersionBlock` (`ViewerIndependent`, renders
+      `InstanceVersion::public()` with an optional prefix), its editor and
+      Vue component, on the footer whitelist and the page composer;
+      `Footer\DefaultFooterVersion` puts it into the first operator-wide
+      column (migration for existing operators, `konventix:install` for a
+      new one, the demo seed); the hard-coded line in `AppFooter.vue` and the
+      shared `footer.version` prop are gone.
+- [ ] Offer the `instance-version` block on footer columns only, if
+      operators put it into page bodies where it reads oddly. The registry
+      has no per-surface restriction (`BlockEditorSurface` only tells an
+      editor-context hook where it is), so it would need one for every
+      composer, not a special case for this block.
 - [x] Per-brand data cache (0.24.0, spec §4a, plan Task 4):
       `Caching\BrandCache` (scoped, `cache.brand_store`, per-brand version
       key with an eviction guard, release in every key) holds the host →
@@ -109,6 +153,29 @@
 - [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
       response header (ingress log); a counter would cost a Redis write on
       every hit. Decide after the 0.24.0 load test whether it earns one.
+- [x] Block infrastructure before new blocks (0.34.0, D-PLT-15, #570):
+      `Blocks\ViewerIndependent` replaces `BlockCompositionRenderer::
+      VIEWER_INDEPENDENT` — the eleven listed types declare it in their own
+      modules, `BlockCompositionCacheTest` pins them; the editor-context
+      hook `Blocks\ProvidesEditorContext` (collected by
+      `Blocks\BlockEditorContexts` into `Data\Blocks\BlockEditorContextData`
+      on the page editor and both footer column composers, handed to each
+      editor as `options`); `BrandCache` stale-while-revalidate with a fill
+      lock (`brand-fill:{key}`, grace `STALE_SECONDS` = 30 s capped by the
+      TTL, fail-open when the lock cannot be asked for); the guest page
+      cache keeps a page with a `LimitsCacheTtl` block fresh no longer than
+      that block (`GuestPageCache::limitTtl()`).
+- [ ] `BrandCache` has no lock on a cold miss: right after a brand bump
+      every key of the brand is new and concurrent first readers compute
+      together (as on the guest page cache). Measure at the next load test
+      whether a bump under 10k users needs a short wait-for-the-filler.
+- [ ] The competition prizes and both gallery editors still fetch their
+      choices over HTTP with `context.brandId`; they could take them from
+      `ProvidesEditorContext` like the wave-2 editors. Not urgent.
+- [x] The footer's block list was written twice
+      (`UpdateFooterColumns::FOOTER_BLOCKS` and `FooterLinksAdminController`);
+      the controller now reads the Action's public constant, so a block added
+      to the footer goes into one place (#603).
 
 - [x] The live-event hub, Platform's half (0.9.0 sub-project A, design
       2026-09-22, tasks 8–14). `platform_hub_access` + `Models\HubAccess`
@@ -878,7 +945,7 @@ depends on brand resolution and gating working.
       StaticPageController at `/pages/{slug}`, unknown/inactive types skipped.
 - [x] laravel-data → TypeScript pipeline: TypeScriptTransformerServiceProvider
       scans `app/` + every module's `src/Data` and `src/Enums` into
-      `resources/js/types/generated.d.ts`; regenerate with
+      `resources/js/types/generated/<module>.d.ts` (#579); regenerate with
       `composer types:generate`.
 - [x] Reverb serves brands from the database (ADR-0025):
       `Realtime/BrandApplicationProvider` (driver `brands`, selected via

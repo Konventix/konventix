@@ -5,6 +5,7 @@ import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import {
     desk as competitionDesk,
     entrants as competitionEntrants,
@@ -34,8 +35,18 @@ import { undo as undoCheckIn } from '@/routes/admin/entrants/check-in';
  * Console copy is English. Timestamps go through `formatDateTime()`, which
  * reads the operator's own zone and format (.ai/rules/js.md).
  *
+ * **Where a team sits** (F3c, D-RES-04). Each team has a "Show seats" button;
+ * the team it selects is handed to the panels other modules put in the
+ * `competition.desk.check-in` UI slot (ADR-0003) as `subject-ids` — the roster's
+ * user ids — and `subject-names`, and Resources' seat locator marks the
+ * members' places on the plan. Competition reads nothing of Resources: it
+ * knows its members and renders what the slot names, if anything. The panel
+ * says "no seat" for a member without one, and renders nothing at all for a
+ * desk account that may not look at the hall.
+ *
  * a11y: the door state is a word, never colour alone, and every button
- * carries its own text (.ai/rules/js.md).
+ * carries its own text (.ai/rules/js.md); "Show seats" is a toggle
+ * (`aria-pressed`) named for its team.
  */
 type Member = { userId: string; displayName: string; atTheDoor: boolean };
 
@@ -62,7 +73,27 @@ const props = defineProps<{
         selfServiceIsOpen: boolean;
     };
     entrants: EntrantRow[];
+    /** Other modules' panels for the desk (`competition.desk.check-in`). */
+    slots: {
+        module: string;
+        component: string;
+        props: Record<string, unknown>;
+    }[];
 }>();
+
+// The team whose seats are shown, by entrant id.
+const seatEntrantId = ref<string | null>(null);
+
+const seatEntrant = computed(
+    () =>
+        props.entrants.find((entrant) => entrant.id === seatEntrantId.value) ??
+        null,
+);
+
+function toggleSeats(entrant: EntrantRow): void {
+    seatEntrantId.value =
+        seatEntrantId.value === entrant.id ? null : entrant.id;
+}
 
 const checkedIn = computed(() =>
     props.entrants.filter((entrant) => entrant.state === 'checked_in'),
@@ -217,6 +248,35 @@ function undo(entrant: EntrantRow): void {
             </p>
         </section>
 
+        <template
+            v-for="slot in slots"
+            :key="`${slot.module}-${slot.component}`"
+        >
+            <component
+                :is="resolveRegisteredComponent(slot.component)"
+                v-if="resolveRegisteredComponent(slot.component)"
+                v-bind="slot.props"
+                :subject-ids="
+                    seatEntrant === null
+                        ? []
+                        : seatEntrant.members.map((member) => member.userId)
+                "
+                :subject-names="
+                    Object.fromEntries(
+                        (seatEntrant?.members ?? []).map((member) => [
+                            member.userId,
+                            member.displayName,
+                        ]),
+                    )
+                "
+                :heading="
+                    seatEntrant === null
+                        ? undefined
+                        : $t('Seats of :team', { team: seatEntrant.teamName })
+                "
+            />
+        </template>
+
         <section class="flex flex-col gap-3">
             <h2 class="text-lg font-medium text-text">{{ $t('Waiting') }}</h2>
 
@@ -276,9 +336,26 @@ function undo(entrant: EntrantRow): void {
                     <InputError :message="refusals[entrant.id]" />
                 </div>
 
-                <Button size="sm" @click="checkIn(entrant)">{{
-                    $t('Check in')
-                }}</Button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Button
+                        v-if="slots.length > 0"
+                        size="sm"
+                        variant="outline"
+                        :aria-pressed="seatEntrantId === entrant.id"
+                        :aria-label="
+                            $t('Show seats of :team', {
+                                team: entrant.teamName,
+                            })
+                        "
+                        data-test="show-seats"
+                        @click="toggleSeats(entrant)"
+                    >
+                        {{ $t('Show seats') }}
+                    </Button>
+                    <Button size="sm" @click="checkIn(entrant)">{{
+                        $t('Check in')
+                    }}</Button>
+                </div>
             </article>
         </section>
 
@@ -307,9 +384,29 @@ function undo(entrant: EntrantRow): void {
                     <InputError :message="refusals[entrant.id]" />
                 </div>
 
-                <Button variant="outline" size="sm" @click="undo(entrant)">{{
-                    $t('Undo check-in')
-                }}</Button>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Button
+                        v-if="slots.length > 0"
+                        size="sm"
+                        variant="outline"
+                        :aria-pressed="seatEntrantId === entrant.id"
+                        :aria-label="
+                            $t('Show seats of :team', {
+                                team: entrant.teamName,
+                            })
+                        "
+                        data-test="show-seats"
+                        @click="toggleSeats(entrant)"
+                    >
+                        {{ $t('Show seats') }}
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        @click="undo(entrant)"
+                        >{{ $t('Undo check-in') }}</Button
+                    >
+                </div>
             </article>
         </section>
     </div>

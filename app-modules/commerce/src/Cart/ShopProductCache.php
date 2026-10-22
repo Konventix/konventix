@@ -95,8 +95,10 @@ final class ShopProductCache
 
     /**
      * Overwrites `soldOut` and every variant's `remaining` from one read of
-     * the stock columns. The database stays the arbiter at add-to-cart; this
-     * is display only.
+     * the stock columns, and `preOrderClosed` from the cached deadline
+     * against the clock (D-COM-33: a deadline passes without any write, so
+     * the flag is never cached). The database stays the arbiter at
+     * add-to-cart; this is display only.
      *
      * @param  list<array<string, mixed>>  $products
      * @return list<array<string, mixed>>
@@ -120,6 +122,8 @@ final class ShopProductCache
 
             $product['variants'] = $variants;
             $product['soldOut'] = collect($variants)->every(static fn (array $variant): bool => $variant['remaining'] === 0);
+            $deadline = $product['preOrderDeadlineAt'] ?? null;
+            $product['preOrderClosed'] = is_string($deadline) && now()->greaterThanOrEqualTo(CarbonImmutable::parse($deadline));
 
             return $product;
         }, $products);

@@ -11,25 +11,33 @@ use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\PlanVersion;
+use Konventix\Resources\Models\PlanViewPreset;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\ResourceCompetitionEntrant;
 
 /**
  * Resources' contribution to GDPR export and deletion (design §9.5).
  *
- * Three places point at a person: `resource_claims.registrant_user_id`
+ * Four places point at a person: `resource_claims.registrant_user_id`
  * (who may pick for a registration), `resource_plans.created_by` and
- * `resource_plan_versions.created_by` (who drew the plan), and
+ * `resource_plan_versions.created_by` (who drew the plan),
+ * `resource_plan_views.created_by` (who saved a named view of a plan, F3b),
+ * and
  * `resource_bookings.holder_id` where `holder_type` is `operator` (an
- * orga reservation made by that user). Everything else references a
- * registration, which Registration tombstones itself.
+ * orga reservation made by that user). The read models of other modules'
+ * rows name people too: `resource_admissions` (holder, buyer) and, since
+ * F3d, `resource_competition_entrants.member_user_ids` (the rosters the seat
+ * overlay reads), which loses the person and keeps the entry. Everything
+ * else references a registration, which Registration tombstones itself.
  *
  * Export is what those rows say about the person: the claims, the seat
  * bookings they fulfil (plan name, ref, label, state, interval), their
- * operator reservations, the plans they created and the versions they
- * authored — never the plan document itself, which is the operator's work,
+ * operator reservations, the plans they created, the versions they
+ * authored and the named views they saved (name and plan) — never the plan
+ * document itself, which is the operator's work,
  * not the subject's. A plan's `created_by` and its versions' `created_by`
  * are exported separately: `CreatePlan` writes no version row (design
  * §4.4), so a plan whose creator never went on to save it has nothing in
@@ -94,10 +102,16 @@ final class ResourcesGdprHandler implements GdprHandler
             ->orderBy('created_at')
             ->get();
 
+        $views = PlanViewPreset::withoutBrandScope()
+            ->where('created_by', $subjectId)
+            ->orderBy('created_at')
+            ->get();
+
         $planNames = $this->planNames(array_map('strval', [
             ...$places->pluck('plan_id')->filter()->values()->all(),
             ...$plansCreated->pluck('id')->values()->all(),
             ...$versions->pluck('plan_id')->values()->all(),
+            ...$views->pluck('plan_id')->values()->all(),
         ]));
 
         return [
@@ -147,6 +161,15 @@ final class ResourcesGdprHandler implements GdprHandler
                     'created_at' => $version->created_at?->toIso8601String(),
                 ])
                 ->all(),
+            'plan_views' => $views
+                ->map(fn (PlanViewPreset $view): array => [
+                    'id' => $view->id,
+                    'plan_id' => $view->plan_id,
+                    'plan' => $planNames[$view->plan_id] ?? null,
+                    'name' => $view->name,
+                    'created_at' => $view->created_at?->toIso8601String(),
+                ])
+                ->all(),
             // The admission read model (#292 §10): the tickets this person
             // holds or bought, as far as seating knows them — ids and
             // state, nothing about the other people on the booking.
@@ -164,6 +187,19 @@ final class ResourcesGdprHandler implements GdprHandler
                     'bought' => $admission->buyer_user_id === $subjectId,
                     'state' => $admission->state,
                 ])
+                ->all(),
+            // The competition read model (F3d): the entries this person is on
+            // the roster of, as the seat overlay knows them — never the other
+            // people on the roster.
+            'competition_entries' => $this->competitionEntriesOf($subjectId)
+                ->map(fn (ResourceCompetitionEntrant $entrant): array => [
+                    'id' => $entrant->id,
+                    'event_id' => $entrant->event_id,
+                    'competition_id' => $entrant->competition_id,
+                    'team' => $entrant->team_name,
+                    'state' => $entrant->state,
+                ])
+                ->values()
                 ->all(),
         ];
     }
@@ -188,6 +224,10 @@ final class ResourcesGdprHandler implements GdprHandler
             ->where('created_by', $subjectId)
             ->update(['created_by' => null]);
 
+        PlanViewPreset::withoutBrandScope()
+            ->where('created_by', $subjectId)
+            ->update(['created_by' => null]);
+
         ResourceBooking::withoutBrandScope()
             ->where('holder_type', ResourceBooking::HOLDER_OPERATOR)
             ->where('holder_id', $subjectId)
@@ -201,6 +241,31 @@ final class ResourcesGdprHandler implements GdprHandler
         ResourceAdmission::withoutBrandScope()
             ->where('buyer_user_id', $subjectId)
             ->update(['buyer_user_id' => null]);
+
+        // The seat overlay's rosters (F3d): the entry stays — the team plays
+        // on — the person leaves its member list.
+        foreach ($this->competitionEntriesOf($subjectId) as $entrant) {
+            $entrant->forceFill([
+                'member_user_ids' => array_values(array_filter(
+                    $entrant->member_user_ids,
+                    static fn (string $userId): bool => $userId !== $subjectId,
+                )),
+            ])->save();
+        }
+    }
+
+    /**
+     * The competition entries whose roster names the person, oldest first.
+     *
+     * @return Collection<int, ResourceCompetitionEntrant>
+     */
+    private function competitionEntriesOf(string $subjectId): Collection
+    {
+        return ResourceCompetitionEntrant::withoutBrandScope()
+            ->whereJsonContains('member_user_ids', $subjectId)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
     }
 
     /**

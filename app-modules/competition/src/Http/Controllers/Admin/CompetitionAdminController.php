@@ -116,15 +116,19 @@ class CompetitionAdminController
         ]);
     }
 
-    public function create(ConsoleEventSources $sources, ConsoleSelection $selection, ActionDispatcher $dispatcher): Response
+    public function create(ConsoleEventSources $sources, ConsoleSelection $selection, ActionDispatcher $dispatcher, CompetitionEditorReader $reader): Response
     {
         // The page's capability is `manage-competitions` (R26): asked here,
         // the builder never executed, so a viewer reads 403 and is logged.
         $dispatcher->query(ConsoleCompetitionsQuery::class, []);
 
+        $events = $this->operatorEvents($sources);
+
         return Inertia::render('admin/competitions/Create', [
             'brands' => $this->operatorBrandOptions(),
-            'events' => $this->operatorEvents($sources),
+            'events' => $events,
+            // D-CMP-42: the form suggests the event's start as the signup close.
+            'eventStarts' => $reader->eventStarts(array_column($events, 'id')),
             'disciplines' => $this->disciplineOptions($dispatcher),
             'options' => $this->formOptions(),
             'selection' => [
@@ -156,6 +160,7 @@ class CompetitionAdminController
         $stage = $reader->firstStage($model);
 
         $brand = app(ConsoleScope::class)->brand($model->brand_id);
+        $events = $sources->eventsFor($model->brand_id);
 
         return Inertia::render('admin/competitions/Edit', [
             'competition' => [
@@ -167,7 +172,9 @@ class CompetitionAdminController
                 'entrants' => $reader->slotHolders($model),
                 ...CompetitionData::ofCompetition($model, $stage)->toArray(),
             ],
-            'events' => $sources->eventsFor($model->brand_id),
+            'events' => $events,
+            // D-CMP-42: the form suggests the event's start as the signup close.
+            'eventStarts' => $reader->eventStarts(array_column($events, 'id')),
             'disciplines' => $this->disciplineOptions($dispatcher, $model->brand_id),
             'options' => $this->formOptions(),
             'transitions' => CompetitionTransitions::options($model->status),

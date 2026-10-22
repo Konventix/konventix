@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { formatDateTime } from '@/lib/datetime';
+import { formatEventDateTime } from '@/lib/datetime';
 import type { AxisRange } from './boardAxis';
 import { dayBoundaries, xFor } from './boardAxis';
 
@@ -34,16 +34,18 @@ const hours = computed(() => {
             class="absolute top-0 h-full border-l border-border pl-1 font-medium text-text"
             :style="{ left: `${xFor(day.at, props.range, props.width)}px` }"
         >
-            <!-- datetime-raw: day.at — a local midnight on the event's wall clock, printed through formatDateTime with the event's zone -->
             {{
-                formatDateTime(new Date(day.at).toISOString(), {
-                    dateStyle: undefined,
-                    timeStyle: undefined,
-                    timeZone: props.zone ?? undefined,
-                    weekday: 'short',
-                    day: '2-digit',
-                    month: '2-digit',
-                })
+                formatEventDateTime(
+                    new Date(day.at).toISOString(),
+                    props.zone,
+                    {
+                        dateStyle: undefined,
+                        timeStyle: undefined,
+                        weekday: 'short',
+                        day: '2-digit',
+                        month: '2-digit',
+                    },
+                )
             }}
         </div>
         <div

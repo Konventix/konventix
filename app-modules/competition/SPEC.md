@@ -41,7 +41,14 @@ the flows.
   seed, and its signup state — including **`incomplete`** for a roster
   below the discipline's team size, which holds a slot until the organizer
   fills it from the interested list or declines it at signup close
-  (D-CMP-17). Teams join by **invite code**.
+  (D-CMP-17). Teams join by **invite code**. A person has **one live entry
+  per competition** (D-CMP-48); entering before the event is the same
+  signup window (see "Pre-signup").
+- **Entry tickets** (`competition_entry_tickets`, 0.34.0, D-CMP-39,
+  ADR-0085) — which admission each player of a live entry stands on, one row
+  per person and live entrant: Competition's own record of the ticket lock
+  it asked Admission for, unique on (competition, person) as D-CMP-48's
+  database guarantee. See "Pre-signup".
 - **Interest** — a person's public "interested to play" entry on a
   competition, shown next to the entered teams so people can find each
   other, and the organizer's pool for filling incomplete teams (D-CMP-17).
@@ -374,9 +381,11 @@ design's §12 and why.
 | `CompetitionEndProjected` (board design §8.3, #362) | A plan or pause write changes a published competition's projected end, and by `competition:board-tick` when reconciliation has moved it by more than 15 minutes since the last emission (`competitions.projected_ends_at_announced`). Not for drafts, finished or cancelled competitions | `competition_id`, `event_id`, `brand_id`, `planned_ends_at` (nullable), `projected_ends_at`, `at` |
 | `CompetitionStarted` / `CompetitionFinished` / `CompetitionCancelled` (D-CMP-15) | The lifecycle moves | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `status`, `at` |
 | `SignupOpened` / `SignupClosed` (D-CMP-15) | Publish into an open window, reopen, or the window opening (`competition:signup-tick`, once per window); the organizer closes, or the tick once `signup_closes_at` passes | `competition_id`, `event_id`, `brand_id`, `entrant_count`, `at` |
-| `EntrantRegistered` | A team enters, complete or not | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `registered_at`, `member_user_ids`, `state` (`registered` or `incomplete`) |
-| `EntrantWithdrawn` | An entrant is withdrawn, declined or disqualified | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `member_user_ids`, `reason`, `final_state`, `withdrawn_at` |
+| `EntrantRegistered` | A team enters, complete or not | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `registered_at`, `member_user_ids`, `state` (`registered` or `incomplete`), `team_name` (F3d, additive, the team's name at entry) |
+| `EntrantWithdrawn` | An entrant is withdrawn, declined or disqualified — or, since 0.34.0, withdrawn by the system because its only player's ticket was lost (`reason` `ticket_lost`, D-CMP-39) | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `member_user_ids`, `reason`, `final_state`, `withdrawn_at` |
 | `EntrantCheckedIn` | The desk or the captain checks a team in | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `member_user_ids`, `checked_in_at`, `via_self_service` |
+| `EntrantUpdated` (F3d, D-RES-05) | An entry that holds a slot changed in a way none of the three above says: its **roster** (every add and remove goes through `MaintainsTeamRoster` — a join with the code, the desk's add, move and removal, a leave, a lost ticket — after `SyncEntrantCompleteness`, so the state between `incomplete` and `registered` is the new one), its **team's name** (`RenameTeam`, only when it changed) or an **undone check-in** (`UndoCheckIn`, back to `registered` — the entry restated, not an undo announced). After the commit, once per entry and change, for every entry of the team in `incomplete`, `registered` or `checked_in`; never for one that left. Consumers upsert on `entrant_id` and order by `at`. First consumer: Resources' seat overlay | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `team_name`, `member_user_ids` (after the change), `state`, `at` |
+| `EntrantAnnounced` (F3d) — **projection-only, backfill** | `competition:announce-entrants`, once per entry of every brand and every state, on demand. Not a lifecycle event and not auditable; only a read model may listen. Never a replay of `EntrantRegistered`, which the metrics count. The roster is the team's now; `at` is when the chunk was read, so a live change after it wins | `EntrantUpdated`'s payload, `state` any `EntrantState` value |
 | `MatchResultReported` / `MatchDisputed` (D-CMP-19) | A side reports; the sides disagree or one disputes | `match_id`, `competition_id`, `brand_id`, `entrant_id`, `user_id`, `at` |
 | `MatchDisputeResolved` (D-CMP-19) | A dispute ends: the desk resolves it or corrects the contested result, or the sides agree after all (a confirm, an agreeing re-report) | `match_id`, `competition_id`, `brand_id`, `entrant_id` (the side the result went to, null for a draw), `user_id` (whoever ended it: the organizer, or the member of a side whose agreement settled the match), `at`. Not sent when a disqualification's forfeit ends a dispute: nobody acted on the match |
 
@@ -385,6 +394,13 @@ design's §12 and why.
 `MatchScheduled`, which consumers treat as an upsert. `MatchCancelled` is
 emitted since GameOps 0.20.0 (row above); it is the retraction the 0.9.0
 review asked for (design §14, "`MatchScheduled` has no retraction yet").
+
+**Requests to Admission** (0.34.0, ADR-0085). Competition dispatches
+Platform's `AdmissionLockRequested` and `AdmissionLockReleased` after its own
+commit — origin `competition`, reason `competition_entry`, reference the
+entrant's ULID, the label "the entry to “:name”" in the brand's language — as
+"Pre-signup" describes. They are Platform's events, not this module's; no
+other module listens to them but Admission.
 
 Competition's own `MatchResultReported` is a participant's claim and waits
 for the other side (§8.2). GameOps' handler report is a different event,
@@ -403,12 +419,14 @@ maintains from them. Every listener is idempotent and replayable (ADR-0004).
 
 | Event | Owning module | Why |
 |---|---|---|
-| `RegistrationSubmitted` / `RegistrationConfirmed` / `RegistrationCancelled` / `RegistrationRejected` / `RegistrationStandingAnnounced` | Registration | Maintains `competition_eligible_registrations`, who may enter (D-CMP-05): submit names the registrant, confirm grants, cancel and reject take it back (found by `registration_id`, outside the brand scope, since neither carries a brand), and the announcement restates a registration whole for the backfill `registration:announce-standing`. Ungated, so a brand switching the module on mid-event finds its registrations there. Since #336, `submitted()` and `announced()` refuse to write a tombstoned registrant's id (`ParticipantProfile::isErased()`): an existing row for that registration has `user_id` nulled instead — the row stays, matching `Gdpr\ForgetPerson::forever()`'s own erasure semantics exactly — and nothing is created for a registration this module never projected before the erasure. The backfill can no longer bring an erased person back into eligibility. |
+| `RegistrationSubmitted` / `RegistrationConfirmed` / `RegistrationCancelled` / `RegistrationRejected` / `RegistrationStandingAnnounced` | Registration | Maintains `competition_eligible_registrations` (D-CMP-05). **Since D-CMP-40 (Round 11, 0.34.0) nothing reads it for a decision any more**: the §5.1 gate and the console's person search ask tickets only, so a confirmed registration alone opens nothing. The projection is kept, ungated and erasable, until it is dropped (TODO.md, "Owed"). Submit names the registrant, confirm grants, cancel and reject take it back (found by `registration_id`, outside the brand scope, since neither carries a brand), and the announcement restates a registration whole for the backfill `registration:announce-standing`. Ungated, so a brand switching the module on mid-event finds its registrations there. Since #336, `submitted()` and `announced()` refuse to write a tombstoned registrant's id (`ParticipantProfile::isErased()`): an existing row for that registration has `user_id` nulled instead — the row stays, matching `Gdpr\ForgetPerson::forever()`'s own erasure semantics exactly — and nothing is created for a registration this module never projected before the erasure. The backfill can no longer bring an erased person back into eligibility. |
 | `UserRegistered` / `UserProfileUpdated` | Identity | Maintains `ParticipantProfile` (`display_name`, `username`, `visibility`). Ungated for the same reason. `identity:replay-profiles` backfills it. Since #336 a tombstoned id (`anonymized_at` set) is never written to again — a replay finds nothing to update. |
 | `UserAnonymized` (#336) | Identity | The second way this module learns of an erasure — the first is its own GDPR handler. `Listeners\ForgetAnonymizedParticipant` tombstones `ParticipantProfile` (`display_name` → `'—'`, `username` → `null`, `anonymized_at` → the event's timestamp) and re-runs the eligibility and door-presence nulling statements, through the same `Gdpr\ForgetPerson::forever()` the GDPR handler calls — needed because `registration:announce-standing` and `admission:announce-ownership` are backfills that can restate the person long after the erasure. Ungated: a tombstone is a fact about the person, not about whether the brand runs tournaments. |
 | `SocialIdentityLinked` / `SocialIdentityUnlinked` / `SocialIdentityAnnounced` / `AccountsMerged` | Identity | Maintains `competition_linked_identities`, the providers a person has linked, which a discipline's `requires_linked_provider` is checked against on entry and on every roster join (design §5.6). Global rather than per brand, and it stores no provider account id. It is ungated, because the events carry no brand and a brand switching the module on must find the links already there. `identity:announce-social-identities` backfills it. |
-| `EventCreated` / `EventDetailsUpdated` / `EventRescheduled` and the seven lifecycle events | Event | Maintains `competition_event_summaries` — slug, name, time zone and lifecycle state — which the public tournament pages resolve by and are gated on. Ungated. `event:replay-details --with-state` backfills it. |
-| `AdmissionIssued` / `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionCheckInCancelled` / `AdmissionRevoked` / `AdmissionOwnershipAnnounced` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18), and since #330 by the ticket leg of the §5.1 gate: a holder named on a row that still stands may enter (D-CMP-05 as amended 2026-09-23). An undone check-in (`AdmissionCheckInCancelled`) drops the person's door presence again, unless `remains_checked_in` says another standing row backs it. Gated on the brand the event names; `admission:announce-ownership` backfills it, but cannot restore a scan time. Since #336 a holder that resolves to a tombstoned `ParticipantProfile` is written as `holder_user_id: null` instead — the backfill can no longer bring an erased person back into the door read model or the §5.1 gate's ticket leg. |
+| `EventCreated` / `EventDetailsUpdated` / `EventRescheduled` and the seven lifecycle events | Event | Maintains `competition_event_summaries` — slug, name, time zone, lifecycle state and, since 0.34.0 (D-CMP-46), the event's `visibility` — which the public tournament pages resolve by and are gated on, and the page-builder blocks list by ("Page-builder blocks"). Ungated. `event:replay-details --with-state` backfills it. |
+| `AdmissionIssued` / `AdmissionHolderAssigned` / `AdmissionHolderUnassigned` / `AdmissionCheckedIn` / `AdmissionCheckInCancelled` / `AdmissionRevoked` / `AdmissionOwnershipAnnounced` | Admission | Maintains the **presence read model** — which person the door has seen at which event. Read by check-in when a competition sets `requires_event_check_in` (D-CMP-18), by the console's person search (`holderIdsQuery()`), and — from #330 until 0.34.0 — by the §5.1 gate, which since ADR-0085 asks Platform's `TicketHolding` instead (row below). The row also keeps the ticket's short reference (`ticket_reference`, from `AdmissionIssued` and `AdmissionOwnershipAnnounced`), which only the demand export reads, and since 0.34.0 its buyer (`buyer_user_id`, from the same two events), which only the "assign this ticket to me" offer reads (D-CMP-49); both stay empty for an admission projected before their column existed until `admission:announce-ownership` restates it. An undone check-in (`AdmissionCheckInCancelled`) drops the person's door presence again, unless `remains_checked_in` says another standing row backs it. Gated on the brand the event names; `admission:announce-ownership` backfills it, but cannot restore a scan time. Since #336 a holder (and since 0.34.0 a buyer) that resolves to a tombstoned `ParticipantProfile` is written as null instead — the backfill can no longer bring an erased person back into the door read model or the person search. |
+| `TicketHolding` (Platform contract, ADR-0085, D-PLT-23) | Admission binds it | Not an event: asked at call time, never memoised, whether a person holds a valid ticket for an event — the §5.1 gate (`EligibleRegistration::userMayEnter()`, which also refuses an erased person) — and which admission an entry locks (`admissionIdFor()`, `Actions\Concerns\LocksEntryTickets`). Fails closed when unbound |
+| `AdmissionUnlocked` (0.34.0, ADR-0085) — **consumed** | Admission | `Listeners\RemoveLostTicketHolders`: a lock this module asked for (`origin_module` `competition`) stopped holding with reason `revoked` or `refused` (`released` is this module's own doing and ignored; the reason is matched as a string, Admission's enum is not part of the contract). `RemoveLostTicketHolder` (as `competition:ticket-lost`) asks `TicketHolding` again: another valid ticket is locked instead; otherwise the member leaves (D-CMP-39, "Pre-signup"). Queued after commit, three tries, gated on the brand; idempotent on `competition_entry_tickets` |
 | `AgendaItemPublished` / `AgendaItemRescheduled` / `AgendaItemCancelled` / `AgendaItemAnnounced` (#364) | Agenda | `Listeners\ProjectAgendaPause` projects a programme item flagged "pauses tournaments" into `competition_pauses` on `agenda_item_id` (board design §8.2): a publish or reschedule that carries both times and the flag upserts the pause; a cancel, a reschedule without the flag, or an unpublished announcement deletes it. Ungated — a brand that switches Competition on later finds its pauses already in place. Every write dispatches `BoardInputChanged` and, if the module is active for that brand, re-announces the event's projected ends via `AnnounceProjectedEnd::forEvent()`. `agenda:announce-items` backfills it. |
 | `GameCatalogued` / `GameRetired` (0.20.0) | GameOps | Maintains `competition_game_catalogue`, the discipline editor's game and mode picker (ADR-0062). Ungated like every projection here; `game-ops:announce-catalogue` backfills it. |
 | `MatchSessionLive` (0.20.0, slice 4) — **consumed** | GameOps | `Listeners\ProjectMatchSessionLive`: upserts the connection details into `competition_match_servers` (password encrypted, `session_state` `live`), writes `session_live` once per session start, and starts the match at the session's `startedAt` through `StartMatch` unless somebody already started it. Gated on `competition` for the event's brand; idempotent. |
@@ -560,8 +578,9 @@ and so runs a tournament end to end except for corrections and roster changes
 
 Entering a competition, joining a team by code, registering interest,
 reporting, confirming or disputing a result and self-service check-in are
-**not** capabilities: they follow from a confirmed registration (D-CMP-05)
-or a ticket in one's name (§5.1 addendum, #330) and membership in a side.
+**not** capabilities: they follow from a ticket in one's own name (D-CMP-40,
+amending D-CMP-05 and §5.1 addendum #330), one live entry per person
+(D-CMP-48) and membership in a side.
 
 ## Activation
 
@@ -650,7 +669,65 @@ competition's event; the `can*()` answers read with `withoutBrandScope()` and
 the subject's own brand, reachable through the resolved brand or, on the
 admin host, the `ConsoleScope`.
 
+**The check-in desk's seat panel** (F3c, #593, D-RES-04). The desk's check-in
+list (`GET /admin/competitions/{competition}/check-in`) carries the UI slot
+`competition.desk.check-in` (ADR-0003; context `eventId`, `brandId`,
+`competitionId`), resolved with the competition's brand in context
+(`Platform\Slots\ConsoleSlots`). Each team has a "Show seats" toggle
+(`aria-pressed`, named for its team, offered only when a module fills the
+slot); the page binds the selected team's roster to the panels as `subject-ids`
+(the members' user ids) and `subject-names` (their display names) and a heading
+"Seats of :team", and renders what comes back. Resources fills it with the
+members' places on the plan, and says "No seat assigned" for a member without
+one. Competition reads nothing of Resources and nothing changes in its own
+model: the roster is what `CheckInPageReader` already hands the page, and a
+desk account without Resources' `view-resources` gets no panel and no button.
+
 **Prizes and sponsors** (0.23.4, `docs/superpowers/specs/2026-10-11-competition-sponsors-and-prizes-design.md`): the editor's Prizes section; on the competition page a Prizes section and a "Sponsored by" row; on the tournament overview at most three "Presented by" logos, "+N" and a "Prizes to win" hint; the live hub card `competition.prizes` (order 42; the event's published, not cancelled competitions with prizes; withdrawn when none); the page block `competition-prizes` (one competition, optional heading, sponsors switch; nothing for a draft). All read `Prizes\PrizeShowcase`. Sponsors and a prize's sponsor come from Platform's `Sponsors\SponsorDisplay` — Competition never reads Sponsoring; where Sponsoring is off, prizes show without sponsors. Prize pictures are resolved by `Prizes\PrizePictures` only (library access; the architecture test's one doorway). Sponsoring links Competition › Sponsors into the editor through the UI slot `competition.admin.edit` (context `competitionId`, `brandId`), which the editor resolves with the competition's brand set.
+
+**Page-builder blocks** (0.34.0, D-CMP-46, #595). Beside `competition-prizes`, Competition contributes four block types from its `registerBlockTypes()` hook, on the block contract of Platform's SPEC ("The block contract"): each is a `BlockType` with a payload Data class (`Data\Blocks\*BlockData`, validated on save: the event or competition must be the page brand's), `ResolvesBlockProps` into a `*ResolvedData`, `HasBlockEditor`, `ViewerIndependent` and `ProvidesEditorContext`. They are offered in the page editor only where `competition` is on, and render nothing where it is off.
+
+- **`competition-list`** (`CompetitionListBlock`, payload `eventId`, `heading`): the event's competitions that are not drafts, soonest start first (the tournament overview's order), each as a card (`Data\Blocks\CompetitionCardData`): name, discipline, team size, format, start, the signup state, the signup opening and close, `entrants` against `maxEntrants`, and the button to the competition's page.
+- **`competition-widget`** (`CompetitionWidgetBlock`, `competitionId`, `heading`): the same card for one competition, under the editor's heading or the competition's name.
+- **`competition-participants`** (`CompetitionParticipantsBlock`, `competitionId`, `heading`, `showMembers`): the entries that hold a slot (`incomplete`, `registered`, `checked_in` — the rows the competition page lists; a withdrawn or disqualified entry is not there) by seed and then by team name, at most `CompetitionBlockReader::MAX_LISTED_TEAMS` (100) with `more` counting the rest; a short roster is marked. Under each team its players, unless `showMembers` is off.
+- **`competition-signup-countdown`** (`CompetitionSignupCountdownBlock`, `competitionId`, `label`): counts down to `signup_closes_at` while the signup is `open` or `full`, and says "closed" afterwards. The server resolves the state, so a closed, running, finished or called-off competition is a sentence and never a timer; for a page that was open when the clock ran out, the shared `CountdownTimer` (`resources/js/components/countdown/`, moved out of Event, whose own countdown block is unchanged) swaps to the same sentence through its new `finished` slot, announced once as a status. A competition with no close set has nothing to count down to and says the signup is open; one not open yet says when it opens.
+
+**What a block may name.** All four read through `Blocks\CompetitionBlockReader` and owe the *listing* rule `tickets-for-event` owes (Registration's `EventSummary::scopeListedPublicly()`, #240), because a page is addressed by no event: the event is publicly listed — `EventSummary::scopeListedPublicly()`, the tournament pages' own public states (`published`, `running`, `concluded`) **and** `visibility = public`; an `unlisted` event is reachable by link and never listed — and a draft competition is nobody's business. `competition_event_summaries.visibility` is projected from `EventCreated` and `EventDetailsUpdated` (null until heard, which reads as not listed; a payload without it changes nothing; the migration backfills it from `events` once, `event:replay-details` restates it). Anything else — an unknown id, another brand's (the ambient `BrandScope` is the filter), a draft, an unlisted event — resolves to `found: false` and the component renders nothing; an odd stored shape is normalised, never thrown on. `competition-prizes` keeps the tournament pages' looser rule (an unlisted event's prizes show), see TODO.
+
+**The signup state** (`Enums\SignupState`): `upcoming` (`Published`, window not open yet), `open`, `full` (inside the window, `entrants >= max_entrants`, counted as `EnterCompetition` counts them), `closed` (`SignupClosed`, or the window passed — derived from the clock because `competition:signup-tick` moves the status up to a minute late), `running`, `finished`, `cancelled`. There is **no waiting list** (D-CMP-38): a full competition says "full" and the button points at the page, only an `open` one invites a signup. The button is a plain link to the competition's page, where signing in, the ticket check and the entry happen, so no prop depends on the viewer.
+
+**Caching.** All four are `ViewerIndependent` (D-PLT-15): one rendering per brand, locale and URL root, shared by every visitor, signed in or not. The three that flip on the clock are `LimitsCacheTtl` — `cacheTtlFor()` is the time to the next signup opening or close among the `Published` competitions in question (the event's for the list, the competition's for the widget and the countdown), rounded up, at most the renderer's window, at least one second — so the shared rendering and the guest page cache (`GuestPageCache::limitTtl()`) flip "open" to "closed" at the close, not a TTL later. The participant list flips on no clock: an entry that arrives or leaves shows within the renderer's window (60 s) and the page cache's TTL, and the competition's page, one click away, is live. Counts and states are therefore as old as that window; the limit is enforced by the Action, never by a block.
+
+**Who is named.** The participant list shows **no more than the competition's public page**, and names a player exactly the way that page does (D-CMP-50, "Handles, never real names" under Personal data): the rows are the page's; a team's name is the captain's own; a player is a `RosterMemberData` (`username`, `profileUrl`), worked out by the one `Support\ParticipantHandles` the competition page, the team page and "Meine Turniere" use — the handle from `ParticipantProfile.username` (ADR-0065), printed by the shared `PersonHandle` component as `@username`, and a neutral "Player" for a person with no handle (erased, or never projected). The block is `ViewerIndependent`, so its rendering is the guest's: `profileUrl` is `/u/{username}` only while Community is active for the brand **and a guest may open that profile** (`OpenableProfiles`), never merely because Community is on — a brand-internal profile is a plain handle, not a link that answers 404. The props carry no display name, e-mail, account or team ULID, invite code, or interest-list note; an organizer may switch the players off and list team names only. ADR-0064's attendee-list opt-in answers "may I be listed as *attending an event*"; an entry is a different, deliberate act (the captain enters a team under a name, the roster is on the page), so the opt-in does not gate this list.
+
+**Editor options** (`ProvidesEditorContext`, D-PLT-15). The four editors take the page brand's events that have competitions (with whether each would be listed today) and its competitions, drafts included (with their state and the same flag), as `context.options[<key>]` (`Data\Blocks\CompetitionBlockOptionsData`, built by `Blocks\CompetitionBlockOptions`), typed `BlockEditorProps<Payload, Options>`; nothing is fetched. The competitions come through `BrandCompetitionsQuery` or, for a person who composes pages without seeing competitions, `PageEditorCompetitionsQuery`; a person holding neither (the editor also opens for `view-static-pages`) gets no options and nothing is reported. A footer column or an operator-wide composition gets none: these are page blocks. The editors say, before the page goes live, that a draft competition or an unlisted event shows nothing.
+
+**Dates** are instants, printed on the event's clock (ADR-0027) through `formatEventDateTime` with the event's `timezone` in the props. The demo seed ships a `tournaments` page holding all four (`DemoCompetitionSeeder::seedTournamentsPage()`).
+
+## Pre-signup (0.34.0, Round 11, D-CMP-37 to D-CMP-48)
+
+Signing up **before** the event is the ordinary signup window, nothing new:
+a **binding entry** with its team and roster (D-CMP-37), the competition
+holding the slot, and the organizers seeing the demand in the numbers long
+before the doors open. There is **no waiting list** and no promotion
+(D-CMP-38: a full competition is refused, as before), **no approval**
+(D-CMP-41: passing the ticket check registers the entry, and a team stays
+`incomplete` until its roster is full), **no `signup_mode`** (D-CMP-42: the
+window says it) and **no feature flag** beyond the module gate (D-CMP-44;
+a competition opts in by having a window).
+
+- **The gate is a ticket** (D-CMP-40): a non-revoked admission in the user's own name, crew admissions included, asked of Platform's `TicketHolding` (ADR-0085) through `EligibleRegistration::userMayEnter()` — at call time, never memoised; an erased person (`ParticipantProfile::isErased()`) is never eligible. A confirmed registration alone opens nothing. **Every member of an entering roster** needs one, not only the members the entry adds. The presence projection stays for what the contract cannot answer: the door (§6), the desk's person search, the CSV's ticket reference and the D-CMP-49 offer.
+- **A live entry locks every player's ticket** (D-CMP-37, D-CMP-39, ADR-0085; `Actions\Concerns\LocksEntryTickets`). When a person comes onto an entry that holds a slot — the entry itself (`EnterCompetition`, the whole roster), a join with the code, the desk's add, a move, the fill-up (`MaintainsTeamRoster::addRosterMember()`, for every live entry of the team) — Competition asks `TicketHolding::admissionIdFor()` for the admission, writes the row in `competition_entry_tickets` and dispatches `AdmissionLockRequested` after its commit (origin `competition`, reason `competition_entry`, reference the entrant's ULID, label "the entry to “:name”" in the **brand's** language, `LocaleResolver::forBrand()`, so the stored phrase does not depend on who asked). It releases with `AdmissionLockReleased`: the member's own lock when they leave the team (leave, removal, a move, a lost ticket); every lock of the entrant when it leaves the field (`RetiresAnEntrant`: withdrawn, declined, disqualified, `ticket_lost`); every lock of the competition when it is **finished or cancelled** — locks end at the latest with the competition, and an entry in a finished or cancelled competition locks nothing. A team that has entered nothing locks nothing. A rename asks for every lock again, which refreshes the label (`UpdateCompetition`). While locked the ticket's holder cannot change (Admission refuses assign, unassign, claim and claim links and names the tournament); a cancellation, refund, quantity reduction or crew release is never refused.
+- **A lost ticket takes the member out** (D-CMP-39, amending D-CMP-05's "removes nobody"). On `AdmissionUnlocked` with reason `revoked` or `refused` for one of its locks, `RemoveLostTicketHolder` first asks `TicketHolding` again: a person who holds another valid ticket for the event stays, and that ticket is locked under the same entry (an answer naming the admission that just stopped holding is logged and left, never asked for again). Otherwise the member leaves: **the only player** of the entry (a solo entry, or the last member of a team) — the entry is withdrawn with `WithdrawalReason::TicketLost` and its open matches forfeited once a result stands, like every withdrawal; **in a team** only the member is taken off the roster — the person leaves the team, so every entry of that team at the event loses them; captaincy rotates; the entry becomes `incomplete`, keeps its slot, and the organizer's fill-up or decline at signup close applies (D-CMP-17). In a `Running` competition the roster changes the same way and the entry's state is left alone (`SyncEntrantCompleteness`). `competition.entry-withdrawn-by-system` goes to the person and, in a team, to its captain, once per entry they left. The row in `competition_entry_tickets` is the idempotency key: a redelivered unlock finds none and does nothing. A brand with `competition` off keeps its entries as they are (the listener is gated). Counted in `competition_ticket_losses_total{brand,outcome}` (`relocked`, `member_removed`, `entry_withdrawn`).
+- **Entries made before the lock** have none: `competition:lock-entry-tickets` (docs/operations.md) locks every live entry's players after the deploy and after an enable, counts the players without a valid ticket and never removes them (`LockEntrantTickets`).
+- **"Dieses Ticket mir zuweisen"** (D-CMP-49). A booking's tickets have no holder until somebody is named on them, so a buyer who never said "this one is mine" holds nothing. Where the viewer holds no valid ticket for the event and bought one that nobody is named on (`AdmissionPresence::unnamedTicketsBoughtBy()`, the presence projection's `buyer_user_id`, ADR-0004), the competition page's entry panel (`CompetitionViewerData::$unnamedTicketId`) and the join form (`unnamedTickets`, one `UnnamedTicketData` per event of the brand that still runs tournaments, the typed code never looked at) offer one click on Admission's own `admission.holder.store` (`AssignHolder`, "this one is mine"); its answer — success, or the `holder` refusal shown beside the button — comes back to the page, and the signup continues there. Nothing is assigned automatically, there is no new Admission write path, and Competition writes nothing for it (`Teams\UnnamedTicketOffer`).
+- **One live entry per person per competition** (D-CMP-48). A person can sit on several teams of an event, but not on two teams that both hold a slot (`incomplete`, `registered`, `checked_in`) in the same competition. Refused in every door onto a roster: `EnterCompetition` (the whole roster), `JoinTeamByCode`, `AddTeamMember`, `MoveTeamMember` and `FillIncompleteEntrant`, through `MaintainsTeamRoster::guardNotPlayingElsewhere()`; a withdrawn or disqualified entry is not live. **Since 0.34.0 also in the database**: `competition_entry_tickets` is unique on (competition, person), so of two joins of one person to two teams of one competition in the same instant — both past the read — only one commits; the other's insert (in a savepoint) becomes the same `alreadyPlayingElsewhere()` refusal. An account merge that leaves the survivor on two entries keeps the survivor's row and drops the closed account's (its lock is released with that entry or the competition). `CompetitionEntryException::alreadyPlayingElsewhere()` carries the person and the team for the console, which names the person; a participant is never told which team. The join form keeps its single opaque sentence.
+- **After the close only the organizer adds** (D-CMP-42). `EnterCompetition` refuses outside the window; `JoinTeamByCode` refuses a team that holds a slot in a competition whose signup is no longer open (`signupClosed`); the organizer's `AddTeamMember`, `MoveTeamMember` and `FillIncompleteEntrant` are not bound by the window. A team that holds no slot anywhere is still being gathered and its code works. The console form suggests the event's start as the signup close: `eventStarts` (from `EventSummary`) on the create and edit pages, a hint with a button, and on create a prefill when an event is picked and the close is empty and untouched.
+- **Mails** (D-CMP-43), sent after the commit where the brand runs `competition`, on `competition.entries` — except the system's withdrawal, which D-CMP-43 calls transactional and which rides its own topic `competition.ticket-lost` (in-app and mail, **not suppressible**, so no preference silences it; no push, since a non-suppressible topic takes no opt-in): `competition.entry-confirmed` when an entry stands at once (a solo player, or every member of a team that entered with a full roster); `competition.roster-filled` when a short roster fills (a join with the code, a person added at the desk; the organizer's fill-up sends its own notice to the people it picked and not this one); `competition.signup-closing-team` and `competition.signup-closing-interest`, one reminder per competition at most 24 hours before `signup_closes_at` (`RemindSignupClosing`, a pass of `competition:signup-tick`, stamped in `competitions.signup_reminder_sent_at` under the competition's lock: the captains of incomplete teams and the interested who play for no team of the competition; the close is worded on the event's wall clock with its zone); `competition.entry-withdrawn-by-system` (transactional: `urgent`, on `competition.ticket-lost`) when a lost ticket takes a player out (D-CMP-39, above), to the player and, in a team, the captain, with a subject that fits both ("A change to your tournament entry") and the sentence in `detail`.
+- **The demand overview** (D-CMP-45): `GET /admin/events/{event}/competition-demand` (`admin.events.competition-demand`, linked from the competition list once an event is picked), behind `competition.view-competitions`: per competition the complete and incomplete entries, the players, the interested, the limit used and the signup close; the totals count a person once across competitions. `GET /admin/competitions/{competition}/entrants/export` is the CSV of one competition (German Excel dialect): team, entry state, role, name, username, ticket reference, captain first; the export is recorded in the audit trail (`competition.entrants.exported`, `ExportCompetitionEntrants`) before the stream starts. **The seat is not in the file**: it lives in Resources and Competition has no read model of it, so it would need a new contract. The ticket reference is the one `AdmissionIssued` and `AdmissionOwnershipAnnounced` carry, kept in `competition_admission_presence.ticket_reference`.
+- **Joining by QR code** (D-CMP-47): the captain's team on "Meine Turniere" shows the join link `/my/tournaments/join?code=` on the brand's host (`Teams\JoinLink`) and its QR code as server-rendered SVG (`Teams\JoinLinkQr`, `bacon/bacon-qr-code`, the library Admission and Commerce already use); a member gets neither, like the code.
+
+The page-builder blocks (D-CMP-46) are specified under "Page-builder blocks" in Surfaces.
 
 ## Console dashboard
 
@@ -658,14 +735,18 @@ Two kinds of line in the console start page's "needs attention" list (step-4 add
 
 ## Observability
 
-ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares four
-metrics, all labelled with the brand slug:
+ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares, among
+others, these, all labelled with the brand slug:
 
 - `competition_entrants_total{brand,state}` and
   `competition_matches_total{brand,state}` — counters of transitions,
   recorded by `Listeners\Metrics\RecordCompetitionMetrics` on this module's
   own events. `scheduled` counts every `MatchScheduled`; `finished` counts
   each match once.
+- `competition_ticket_losses_total{brand,outcome}` (0.34.0, D-CMP-39) —
+  players whose locked ticket stopped holding: `relocked` onto another valid
+  ticket, `member_removed` from a team, `entry_withdrawn`; recorded by
+  `Listeners\RemoveLostTicketHolders`.
 - `competition_disputes_open{brand}` and
   `competition_score_entries_unverified{brand}` — gauges answered at scrape
   time by `CompetitionGauges`, with a zero row for every brand.
@@ -681,7 +762,7 @@ dispute by nothing else (design §8.4). Runbook:
 `src/Gdpr/CompetitionGdprHandler.php` exports team memberships, interest rows
 and their notes, linked providers, the result reports, score entries,
 match-history rows and calls to play (`play_calls`: stage, round, when — board
-design §9.4) a person wrote or issued. On erasure it **tombstones** the profile
+design §9.4) a person wrote or issued. Since 0.34.0 it exports the entry tickets too (which admission each live entry of theirs stands on); like a membership, the row keeps its ULIDs on erasure and goes with the entry. On erasure it **tombstones** the profile
 (#336: `anonymized_at` set, `display_name` → `'—'`, `username` → `null` —
 never a delete, since a deleted row let the `registration:announce-standing`
 and `admission:announce-ownership` backfills recreate it later), deletes the
@@ -706,6 +787,34 @@ on Identity's `UserAnonymized` — both through the shared
 `ParticipantProfile::isErased()` is what every writer of a `user_id` or
 `holder_user_id` in this module checks before writing it again (design §6,
 §14; #336).
+
+**Handles, never real names, on a page a participant reads** (0.34.0,
+D-CMP-50, #598, ADR-0065). The competition page, the team page and "Meine
+Turniere" print another person as `@username` and nothing else: the roster of
+an entered team (`EnteredTeamData::$members`, `TeamPageData::$members`), the
+"looking for a team" list (`InterestedPersonData`) and a teammate on
+`/my/tournaments` carry `username` and `profileUrl` — no display name, no
+e-mail and no account ULID in the props, because a name in the JSON of a
+public page is the name on the page (ADR-0065 point 4). `Support\ParticipantHandles`
+reads them from `ParticipantProfile.username`, this module's own read model.
+`profileUrl` is `/u/{username}`, set only while Community is active for the
+brand and only for a profile the viewer may open (`OpenableProfiles`: `/u/…`
+answers 404 for every denial, so a link the viewer cannot follow is not
+printed); otherwise the handle is printed plain. The competition page's public
+part is built once for a guest and shared (`BrandCache`, 15 s), so its links
+are the guest's and a signed-in viewer's are worked out again from the handles
+the part carries (`TournamentPages::competitionPageProps()`); the team page and
+"Meine Turniere" are built for their own viewer. A person with no handle —
+never projected, or tombstoned (#336 clears `username`) — is a `RosterMemberData`
+with a null `username`, printed as "Player", never as the display name. The
+two refusals a participant reads that name teammates follow the same rule: the
+linked-account refusal (§5.6, `AnswersTheParticipant`) and the self-service
+check-in's "not admitted yet" sentence (`CompetitionEntryException::rosterNotAtTheDoor()`
+keeps the display names for its English desk message and takes the handles for
+`participantMessage()`). **The console is unchanged**: the entrants panel, the
+check-in desk, the demand overview, the person search, the board lens and the
+desk's own refusals keep real names — an organizer needs them to run the
+event. Team names are typed by the players and stay as they are.
 
 ## Open questions
 
@@ -743,6 +852,13 @@ on Identity's `UserAnonymized` — both through the shared
   non-revoked admission held in one's own name opens the gate as well, read
   from the presence read model; being scanned at the door is still not asked
   at signup, and losing either leg later removes nobody from a roster.
+  **Amended again, Round 11 (D-CMP-40, 0.34.0):** the registration leg is
+  gone: only a non-revoked admission in one's own name (crew included) opens
+  the gate. **Amended a third time, Round 11 (D-CMP-39, ADR-0085, 0.34.0):**
+  "losing either later removes nobody" no longer holds — a live entry locks
+  its players' tickets, and a lost ticket takes the member out (a solo entry
+  is withdrawn with `ticket_lost`, in a team only the member leaves and the
+  team keeps its slot), unless the person holds another valid ticket.
 - ~~How are ranking and points systems configured per brand without
   reintroducing free-form settings blobs (ADR-0009)?~~ **Decision log Round 7
   (D-BATCH-7):** typed per-discipline config Data objects (ADR-0009) — no

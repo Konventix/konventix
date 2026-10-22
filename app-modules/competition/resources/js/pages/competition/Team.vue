@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import Heading from '@/components/Heading.vue';
 import { page as competitionPage } from '@/routes/competition';
 import { page as matchPage } from '@/routes/competition/match';
 import { sideName } from '../../components/bracket/bracketModel';
 import { formatEventDateTime } from '../../components/public/eventTime';
 import { matchStateLabel } from '../../components/public/labels';
+import PersonHandle from '../../components/public/PersonHandle.vue';
 import { usePollWhile } from '../../components/public/usePollWhile';
 
 /**
  * A team (design §10): its roster and its matches across the event — a team
- * is per event and may play several competitions (D-CMP-14). Names from
- * `ParticipantProfile`.
+ * is per event and may play several competitions (D-CMP-14). The roster is
+ * handles, never real names (ADR-0065).
  */
 const props = defineProps<{
     page: Konventix.Competition.Data.TeamPageData;
@@ -44,11 +44,20 @@ function href(competitionSlug: string, matchId: string): string {
             >
                 {{ props.page.competition.name }}
             </Link>
-            <Heading
-                as="h1"
-                :title="props.page.teamName"
-                :description="props.page.members.join(', ')"
-            />
+            <header class="flex flex-col gap-1">
+                <h1 class="text-xl font-semibold tracking-tight">
+                    {{ props.page.teamName }}
+                </h1>
+                <ul
+                    v-if="props.page.members.length > 0"
+                    class="flex flex-wrap gap-x-3 text-sm text-text-muted"
+                    :aria-label="$t('Players')"
+                >
+                    <li v-for="(member, at) in props.page.members" :key="at">
+                        <PersonHandle :person="member" />
+                    </li>
+                </ul>
+            </header>
         </div>
 
         <section class="flex flex-col gap-3" aria-labelledby="matches-heading">

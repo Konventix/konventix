@@ -14,6 +14,7 @@ use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Exceptions\HolderChangeRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Support\AdmissionLocks;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -36,6 +37,9 @@ use Konventix\Platform\Authorization\Capability;
  * what the invite exists for. The Action itself does not enforce that —
  * an operator legitimately names other people — so the restriction lives
  * where the manager's request is translated, not here.
+ *
+ * A locked ticket (ADR-0085, `admission_locks`) is refused with
+ * `AdmissionLockedException` before anything else is asked.
  *
  * ADR-0015 step 2 (R8): two kinds of authority, one Action. The capability
  * is `Capability::Authenticated`; `authorize()` holds the rule
@@ -82,6 +86,10 @@ final class AssignHolder implements AuthorizesRows, AuthorizingAction
                 ->whereKey($admission->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // ADR-0085: another module's record rests on this ticket staying
+            // with its holder. Asked under the row lock `LockAdmission` takes.
+            AdmissionLocks::refuseHolderChange($locked);
 
             if ($locked->holder_user_id !== null) {
                 throw HolderChangeRefusedException::alreadyHeld();

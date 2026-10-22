@@ -24,7 +24,7 @@ final class CompetitionViewerData extends Data
      */
     public function __construct(
         public readonly bool $signedIn,
-        /** A confirmed registration for the event, or a ticket in one's own name for it (§5.1 and its #330 addendum). */
+        /** A ticket in one's own name for the event (§5.1, D-CMP-40). */
         public readonly bool $eligible,
         /** The name of the viewer's team in this competition, if it is in. */
         public readonly ?string $enteredTeamName,
@@ -42,5 +42,11 @@ final class CompetitionViewerData extends Data
         public readonly bool $missingLinkedAccount = false,
         /** The viewer's own active entrant, for the proof upload on a leaderboard score (#322). */
         public readonly ?string $entrantId = null,
+        /**
+         * A ticket the viewer bought for the event and nobody is named on,
+         * while they hold none (D-CMP-49): the panel offers "Dieses Ticket
+         * mir zuweisen" through Admission's `admission.holder.store`.
+         */
+        public readonly ?string $unnamedTicketId = null,
     ) {}
 }

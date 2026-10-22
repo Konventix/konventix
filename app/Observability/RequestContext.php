@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Observability;
 
 use Illuminate\Support\Facades\Context;
+use Konventix\Platform\Environment\InstanceVersion;
 
 /**
  * The fields every log record carries besides the correlation id
@@ -38,7 +39,7 @@ final class RequestContext
 
     public static function release(): void
     {
-        Context::addIf(self::RELEASE, (string) config('app.version'));
+        Context::addIf(self::RELEASE, app(InstanceVersion::class)->full());
     }
 
     public static function forRoute(?string $name): void

@@ -8,15 +8,17 @@ use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
- * One name on the public "interested to play" list (design §5.3), with the
- * line the person wrote. No account ULID: the list is for finding each
- * other, not for addressing anybody.
+ * One person on the public "interested to play" list (design §5.3), with the
+ * line they wrote: the handle, and the profile link where Community is on
+ * (ADR-0065). No display name and no account ULID: the list is for finding
+ * each other, not for addressing anybody by the name on their ID.
  */
 #[TypeScript]
 final class InterestedPersonData extends Data
 {
     public function __construct(
-        public readonly string $displayName,
+        public readonly ?string $username,
+        public readonly ?string $profileUrl,
         public readonly ?string $note,
     ) {}
 }

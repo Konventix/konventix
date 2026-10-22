@@ -7,6 +7,7 @@ namespace Konventix\Competition\Console;
 use Konventix\Competition\Data\StageRowData;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\EventSummary;
 use Konventix\Competition\Models\Stage;
 
 /**
@@ -30,6 +31,34 @@ final class CompetitionEditorReader
     public function slotHolders(Competition $competition): int
     {
         return Entrant::countSlotHolders($competition->brand_id, (string) $competition->getKey());
+    }
+
+    /**
+     * The start of each of these events as an ISO-8601 instant, from this
+     * module's own copy of the event (`EventSummary`, ADR-0004), for the
+     * form's signup-close suggestion (D-CMP-42). An event the projection has
+     * not heard a start for is left out, and the form then suggests nothing.
+     *
+     * @param  list<string>  $eventIds
+     * @return array<string, string> event ULID => instant
+     */
+    public function eventStarts(array $eventIds): array
+    {
+        if ($eventIds === []) {
+            return [];
+        }
+
+        $starts = [];
+
+        foreach (EventSummary::withoutBrandScope()->whereIn('event_id', $eventIds)->get() as $summary) {
+            $instant = $summary->startsAtInstant();
+
+            if ($instant !== null) {
+                $starts[$summary->event_id] = $instant->toIso8601String();
+            }
+        }
+
+        return $starts;
     }
 
     /**

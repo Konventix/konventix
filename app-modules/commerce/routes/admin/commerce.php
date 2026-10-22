@@ -19,8 +19,10 @@ use Konventix\Commerce\Http\Controllers\Admin\CouponRedemptionAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\CreditNoteDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\InvoiceDocumentController;
 use Konventix\Commerce\Http\Controllers\Admin\OrderAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\PickupAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\PosController;
 use Konventix\Commerce\Http\Controllers\Admin\ProductAdminController;
+use Konventix\Commerce\Http\Controllers\Admin\ProductCategoryAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\SettlementAccountAdminController;
 use Konventix\Commerce\Http\Controllers\Admin\WaitingRoomSettingsAdminController;
 
@@ -29,6 +31,14 @@ Route::post('/products', [ProductAdminController::class, 'store'])->name('admin.
 Route::get('/products/{product}/edit', [ProductAdminController::class, 'edit'])->name('admin.products.edit');
 Route::put('/products/{product}', [ProductAdminController::class, 'update'])->name('admin.products.update');
 Route::delete('/products/{product}', [ProductAdminController::class, 'destroy'])->name('admin.products.destroy');
+
+// F5a (D-COM-33): the shop's categories, under the products' own capabilities
+// (`commerce.view-products` / `commerce.manage-products`, checked by the dispatcher).
+Route::get('/product-categories', [ProductCategoryAdminController::class, 'index'])->name('admin.product-categories.index');
+Route::post('/product-categories', [ProductCategoryAdminController::class, 'store'])->name('admin.product-categories.store');
+Route::get('/product-categories/{category}/edit', [ProductCategoryAdminController::class, 'edit'])->name('admin.product-categories.edit');
+Route::put('/product-categories/{category}', [ProductCategoryAdminController::class, 'update'])->name('admin.product-categories.update');
+Route::delete('/product-categories/{category}', [ProductCategoryAdminController::class, 'destroy'])->name('admin.product-categories.destroy');
 
 // Coupons spec §9 (#440): a brand's coupons, all under
 // `commerce.manage-coupons` (checked by the dispatcher).
@@ -140,3 +150,17 @@ Route::middleware('throttle:commerce-pos')->prefix('/events/{event}/pos')->group
 Route::get('/events/{event}/pos/orders/{order}/status', [PosController::class, 'status'])
     ->middleware('throttle:commerce-pos-poll')
     ->name('admin.events.pos.status');
+
+// F5d (D-COM-23, D-COM-24, D-COM-31, D-COM-33): the pickup point's console of
+// one event — open pickups, search by code, name or reference, "prepared" and
+// the handover with partial quantities and the age confirmation, and the
+// picking list with its CSV. All under `commerce.manage-products` (checked by
+// the Queries and Actions the controller dispatches), all spending the
+// `commerce-pickups` budget (CommerceServiceProvider::boot()).
+Route::middleware('throttle:commerce-pickups')->prefix('/events/{event}/pickups')->group(function (): void {
+    Route::get('/', [PickupAdminController::class, 'index'])->name('admin.events.pickups.index');
+    Route::get('/picking-list', [PickupAdminController::class, 'pickingList'])->name('admin.events.pickups.picking-list');
+    Route::get('/picking-list.csv', [PickupAdminController::class, 'pickingListCsv'])->name('admin.events.pickups.picking-list.csv');
+    Route::post('/orders/{order}/prepare', [PickupAdminController::class, 'prepare'])->name('admin.events.pickups.prepare');
+    Route::post('/orders/{order}/hand-over', [PickupAdminController::class, 'handOver'])->name('admin.events.pickups.hand-over');
+});

@@ -16,14 +16,13 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Queries\BoughtRegistrationAdmissionsQuery;
 use Konventix\Admission\Tokens\ClaimLinkUrl;
-use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Platform\Authorization\ActionDispatcher;
-use Konventix\Platform\Operators\OperatorDateTimeFormat;
 
 /**
  * The ticket manager's rows for one registration (#292 §4.4), built for
- * the `registration.mine.show` slot. Four queries for the whole panel —
- * admissions, people, live links, accepted check-ins — never one per row:
+ * the `registration.mine.show` slot. A fixed handful of queries for the
+ * whole panel — admissions, people, live links, accepted check-ins, seats
+ * and the ticket locks (ADR-0085) — never one per row:
  * `Model::shouldBeStrict()` is on and an N+1 here would be one per ticket
  * of a group booking.
  *
@@ -39,8 +38,6 @@ final class BuildTicketManager
     public function __construct(
         private readonly ActionDispatcher $dispatcher,
         private readonly ClaimLinkUrl $links,
-        private readonly OperatorDateTimeFormat $dates,
-        private readonly ResolveBrandTimezone $brandTimezone,
     ) {}
 
     public function handle(string $registrationId, string $viewerUserId): ?TicketManagerData
@@ -84,9 +81,9 @@ final class BuildTicketManager
             ->get()
             ->keyBy('admission_id');
 
-        $zone = $this->brandTimezone->handle($admissions->first()->brand_id);
+        $locks = AdmissionLocks::dataFor($admissions->first()->brand_id, array_values(array_map('strval', $ids)));
 
-        $rows = $admissions->map(function (Admission $admission) use ($people, $links, $checkedIn, $seats, $zone, $viewerUserId): ManagedAdmissionData {
+        $rows = $admissions->map(function (Admission $admission) use ($people, $links, $checkedIn, $seats, $locks, $viewerUserId): ManagedAdmissionData {
             /** @var AdmissionClaimLink|null $link */
             $link = $links->get($admission->id);
             /** @var AdmissionSeat|null $seat */
@@ -102,7 +99,7 @@ final class BuildTicketManager
                 checkedIn: $checkedIn->has($admission->id),
                 invite: $link === null ? null : new InviteStateData(
                     intendedEmail: $link->intended_email,
-                    expiresAt: $this->dates->dateTime($link->expires_at, $zone),
+                    expiresAt: $link->expires_at->toIso8601String(),
                     url: $this->links->urlFor($link),
                 ),
                 seat: $seat === null ? null : new TicketSeatData(
@@ -110,6 +107,7 @@ final class BuildTicketManager
                     placeRef: $seat->place_ref,
                     placeLabel: $seat->place_label,
                 ),
+                locks: $locks[$admission->id] ?? [],
             );
         })->values()->all();
 

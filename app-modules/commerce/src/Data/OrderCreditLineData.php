@@ -38,12 +38,16 @@ final class OrderCreditLineData extends Data
         public readonly string $lineGross,
         public readonly int $creditedQuantity,
         public readonly int $remainingQuantity,
-        /** #190: units of a product line an operator may still put back into stock; 0 for any other line. */
+        /** #190: units of a product line an operator may still put back into stock — never one handed over (#597); 0 for any other line. */
         public readonly int $stockReleasable = 0,
         /** Spec §11: the line before its coupon allowances. */
         public readonly ?string $listGross = null,
         /** @var list<array{code: string, discountNet: string, discountGross: string}> */
         public readonly array $discounts = [],
+        /** `product`, `registration`, `deposit` (D-COM-26) or null: what the line settles. */
+        public readonly ?string $kind = null,
+        /** D-COM-26: a product line sold with a deposit line, which a refund of the goods takes along. */
+        public readonly bool $hasDeposit = false,
     ) {}
 
     /**
@@ -51,7 +55,7 @@ final class OrderCreditLineData extends Data
      *
      * @param  list<LineDiscount>  $discounts
      */
-    public static function ofLine(OrderLine $line, int $creditedQuantity, array $discounts = []): self
+    public static function ofLine(OrderLine $line, int $creditedQuantity, array $discounts = [], bool $hasDeposit = false): self
     {
         $discountGross = array_reduce(
             $discounts,
@@ -69,13 +73,15 @@ final class OrderCreditLineData extends Data
             lineGross: (string) $line->line_gross,
             creditedQuantity: $creditedQuantity,
             remainingQuantity: max(0, $line->quantity - $creditedQuantity),
-            stockReleasable: $line->settles_kind === 'product' ? max(0, $line->quantity - $line->stock_released) : 0,
+            stockReleasable: $line->settles_kind === 'product' ? $line->stockReleasable() : 0,
             listGross: bcadd((string) $line->line_gross, $discountGross, 2),
             discounts: array_map(static fn (LineDiscount $discount): array => [
                 'code' => $discount->code,
                 'discountNet' => $discount->discountNet,
                 'discountGross' => $discount->discountGross,
             ], $discounts),
+            kind: $line->settles_kind,
+            hasDeposit: $hasDeposit,
         );
     }
 }

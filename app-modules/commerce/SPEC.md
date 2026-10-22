@@ -26,8 +26,11 @@ BaFin/ZAG licensing.
 - **`Product` and `ProductVariant`** — the shop's catalogue (ADR-0047,
   roadmap slice 24). A `Product` belongs to a brand and optionally names one
   event by plain ULID (ADR-0014, never a foreign key — Commerce never reads
-  Event's tables for it); `unit_amount_net`, `tax_class` and `price_display`
-  are its defaults. A `ProductVariant` is the purchasable line — a size, a
+  Event's tables for it). `SaveProduct` accepts only an event of the
+  product's own brand — the list the editor offers, Platform's
+  `ConsoleEventSources::eventsFor()` — or the event the product already
+  names, so one archived since does not block an unrelated save (#597);
+  `unit_amount_net`, `tax_class` and `price_display` are its defaults. A `ProductVariant` is the purchasable line — a size, a
   colour, or, for a product without variation, the single implicit row
   `SaveProduct` creates so every product has exactly one stock counter. The
   operator console for both lives at `/admin/products`
@@ -46,6 +49,437 @@ BaFin/ZAG licensing.
   open a transaction themselves, callers do that under their own Action's
   `DB::transaction`. `sku` is unique per brand only when set, so many
   implicit variants with no sku never collide.
+- **The shop catalogue's pre-order layer — categories, youth protection,
+  pre-order deadline, deposit (F5a, #566; D-COM-26, D-COM-27, D-COM-30,
+  D-COM-33).** The first step of the drinks pre-order (SX31); fulfillment,
+  pickup code, ticket binding and handover are F5b and are *not* here.
+  - **`ProductCategory`** (`product_categories`) is a brand-scoped entity of
+    its own — name, slug (unique per brand), `position`, an optional
+    description and an optional **default pre-order deadline** (an instant,
+    like a registration type's sales window: ISO-8601 with an offset in and
+    out, `SaveProductCategoryData::defaultPreOrderDeadlineInstant()`
+    normalises to UTC). A product belongs to **at most one** category
+    (`products.category_id`, nullable, a within-module foreign key without
+    `ON DELETE SET NULL`). Existing products stay **uncategorised** (the
+    migration invents nothing) and the shop lists them under one default
+    heading, "Other", after every category; a shop none of whose products has
+    a category keeps its plain list without headings. `DeleteProductCategory`
+    **refuses while any product still belongs to the category**: a deleted
+    category's default deadline would silently stop applying and goods that
+    were closed for ordering would open again. Tax stays on the product —
+    drinks at 19 % and food at 7 % share a category. The console is
+    `/admin/product-categories` (`ProductCategoryAdminController`, Queries
+    `ProductCategoriesQuery`/`ManagedProductCategoriesQuery`, Actions
+    `SaveProductCategory`/`DeleteProductCategory`), gated **exactly like the
+    products** (`commerce.view-products` / `commerce.manage-products`, no new
+    capability), ordered by position then name, brand-bound in the console
+    selection; the product editor takes the category from the product's own
+    brand's categories and `SaveProduct` refuses another brand's. The shop
+    (`/shop`) orders categories by `position` (ties by name, then id) and
+    products by name inside each; the order is part of the cached snapshot,
+    and any category write bumps the brand's `shop` scope
+    (`InvalidateShopCatalogue`).
+  - **`products.age_restriction`** (`AgeRestriction`: `none`, `16`, `18`) is a
+    **mark, not a gate**: the shop listing, the product page and the cart line
+    show it (`AgeRestrictionBadge`) and nothing refuses a purchase on it. The
+    confirmation that the person collecting is old enough is the handover's
+    (D-COM-33, F5b).
+  - **The pre-order deadline** is `products.pre_order_deadline_at`; a product
+    without one inherits its category's default (`Product::preOrderDeadline()`:
+    the product's own wins in both directions — it can reopen a closed
+    category or close an open one early). The deadline instant itself is
+    closed. It is enforced where the buyer commits: `AddProductToCart` and an
+    *increase* in `ChangeCartLineQuantity` refuse with
+    `PreOrderClosedException` (the controller shows its message — product name
+    and the moment on the brand's clock in the operator's date format — as a
+    refusal of `quantity`), `PlaceOrderFromCart` refuses a cart that still
+    holds a closed product (the controller sends the buyer back to the cart
+    with the reason; the cart page marks the line, `CartLineData::$preOrderClosed`,
+    and the buyer removes it). Giving units back is always allowed, and a
+    resumed pending order is not re-checked: it was placed legitimately and is
+    owed. The shop shows the effective deadline; `preOrderClosed` is **never
+    cached** — `ShopProductCache::withLiveStock()` recomputes it per response
+    from the cached deadline — so only the guest page cache (10 s) can show a
+    stale state, and the server refuses regardless. No per-person limit
+    (D-COM-30): the limit is the variant stock.
+  - **Deposit (Pfand, D-COM-26, D-COM-34).** `deposit_gross` per unit on a
+    product and, optionally, on a variant — **gross**, VAT included: the
+    amount the buyer pays (D-COM-34, #597). A fixed gross deposit — 0,25 EUR
+    for a single-use bottle, § 31 VerpackG — cannot be hit across quantities
+    from a two-decimal net amount (0,21 × 100 = 24,99 EUR), so the operator
+    types the gross and Commerce derives the rest. The variant's own amount
+    wins, an explicit `0.00` on a variant means "none on this size", zero or
+    empty on a product means none (`ProductVariant::effectiveDepositGross()`);
+    the editor's fields are "Pfand (brutto)" and "Pfand überschreiben
+    (brutto)". `AddProductToCart` snapshots it on the new cart line
+    (`cart_lines.deposit_gross`, kept on a merge like the price). The cart
+    shows it as **its own row** right under the goods ("Pfand — <item>", same
+    quantity, no controls) — derived on every render by `CartPricing` from
+    the goods line, never a second `cart_lines` row, so it cannot drift from
+    the quantity and needs no soft-removal, restore or expiry of its own. It
+    is calculated **behind the goods in the same `TaxCalculator` pass at the
+    goods' tax class, as a gross-entered line** (`unit_amount_gross`): the
+    line's gross is exactly quantity × the deposit, its net
+    `round(gross × 100 ÷ (100 + rate), 2)` (scale 4, half up — the
+    conversion `CouponPricer::toNet()` makes for a gross-displayed line) and
+    its VAT the rest, so net + VAT is the gross to the cent and the line is
+    rounded once, like every other. The per-unit net the order line, the
+    Rechnung and the Gutschrift print is the same conversion of one unit —
+    the closest two-decimal figure, not a factor of the line (0,25 at 19 %
+    and 100 units: 0,21 per unit, 21,01 + 3,99 = 25,00 for the line), the way
+    the cart's per-unit gross is; BT-131 is the line net, the VAT breakdown
+    (BG-23) and the totals are sums of the lines exactly as before, and no
+    EN 16931 rule multiplies BT-146 by BT-129. Under reverse charge the buyer
+    pays the net the gross contains, under § 19 UStG the amount as entered
+    (there is no VAT in it). The deposit is never a `PricedLine`: no coupon
+    discounts it, it does not count towards a coupon's minimum order, it is
+    part of the subtotal and the total. The shop shows the entered gross
+    (`ShopProductData`/`ShopVariantData::$depositGross`) and, on a
+    net-displayed product, the net it contains (`$depositNet`).
+    `PlaceOrderFromCart` writes it as an **order line of its own** right after
+    the goods line (`settles_kind = 'deposit'`, `settles_ref` = the variant id
+    the goods line carries, `OrderLine::KIND_DEPOSIT`), with the goods' class
+    and snapshotted rate — so it is on the order page, in the mails and on the
+    Rechnung (`InvoiceDocumentRenderer` renders order lines: one more
+    position in the same gapless series, one tax group per rate, totals and
+    ZUGFeRD summation unchanged in shape). Registration ignores the kind;
+    `OfferedSettlementAccounts` treats an order of goods and deposits as goods
+    only (no payment at the door). **A refund of the goods refunds the
+    deposit**: `ResolveCreditNoteLines` adds, for every picked product line
+    that has a deposit line, the same number of units of the deposit line
+    (capped at what it has left, not doubled when the deposit was picked too),
+    so the provider amount and the credit note's lines agree for both callers
+    of `handle()`; picking only the deposit line (a deposit given back alone)
+    stays possible, and the refund dialog says the deposit follows
+    (`OrderCreditLineData::$hasDeposit`). A deposit line is **credited on its
+    gross**: k units credit `round(line gross × (credited + k) ÷ n)` less what
+    earlier notes took — exactly k × the deposit — the VAT share the same way
+    (cumulative, never below zero) and the net the rest; the note that
+    reaches the last unit takes the rest of all three, as for every line.
+    Returns of empties are out of scope.
+    The migration `2026_10_30_100000_enter_deposits_gross` renamed
+    `deposit_net` to `deposit_gross` on `products`, `product_variants` and
+    `cart_lines` and converted what was there: net × (1 + the class's
+    statutory rate), half up to cents (0,21 at 19 % → 0,25; 0,50 at 7 % →
+    0,54; a variant takes its product's class, a cart line its own snapshot).
+    Order lines, invoices and credit notes keep what they charged. No
+    released version carried deposits (F5a ships with 0.34.0).
+  - **Sizes and crates (D-COM-27)** are variants, no new concept: the editor
+    now says to label them with the size ("0,33 l", "Kasten 20 × 0,5 l") and
+    each variant carries its own price, deposit and stock; the shop's variant
+    select shows them.
+- **The shop's fulfillment model — one way of handing over per order,
+  pickup at the event, the line status (F5b, #587; ADR-0087; D-COM-21,
+  D-COM-22, D-COM-24, D-COM-25, D-COM-28, D-COM-31, D-COM-33).** The second
+  step of the drinks pre-order; the pickup code, its QR, the pickup mails and
+  the reminder are the next bullet (F5c), the pickup point's console and the
+  picking list F5d, the entrance PWA's handover (Platform's `PickupHandover`,
+  ADR-0087 point 6) later.
+  - **`products.fulfillment_type`** (`FulfillmentType`: `none`,
+    `pickup_at_event`, `pickup`, `shipping`; not nullable, every existing
+    product is `none`) sits beside `age_restriction`, is written by
+    `SaveProduct` (`SaveProductData::$fulfillmentType`) and shown by
+    `ProductData`, `ShopProductData` and the editor's own field
+    (`ProductFulfillmentField`). `SaveProduct` refuses `shipping` (an enum
+    case only, D-COM-28 — the editor offers it disabled, "soon") and a
+    `pickup_at_event` product without an event.
+  - **One target per cart and order (D-COM-21).** Every live cart line names
+    a target — its product's type, and for `pickup_at_event` the event too;
+    a registration line is `none` — and `Fulfillment\CartFulfillment` keeps a
+    cart to one: `AddProductToCart` refuses a product of another target under
+    the cart's row lock (`FulfillmentRefusedException`, reason `mixed` or
+    `other_event`; the store endpoint shows its message on `quantity`, and it
+    says "complete or empty your cart first" because a payer has one open
+    cart). The registration form places its line without asking — refusing it
+    would fail the registration — so `PlaceOrderFromCart` asks again and
+    refuses a mixed cart before the order exists; the controller sends the
+    buyer back to the cart with the reason (a toast), and the cart page says it
+    first (`CartData::$fulfillmentProblem`, the Continue buttons disabled and
+    described by it). The type is read from the products when asked, never
+    snapshotted on the cart line. The order carries it:
+    `orders.fulfillment_type` (`none` for every order of tickets and every
+    order placed before).
+  - **`pickup_at_event` needs a ticket the buyer holds (D-PLT-23, ADR-0085).**
+    `CartFulfillment::guardOrderable()` asks Platform's `TicketHolding` when
+    the goods go into the cart and again at checkout (a ticket revoked
+    meanwhile refuses the checkout, reason `no_ticket`), together with the
+    event's pickup point (below; reason `no_pickup_point`) and the product's
+    event (reason `no_event`). The order is bound to the product's event
+    (`orders.event_id`) and to the ticket the buyer held at checkout
+    (`orders.admission_id`, `TicketHolding::admissionIdFor()`); the ticket is
+    **not locked** — the pickup code is the credential, the admission only a
+    hint for the console (D-COM-23). A product order of another type takes
+    `event_id` from its products' event (`Orders\OrderEventLink`: a product
+    naming an event votes, one without abstains; a product of two events, or
+    a registration the read model does not know, leaves the order unlinked).
+  - **The pickup point (D-COM-25)** is Commerce's own projection of
+    Resources' stations: `ProjectEventStation` upserts
+    `commerce_event_stations` (`EventStation`, brand-scoped, one row per
+    station, every type, `removed` kept as a flag) from `StationChanged`;
+    `resources:replay-stations` is the backfill. `Fulfillment\PickupPoints`
+    resolves an event's pickup point as its one station of type `pickup` that
+    is published, active and not removed — none or several resolve nothing,
+    and the goods cannot be bought: the shop shows them without a buy button
+    (`ShopProductData::$pickupPointMissing`), the cart and the checkout
+    refuse. The product editor lists every event's state
+    (`PickupPointStatusData`: `none`, `one`, `several` with the competing
+    names) and warns. The order binds to the event, not to the station: the
+    order page names the event's pickup point as it is now
+    (`Fulfillment\DescribeFulfillment`). The projection bumps the brand's
+    `shop` cache scope, which caches each product's pickup point.
+  - **`pickup` (D-COM-28)** is collected at the operator's postal address
+    (`Fulfillment\OperatorPickupAddress`, through Platform's
+    `OperatorSettings`): the shop names it once on the listing and on the
+    product page (a page prop, never cached with the products), the cart and
+    its confirmation step, the order page and the confirmation mails name it
+    too.
+  - **Where the buyer reads it:** `FulfillmentNote` on the product page, the
+    cart, the confirmation step and the order page ("Collected at the event,
+    at “Infopoint”", the ticket rule in the shop, and that goods not collected
+    by the end of the event are forfeited, D-COM-29); a short line per product
+    on the listing. `commerce.order-confirmation` and
+    `commerce.order-confirmation-bank-transfer` carry `fulfillmentType`,
+    `pickupPointName` and `pickupAddress` and render one shared block
+    (`CommerceServiceProvider::FULFILLMENT_MAIL_DE`/`_EN`); the bank-transfer
+    mail's "your ticket follows" sentence is said for `none` only.
+  - **The line status (D-COM-24, ADR-0087 point 4).** A goods line of a
+    pickup order (`pickup_at_event` or `pickup`; never a deposit or
+    registration line) carries `order_lines.fulfillment_status`
+    (`FulfillmentStatus`): `paid` the moment the order is paid
+    (`Fulfillment\PaidHandoverLines`, in `RecordPaymentSuccess`'s
+    transaction; a line already further keeps its state on a repayment), then
+    `prepared`, then `handed_over`, never back; `handed_over_quantity`,
+    `prepared_at` and `handed_over_at` beside it. **`MarkLinePrepared`** (one
+    line; a second prepare is a no-op) and **`HandOverLines`** (one order, a
+    quantity per line; partial handovers keep the line `prepared` until its
+    last unit; credited units are not left to hand over; a line marked 16 or
+    18 needs `ageConfirmed`, D-COM-33; a line never prepared is prepared on
+    the way) are the only writers. Both lock the order row before its lines,
+    refuse with `HandoverRefusedException` before writing (an order not
+    `paid`, a line without a status, of another order, already handed over,
+    more units than are left), and announce every move after the commit as an
+    `AuditableEvent` — `OrderLinePrepared` (`commerce.order-line.prepared`)
+    and `OrderLineHandedOver` (`commerce.order-line.handed-over`, one per
+    line) — as the person who dispatched them (D-COM-31). Capability:
+    `commerce.manage-products`, the shop's management capability its starting
+    role holds — D-COM-31's "existing order-management permission"; no new
+    one. The pickup point's console (F5d, below) is the screen that calls
+    them; the entrance app follows later.
+  - **Bank transfer before the event (D-COM-35, #597).** A transfer for a
+    `pickup_at_event` order is due at the latest on the calendar day before
+    the event's first day, read on the event's own clock
+    (`Settlement\PickupTransferLimits`, from Commerce's `EventSchedule` read
+    model — Commerce never reads Event's tables): `BankTransferSettlementAdapter`
+    writes the earlier of the account's payment window and that day as
+    `settlement_due_on`, so an order placed on the day before the event is due
+    that same day. Once that day has passed in the brand's calendar — and
+    while Commerce does not know when the event starts (an event older than
+    the projection before `event:replay-details` ran) — bank transfer is
+    **not offered** for the order: `OfferedSettlementAccounts` drops it from
+    the cart (`displayForCart()`, `forCart()`, `fitsCart()`, so
+    `PlaceOrderFromCart` refuses it too) and from an order's pay page
+    (`forOrder()`, `StartOrderPayment`), leaving the methods that settle at
+    once, and the cart page says why (`CartData::$transferNotice`). An order
+    still unpaid lapses through the existing cancellation of overdue
+    transfers (`CancelOverdueBankTransferOrders`, an operator's decision,
+    ADR-0071 point 7) — overdue from the event's first day on. A deadline an
+    operator extends by hand (`ExtendSettlementDeadline`) is not capped.
+  - **Metrics:** `konventix_fulfillment_refusals_total{brand, reason}`
+    (every refusal of `CartFulfillment` except the cart page's own preview)
+    and `konventix_pickup_lines_total{brand, outcome}` (`prepared`, `partial`,
+    `handed_over`, `RecordPickupMetrics`), on the sale dashboard's "Waiting
+    room and stock" row.
+- **The pickup code, its QR, the pickup mails and the reminder (F5c, #589;
+  ADR-0087 point 5; D-COM-22, D-COM-23, D-COM-29, D-COM-32, D-COM-33).** The
+  third step of the drinks pre-order.
+  - **The pickup code** (`orders.pickup_code`, `Fulfillment\PickupCode`) is the
+    opaque `XXXX-XXXX` code of a paid order that has goods to collect —
+    `pickup_at_event`, and `pickup` at the operator's address too, the same
+    mechanism. Eight characters from an alphabet without 0/O and 1/I/L (31^8
+    codes per brand), unique per brand (`orders` has a unique index on
+    `(brand_id, pickup_code)`; `Fulfillment\PickupCodes` draws again before it
+    writes and survives a race in a savepoint, so the payment's transaction is
+    never aborted). **Drawn when the order is paid, never before** —
+    `RecordPaymentSuccess` calls `PickupCodes::assign()` beside
+    `PaidHandoverLines`, in the same transaction, so a paid pickup order
+    without a code cannot exist; null for an unpaid order and for every order
+    of type `none`; kept when an order is repaid after a reversal. The code
+    identifies the order and nothing else: not a KVX1 token, not signed, not
+    derived from the ticket, never known to Admission. **Whoever shows it
+    collects (D-COM-23).**
+  - **The QR** encodes `KVXP1.<code>` (`PickupCode::qrPayload()`): the prefix
+    is what the entrance app's prefix dispatch (ADR-0087 point 6) recognises —
+    `PickupCode::isScan()` — so a pickup QR is never taken for a `KVX1.`
+    ticket token and the other way round; no secret in it, the lookup is online
+    only. `PickupCodeImage` renders it server-side (bacon-qr-code,
+    error correction M, four-module quiet zone) as SVG for the order page and
+    as a **PNG embedded in the mails' HTML body** (`<img src="cid:…">`, inline
+    part `pickup-code.png`, base64 in the delivery log's JSON column —
+    Messaging's `AttachmentData` `contentId` and `base64` options, SPEC.md of
+    Messaging): Gmail and Outlook do not render an SVG attachment. The code is
+    in the text beside the image, so a client that blocks images loses nothing
+    but the picture. `PickupCode::normalise()` reads a typed, pasted or scanned
+    string back to the canonical code: case, any whitespace, every kind of dash
+    (hyphen, en and em dash, non-breaking hyphen, minus sign, soft hyphen),
+    zero-width characters and the prefix are all forgiven; a character outside
+    the alphabet is not.
+  - **The order page** (`MyOrderDetailData::$pickup`, `MyPickupData`,
+    `PickupCodeCard.vue`) shows, for a `paid` order only, the code in large
+    type beside the QR, a line saying who shows it collects, the photo-ID
+    line while a 16/18 line has units left (D-COM-33), and where each goods
+    line stands (`PickupLineData`: paid, prepared, handed over, units
+    collected). The pickup point and the forfeit note (D-COM-29) are the card
+    above it (`FulfillmentNote`). Nothing before the payment, after a refund
+    or for a `none` order.
+  - **The mails.** `commerce.pickup-code` (`SendPickupCodeMailOnOrderPaid`, queued
+    after the commit, once per order by `MessageAlreadyLogged`) goes to the
+    payer the moment a pickup order is paid, whichever way — a card payment
+    gets no other mail with the code, a free order's confirmation is queued
+    with the placement, before its payment settles. It carries the code, the
+    ordered lines, the event's name and start on the event's own clock, and
+    the QR attached. `commerce.payment-received`, a paid
+    `commerce.order-confirmation` and the unpaid confirmations render the same
+    passage (`CommerceServiceProvider::FULFILLMENT_MAIL_DE`/`_EN`, one block):
+    the pickup point (or the operator's address), the forfeit note, **the code
+    — or, before the payment, the promise that it follows in a mail of its own**
+    — and the photo-ID line when any good is marked 16 or 18. The payment-received
+    mail now names the pickup point (F5b's open item). Pickup at the organiser
+    says no forfeit (there is no event). Transactional: no topic, no opt-out.
+  - **Event schedule read model.** `commerce_event_schedules` (`EventSchedule`,
+    brand-scoped, one row per event: name, `starts_at` as the organiser's wall
+    clock, `timezone`, `cancelled_at`) is fed by `ProjectEventSchedule` from
+    `EventCreated`, `EventRescheduled`, `EventDetailsUpdated` and
+    `EventCancelled` — each handler writes only what its event carries, the
+    way Admission's summary does, and a replay (`event:replay-details
+    --with-state`, which includes the cancellation) rebuilds it. `startsAtInstant()`
+    reads the wall clock in the zone (ADR-0027).
+  - **The reminder (D-COM-32).** `commerce:remind-pickups`, every quarter hour
+    (`11,26,41,56`; `withoutOverlapping(15)` — a killed run frees its mutex after
+    a quarter hour, not a day, and overlap is harmless since the stamp is taken
+    under the order's lock), dispatches `RemindPickupOrders` as the system actor of
+    that name. `PickupReminderClock` says when an event's reminder is due:
+    09:00 on the calendar day before the event's first day, read in the
+    event's zone (the day is subtracted from the wall-clock date, so the hour
+    is 09:00 on both sides of a clock change), until the event starts; never
+    for a cancelled event or one whose start is unknown. It reminds **paid
+    `pickup_at_event` orders of that event that still have a unit left to hand
+    over** (`PickupStanding`: handed-over and credited units do not count),
+    have a payer, and were paid **before** the reminder's morning, compared as
+    instants (the sweep binds `paid_at <= due` in UTC; an order paid later got
+    its code mail within the day). Exactly once per order:
+    `orders.pickup_reminder_sent_at` is set under the order's row lock before
+    the mail is queued, so overlapping runs cannot both send, and a moved date
+    does not re-arm it; a send that threw gives the stamp back (the next tick
+    retries), one refused for want of an address keeps it. `commerce.pickup-reminder`
+    names what is still to collect and repeats the code, the point, the forfeit
+    note and the ID line, with the QR embedded. Transactional, like the code
+    mail (it repeats what the guest needs for goods they paid for). Counted by
+    `konventix_pickup_reminders_total{brand, outcome}` (`sent`, `refused`,
+    `failed`; the module-internal `PickupReminderSent`), on the sale
+    dashboard.
+  - **A buyer without a ticket in their own name is told how to get one.**
+    Most buyers who meet `no_ticket` do hold a ticket they never assigned to
+    themselves (a ticket is issued without a holder and assigned under "My
+    tickets"). The refusal says so and names the way: `FulfillmentRefusedException::noTicket()`
+    and `ticketsUrl()` (`admission.tickets.mine`). `Fulfillment\BoughtTickets`
+    detects the case "you bought a ticket for this event" from Commerce's own
+    rows — a paid order of this payer for the event (`orders.event_id`) whose
+    registration still has an admission in `commerce_issued_admissions`, which
+    `TicketHolding` did not find in their name — and the message then says it
+    outright; asked only on the refusal path. The product page shows the link
+    (the error bag's `ticketsUrl`), the cart page too (`CartData::$fulfillmentProblemUrl`),
+    and the shop note says it before anyone is refused.
+  - **The lookup (for F5d and the entrance app).** `Queries\PickupOrdersQuery`
+    (capability `commerce.manage-products`, the one the handover needs; the
+    system actor may read it for the contract) returns the paid orders with
+    goods to collect of the given brands (`[0]`), optionally of one event
+    (`[1]`), optionally matching a term (`[2]`: the code, however typed or
+    scanned, or its first characters; the order reference; the buyer's name or
+    e-mail, billing party and account), optionally only those with a line not
+    handed over (`[3]`). `Fulfillment\PickupOrderViews::forOrders()` turns them
+    into `PickupOrderData`: the code, the reference, `PickupLineData` per goods
+    line (ordered, handed over, credited, **left**, status, age mark), `open`,
+    the highest age mark among the units left, and the two hints of D-COM-23 —
+    `buyerName` (the account that bought and, at checkout, held the ticket;
+    Commerce keeps no holder of its own and the ticket is not locked, so it may
+    have changed hands) and `ticketCheckedIn` (the bound admission has a row in
+    `commerce_checked_in_admissions`; null for an order bound to no ticket).
+    **Neither hint gates anything: whoever shows the code collects.** A code of
+    another brand or event is simply not found.
+- **The pickup point's console and the picking list (F5d, #592; ADR-0087
+  point 9; D-COM-23, D-COM-24, D-COM-31, D-COM-33).** The fifth and sixth step
+  of the drinks pre-order: the screen at the infopoint and the list for the
+  buying and the packing. Event-addressed
+  (`/admin/events/{event}/pickups`, `PickupAdminController`, selection class
+  `EventAddressed` like the cash desk), reached from the Event dashboard's
+  Commerce card ("Pickups (n)", once a pickup order is paid, for whoever holds
+  the capability). **Every Query and Action is the F5b/F5c one — the console
+  has no write path of its own**, and the capability is `commerce.manage-products`
+  on every route (a person who may only view products or orders gets 403 on
+  the page, both writes, the picking list and its CSV; the Query is asked
+  first, so 403 comes before any 404, and an order or event of a brand
+  outside the console's selection is simply not found).
+  - **The list** (`Fulfillment\PickupConsole`, `PickupConsoleData`) is the
+    event's paid orders with goods to collect and a pickup code, oldest paid
+    first, narrowed by a **status filter** — `open` (default: anything with a
+    unit left), `paid` (still to pack), `prepared` (packed, waiting for the
+    guest), `partial` (some units left with a guest, some still here), `done`,
+    `all` (`Enums\PickupListFilter`) — and a **search** (`PickupOrdersQuery`:
+    the pickup code however typed or scanned, the buyer's name or e-mail, the
+    order reference, and since F5d the **ticket reference** — the last eight
+    characters of the admission id the order was bound to, as the ticket and
+    the attendee list print them, with or without the hyphen). A step is
+    `Enums\PickupProgress::of()` over `PickupStanding`'s lines (the arithmetic
+    `HandOverLines` refuses on: credited units are not left), carried on
+    `PickupOrderData::$progress`, never stored. The numbers on the filter
+    (`PickupCountsData`) are over every order the search matches; one page is
+    50 orders (`limit`, "show more" in steps of 50 up to 500, `truncated` says
+    more match). The search and the filter are the server's: nothing is
+    filtered on the client.
+  - **The panel** is the order being served: the one the request names
+    (`?order=`, wherever it stands — a handover that finishes an order does
+    not pull it from under the person's hands) or, with a search and no named
+    order, the only match, so typing or scanning a whole code opens the order.
+    It shows the buyer, the code, the paid time, the ticket holder's name and
+    check-in state **as a hint that says so — whoever shows the code collects**
+    (D-COM-23: never a gate), each goods line with ordered / handed over /
+    refunded / left, its status and age mark, and the actions: **prepared** per
+    line or for all unpacked lines (`prepare`: each line one `MarkLinePrepared`;
+    a repeat is a no-op) and **hand over** (`hand-over`: a quantity per line
+    through one `HandOverLines`, defaulting to everything left; the rest
+    stays). Where a line to be handed over is marked 16 or 18 the panel asks
+    the person at the counter to confirm they checked the collector's ID
+    (D-COM-33) and does not send without it; the server refuses the same
+    without `ageConfirmed` whatever the client does. A refusal of an Action
+    (`HandoverRefusedException`) comes back as the form's `handover` error,
+    never a 500. Every move is audited as the signed-in person by F5b's events.
+    Console-only and online-only (D-COM-33): no on-site sale, no offline mode.
+  - **Refresh.** The page asks the server again every 15 s while the tab is
+    visible and no request of the panel is on its way
+    (`usePollWhileVisible`, a partial reload of the list, the panel's order and
+    the numbers), so two counters see each other's handovers; what was typed in
+    the panel survives a refresh unless that line's left quantity changed.
+  - **The picking list** (`Fulfillment\PickingListReader`, `PickingListData`;
+    `/pickups/picking-list` and `.csv`) adds the goods of the event's paid
+    pickup orders up **per product variant** (and currency): `total` (ordered
+    less credited units, never below what already left), `prepared` (every unit
+    of a line that is `prepared` or `handed_over`), `open` (the rest, the
+    packers' queue — `total = prepared + open`), `handedOver`, the SKU, and
+    the deposit (Pfand, D-COM-26) charged for those units, gross, after the
+    credit notes that took some back. The CSV is the console's Excel dialect
+    (`Platform\Exports\ExcelCsv`: BOM, `;`, formula-guarded text; the deposit
+    with a decimal comma, like the journal export) with the same numbers as
+    the page. **The download is audited** (`ExportPickingList`,
+    `commerce.picking-list.exported`, one row per brand with the event, the
+    order and row counts, never a row), before the stream starts and not at all
+    for a refused request or for an event with nothing to list.
+  - **Throttle.** Every route spends the `commerce-pickups` budget (240 a
+    minute per person: the refresh, a search and a handover share it at a busy
+    counter).
+  - **Not here:** the entrance app's scan mode and `PickupHandover` (D-PLT-24,
+    may slip to 0.34.x); a console list for `pickup` at the operator's address
+    without an event; handing back deposits (D-COM-26: returns are out of
+    scope).
 - **`Cart` and cart lines** — a person-owned reservation with **two
   lifetimes** (ADR-0047): the first Commerce root that belongs to a person
   before any order exists. While `open`, it locks stock as a quota for
@@ -125,9 +559,18 @@ BaFin/ZAG licensing.
   `GuardsProductVariantReferences::isReferenced()` (Task 7) now also
   refuses to delete a product or drop a variant still held by an *open*
   cart's line — an expired cart's line does not count, since its stock was
-  already released. A refund does not return a product line's stock: the
-  goods left the shelf, and putting them back is an operator decision made
-  by raising `stock_capacity`, not a consequence of the money moving back.
+  already released. A refund does not return a product line's stock by
+  itself: the goods may have left the shelf, so the operator names the
+  product lines whose units were not handed out yet and only those go back
+  (#190, `Refunds\ReleaseOrderStock`, inside the refund's or the
+  cancellation's transaction; the order keeps the "stock not released" note
+  until nothing is left, and "Return to stock" deals with it later,
+  `ReturnOrderStock`). **Units the shop recorded as handed over never go
+  back** (#597): a line's releasable stock is
+  `quantity − handed_over_quantity − stock_released`
+  (`OrderLine::stockReleasable()`), checked strictly before the money moves,
+  clamped under the lock, and the note counts only those units — putting a
+  bottle back that left with the buyer would sell it twice.
 
   **The cart page and its checkout** (ADR-0047 point 4, Task 11), on the
   brand's own domain behind `auth` (every brand has a cart, ADR-0080)
@@ -814,8 +1257,11 @@ implemented and their payloads are the contract.
 | `CartLineExpired` (ADR-0047) | The sweep expires a registration-kind cart line — a product line releases its stock silently instead. **Registration consumes this** to cancel the still-pending registration the line was holding | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `expired_at` |
 | `CartLineRemoved` (ADR-0047, #219) | A person removed a registration-kind cart line **and did not take it back** — a product line releases its stock silently on the click instead. Since #219 the click only soft-removes (`cart_lines.removed_at`, `Cart::lines()` filters it out while `Cart::removedLines()` sees it) and nothing is emitted; this fires when the undo window closes without an undo, from `ResolveRemovedCartLines` at checkout or from the expiry sweep when the cart hold runs out. `removed_at` is the click, not the close. **Registration consumes this**, the same way it consumes `CartLineExpired`, but with its own reason code `cart_line_removed` (#220) | `cart_id`, `brand_id`, `kind`, `ref_id`, `request_key` (nullable), `removed_at` |
 | `CartCheckedOut` (ADR-0047, Task 11) | `PlaceOrderFromCart` moves a cart from `open` to `checked_out` and names the `Order` it produced. Fired alongside `OrderPlaced`, inside the same transaction — nothing consumes it yet; it exists for "this cart is spoken for" without reading `Cart` | `cart_id`, `brand_id`, `payer_user_id`, `order_id`, `checked_out_at` |
-| `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line is Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
+| `OrderLineSettled` (ADR-0047, Task 11) | One order line was paid — emitted per line from `RecordPaymentSuccess::settleOrder()`, alongside `OrderPaid`, **only for an order whose `settles_type` is `cart`**. A direct order (`settles_type: 'registration'`) has exactly one thing to confirm and `OrderPaid` already says which; only a cart checkout's order settles more than one thing at once, so only it needs a per-line event. **Registration consumes this** (`RecordPaymentOnOrderLineSettled`) to confirm exactly the `kind: 'registration'` lines that were paid — a `kind: 'product'` line, and the `kind: 'deposit'` line of its Pfand (F5a, D-COM-26), are Commerce's own business | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key` (the *order's own* `request_key`, ADR-0036 — the checked-out cart's id, not the per-line settlement request key `CartLineExpired`/`CartLineRemoved` carry), `amount_gross`, `currency`, `paid_at`, `settlement_account_id` (nullable) |
 | `OrderSettlementDeferred` (ADR-0071) | The payer chose a deferred provider — `bank_transfer` or `on_site` — and `StartDeferredSettlement` wrote the pending payment. The order stays `pending` (or `payment_reversed`), holds its quota and seat, and no sweep cancels it; a person books the money later. Once per start, never for an idempotent repeat; dispatched after commit. **Registration consumes this** for a direct registration order. **Commerce also listens to its own event** (`ConfirmDeferredSettlementOnOrderSettlementDeferred`): for `bank_transfer` it issues the open placement Rechnung (`IssueInvoiceAtPlacement`) and sends the transfer confirmation, for `on_site` the on-site confirmation (mail table below). For a `payment_reversed` order `due_on` is capped at the reversal's `repay_due_on`, so it never names a later day than `commerce:cancel-unpaid-reversals` honours | `order_id`, `brand_id`, `settles_type`, `settles_id`, `provider`, `settlement_account_id`, `due_on` (`Y-m-d`, bank transfer only; null on site) |
+| `OrderLinePrepared` (F5b, ADR-0087) | **Module-internal, audited.** `MarkLinePrepared` moved a goods line of a pickup order from `paid` to `prepared` (D-COM-24). After the commit, as the dispatching person (`commerce.order-line.prepared`) | `order_line_id`, `order_id`, `brand_id`, `quantity`, `prepared_at` |
+| `OrderLineHandedOver` (F5b, ADR-0087) | **Module-internal, audited.** `HandOverLines` gave out units of a goods line — one event per line per call (D-COM-24, D-COM-31). After the commit, as the dispatching person (`commerce.order-line.handed-over`) | `order_line_id`, `order_id`, `brand_id`, `quantity` (this time), `handed_over_quantity` (running total), `line_quantity`, `completed`, `age_confirmed`, `handed_over_at` |
+| `PickupReminderSent` (F5c, D-COM-32) | **Module-internal.** `RemindPickupOrders` attempted the day-before reminder for an order — once per order, with the outcome `sent`, `refused` (no address) or `failed` (the day was given back). Counted by `RecordPickupReminderMetrics`; nothing else listens | `order_id`, `brand_id`, `outcome` |
 | `OrderLineSettlementDeferred` (ADR-0071) | The deferred twin of `OrderLineSettled`: one per `registration`-kind line of a **cart** order whose payer chose a deferred provider. **Registration consumes this** | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key`, `provider`, `settlement_account_id`, `due_on` |
 
 ## Consumes
@@ -833,6 +1279,9 @@ maintains from them.
 | `WaitlistEntryConverted` (#440) | Registration | `MoveCouponReservationsOnWaitlistEntryConverted`: move the entry's reservations to the registration |
 | `OrderPaid` / `OrderCancelled` / `OrderRefunded` (own events, #440) | Commerce | `SpendCouponRedemptionsOnOrderPaid`, `ReleaseCouponRedemptionsOnOrderCancelled` (only for `payment_window_expired`, `registration_cancelled`, `reversal_unpaid`), `ReleaseCouponRedemptionsOnOrderRefunded` (a whole refund releases a spent use) |
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler, which must reconcile deletion with statutory invoice retention |
+| `StationChanged` (ADR-0086) | Resources | `ProjectEventStation` keeps `commerce_event_stations`, the read model an event's pickup point resolves from (F5b, D-COM-25, ADR-0087 point 3). Synchronous, upsert by `stationId`, `brand_id` from the payload; bumps the brand's `shop` cache scope. Backfilled by `resources:replay-stations` |
+| `EventCreated` / `EventRescheduled` / `EventDetailsUpdated` / `EventCancelled` | Event | `ProjectEventSchedule` keeps `commerce_event_schedules`, the read model the day-before pickup reminder takes an event's start, zone and name from (F5c, D-COM-32, ADR-0004). Synchronous, one upsert by `event_id`, `brand_id` from the payload; a reschedule without a brand is ignored. Backfilled by `event:replay-details --with-state` |
+| `TicketHolding` (Platform contract, ADR-0085) | Admission binds it | Not an event: asked at call time whether the buyer of a `pickup_at_event` product holds a valid ticket to its event, at add-to-cart and at checkout, and which admission the order binds to (F5b, D-COM-21) |
 | `AdmissionCheckedIn` / `AdmissionCheckInCancelled` | Admission | Maintain the checked-in read model that blocks a refund on a checked-in admission (ADR-0037, D-COM-15). A cancelled check-in lifts the block only when `remains_checked_in` is false |
 | `BrandCreated` (proposed) | Platform | Initialize the brand's invoice number range and its (unconnected) settlement account |
 | `EventPublished` (proposed) | Event | Maintain the event read model used to group and report revenue |
@@ -849,8 +1298,11 @@ data, not code (ADR-0013).
 The catalog covers: viewing orders and invoices, issuing and cancelling
 invoices, booking payments manually, issuing refunds and credit notes, running
 dunning, managing coupons, connecting and managing the brand's settlement
-account, viewing and managing the product catalogue, and exporting
-bookkeeping data. Manual payment booking and settlement account management
+account, viewing and managing the product catalogue (which covers its
+categories, F5a, D-COM-33, and — F5b, D-COM-31 — preparing and handing over
+the goods of pickup orders, `MarkLinePrepared`/`HandOverLines`, and — F5d —
+the pickup point's console and picking list built on them), and
+exporting bookkeeping data. Manual payment booking and settlement account management
 are deliberately separate capabilities — one is day-to-day treasury work, the
 other changes where a brand's money goes. `commerce.shop-manager` (ADR-0045)
 is the shop's own starting role: the two product capabilities, the waiting-room settings and viewing
@@ -882,6 +1334,8 @@ in-app + mail default, push opt-in) is suppressible, not digestable.
 | `commerce.order-confirmation-on-site` | `ConfirmDeferredSettlementOnOrderSettlementDeferred` on `OrderSettlementDeferred` with `provider = on_site` | The order's payer | — (contractual) |
 | `commerce.payment-reminder` | `SendSettlementInstructions::handle()` with `REMIND_BANK_TRANSFER`, only from a person's click (#359; ADR-0071 point 7, never a sweep) | The order's payer | — (contractual) |
 | `commerce.payment-received` | `SendPaymentReceivedMailOnOrderPaid` on `OrderPaid`: whenever this payment marked an order's existing open invoice paid (any settlement method — names the invoice number and how it was paid), and for a `bank_transfer` booking that marked no open invoice paid (a reversal repayment, or a Rechnung still withheld for a missing address — names the order reference, no invoice number). `commerce.invoice-paid` is never sent for an invoice this listener's `OrderPaid` marked paid | The order's payer | — (contractual) |
+| `commerce.pickup-code` | `SendPickupCodeMailOnOrderPaid` on `OrderPaid`, for an order with goods to collect (`pickup_at_event`, `pickup`) — queued after the commit, once per order (F5c, D-COM-22): the code, the lines, the pickup point or address, the forfeit note (D-COM-29), the photo-ID line (D-COM-33), the QR embedded as `pickup-code.png` | The order's payer | — (contractual) |
+| `commerce.pickup-reminder` | `RemindPickupOrders` (`commerce:remind-pickups`): the morning before the event at 09:00 in its zone, once per order, for a paid pickup order with units left (F5c, D-COM-32): what is still to collect, the same passage, the QR embedded | The order's payer | — (transactional) |
 | `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` | The order's payer | — |
 | `commerce.payment-reversed` / `commerce.payment-reversed-manual` | `SendPaymentReversedMailOnPaymentReversed` on `PaymentReversed`, only for an order now `payment_reversed` (ADR-0057 point 8): `-manual` where there is no pay link (a cart order). Both carry the amount, the reason, the `repay_due_on` deadline and, when the brand has a live `bank_transfer` row, its bank details with the order reference (#188) | The order's payer | — |
 | `commerce.coupon-issued` | `IssuePersonalCouponCodesJob` (via `Coupons\CouponIssuedNotices`), only with "Notify recipients" ticked on the issue screen; once per newly issued code | The code's owner | `commerce.coupons` |

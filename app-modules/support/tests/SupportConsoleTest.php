@@ -331,7 +331,7 @@ it('shows the assignee name in the inbox and the detail', function (): void {
     $this->actingAs($admin)
         ->get('http://admin.support-console.test/admin/support-requests')
         ->assertOk()
-        ->assertInertia(fn ($page) => $page->where('requests.data', fn ($rows): bool => collect($rows)->pluck('assignedToName')->filter()->all() === ['Ada Lovelace']));
+        ->assertInertia(fn ($page) => $page->where('requests.data', fn ($rows): bool => collect($rows)->pluck('assignedToName')->filter()->values()->all() === ['Ada Lovelace']));
 
     $this->actingAs($admin)
         ->get("http://admin.support-console.test/admin/support-requests/{$request->id}")
