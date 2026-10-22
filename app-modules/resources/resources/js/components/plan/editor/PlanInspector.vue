@@ -9,15 +9,20 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { elementKindLabel, elementKindPluralLabel } from '../labels';
 import type { DraftElement } from './document';
 import PlanInspectorKindFields from './PlanInspectorKindFields.vue';
+import PlanInspectorPlaceRow from './PlanInspectorPlaceRow.vue';
 import PlanInspectorReservation from './PlanInspectorReservation.vue';
+import PlanInspectorRow from './PlanInspectorRow.vue';
 import PlanInspectorStation from './PlanInspectorStation.vue';
+import { selectedRowId } from './rowEditing';
 import type { PlanStore } from './usePlanStore';
 
 /**
  * Context-sensitive panel: the plan when nothing is selected, one
  * element's fields when one is, bulk actions when several are. Common
  * fields live here, kind-specific ones in `PlanInspectorKindFields`, the
- * operator reservation in `PlanInspectorReservation`.
+ * operator reservation in `PlanInspectorReservation`. Rows (ADR-0090): a
+ * place names its row in `PlanInspectorPlaceRow`; a selection of exactly a
+ * row's places is that row, whose own panel is `PlanInspectorRow`.
  */
 const props = defineProps<{
     store: PlanStore;
@@ -25,11 +30,14 @@ const props = defineProps<{
     categories: Konventix.Resources.Data.CategoryData[];
     occupancy: Konventix.Resources.Data.PlanOccupancyData;
     canReserve: boolean;
+    rowStates: Record<string, Konventix.Resources.Data.SeatRowStateData>;
 }>();
 
 const emit = defineEmits<{
     regenerate: [groupId: string];
     'occupancy-changed': [];
+    'dissolve-row': [rowId: string];
+    'assign-row': [rowId: string | null];
 }>();
 
 const store = props.store;
@@ -41,6 +49,14 @@ const single = computed(() =>
 const selectedPlaces = computed(() =>
     selected.value.filter((element) => element.kind === 'place'),
 );
+
+const row = computed(() => {
+    const id = selectedRowId(store.document.value, store.selection.value);
+
+    return (
+        store.document.value.seatRows.find((entry) => entry.id === id) ?? null
+    );
+});
 
 const counts = computed(() => {
     const out: Record<string, number> = {};
@@ -105,6 +121,12 @@ function bulkCategory(event: Event): void {
     );
 }
 
+function bulkRow(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+
+    emit('assign-row', value === 'none' ? null : value);
+}
+
 function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
     const ids = new Set(selected.value.map((element) => element.id));
 
@@ -144,6 +166,14 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                     <dd class="text-text">{{ counts[kind] ?? 0 }}</dd>
                 </template>
             </dl>
+            <p class="text-sm text-text-muted">
+                {{
+                    $tChoice(
+                        '{1} :count row of places|[0,*] :count rows of places',
+                        store.document.value.seatRows.length,
+                    )
+                }}
+            </p>
             <p class="text-xs text-text-muted">
                 {{
                     $t(
@@ -309,6 +339,13 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                 @regenerate="(id) => emit('regenerate', id)"
             />
 
+            <PlanInspectorPlaceRow
+                v-if="single.kind === 'place'"
+                :store="store"
+                :element="single"
+                @assign="(rowId) => emit('assign-row', rowId)"
+            />
+
             <PlanInspectorStation
                 v-if="single.kind === 'station'"
                 :store="store"
@@ -338,6 +375,13 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
         </template>
 
         <template v-else>
+            <PlanInspectorRow
+                v-if="row"
+                :store="store"
+                :row="row"
+                :state="rowStates[row.id] ?? null"
+                @dissolve="(rowId) => emit('dissolve-row', rowId)"
+            />
             <h2 class="text-sm font-semibold text-text">
                 {{
                     $t(':count elements selected', {
@@ -364,6 +408,29 @@ function bulkFlag(field: 'blocked' | 'locked', value: boolean): void {
                         :value="category.id"
                     >
                         {{ category.name }}
+                    </option>
+                </NativeSelect>
+            </div>
+            <div v-if="selectedPlaces.length > 0" class="grid gap-1">
+                <Label for="inspector-bulk-row">{{
+                    $tChoice(
+                        '{1} Row for :count place|[2,*] Row for :count places',
+                        selectedPlaces.length,
+                    )
+                }}</Label>
+                <NativeSelect
+                    id="inspector-bulk-row"
+                    value=""
+                    @change="bulkRow"
+                >
+                    <option value="" disabled>{{ $t('Choose…') }}</option>
+                    <option value="none">{{ $t('— none —') }}</option>
+                    <option
+                        v-for="entry in store.document.value.seatRows"
+                        :key="entry.id"
+                        :value="entry.id"
+                    >
+                        {{ entry.label }}
                     </option>
                 </NativeSelect>
             </div>

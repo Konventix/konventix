@@ -18,6 +18,13 @@ import {
  * registrant's claim goes back to "please choose a seat". Resending
  * carries the same `expectedVersion` — a version that moved meanwhile
  * still answers 409.
+ *
+ * A `row_booked` conflict (ADR-0090) is different in kind: a row ticket holds
+ * the whole row, and releasing one place would thin it, so there is nothing
+ * to release. Those are listed with the row's label and the way out — move
+ * the row ticket first — and, while any is present, the release button is
+ * gone and the only answer is to keep the plan as saved. Nothing the dialog
+ * sends ever names a booked row's place.
  */
 type Conflict = Konventix.Resources.Data.PlanConflictData;
 type Resolution = Konventix.Resources.Data.PlanConflictResolutionData;
@@ -40,13 +47,21 @@ function reasonText(reason: Conflict['reason']): string {
         deleted: trans('deleted'),
         category_changed: trans('moved to another category'),
         blocked: trans('blocked'),
+        row_booked: trans('in a booked row'),
     };
 
     return reasons[reason];
 }
 
+const releasable = computed(() =>
+    props.conflicts.filter((conflict) => conflict.reason !== 'row_booked'),
+);
+const bookedRows = computed(() =>
+    props.conflicts.filter((conflict) => conflict.reason === 'row_booked'),
+);
+
 const bookingCount = computed(() =>
-    props.conflicts.reduce(
+    releasable.value.reduce(
         (sum, conflict) => sum + conflict.bookings.length,
         0,
     ),
@@ -55,7 +70,7 @@ const bookingCount = computed(() =>
 function releaseAll(): void {
     emit(
         'resolve',
-        props.conflicts.map((conflict): Resolution => ({
+        releasable.value.map((conflict): Resolution => ({
             placeId: conflict.placeId,
             resolution: 'release',
         })),
@@ -68,7 +83,14 @@ function releaseAll(): void {
         <DialogContent>
             <DialogHeader>
                 <DialogTitle>{{ $t('Occupied places affected') }}</DialogTitle>
-                <DialogDescription>
+                <DialogDescription v-if="bookedRows.length > 0">
+                    {{
+                        $t(
+                            'A booked row cannot be changed: a row ticket holds every place of it. Move the row ticket to another row first, or undo the change to the row.',
+                        )
+                    }}
+                </DialogDescription>
+                <DialogDescription v-else>
                     {{
                         $t(
                             ':places with :bookings would change. Releasing sends the registrants back to choosing a seat; no mail is sent.',
@@ -93,7 +115,28 @@ function releaseAll(): void {
                     :key="conflict.placeId"
                     class="rounded-md border border-border p-2"
                 >
-                    <div class="font-medium text-text">
+                    <div
+                        v-if="conflict.reason === 'row_booked'"
+                        class="font-medium text-text"
+                    >
+                        {{ conflict.rowLabel ?? $t('Row') }}
+                        <span class="font-normal text-text-muted"
+                            >—
+                            {{
+                                $t(
+                                    'booked; place :ref would change (:reason)',
+                                    {
+                                        ref:
+                                            conflict.ref ??
+                                            conflict.label ??
+                                            conflict.placeId,
+                                        reason: reasonText(conflict.reason),
+                                    },
+                                )
+                            }}</span
+                        >
+                    </div>
+                    <div v-else class="font-medium text-text">
                         {{ conflict.ref ?? conflict.label ?? conflict.placeId }}
                         <span class="font-normal text-text-muted"
                             >— {{ reasonText(conflict.reason) }}</span
@@ -128,6 +171,7 @@ function releaseAll(): void {
                     >{{ $t('Keep the plan as saved') }}</Button
                 >
                 <Button
+                    v-if="bookedRows.length === 0"
                     type="button"
                     variant="destructive"
                     :disabled="processing"

@@ -25,6 +25,7 @@ function documentOf(): PlanDocument {
                 locked: true,
             }),
         ],
+        seatRows: [],
     } as PlanDocument;
 }
 

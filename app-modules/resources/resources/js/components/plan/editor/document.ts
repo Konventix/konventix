@@ -14,6 +14,7 @@ export type Layout = Konventix.Resources.Data.LayoutData;
 export type LabelSchema = Konventix.Resources.Data.LabelSchemaData;
 export type ElementKind = Konventix.Resources.Enums.ElementKind;
 export type StationType = Konventix.Resources.Enums.StationType;
+export type SeatRow = Konventix.Resources.Data.SeatRowData;
 
 export type Point = { x: number; y: number };
 
@@ -25,6 +26,7 @@ export type Mutable<T> = T extends readonly (infer U)[]
 
 export type DraftDocument = Mutable<PlanDocument>;
 export type DraftElement = Mutable<PlanElement>;
+export type DraftSeatRow = Mutable<SeatRow>;
 
 /** Allowed parents per kind (design §5); `null` is the plan root. */
 export const ALLOWED_PARENTS: Record<
@@ -100,6 +102,7 @@ export function newElement(
         accessible: false,
         detached: false,
         blocked: false,
+        seatRowId: null,
         fixtureType: kind === 'fixture' ? 'table' : null,
         text: kind === 'annotation' ? 'Text' : null,
         fontSizeMm: kind === 'annotation' ? 300 : null,

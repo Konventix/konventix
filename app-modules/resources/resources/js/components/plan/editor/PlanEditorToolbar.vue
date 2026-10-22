@@ -6,9 +6,11 @@ import {
     MapPin,
     MousePointer2,
     Redo2,
+    Rows3,
     Square,
     Type,
     Undo2,
+    Ungroup,
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
@@ -17,6 +19,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { stationTypeLabel } from '../stationLabels';
 import { STATION_TYPES } from '../stations';
 import type { StationType } from './document';
+import { placesOf } from './rowEditing';
 import type { SnapStep } from './snap';
 import { SNAP_STEPS } from './snap';
 import type { PlanStore, Tool } from './usePlanStore';
@@ -25,12 +28,28 @@ import type { PlanStore, Tool } from './usePlanStore';
  * Tools, undo/redo, the grid step and "fit". Every button is a real button
  * with an accessible name and `aria-pressed` for the active tool, so the
  * keyboard path (.ai/rules/js.md) and the shortcut path meet in one state.
+ *
+ * "Form row" and "Dissolve row" (ADR-0090, D-RES-09) are actions on the
+ * selection, not tools: the first needs two selected places, the second at
+ * least one selected place that is in a row. The page does the work
+ * (`usePlanEditorActions`), the shortcut `R` is the first button's.
  */
 const props = defineProps<{ store: PlanStore; snapStep: SnapStep }>();
 
-const emit = defineEmits<{ 'update:snapStep': [step: SnapStep]; fit: [] }>();
+const emit = defineEmits<{
+    'update:snapStep': [step: SnapStep];
+    fit: [];
+    'form-row': [];
+    'dissolve-row': [];
+}>();
 
 const store = props.store;
+
+const selectedPlaces = computed(() => placesOf(store.selectedElements.value));
+const canFormRow = computed(() => selectedPlaces.value.length >= 2);
+const canDissolveRow = computed(() =>
+    selectedPlaces.value.some((place) => place.seatRowId !== null),
+);
 
 // Computed, not a module constant: the labels are catalog lookups (ADR-0068).
 const tools = computed<
@@ -113,6 +132,31 @@ function onSnapChange(event: Event): void {
                 {{ stationTypeLabel(type) }}
             </option>
         </NativeSelect>
+
+        <span class="mx-1 h-6 w-px bg-border" aria-hidden="true" />
+
+        <Button
+            type="button"
+            size="icon-sm"
+            variant="outline"
+            :aria-label="$t('Form row (R)')"
+            :title="$t('Form row (R)')"
+            :disabled="!canFormRow"
+            @click="emit('form-row')"
+        >
+            <Rows3 class="size-4" />
+        </Button>
+        <Button
+            type="button"
+            size="icon-sm"
+            variant="outline"
+            :aria-label="$t('Dissolve row')"
+            :title="$t('Dissolve row')"
+            :disabled="!canDissolveRow"
+            @click="emit('dissolve-row')"
+        >
+            <Ungroup class="size-4" />
+        </Button>
 
         <span class="mx-1 h-6 w-px bg-border" aria-hidden="true" />
 

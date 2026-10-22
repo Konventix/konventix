@@ -66,10 +66,19 @@ function changeVenue(): void {
     );
 }
 
-const { createAt, createGroup, regenerate, deleteSelection, selectAndReveal } =
-    usePlanEditorActions(store, props.editor.categories, (bbox) =>
-        canvas.value?.focusBbox(bbox),
-    );
+const {
+    createAt,
+    createGroup,
+    regenerate,
+    deleteSelection,
+    selectAndReveal,
+    formRowFromSelection,
+    dissolveSelectedRows,
+    dissolveRowById,
+    assignSelectionToRow,
+} = usePlanEditorActions(store, props.editor.categories, (bbox) =>
+    canvas.value?.focusBbox(bbox),
+);
 
 useUnsavedChanges(() => store.isDirty.value);
 
@@ -118,6 +127,7 @@ usePlanShortcuts({
     store,
     save: () => canSave.value && saver.save(),
     deleteSelection,
+    formRow: formRowFromSelection,
 });
 
 const headerDescription = computed(() => {
@@ -202,7 +212,10 @@ onMounted(() => canvas.value?.fitAll());
                 class="min-h-0 overflow-hidden rounded-md border border-border bg-surface"
                 :aria-label="$t('Elements')"
             >
-                <PlanElementTree :store="store" />
+                <PlanElementTree
+                    :store="store"
+                    :row-states="props.editor.rowStates"
+                />
             </aside>
 
             <div class="flex min-h-0 flex-col gap-3">
@@ -211,6 +224,8 @@ onMounted(() => canvas.value?.fitAll());
                     :snap-step="snapStep"
                     @update:snap-step="(step) => (snapStep = step)"
                     @fit="canvas?.fitAll()"
+                    @form-row="formRowFromSelection"
+                    @dissolve-row="dissolveSelectedRows"
                 />
                 <div
                     class="min-h-0 flex-1 overflow-hidden rounded-md border border-border bg-surface"
@@ -222,6 +237,7 @@ onMounted(() => canvas.value?.fitAll());
                         :categories="props.editor.categories"
                         :states="states"
                         :snap-step="snapStep"
+                        :row-states="props.editor.rowStates"
                         @canvas-click="createAt"
                     />
                 </div>
@@ -244,6 +260,9 @@ onMounted(() => canvas.value?.fitAll());
                     :categories="props.editor.categories"
                     :occupancy="occupancy"
                     :can-reserve="props.editor.canReserve"
+                    :row-states="props.editor.rowStates"
+                    @dissolve-row="dissolveRowById"
+                    @assign-row="assignSelectionToRow"
                     @regenerate="regenerate"
                     @occupancy-changed="refreshOccupancy"
                 />
