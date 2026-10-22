@@ -80,7 +80,7 @@ function pickupConsoleCounter(): array
     $admin = pickupCodeActAs($brand);
     $eventId = (string) Str::ulid();
     fulfillmentPickupPoint($eventId);
-    $variant = fulfillmentVariant(FulfillmentType::PickupAtEvent, $eventId, ['deposit_net' => '0.50']);
+    $variant = fulfillmentVariant(FulfillmentType::PickupAtEvent, $eventId, ['deposit_gross' => '0.60']);
 
     $orders = [
         'paid' => pickupConsolePaidOrder($brand, User::factory()->create(['name' => 'Paula Paid', 'email' => 'paula@example.test']), $variant, 6),

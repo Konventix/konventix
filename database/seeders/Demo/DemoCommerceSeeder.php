@@ -448,12 +448,15 @@ final class DemoCommerceSeeder
         $product = $variant->product;
         $label = $product->name.($variant->label === '' ? '' : ' '.$variant->label);
         $unit = $variant->unit_amount_net ?? $product->unit_amount_net;
-        $depositUnit = $variant->effectiveDepositNet();
+        // The deposit is entered gross (D-COM-34): split it back into net and VAT.
+        $depositUnitGross = $variant->effectiveDepositGross();
+        $depositUnit = $depositUnitGross === null ? null : bcdiv(bcmul($depositUnitGross, '100', 4), '119', 2);
 
         $goodsNet = bcmul($unit, (string) $quantity, 2);
         $goodsTax = bcdiv(bcmul($goodsNet, '19', 4), '100', 2);
-        $depositNet = $depositUnit === null ? '0.00' : bcmul($depositUnit, (string) $quantity, 2);
-        $depositTax = bcdiv(bcmul($depositNet, '19', 4), '100', 2);
+        $depositGross = $depositUnitGross === null ? '0.00' : bcmul($depositUnitGross, (string) $quantity, 2);
+        $depositNet = bcdiv(bcmul($depositGross, '100', 4), '119', 2);
+        $depositTax = bcsub($depositGross, $depositNet, 2);
         $net = bcadd($goodsNet, $depositNet, 2);
         $tax = bcadd($goodsTax, $depositTax, 2);
         $gross = bcadd($net, $tax, 2);
@@ -491,7 +494,7 @@ final class DemoCommerceSeeder
                 'unit_amount_net' => $depositUnit,
                 'line_net' => $depositNet,
                 'line_tax' => $depositTax,
-                'line_gross' => bcadd($depositNet, $depositTax, 2),
+                'line_gross' => $depositGross,
             ]);
         }
 
