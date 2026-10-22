@@ -33,6 +33,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property Carbon|null $public_since
  * @property string|null $visibility
  * @property Carbon|null $archived_at
+ * @property bool $seat_names_public
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -85,6 +86,7 @@ class ResourceEventWindow extends Model
             'ends_at' => 'datetime',
             'public_since' => 'datetime',
             'archived_at' => 'datetime',
+            'seat_names_public' => 'boolean',
         ];
     }
 }

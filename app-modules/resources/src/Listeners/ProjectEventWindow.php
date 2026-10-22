@@ -12,6 +12,7 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventSeatNamesPolicyChanged;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Caching\BrandCache;
@@ -49,6 +50,12 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * `ProjectEventSummary` keeps for `/shop`. Each change bumps the event's
  * `seating:{event}` cache scope after commit, so the public seat plan stops
  * or starts being served on the next request.
+ *
+ * And whether the organizer lets people who opted in be named on the plan
+ * (ADR-0089 §2), `seat_names_public` off `EventSeatNamesPolicyChanged` — the
+ * complete current value, so a replay converges. It only *names* a window that
+ * exists, like the details; the same bump follows, which is how a switch
+ * turned off takes the names out of the cached occupancy on the next read.
  *
  * Deliberately **not** short-circuited on the Pennant gate, unlike claim
  * fulfilment: a brand that switches Resources on mid-event must find the
@@ -135,6 +142,16 @@ final class ProjectEventWindow
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
             ->update(['archived_at' => $event->archivedAt]);
+
+        $this->bumpPublicSeatplan($event->brandId, $event->eventId);
+    }
+
+    public function handleSeatNamesPolicyChanged(EventSeatNamesPolicyChanged $event): void
+    {
+        ResourceEventWindow::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->where('event_id', $event->eventId)
+            ->update(['seat_names_public' => $event->seatNamesPublic]);
 
         $this->bumpPublicSeatplan($event->brandId, $event->eventId);
     }

@@ -498,5 +498,7 @@
     "Seats show: :what": "Plätze zeigen: :what",
     "An occupied seat without a label: not in a tournament of this event.": "Ein belegter Platz ohne Beschriftung: nicht in einem Turnier dieser Veranstaltung.",
     "Tournaments": "Turniere",
-    "Tournament rosters (seat plan)": "Turnier-Teams (Sitzplan)"
+    "Tournament rosters (seat plan)": "Turnier-Teams (Sitzplan)",
+    "Usernames are shown only for guests who agreed to it.": "Benutzernamen werden nur bei Gästen gezeigt, die zugestimmt haben.",
+    ":place: :state, :name": ":place: :state, :name"
 }

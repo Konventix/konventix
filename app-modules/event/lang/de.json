@@ -214,5 +214,7 @@
     "primary": "Hauptort",
     "slide": "Folie",
     "venues": "Veranstaltungsorte",
-    "{1} Venue|[2,*] Venues": "{1} Veranstaltungsort|[2,*] Veranstaltungsorte"
+    "{1} Venue|[2,*] Venues": "{1} Veranstaltungsort|[2,*] Veranstaltungsorte",
+    "Names on the public seating plan": "Namen im öffentlichen Sitzplan",
+    "Only people who opted in on their profile are ever named, by username, on the place that is theirs.": "Namentlich genannt werden nur Personen, die in ihrem Profil zugestimmt haben — mit ihrem Benutzernamen und an ihrem eigenen Platz."
 }

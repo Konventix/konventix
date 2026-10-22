@@ -219,3 +219,22 @@ describe('SeatPlanScene without readonly (the picker and the editor)', () => {
         expect(wrapper.find('[data-station-id="desk"]').exists()).toBe(true);
     });
 });
+
+describe('SeatPlanScene readonly names (ADR-0089)', () => {
+    it('adds who is on a place to its tooltip and accessible name, and only there', () => {
+        const wrapper = mountScene({
+            availability: { a1: 'booked', a2: 'booked' },
+            names: { a1: '@berta' },
+        });
+
+        expect(
+            wrapper.get('[data-place-id="a1"]').attributes('aria-label'),
+        ).toBe('A-1: Taken, @berta');
+        expect(wrapper.get('[data-place-id="a1"] title').text()).toBe(
+            'A-1: Taken, @berta',
+        );
+        expect(
+            wrapper.get('[data-place-id="a2"]').attributes('aria-label'),
+        ).toBe('A-2: Taken');
+    });
+});

@@ -50,6 +50,12 @@ final class ProfileUpdateData extends Data
          */
         public readonly bool $listedInAttendees = false,
         /**
+         * ADR-0089 §1: the opt-in to be named — by handle — on an event's
+         * public seat plan. A checkbox of its own, absent when unchecked, so
+         * the default is the unchecked value and the rule is `sometimes`.
+         */
+        public readonly bool $showSeatPublicly = false,
+        /**
          * ADR-0068 §4: the person's own language, or null to follow the
          * site's — the select's "Default" option.
          */
@@ -90,6 +96,7 @@ final class ProfileUpdateData extends Data
             // the person then looks at.
             'timezone' => ['nullable', 'timezone:all'],
             'listedInAttendees' => ['sometimes', 'boolean'],
+            'showSeatPublicly' => ['sometimes', 'boolean'],
             'locale' => ['nullable', Rule::in(app(Locales::class)->supported())],
         ]);
 

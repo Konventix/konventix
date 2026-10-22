@@ -150,6 +150,7 @@ declare namespace Konventix {
                 readonly visibility: string;
                 readonly timezone: string | null;
                 readonly listedInAttendees: boolean;
+                readonly showSeatPublicly: boolean;
                 readonly locale: string | null;
             };
             export type ProviderOfferData = {

@@ -14,6 +14,7 @@ use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventAttendeeListPolicyChanged;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventReentryPolicyChanged;
+use Konventix\Event\Events\EventSeatNamesPolicyChanged;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -79,6 +80,7 @@ final class CreateEvent implements AuthorizesRows, AuthorizingAction
                 'visibility' => $data->visibility,
                 'reentry_policy' => $data->reentryPolicy,
                 'attendee_list_visibility' => $data->attendeeListVisibility,
+                'seat_names_public' => $data->seatNamesPublic,
                 'predecessor_event_id' => $data->predecessorEventId,
             ]);
             // Explicit brand, not ambient context (ADR-0029).
@@ -122,6 +124,14 @@ final class CreateEvent implements AuthorizesRows, AuthorizingAction
                 eventId: $event->id,
                 brandId: $event->brand_id,
                 attendeeListVisibility: $event->attendee_list_visibility->value,
+            ));
+
+            // And for the seat-plan names switch (ADR-0089 §2): Resources
+            // projects it and has no other way to learn it.
+            event(new EventSeatNamesPolicyChanged(
+                eventId: $event->id,
+                brandId: $event->brand_id,
+                seatNamesPublic: $event->seat_names_public,
             ));
 
             if ($days !== []) {

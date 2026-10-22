@@ -149,6 +149,9 @@ it('reports every place as free, occupied or blocked, and never says by whom', f
             $booked->getKey() => 'occupied',
             $blocked->getKey() => 'blocked',
         ],
+        // ADR-0089: names are off until the event and the person both say so.
+        'namesEnabled' => false,
+        'names' => [],
     ]);
 
     // No registration, claim or user id anywhere in the body.

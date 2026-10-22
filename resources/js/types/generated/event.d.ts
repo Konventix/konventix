@@ -14,6 +14,7 @@ declare namespace Konventix {
                 readonly bannerMediaId: string | null;
                 readonly ticketImageMediaId: string | null;
                 readonly attendeeListVisibility: Konventix.Event.Enums.AttendeeListVisibility;
+                readonly seatNamesPublic: boolean;
                 readonly legacySlug: string | null;
             };
             export type EventLandingData = {

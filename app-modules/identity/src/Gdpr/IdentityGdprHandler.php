@@ -76,6 +76,7 @@ final class IdentityGdprHandler implements GdprHandler
                 'state' => $user->state->value,
                 'profile_visibility' => $user->profile_visibility->value,
                 'listed_in_attendees' => $user->listed_in_attendees,
+                'show_seat_publicly' => $user->show_seat_publicly,
                 'email_verified_at' => $user->email_verified_at?->toIso8601String(),
                 'email_undeliverable_at' => $user->email_undeliverable_at?->toIso8601String(),
                 'email_undeliverable_reason' => $user->email_undeliverable_reason,
@@ -230,6 +231,8 @@ final class IdentityGdprHandler implements GdprHandler
             'profile_visibility' => ProfileVisibility::Internal,
             // And nothing left to be listed as on an attendee list (ADR-0064).
             'listed_in_attendees' => false,
+            // And nothing left to be named as on a public seat plan (ADR-0089).
+            'show_seat_publicly' => false,
         ])->save();
 
         event(new UserAnonymized(

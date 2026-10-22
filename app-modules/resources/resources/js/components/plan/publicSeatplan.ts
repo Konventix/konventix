@@ -10,6 +10,7 @@ import { placeLabel } from './labels';
 type PlanView = Konventix.Resources.Data.PlanViewData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
 type PublicPlaceState = Konventix.Resources.Enums.PublicPlaceState;
+type SeatName = Konventix.Resources.Data.PublicSeatNameData;
 
 export type ShownKinds = {
     stations: boolean;
@@ -138,4 +139,57 @@ export function ownPlaceLabels(
     return plan.document.elements
         .filter((element) => element.kind === 'place' && own.has(element.id))
         .map(placeLabel);
+}
+
+/**
+ * Who is on which place, as the words the scene writes on and says of a seat
+ * (ADR-0089): `@handle`, by place id, for the places the plan draws — a name
+ * for a place the viewer's copy of the plan does not have (it was saved after
+ * the copy was cached) is left out, as is a place the occupancy no longer
+ * calls occupied. The server already sends only people who agreed; this adds
+ * nothing and keeps nothing it was not sent.
+ */
+export function seatNameWords(
+    plan: PlanView,
+    occupancy: Record<string, PublicPlaceState>,
+    names: Record<string, SeatName>,
+): Record<string, string> {
+    const words: Record<string, string> = {};
+
+    for (const element of plan.document.elements) {
+        const name = names[element.id];
+
+        if (
+            element.kind === 'place' &&
+            name !== undefined &&
+            occupancy[element.id] === 'occupied'
+        ) {
+            words[element.id] = `@${name.username}`;
+        }
+    }
+
+    return words;
+}
+
+/** The names of the places the plan draws that are still occupied; the list shows these. */
+export function shownSeatNames(
+    plan: PlanView,
+    occupancy: Record<string, PublicPlaceState>,
+    names: Record<string, SeatName>,
+): Record<string, SeatName> {
+    const shown: Record<string, SeatName> = {};
+
+    for (const element of plan.document.elements) {
+        const name = names[element.id];
+
+        if (
+            element.kind === 'place' &&
+            name !== undefined &&
+            occupancy[element.id] === 'occupied'
+        ) {
+            shown[element.id] = name;
+        }
+    }
+
+    return shown;
 }

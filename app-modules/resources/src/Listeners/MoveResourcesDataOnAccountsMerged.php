@@ -10,6 +10,7 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceCompetitionEntrant;
+use Konventix\Resources\Support\PublicSeatNames;
 
 /**
  * #285 (spec B8): seat claims (who may pick), Resources' copy of the
@@ -26,6 +27,12 @@ use Konventix\Resources\Models\ResourceCompetitionEntrant;
  * too: Competition moves its own memberships on the same event and
  * announces nothing, so the merged-away id is replaced in every member list
  * here — once, if both accounts were on the same roster.
+ *
+ * And the public seat plan's names (ADR-0089): the places now belong to the
+ * surviving account, whose consent alone decides whether they are named, so
+ * the merged-away account is tombstoned (`PublicSeatNames::forget()`: a closed
+ * account is never named again) and the cached answers of every event either
+ * account sat in are dropped after the commit, found before the rows move.
  */
 final class MoveResourcesDataOnAccountsMerged
 {
@@ -36,6 +43,10 @@ final class MoveResourcesDataOnAccountsMerged
         $report = app(AccountMergeReport::class);
         $from = $event->mergedUserId;
         $to = $event->survivingUserId;
+
+        $names = app(PublicSeatNames::class);
+        $names->forgetEventsOf($to);
+        $names->forget($from);
 
         $report->record(self::MODULE, 'Seat claims', ResourceClaim::withoutBrandScope()->where('registrant_user_id', $from)->update(['registrant_user_id' => $to]));
         $report->record(self::MODULE, 'Seating tickets held', ResourceAdmission::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));

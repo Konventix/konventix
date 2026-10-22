@@ -154,9 +154,10 @@ const FIELD_WIRED_FILES: Record<string, number> = {
     '/resources/js/pages/auth/ConfirmPassword.vue': 1,
     '/resources/js/pages/auth/TwoFactorChallenge.vue': 2,
     '/app-modules/identity/resources/js/pages/auth/SetEmail.vue': 1,
-    '/resources/js/pages/settings/Profile.vue': 19,
+    '/resources/js/pages/settings/Profile.vue': 18,
     '/resources/js/pages/settings/Security.vue': 3,
     '/app-modules/identity/resources/js/pages/settings/LinkedAccounts.vue': 1,
+    '/resources/js/components/ProfileDisclosureFields.vue': 2,
     '/resources/js/components/DeleteUser.vue': 1,
     '/resources/js/components/PasskeyList.vue': 1,
     '/resources/js/components/TwoFactorAuthentication.vue': 1,
@@ -190,12 +191,13 @@ describe('form errors reach the field (#180)', () => {
     const files = Object.entries(FIELD_WIRED_FILES);
 
     /**
-     * The purchase path in full (plan 2026-09-25): 71 tags in 27 files —
-     * 52 in 18 pages plus 19 in 9 components.
+     * The purchase path in full (plan 2026-09-25): 72 tags in 28 files —
+     * 51 in 18 pages plus 21 in 10 components (the profile's disclosure
+     * consents moved into `ProfileDisclosureFields`, F2c).
      */
     it('covers the whole purchase path', () => {
-        expect(files).toHaveLength(27);
-        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(71);
+        expect(files).toHaveLength(28);
+        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(72);
     });
 
     it('finds every listed file with its InputError count', () => {
