@@ -15,6 +15,12 @@ type CapacityMode = Konventix.Resources.Enums.CapacityMode;
  * server's: `categories` carries every category's capacity mode, not only
  * its id, so a quantity-mode category placed on the plan is refused here
  * too, not only after a round trip to the server.
+ *
+ * Rows (ADR-0090, design §4.3) are checked the same way, with the same catalog
+ * keys: a `seatRowId` names a row of the document and sits on a place only,
+ * a row has a label unique in the plan ignoring case, and at least two
+ * places. A row's issues are keyed `document.seatRows.<index>.<field>` and
+ * carry the row's id as `elementId`, which the panel hands to "select".
  */
 export type InvariantIssue = {
     index: number;
@@ -41,6 +47,8 @@ function hasCycle(byId: Map<string, Indexed>, element: PlanElement): boolean {
 
     return false;
 }
+
+const ROW_MIN_PLACES = 2;
 
 export function checkInvariants(
     document: PlanDocument,
@@ -78,7 +86,50 @@ export function checkInvariants(
         }
     });
 
+    const rowIds = new Set<string>();
+
+    document.seatRows.forEach((row, index) => {
+        if (rowIds.has(row.id)) {
+            issues.push({
+                index,
+                elementId: row.id,
+                field: 'id',
+                key: `document.seatRows.${index}.id`,
+                message: trans('Row id is used more than once.'),
+            });
+
+            return;
+        }
+
+        rowIds.add(row.id);
+    });
+
+    const rowPlaces = new Map<string, number>();
+
     document.elements.forEach((element, index) => {
+        if (element.seatRowId !== null) {
+            if (element.kind !== 'place') {
+                report(
+                    index,
+                    element,
+                    'seatRowId',
+                    trans('Only a place can be in a row.'),
+                );
+            } else if (!rowIds.has(element.seatRowId)) {
+                report(
+                    index,
+                    element,
+                    'seatRowId',
+                    trans('The row does not exist.'),
+                );
+            } else {
+                rowPlaces.set(
+                    element.seatRowId,
+                    (rowPlaces.get(element.seatRowId) ?? 0) + 1,
+                );
+            }
+        }
+
         if (element.parentId !== null) {
             const parent = byId.get(element.parentId);
 
@@ -192,6 +243,33 @@ export function checkInvariants(
                 'shape.points',
                 trans('A polygon needs at least three points.'),
             );
+        }
+    });
+
+    const labels = new Set<string>();
+
+    document.seatRows.forEach((row, index) => {
+        const report = (field: string, message: string): void => {
+            issues.push({
+                index,
+                elementId: row.id,
+                field,
+                key: `document.seatRows.${index}.${field}`,
+                message,
+            });
+        };
+        const label = row.label.trim().toLowerCase();
+
+        if (label === '') {
+            report('label', trans('A row needs a label.'));
+        } else if (labels.has(label)) {
+            report('label', trans('Row label is used more than once.'));
+        }
+
+        labels.add(label);
+
+        if ((rowPlaces.get(row.id) ?? 0) < ROW_MIN_PLACES) {
+            report('places', trans('A row needs at least two places.'));
         }
     });
 

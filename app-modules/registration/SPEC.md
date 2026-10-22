@@ -434,6 +434,63 @@ listeners, navigation, and its GDPR exporter through
 Registration is also the module a brand configures first: types and quotas must
 exist before Admission, Commerce, or Resources have anything to work on.
 
+## Row tickets (planned for 0.35.0 — ADR-0090)
+
+Decision log Round 12 (D-REG-27 … D-REG-30), design
+`docs/superpowers/specs/2026-10-22-row-tickets-design.md` §5, slices #611
+and #612. Not built yet; this section says what the module will be.
+
+- **The row grant** (D-REG-27, D-REG-29). A `seating` grant with
+  `rowSeatsMin`/`rowSeatsMax` (trailing `row_seats_min`/`row_seats_max` in
+  `RegistrationConfirmed`'s and `RegistrationAmended`'s grants) beside N
+  admission grants: one whole row of that size for N people. Allowed only with
+  `rowSeatsMin` at least the type's admissions, `seatingMode: pick`, one row
+  per registration (`max_quantity_per_registration` null) and any settlement
+  but `external`, with or without approval. A pending application, invoice,
+  bank transfer or payment at the entrance keeps the row with no clock; rejection,
+  withdrawal or an operator's hand cancellation of the unpaid order
+  (`cancelled_unpaid`, ADR-0071) cancels the registration and releases the row
+  and its units; frozen with the other
+  grants once the type has sold.
+- **Seat units** (D-REG-28). `registrations.quota_units` (null means
+  `quantity`) is what a registration holds on every quota of its type and what
+  every release path gives back. A row submission asks Resources for a row
+  through `Platform\Seating\RowSeating::holdRow()` inside its transaction —
+  none is the sold-out refusal, and a row type never waitlists — and consumes
+  the row's seat count last (#454). Registration binds
+  `Platform\Seating\SeatUnitLedger`, which moves a registration's units to a
+  new seat count (a row switch, a re-taken row), refusing a growth a quota
+  cannot take, idempotent per change. A row ticket's capacity figures count
+  its seats (the ticket-stats block sums `quota_units`), its people figures its
+  admissions — the console says "1 row · 6 people · 10 seats". The public
+  attendee count stays ADR-0064's (registrants).
+- **Indivisible** (D-REG-30). `ReduceRegistrationQuantity` and
+  `AmendRegistration` refuse a row registration; it is cancelled whole.
+
+## Payment methods per ticket type (planned for 0.35.0 — ADR-0091)
+
+Decision log Round 12 (D-REG-32, D-COM-36 … D-COM-39), design
+`docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3, slice
+#616. Not built yet.
+
+- `registration_types.payment_methods` (keys of Commerce's connectable
+  providers plus `invoice`; empty = every account the brand offers, not
+  invoice) and `default_payment_method`, edited under a settlement axis that
+  reads *free / paid / external*. Not frozen by `GuardsTypeConfiguration`.
+- `settlement` is derived on save: a paid list of exactly `[invoice]` stores
+  `invoice` (today's invoice type, unchanged: billing party on the form,
+  direct order, Rechnung with `terms_days`, dunning); any other paid list
+  stores `instant`. Existing types migrate to `[invoice]` or `[]`.
+- The options come from `Platform\Pricing\PaymentMethodCatalogue` (Commerce
+  binds it); Registration reads no Commerce table.
+- `RegistrationSettlementRequested` gains trailing `paymentMethods` and
+  `defaultPaymentMethod`, taken from the type at every request (submission,
+  confirmation, waitlist conversion, amendment, "Pay now").
+- An invoice chosen at checkout reaches Registration as a deferred
+  settlement (`OrderSettlementDeferred` with `provider = invoice`):
+  `settlement_deferred_via = invoice`, and the type's gate decides when the
+  registration confirms.
+
 ## Open questions
 
 1. ~~**Where the price lives.**~~ **Settled by ADR-0017:** `RegistrationType`

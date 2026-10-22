@@ -1344,3 +1344,57 @@ function seatingEntrantAnnounced(string $brandId, array $ids, array $members, st
         at: $at ?? now()->toIso8601String(),
     ));
 }
+
+/**
+ * A seat row entry of a plan document (ADR-0090, D-RES-09). The id is a
+ * fresh ULID unless the test names one. Appended by #610.
+ *
+ * @return array{id: string, label: string, groupsOnly: bool}
+ */
+function seatingRawRow(string $label, bool $groupsOnly = false, ?string $id = null): array
+{
+    return ['id' => $id ?? (string) Str::ulid(), 'label' => $label, 'groupsOnly' => $groupsOnly];
+}
+
+/**
+ * A plan document with rows. `seatingDocument()` takes elements only; the
+ * places of a row carry `seatRowId` themselves. Appended by #610.
+ *
+ * @param  list<array<string, mixed>>  $elements
+ * @param  list<array{id: string, label: string, groupsOnly: bool}>  $rows
+ */
+function seatingRowDocument(array $elements, array $rows): PlanDocumentData
+{
+    return PlanDocumentData::from([...seatingRawDocument($elements), 'seatRows' => array_values($rows)]);
+}
+
+/**
+ * Saves `$count` places A-01… in one row, plus the row, and returns the
+ * pieces a row test needs: the plan's places by ref, the row entry and the
+ * document. Appended by #610.
+ *
+ * @return array{document: PlanDocumentData, places: list<array<string, mixed>>, row: array{id: string, label: string, groupsOnly: bool}}
+ */
+function seatingSaveRow(Plan $plan, string $resourceTypeId, int $count = 3, string $label = 'Row 1', bool $groupsOnly = false, string $prefix = 'A'): array
+{
+    $row = seatingRawRow($label, $groupsOnly);
+    $places = [];
+
+    for ($i = 1; $i <= $count; $i++) {
+        $places[] = seatingPlace($resourceTypeId, sprintf('%s-%02d', $prefix, $i), ['x' => ($i - 1) * 1000, 'seatRowId' => $row['id']]);
+    }
+
+    $document = seatingRowDocument($places, [$row]);
+    seatingSave($plan, $document);
+
+    return ['document' => $document, 'places' => $places, 'row' => $row];
+}
+
+/**
+ * A claim that holds a row, the way #612 will make one: the factory row, in
+ * the given state. Appended by #610.
+ */
+function seatingRowClaim(string $eventId, string $seatRowId, ClaimState $state = ClaimState::Placed): ResourceClaim
+{
+    return ResourceClaim::factory()->forEvent($eventId)->forRow($seatRowId)->create(['state' => $state]);
+}

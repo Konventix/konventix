@@ -17,7 +17,10 @@ use Konventix\Resources\Models\Resource as BookableResource;
 /**
  * The read-only diff of a document against the projection (design §6.1
  * step 3). Only projected columns count as a change; geometry lives in the
- * document alone (§6.2) and moving a place is never a conflict (§6.3).
+ * document alone (§6.2) and moving a place is never a conflict (§6.3). The
+ * row a place is in and its position there are projected columns too
+ * (ADR-0090): they make a place "changed" for `PlanSaved`, and `PlanConflicts`
+ * reads them to see a booked row thinned.
  *
  * Foreign ids — a `resources` row with a place's id under another plan, a
  * plan-less resource, or another brand — are looked up `withoutBrandScope`
@@ -32,7 +35,7 @@ final class PlanDiff
      * The projection columns compared for "changed", in a fixed order so
      * the changed-field lists are stable.
      */
-    public const array COMPARED = ['label', 'ref', 'resource_type_id', 'blocked', 'accessible', 'zone_id', 'group_id'];
+    public const array COMPARED = ['label', 'ref', 'resource_type_id', 'blocked', 'accessible', 'zone_id', 'group_id', 'seat_row_id', 'seat_row_position'];
 
     public function compute(Plan $plan, PlanDocumentData $document): PlanDiffResult
     {
@@ -99,6 +102,7 @@ final class PlanDiff
     {
         $geometry = new PlanGeometry($document);
         $neighbors = PlanNeighbors::compute($document);
+        $positions = SeatRowProjector::positions($document);
         $rows = [];
 
         foreach ($geometry->ofKind(ElementKind::Place) as $place) {
@@ -113,6 +117,8 @@ final class PlanDiff
                 'blocked' => $place->blocked,
                 'neighbors' => $neighbors[$place->id] ?? [],
                 'origin_id' => $place->originId,
+                'seat_row_id' => $positions[$place->id]['row_id'] ?? null,
+                'seat_row_position' => $positions[$place->id]['position'] ?? null,
             ];
         }
 

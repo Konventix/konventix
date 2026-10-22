@@ -6,6 +6,45 @@
 
 ## Next
 
+- [ ] **Row tickets, 0.35.0** (decision log Round 12, ADR-0090, design
+      `docs/superpowers/specs/2026-10-22-row-tickets-design.md`). Planned:
+  - [x] #610 Rows in the plan: `seatRows` / `seatRowId` in the document,
+        "Form row", label, groups-only, `resource_seat_rows` and
+        `resources.seat_row_id`/`seat_row_position`, invariants (server and
+        `invariants.ts`), warnings, the `row_booked` conflict without
+        `release`, the row claim columns on `resource_claims` (design §4).
+        Follow-ups it found:
+    - [ ] The organiser's plan view (read-only, F3b) and the embedded plan do
+          not draw row outlines yet; `PlanRowOutlines.vue` already takes the
+          view's orientation, so the display slice (#615) only mounts it.
+    - [ ] The registrant's picker (`SeatPickerReader`) still gets the whole
+          document, `seatRows` and `seatRowId` included: harmless today (a row
+          label is what the buyer is meant to see), but #613 decides what the
+          picker needs and should whitelist it like the public plan.
+    - [ ] The demo plan is still an empty "awaiting layout" hall, so the demo
+          data has no row; the slice that adds a demo row ticket (design §13)
+          gives that plan places and a row at the same time.
+    - [ ] `resource_claims.group_name` joins the claim's GDPR export and
+          erasure with the slice that writes it (#615).
+  - [ ] #612 The checkout row hold: `Platform\Seating\RowSeating`,
+        `HoldRowForRegistration` (first fit, smallest fitting row, `SKIP
+        LOCKED`, all-or-nothing in a savepoint, 30-minute clock),
+        `ConfirmRowClaim`, the sweep expiring per claim, the row race in
+        `resources:probe-seat-race` (design §6).
+  - [ ] #613 Seats inside the row: holder-only pick in the row, unbind
+        instead of release, the paths that must not unseat a row,
+        `MoveRowClaim` with position mapping, `SwapRowSeats`, the Row tickets
+        tab and the buyer's row card (design §7).
+  - [ ] #614 `resources:remind-row-seats` (D-7 and D-1, 09:00 event time),
+        `resources.row-seat-reminder` / `row-seat-unpicked`, the unpicked
+        holders list and attention count, the pending list (approval, unpaid
+        transfer, unpaid door payment) linking to Commerce's hand-cancellation
+        lists (design §8).
+  - [ ] #615 Display: row places `blocked` with `rowBlocks` on the public
+        plan, hover texts, no name on an unbound row seat, the console's row
+        fields, `SetRowGroupName`, `seatRowId`/`seatRowLabel` on the booking
+        events (design §9).
+
 - [x] Stations as plan elements (#567, ADR-0086, D-RES-01): `ElementKind::Station`
       with `StationType` (checkin, infopoint, tournament_desk, coffee_bar,
       pickup) and `PlanElementData.stationType`/`active` — additive to

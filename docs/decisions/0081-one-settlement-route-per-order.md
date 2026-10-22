@@ -3,7 +3,8 @@
 **Status:** accepted (2026-10-08; design
 `docs/superpowers/specs/2026-10-08-settlement-route-per-order-design.md`).
 Amends ADR-0080 (point 3 is withdrawn before it ships); refines ADR-0071
-point 7 and ADR-0047 point 4.
+point 7 and ADR-0047 point 4. Point 3's refusal also covers a cart whose
+lines share no payment method (ADR-0091, planned for 0.35.0).
 
 ## Context
 

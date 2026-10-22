@@ -36,6 +36,7 @@ function reasonText(reason: Conflict['reason']): string {
         deleted: trans('would be deleted'),
         category_changed: trans('would change category'),
         blocked: trans('would be blocked'),
+        row_booked: trans('would change a booked row'),
     };
 
     return reasons[reason];
@@ -93,7 +94,22 @@ const empty = computed(
                     class="text-left text-warning hover:underline"
                     @click="emit('select', conflict.placeId)"
                 >
-                    {{
+                    <template v-if="conflict.reason === 'row_booked'">
+                        {{
+                            $t(
+                                ':row: :place :reason. Move the row ticket first.',
+                                {
+                                    row: conflict.rowLabel ?? '',
+                                    place:
+                                        conflict.ref ??
+                                        conflict.label ??
+                                        conflict.placeId,
+                                    reason: reasonText(conflict.reason),
+                                },
+                            )
+                        }}
+                    </template>
+                    <template v-else>{{
                         $tChoice(
                             '{1} :place :reason while :count booking holds it.|[0,*] :place :reason while :count bookings hold it.',
                             conflict.bookings.length,
@@ -105,7 +121,7 @@ const empty = computed(
                                 reason: reasonText(conflict.reason),
                             },
                         )
-                    }}
+                    }}</template>
                 </button>
             </li>
             <!--

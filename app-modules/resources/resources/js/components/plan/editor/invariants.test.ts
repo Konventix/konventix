@@ -12,7 +12,11 @@ const CATEGORY = '01HZZZZZZZZZZZZZZZZZZZZZZ1';
 const CATEGORIES = { [CATEGORY]: 'unit' as const };
 
 function documentOf(...elements: DraftElement[]): PlanDocument {
-    return { schema: 'konventix.plan/v1', elements } as PlanDocument;
+    return {
+        schema: 'konventix.plan/v1',
+        elements,
+        seatRows: [],
+    } as PlanDocument;
 }
 
 function place(
@@ -225,6 +229,145 @@ describe('checkInvariants', () => {
             expect(issues[0]).toMatchObject({
                 key: 'document.elements.1.parentId',
             });
+        });
+    });
+
+    /**
+     * Rows (ADR-0090, design §4.3): the same rules, keys and order as
+     * `SeatRowProjectionTest.php`, so the panel lists what the server would
+     * refuse before the save is tried.
+     */
+    describe('rows', () => {
+        function rowDocument(
+            elements: DraftElement[],
+            seatRows: PlanDocument['seatRows'],
+        ): PlanDocument {
+            return {
+                schema: 'konventix.plan/v1',
+                elements,
+                seatRows,
+            } as PlanDocument;
+        }
+
+        const row = (id: string, label: string) => ({
+            id,
+            label,
+            groupsOnly: false,
+        });
+
+        it('accepts a row of two places', () => {
+            expect(
+                checkInvariants(
+                    rowDocument(
+                        [
+                            place('p1', { seatRowId: 'r1' }),
+                            place('p2', { seatRowId: 'r1' }),
+                            place('p3'),
+                        ],
+                        [row('r1', 'Row 1')],
+                    ),
+                    CATEGORIES,
+                ),
+            ).toEqual([]);
+        });
+
+        it('refuses a place that names a row the document does not have', () => {
+            const issues = checkInvariants(
+                rowDocument([place('p1', { seatRowId: 'ghost' })], []),
+                CATEGORIES,
+            );
+
+            expect(issues).toEqual([
+                expect.objectContaining({
+                    field: 'seatRowId',
+                    key: 'document.elements.0.seatRowId',
+                    elementId: 'p1',
+                }),
+            ]);
+        });
+
+        it('refuses a row id on anything but a place', () => {
+            const issues = checkInvariants(
+                rowDocument(
+                    [
+                        newElement('zone', 'z1', { seatRowId: 'r1' }),
+                        place('p1', { seatRowId: 'r1' }),
+                        place('p2', { seatRowId: 'r1' }),
+                    ],
+                    [row('r1', 'Row 1')],
+                ),
+                CATEGORIES,
+            );
+
+            expect(issues.map((issue) => issue.key)).toEqual([
+                'document.elements.0.seatRowId',
+            ]);
+        });
+
+        it('refuses a row with fewer than two places, keyed on the row and carrying its id', () => {
+            const issues = checkInvariants(
+                rowDocument(
+                    [place('p1', { seatRowId: 'r1' })],
+                    [row('r1', 'Row 1'), row('r2', 'Row 2')],
+                ),
+                CATEGORIES,
+            );
+
+            expect(issues).toEqual([
+                expect.objectContaining({
+                    index: 0,
+                    elementId: 'r1',
+                    key: 'document.seatRows.0.places',
+                }),
+                expect.objectContaining({
+                    index: 1,
+                    elementId: 'r2',
+                    key: 'document.seatRows.1.places',
+                }),
+            ]);
+        });
+
+        it('refuses a repeated label ignoring case and space, and a blank one', () => {
+            const issues = checkInvariants(
+                rowDocument(
+                    [
+                        place('p1', { seatRowId: 'r1' }),
+                        place('p2', { seatRowId: 'r1' }),
+                        place('p3', { seatRowId: 'r2' }),
+                        place('p4', { seatRowId: 'r2' }),
+                        place('p5', { seatRowId: 'r3' }),
+                        place('p6', { seatRowId: 'r3' }),
+                    ],
+                    [
+                        row('r1', 'Row 1'),
+                        row('r2', '  ROW 1 '),
+                        row('r3', '  '),
+                    ],
+                ),
+                CATEGORIES,
+            );
+
+            expect(issues.map((issue) => issue.key)).toEqual([
+                'document.seatRows.1.label',
+                'document.seatRows.2.label',
+            ]);
+        });
+
+        it('refuses a repeated row id on its second occurrence', () => {
+            const issues = checkInvariants(
+                rowDocument(
+                    [
+                        place('p1', { seatRowId: 'r1' }),
+                        place('p2', { seatRowId: 'r1' }),
+                    ],
+                    [row('r1', 'Row 1'), row('r1', 'Other')],
+                ),
+                CATEGORIES,
+            );
+
+            expect(issues.map((issue) => issue.key)).toEqual([
+                'document.seatRows.1.id',
+            ]);
         });
     });
 });

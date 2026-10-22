@@ -43,6 +43,7 @@ export function element(
         accessible: false,
         detached: false,
         blocked: false,
+        seatRowId: null,
         fixtureType: null,
         text: null,
         fontSizeMm: null,
@@ -82,6 +83,7 @@ export const hall: Plan = {
     background: null,
     document: {
         schema: 'konventix.plan/v1',
+        seatRows: [],
         elements: [
             element({
                 id: 'zone',

@@ -6,6 +6,30 @@
 
 ## Next
 
+- [ ] **Payment methods per ticket type, 0.35.0** (#616; ADR-0091, design
+      `docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3):
+      `payment_methods` and `default_payment_method` on the type, the
+      derived `settlement` (`[invoice]` → `invoice`), the migration, the
+      editor's method picker over `PaymentMethodCatalogue`, `terms_days`
+      shown whenever invoice is enabled, the two trailing fields on
+      `RegistrationSettlementRequested` on every request path, and
+      `settlement_deferred_via = invoice` (#619).
+
+- [ ] **Row tickets, 0.35.0** (decision log Round 12: D-REG-27 … D-REG-30,
+      ADR-0090, design `docs/superpowers/specs/2026-10-22-row-tickets-design.md`
+      §5). Planned in #611: `GrantData::$rowSeatsMin/$rowSeatsMax` and the
+      payload keys, the row grant guards (size range, admissions, pick mode,
+      one row per registration, any settlement but `external`, with or
+      without approval; bank transfer, the entrance and invoice allowed),
+      `registrations.quota_units` read by every consume and release path,
+      `Platform\Seating\SeatUnitLedger` bound here, no waitlist for a row
+      type, `ReduceRegistrationQuantity` and `AmendRegistration` refusing a row
+      registration, ticket-stats in seats, the console's "1 row · 6 people ·
+      10 seats" (the public attendee count stays as it is). In #612:
+      `SubmitRegistration` calling `RowSeating::holdRow()` before the quota,
+      the sold-out state of the form and the block, and the bank-transfer path
+      (the row kept while pending, released by `cancelled_unpaid`).
+
 - [x] `ticket-stats` static-page block (0.34.0, F2a, #601; D-REG-25,
       D-REG-26). `Blocks\TicketStatsBlock` (viewer-independent, limited at
       the selected types' sale boundaries, editor options through

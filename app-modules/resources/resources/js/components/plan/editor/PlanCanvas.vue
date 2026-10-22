@@ -2,8 +2,10 @@
 import { computed, ref } from 'vue';
 import type { Bbox } from '../geometry';
 import { absoluteBbox, documentBbox, hitTest } from '../geometry';
+import PlanRowOutlines from '../PlanRowOutlines.vue';
 import SeatPlanScene from '../SeatPlanScene.vue';
 import type { Point } from './document';
+import { selectedRowId } from './rowEditing';
 import type { SnapStep } from './snap';
 import { snapDelta } from './snap';
 import type { PlanStore } from './usePlanStore';
@@ -35,6 +37,8 @@ const props = defineProps<{
     categories: Konventix.Resources.Data.CategoryData[];
     states: Record<string, PlaceState>;
     snapStep: SnapStep;
+    /** Which rows a row claim holds (ADR-0090), by row id; written on the outlines. */
+    rowStates: Record<string, Konventix.Resources.Data.SeatRowStateData>;
 }>();
 
 const emit = defineEmits<{ 'canvas-click': [point: Point] }>();
@@ -48,6 +52,10 @@ const scenePlan = computed(() => ({
     ...props.plan,
     document: store.document.value,
 }));
+
+const rowSelected = computed(() =>
+    selectedRowId(store.document.value, store.selection.value),
+);
 
 const cursorClass = computed(() => {
     switch (store.tool.value) {
@@ -314,7 +322,14 @@ defineExpose({ focusBbox, fitAll });
             :categories="categories"
             :availability="states"
         >
-            <template #overlay>
+            <template #overlay="{ pxPerUnit, zoom }">
+                <PlanRowOutlines
+                    :document="store.document.value"
+                    :row-states="rowStates"
+                    :selected-row-id="rowSelected"
+                    :px-per-unit="pxPerUnit"
+                    :zoom="zoom"
+                />
                 <g class="pointer-events-none">
                     <rect
                         v-for="entry in selectionBoxes"

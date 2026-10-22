@@ -21,7 +21,7 @@ it('sorts keys, orders elements by id and writes whole floats as integers', func
     $sorted = $keys;
     sort($sorted, SORT_STRING);
 
-    expect(array_keys($decoded))->toBe(['elements', 'schema'])
+    expect(array_keys($decoded))->toBe(['elements', 'schema', 'seatRows'])
         ->and($decoded['elements'][0]['id'])->toBe($a['id'])
         ->and($decoded['elements'][1]['id'])->toBe($b['id'])
         ->and($keys)->toBe($sorted)

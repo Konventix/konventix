@@ -20,6 +20,7 @@ use Konventix\Resources\Data\PlanSaveData;
 use Konventix\Resources\Data\PlanSaveResultData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
+use Konventix\Resources\Enums\ConflictReason;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Events\PlaceSupplyChanged;
@@ -38,6 +39,8 @@ use Konventix\Resources\Plans\PlanDiff;
 use Konventix\Resources\Plans\PlanDiffResult;
 use Konventix\Resources\Plans\PlanInvariants;
 use Konventix\Resources\Plans\PlanWarnings;
+use Konventix\Resources\Plans\RowBookings;
+use Konventix\Resources\Plans\SeatRowProjector;
 use Konventix\Resources\Plans\StationProjector;
 
 /**
@@ -49,14 +52,16 @@ use Konventix\Resources\Plans\StationProjector;
  * 2. structural invariants — `PlanInvariants::check()` (422);
  * 3. read-only diff against the projection, foreign ids refused (422);
  * 4. conflicts against occupying bookings without a resolution —
- *    `PlanConflictException` (422), nothing written;
+ *    `PlanConflictException` (422), nothing written; a change to a booked row
+ *    (`row_booked`, ADR-0090) is one whatever the resolutions say;
  * 5. warnings, non-blocking;
  * 6. one transaction: plan row `FOR UPDATE`, version re-checked, affected
  *    rows and their bookings locked, conflicts re-detected under the lock,
  *    resolutions applied through `ReleaseResourceBooking` (claims back to
  *    `unplaced`), projection upserted in batches with `brand_id` from the
  *    plan, removed places soft-deleted, the document's stations projected
- *    into `resource_stations` (ADR-0086), version row written, `version++`,
+ *    into `resource_stations` (ADR-0086) and its rows into
+ *    `resource_seat_rows` (ADR-0090), version row written, `version++`,
  *    versions beyond fifty pruned;
  * 7. after the commit: `PlanSaved`, `PlaceSupplyChanged` for every place
  *    whose `blocked` flag flipped, `StationChanged` for every station that
@@ -84,6 +89,8 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
         private readonly PlanConflicts $conflicts,
         private readonly ReleaseResourceBooking $release,
         private readonly StationProjector $stations,
+        private readonly SeatRowProjector $seatRows,
+        private readonly RowBookings $rowBookings,
     ) {}
 
     public static function capability(): BackedEnum
@@ -150,7 +157,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
         $this->refuseForeignIds($plan, $preview, $data->document);
         $this->guardConflicts($this->conflicts->detect($plan, $preview), $data->resolutions);
 
-        $warnings = PlanWarnings::collect($data->document);
+        $warnings = PlanWarnings::collect($data->document, $this->rowBookings->takenBySingles($plan, $data->document));
 
         /** @var array{version: int, changed: list<string>} $outcome */
         $outcome = DB::transaction(function () use ($plan, $data, $actorUserId, $source): array {
@@ -161,6 +168,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
             $diff = $this->diff->compute($plan, $data->document);
             $this->refuseForeignIds($plan, $diff, $data->document);
             $this->lockAffectedRows($diff);
+            $this->seatRows->lockTouched($plan, $diff);
 
             $conflicts = $this->conflicts->detect($plan, $diff, lock: true);
             $this->guardConflicts($conflicts, $data->resolutions);
@@ -168,6 +176,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
 
             $this->project($plan, $diff);
             $stationEvents = $this->stations->project($plan, $data->document);
+            $this->seatRows->project($plan, $data->document);
 
             $version = $plan->version + 1;
             $this->writeVersion($plan, $data->document, $version, $source, $actorUserId);
@@ -263,7 +272,11 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
 
     private function refuseForeignIds(Plan $plan, PlanDiffResult $diff, PlanDocumentData $document): void
     {
-        $errors = [...$diff->foreignErrors($document), ...$this->stations->foreignErrors($plan, $document)];
+        $errors = [
+            ...$diff->foreignErrors($document),
+            ...$this->stations->foreignErrors($plan, $document),
+            ...$this->seatRows->foreignErrors($plan, $document),
+        ];
 
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
@@ -289,7 +302,10 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
         }
 
         foreach ($conflicts as $conflict) {
-            if (! isset($resolved[$conflict->placeId])) {
+            // A booked row takes no resolution: releasing one place of a row
+            // ticket would thin it (ADR-0090). The organiser moves the
+            // ticket first.
+            if ($conflict->reason === ConflictReason::RowBooked || ! isset($resolved[$conflict->placeId])) {
                 throw new PlanConflictException($conflicts);
             }
         }
@@ -389,6 +405,8 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
                 'blocked' => $row['blocked'],
                 'neighbors' => json_encode($row['neighbors'], JSON_THROW_ON_ERROR),
                 'origin_id' => $row['origin_id'],
+                'seat_row_id' => $row['seat_row_id'],
+                'seat_row_position' => $row['seat_row_position'],
                 'capacity' => 1,
                 'is_published' => $published,
                 'deleted_at' => null,
@@ -400,7 +418,8 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
         foreach (array_chunk($rows, self::UPSERT_CHUNK) as $chunk) {
             Resource::withoutBrandScope()->upsert($chunk, ['id'], [
                 'resource_type_id', 'venue_id', 'label', 'ref', 'zone_id', 'group_id',
-                'accessible', 'blocked', 'neighbors', 'origin_id', 'is_published', 'deleted_at', 'updated_at',
+                'accessible', 'blocked', 'neighbors', 'origin_id', 'seat_row_id', 'seat_row_position',
+                'is_published', 'deleted_at', 'updated_at',
             ]);
         }
     }

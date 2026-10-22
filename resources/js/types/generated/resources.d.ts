@@ -80,6 +80,8 @@ declare namespace Konventix {
                 readonly label: string;
                 readonly reason: Konventix.Resources.Enums.ConflictReason;
                 readonly bookings: Konventix.Resources.Data.PlanConflictBookingData[];
+                readonly rowId: string | null;
+                readonly rowLabel: string | null;
             };
             export type PlanConflictResolutionData = {
                 readonly placeId: string;
@@ -103,6 +105,7 @@ declare namespace Konventix {
             export type PlanDocumentData = {
                 readonly schema: string;
                 readonly elements: Konventix.Resources.Data.PlanElementData[];
+                readonly seatRows: Konventix.Resources.Data.SeatRowData[];
             };
             export type PlanEditorData = {
                 readonly plan: Konventix.Resources.Data.PlanViewData;
@@ -116,6 +119,10 @@ declare namespace Konventix {
                 readonly occupancy: Konventix.Resources.Data.PlanOccupancyData;
                 readonly venueId: string | null;
                 readonly venues: Konventix.Resources.Data.PlanVenueOptionData[];
+                readonly rowStates: Record<
+                    string,
+                    Konventix.Resources.Data.SeatRowStateData
+                >;
             };
             export type PlanElementData = {
                 readonly id: string;
@@ -137,6 +144,7 @@ declare namespace Konventix {
                 readonly accessible: boolean;
                 readonly detached: boolean;
                 readonly blocked: boolean;
+                readonly seatRowId: string | null;
                 readonly fixtureType: Konventix.Resources.Enums.FixtureType | null;
                 readonly text: string | null;
                 readonly fontSizeMm: number | null;
@@ -372,6 +380,19 @@ declare namespace Konventix {
                 readonly admissionId: string | null;
                 readonly maxPlaces: number | null;
             };
+            export type SeatRowData = {
+                readonly id: string;
+                readonly label: string;
+                readonly groupsOnly: boolean;
+            };
+            export type SeatRowStateData = {
+                readonly state: Konventix.Resources.Enums.SeatRowState;
+                readonly claimId: string | null;
+                readonly registrationId: string | null;
+                readonly holderName: string | null;
+                readonly registrationUrl: string | null;
+                readonly groupName: string | null;
+            };
             export type SeatSummaryData = {
                 readonly registrationId: string;
                 readonly claimState: string;
@@ -442,7 +463,7 @@ declare namespace Konventix {
                 | 'danger';
             export type ClaimState = 'unplaced' | 'placed' | 'released';
             export type ConflictReason =
-                'deleted' | 'category_changed' | 'blocked';
+                'deleted' | 'category_changed' | 'blocked' | 'row_booked';
             export type ElementKind =
                 | 'zone'
                 | 'group'
@@ -462,7 +483,11 @@ declare namespace Konventix {
             export type PlaceState =
                 'free' | 'mine' | 'held' | 'booked' | 'unavailable';
             export type PlanVersionSource = 'editor' | 'import' | 'copy';
-            export type PlanWarningCode = 'overlap' | 'outside_zone';
+            export type PlanWarningCode =
+                | 'overlap'
+                | 'outside_zone'
+                | 'row_mixed_categories'
+                | 'row_groups_only_occupied';
             export type PublicPlaceState = 'free' | 'occupied' | 'blocked';
             export type SeatCompetitionStatus =
                 | 'incomplete'
@@ -473,6 +498,7 @@ declare namespace Konventix {
                 | 'withdrawn'
                 | 'disqualified'
                 | 'cancelled';
+            export type SeatRowState = 'empty' | 'held' | 'booked';
             export type SeatingMode = 'pick' | 'assign';
             export type ShapeKind = 'point' | 'rect' | 'ellipse' | 'polygon';
             export type StationType =

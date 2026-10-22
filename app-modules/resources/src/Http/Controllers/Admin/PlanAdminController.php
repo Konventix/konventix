@@ -157,6 +157,7 @@ class PlanAdminController
                 occupancy: $reader->occupancy($plan, $this->mayOpenRegistrations($request)),
                 venueId: $plan->venue_id,
                 venues: $reader->venueOptions($plan),
+                rowStates: $reader->rowStates($plan, $this->mayOpenRegistrations($request)),
             ),
         ]);
     }

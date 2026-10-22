@@ -46,6 +46,7 @@ function station(overrides: Partial<Element> = {}): Element {
         accessible: false,
         detached: false,
         blocked: false,
+        seatRowId: null,
         fixtureType: null,
         text: null,
         fontSizeMm: null,

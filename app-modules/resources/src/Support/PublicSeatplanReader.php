@@ -166,7 +166,7 @@ final class PublicSeatplanReader
             ))
             ->all());
 
-        return $this->entry(new PublicSeatplanData(
+        return $this->entry($this->withoutRows((new PublicSeatplanData(
             eventId: $eventId,
             plan: new PlanViewData(
                 id: $plan->id,
@@ -179,7 +179,30 @@ final class PublicSeatplanReader
                 document: $document,
             ),
             categories: $categories,
-        )->toArray());
+        ))->toArray()));
+    }
+
+    /**
+     * Rows are the console's (ADR-0090): `PublicSeatplanDocument` builds the
+     * public document without them, and the keys that stand for them in the
+     * shared `PlanDocumentData` shape — the document's `seatRows` and each
+     * element's `seatRowId` — leave the answer too, so a visitor's JSON does
+     * not even say that rows exist.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function withoutRows(array $payload): array
+    {
+        /** @var array{plan: array{document: array{seatRows?: mixed, elements: list<array<string, mixed>>}}} $payload */
+        unset($payload['plan']['document']['seatRows']);
+
+        foreach ($payload['plan']['document']['elements'] as $index => $element) {
+            unset($element['seatRowId']);
+            $payload['plan']['document']['elements'][$index] = $element;
+        }
+
+        return $payload;
     }
 
     /**

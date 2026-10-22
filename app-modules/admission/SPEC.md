@@ -108,6 +108,15 @@ reading either.
   sits on, projected from Resources' `ResourceBookingConfirmed`/`Released`
   once they name an admission (#292 §5); the ticket page and the PDF name
   the seat from here. No personal data.
+  *Planned for 0.35.0* (D-RES-09, D-RES-14, ADR-0090): the booking events
+  carry `seatRowId`/`seatRowLabel`, `admission_seats` and
+  `admission_registration_seats` store them, and one wording rule
+  (`Support\SeatWording`) names "Reihe 3, Platz 4" — or, for a ticket of a
+  row ticket whose holder has not picked yet, "Reihe 3 — Platz noch nicht
+  gewählt" instead of listing the row's unbound places — on the ticket page,
+  the PDF, the attendee list and the console check-in. A row ticket's
+  admissions are ordinary admissions: check-in is never blocked by a missing
+  seat, and they are revoked only all together (D-REG-30).
 - **`Models\Person`** — this module's own holder read model (display name
   and, since ADR-0065, the handle), projected from Identity's
   `UserRegistered`/`UserProfileUpdated` and
@@ -218,6 +227,13 @@ reading either.
   Checkpoints tab (`SaveCheckpoint`, `manage-checkpoints`; a rename that does
   not send it keeps it), off for every existing door, never true for the
   console checkpoint (`Checkpoint::handsOverPickups()`).
+  *Planned for 0.35.0* (D-ADM-09, design
+  `docs/superpowers/specs/2026-10-22-checkpoint-stations-design.md`,
+  #620): a door may name a station of its event's published plan
+  (`checkpoints.station_id`), from Admission's own `admission_event_stations`
+  projected from Resources' `StationChanged` by the station id alone; the
+  Checkpoints tab shows and links it, the delta feed tells the device its
+  station's name and type. `hands_over_pickups` stays independent of it.
 - **`EntranceDevice`** — one enrolled scanner, holding a hash of its own bearer
   token and revocable individually. Replaces LanCore's single shared
   integration token, where one leak meant re-tokening every scanner at the

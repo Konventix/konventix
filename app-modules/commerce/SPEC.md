@@ -1477,6 +1477,36 @@ payer (`Actions/Concerns/ChecksPayer`) — a row that is not the buyer's is a
 `MoveCommerceDataOnAccountsMerged` and the waiting-room store write directly
 by design. `tests/Unit/ArchitectureTest.php` pins it.
 
+## Payment methods per ticket type (planned for 0.35.0 — ADR-0091)
+
+Decision log Round 12 (D-COM-36 … D-COM-39), design
+`docs/superpowers/specs/2026-10-22-payment-methods-design.md`, slices #616
+… #618. Not built yet; amends ADR-0046, ADR-0071, ADR-0080 point 2 and
+ADR-0081 point 3.
+
+- **What a line allows.** `cart_lines` and `order_lines` carry the type's
+  `payment_methods`, `default_payment_method` and `terms_days` from
+  `RegistrationSettlementRequested`; Commerce never reads the type. A product
+  line, and a line without a list, allow every account and not invoice.
+- **The offer** (`OfferedSettlementAccounts`): the brand's payer-selectable
+  accounts ∩ every live line's list, then the existing narrowings (no
+  `on_site` for products only, D-COM-35), plus `invoice` when every line
+  lists it. An empty offer is ADR-0081 point 3's refusal with a hint naming
+  the items to pay separately. One order per checkout, one route per order.
+- **The default** is pre-selected: the lines' shared type default, else
+  `commerce_brand_settings.default_payment_method` (on
+  `CommerceBrandSettingsCard`), else the first offered. Step one is one
+  choice list (radios, the default checked, one Continue);
+  `ChoosesSettlementAccount` remembers a method key (account id or
+  `invoice`); one offered method still skips step one on the pay pages.
+- **Invoice at checkout:** a complete billing address, no payment row, the
+  Rechnung at placement due after the shortest line's `terms_days`, dunning,
+  and `OrderSettlementDeferred`/`OrderLineSettlementDeferred` with `provider =
+  invoice` and a null `settlementAccountId`. An invoice-only type keeps its
+  direct order. The `settlement_provider` binding kind lists `invoice`.
+- `Pricing\PaymentMethodCatalogue` (Platform contract, bound here) gives the
+  type editor the brand's methods with labels and whether each is connected.
+
 ## Activation
 
 **Core tier: always active.** Every brand needs Commerce and no Pennant feature

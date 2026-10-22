@@ -6,6 +6,20 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [ ] **Checkpoints on plan stations, 0.35.0** (#620, D-ADM-09, design
+      `docs/superpowers/specs/2026-10-22-checkpoint-stations-design.md`):
+      `admission_event_stations` from `StationChanged` (by station id alone),
+      `checkpoints.station_id` in `SaveCheckpoint`, the Checkpoints tab's
+      station column, link and pickup hints, `checkpoint.station` in the
+      delta feed and the entrance app's header.
+
+- [ ] **Row tickets, 0.35.0** (#615; ADR-0090, design
+      `docs/superpowers/specs/2026-10-22-row-tickets-design.md` §9.3):
+      project `seatRowId`/`seatRowLabel` from the booking events into
+      `admission_seats` and `admission_registration_seats`, and word a row
+      ticket's seat through one `Support\SeatWording` on the ticket page, the
+      PDF, the attendee list and the console check-in.
+
 - [x] Ticket lock and "holds a valid ticket" (0.34.0 X02, #572, ADR-0085,
       D-ADM-08, D-PLT-23, D-CMP-40): `admission_locks` with
       `Actions\{LockAdmission,ReleaseAdmissionLocks,ReleaseLocksOfRevokedAdmission}`
