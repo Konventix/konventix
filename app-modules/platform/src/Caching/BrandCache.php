@@ -12,6 +12,7 @@ use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Environment\InstanceVersion;
 
 /**
  * Per-brand cache for the data every request needs (spec 0.24.0 §4a): host
@@ -395,11 +396,13 @@ final class BrandCache
 
     /**
      * The release is part of every key: during a rolling deploy old and new
-     * pods share the store, and a value's shape may differ between them.
+     * pods share the store, and a value's shape may differ between them. It is
+     * the FULL version (`InstanceVersion::full()`), never the public
+     * Major.Minor: two patch releases of one minor are two releases here.
      */
     private function key(string $brandId, string $key): string
     {
-        $release = (string) (config('app.version') ?: 'dev');
+        $release = app(InstanceVersion::class)->full();
         $version = $this->readVersion($brandId, $this->versionKey($brandId));
 
         return "brand-cache:{$brandId}:v{$version}:{$release}:{$key}";
@@ -407,7 +410,7 @@ final class BrandCache
 
     private function scopedKey(string $brandId, string $scope, string $key): string
     {
-        $release = (string) (config('app.version') ?: 'dev');
+        $release = app(InstanceVersion::class)->full();
         $version = $this->readVersion($brandId, $this->versionKey($brandId));
         $scopeVersion = $this->readVersion($this->scopeMemoKey($brandId, $scope), $this->scopeVersionKey($brandId, $scope));
 

@@ -22,7 +22,7 @@ final class EnvironmentRibbonData extends Data
         public string $label,
         /** Any CSS color; the danger token by default. */
         public string $color,
-        /** The release this instance runs: a tag or a commit. */
+        /** The release this instance runs, Major.Minor: the ribbon is public (D-PLT-16). */
         public string $release,
     ) {}
 }

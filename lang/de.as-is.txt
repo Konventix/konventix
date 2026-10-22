@@ -15,6 +15,7 @@ brands
 chat
 check-in
 code
+commit
 community
 compliance
 details

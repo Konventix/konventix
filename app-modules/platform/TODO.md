@@ -31,7 +31,20 @@
       English reader sees "GMT+1" beside an event in Berlin where a German one
       sees "MEZ". If operators ask for "CET", the hint can borrow `en-GB`'s
       names for the zone label only.
-
+- [x] One instance-version service (D-PLT-16, D-PLT-17, #568):
+      `Environment\InstanceVersion` (`full()`, `public()`, `commit()`,
+      `shortCommit()`, `buildDate()`), `APP_COMMIT`/`APP_BUILD_DATE` baked by
+      `build:image` and into the OCI labels, the footer prop and the ribbon on
+      Major.Minor, the console sidebar showing the exact build, the cache
+      keys on the full version.
+- [ ] The `instance-version` block (D-PLT-18) after the block infrastructure
+      (D-PLT-15): a block type for a footer column that renders
+      `InstanceVersion::public()` (identical for every viewer, so it is
+      viewer-independent and cacheable), the default footer column migrated
+      to carry it, and then the hard-coded `Version :version` line and the
+      `footer.version` prop go from `AppFooter.vue` and
+      `HandleInertiaRequests` (marked `TODO(D-PLT-18)` there). Until then no
+      brand-facing surface may print more than `public()`.
 - [x] Per-brand data cache (0.24.0, spec §4a, plan Task 4):
       `Caching\BrandCache` (scoped, `cache.brand_store`, per-brand version
       key with an eviction guard, release in every key) holds the host →

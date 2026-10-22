@@ -8,6 +8,7 @@ import { Link, router, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AdminFavoritesNav from '@/components/admin/AdminFavoritesNav.vue';
+import AdminInstanceVersion from '@/components/admin/AdminInstanceVersion.vue';
 import AdminNavGroup from '@/components/admin/AdminNavGroup.vue';
 import AdminNavLink from '@/components/admin/AdminNavLink.vue';
 import AdminSidebarSearch from '@/components/admin/AdminSidebarSearch.vue';
@@ -66,6 +67,8 @@ const admin = computed(
         page.props.admin as {
             operatorName: string | null;
             navigation: AdminNavItem[];
+            /** The exact build; null unless a signed-in console user is looking. */
+            instance: Konventix.Platform.Data.InstanceVersionData | null;
         } | null,
 );
 
@@ -217,6 +220,10 @@ const groups = computed(() => {
             >
                 {{ $t('Cookie settings') }}
             </Button>
+            <AdminInstanceVersion
+                v-if="admin?.instance"
+                :instance="admin.instance"
+            />
             <NavUser />
         </SidebarFooter>
     </Sidebar>

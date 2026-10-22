@@ -32,7 +32,7 @@
 - [ ] A console-filed report's operator notice is booked on the operator's
       oldest brand, because `messaging_messages.brand_id` is not nullable.
       Revisit if Messaging ever grows an operator-level scope.
-- [ ] `context.commit` once the image build passes `APP_COMMIT`.
+- [x] `context.commit` once the image build passes `APP_COMMIT` — `build:image` bakes it in and `SupportContextFactory` reads it through `InstanceVersion` (D-PLT-17).
 - [ ] Support address per brand and Reply-To (#97).
 - [ ] Knowledge base as a Content type (#48).
 

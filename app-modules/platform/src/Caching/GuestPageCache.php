@@ -13,6 +13,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware as InertiaMiddleware;
 use Konventix\Platform\Cookies\CookiePreferences;
+use Konventix\Platform\Environment\InstanceVersion;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 /**
@@ -183,7 +184,7 @@ final class GuestPageCache
             ...$preferences,
         ];
 
-        $release = (string) (config('app.version') ?: 'dev');
+        $release = app(InstanceVersion::class)->full();
         $brandVersion = $this->brands->version($brandId);
 
         // version() answers 0 when it could not reach the store.

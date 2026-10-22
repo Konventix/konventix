@@ -250,6 +250,12 @@ declare namespace Konventix {
                 fonts: Record<string, any> | null;
                 name: string | null;
             };
+            export type InstanceVersionData = {
+                version: string;
+                commit: string | null;
+                shortCommit: string | null;
+                builtAt: string | null;
+            };
             export type MediaItemData = {
                 id: string;
                 brandId: string;

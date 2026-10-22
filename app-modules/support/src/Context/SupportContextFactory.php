@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Environment\InstanceVersion;
 use Konventix\Support\Data\SupportClientContextData;
 use Konventix\Support\Data\SupportContextData;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -61,6 +62,7 @@ final class SupportContextFactory
         $brand = app(BrandContext::class)->current();
         $matched = $this->resolveReportedRoute($client->url);
         $user = $request->user();
+        $version = app(InstanceVersion::class);
         $submitCorrelationId = Context::get(self::CORRELATION_CONTEXT_KEY);
 
         return new SupportContextData(
@@ -73,9 +75,11 @@ final class SupportContextFactory
             previousUrl: $client->previousUrl,
             previousCorrelationId: $client->previousCorrelationId,
             recentVisits: $client->recentVisits,
-            release: $this->configString('app.version'),
-            // Null until the image build passes a sha (flagged, design §14).
-            commit: $this->configString('app.commit'),
+            release: $version->full(),
+            // The full sha the image was built from (`APP_COMMIT`); null for
+            // a build that did not say. A report goes to the operator's own
+            // support staff, so the exact build is the point (D-PLT-16).
+            commit: $version->commit(),
             // No brand in context means the operator console (ADR-0063),
             // which is a place and not an absence — the label says so.
             brand: $brand === null ? SupportContextData::CONSOLE_BRAND : $brand->slug,
@@ -143,13 +147,6 @@ final class SupportContextFactory
         }
 
         $value = $user->getAttribute($attribute);
-
-        return is_string($value) && $value !== '' ? $value : null;
-    }
-
-    private function configString(string $key): ?string
-    {
-        $value = config($key);
 
         return is_string($value) && $value !== '' ? $value : null;
     }

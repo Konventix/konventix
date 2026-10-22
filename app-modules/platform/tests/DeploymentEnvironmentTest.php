@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Environment\DeploymentEnvironment;
+use Konventix\Platform\Environment\InstanceVersion;
 
 /**
  * Which kind of instance this is (GitLab #68, ADR-0053), and the loud
@@ -70,10 +71,10 @@ it('can be forced off a non-production instance and onto a production one', func
     expect(app(DeploymentEnvironment::class)->ribbon())->toBeNull();
 });
 
-it('shows the release the instance runs', function (): void {
+it('shows the release the instance runs as Major.Minor, because the ribbon is public (D-PLT-16)', function (): void {
     config(['app.env' => 'staging', 'app.version' => 'v0.4.3']);
 
-    expect(app(DeploymentEnvironment::class)->ribbon()?->release)->toBe('v0.4.3');
+    expect(app(DeploymentEnvironment::class)->ribbon()?->release)->toBe('0.4');
 });
 
 it('shares the ribbon with every page, and nothing on production', function (): void {
@@ -85,7 +86,7 @@ it('shares the ribbon with every page, and nothing on production', function (): 
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('environment.name', 'testing')
             ->where('environment.label', 'TESTING')
-            ->where('environment.release', config('app.version')));
+            ->where('environment.release', app(InstanceVersion::class)->public()));
 
     config(['app.env' => 'production']);
 
