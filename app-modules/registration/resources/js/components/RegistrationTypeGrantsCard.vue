@@ -19,6 +19,10 @@ import { grantKindLabel } from '../lib/labels';
  * `modelValue`/`update:modelValue`, so this module never knows what a
  * category is (ADR-0004). No contribution means Resources is off for the
  * brand, and the row says so.
+ *
+ * The slot also gets the type's admissions per registration (what a row
+ * ticket seats), the grant row's own errors and its form path (#611): a row
+ * grant's refusals belong at the slot's own fields.
  */
 type Grant = Konventix.Registration.Data.GrantData;
 
@@ -47,10 +51,43 @@ function emptyGrant(): Grant {
         resourceTypeId: null,
         resourceTypeIds: null,
         seatingMode: null,
+        rowSeatsMin: null,
+        rowSeatsMax: null,
     } as Grant;
 }
 
 const ROW_FIELDS = ['kind', 'role', 'quantity'];
+
+/**
+ * The seating grant's fields the slot shows its own errors at (#611): a row
+ * grant's size range and the mode. Listed here only while a slot renders
+ * the grant, so no refusal is ever lost and none is shown twice.
+ */
+const SLOT_FIELDS = ['seatingMode', 'rowSeatsMin', 'rowSeatsMax'];
+
+/** The people one registration of the type admits — what a row seats. */
+const admissions = computed(() =>
+    model.value
+        .filter((grant) => grant.kind === 'admission')
+        .reduce((sum, grant) => sum + (Number(grant.quantity) || 0), 0),
+);
+
+function slotRendersFields(index: number): boolean {
+    return (
+        model.value[index]?.kind === 'seating' && props.seatingSlots.length > 0
+    );
+}
+
+/** A grant row's errors keyed by field, for the seating slot. */
+function rowErrors(index: number): Record<string, string> {
+    const prefix = `grants.${index}.`;
+
+    return Object.fromEntries(
+        Object.entries(props.errors ?? {})
+            .filter(([key]) => key.startsWith(prefix))
+            .map(([key, message]) => [key.slice(prefix.length), message]),
+    );
+}
 
 function rowError(index: number, field: string): string | undefined {
     return props.errors?.[`grants.${index}.${field}`];
@@ -64,7 +101,11 @@ function rowOtherErrors(index: number): string[] {
         .filter(
             ([key]) =>
                 key.startsWith(prefix) &&
-                !ROW_FIELDS.includes(key.slice(prefix.length)),
+                !ROW_FIELDS.includes(key.slice(prefix.length)) &&
+                !(
+                    slotRendersFields(index) &&
+                    SLOT_FIELDS.includes(key.slice(prefix.length))
+                ),
         )
         .map(([, message]) => message);
 }
@@ -91,7 +132,7 @@ function replaceGrant(index: number, next: Grant): void {
     );
 }
 
-/** Switching kind resets the seating fields so a stale category list never rides along. */
+/** Switching kind resets the seating fields so a stale category list or row range never rides along. */
 function changeKind(index: number, kind: string): void {
     const grant = model.value[index];
     const seating = kind === 'seating';
@@ -101,6 +142,8 @@ function changeKind(index: number, kind: string): void {
         kind: kind as Grant['kind'],
         resourceTypeIds: seating ? (grant.resourceTypeIds ?? []) : null,
         seatingMode: seating ? (grant.seatingMode ?? 'pick') : null,
+        rowSeatsMin: seating ? (grant.rowSeatsMin ?? null) : null,
+        rowSeatsMax: seating ? (grant.rowSeatsMax ?? null) : null,
     } as Grant);
 }
 </script>
@@ -226,6 +269,9 @@ function changeKind(index: number, kind: string): void {
                             class="sm:col-span-4"
                             :model-value="grant"
                             :disabled="props.disabled"
+                            :admissions="admissions"
+                            :errors="rowErrors(index)"
+                            :field-prefix="`grants.${index}`"
                             v-bind="slot.props"
                             @update:model-value="
                                 (next: Grant) => replaceGrant(index, next)

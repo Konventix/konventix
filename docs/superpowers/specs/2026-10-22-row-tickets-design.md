@@ -676,3 +676,34 @@ slice; the body above is never edited.
   one place stays and the invariant names it.
 - **No demo row**: the demo plan is an empty "awaiting layout" hall with a pickup
   station; it gets places and a row together with the demo row ticket (§13).
+
+### 2026-10-22, #611 (the row grant and seat units)
+
+- **A row grant also needs an admission grant** (§5.2): "N admissions" with N
+  zero seats nobody, so the guard refuses it on `grants`; row bounds on a grant
+  that is not `seating` are refused on that grant's `rowSeatsMin`, and an
+  amendment never adds a row grant. Every row refusal is collected at once and
+  keyed to its field (`grants.N.rowSeatsMin|rowSeatsMax|seatingMode|quantity`,
+  `maxQuantityPerRegistration`, `settlement`).
+- **`SubmitRegistration` already consumes `quotaUnits()`** (§5.3): #612 only
+  sets `quota_units` from the held row before the consumption that is last in
+  the transaction.
+- **`SeatUnitLedger` answers `SeatUnitAdjustment`** (`ok`, units before and
+  after, `refusal`, `replayed`). Refusals: `unavailable` (the default),
+  `unknown_registration` (also another brand's), `not_holding` (cancelled or
+  rejected), `invalid_units` (below one), `quota_exhausted`. A shrink releases
+  **one unit per `QuotaReleased`**, as `ReduceRegistrationQuantity` does, so
+  each freed seat makes one waitlist offer to the single tickets on the quota.
+  The receipt is read under the registration's row lock.
+- **The waitlist refusal is the `quantity` form error** "No row for this ticket
+  is free any more" (`JoinWaitlist`), so the form's sold-out fallback lands back
+  on the form instead of on a queue.
+- **People in the console are the type's admissions per row** (Registration's
+  own grant, the count Admission materialises); the sales curve keeps counting
+  tickets, not seats.
+- **The settlement rule is judged as stored** (rebased onto #616, ADR-0091):
+  `guardRowGrant()` reads `storedSettlement()`, the settlement the type's list
+  of payment methods derives. Only `external` is refused; a paid row type may
+  allow any list — exactly `[invoice]` stores `invoice`, every other list
+  (invoice among others included) stores `instant` — and its list and default
+  stay editable after sales like any type's.

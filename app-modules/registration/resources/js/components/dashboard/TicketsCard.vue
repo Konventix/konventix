@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import ProgressList from '@/components/charts/ProgressList.vue';
 import DashboardCard from '@/components/dashboard/DashboardCard.vue';
+import { rowTicketFiguresText } from '../../lib/rowTicketFigures';
 
 /**
  * Registration's card in the console dashboard's next-event zone (#514):
  * per selected brand its next event — the running one, else the published
  * one ending soonest (Event's `EventTimeline`) — with every ticket type's
  * units sold (submitted, approved, confirmed: what holds a quota unit)
- * against its tightest quota; a type without a quota has no ceiling. No
+ * against its tightest quota (a row ticket's in seats); a type without a quota has no ceiling. No
  * event-wide total: a quota shared by two types would count twice.
  * Registered by `RegistrationServiceProvider::registerDashboardCards()`;
  * the figures come from `GET /admin/dashboard/registration/tickets`, live.
@@ -24,9 +25,16 @@ withDefaults(
     { live: false },
 );
 
+/**
+ * A row ticket type (#611, D-REG-28) names its rows, people and seats in its
+ * label — "Clan row (1 row · 6 people · 10 seats)" — and its bar counts the
+ * seats, the units its quota holds.
+ */
 function items(event: TicketsEvent) {
     return event.types.map((type) => ({
-        label: type.name,
+        label: type.row
+            ? `${type.name} (${rowTicketFiguresText(type.row)})`
+            : type.name,
         value: type.sold,
         max: type.capacity,
     }));

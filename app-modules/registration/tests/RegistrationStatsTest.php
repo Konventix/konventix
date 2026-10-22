@@ -245,3 +245,36 @@ it('starts the curve at the first sales window and leaves it empty before the fi
 
     Carbon::setTestNow();
 });
+
+it('reads a row ticket type as rows, people and seats, its bar in seats (#611)', function (): void {
+    [, $admin] = registrationStatsOperator();
+
+    $this->withBrand();
+    $eventId = (string) Str::ulid();
+
+    // Two rows held (10 and 8 seats) on a 40-seat quota shared with singles.
+    $quota = Quota::factory()->withCapacity(40)->consumed(20)->create();
+
+    $rows = RegistrationType::factory()->forEvent($eventId)->rowTicket(admissions: 6, min: 6, max: 10)->create(['name' => 'Clan row']);
+    $rows->quotas()->attach($quota);
+    $singles = RegistrationType::factory()->forEvent($eventId)->create(['name' => 'Single']);
+    $singles->quotas()->attach($quota);
+
+    Registration::factory()->forType($rows)->quotaUnits(10)->create(['status' => RegistrationStatus::Confirmed]);
+    Registration::factory()->forType($rows)->quotaUnits(8)->create(['status' => RegistrationStatus::Submitted]);
+    Registration::factory()->forType($rows)->quotaUnits(10)->create(['status' => RegistrationStatus::Cancelled]);
+    Registration::factory()->forType($singles)->quantity(2)->create(['status' => RegistrationStatus::Confirmed]);
+
+    $types = collect($this->actingAs($admin)
+        ->get("http://admin.regstats.test/admin/events/{$eventId}/registration-stats")
+        ->assertOk()
+        ->json('types'))->keyBy('name');
+
+    expect($types['Clan row'])->toMatchArray([
+        'sold' => 18,
+        'capacity' => 40,
+        'remaining' => 20,
+        'row' => ['rows' => 2, 'people' => 12, 'seats' => 18],
+    ])
+        ->and($types['Single'])->toMatchArray(['sold' => 2, 'row' => null]);
+});

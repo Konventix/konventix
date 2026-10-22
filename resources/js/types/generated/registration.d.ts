@@ -69,6 +69,8 @@ declare namespace Konventix {
                 readonly resourceTypeId: string | null;
                 readonly resourceTypeIds: string[] | null;
                 readonly seatingMode: Konventix.Registration.Enums.SeatingMode | null;
+                readonly rowSeatsMin: number | null;
+                readonly rowSeatsMax: number | null;
             };
             export type MyRegistrationData = {
                 readonly id: string;
@@ -158,6 +160,11 @@ declare namespace Konventix {
                 readonly paymentMethods: string[];
                 readonly defaultPaymentMethod: string | null;
             };
+            export type RowTicketFiguresData = {
+                readonly rows: number;
+                readonly people: number;
+                readonly seats: number;
+            };
             export type SalesCurveCardData = {
                 readonly brandPicked: boolean;
                 readonly timezone: string;
@@ -221,6 +228,7 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly sold: number;
                 readonly capacity: number | null;
+                readonly row: Konventix.Registration.Data.RowTicketFiguresData | null;
             };
             export type TicketsCardData = {
                 readonly events: Konventix.Registration.Data.TicketsEventData[];

@@ -20,6 +20,7 @@ import {
 import { formatCalendarDate } from '@/lib/datetime';
 import { index as typesIndex } from '@/routes/admin/registration-types';
 import { offerBadge } from '../lib/offerStatus';
+import { rowTicketFiguresText } from '../lib/rowTicketFigures';
 
 /**
  * Registration's contribution to the Event admin dashboard's
@@ -39,6 +40,8 @@ type RegistrationTypeRow = {
     offer: 'offered' | 'not_yet' | 'ended' | 'link' | 'invite';
     salesStart: string | null;
     editUrl: string;
+    /** A row ticket type's rows, people and seats (#611); `sold` is its seats. */
+    row: Konventix.Registration.Data.RowTicketFiguresData | null;
 };
 
 type RegistrationStats = {
@@ -213,6 +216,12 @@ watch(
                                         }}</Badge
                                     >
                                 </span>
+                                <span
+                                    v-if="type.row"
+                                    class="block text-xs text-text-muted"
+                                    data-test="row-ticket-figures"
+                                    >{{ rowTicketFiguresText(type.row) }}</span
+                                >
                             </TableCell>
                             <TableCell align="right">
                                 <TableNumber :value="type.sold" />

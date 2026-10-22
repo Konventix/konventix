@@ -265,7 +265,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `RegistrationSubmitted` | A registration form is accepted and persisted | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `settlement`, `confirmation_gate`, `submitted_at` |
 | `RegistrationApproved` | A reviewer approves a registration on an `approval: required` type | `registration_id`, `approved_by_user_id`, `approved_at` |
 | `RegistrationRejected` | A reviewer rejects it | `registration_id`, `rejected_by_user_id`, `reason_code`, `rejected_at` |
-| `RegistrationConfirmed` | The type's `confirmation_gate` has been passed — the one event that materializes entitlements | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `confirmed_at`, `grants` (list of `{kind, role, quantity, resource_type_id, resource_type_ids, seating_mode}` scalars; `resource_type_ids` and `seating_mode` are set on `kind: seating` only). `quantity` is the grant's own multiplicity **times the registration's quantity** — multiplied here and nowhere else. Trailing, optional: `entry_condition_keys` (ADR-0066) and `registration_type_name` (#329, the type's name at confirmation, for Admission's attendee list; null from an emitter that predates it) |
+| `RegistrationConfirmed` | The type's `confirmation_gate` has been passed — the one event that materializes entitlements | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `confirmed_at`, `grants` (list of `{kind, role, quantity, resource_type_id, resource_type_ids, seating_mode, row_seats_min, row_seats_max}` scalars; `resource_type_ids` and `seating_mode` are set on `kind: seating` only, the trailing `row_seats_min`/`row_seats_max` on a row grant only — null everywhere else, #611). `quantity` is the grant's own multiplicity **times the registration's quantity** — multiplied here and nowhere else. Trailing, optional: `entry_condition_keys` (ADR-0066) and `registration_type_name` (#329, the type's name at confirmation, for Admission's attendee list; null from an emitter that predates it) |
 | `RegistrationAwaitingDeferredSettlement` (ADR-0071) | The payer chose to settle later (bank transfer or at the entrance) and approval no longer stands in the way; the registration stays unconfirmed with `payment_status = pending`. Emitted once — on the first deferral, or on approval of a registration already deferred. Resources consumes it like `RegistrationConfirmed`; Admission deliberately does not | `registration_id`, `brand_id`, `event_id`, `registration_type_id`, `registrant_user_id`, `provider`, `grants` (same shape and multiplication as `RegistrationConfirmed`), `awaiting_since` |
 | `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030. The initial request is one line at the registration's own `quantity` and the type's **per-unit** net, so the cart and the order both multiply; an amendment sends the delta's own lines), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218), `paymentMethods`/`defaultPaymentMethod` (the type's payment methods and pre-selected one, taken off the type at every request; null list = *no narrowing*, which an empty list always travels as — ADR-0091, #616) |
 | `RegistrationAmended` | Grants are added to an already-confirmed registration (ADR-0036). Always emitted; the money side is separate and conditional, so a free amendment — crew that comes with an exhibitor's package — emits only this | `registration_id`, `amendment_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `grants` (**only the added** grants, same scalar shape as `RegistrationConfirmed`), `amended_at` |
@@ -434,11 +434,14 @@ listeners, navigation, and its GDPR exporter through
 Registration is also the module a brand configures first: types and quotas must
 exist before Admission, Commerce, or Resources have anything to work on.
 
-## Row tickets (planned for 0.35.0 — ADR-0090)
+## Row tickets (0.35.0 — ADR-0090)
 
-Decision log Round 12 (D-REG-27 … D-REG-30), design
+Decision log Round 12 (D-REG-27 … D-REG-31), design
 `docs/superpowers/specs/2026-10-22-row-tickets-design.md` §5, slices #611
-and #612. Not built yet; this section says what the module will be.
+and #612. #611 built the grant and its guards, the seat units with their
+ledger, the indivisibility, the waitlist refusal and the figures; the row
+taken at submission (`RowSeating::holdRow()`) and the sold-out state of the
+form and the block are #612's.
 
 - **The row grant** (D-REG-27, D-REG-29). A `seating` grant with
   `rowSeatsMin`/`rowSeatsMax` (trailing `row_seats_min`/`row_seats_max` in
@@ -466,6 +469,26 @@ and #612. Not built yet; this section says what the module will be.
   attendee count stays ADR-0064's (registrants).
 - **Indivisible** (D-REG-30). `ReduceRegistrationQuantity` and
   `AmendRegistration` refuse a row registration; it is cancelled whole.
+- **As built (#611).** The guards (`GuardsSeatingGrants::guardRowGrant()`)
+  refuse at the field the organiser fixes — `grants.N.rowSeatsMin`,
+  `grants.N.rowSeatsMax`, `grants.N.seatingMode`, `grants.N.quantity`,
+  `maxQuantityPerRegistration`, `settlement` — and also refuse a row grant
+  without any admission grant (`grants`) and row bounds on a grant that is not
+  `seating`; an amendment never adds a row grant. `Registration::quotaUnits()`
+  is the one reader of the units, and `SubmitRegistration` already consumes
+  them. The ledger (`Actions\AdjustRegistrationSeatUnits`, dispatched as
+  `registration:seat-units` by `Seating\RegistrationSeatUnitLedger`) locks the
+  registration, then the quotas in id order; growth is one conditional UPDATE
+  per quota inside its own savepoint, shrinking releases one unit per
+  `QuotaReleased` (one waitlist offer each, as `ReduceRegistrationQuantity`),
+  a cancelled or rejected registration is `not_holding`, and the receipt
+  (`registration_seat_unit_receipts`, keyed on the `changeId`) is read under
+  the registration's lock. A row reduction or amendment throws
+  `RowTicketIndivisibleException` (`row_ticket_indivisible`); `JoinWaitlist`
+  answers a row type with the `quantity` error "No row for this ticket is free
+  any more". The console's figures are `RowTicketFiguresData` (`rows`,
+  `people` = admissions per row, `seats`) on the event desk's stats rows and
+  the dashboard's tickets card.
 
 ## Payment methods per ticket type (0.35.0 — ADR-0091)
 

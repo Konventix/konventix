@@ -21,7 +21,7 @@
 
 - [ ] **Row tickets, 0.35.0** (decision log Round 12: D-REG-27 … D-REG-30,
       ADR-0090, design `docs/superpowers/specs/2026-10-22-row-tickets-design.md`
-      §5). Planned in #611: `GrantData::$rowSeatsMin/$rowSeatsMax` and the
+      §5). Done in #611 (SPEC "Row tickets", "As built"): `GrantData::$rowSeatsMin/$rowSeatsMax` and the
       payload keys, the row grant guards (size range, admissions, pick mode,
       one row per registration, any settlement but `external`, with or
       without approval; bank transfer, the entrance and invoice allowed),
@@ -29,10 +29,14 @@
       `Platform\Seating\SeatUnitLedger` bound here, no waitlist for a row
       type, `ReduceRegistrationQuantity` and `AmendRegistration` refusing a row
       registration, ticket-stats in seats, the console's "1 row · 6 people ·
-      10 seats" (the public attendee count stays as it is). In #612:
+      10 seats" (the public attendee count stays as it is). Left for #612:
       `SubmitRegistration` calling `RowSeating::holdRow()` before the quota,
       the sold-out state of the form and the block, and the bank-transfer path
-      (the row kept while pending, released by `cancelled_unpaid`).
+      (the row kept while pending, released by `cancelled_unpaid`) — setting
+      `quota_units` to the held row's seats before the quota consumption
+      `SubmitRegistration` already runs on `quotaUnits()`, and turning a quota
+      refusal of a row type into the `quantity` form error. A demo row ticket
+      (`SeedDemoData`) waits for #610's rows and #612's hold.
 
 - [x] `ticket-stats` static-page block (0.34.0, F2a, #601; D-REG-25,
       D-REG-26). `Blocks\TicketStatsBlock` (viewer-independent, limited at

@@ -18,6 +18,7 @@ use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\PriceDeclarationData;
 use Konventix\Registration\Database\Factories\RegistrationTypeFactory;
 use Konventix\Registration\Enums\ConfirmationGate;
+use Konventix\Registration\Enums\GrantKind;
 use Konventix\Registration\Enums\PublicOfferStatus;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationSettlement;
@@ -144,6 +145,46 @@ class RegistrationType extends Model
     public function allowedPaymentMethods(): array
     {
         return $this->settlement->paymentMethodsOf($this->payment_methods);
+    }
+
+    /**
+     * The type's row grant, if it sells row tickets (#611, ADR-0090): the
+     * seating grant with a row size range. A type carries at most one
+     * seating grant (`GuardsSeatingGrants`).
+     */
+    public function rowGrant(): ?GrantData
+    {
+        foreach ($this->grants as $grant) {
+            if ($grant->isRowGrant()) {
+                return $grant;
+            }
+        }
+
+        return null;
+    }
+
+    /** A row ticket type: one whole row per registration (ADR-0090, D-REG-27). */
+    public function isRowTicket(): bool
+    {
+        return $this->rowGrant() !== null;
+    }
+
+    /**
+     * The admissions one unit of this type grants — the people of a row
+     * ticket ("1 row · 6 people · 10 seats", D-REG-28), and the floor of its
+     * row size.
+     */
+    public function admissionsPerUnit(): int
+    {
+        $admissions = 0;
+
+        foreach ($this->grants as $grant) {
+            if ($grant->kind === GrantKind::Admission) {
+                $admissions += $grant->quantity;
+            }
+        }
+
+        return $admissions;
     }
 
     /**

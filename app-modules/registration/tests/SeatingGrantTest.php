@@ -205,6 +205,8 @@ it('projects the categories, the mode and the registrant into RegistrationConfir
                     'resource_type_id' => null,
                     'resource_type_ids' => null,
                     'seating_mode' => null,
+                    'row_seats_min' => null,
+                    'row_seats_max' => null,
                 ],
                 [
                     'kind' => 'seating',
@@ -213,6 +215,8 @@ it('projects the categories, the mode and the registrant into RegistrationConfir
                     'resource_type_id' => null,
                     'resource_type_ids' => [$categoryId],
                     'seating_mode' => 'pick',
+                    'row_seats_min' => null,
+                    'row_seats_max' => null,
                 ],
             ]);
 
@@ -245,6 +249,8 @@ it('projects the same shape and the registrant into RegistrationAmended', functi
                 'resource_type_id' => null,
                 'resource_type_ids' => [$categoryId],
                 'seating_mode' => 'assign',
+                'row_seats_min' => null,
+                'row_seats_max' => null,
             ]],
     );
 });

@@ -19,6 +19,7 @@ use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Exceptions\QuantityReductionRefusedException;
+use Konventix\Registration\Exceptions\RowTicketIndivisibleException;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationQuantityReduction;
 use Throwable;
@@ -33,6 +34,9 @@ use Throwable;
  * calling a Registration Action, so the console action lives here and
  * Commerce reacts to `RegistrationQuantityReduced` — the same direction
  * `RegistrationSettlementRequested` already runs in.
+ *
+ * **A row ticket is never reduced** (D-REG-30, #611): it is cancelled whole
+ * (`RowTicketIndivisibleException`, `row_ticket_indivisible`).
  *
  * **Zero is not a reduction and neither is everything.** `1 <= N < quantity`:
  * removing the last unit is a cancellation, and `CancelRegistration` already
@@ -235,6 +239,13 @@ final class ReduceRegistrationQuantity implements AuthorizesRows, AuthorizingAct
 
     private function guard(Registration $registration, int $units): void
     {
+        // D-REG-30 (#611): a row ticket is indivisible — its quantity is one
+        // anyway, but the refusal says why. `quota_units` set means a row's
+        // seats are held, which a quantity change would leave out of step.
+        if ($registration->quota_units !== null || $this->registrationTypeOf($registration)->isRowTicket()) {
+            throw RowTicketIndivisibleException::forReduction($registration->id);
+        }
+
         if ($registration->status !== RegistrationStatus::Confirmed) {
             throw QuantityReductionRefusedException::notConfirmed($registration->id);
         }

@@ -28,7 +28,7 @@ final class TicketsEventData extends Data
     ) {}
 
     /**
-     * @param  list<array{id: string, name: string, sold: int, capacity: int|null, remaining: int|null, offer: string, salesStart: string|null, editUrl: string}>  $typeRows  EventRegistrationStats::ticketTypes()
+     * @param  list<array{id: string, name: string, sold: int, capacity: int|null, remaining: int|null, offer: string, salesStart: string|null, editUrl: string, row: array{rows: int, people: int, seats: int}|null}>  $typeRows  EventRegistrationStats::ticketTypes()
      */
     public static function of(TimelineEvent $event, string $brandName, array $typeRows): self
     {
@@ -39,7 +39,13 @@ final class TicketsEventData extends Data
             eventName: $event->name,
             running: $event->running,
             types: array_map(
-                fn (array $row): TicketTypeAvailabilityData => new TicketTypeAvailabilityData($row['id'], $row['name'], $row['sold'], $row['capacity']),
+                fn (array $row): TicketTypeAvailabilityData => new TicketTypeAvailabilityData(
+                    $row['id'],
+                    $row['name'],
+                    $row['sold'],
+                    $row['capacity'],
+                    $row['row'] === null ? null : new RowTicketFiguresData(...$row['row']),
+                ),
                 $typeRows,
             ),
         );
