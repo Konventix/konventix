@@ -6,7 +6,10 @@ teams do not see the page.
 
 Money flows directly from the payer to an account of the operator; Konventix
 never holds funds. A brand can offer several payment methods at once; the
-payer picks one at checkout.
+checkout lists them as one choice with the brand's default method already
+ticked (the **Payment** card on the brand page,
+[Setting up a brand](03-setting-up-a-brand.md#payment)), and the payer confirms
+it or picks another with one **Continue**.
 
 > Without a connected payment method nobody can buy paid registrations or
 > products. Free registrations always work.

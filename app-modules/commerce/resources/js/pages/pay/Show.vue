@@ -1,15 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import {
-    CheckCircle2,
-    Clock3,
-    CreditCard,
-    RotateCcw,
-    XCircle,
-} from '@lucide/vue';
+import { CheckCircle2, Clock3, RotateCcw, XCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
@@ -18,6 +11,8 @@ import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseAccount } from '@/routes/commerce/pay';
 import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.vue';
+import PaymentChoiceList from '../../components/PaymentChoiceList.vue';
+import { describedByIds } from '../../lib/paymentChoice';
 
 /**
  * Public checkout for an `instant`-settled registration (ADR-0039). This
@@ -29,8 +24,10 @@ import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.
  * and offers the settlement accounts, and nothing legal at all. Which texts
  * apply may depend on the provider, so the provider is chosen here and the
  * texts are listed on `pay/Confirm.vue`, together with the one accept
- * control. A brand with a single account never sees this page — the server
- * redirects straight to the confirmation with that provider resolved.
+ * control. The offer is one choice list with the default ticked in advance
+ * and one Continue (ADR-0091, D-COM-37, `PaymentChoiceList`). A brand with a
+ * single account never sees this page — the server redirects straight to the
+ * confirmation with that provider resolved.
  */
 type Props = {
     registrationId: string;
@@ -50,6 +47,8 @@ type Props = {
         lines: Konventix.Commerce.Data.MyOrderLineData[];
     };
     accounts: Konventix.Commerce.Data.CheckoutAccountData[];
+    /** The account id ticked in advance (`DefaultPaymentMethod`), null while nothing is offered. */
+    defaultChoice: string | null;
     paymentStatus: string | null;
     /**
      * #131 — the moment this order's payment window closes, ISO-8601.
@@ -86,7 +85,7 @@ const props = defineProps<Props>();
 // Inertia shares it on `errors.account` for the page that follows.
 const page = usePage();
 const accountError = computed(() => page.props.errors.account);
-// #180: the refusal is about the button group, which names it.
+// #180: the refusal is about the choice list, which names it.
 const accountField = useFormField('account', { scope: 'pay-show' });
 
 /**
@@ -98,17 +97,15 @@ const holdUntilLabel = computed(() =>
     props.holdUntil === null ? null : formatDateTime(props.holdUntil),
 );
 
-// The id of the account currently starting a checkout — only that
-// account's button disables, so a second attempt on a different account
-// stays reachable.
-const starting = ref<string | null>(null);
+// Continue disables while its request is in flight.
+const starting = ref(false);
 
 function choose(accountId: string): void {
-    starting.value = accountId;
+    starting.value = true;
     router.post(
         chooseAccount(props.registrationId).url,
         { account: accountId },
-        { onFinish: () => (starting.value = null) },
+        { onFinish: () => (starting.value = false) },
     );
 }
 
@@ -132,6 +129,28 @@ const lastAttemptFailed = computed(
     () =>
         !paid.value &&
         (props.paymentStatus === 'failed' || props.paymentStatus === 'expired'),
+);
+
+const holdNoticeShown = computed(
+    () =>
+        props.payable &&
+        holdUntilLabel.value !== null &&
+        props.awaitingSettlementVia === null,
+);
+
+/**
+ * ADR-0055 point 4: the choice list is described by the deadline and the
+ * status the page shows above it — whichever of them apply right now — and
+ * by the sentence about what is agreed to next.
+ */
+const choiceDescribedBy = computed(() =>
+    describedByIds(
+        reversed.value && 'pay-reversed-notice',
+        awaitingConfirmation.value && 'pay-awaiting-notice',
+        lastAttemptFailed.value && 'pay-failed-notice',
+        holdNoticeShown.value && 'pay-hold-notice',
+        'pay-agreement-notice',
+    ),
 );
 </script>
 
@@ -199,6 +218,7 @@ const lastAttemptFailed = computed(
 
         <div
             v-if="reversed"
+            id="pay-reversed-notice"
             role="status"
             class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
         >
@@ -224,6 +244,7 @@ const lastAttemptFailed = computed(
 
         <div
             v-else-if="awaitingConfirmation"
+            id="pay-awaiting-notice"
             role="status"
             class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-text-muted"
         >
@@ -240,6 +261,7 @@ const lastAttemptFailed = computed(
         <template v-if="!paid">
             <div
                 v-if="lastAttemptFailed"
+                id="pay-failed-notice"
                 role="status"
                 class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
             >
@@ -250,11 +272,8 @@ const lastAttemptFailed = computed(
             </div>
 
             <p
-                v-if="
-                    props.payable &&
-                    holdUntilLabel &&
-                    props.awaitingSettlementVia === null
-                "
+                v-if="holdNoticeShown && holdUntilLabel"
+                id="pay-hold-notice"
                 role="status"
                 class="text-sm text-text-muted"
             >
@@ -300,30 +319,31 @@ const lastAttemptFailed = computed(
 
                 <div
                     v-if="props.accounts.length > 0"
-                    role="group"
-                    :aria-label="$t('Payment options')"
-                    :aria-describedby="accountField.describedBy(accountError)"
                     class="flex flex-col items-start gap-2"
                 >
-                    <Button
-                        v-for="account in props.accounts"
-                        :key="account.id"
-                        :disabled="starting === account.id || !props.payable"
-                        @click="choose(account.id)"
-                    >
-                        <CreditCard class="size-4" />
-                        {{
+                    <PaymentChoiceList
+                        :accounts="props.accounts"
+                        :default-choice="props.defaultChoice"
+                        :continue-label="
                             lastAttemptFailed || awaitingConfirmation
-                                ? $t('Try again — :account', {
-                                      account: account.label,
-                                  })
-                                : $t('Continue — :account', {
-                                      account: account.label,
-                                  })
-                        }}
-                    </Button>
+                                ? $t('Try again')
+                                : $t('Continue')
+                        "
+                        :described-by="choiceDescribedBy"
+                        :continue-described-by="
+                            accountField.describedBy(accountError)
+                        "
+                        :member-attrs="accountField.memberAttrs(accountError)"
+                        :disabled="!props.payable"
+                        :busy="starting"
+                        @continue="choose"
+                    />
 
-                    <p role="status" class="text-sm text-text-muted">
+                    <p
+                        id="pay-agreement-notice"
+                        role="status"
+                        class="text-sm text-text-muted"
+                    >
                         {{
                             $t(
                                 'You will see what you are agreeing to before the order is placed.',

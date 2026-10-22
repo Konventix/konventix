@@ -244,7 +244,7 @@ final class OfferedSettlementAccounts
      *
      * @return list<string>
      */
-    private function methodKeysOf(SettlementAccount|string $account): array
+    public function methodKeysOf(SettlementAccount|string $account): array
     {
         $provider = $account instanceof SettlementAccount ? $account->provider : $account;
 

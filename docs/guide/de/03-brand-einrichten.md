@@ -62,7 +62,18 @@ Konventix die passenden Standardrollen des Moduls auf der Brand an (siehe
 Unter **Funktionen** stehen Schalter für Funktionen ohne eigenes Modul,
 derzeit der **Warteraum** für Verkaufsstarts mit hohem Andrang.
 
-## Zahlungsfenster
+## Zahlung
+
+**Vorausgewählte Zahlungsart** ist die Zahlungsart, die der Checkout vorab
+ankreuzt, aus den Anbietern, die diese Brand verbunden hat (siehe
+[Zahlungen](05-zahlungen.md)). Die zahlende Person kann trotzdem eine andere
+wählen, und eine Anmeldeart kann eine eigene Vorauswahl festlegen; eine
+Zahlungsart, die die Positionen im Warenkorb nicht erlauben, wird nie
+vorausgewählt. Ohne Vorauswahl kreuzt der Checkout die erste angebotene
+Zahlungsart an. Rechnung kann nicht die Vorauswahl der Brand sein, sie wird je
+Anmeldeart gewählt. Trennst du den gewählten Anbieter später, bleibt die
+Einstellung stehen und wird als *nicht verbunden* markiert, bis du sie änderst;
+der Checkout ignoriert sie solange.
 
 **Frist für erneute Zahlung (Tage)** legt fest, wie lange eine Person Zeit hat,
 zurückgebuchtes Geld (Lastschrift-Rückgabe, verlorene Rückbuchung) erneut zu

@@ -35,6 +35,7 @@ use Konventix\Commerce\Queries\MyRegistrationOrderQuery;
 use Konventix\Commerce\Queries\OthersRegistrationOrdersQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\DefaultPaymentMethod;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
@@ -90,6 +91,7 @@ class CheckoutController
         private readonly PaymentWindow $paymentWindow,
         private readonly PayLink $payLink,
         private readonly OfferedSettlementAccounts $offered,
+        private readonly DefaultPaymentMethod $defaults,
     ) {}
 
     public function show(Request $request, ActionDispatcher $dispatcher, string $registration): Response|RedirectResponse
@@ -164,10 +166,9 @@ class CheckoutController
                 'totalGross' => $order->total_gross,
                 'lines' => self::lineProps($order),
             ],
-            'accounts' => $accounts->map(fn (SettlementAccount $account): array => CheckoutAccountData::ofAccount(
-                $account,
-                $this->registry->forProvider($account->provider),
-            )->toArray())->values()->all(),
+            'accounts' => $this->choiceListOf($accounts),
+            // ADR-0091 point 3: the radio step one ticks in advance.
+            'defaultChoice' => $this->defaultChoiceOf($order, $accounts),
             'paymentStatus' => $latestPayment?->status->value,
             // #131, whole-branch review finding 2: the payment window this
             // order really has — sixty minutes from placement on a brand
@@ -426,10 +427,8 @@ class CheckoutController
                 'totalGross' => $model->total_gross,
                 'lines' => self::lineProps($model),
             ],
-            'accounts' => $accounts->map(fn (SettlementAccount $account): array => CheckoutAccountData::ofAccount(
-                $account,
-                $this->registry->forProvider($account->provider),
-            )->toArray())->values()->all(),
+            'accounts' => $this->choiceListOf($accounts),
+            'defaultChoice' => $this->defaultChoiceOf($model, $accounts),
             'paymentStatus' => $latestPayment?->status->value,
             // The deadline the *first* placement fixed, never renewed by a
             // retry (review 6 finding 3) — null once it has passed, and the
@@ -570,19 +569,17 @@ class CheckoutController
     }
 
     /**
-     * Step one's write: record which offered account the payer picked.
+     * Step one's write: record which offered method the payer picked.
      *
      * A refusal is a validation error on `account`, the same as any other
-     * rejected form field — an id that is unknown, not offered, or another
+     * rejected form field — a key that is unknown, not offered, or another
      * brand's all land here alike (redirect-back-with-errors for a normal
      * request; Inertia's XHR client surfaces it on the page's shared
      * `errors` prop instead of following the redirect).
      */
     private function chooseAccountFor(Request $request, Order $order): SettlementAccount
     {
-        $validated = $request->validate(['account' => ['required', 'ulid']]);
-
-        $account = $this->offeredAccounts($order)->firstWhere('id', $validated['account']);
+        $account = $this->offeredAccountFor($this->postedChoiceKey($request), $this->offeredAccounts($order));
 
         if ($account === null) {
             throw ValidationException::withMessages([
@@ -608,7 +605,7 @@ class CheckoutController
         $chosen = $this->rememberedAccountId($request, self::CHOICE_SCOPE, (string) $order->getKey());
 
         if ($chosen !== null) {
-            return $accounts->firstWhere('id', $chosen);
+            return $this->offeredAccountFor($chosen, $accounts);
         }
 
         // A brand that offers a single account **has no step one**
@@ -1071,5 +1068,36 @@ class CheckoutController
     private function offeredAccounts(Order $order): Collection
     {
         return $this->offered->forOrder($order);
+    }
+
+    /**
+     * The choice list step one renders (ADR-0091 point 3): the offer in the
+     * order the list shows it, as the page's account objects.
+     *
+     * @param  Collection<int, SettlementAccount>  $accounts
+     * @return list<array<string, mixed>>
+     */
+    private function choiceListOf(Collection $accounts): array
+    {
+        return array_values($this->defaults->orderedAccounts($accounts)->map(
+            fn (SettlementAccount $account): array => CheckoutAccountData::ofAccount(
+                $account,
+                $this->registry->forProvider($account->provider),
+            )->toArray(),
+        )->all());
+    }
+
+    /**
+     * The value of the radio ticked in advance: the account of the method the
+     * order's lines, the brand and the offer settle on
+     * (`DefaultPaymentMethod`). Null while nothing is offered.
+     *
+     * @param  Collection<int, SettlementAccount>  $accounts
+     */
+    private function defaultChoiceOf(Order $order, Collection $accounts): ?string
+    {
+        $account = $this->defaults->accountFor((string) $order->brand_id, $order->lines, $accounts);
+
+        return $account === null ? null : (string) $account->getKey();
     }
 }

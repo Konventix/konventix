@@ -57,6 +57,7 @@ use Konventix\Commerce\Queries\CartVariantsQuery;
 use Konventix\Commerce\Queries\MyCartQuery;
 use Konventix\Commerce\Queries\MyExpiredCartQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
+use Konventix\Commerce\Settlement\DefaultPaymentMethod;
 use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
@@ -99,6 +100,7 @@ final class CartController
         private readonly ValidateCouponCode $coupons,
         private readonly CartFulfillment $fulfillment,
         private readonly DescribeFulfillment $describeFulfillment,
+        private readonly DefaultPaymentMethod $defaults,
     ) {}
 
     public function show(Request $request, BrandContext $brandContext): Response|RedirectResponse
@@ -205,6 +207,7 @@ final class CartController
         $acceptsCodes = $priced !== null && ($available !== [] || $this->coupons->acceptsSharedCodes($brand->id));
 
         $accounts = $this->offeredAccounts($brand->id, $cart, $lines, $variantsById);
+        $defaultAccount = $this->defaults->accountFor($brand->id, $lines, $accounts);
 
         // No legal text on this page since ADR-0066: the list depends on the
         // provider, and the provider is chosen here (spec §6.3). What the
@@ -219,7 +222,8 @@ final class CartController
                 $totalTax,
                 $totalGross,
                 $currency,
-                array_values($accounts->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
+                // ADR-0091 point 3: one choice list, in the order it is read in.
+                array_values($this->defaults->orderedAccounts($accounts)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
                     $account,
                     $this->registry->forProvider($account->provider),
                 ))->all()),
@@ -247,6 +251,9 @@ final class CartController
                     'paymentMethodsProblem' => $cart === null || $priced === null || $priced->isZeroTotal()
                         ? null
                         : $this->offered->conflictForCart($cart, $lines, $variantsById, $accounts),
+                    // The radio ticked in advance: the lines' shared type
+                    // default, else the brand's, else the first offered.
+                    'defaultChoice' => $defaultAccount === null ? null : (string) $defaultAccount->getKey(),
                 ],
             )->toArray(),
         ]);
@@ -472,7 +479,7 @@ final class CartController
 
             $accountId = self::NO_PAYMENT;
         } else {
-            $account = $this->offeredAccounts($cart->brand_id, $cart)->firstWhere('id', $validated['account']);
+            $account = $this->offeredAccountFor($validated['account'], $this->offeredAccounts($cart->brand_id, $cart));
 
             if ($account === null) {
                 throw ValidationException::withMessages([
@@ -813,7 +820,7 @@ final class CartController
             return null;
         }
 
-        return $this->offeredAccounts($cart->brand_id, $cart, $lines)->firstWhere('id', $chosen);
+        return $this->offeredAccountFor($chosen, $this->offeredAccounts($cart->brand_id, $cart, $lines));
     }
 
     /**

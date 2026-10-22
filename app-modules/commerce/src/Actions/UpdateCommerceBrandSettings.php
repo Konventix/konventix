@@ -14,6 +14,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Brand;
+use Spatie\LaravelData\Optional;
 
 /**
  * Upserts a brand's Commerce settings (ADR-0057 point 4). `brand_id`
@@ -45,6 +46,12 @@ final class UpdateCommerceBrandSettings implements AuthorizesRows, AuthorizingAc
             $settings->brand_id = $brand->getKey();
 
             $settings->fill(['reversal_repayment_days' => $data->reversalRepaymentDays]);
+
+            // ADR-0091 point 3: left alone when the form did not send it.
+            if (! $data->defaultPaymentMethod instanceof Optional) {
+                $settings->fill(['default_payment_method' => $data->defaultPaymentMethod]);
+            }
+
             $settings->save();
 
             return $settings;

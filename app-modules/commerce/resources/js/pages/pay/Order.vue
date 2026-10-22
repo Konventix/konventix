@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { CheckCircle2, CreditCard, RotateCcw, XCircle } from '@lucide/vue';
+import { CheckCircle2, RotateCcw, XCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
@@ -12,6 +11,8 @@ import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseOrderAccount } from '@/routes/commerce/pay/order';
 import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.vue';
+import PaymentChoiceList from '../../components/PaymentChoiceList.vue';
+import { describedByIds } from '../../lib/paymentChoice';
 
 /**
  * The way back to an order whose payment failed (GitLab #5) — a cart order
@@ -33,7 +34,9 @@ import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.
  * `pay/Show.vue` is: the order and the settlement accounts, and nothing
  * legal. The texts are listed on `pay/Confirm.vue` with the one accept
  * control, because which of them apply may depend on the provider chosen
- * here. A brand with a single account is redirected past this page.
+ * here. The offer is one choice list with the default ticked in advance and
+ * one Continue (ADR-0091, D-COM-37, `PaymentChoiceList`). A brand with a
+ * single account is redirected past this page.
  */
 
 type Props = {
@@ -53,6 +56,8 @@ type Props = {
         lines: Konventix.Commerce.Data.MyOrderLineData[];
     };
     accounts: Konventix.Commerce.Data.CheckoutAccountData[];
+    /** The account id ticked in advance (`DefaultPaymentMethod`), null while nothing is offered. */
+    defaultChoice: string | null;
     paymentStatus: string | null;
     /**
      * The first placement's deadline, ISO-8601, or null when there is none.
@@ -82,19 +87,19 @@ const props = defineProps<Props>();
 
 const page = usePage();
 const accountError = computed(() => page.props.errors.account);
-// #180: the refusal is about the button group, which names it.
+// #180: the refusal is about the choice list, which names it.
 const accountField = useFormField('account', { scope: 'pay-order' });
 
-// Only the account whose button was pressed disables, so a second attempt
-// on another account stays reachable — same rule as `pay/Show.vue`.
-const starting = ref<string | null>(null);
+// Continue disables while its request is in flight — same rule as
+// `pay/Show.vue`.
+const starting = ref(false);
 
 function choose(accountId: string): void {
-    starting.value = accountId;
+    starting.value = true;
     router.post(
         chooseOrderAccount(props.order.id).url,
         { account: accountId },
-        { onFinish: () => (starting.value = null) },
+        { onFinish: () => (starting.value = false) },
     );
 }
 
@@ -122,6 +127,28 @@ const reversed = computed(() => props.order.status === 'payment_reversed');
  */
 const holdUntilLabel = computed(() =>
     props.holdUntil === null ? null : formatDateTime(props.holdUntil),
+);
+
+const holdNoticeShown = computed(
+    () =>
+        props.payable &&
+        holdUntilLabel.value !== null &&
+        !reversed.value &&
+        props.awaitingSettlementVia === null,
+);
+
+/**
+ * ADR-0055 point 4: the choice list is described by the deadline and the
+ * status shown above it — whichever of them apply right now — and by the
+ * sentence about what is agreed to next.
+ */
+const choiceDescribedBy = computed(() =>
+    describedByIds(
+        reversed.value && 'pay-order-reversed-notice',
+        !reversed.value && lastAttemptFailed.value && 'pay-order-failed-notice',
+        holdNoticeShown.value && 'pay-order-hold-notice',
+        'pay-order-agreement-notice',
+    ),
 );
 </script>
 
@@ -198,6 +225,7 @@ const holdUntilLabel = computed(() =>
 
         <div
             v-else-if="reversed"
+            id="pay-order-reversed-notice"
             role="status"
             class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
         >
@@ -216,6 +244,7 @@ const holdUntilLabel = computed(() =>
 
         <div
             v-else-if="lastAttemptFailed"
+            id="pay-order-failed-notice"
             role="status"
             class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
         >
@@ -231,12 +260,8 @@ const holdUntilLabel = computed(() =>
             binds it — the banner above names the one that does.
         -->
         <p
-            v-if="
-                props.payable &&
-                holdUntilLabel &&
-                !reversed &&
-                props.awaitingSettlementVia === null
-            "
+            v-if="holdNoticeShown && holdUntilLabel"
+            id="pay-order-hold-notice"
             role="status"
             class="text-sm text-text-muted"
         >
@@ -280,30 +305,29 @@ const holdUntilLabel = computed(() =>
 
             <div
                 v-if="props.accounts.length > 0"
-                role="group"
-                :aria-label="$t('Payment options')"
-                :aria-describedby="accountField.describedBy(accountError)"
                 class="flex flex-col items-start gap-2"
             >
-                <Button
-                    v-for="account in props.accounts"
-                    :key="account.id"
-                    :disabled="starting === account.id || !props.payable"
-                    @click="choose(account.id)"
-                >
-                    <CreditCard class="size-4" />
-                    {{
-                        lastAttemptFailed
-                            ? $t('Try again — :account', {
-                                  account: account.label,
-                              })
-                            : $t('Continue — :account', {
-                                  account: account.label,
-                              })
-                    }}
-                </Button>
+                <PaymentChoiceList
+                    :accounts="props.accounts"
+                    :default-choice="props.defaultChoice"
+                    :continue-label="
+                        lastAttemptFailed ? $t('Try again') : $t('Continue')
+                    "
+                    :described-by="choiceDescribedBy"
+                    :continue-described-by="
+                        accountField.describedBy(accountError)
+                    "
+                    :member-attrs="accountField.memberAttrs(accountError)"
+                    :disabled="!props.payable"
+                    :busy="starting"
+                    @continue="choose"
+                />
 
-                <p role="status" class="text-sm text-text-muted">
+                <p
+                    id="pay-order-agreement-notice"
+                    role="status"
+                    class="text-sm text-text-muted"
+                >
                     {{
                         $t(
                             'You will see what you are agreeing to before the order is placed.',

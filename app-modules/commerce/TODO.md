@@ -24,14 +24,24 @@
       `CartData::$paymentMethodsProblem`, `CartCheckoutRefusedException::
       noSharedPaymentMethod()`). Follow-ups: #619 adds invoice to the cart's
       offer — `PaymentMethodConflict` already counts it as a method a cart
-      could offer, so only the offer needs to learn it; the mixed-cart
-      *default* is #617's.
+      could offer, so only the offer needs to learn it.
+- [x] **Payment methods per ticket type, 0.35.0 — the default and the choice
+      list** (#617, ADR-0091 point 3, D-COM-37):
+      `commerce_brand_settings.default_payment_method` (a connectable
+      provider, never invoice) on `CommerceBrandSettingsCard`;
+      `Settlement\DefaultPaymentMethod` (the lines' shared type default, else
+      the brand's, else the first offered) over the offer it is handed; step
+      one of the cart and both pay pages as `PaymentChoiceList` (a fieldset
+      with a legend, radios, the default ticked, one Continue); the method key
+      in `ChoosesSettlementAccount`, checked against the offer at step two and
+      at the start. The mixed-cart default is the same rule over #618's offer:
+      a line without a type default does not share one.
 - [ ] **Payment methods per ticket type, 0.35.0 — the rest** (ADR-0091,
       design `docs/superpowers/specs/2026-10-22-payment-methods-design.md`):
-      #617 the brand default, the choice list on the cart and pay pages, the
-      method key in `ChoosesSettlementAccount`, the default over the offer;
       #619 the invoice route of `PlaceOrderFromCart` and the pay pages, the
-      deferred event without an account, the `invoice` binding key.
+      deferred event without an account, the `invoice` binding key (and
+      `invoice` as a choice in the list, where `DefaultPaymentMethod` already
+      ranks it last).
 
 - [x] #566 (F5a, D-COM-26/27/30/33) — the shop catalogue for the drinks
       pre-order: product categories as their own brand-scoped entity (console

@@ -24,6 +24,7 @@ class CommerceBrandSettingsFactory extends Factory
     {
         return [
             'reversal_repayment_days' => 7,
+            'default_payment_method' => null,
         ];
     }
 }
