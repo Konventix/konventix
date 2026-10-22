@@ -276,7 +276,9 @@ it('sets the selection when an event page is opened directly', function (): void
 
 it('does not select an event the console scope does not reach', function (): void {
     [$operator, $admin] = selectionOperator();
-    $foreign = Brand::factory()->create();
+    // Another operator's brand. A bare `Brand::factory()` reuses whichever
+    // operator exists, in no defined order, so it is only sometimes foreign.
+    $foreign = Brand::factory()->for(Operator::factory())->create();
     $foreignEvent = (string) Str::ulid();
 
     app(ConsoleEventSources::class)->add(fn (?string $brandId): array => [

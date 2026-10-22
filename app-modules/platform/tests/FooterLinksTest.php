@@ -193,7 +193,7 @@ it('replaces only the operator-wide list, leaving a brand\'s own rows untouched'
 
 it('refuses a brand that is not the operator\'s', function (): void {
     [, $admin] = footerOperator('admin.footerforeign.test');
-    $foreign = Brand::factory()->create(['slug' => 'ft-foreign']);
+    $foreign = Brand::factory()->for(Operator::factory())->create(['slug' => 'ft-foreign']);
 
     $this->actingAs($admin)
         ->from('http://admin.footerforeign.test/admin/settings/footer')

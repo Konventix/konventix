@@ -9,6 +9,7 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -181,7 +182,7 @@ it('shows a brand user the running events of all the operator\'s brands in the h
     [$operator] = operatorWithAdmin();
     $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pill-a']);
     $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'pill-b']);
-    $foreign = Brand::factory()->create(['slug' => 'pill-foreign']);
+    $foreign = Brand::factory()->for(Operator::factory())->create(['slug' => 'pill-foreign']);
     $user = brandConsoleUser($a);
 
     app(ConsoleEventSources::class)->addRunning(fn (?string $brandId): array => [
