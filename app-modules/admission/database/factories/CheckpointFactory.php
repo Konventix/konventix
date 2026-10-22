@@ -29,6 +29,14 @@ class CheckpointFactory extends Factory
         ];
     }
 
+    /** A door whose devices hand over pickups (ADR-0087 point 6). */
+    public function pickupPoint(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'hands_over_pickups' => true,
+        ]);
+    }
+
     public function forEvent(string $eventId): static
     {
         return $this->state(fn (array $attributes): array => [

@@ -664,6 +664,45 @@ declare namespace Konventix {
             export type ReportState = 'open' | 'upheld' | 'dismissed';
             export type TimeFormat = '24h' | '12h' | 'automatic';
         }
+        namespace Fulfillment {
+            export type PickupHandoverLineData = {
+                readonly orderLineId: string;
+                readonly label: string;
+                readonly quantity: number;
+                readonly handedOverQuantity: number;
+                readonly creditedQuantity: number;
+                readonly leftQuantity: number;
+                readonly prepared: boolean;
+                readonly minimumAge: number | null;
+            };
+            export type PickupHandoverRefusal =
+                | 'unavailable'
+                | 'not_found'
+                | 'not_paid'
+                | 'no_lines'
+                | 'not_of_order'
+                | 'nothing_left'
+                | 'already_handed_over'
+                | 'too_many'
+                | 'age_not_confirmed'
+                | 'changed';
+            export type PickupHandoverResultData = {
+                readonly handedOver: boolean;
+                readonly refusal: Konventix.Platform.Fulfillment.PickupHandoverRefusal | null;
+                readonly message: string | null;
+                readonly units: number;
+                readonly order: Konventix.Platform.Fulfillment.PickupHandoverViewData | null;
+            };
+            export type PickupHandoverViewData = {
+                readonly pickupCode: string;
+                readonly orderReference: string;
+                readonly buyerName: string | null;
+                readonly ticketCheckedIn: boolean | null;
+                readonly lines: Konventix.Platform.Fulfillment.PickupHandoverLineData[];
+                readonly open: boolean;
+                readonly minimumAge: number | null;
+            };
+        }
         namespace Rooms {
             export type RoomSubjectKind = 'event' | 'competition' | 'match';
         }

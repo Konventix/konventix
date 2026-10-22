@@ -33,6 +33,20 @@
       `pickup_at_event` (D-COM-21, F5b, #587). Both on ADR-0085's contract,
       nothing changed here. Competition words its labels in the brand's
       language rather than the requester's.
+- [x] The entrance app's pickup mode (F5e, #607, ADR-0087 points 6 and 10,
+      0.34.1): `checkpoints.hands_over_pickups` switched in the Checkpoints
+      tab and sent in the delta's context; `POST /api/entrance/pickups/lookup`
+      and `/hand-over` (`EntrancePickupController`,
+      `LookUpPickupFromDevice`, `HandOverPickupFromDevice`,
+      `Concerns\HandsOverAtPickupPoint`, throttle
+      `admission-entrance-pickup`) over Platform's `PickupHandover`; every
+      lookup audited (`EntrancePickupLookedUp`, never the code); the app's
+      `KVXP1.` prefix dispatch (never buffered), `PickupSheet` (scan or type,
+      lines, units, age check, result, online only), a red "pickup code"
+      screen at other devices; the demo's main entrance is a pickup point.
+- [ ] Add the pickup lookup's on-screen buyer names to the record of
+      processing activities beside the door search (`docs/operations.md`);
+      not code.
 - [ ] The holder's own ticket page (`/my/tickets/{admission}`) does not say
       the ticket is locked; only the buyer's ticket manager and the console
       do. Add the badge there if holders ask why a friend cannot take it back.

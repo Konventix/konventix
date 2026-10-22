@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { unlockAudio } from './lib/feedback';
 import { useAppUpdate } from './lib/useAppUpdate';
 import { useDoorLists } from './lib/useDoorLists';
+import { useDoorPickup } from './lib/useDoorPickup';
 import { useDoorSearch } from './lib/useDoorSearch';
 import { useDoorSession } from './lib/useDoorSession';
 import { useDoorUndo } from './lib/useDoorUndo';
@@ -10,6 +11,7 @@ import { useResetDevice } from './lib/useResetDevice';
 import { useScanPipeline } from './lib/useScanPipeline';
 import NameTagSheet from './screens/NameTagSheet.vue';
 import PairingScreen from './screens/PairingScreen.vue';
+import PickupSheet from './screens/PickupSheet.vue';
 import RejectedList from './screens/RejectedList.vue';
 import ResetDeviceSheet from './screens/ResetDeviceSheet.vue';
 import ScanScreen from './screens/ScanScreen.vue';
@@ -25,7 +27,9 @@ import VerdictOverlay from './screens/VerdictOverlay.vue';
  *
  * It deliberately never shows a holder's name (the delta is PII-free by
  * design), never takes payment (ADR-0018) and never closes the door for a
- * stale feed (it degrades to signature-only and says so).
+ * stale feed (it degrades to signature-only and says so). At a checkpoint
+ * that is a pickup point it also hands over pre-ordered goods, online only
+ * (ADR-0087 point 6, `PickupSheet`); a pickup QR is never a ticket scan.
  */
 
 const scanScreen = ref<InstanceType<typeof ScanScreen> | null>(null);
@@ -38,6 +42,7 @@ const pipeline = useScanPipeline(
     lists,
 );
 const search = useDoorSearch(session, pipeline, lists);
+const pickup = useDoorPickup(pipeline, lists);
 const { onUndo } = useDoorUndo(session, pipeline, lists);
 const reset = useResetDevice(session);
 const appUpdate = useAppUpdate(session);
@@ -67,6 +72,8 @@ const {
     scanHistory,
     rejectedOpen,
     searchOpen,
+    pickupOpen,
+    pickupScan,
     rejectedUnseen,
     overlayOpen,
     onCode,
@@ -191,14 +198,25 @@ onUnmounted(() => {
                     </button>
                 </template>
                 <template #search>
-                    <button
-                        type="button"
-                        class="search-btn"
-                        data-test="search-button"
-                        @click="search.openSearch"
-                    >
-                        {{ $t('Search') }}
-                    </button>
+                    <div class="actions">
+                        <button
+                            type="button"
+                            class="search-btn"
+                            data-test="search-button"
+                            @click="search.openSearch"
+                        >
+                            {{ $t('Search') }}
+                        </button>
+                        <button
+                            v-if="pickup.handsOverPickups.value"
+                            type="button"
+                            class="search-btn"
+                            data-test="pickup-button"
+                            @click="pickup.openPickup"
+                        >
+                            {{ $t('Pickup') }}
+                        </button>
+                    </div>
                 </template>
             </ScanScreen>
             <NameTagSheet
@@ -219,6 +237,16 @@ onUnmounted(() => {
                 @close="search.closeSearch"
                 @verdict="search.onSearchVerdict"
                 @offline-scan="search.onOfflineScan"
+                @device-rejected="session.handleRevoked"
+            />
+            <PickupSheet
+                v-if="pickupOpen && screen === 'scan'"
+                :api="api"
+                :online="syncState !== 'offline'"
+                :operator="pickup.operatorTag.value"
+                :scanned="pickupScan"
+                :covered="verdict !== null || nameTagOpen"
+                @close="pickup.closePickup"
                 @device-rejected="session.handleRevoked"
             />
             <!-- The click reaches the overlay's own handler too (fallthrough):
@@ -316,7 +344,12 @@ onUnmounted(() => {
     border-radius: 999px;
 }
 
+.actions {
+    display: flex;
+    gap: 0.5rem;
+}
 .search-btn {
+    flex: 1;
     width: 100%;
     min-height: 3rem;
     padding: 0 1rem;

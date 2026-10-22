@@ -95,9 +95,24 @@
         step-filtering in PHP over the event's orders (one pass over ids and
         lines). A pre-order of several thousand orders would want the step in
         SQL; the arithmetic must stay `PickupStanding`'s.
-  - [ ] The entrance PWA's pickup scan mode through Platform's
-        `PickupHandover` (ADR-0087 point 6), bound by Commerce; may slip to
-        0.34.x (D-PLT-24).
+  - [x] #607 (F5e, D-COM-22/23/24/31/33, ADR-0087 points 6 and 10, 0.34.1) —
+        Commerce binds Platform's `PickupHandover`
+        (`Fulfillment\CommercePickupHandover`): lookup by the whole pickup
+        code at a brand and event over `PickupOrdersQuery` and
+        `PickupOrderViews`, handover through `HandOverLines` as
+        `commerce:pickup-handover`, which now checks the device's seen
+        handed-over counts under the row lock (`changedMeanwhile`, so a resend
+        never hands out twice) and audits the device and its name tag
+        (`OrderLineHandedOver::$via…`); `HandoverRefusedException` carries a
+        `reason` code. See SPEC.md "The entrance app's handover".
+  - [ ] Preparing lines ("gepackt") from the tablet was not asked for: the
+        packers stay on the console. `MarkLinePrepared` would need the same
+        contract method if a pickup point packs on the spot.
+  - [ ] The console's handover sends no seen counts, so two people at two
+        consoles can still hand out the same remaining units in a race the
+        row lock serialises but does not refuse; the panel refreshes every
+        15 s. Send `expectedHandedOver` from the panel too if that ever
+        happens at a busy counter.
   - [ ] After the F5b deploy, run `resources:replay-stations` once so plans
         drawn before Commerce listened have their pickup points in
         `commerce_event_stations` (ADR-0087 Consequences).

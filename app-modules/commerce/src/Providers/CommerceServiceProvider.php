@@ -62,6 +62,7 @@ use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\PickupReminderSent;
 use Konventix\Commerce\Events\StockExhausted;
+use Konventix\Commerce\Fulfillment\CommercePickupHandover;
 use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
 use Konventix\Commerce\Http\WebhookThrottle;
@@ -175,6 +176,7 @@ use Konventix\Platform\Features\BrandFeature;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCard;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
+use Konventix\Platform\Fulfillment\PickupHandover;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -647,6 +649,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
     protected function registerBindings(): void
     {
         $this->app->tag([CommerceImportSummary::class], 'konventix.import-summary');
+
+        // ADR-0087 point 6: the entrance app hands pickups over through
+        // Platform's `PickupHandover`; Commerce is the one binding.
+        $this->app->tag([CommercePickupHandover::class], PickupHandover::TAG);
 
         // The cart badge count is memoised per request object (0.24.2 B10).
         $this->app->scoped(CartSummary::class);

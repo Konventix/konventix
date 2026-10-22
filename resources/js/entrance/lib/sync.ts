@@ -18,7 +18,12 @@ import type { SigningKey } from './token';
 /** Where a freshly paired device finds out what it is (entrance PWA design §5.2). */
 export type DeviceContext = {
     event: { id: string; name: string; timezone: string };
-    checkpoint: { id: string; name: string };
+    /**
+     * `hands_over_pickups`: the checkpoint is a pickup point (ADR-0087 point
+     * 6) and the device offers the pickup mode. Absent from a server older
+     * than the pickup mode, which then reads as "not a pickup point".
+     */
+    checkpoint: { id: string; name: string; hands_over_pickups?: boolean };
     device: { label: string; expires_at: string | null };
 };
 
@@ -89,6 +94,21 @@ export type AdmissionCheckInBody = OperatorTag & {
         outcome: 'confirmed' | 'refused';
         source?: 'event';
     }>;
+};
+
+/**
+ * A pickup handover (ADR-0087 point 6): per line the units going out now and
+ * the line's handed-over count as this device saw it, so a resend after a lost
+ * answer is refused instead of handing the units out twice.
+ */
+export type PickupHandOverBody = OperatorTag & {
+    code: string;
+    lines: Array<{
+        order_line_id: string;
+        quantity: number;
+        handed_over: number;
+    }>;
+    age_confirmed: boolean;
 };
 
 export type ScanResult = {
@@ -226,6 +246,45 @@ export class EntranceApi {
             'POST',
             `/api/entrance/admissions/${encodeURIComponent(admissionId)}/check-${direction}`,
             body,
+        );
+    }
+
+    /**
+     * Looks a pre-order up by its pickup code (ADR-0087 point 6). POST, so the
+     * code never sits in a URL; uncached on the wire as the server's
+     * `no-store` asks, because the answer names the buyer. A 404 (no paid
+     * pickup order with that code at this event) rejects with
+     * `EntranceApiError`, like 403 (not a pickup point) and 503 (unavailable).
+     */
+    async lookupPickup(
+        code: string,
+        operator: OperatorTag,
+        signal?: AbortSignal,
+    ): Promise<Konventix.Platform.Fulfillment.PickupHandoverViewData> {
+        const body = await this.request<{
+            order: Konventix.Platform.Fulfillment.PickupHandoverViewData;
+        }>(
+            'POST',
+            '/api/entrance/pickups/lookup',
+            { code, ...operator },
+            { signal, cache: 'no-store' },
+        );
+
+        return body.order;
+    }
+
+    /**
+     * Hands units of a pre-order over. A refusal (age not confirmed, changed
+     * meanwhile, too many) is an ordinary answer with `handedOver: false`.
+     */
+    async handOverPickup(
+        body: PickupHandOverBody,
+    ): Promise<Konventix.Platform.Fulfillment.PickupHandoverResultData> {
+        return this.request<Konventix.Platform.Fulfillment.PickupHandoverResultData>(
+            'POST',
+            '/api/entrance/pickups/hand-over',
+            body,
+            { cache: 'no-store' },
         );
     }
 

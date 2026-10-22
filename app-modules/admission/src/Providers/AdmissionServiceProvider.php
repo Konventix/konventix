@@ -222,6 +222,11 @@ class AdmissionServiceProvider extends ModuleServiceProvider
      * device, an unauthenticated request hashes to a bucket of its own and
      * cannot spend another device's budget, and the middleware refuses it
      * afterwards.
+     *
+     * The pickup mode (ADR-0087 point 6) shares one budget between the lookup
+     * and the handover: sixty a minute per device, two calls per guest at a
+     * busy pickup point and still nowhere near walking the code space (31^8
+     * codes per brand).
      */
     private function configureRateLimiting(): void
     {
@@ -233,6 +238,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
 
         RateLimiter::for('admission-entrance-check-in', fn (Request $request): Limit => Limit::perMinute(120)
             ->by('admission-entrance-check-in:'.$this->entranceTokenKey($request)));
+
+        RateLimiter::for('admission-entrance-pickup', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('admission-entrance-pickup:'.$this->entranceTokenKey($request)));
     }
 
     private function entranceTokenKey(Request $request): string

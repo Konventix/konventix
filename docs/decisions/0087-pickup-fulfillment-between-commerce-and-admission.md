@@ -2,8 +2,11 @@
 
 **Status:** accepted (2026-10-21; decision log Round 11, D-COM-21, D-COM-22,
 D-COM-23, D-COM-24, D-COM-25, D-COM-28, D-COM-29, D-COM-31, D-COM-32,
-D-COM-33; GitLab #587, #589).
-Builds on ADR-0004, ADR-0047, ADR-0085, ADR-0086.
+D-COM-33; GitLab #587, #589). Amended 2026-10-22 by the PWA slice (F5e,
+#607, milestone 0.34.1 per D-PLT-24): point 10 states the contract as built,
+which adds one parameter and records the device actor differently from
+point 6's sketch.
+Builds on ADR-0004, ADR-0033, ADR-0047, ADR-0085, ADR-0086.
 
 ## Context
 
@@ -221,6 +224,71 @@ console, the picking list) and the PWA handover, which may slip to 0.34.x
      its download is an audited record (`commerce.picking-list.exported`),
      like the other exports — not a domain event, nothing listens.
 
+10. **The entrance app's pickup mode, as built** (F5e, #607). Point 6's
+    shape holds; these are the details it left open, and two that differ.
+    - **The contract** is `Platform\Fulfillment\PickupHandover` over the
+      providers tagged `konventix.pickup-handover` (`PickupHandoverProvider`;
+      the first one answers), bound `scoped()`. `available()` says whether
+      anything is bound; unbound, `lookup()` is null and `handOver()` refuses
+      as `unavailable`. **`handOver()` takes one more, optional argument than
+      point 6 named:** `$expectedHandedOver`, each chosen line's handed-over
+      count as the caller last saw it. `HandOverLines` checks it first, under
+      the row lock, and refuses with `changed` when a line moved — so a
+      request resent after a lost answer, or a second tablet built on the
+      same view, is refused instead of handing the units out twice, without
+      an idempotency table. The console sends none and is unchanged. The
+      result is `PickupHandoverResultData` (`handedOver`, `refusal` — the
+      `PickupHandoverRefusal` codes, which `HandoverRefusedException` now
+      carries as `reason` —, `message`, `units`, and `order`, the
+      `PickupHandoverViewData` as it stands after the call, on a refusal
+      too). The view carries the code, the order reference, the buyer's name,
+      the ticket hint, `open`, the highest age mark and per line ordered,
+      handed over, credited, left, `prepared` and the age mark — never the
+      order id.
+    - **A device finds an order by its whole code only**
+      (`PickupCode::normalise()`, typed in any form or as `KVXP1.<code>`), at
+      its brand and the event of its checkpoint, through `PickupOrdersQuery`
+      without a search term plus an exact match. The console's other keys
+      (name, e-mail, order or ticket reference, half a code) are not a
+      device's: it can neither browse orders nor find a person through them.
+      `CommercePickupHandover` reads and dispatches as the system actor
+      `commerce:pickup-handover`.
+    - **Which device may.** A checkpoint carries `hands_over_pickups`
+      (a door only; switched in the console's Checkpoints tab under
+      `admission.manage-checkpoints`, off for every existing door). Every
+      device enrolled at such a pickup point may look up and hand over; any
+      other device is refused by the dispatcher (`HandsOverAtPickupPoint`,
+      403, audited as a denial). No user capability at the door, as
+      ADR-0033 has none, and none was added (D-COM-31). The flag is
+      Admission's: it is about what the devices there are trusted with, while
+      D-COM-25's pickup station is where the shop tells guests to go.
+    - **The actor in the audit row differs from point 6's sketch.**
+      `actor_type` values are a contract (`ActorType`: user, api token,
+      system), so there is no `entrance_device` actor type. `HandoverActor`
+      carries `type: entrance_device`, the device id, the device's system
+      actor name (`admission:entrance-device`) and the name tag Admission
+      resolved through `OperatorAttribution` exactly as on a scan; Commerce's
+      `OrderLineHandedOver` records the crew member the tag names as the
+      actor (as `AdmissionCheckInCancelled` does) and otherwise the system
+      actor `admission:entrance-device` (as `EntranceSearchPerformed` does),
+      with `via`, `via_id` and the tag in the context.
+    - **Names on a door screen.** The view names the buyer (D-COM-23's hint),
+      so the lookup is the second place ADR-0033's 2026-09-30 amendment
+      covers: on screen, online, `no-store`, never stored on the device, and
+      every lookup audited (`admission.entrance-pickup-lookup`: device,
+      checkpoint, event, name tag, found — never the code, which is the
+      credential).
+    - **The endpoints** are `POST /api/entrance/pickups/lookup` and
+      `/pickups/hand-over` (POST so the code never sits in a URL), one
+      throttle `admission-entrance-pickup` of 60 a minute per device. An
+      unknown, foreign or unpaid code is one 404; a refused handover is a 200
+      with the refusal and the current order.
+    - **The app** dispatches on the `KVXP1.` prefix before evaluating
+      anything: a pickup QR is never evaluated, buffered or written to the
+      history. At a pickup point it opens the pickup sheet (the order lives in
+      the component and nowhere else); anywhere else it shows a red "pickup
+      code" screen. Preparing lines stays the console's.
+
 ## Alternatives considered
 
 **Snapshot the fulfillment type on the cart line.** Consistent with the
@@ -254,6 +322,19 @@ shape as `TicketHolding` in the other direction.
 **A new `commerce.hand-over` capability.** Asked in the interview and turned
 down (D-COM-31). Not taken.
 
+**Bind the device's right to the event's pickup station (F5e).** D-COM-25's
+station would name where the tablet stands, but Admission would need its own
+projection of Resources' stations to ask it, a plan would have to be
+published before a tablet could hand anything over, and a second tablet at the
+infopoint would need the same binding anyway. Rejected for the checkpoint
+flag of point 10.
+
+**An idempotency key per handover (F5e).** A client-chosen handover id, as the
+door's scans carry, would make a resend replay the first answer, but needs a
+table Commerce does not have and still lets a second tablet on the same order
+hand out what the first already did. Rejected for the seen counts of point 10,
+which refuse both.
+
 ## Consequences
 
 - `orders.fulfillment_type`, `orders.admission_id`, the four line columns and
@@ -279,7 +360,13 @@ down (D-COM-31). Not taken.
   manual handover, picking list and its CSV) on `MarkLinePrepared`/
   `HandOverLines` and the F5c lookup; it adds no table, no event and no
   capability, one throttle (`commerce-pickups`) and one audit action
-  (`commerce.picking-list.exported`). The PWA slice adds `PickupHandover`,
-  Commerce's binding and Admission's pickup scan mode.
+  (`commerce.picking-list.exported`). The PWA slice (F5e, #607, 0.34.1) adds
+  `PickupHandover` and its Data classes, Commerce's binding, the column
+  `checkpoints.hands_over_pickups`, two entrance endpoints with one throttle
+  (`admission-entrance-pickup`), one audit action
+  (`admission.entrance-pickup-lookup`) and the app's pickup mode; no table, no
+  capability, no metric (handovers count on `konventix_pickup_lines_total`
+  like the console's). An operator makes a checkpoint a pickup point before
+  its tablets hand anything over (`docs/operations.md`).
 - `shipping` stays an enum case: selling it needs an address, shipping costs
   and a carrier, none of which this ADR decides.

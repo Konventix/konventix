@@ -29,11 +29,18 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * design §3.1, §6). Anything that offers checkpoints to a device reads
  * `doors()` (#328).
  *
+ * `hands_over_pickups` makes a door a **pickup point** (ADR-0087 point 6):
+ * the devices enrolled there may look up pre-ordered goods by their pickup
+ * code and hand them over, online, through Platform's `PickupHandover`. It is
+ * what those devices are trusted with, not a rule for the people scanned
+ * there; `handsOverPickups()` is the one question asked.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $event_id
  * @property string $name
  * @property CheckpointKind $kind
+ * @property bool $hands_over_pickups
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -48,6 +55,7 @@ class Checkpoint extends Model
         'event_id',
         'name',
         'kind',
+        'hands_over_pickups',
     ];
 
     /**
@@ -58,6 +66,7 @@ class Checkpoint extends Model
      */
     protected $attributes = [
         'kind' => 'door',
+        'hands_over_pickups' => false,
     ];
 
     /**
@@ -69,6 +78,15 @@ class Checkpoint extends Model
     public function scopeDoors(Builder $query): Builder
     {
         return $query->where($query->qualifyColumn('kind'), CheckpointKind::Door->value);
+    }
+
+    /**
+     * Whether the devices enrolled here may hand over pickups: a door that an
+     * operator made a pickup point. The console checkpoint never is one.
+     */
+    public function handsOverPickups(): bool
+    {
+        return $this->kind === CheckpointKind::Door && $this->hands_over_pickups;
     }
 
     /**
@@ -86,6 +104,7 @@ class Checkpoint extends Model
     {
         return [
             'kind' => CheckpointKind::class,
+            'hands_over_pickups' => 'boolean',
         ];
     }
 

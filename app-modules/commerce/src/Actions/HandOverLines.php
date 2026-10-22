@@ -21,6 +21,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Fulfillment\HandoverActor;
 use Konventix\Platform\Models\Scopes\BrandScope;
 
 /**
@@ -48,7 +49,14 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * credited quantities read here are the committed ones.
  *
  * F5c's pickup code and F5d's console call it; the entrance PWA reaches it
- * later through Platform's `PickupHandover` contract (ADR-0087 point 6).
+ * through Platform's `PickupHandover` contract (ADR-0087 point 6), bound by
+ * `Fulfillment\CommercePickupHandover`, which dispatches it as its system
+ * actor and passes two more things: `$expectedHandedOver`, the handed-over
+ * count of each line as the device last saw it — checked under the row lock,
+ * first, so a retried request whose first answer was lost, or a second
+ * device on the same order, is refused as `changedMeanwhile` instead of
+ * giving the units out twice — and `$via`, the device and its name tag, which
+ * the audit rows name instead of the dispatching actor.
  */
 final class HandOverLines implements AuthorizesRows, AuthorizingAction
 {
@@ -68,11 +76,13 @@ final class HandOverLines implements AuthorizesRows, AuthorizingAction
     /**
      * @param  array<string, int>  $quantities  order line id => units handed over now
      * @param  bool  $ageConfirmed  the person handing over confirmed the collector's age (D-COM-33)
+     * @param  array<string, int>|null  $expectedHandedOver  order line id => units handed over as the caller saw the line; null asks nothing
+     * @param  HandoverActor|null  $via  the device that hands over (ADR-0087 point 6); null for the console
      * @return list<OrderLine> the lines handed over, as they now stand
      *
      * @throws HandoverRefusedException
      */
-    public function handle(Order $order, array $quantities, bool $ageConfirmed = false): array
+    public function handle(Order $order, array $quantities, bool $ageConfirmed = false, ?array $expectedHandedOver = null, ?HandoverActor $via = null): array
     {
         $quantities = array_filter($quantities, static fn (int $quantity): bool => $quantity !== 0);
 
@@ -80,7 +90,7 @@ final class HandOverLines implements AuthorizesRows, AuthorizingAction
             throw HandoverRefusedException::noLines();
         }
 
-        return DB::transaction(function () use ($order, $quantities, $ageConfirmed): array {
+        return DB::transaction(function () use ($order, $quantities, $ageConfirmed, $expectedHandedOver, $via): array {
             $locked = $this->lockOrder((string) $order->getKey());
 
             if ($locked === null || $locked->status !== OrderStatus::Paid) {
@@ -96,6 +106,10 @@ final class HandOverLines implements AuthorizesRows, AuthorizingAction
 
             if ($lines->count() !== count($quantities)) {
                 throw HandoverRefusedException::notOfOrder();
+            }
+
+            if ($expectedHandedOver !== null) {
+                $this->guardUnchanged(array_values($lines->all()), $expectedHandedOver);
             }
 
             $credited = CreditNoteLine::creditedQuantitiesFor(
@@ -117,11 +131,31 @@ final class HandOverLines implements AuthorizesRows, AuthorizingAction
                     $quantities[(string) $line->getKey()],
                     (int) ($credited[(string) $line->getKey()] ?? 0),
                     $ageConfirmed,
+                    $via,
                 );
             }
 
             return $handed;
         });
+    }
+
+    /**
+     * Every chosen line still stands where the caller saw it. Asked under the
+     * row lock, so of two requests built on the same view exactly one goes
+     * through and the other learns the order moved.
+     *
+     * @param  list<OrderLine>  $lines
+     * @param  array<string, int>  $expectedHandedOver
+     */
+    private function guardUnchanged(array $lines, array $expectedHandedOver): void
+    {
+        foreach ($lines as $line) {
+            $seen = $expectedHandedOver[(string) $line->getKey()] ?? null;
+
+            if ($seen === null || $seen !== $line->handed_over_quantity) {
+                throw HandoverRefusedException::changedMeanwhile();
+            }
+        }
     }
 
     private function guardLine(OrderLine $line, int $quantity, int $credited): void
@@ -171,7 +205,7 @@ final class HandOverLines implements AuthorizesRows, AuthorizingAction
         }
     }
 
-    private function handOver(OrderLine $line, int $quantity, int $credited, bool $ageConfirmed): OrderLine
+    private function handOver(OrderLine $line, int $quantity, int $credited, bool $ageConfirmed, ?HandoverActor $via): OrderLine
     {
         $handedOver = $line->handed_over_quantity + $quantity;
         $completed = $handedOver + $credited >= $line->quantity;
@@ -193,6 +227,11 @@ final class HandOverLines implements AuthorizesRows, AuthorizingAction
             completed: $completed,
             ageConfirmed: $ageConfirmed,
             handedOverAt: now()->toIso8601String(),
+            via: $via?->type,
+            viaId: $via?->id,
+            viaActor: $via?->systemActor,
+            operatorUserId: $via?->operatorUserId,
+            operatorLabel: $via?->operatorLabel,
         ));
 
         return $line;

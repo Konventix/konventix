@@ -12,6 +12,12 @@
       memoised, false/null with none tagged. `Events\AdmissionLockRequested`
       and `Events\AdmissionLockReleased` are the request events an origin
       module dispatches after its commit; Admission listens.
+- [x] `Fulfillment\PickupHandover` (F5e, #607, ADR-0087 points 6 and 10):
+      the contract a device hands pickups over through, one tagged binding
+      (Commerce's), fail-closed (`available()` false, nothing found, every
+      handover `unavailable`); its Data classes and `PickupHandoverRefusal`
+      generated for the entrance app (`src/Fulfillment` joined the
+      TypeScript transformer's directories).
 - [x] Dates follow the reader's language (#569, ADR-0088, D-PLT-19 to
       D-PLT-22, feedback on `event.show` in 0.33.0): worded dates in
       `datetime.ts` use the translation locale, never the one derived from the
