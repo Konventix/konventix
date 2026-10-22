@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Events\EntrantAnnounced;
+use Konventix\Competition\Events\EntrantRegistered;
+use Konventix\Competition\Events\EntrantUpdated;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
@@ -1273,4 +1276,71 @@ function seatingOperatorUser(Operator $operator, array $permissions): User
     $registrar->forgetCachedPermissions();
 
     return $user;
+}
+
+/**
+ * Competition's `EntrantRegistered` for Resources' seat overlay read model
+ * (F3d, D-RES-05): the only way this module learns who plays where
+ * (ADR-0004). `$ids` names the entry, its competition, team and event.
+ * Appended by F3d.
+ *
+ * @param  array{entrantId: string, competitionId: string, teamId: string, eventId: string}  $ids
+ * @param  list<string>  $members
+ */
+function seatingEntrantRegistered(string $brandId, array $ids, array $members, string $state = 'registered', ?string $teamName = null, ?string $at = null): void
+{
+    event(new EntrantRegistered(
+        entrantId: $ids['entrantId'],
+        competitionId: $ids['competitionId'],
+        competitionTeamId: $ids['teamId'],
+        eventId: $ids['eventId'],
+        brandId: $brandId,
+        registeredAt: $at ?? now()->toIso8601String(),
+        memberUserIds: $members,
+        state: $state,
+        teamName: $teamName,
+    ));
+}
+
+/**
+ * Competition's `EntrantUpdated`: an entry restated after a roster change, a
+ * rename or an undone check-in. Appended by F3d.
+ *
+ * @param  array{entrantId: string, competitionId: string, teamId: string, eventId: string}  $ids
+ * @param  list<string>  $members
+ */
+function seatingEntrantUpdated(string $brandId, array $ids, array $members, string $state, string $teamName, ?string $at = null): void
+{
+    event(new EntrantUpdated(
+        entrantId: $ids['entrantId'],
+        competitionId: $ids['competitionId'],
+        competitionTeamId: $ids['teamId'],
+        eventId: $ids['eventId'],
+        brandId: $brandId,
+        teamName: $teamName,
+        memberUserIds: $members,
+        state: $state,
+        at: $at ?? now()->toIso8601String(),
+    ));
+}
+
+/**
+ * Competition's backfill restatement, `EntrantAnnounced`. Appended by F3d.
+ *
+ * @param  array{entrantId: string, competitionId: string, teamId: string, eventId: string}  $ids
+ * @param  list<string>  $members
+ */
+function seatingEntrantAnnounced(string $brandId, array $ids, array $members, string $state, string $teamName, ?string $at = null): void
+{
+    event(new EntrantAnnounced(
+        entrantId: $ids['entrantId'],
+        competitionId: $ids['competitionId'],
+        competitionTeamId: $ids['teamId'],
+        eventId: $ids['eventId'],
+        brandId: $brandId,
+        teamName: $teamName,
+        memberUserIds: $members,
+        state: $state,
+        at: $at ?? now()->toIso8601String(),
+    ));
 }

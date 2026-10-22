@@ -4,6 +4,8 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { occupancy as occupancyRoute } from '@/routes/admin/seating/plans';
 import PlanOccupancyList from './PlanOccupancyList.vue';
+import PlanOverlayLegend from './PlanOverlayLegend.vue';
+import PlanOverlaySelect from './PlanOverlaySelect.vue';
 import PlanPlaceDetails from './PlanPlaceDetails.vue';
 import PlanTabs from './PlanTabs.vue';
 import PlanViewLegend from './PlanViewLegend.vue';
@@ -36,6 +38,8 @@ import { usePlanViewState } from './usePlanViewState';
  *   slot, which is told the place and its occupancy.
  * - **Polling is the host's choice** (`poll`): the seat assignment polls like
  *   the page, a desk looks once.
+ * - **The seat overlay** (F3d, D-RES-05) is the page's: name, team or status
+ *   on the seats, chosen here and remembered with this surface's view.
  *
  * Mounted once the plan data is in (`EventPlanEmbed`): the state reads the
  * plans in setup.
@@ -96,7 +100,7 @@ const state = usePlanViewState({
     initialSearch: '',
     surface: props.surface,
 });
-const { planId, plan, orientation, sceneView, viewpoint } = state;
+const { planId, plan, orientation, sceneView, viewpoint, overlay } = state;
 
 const live = usePlanOccupancy({
     planId,
@@ -213,6 +217,7 @@ defineExpose({
                     :can-manage="view.canManagePresets"
                     @adopt="state.adoptPreset"
                 />
+                <PlanOverlaySelect v-model="overlay" />
                 <div class="ml-auto flex flex-wrap items-center gap-2">
                     <Button
                         v-if="boxesOnPlan.length > 0"
@@ -248,6 +253,8 @@ defineExpose({
                     :viewpoint-station="state.viewpointStation.value"
                     :selected-place-id="selectedPlaceId"
                     :highlighted-place-ids="highlightedPlaceIds"
+                    :overlay="overlay"
+                    :occupancy="live.occupancy.value.places"
                     fill
                     @place="selectPlace"
                 />
@@ -271,6 +278,7 @@ defineExpose({
             </div>
 
             <PlanViewLegend v-if="legend" :categories="view.categories" />
+            <PlanOverlayLegend :overlay="overlay" />
 
             <PlanPlaceDetails
                 :place="selectedPlace"
@@ -312,6 +320,7 @@ defineExpose({
                     :plan="plan"
                     :occupancy="live.occupancy.value.places"
                     :selected-id="selectedPlaceId"
+                    :overlay="overlay"
                     @select="selectPlace"
                 />
             </section>

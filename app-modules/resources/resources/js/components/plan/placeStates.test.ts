@@ -15,6 +15,7 @@ function entry(overrides: Partial<OccupancyPlace> = {}): OccupancyPlace {
         bookingId: 'b1',
         holderName: null,
         registrationUrl: null,
+        competitionEntries: [],
         ...overrides,
     };
 }

@@ -209,6 +209,11 @@ class SeedDemoDataCommand extends Command
             // the loop; idempotent.
             if ($sponsoredCompetitionEvents !== []) {
                 Artisan::call('competition:announce-competitions');
+                // The seat plan's team and status overlays (F3d) read
+                // Resources' copy of the entries; restate them as they stand
+                // after the brackets were played, the way an operator
+                // backfills after the rollout.
+                Artisan::call('competition:announce-entrants');
 
                 foreach ($sponsoredCompetitionEvents as [$brand, $competitionEvent]) {
                     $this->inBrand($brand, fn () => $this->sponsoring->selectForCompetitions($competitionEvent));

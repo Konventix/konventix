@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Resources\Data;
 
 use Konventix\Resources\Enums\PlaceState;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -14,10 +15,19 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * the inspector, the occupant's name (resolved by the module that owns names
  * through `UserDirectory`, null when out of reach) and the registration's
  * console URL.
+ *
+ * `competitionEntries` (F3d, D-RES-05) are the occupant's competitions at the
+ * event — team, competition and status, most current first — for the team and
+ * status overlays of the organiser's plan view. Filled only on that view's
+ * path (`view-resources`); the editor's occupancy leaves the list empty, and
+ * no public answer ever carries this class.
  */
 #[TypeScript]
 final class PlanOccupancyPlaceData extends Data
 {
+    /**
+     * @param  list<SeatCompetitionEntryData>  $competitionEntries
+     */
     public function __construct(
         public readonly PlaceState $state,
         public readonly ?string $holderType,
@@ -25,5 +35,7 @@ final class PlanOccupancyPlaceData extends Data
         public readonly ?string $bookingId,
         public readonly ?string $holderName = null,
         public readonly ?string $registrationUrl = null,
+        #[DataCollectionOf(SeatCompetitionEntryData::class)]
+        public readonly array $competitionEntries = [],
     ) {}
 }

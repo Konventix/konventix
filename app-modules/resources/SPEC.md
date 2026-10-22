@@ -118,6 +118,17 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   `EventAnnounced`, `EventPublished`, `EventArchived` and the visibility on
   `EventCreated`/`EventDetailsUpdated`. A window never told its visibility
   reads as not listed.
+- **Competition read models** (F3d, D-RES-05) — who plays where, for the
+  plan view's team and status overlays, without reading Competition's
+  tables (ADR-0004): `resource_competitions` (one row per competition, the
+  row's id **is** the competition's id: event, name, `CompetitionStatus`
+  value) and `resource_competition_entrants` (one row per entry, id = the
+  entry's id: competition, event, team id and name, `EntrantState` value and
+  `member_user_ids`, the roster as a JSON list of account ULIDs). Written only
+  by `Listeners\ProjectCompetition` and `Listeners\ProjectCompetitionEntrant`
+  from Competition's contract events (see Consumes); read only by
+  `Support\SeatCompetitionReader`. Each row carries `fact_at`, the instant of
+  the last fact applied, so the events converge in any order (below).
 - **The public seat plan** (D-RES-07) — the `public-seatplan` page-builder
   block Resources registers itself, the two public JSON answers it fetches
   and the signed-in viewer's own seats; see "The public seat plan block"
@@ -183,12 +194,15 @@ Not part of the cross-module contract; other modules must not listen to them.
 | `EventAnnounced`, `EventPublished`, `EventArchived` (D-RES-07) | Event | `ProjectEventWindow`, ungated: `public_since` (the first time the event left `Draft`; nothing clears it, because `UnpublishEvent` returns an event to `Announced`) and `archived_at` on the window, each bumping the event's `seating:{event}` cache scope after commit. A window the event has none for is left alone — only `EventCreated` makes one |
 | `AdmissionRevoked` | Admission | `ReleaseBookingOnAdmissionRevoked`, ungated like the other release listeners (#292 §6.5): releases the booking bound to the admission (`admission_revoked`). A holder change (`AdmissionHolderUnassigned`) deliberately keeps the seat — the next holder inherits it |
 | `AdmissionIssued`, `AdmissionHolderAssigned`, `AdmissionHolderUnassigned`, `AdmissionRevoked`, `AdmissionOwnershipAnnounced` | Admission | `ProjectAdmission`, ungated (#292 §6.1): upsert of `resource_admissions` by the admission's own id — registration, event, holder, buyer, state — so the per-admission seat picker knows who may seat a ticket without reading Admission's table; `admission:announce-ownership` backfills rows older than the table |
-| `AccountsMerged` (#285) | Identity | `MoveResourcesDataOnAccountsMerged`, ungated, inside the merge transaction: `resource_claims.registrant_user_id`, `resource_admissions.holder_user_id` / `buyer_user_id` and `resource_bookings.holder_id` where `holder_type = 'operator'` move to the surviving account. A registration-held booking names a registration, and a plan's (and a saved view's) `created_by` is authorship: they stay — a merged-away author's saved view is then changed by `manage-plans` only (`TODO.md`). Writes its own tables directly (design spec Part D4) |
-| `DataExportRequested` / `UserDeletionRequested` | Compliance | `ResourcesGdprHandler` via the registry: exports claims, bookings, operator reservations, the plans the subject created, the versions they saved and the named plan views they saved; erasure nulls `registrant_user_id`, `created_by` on plans, versions and plan views, and the `holder_id` of the subject's operator reservations |
+| `CompetitionCreated`, `CompetitionPublished`, `CompetitionDetailsChanged`, `CompetitionUnpublished`, `CompetitionStarted`, `CompetitionFinished`, `CompetitionCancelled`, `CompetitionAnnounced` (F3d, D-RES-05) | Competition | `ProjectCompetition`, ungated: `resource_competitions` — name, event and status — found by the competition's id **alone** (the primary key is the unique key, the #589 lesson: never look a projection's row up by more columns than its unique index). The payload's brand wins; a rival insert between the read and the write is met by the unique violation in a savepoint and updated instead. A fact older than the row's `fact_at` is dropped, the same event twice writes nothing, one of the same second is taken in arrival order (Competition's instants are whole seconds), and a finished or cancelled competition stays so against anything but another closing word or the backfill. `CompetitionAnnounced` (the backfill, `competition:announce-competitions`) has no instant and counts as now. Signup opening and closing are not followed: before its start a competition reads as a field still forming either way |
+| `EntrantRegistered`, `EntrantUpdated`, `EntrantCheckedIn`, `EntrantWithdrawn`, `EntrantAnnounced` (F3d, D-RES-05) | Competition | `ProjectCompetitionEntrant`, ungated: `resource_competition_entrants` — team, team name, roster and state — by the entry's id alone, with the same rules: the payload's brand wins, a rival insert is absorbed, an older fact is dropped, a redelivery writes nothing. A withdrawn or disqualified entry stays so (Competition never reinstates one) against anything but another final word or `EntrantAnnounced`, the backfill (`competition:announce-entrants`), which reads Competition's own rows. An `EntrantRegistered` without `teamName` (built before it carried one) leaves the name alone |
+| `AccountsMerged` (#285) | Identity | `MoveResourcesDataOnAccountsMerged`, ungated, inside the merge transaction: `resource_claims.registrant_user_id`, `resource_admissions.holder_user_id` / `buyer_user_id` and `resource_bookings.holder_id` where `holder_type = 'operator'` move to the surviving account, and the merged-away id is replaced in every `resource_competition_entrants.member_user_ids` (once, if both accounts were on the roster: Competition moves its own memberships and announces nothing). A registration-held booking names a registration, and a plan's (and a saved view's) `created_by` is authorship: they stay — a merged-away author's saved view is then changed by `manage-plans` only (`TODO.md`). Writes its own tables directly (design spec Part D4) |
+| `DataExportRequested` / `UserDeletionRequested` | Compliance | `ResourcesGdprHandler` via the registry: exports claims, bookings, operator reservations, the plans the subject created, the versions they saved, the named plan views they saved and the competition entries whose roster names them (team, state — never the other members); erasure nulls `registrant_user_id`, `created_by` on plans, versions and plan views, and the `holder_id` of the subject's operator reservations, and takes the subject off every copied roster (the entry stays) |
 
 Resources does **not** listen to Commerce: payment reaches Registration, which
 confirms, and Resources reacts to Registration only (ADR-0006). It keeps no
-read model of people — a holder is a ULID plus a holder type.
+read model of people — a holder is a ULID plus a holder type, a roster a list
+of ULIDs; names come from `UserDirectory` at read time.
 
 ## Surfaces
 
@@ -483,8 +497,10 @@ Other plans' occupancy is fetched when their tab is opened.
   numbers, not a second source of truth — see below.
 - **The view is in the URL and on the device** (`usePlanViewState`,
   `planViewParams.ts`, `planViewMemory.ts`). Query parameters `plan`, `turns`
-  (0..3), `x`, `y` (whole millimetres), `zoom` (three decimals) and the labels
-  `preset` / `station`: `turns` alone is an orientation on the default view,
+  (0..3), `x`, `y` (whole millimetres), `zoom` (three decimals), the labels
+  `preset` / `station`, and `overlay` (`name`, `team` or `status`; absent is
+  none, and a link naming one is a view of its own the device's memory does
+  not replace, F3d): `turns` alone is an orientation on the default view,
   `x`, `y` and `zoom` come together; the labels name where the numbers came
   from and only count while the view still is what they produce (a pan or a
   turn afterwards drops the label, a link to a deleted saved view still opens
@@ -514,6 +530,49 @@ Other plans' occupancy is fetched when their tab is opened.
   `print:hidden`, `usePrintSheet` adds `@page { size: landscape }` for as long
   as the page is mounted and prints in the light theme whatever the screen showed,
   and the plan is held to one landscape page (A4 and A3 alike).
+- **Who sits there: the seat overlays** (F3d, D-RES-05). "Show on seats"
+  (`PlanOverlaySelect`, beside the viewpoint select on the page, the beamer
+  page and the embeddings) writes one of three things into every occupied
+  seat, or nothing (the default): the occupant's **name**, their **team**, or
+  their **competition status**. The data rides on the occupancy the page
+  already polls — `PlanOccupancyPlaceData.holderName` and, since F3d,
+  `competitionEntries` (`SeatCompetitionEntryData`: competition, team name,
+  `SeatCompetitionStatus`), filled by `PlanConsoleReader::occupancy(…,
+  withCompetitionEntries: true)` from Resources' own competition read models
+  (`SeatCompetitionReader`) for the same person the name is (the ticket's
+  holder, else the registrant). Only the plan view's `view-resources` path
+  asks for them (page, beamer, `plan-data`, the poll); the editor's
+  occupancy (`manage-plans`) keeps an empty list, and no public answer ever
+  carries this class. **The console shows the display name** (ADR-0065 §1:
+  the real name is the console's), on the beamer page too — a projector in
+  the hall shows what the organiser chose to show, so the overlay is off by
+  default and chosen per view; the public seat plan stays identity-free until
+  D-RES-08's opt-in (ADR-0089). The **statuses** are what Competition
+  publishes, nothing more: `incomplete` (short roster holding a slot),
+  `entered`, `checked_in`, `playing` (the competition is running and the
+  entry stands), `finished`, `withdrawn`, `disqualified`, `cancelled` (the
+  competition will not be played); an entry that left says so whatever became
+  of its competition. "Eliminated" is not among them — Competition announces
+  no knock-out per entry — and "not entered" is no status but no entry: the
+  seat stays blank under the team and status overlays. A person in several
+  competitions has their entries ranked most current first
+  (`SeatCompetitionStatus::rank()`: playing, checked in, entered, incomplete,
+  finished, disqualified, withdrawn, cancelled; then by name); the seat shows
+  the first one's status, and the team of the first entry the person still
+  plays for. **The labels** (`PlanSeatLabels`) hang on the seat's centre and
+  are counter-rotated about it, so they read horizontally under every turn
+  (D-RES-02); they are sized from the seat as drawn (a quarter turn swaps its
+  width and height on screen): at most 42 % of its height, never so large
+  that fewer than seven average characters fit across it, cut with an
+  ellipsis or reduced to initials (`seatOverlays.ts`), dark text on a halo of
+  the surface token so they read on any fill. A label smaller than 9 px on
+  screen is hidden there and printed all the same. The status carries a
+  marker before the word — a filled dot while the entry is in play or still
+  to come, a ring once it is over, in semantic tokens — and the overlay's
+  legend (`PlanOverlayLegend`) names the overlay, every marker and what a
+  blank occupied seat means; it is printed with the sheet. The chosen
+  overlay is part of the view the URL and the device keep (below), never of
+  a saved view, and never makes a view "turned or moved".
 - **Accessibility.** The SVG is an image with a pointer; the keyboard and screen
   reader path is the same page: the rotate and zoom buttons (44 px, named), the
   viewpoint select, an "Accessibility" toggle that lists every place as a button
@@ -522,7 +581,11 @@ Other plans' occupancy is fetched when their tab is opened.
   region, an `aria-live` line for the chosen viewpoint beside the scene's own
   announcement of the new orientation. Full screen and the print view are
   buttons. The state is never colour alone: taken and unavailable are hatched,
-  the details and the list say the word.
+  the details and the list say the word. The seat labels are decorative
+  (`aria-hidden`): every list button's name carries the occupant's
+  competitions in words (team, competition, status) whatever the overlay, the
+  button shows the chosen overlay's text under the state, and the details
+  list every entry (F3d).
 
 ## The plan view where the organiser works
 

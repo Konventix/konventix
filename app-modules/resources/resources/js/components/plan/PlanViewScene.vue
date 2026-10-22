@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue';
 import { absoluteBbox } from './geometry';
 import { highlightBoxes, ringRadiusMm } from './highlights';
+import PlanSeatLabels from './PlanSeatLabels.vue';
+import type { SeatOverlay } from './seatOverlays';
 import SeatPlanScene from './SeatPlanScene.vue';
 import { STATION_RADIUS_MM } from './stations';
 import type { Bbox, Orientation, View } from './transform';
@@ -24,11 +26,16 @@ import type { Bbox, Orientation, View } from './transform';
  * 18 px on screen (`highlights.ts`) whatever the zoom, so one seat in a whole
  * hall can be found. An id the plan does not draw is ignored; the caller says
  * the places in words as well.
+ *
+ * `overlay` (F3d, D-RES-05) writes the occupant's name, team or competition
+ * status into every occupied seat (`PlanSeatLabels`), from the same
+ * `occupancy` the states come from; `none`, or no occupancy, draws nothing.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
 type Station = Konventix.Resources.Data.StationData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
+type OccupancyPlace = Konventix.Resources.Data.PlanOccupancyPlaceData;
 
 const props = defineProps<{
     plan: Plan;
@@ -42,6 +49,10 @@ const props = defineProps<{
     fill?: boolean;
     /** The places a desk or a dialog points at (F3c): ringed, however far out the view is. */
     highlightedPlaceIds?: string[];
+    /** What the seats say (F3d): nothing, the name, the team or the competition status. */
+    overlay?: SeatOverlay;
+    /** Who holds what — the overlay's words; the states alone draw the plan. */
+    occupancy?: Record<string, OccupancyPlace>;
 }>();
 
 const orientation = defineModel<Orientation>('orientation', { required: true });
@@ -93,6 +104,15 @@ defineExpose({
         @place="$emit('place', $event)"
     >
         <template #overlay="{ pxPerUnit, zoom }">
+            <PlanSeatLabels
+                v-if="overlay && overlay !== 'none' && occupancy"
+                :document="plan.document"
+                :occupancy="occupancy"
+                :overlay="overlay"
+                :orientation="orientation"
+                :px-per-unit="pxPerUnit"
+                :zoom="zoom"
+            />
             <g class="pointer-events-none">
                 <circle
                     v-if="viewpointStation"

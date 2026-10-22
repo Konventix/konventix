@@ -16,6 +16,7 @@ use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\ResourceCompetitionEntrant;
 
 /**
  * Resources' contribution to GDPR export and deletion (design §9.5).
@@ -26,8 +27,11 @@ use Konventix\Resources\Models\ResourceClaim;
  * `resource_plan_views.created_by` (who saved a named view of a plan, F3b),
  * and
  * `resource_bookings.holder_id` where `holder_type` is `operator` (an
- * orga reservation made by that user). Everything else references a
- * registration, which Registration tombstones itself.
+ * orga reservation made by that user). The read models of other modules'
+ * rows name people too: `resource_admissions` (holder, buyer) and, since
+ * F3d, `resource_competition_entrants.member_user_ids` (the rosters the seat
+ * overlay reads), which loses the person and keeps the entry. Everything
+ * else references a registration, which Registration tombstones itself.
  *
  * Export is what those rows say about the person: the claims, the seat
  * bookings they fulfil (plan name, ref, label, state, interval), their
@@ -184,6 +188,19 @@ final class ResourcesGdprHandler implements GdprHandler
                     'state' => $admission->state,
                 ])
                 ->all(),
+            // The competition read model (F3d): the entries this person is on
+            // the roster of, as the seat overlay knows them — never the other
+            // people on the roster.
+            'competition_entries' => $this->competitionEntriesOf($subjectId)
+                ->map(fn (ResourceCompetitionEntrant $entrant): array => [
+                    'id' => $entrant->id,
+                    'event_id' => $entrant->event_id,
+                    'competition_id' => $entrant->competition_id,
+                    'team' => $entrant->team_name,
+                    'state' => $entrant->state,
+                ])
+                ->values()
+                ->all(),
         ];
     }
 
@@ -224,6 +241,31 @@ final class ResourcesGdprHandler implements GdprHandler
         ResourceAdmission::withoutBrandScope()
             ->where('buyer_user_id', $subjectId)
             ->update(['buyer_user_id' => null]);
+
+        // The seat overlay's rosters (F3d): the entry stays — the team plays
+        // on — the person leaves its member list.
+        foreach ($this->competitionEntriesOf($subjectId) as $entrant) {
+            $entrant->forceFill([
+                'member_user_ids' => array_values(array_filter(
+                    $entrant->member_user_ids,
+                    static fn (string $userId): bool => $userId !== $subjectId,
+                )),
+            ])->save();
+        }
+    }
+
+    /**
+     * The competition entries whose roster names the person, oldest first.
+     *
+     * @return Collection<int, ResourceCompetitionEntrant>
+     */
+    private function competitionEntriesOf(string $subjectId): Collection
+    {
+        return ResourceCompetitionEntrant::withoutBrandScope()
+            ->whereJsonContains('member_user_ids', $subjectId)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
     }
 
     /**

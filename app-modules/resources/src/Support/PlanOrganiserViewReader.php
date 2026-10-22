@@ -60,7 +60,7 @@ final class PlanOrganiserViewReader
             stations: array_values($stations->map(fn (Station $station): StationData => StationData::ofStation($station))->all()),
             presets: array_values($presets->map(fn (PlanViewPreset $preset): PlanViewPresetData => PlanViewPresetData::ofPreset($preset, $viewerId))->all()),
             selectedPlanId: $selected?->id,
-            occupancy: $selected === null ? new PlanOccupancyData(places: []) : $this->console->occupancy($selected, $mayOpenRegistrations),
+            occupancy: $selected === null ? new PlanOccupancyData(places: []) : $this->console->occupancy($selected, $mayOpenRegistrations, withCompetitionEntries: true),
             canManagePresets: $canManagePresets,
         );
     }

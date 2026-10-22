@@ -457,3 +457,86 @@ describe('an embedding (F3c: the seat assignment, the check-in desks)', () => {
         expect(localStorage.getItem(memoryKey('event-1', 'assign'))).toBeNull();
     });
 });
+
+describe('the seat overlay (F3d, D-RES-05)', () => {
+    it('opens on the overlay a link names, and on none without one', () => {
+        expect(mountState('plan=plan-1&overlay=team').state.overlay.value).toBe(
+            'team',
+        );
+        expect(mountState('plan=plan-1').state.overlay.value).toBe('none');
+        expect(mountState('overlay=bogus').state.overlay.value).toBe('none');
+    });
+
+    it('keeps it in the address bar and on the device with the rest of the view', async () => {
+        vi.useFakeTimers();
+        const { state } = mountState('');
+
+        state.chooseViewpoint({ kind: 'station', id: 'st1' });
+        state.chooseOverlay('status');
+        await nextTick();
+        vi.advanceTimersByTime(VIEW_SYNC_DELAY_MS);
+
+        expect(window.location.search).toBe(
+            '?plan=plan-1&station=st1&turns=2&overlay=status',
+        );
+        expect(localStorage.getItem(memoryKey('event-1'))).toBe(
+            'plan=plan-1&station=st1&turns=2&overlay=status',
+        );
+        expect(state.search.value).toContain('overlay=status');
+
+        // Nothing is the absence of the key.
+        state.chooseOverlay('none');
+        await nextTick();
+        vi.advanceTimersByTime(VIEW_SYNC_DELAY_MS);
+
+        expect(window.location.search).toBe('?plan=plan-1&station=st1&turns=2');
+    });
+
+    it('survives a viewpoint, a turn and another plan, and keeps a viewpoint standing', async () => {
+        const { state } = mountState('');
+
+        state.chooseOverlay('name');
+        state.chooseViewpoint({ kind: 'preset', id: 'pr1' });
+        await nextTick();
+
+        expect(state.overlay.value).toBe('name');
+        expect(state.viewpoint.value).toEqual({ kind: 'preset', id: 'pr1' });
+
+        state.chooseViewpoint(null);
+        state.choosePlan('plan-2');
+        await nextTick();
+
+        expect(state.overlay.value).toBe('name');
+        // An overlay alone is no turned or moved view.
+        expect(state.isDefault.value).toBe(true);
+    });
+
+    it("restores the device's overlay with its view, and lets a link's overlay win", () => {
+        localStorage.setItem(
+            memoryKey('event-1'),
+            'plan=plan-2&turns=1&overlay=team',
+        );
+
+        expect(mountState('').state.overlay.value).toBe('team');
+
+        const linked = mountState('overlay=status').state;
+
+        expect(linked.overlay.value).toBe('status');
+        expect(linked.planId.value).toBe('plan-1');
+        expect(linked.orientation.value.quarterTurns).toBe(0);
+    });
+
+    it("remembers an embedding's overlay under its own key", async () => {
+        vi.useFakeTimers();
+        const { state } = mountState('', { surface: 'assign' });
+
+        state.chooseOverlay('team');
+        await nextTick();
+        vi.advanceTimersByTime(VIEW_SYNC_DELAY_MS);
+
+        expect(localStorage.getItem(memoryKey('event-1', 'assign'))).toBe(
+            'plan=plan-1&overlay=team',
+        );
+        expect(localStorage.getItem(memoryKey('event-1'))).toBeNull();
+    });
+});

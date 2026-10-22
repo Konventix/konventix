@@ -74,6 +74,7 @@ function viewData(
                     bookingId: null,
                     holderName: null,
                     registrationUrl: null,
+                    competitionEntries: [],
                 },
             },
         },
@@ -282,5 +283,52 @@ describe('a tapped place', () => {
         expect(wrapper.get('[data-test="place-details"]').text()).toContain(
             'Assign here',
         );
+    });
+});
+
+describe('the seat overlay (F3d, D-RES-05)', () => {
+    const seated = viewData({
+        occupancy: {
+            places: {
+                a1: {
+                    state: 'booked',
+                    holderType: 'registration',
+                    registrationId: 'r1',
+                    bookingId: 'b1',
+                    holderName: 'Anna',
+                    registrationUrl: null,
+                    competitionEntries: [
+                        {
+                            competitionId: 'c1',
+                            competitionName: 'CS2 Cup',
+                            teamName: 'Rot',
+                            status: 'checked_in',
+                        },
+                    ],
+                },
+            },
+        },
+    });
+
+    it("writes the chosen overlay on the seats and remembers it with this surface's view", async () => {
+        vi.useFakeTimers();
+        const wrapper = mountView({ view: seated, list: true });
+
+        expect(wrapper.findAll('[data-seat-label]')).toHaveLength(0);
+
+        await wrapper.get('[data-test="seat-overlay"]').setValue('team');
+
+        expect(wrapper.get('[data-seat-label="a1"]').text()).toBe('Rot');
+        expect(wrapper.get('[data-test="overlay-legend"]').text()).toContain(
+            'Seats show: Team',
+        );
+
+        vi.advanceTimersByTime(1000);
+
+        expect(
+            localStorage.getItem(memoryKey('event-1', 'admission-desk')),
+        ).toBe('plan=plan-1&overlay=team');
+        // The host page's address bar is not the embedding's to write.
+        expect(window.location.search).toBe('?search=anna');
     });
 });

@@ -8,6 +8,7 @@ import {
     namesAView,
     parsePlanViewParams,
 } from './planViewParams';
+import type { SeatOverlay } from './seatOverlays';
 import type { Orientation, View } from './transform';
 import { IDENTITY_ORIENTATION, orientationOf } from './transform';
 import type { PlanFrame } from './viewpoints';
@@ -35,6 +36,8 @@ export type PlanViewState = {
     /** `null`: the default view of the plan, fitted whole. */
     sceneView: Ref<View | null>;
     viewpoint: Ref<ViewpointRef | null>;
+    /** What the seats say (F3d, D-RES-05): kept with the view, in the URL and on the device. */
+    overlay: Ref<SeatOverlay>;
     /** The viewpoint's station or saved view, when it is one that is still there. */
     viewpointStation: ComputedRef<Station | null>;
     viewpointPreset: ComputedRef<Preset | null>;
@@ -48,6 +51,7 @@ export type PlanViewState = {
     chooseViewpoint: (next: ViewpointRef | null) => void;
     /** Stand on a saved view that was just created: it is what is on screen already. */
     adoptPreset: (id: string) => void;
+    chooseOverlay: (next: SeatOverlay) => void;
 };
 
 export type PlanViewStateOptions = {
@@ -97,6 +101,12 @@ export type PlanViewStateOptions = {
  * Choosing a plan tab fits the new plan whole and keeps the orientation (the
  * organiser's point of view does not change with the floor); stations and
  * saved views belong to one plan, so the label goes.
+ *
+ * The seat overlay (F3d: nothing, name, team, status) travels with the view —
+ * `overlay` in the URL, the same key on the device — but is not part of it
+ * geometrically: a viewpoint, a turn or another plan tab keeps it, a saved
+ * view does not store it, and it never decides whether the view is the
+ * default one.
  */
 export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
     const initial = parsePlanViewParams(options.initialSearch);
@@ -106,6 +116,7 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
     const orientation = ref<Orientation>(IDENTITY_ORIENTATION);
     const sceneView = ref<View | null>(null);
     const viewpoint = ref<ViewpointRef | null>(null);
+    const overlay = ref<SeatOverlay>('none');
 
     const plan = computed(
         () => options.plans().find((p) => p.id === planId.value) ?? null,
@@ -149,6 +160,7 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
             viewpoint.value?.kind === 'station' ? viewpoint.value.id : null,
         quarterTurns: isDefault.value ? null : orientation.value.quarterTurns,
         view: sceneView.value,
+        overlay: overlay.value === 'none' ? null : overlay.value,
     }));
     const search = computed(() => mergePlanViewSearch('', params.value));
 
@@ -238,6 +250,10 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
         viewpoint.value = { kind: 'preset', id };
     }
 
+    function chooseOverlay(next: SeatOverlay): void {
+        overlay.value = next;
+    }
+
     function choosePlan(id: string): void {
         if (id === planId.value) {
             return;
@@ -248,8 +264,10 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
         sceneView.value = null;
     }
 
-    /** Take `wanted` onto the current plan: its numbers when it has them, else its viewpoint's view. */
+    /** Take `wanted` onto the current plan: its numbers when it has them, else its viewpoint's view, and its overlay. */
     function apply(wanted: PlanViewParams): void {
+        overlay.value = wanted.overlay ?? 'none';
+
         if (wanted.quarterTurns !== null || wanted.view !== null) {
             orientation.value = orientationOf(wanted.quarterTurns ?? 0);
             sceneView.value = wanted.view;
@@ -353,6 +371,7 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
         orientation,
         sceneView,
         viewpoint,
+        overlay,
         viewpointStation,
         viewpointPreset,
         isDefault,
@@ -361,5 +380,6 @@ export function usePlanViewState(options: PlanViewStateOptions): PlanViewState {
         choosePlan,
         chooseViewpoint,
         adoptPreset,
+        chooseOverlay,
     };
 }

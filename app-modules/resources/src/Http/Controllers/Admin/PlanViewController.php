@@ -47,7 +47,10 @@ use Konventix\Resources\Support\SeatAssignmentReader;
  * page's URL and in the device's storage; the server never reads it. Names and
  * the registration link on the occupancy follow the editor's rule
  * (`PlanConsoleReader::occupancy()`): the link only for a viewer who may open
- * registrations.
+ * registrations. Since F3d (D-RES-05) every occupancy this controller answers
+ * — the page's, the beamer's, `plan-data` and the poll — also carries each
+ * occupant's teams and competition status for the seat overlays; the
+ * editor's endpoint does not.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class PlanViewController
@@ -105,11 +108,16 @@ final class PlanViewController
 
     /**
      * Who holds what on one plan, for the poll: the editor's occupancy, behind
-     * `view-resources` instead of `manage-plans`.
+     * `view-resources` instead of `manage-plans`, with each occupant's teams
+     * and competition status for the seat overlays (F3d, D-RES-05).
      */
     public function occupancy(Request $request, string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope, PlanConsoleReader $reader): JsonResponse
     {
-        return response()->json($reader->occupancy($this->findPlan($dispatcher, $scope, $plan), $this->mayOpenRegistrations($request)));
+        return response()->json($reader->occupancy(
+            $this->findPlan($dispatcher, $scope, $plan),
+            $this->mayOpenRegistrations($request),
+            withCompetitionEntries: true,
+        ));
     }
 
     public function store(Request $request, string $plan, ActionDispatcher $dispatcher, ConsoleScope $scope): JsonResponse

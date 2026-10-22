@@ -42,6 +42,7 @@ describe('the URL round trip', () => {
                 stationId: null,
                 quarterTurns: 2,
                 view: { panX: 100, panY: 200, zoom: 2 },
+                overlay: null,
             },
         ],
         [
@@ -52,6 +53,7 @@ describe('the URL round trip', () => {
                 stationId: preset,
                 quarterTurns: 0,
                 view: { panX: 5500, panY: 3000, zoom: 0.8 },
+                overlay: null,
             },
         ],
     ])('keeps %s', (_name, params) => {
@@ -66,6 +68,7 @@ describe('the URL round trip', () => {
                 stationId: null,
                 quarterTurns: 1,
                 view: { panX: 100.4, panY: 200.6, zoom: 1.23456 },
+                overlay: null,
             }),
         ).toBe(`plan=${plan}&turns=1&x=100&y=201&zoom=1.235`);
     });
@@ -135,6 +138,49 @@ describe('namesAView / isEmptyPlanViewParams', () => {
         expect(
             namesAView({ ...bare, view: { panX: 0, panY: 0, zoom: 1 } }),
         ).toBe(true);
+        // F3d: a link that asks for the seats' teams is a view of its own.
+        expect(namesAView({ ...bare, overlay: 'team' })).toBe(true);
+    });
+});
+
+describe('the seat overlay (F3d, D-RES-05)', () => {
+    it.each(['name', 'team', 'status'] as const)(
+        'keeps the %s overlay, last in the query',
+        (overlay) => {
+            const params = {
+                ...EMPTY_PLAN_VIEW_PARAMS,
+                planId: plan,
+                quarterTurns: 1 as const,
+                overlay,
+            };
+
+            expect(planViewSearch(params)).toBe(
+                `plan=${plan}&turns=1&overlay=${overlay}`,
+            );
+            expect(parsePlanViewParams(planViewSearch(params))).toEqual(params);
+        },
+    );
+
+    it.each(['none', 'NAME', 'names', '', '%3Cscript%3E'])(
+        'drops the overlay %s: nothing is the absence of the key',
+        (value) => {
+            expect(parsePlanViewParams(`overlay=${value}`).overlay).toBeNull();
+        },
+    );
+
+    it('is one of its own parameters for the merge', () => {
+        expect(
+            mergePlanViewSearch('utm=beamer&overlay=team', {
+                ...EMPTY_PLAN_VIEW_PARAMS,
+                overlay: 'status',
+            }),
+        ).toBe('utm=beamer&overlay=status');
+        expect(
+            mergePlanViewSearch(
+                'utm=beamer&overlay=team',
+                EMPTY_PLAN_VIEW_PARAMS,
+            ),
+        ).toBe('utm=beamer');
     });
 });
 

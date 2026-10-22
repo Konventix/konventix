@@ -12,6 +12,19 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Competition\Events\CompetitionAnnounced;
+use Konventix\Competition\Events\CompetitionCancelled;
+use Konventix\Competition\Events\CompetitionCreated;
+use Konventix\Competition\Events\CompetitionDetailsChanged;
+use Konventix\Competition\Events\CompetitionFinished;
+use Konventix\Competition\Events\CompetitionPublished;
+use Konventix\Competition\Events\CompetitionStarted;
+use Konventix\Competition\Events\CompetitionUnpublished;
+use Konventix\Competition\Events\EntrantAnnounced;
+use Konventix\Competition\Events\EntrantCheckedIn;
+use Konventix\Competition\Events\EntrantRegistered;
+use Konventix\Competition\Events\EntrantUpdated;
+use Konventix\Competition\Events\EntrantWithdrawn;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
@@ -71,6 +84,8 @@ use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
 use Konventix\Resources\Listeners\MoveResourcesDataOnAccountsMerged;
 use Konventix\Resources\Listeners\ProjectAdmission;
+use Konventix\Resources\Listeners\ProjectCompetition;
+use Konventix\Resources\Listeners\ProjectCompetitionEntrant;
 use Konventix\Resources\Listeners\ProjectEventVenue;
 use Konventix\Resources\Listeners\ProjectEventWindow;
 use Konventix\Resources\Listeners\ReduceSeatClaimOnRegistrationQuantityReduced;
@@ -490,6 +505,24 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectAdmission::class, 'handleOwnershipAnnounced']);
         // Ungated like the other release listeners (#292 §6.5).
         Event::listen(AdmissionRevoked::class, ReleaseBookingOnAdmissionRevoked::class);
+
+        // Competitions and their entries, for the plan view's team and status
+        // overlays (F3d, D-RES-05). Ungated read models, like the admissions:
+        // `competition:announce-competitions` / `competition:announce-entrants`
+        // backfill them.
+        Event::listen(CompetitionCreated::class, [ProjectCompetition::class, 'handleCreated']);
+        Event::listen(CompetitionPublished::class, [ProjectCompetition::class, 'handlePublished']);
+        Event::listen(CompetitionDetailsChanged::class, [ProjectCompetition::class, 'handleDetailsChanged']);
+        Event::listen(CompetitionUnpublished::class, [ProjectCompetition::class, 'handleUnpublished']);
+        Event::listen(CompetitionStarted::class, [ProjectCompetition::class, 'handleStarted']);
+        Event::listen(CompetitionFinished::class, [ProjectCompetition::class, 'handleFinished']);
+        Event::listen(CompetitionCancelled::class, [ProjectCompetition::class, 'handleCancelled']);
+        Event::listen(CompetitionAnnounced::class, [ProjectCompetition::class, 'handleAnnounced']);
+        Event::listen(EntrantRegistered::class, [ProjectCompetitionEntrant::class, 'handleRegistered']);
+        Event::listen(EntrantUpdated::class, [ProjectCompetitionEntrant::class, 'handleUpdated']);
+        Event::listen(EntrantCheckedIn::class, [ProjectCompetitionEntrant::class, 'handleCheckedIn']);
+        Event::listen(EntrantWithdrawn::class, [ProjectCompetitionEntrant::class, 'handleWithdrawn']);
+        Event::listen(EntrantAnnounced::class, [ProjectCompetitionEntrant::class, 'handleAnnounced']);
 
         // ADR-0059: Resources' own metrics, from its own events.
         Event::listen(

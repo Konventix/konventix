@@ -4,6 +4,7 @@ mm
 radius
 station
 symbol
+team
 token
 x
 y

@@ -1,3 +1,5 @@
+import type { SeatOverlay } from './seatOverlays';
+import { isSeatOverlay } from './seatOverlays';
 import type { QuarterTurns, View } from './transform';
 import { normalizeQuarterTurns } from './transform';
 import { sanitizeView } from './viewpoints';
@@ -13,6 +15,7 @@ import { sanitizeView } from './viewpoints';
  *   zoom    the scene's zoom, three decimals
  *   preset  the saved view the numbers came from
  *   station the station they came from
+ *   overlay what the seats say (F3d): name, team or status; absent is nothing
  *
  * `turns` alone is an orientation on the default (fitted) view; `x`, `y` and
  * `zoom` come together or not at all. `preset` and `station` are *labels* —
@@ -28,6 +31,8 @@ export type PlanViewParams = {
     stationId: string | null;
     quarterTurns: QuarterTurns | null;
     view: View | null;
+    /** `null` is no overlay — `none` never goes in a URL. */
+    overlay: Exclude<SeatOverlay, 'none'> | null;
 };
 
 export const EMPTY_PLAN_VIEW_PARAMS: PlanViewParams = {
@@ -36,6 +41,7 @@ export const EMPTY_PLAN_VIEW_PARAMS: PlanViewParams = {
     stationId: null,
     quarterTurns: null,
     view: null,
+    overlay: null,
 };
 
 /** The parameters this module owns; any other in a URL is left alone. */
@@ -47,6 +53,7 @@ export const PLAN_VIEW_KEYS = [
     'x',
     'y',
     'zoom',
+    'overlay',
 ] as const;
 
 /** A ULID, or anything id-shaped: bounded, so a hand-made link cannot fill a storage key. */
@@ -71,6 +78,7 @@ export function parsePlanViewParams(search: string): PlanViewParams {
     const x = integer(query.get('x'));
     const y = integer(query.get('y'));
     const zoom = decimal(query.get('zoom'));
+    const overlay = query.get('overlay');
 
     return {
         planId: identifier(query.get('plan')),
@@ -84,16 +92,22 @@ export function parsePlanViewParams(search: string): PlanViewParams {
             x !== null && y !== null && zoom !== null
                 ? sanitizeView({ panX: x, panY: y, zoom })
                 : null,
+        overlay: isSeatOverlay(overlay) && overlay !== 'none' ? overlay : null,
     };
 }
 
-/** Whether the parameters say anything about the view beyond which plan. */
+/**
+ * Whether the parameters say anything about the view beyond which plan. The
+ * overlay counts: a link that asks for the seats' teams is a view, and the
+ * device's last one must not replace it.
+ */
 export function namesAView(params: PlanViewParams): boolean {
     return (
         params.presetId !== null ||
         params.stationId !== null ||
         params.quarterTurns !== null ||
-        params.view !== null
+        params.view !== null ||
+        params.overlay !== null
     );
 }
 
@@ -127,6 +141,10 @@ function writeParams(query: URLSearchParams, params: PlanViewParams): void {
         query.set('x', String(Math.round(params.view.panX)));
         query.set('y', String(Math.round(params.view.panY)));
         query.set('zoom', String(Math.round(params.view.zoom * 1000) / 1000));
+    }
+
+    if (params.overlay !== null) {
+        query.set('overlay', params.overlay);
     }
 }
 

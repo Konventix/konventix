@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { beamer as beamerRoute } from '@/routes/admin/events/seating';
 import { occupancy as occupancyRoute } from '@/routes/admin/seating/plans';
 import PlanOccupancyList from '../../../components/plan/PlanOccupancyList.vue';
+import PlanOverlayLegend from '../../../components/plan/PlanOverlayLegend.vue';
+import PlanOverlaySelect from '../../../components/plan/PlanOverlaySelect.vue';
 import PlanPlaceDetails from '../../../components/plan/PlanPlaceDetails.vue';
 import PlanTabs from '../../../components/plan/PlanTabs.vue';
 import PlanViewLegend from '../../../components/plan/PlanViewLegend.vue';
@@ -23,8 +25,11 @@ import { usePlanViewState } from '../../../components/plan/usePlanViewState';
  * a saved view. Open to `view-resources`; moving or releasing a seat stays
  * with the seat assignment (F3c).
  *
+ * The seats can say who sits there (F3d, D-RES-05): the name, the team or the
+ * competition status, chosen with `PlanOverlaySelect` and kept with the view.
+ *
  * The page assembles; the state of the view (plan, turn, pan, zoom,
- * viewpoint, URL and device memory) is `usePlanViewState`, the poll is
+ * viewpoint, overlay, URL and device memory) is `usePlanViewState`, the poll is
  * `usePlanOccupancy`, saving a view is `usePlanPresets`. The projector and
  * print variant is `PlanBeamer.vue` — a link here that carries the view in
  * the URL.
@@ -55,7 +60,7 @@ const state = usePlanViewState({
     selectedPlanId: props.view.selectedPlanId,
     initialSearch,
 });
-const { planId, plan, orientation, sceneView, viewpoint } = state;
+const { planId, plan, orientation, sceneView, viewpoint, overlay } = state;
 
 const live = usePlanOccupancy({
     planId,
@@ -188,6 +193,7 @@ const beamerHref = computed(
                         :can-manage="view.canManagePresets"
                         @adopt="state.adoptPreset"
                     />
+                    <PlanOverlaySelect v-model="overlay" />
                     <Button
                         type="button"
                         variant="outline"
@@ -210,6 +216,8 @@ const beamerHref = computed(
                     :states="live.states.value"
                     :viewpoint-station="state.viewpointStation.value"
                     :selected-place-id="selectedPlaceId"
+                    :overlay="overlay"
+                    :occupancy="live.occupancy.value.places"
                     @place="selectPlace"
                 />
 
@@ -231,6 +239,7 @@ const beamerHref = computed(
                 </div>
 
                 <PlanViewLegend :categories="view.categories" />
+                <PlanOverlayLegend :overlay="overlay" />
 
                 <PlanPlaceDetails
                     :place="selectedPlace"
@@ -258,6 +267,7 @@ const beamerHref = computed(
                         :plan="plan"
                         :occupancy="live.occupancy.value.places"
                         :selected-id="selectedPlaceId"
+                        :overlay="overlay"
                         @select="selectPlace"
                     />
                 </section>

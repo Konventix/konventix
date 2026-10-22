@@ -9,6 +9,8 @@ import { formatDateTime } from '@/lib/datetime';
 import { plan as planRoute } from '@/routes/admin/events/seating';
 import { occupancy as occupancyRoute } from '@/routes/admin/seating/plans';
 import { orientationAnnouncement } from '../../../components/plan/labels';
+import PlanOverlayLegend from '../../../components/plan/PlanOverlayLegend.vue';
+import PlanOverlaySelect from '../../../components/plan/PlanOverlaySelect.vue';
 import PlanScreenShell from '../../../components/plan/PlanScreenShell.vue';
 import PlanTabs from '../../../components/plan/PlanTabs.vue';
 import PlanViewLegend from '../../../components/plan/PlanViewLegend.vue';
@@ -32,6 +34,11 @@ import { usePrintSheet } from '../../../components/plan/usePrintSheet';
  * landscape page (`usePrintSheet`: `@page`, and the light theme whatever the
  * screen showed). No server-side export.
  *
+ * The seat overlay (F3d, D-RES-05) comes with the view: the toolbar's
+ * "Show on seats" sets it, the labels are sized to the seats so they read on
+ * a projector, and the sheet prints them with the overlay's legend — a label
+ * too small for the screen's overview is still printed.
+ *
  * Fullscreen is the page's root element, so the toolbar goes with it and
  * stays reachable by keyboard; the browser's own Esc leaves it.
  */
@@ -51,7 +58,7 @@ const state = usePlanViewState({
     selectedPlanId: props.view.selectedPlanId,
     initialSearch,
 });
-const { planId, plan, orientation, sceneView, viewpoint } = state;
+const { planId, plan, orientation, sceneView, viewpoint, overlay } = state;
 
 const live = usePlanOccupancy({
     planId,
@@ -161,6 +168,7 @@ const backHref = computed(
                 :is-default="state.isDefault.value"
                 @choose="state.chooseViewpoint"
             />
+            <PlanOverlaySelect v-if="plan" v-model="overlay" />
             <Button
                 v-if="mounted && fullscreenSupported"
                 type="button"
@@ -244,11 +252,14 @@ const backHref = computed(
                     :states="live.states.value"
                     :viewpoint-station="state.viewpointStation.value"
                     :selected-place-id="null"
+                    :overlay="overlay"
+                    :occupancy="live.occupancy.value.places"
                     fill
                 />
             </div>
 
             <PlanViewLegend :categories="view.categories" large />
+            <PlanOverlayLegend :overlay="overlay" large />
         </template>
     </div>
 </template>
