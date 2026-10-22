@@ -23,12 +23,17 @@ import { placeLabel } from './labels';
  * label, its state and its category as text — no button, because nothing
  * happens on activation and a control that does nothing is noise for a
  * screen reader and the tab order. The viewer's own place reads "Yours".
+ *
+ * `names` (ADR-0089) says who is on a place when that person agreed to be
+ * named: their handle, a link to their profile where a visitor may open it.
+ * Nothing else of them is ever here.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
 type Claim = Konventix.Resources.Data.SeatClaimData;
 type Element = Konventix.Resources.Data.PlanElementData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
+type SeatName = Konventix.Resources.Data.PublicSeatNameData;
 
 const props = withDefaults(
     defineProps<{
@@ -37,8 +42,10 @@ const props = withDefaults(
         claim?: Claim | null;
         availability: Record<string, PlaceState>;
         selectedIds?: string[];
+        /** The people on places who agreed to be named, by place id. */
+        names?: Record<string, SeatName>;
     }>(),
-    { claim: null, selectedIds: () => [] },
+    { claim: null, selectedIds: () => [], names: () => ({}) },
 );
 
 const emit = defineEmits<{
@@ -143,6 +150,24 @@ function describe(element: Element): string {
                                 class="text-xs text-text-muted"
                                 >{{ categoryOf(element) }}</span
                             >
+                            <span
+                                v-if="names[element.id]"
+                                class="text-xs"
+                                data-list-place-name
+                            >
+                                <a
+                                    v-if="names[element.id].profileUrl"
+                                    :href="
+                                        names[element.id].profileUrl ??
+                                        undefined
+                                    "
+                                    class="underline underline-offset-2"
+                                    >@{{ names[element.id].username }}</a
+                                >
+                                <template v-else
+                                    >@{{ names[element.id].username }}</template
+                                >
+                            </span>
                         </span>
                         <button
                             v-else

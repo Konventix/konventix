@@ -11,6 +11,7 @@ use Konventix\Resources\Data\PlanViewData;
 use Konventix\Resources\Data\PublicSeatplanData;
 use Konventix\Resources\Data\PublicSeatplanOccupancyData;
 use Konventix\Resources\Enums\ElementKind;
+use Konventix\Resources\Enums\PublicPlaceState;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
@@ -30,6 +31,13 @@ use Konventix\Resources\Models\ResourceType;
  * carries the body and an ETag of it, so the controller can answer
  * `If-None-Match` without encoding anything. Plain strings, as the cache
  * demands (`.ai/rules/config.md`).
+ *
+ * The occupancy entry is also where a handle may appear on an occupied place
+ * (ADR-0089): only when the event switched names on and the person agreed,
+ * built from the same state as the occupancy and under the same TTL, and
+ * dropped by a bump of the event's scope when either consent changes
+ * (`PublicSeatNames::forgetEventsOf()`, `ProjectEventWindow`). Names are the
+ * same for every viewer, which is what lets them sit in a shared string.
  *
  * The listing check runs when an entry is built, not on every read: a draft,
  * unlisted, archived or foreign event, an unpublished or unknown plan builds
@@ -51,6 +59,7 @@ final class PublicSeatplanReader
         private readonly ComputePlanAvailability $availability,
         private readonly PublicSeatplanDocument $document,
         private readonly BrandContext $brands,
+        private readonly PublicSeatNames $seatNames,
     ) {}
 
     /**
@@ -182,14 +191,29 @@ final class PublicSeatplanReader
             return null;
         }
 
+        $states = $this->availability->publicStates($brandId, $eventId, $planId);
+
+        // Names (ADR-0089): the event's switch first — with it off nothing
+        // about who sits where is even read — and then the people who opted
+        // in. They are built in the same entry as the states they belong to.
+        $namesEnabled = $this->seatNames->enabledFor($brandId, $eventId);
+
         $payload = (new PublicSeatplanOccupancyData(
             eventId: $eventId,
             planId: $planId,
-            places: $this->availability->publicStates($brandId, $eventId, $planId),
+            places: $states,
+            namesEnabled: $namesEnabled,
+            names: $namesEnabled
+                ? $this->seatNames->forPlaces($brandId, array_keys(array_filter(
+                    $states,
+                    static fn (PublicPlaceState $state): bool => $state === PublicPlaceState::Occupied,
+                )))
+                : [],
         ))->toArray();
 
         // An empty plan is `{}` on the wire, not `[]`: the client reads a map.
         $payload['places'] = (object) $payload['places'];
+        $payload['names'] = (object) $payload['names'];
 
         return $this->entry($payload);
     }

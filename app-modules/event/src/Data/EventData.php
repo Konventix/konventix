@@ -66,6 +66,8 @@ final class EventData extends Data
         public readonly ?string $ticketImageMediaId = null,
         /** ADR-0064 §1: the per-event attendee-list switch; `Off` when the form does not say. */
         public readonly AttendeeListVisibility $attendeeListVisibility = AttendeeListVisibility::Off,
+        /** ADR-0089 §2: names on the public seat plan, for people who opted in; off when the form does not say. */
+        public readonly bool $seatNamesPublic = false,
         /**
          * #309: the slug an older system published this event under;
          * `/events/{legacySlug}` answers 301 onto the canonical `slug`.
@@ -129,6 +131,7 @@ final class EventData extends Data
             bannerMediaId: $event->banner_media_id,
             ticketImageMediaId: $event->ticket_image_media_id,
             attendeeListVisibility: $event->attendee_list_visibility,
+            seatNamesPublic: $event->seat_names_public,
             legacySlug: $event->legacy_slug,
         );
     }

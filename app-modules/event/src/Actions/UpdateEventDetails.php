@@ -15,6 +15,7 @@ use Konventix\Event\Events\EventAttendeeListPolicyChanged;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventReentryPolicyChanged;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventSeatNamesPolicyChanged;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -71,6 +72,7 @@ final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction
 
             $reentryPolicyChanged = $event->reentry_policy !== $data->reentryPolicy;
             $attendeeListPolicyChanged = $event->attendee_list_visibility !== $data->attendeeListVisibility;
+            $seatNamesPolicyChanged = $event->seat_names_public !== $data->seatNamesPublic;
 
             $event->forceFill([
                 'name' => $data->name,
@@ -85,6 +87,7 @@ final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction
                 'visibility' => $data->visibility,
                 'reentry_policy' => $data->reentryPolicy,
                 'attendee_list_visibility' => $data->attendeeListVisibility,
+                'seat_names_public' => $data->seatNamesPublic,
                 'predecessor_event_id' => $data->predecessorEventId,
             ])->save();
 
@@ -128,6 +131,16 @@ final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction
                     eventId: $event->id,
                     brandId: $event->brand_id,
                     attendeeListVisibility: $event->attendee_list_visibility->value,
+                ));
+            }
+
+            // Resources draws the public seat plan off its projection of this
+            // switch (ADR-0089 §2) and may not read `events`.
+            if ($seatNamesPolicyChanged) {
+                event(new EventSeatNamesPolicyChanged(
+                    eventId: $event->id,
+                    brandId: $event->brand_id,
+                    seatNamesPublic: $event->seat_names_public,
                 ));
             }
 

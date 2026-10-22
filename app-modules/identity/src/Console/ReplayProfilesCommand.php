@@ -53,6 +53,7 @@ class ReplayProfilesCommand extends Command
                         listedInAttendees: $user->listed_in_attendees,
                         locale: $user->locale,
                         updatedAt: ($user->updated_at ?? now())->toIso8601String(),
+                        showSeatPublicly: $user->show_seat_publicly,
                     ));
 
                     // Every brand membership too — its avatar/banner and

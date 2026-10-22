@@ -43,6 +43,8 @@ class ProfileController
                 'visibility' => $user->profile_visibility->value,
                 // ADR-0064 §1: the opt-in to be named on event attendee lists.
                 'listedInAttendees' => $user->listed_in_attendees,
+                // ADR-0089 §1: the opt-in to be named on an event's public seat plan.
+                'showSeatPublicly' => $user->show_seat_publicly,
                 // The zone every system timestamp is shown in (#243), or
                 // null for an account that has never chosen one — which the
                 // select offers as "Browser (…)" and the helper answers with

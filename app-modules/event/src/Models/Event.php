@@ -46,6 +46,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property EventVisibility $visibility
  * @property ReentryPolicy $reentry_policy
  * @property AttendeeListVisibility $attendee_list_visibility
+ * @property bool $seat_names_public
  * @property string|null $predecessor_event_id
  * @property Carbon|null $published_at
  * @property Carbon|null $cancelled_at
@@ -76,6 +77,7 @@ class Event extends Model
         'visibility',
         'reentry_policy',
         'attendee_list_visibility',
+        'seat_names_public',
         'predecessor_event_id',
         'published_at',
         'cancelled_at',
@@ -235,6 +237,7 @@ class Event extends Model
             'visibility' => EventVisibility::class,
             'reentry_policy' => ReentryPolicy::class,
             'attendee_list_visibility' => AttendeeListVisibility::class,
+            'seat_names_public' => 'boolean',
             'published_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'concluded_at' => 'datetime',

@@ -16,7 +16,12 @@ namespace Konventix\Identity\Events;
  * the brand membership. Widened a third time by ADR-0064 §6:
  * `listedInAttendees` is the person's opt-in to be named on an event's
  * attendee list — operator-wide for the same reason, and the only way
- * Registration's registrant read model may learn it.
+ * Registration's registrant read model may learn it. Widened a fourth time
+ * by ADR-0089 §1: `showSeatPublicly` is the person's opt-in to be named by
+ * their handle on an event's public seat plan, the only way Resources' seat
+ * read model may learn it. It is the one field with a default (`false`), so a
+ * hand-built payload that never heard of it withholds consent rather than
+ * giving it.
  */
 final readonly class UserProfileUpdated
 {
@@ -34,5 +39,8 @@ final readonly class UserProfileUpdated
         // ADR-0068 §4: null follows the brand.
         public ?string $locale,
         public string $updatedAt,
+        // ADR-0089 §1: appended last, `false` when a payload does not say —
+        // the safe direction for a consent. Every dispatch site passes it.
+        public bool $showSeatPublicly = false,
     ) {}
 }

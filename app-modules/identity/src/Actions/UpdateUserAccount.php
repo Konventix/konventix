@@ -83,6 +83,7 @@ final class UpdateUserAccount implements AuthorizesRows, AuthorizingAction
                 listedInAttendees: $user->listed_in_attendees,
                 locale: $user->locale,
                 updatedAt: now()->toIso8601String(),
+                showSeatPublicly: $user->show_seat_publicly,
             ));
 
             if ($emailChanged) {

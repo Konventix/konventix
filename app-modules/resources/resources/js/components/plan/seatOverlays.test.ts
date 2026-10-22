@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     entriesDescription,
+    fitHandle,
     fitLabel,
     isSeatOverlay,
     SEAT_LABEL_CHARS,
@@ -172,5 +173,16 @@ describe('fitting a label onto a seat', () => {
 
         expect(marked.fontMm).toBeLessThan(plain.fontMm);
         expect(marked.maxChars).toBe(SEAT_LABEL_CHARS);
+    });
+});
+
+describe('fitHandle (ADR-0089)', () => {
+    it('keeps a handle that fits, cuts one that does not, and never falls back to initials', () => {
+        expect(fitHandle('@berta', 7)).toBe('@berta');
+        expect(fitHandle('@berta_the_great', 7)).toBe('@berta…');
+        expect(fitHandle('@berta_the_great', 4)).toBe('@be…');
+        // "@b" would name nobody in particular: a seat that small has no label.
+        expect(fitHandle('@berta', 3)).toBeNull();
+        expect(fitHandle('@berta', 0)).toBeNull();
     });
 });

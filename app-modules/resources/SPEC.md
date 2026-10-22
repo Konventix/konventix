@@ -117,7 +117,20 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   `ResourceEventWindow::scopeListedPublicly()` applies — kept from
   `EventAnnounced`, `EventPublished`, `EventArchived` and the visibility on
   `EventCreated`/`EventDetailsUpdated`. A window never told its visibility
-  reads as not listed.
+  reads as not listed. And, since ADR-0089, whether the organizer lets people
+  who opted in be *named* on the plan — `seat_names_public`, off by default,
+  from `EventSeatNamesPolicyChanged`.
+- **Seat people read model** (F2c, D-RES-08, ADR-0089) — who may be named on
+  the public seat plan, without reading Identity (ADR-0004):
+  `resource_seat_people`, keyed by the account's own ULID (accounts are
+  operator-wide, so no `brand_id`), holding the handle (`username`), the
+  person's opt-in (`shows_seat_publicly`) and a tombstone (`anonymized_at`)
+  and nothing else of them — no display name, no e-mail. A row exists only
+  for a person who opted in at some point or was erased; no row reads as
+  "has not agreed". Written by `Listeners\ProjectSeatPerson` (from
+  `UserProfileUpdated`) and, as a tombstone, by `Support\PublicSeatNames::
+  forget()`; read by `Models\SeatPerson::handlesOfThoseSharing()` for the
+  public occupancy only.
 - **Competition read models** (F3d, D-RES-05) — who plays where, for the
   plan view's team and status overlays, without reading Competition's
   tables (ADR-0004): `resource_competitions` (one row per competition, the
@@ -132,7 +145,8 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
 - **The public seat plan** (D-RES-07) — the `public-seatplan` page-builder
   block Resources registers itself, the two public JSON answers it fetches
   and the signed-in viewer's own seats; see "The public seat plan block"
-  below.
+  below. Where the event and the person both agreed, the occupancy also
+  carries the handle of the person on a place (ADR-0089).
 
 ## Does not own
 
@@ -192,17 +206,22 @@ Not part of the cross-module contract; other modules must not listen to them.
 | `RegistrationRejected` | Registration | `ReleaseBookingsOnRegistrationRejected`, ungated, reason `registration_rejected` |
 | `EventCreated`, `EventRescheduled`, `EventDetailsUpdated` | Event | `ProjectEventWindow`, ungated: upsert of `resource_event_windows` by `(brand_id, event_id)` with timezone-aware instants (ADR-0027), name and slug, and on a reschedule moves the event's occupying bookings from the old to the new window (#28); `event:replay-details` backfills existing events. The visibility they carry is projected too (a payload without one leaves it alone) and bumps the event's `seating:{event}` cache scope |
 | `EventAnnounced`, `EventPublished`, `EventArchived` (D-RES-07) | Event | `ProjectEventWindow`, ungated: `public_since` (the first time the event left `Draft`; nothing clears it, because `UnpublishEvent` returns an event to `Announced`) and `archived_at` on the window, each bumping the event's `seating:{event}` cache scope after commit. A window the event has none for is left alone — only `EventCreated` makes one |
+| `EventSeatNamesPolicyChanged` (ADR-0089 §2) | Event | `ProjectEventWindow::handleSeatNamesPolicyChanged`, ungated: `resource_event_windows.seat_names_public` — the complete current value, so a replay converges; at creation and on every change; `event:replay-details` restates it. It only updates a window that exists, and bumps the event's `seating:{event}` cache scope after commit, which is how a switch turned off takes the names out of the cached occupancy on the next read |
+| `UserProfileUpdated` (ADR-0089 §1) | Identity | `ProjectSeatPerson`, ungated: `resource_seat_people` — handle and `show_seat_publicly`. No row is created for a person who has not opted in; a tombstone is never revived. When what a plan would print changes (the person agrees, withdraws, or renames while agreeing) the `seating:{event}` scope of every event they hold a place in is bumped after commit (`PublicSeatNames::forgetEventsOf()`: found through `resource_admissions.holder_user_id` and `resource_claims.registrant_user_id`); a save that changes nothing visible bumps nothing. `identity:replay-profiles` restates it |
+| `UserAnonymized` (ADR-0089 §4) | Identity | `ForgetAnonymizedSeatPerson`, ungated: `PublicSeatNames::forget()` — the same tombstone and bump the GDPR handler writes, so an anonymization that reaches Resources by event alone (or after the handler) removes the name too, and a later replay cannot bring it back |
 | `AdmissionRevoked` | Admission | `ReleaseBookingOnAdmissionRevoked`, ungated like the other release listeners (#292 §6.5): releases the booking bound to the admission (`admission_revoked`). A holder change (`AdmissionHolderUnassigned`) deliberately keeps the seat — the next holder inherits it |
 | `AdmissionIssued`, `AdmissionHolderAssigned`, `AdmissionHolderUnassigned`, `AdmissionRevoked`, `AdmissionOwnershipAnnounced` | Admission | `ProjectAdmission`, ungated (#292 §6.1): upsert of `resource_admissions` by the admission's own id — registration, event, holder, buyer, state — so the per-admission seat picker knows who may seat a ticket without reading Admission's table; `admission:announce-ownership` backfills rows older than the table |
 | `CompetitionCreated`, `CompetitionPublished`, `CompetitionDetailsChanged`, `CompetitionUnpublished`, `CompetitionStarted`, `CompetitionFinished`, `CompetitionCancelled`, `CompetitionAnnounced` (F3d, D-RES-05) | Competition | `ProjectCompetition`, ungated: `resource_competitions` — name, event and status — found by the competition's id **alone** (the primary key is the unique key, the #589 lesson: never look a projection's row up by more columns than its unique index). The payload's brand wins; a rival insert between the read and the write is met by the unique violation in a savepoint and updated instead. A fact older than the row's `fact_at` is dropped, the same event twice writes nothing, one of the same second is taken in arrival order (Competition's instants are whole seconds), and a finished or cancelled competition stays so against anything but another closing word or the backfill. `CompetitionAnnounced` (the backfill, `competition:announce-competitions`) has no instant and counts as now. Signup opening and closing are not followed: before its start a competition reads as a field still forming either way |
 | `EntrantRegistered`, `EntrantUpdated`, `EntrantCheckedIn`, `EntrantWithdrawn`, `EntrantAnnounced` (F3d, D-RES-05) | Competition | `ProjectCompetitionEntrant`, ungated: `resource_competition_entrants` — team, team name, roster and state — by the entry's id alone, with the same rules: the payload's brand wins, a rival insert is absorbed, an older fact is dropped, a redelivery writes nothing. A withdrawn or disqualified entry stays so (Competition never reinstates one) against anything but another final word or `EntrantAnnounced`, the backfill (`competition:announce-entrants`), which reads Competition's own rows. An `EntrantRegistered` without `teamName` (built before it carried one) leaves the name alone |
-| `AccountsMerged` (#285) | Identity | `MoveResourcesDataOnAccountsMerged`, ungated, inside the merge transaction: `resource_claims.registrant_user_id`, `resource_admissions.holder_user_id` / `buyer_user_id` and `resource_bookings.holder_id` where `holder_type = 'operator'` move to the surviving account, and the merged-away id is replaced in every `resource_competition_entrants.member_user_ids` (once, if both accounts were on the roster: Competition moves its own memberships and announces nothing). A registration-held booking names a registration, and a plan's (and a saved view's) `created_by` is authorship: they stay — a merged-away author's saved view is then changed by `manage-plans` only (`TODO.md`). Writes its own tables directly (design spec Part D4) |
-| `DataExportRequested` / `UserDeletionRequested` | Compliance | `ResourcesGdprHandler` via the registry: exports claims, bookings, operator reservations, the plans the subject created, the versions they saved, the named plan views they saved and the competition entries whose roster names them (team, state — never the other members); erasure nulls `registrant_user_id`, `created_by` on plans, versions and plan views, and the `holder_id` of the subject's operator reservations, and takes the subject off every copied roster (the entry stays) |
+| `AccountsMerged` (#285) | Identity | `MoveResourcesDataOnAccountsMerged`, ungated, inside the merge transaction: `resource_claims.registrant_user_id`, `resource_admissions.holder_user_id` / `buyer_user_id` and `resource_bookings.holder_id` where `holder_type = 'operator'` move to the surviving account, and the merged-away id is replaced in every `resource_competition_entrants.member_user_ids` (once, if both accounts were on the roster: Competition moves its own memberships and announces nothing). The merged-away account's seat-person row is tombstoned (it is never named again; the places are the survivor's, whose consent alone decides) and the `seating:{event}` scope of every event either account sat in is bumped after commit. A registration-held booking names a registration, and a plan's (and a saved view's) `created_by` is authorship: they stay — a merged-away author's saved view is then changed by `manage-plans` only (`TODO.md`). Writes its own tables directly (design spec Part D4) |
+| `DataExportRequested` / `UserDeletionRequested` | Compliance | `ResourcesGdprHandler` via the registry: exports claims, bookings, operator reservations, the plans the subject created, the versions they saved, the named plan views they saved, the competition entries whose roster names them (team, state — never the other members) and what the public seat plan may print of them (`public_seat_name`: their handle and their own choice); erasure first tombstones the seat-person row and bumps the public plan's cached answers of their events, then nulls `registrant_user_id`, `created_by` on plans, versions and plan views, and the `holder_id` of the subject's operator reservations, and takes the subject off every copied roster (the entry stays) |
 
 Resources does **not** listen to Commerce: payment reaches Registration, which
 confirms, and Resources reacts to Registration only (ADR-0006). It keeps no
-read model of people — a holder is a ULID plus a holder type, a roster a list
-of ULIDs; names come from `UserDirectory` at read time.
+read model of people beyond the seat-plan one — a holder is a ULID plus a
+holder type, a roster a list of ULIDs; the console's names come from
+`UserDirectory` at read time, and the only read model of a person
+(`resource_seat_people`) holds a handle and a consent for the public plan.
 
 ## Surfaces
 
@@ -546,8 +565,9 @@ Other plans' occupancy is fetched when their tab is opened.
   carries this class. **The console shows the display name** (ADR-0065 §1:
   the real name is the console's), on the beamer page too — a projector in
   the hall shows what the organiser chose to show, so the overlay is off by
-  default and chosen per view; the public seat plan stays identity-free until
-  D-RES-08's opt-in (ADR-0089). The **statuses** are what Competition
+  default and chosen per view; the public seat plan is identity-free except
+  for the handle of a person who opted in, at an event that allows it
+  (D-RES-08, ADR-0089). The **statuses** are what Competition
   publishes, nothing more: `incomplete` (short roster holding a slot),
   `entered`, `checked_in`, `playing` (the competition is running and the
   entry stands), `finished`, `withdrawn`, `disqualified`, `cancelled` (the
@@ -756,7 +776,39 @@ public` (they opt out of the group's `no-store`):
   place reads as occupied; **no registration, claim, admission or user id** is
   in the body (`PublicSeatplanEndpointTest` pins it). The listing check runs
   when an entry is built, not on every read, and a refusal builds nothing, so
-  guessing ids neither reads much nor fills the cache.
+  guessing ids neither reads much nor fills the cache. The body also says
+  `namesEnabled` (the event's switch alone) and `names` (see below).
+
+**Names on the seats** (F2c, D-RES-08, ADR-0089). Two consents, both off by
+default: the event's (`events.seat_names_public`, the organizer's checkbox in
+the event editor, projected into `resource_event_windows.seat_names_public`)
+and the person's (`users.show_seat_publicly`, a checkbox on the profile
+settings, projected into `resource_seat_people`). A place is named only when
+**both** are in, its booking is **confirmed** (a hold lapses and names nobody),
+and the person has a handle. *Who* is on a place is the organizer's plan view's
+rule (`PlanConsoleReader::occupancy()`): the ticket's holder, else the claim's
+registrant — so a ticket handed to a friend names the friend and the buyer's
+consent is not the friend's; an orga reservation is never named. What is
+printed is the **handle** (`PublicSeatNameData { username, profileUrl }`,
+ADR-0065): never the display name, the e-mail or an id; a person without a
+handle has no entry at all, never a placeholder. `profileUrl` is `/u/{username}`
+only while Community is active for the brand and the profile is one a visitor
+with no account may open (`Platform\Users\OpenableProfiles` asked for no
+viewer — the answer is shared, so it is the guest's), else null.
+`Support\PublicSeatNames` builds it in the same cache entry as the occupancy,
+under the same TTL, so a name cannot outlast the seat it belongs to, and with
+the event's switch off nothing about who sits where is even read. The block's
+props, the plan answer and the page cache never carry a name.
+
+*Invalidation.* The names sit in the cached occupancy string of
+`seating:{event}`, so every change of what may be printed bumps that scope
+after commit: the event's switch (`ProjectEventWindow`), a person's opt-in,
+withdrawal or new handle (`ProjectSeatPerson`), an erasure (the GDPR handler
+and `ForgetAnonymizedSeatPerson`, tombstoning first) and an account merge. The
+next read rebuilds the entry; nothing waits for the TTL, and the old string is
+unreachable because the key carries the scope version. The longest a
+withdrawn name can outlive that is the occupancy answer's browser/proxy
+`max-age` of ten seconds, the same bound a withdrawn plan has.
 
 **The viewer's own seat.** `GET /my/seatplans/{event}/{plan}` (`auth`,
 `private, no-store`) → `MySeatplanData { placeIds, pickerUrl }`: the occupying
@@ -787,8 +839,10 @@ zone → group → place tree as plain list items with state and category as tex
 behind a "Show as list" button before the picture. A blocked place is
 cross-hatched (`seat-blocked`), a taken one hatched.
 
-**Not here.** Names or nicks of the people on the seats (D-RES-08, ADR-0089,
-opt-in, default off, may slip to 0.34.x), several plans in one block,
+**Not here.** Real names, e-mails, teams or tournament status of the people on
+the seats (the handle is the one thing said of them), a switch per block or
+per plan (the endpoints know no block; the switch is the event's), several
+plans in one block,
 choosing or booking a seat on the public page (the picker stays in the
 purchase flow), rotating the public plan.
 
@@ -827,3 +881,9 @@ purchase flow), rotating the public plan.
   free / occupied / blocked without identity, from cached lazy endpoints and
   never an SSR prop; Resources registers the block itself; the signed-in
   holder's own seat is a client fetch so the block stays viewer-independent.
+- Names on the public seat plan (D-RES-08, ADR-0089): opt-in on both sides,
+  default off — the organizer's switch per event and the person's
+  `show_seat_publicly` (a consent of its own, not `listed_in_attendees`); the
+  handle and nothing else, a profile link only for a guest-openable profile;
+  built into the cached occupancy so a name never outlives its seat, and every
+  change of either consent bumps `seating:{event}`.

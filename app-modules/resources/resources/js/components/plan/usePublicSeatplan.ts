@@ -21,6 +21,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 type PublicSeatplan = Konventix.Resources.Data.PublicSeatplanData;
 type Occupancy = Konventix.Resources.Data.PublicSeatplanOccupancyData;
 type Mine = Konventix.Resources.Data.MySeatplanData;
+type SeatNames = Occupancy['names'];
 
 export type SeatplanStatus = 'loading' | 'ready' | 'unavailable' | 'error';
 
@@ -60,6 +61,9 @@ export function usePublicSeatplan(
     status: Ref<SeatplanStatus>;
     plan: Ref<PublicSeatplan | null>;
     occupancy: Ref<Occupancy['places']>;
+    /** Whether the event lets people who agreed be named, and the people on places who did (ADR-0089). */
+    namesEnabled: Ref<boolean>;
+    names: Ref<SeatNames>;
     ownPlaceIds: Ref<string[]>;
     pickerUrl: Ref<string | null>;
     loadedAt: Ref<Date | null>;
@@ -70,6 +74,8 @@ export function usePublicSeatplan(
     const status = ref<SeatplanStatus>('loading');
     const plan = shallowRef<PublicSeatplan | null>(null);
     const occupancy = shallowRef<Occupancy['places']>({});
+    const namesEnabled = ref(false);
+    const names = shallowRef<SeatNames>({});
     const ownPlaceIds = ref<string[]>([]);
     const pickerUrl = ref<string | null>(null);
     const loadedAt = ref<Date | null>(null);
@@ -111,6 +117,17 @@ export function usePublicSeatplan(
         }
     }
 
+    /**
+     * An answer older than this feature has neither field: it names nobody.
+     * The names are replaced, never merged — a person who withdrew is gone
+     * from the next answer and must be gone from the screen with it.
+     */
+    function takeOccupancy(answer: Occupancy): void {
+        occupancy.value = answer.places;
+        namesEnabled.value = answer.namesEnabled === true;
+        names.value = answer.namesEnabled === true ? (answer.names ?? {}) : {};
+    }
+
     async function load(): Promise<void> {
         const known = urls();
 
@@ -147,7 +164,7 @@ export function usePublicSeatplan(
             }
 
             plan.value = planAnswer.data;
-            occupancy.value = occupancyAnswer.data.places;
+            takeOccupancy(occupancyAnswer.data);
             loadedAt.value = new Date();
             status.value = 'ready';
         } catch {
@@ -181,7 +198,7 @@ export function usePublicSeatplan(
             if (occupancyAnswer.status === 404) {
                 status.value = 'unavailable';
             } else if (occupancyAnswer.data !== null) {
-                occupancy.value = occupancyAnswer.data.places;
+                takeOccupancy(occupancyAnswer.data);
                 loadedAt.value = new Date();
             }
         } catch {
@@ -198,6 +215,8 @@ export function usePublicSeatplan(
         status,
         plan,
         occupancy,
+        namesEnabled,
+        names,
         ownPlaceIds,
         pickerUrl,
         loadedAt,

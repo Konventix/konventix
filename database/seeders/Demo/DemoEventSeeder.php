@@ -246,6 +246,10 @@ final class DemoEventSeeder
                 attendeeListVisibility: $visibility === EventVisibility::Public
                     ? AttendeeListVisibility::Public
                     : AttendeeListVisibility::Off,
+                // And lets people who opted in be named on its public seat
+                // plan (ADR-0089: off by default; nobody in the seed has
+                // opted in, so the plan shows the switch and no name).
+                seatNamesPublic: $visibility === EventVisibility::Public,
             ),
             $this->days($startsAt, $archetype),
         );

@@ -89,6 +89,13 @@
       `EventReentryPolicyChanged`, for the same ADR-0004 reason.
       `event:replay-details` does not re-fire it; Registration's summary
       column was backfilled once by its own migration instead.
+- [x] The per-event switch for names on the public seat plan (F2c, D-RES-08,
+      ADR-0089): `events.seat_names_public` (boolean, default off) in the
+      event editor under the attendee list, and
+      `Events\EventSeatNamesPolicyChanged` emitted at creation and on every
+      change with the complete current value — the shape of
+      `EventAttendeeListPolicyChanged`. Nothing is backfilled: every existing
+      event is off, which Resources' own column defaults to as well.
 - [x] The event hero links to the event (2026-09-21 bugfix round, task 8):
       `Data\Blocks\EventHeroResolvedData` gained `slug`, set only when the
       event `isVisibleOnLanding()` (null when not found, cross-brand, or a

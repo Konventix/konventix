@@ -307,5 +307,7 @@
     "Choose a role": "Wähle eine Rolle",
     "The group to role mapping can only be changed by people who may also manage roles.": "Die Zuordnung Gruppe → Rolle können nur Personen ändern, die auch Rollen verwalten dürfen.",
     "The connection can only be changed by people who may also manage roles: whoever controls the identity provider controls who signs in.": "Die Verbindung können nur Personen ändern, die auch Rollen verwalten dürfen: Wer den Identity Provider kontrolliert, kontrolliert, wer sich einloggt.",
-    "This account has no single sign-on connection to remove.": "Dieses Konto hat keine Single-Sign-On-Verbindung, die sich lösen ließe."
+    "This account has no single sign-on connection to remove.": "Dieses Konto hat keine Single-Sign-On-Verbindung, die sich lösen ließe.",
+    "Show my username on the seating plan": "Zeig meinen Benutzernamen im Sitzplan",
+    "Only your username, only on seating plans where the organizer allows names, and only on the place that is yours.": "Nur dein Benutzername, nur in Sitzplänen, in denen der Veranstalter Namen erlaubt, und nur an dem Platz, der deiner ist."
 }

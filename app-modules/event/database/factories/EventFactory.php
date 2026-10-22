@@ -43,6 +43,7 @@ class EventFactory extends Factory
             'timezone' => fake()->timezone(),
             'state' => EventLifecycleState::Draft,
             'reentry_policy' => ReentryPolicy::Unlimited,
+            'seat_names_public' => false,
             'predecessor_event_id' => null,
             'visibility' => EventVisibility::Public,
             'published_at' => null,

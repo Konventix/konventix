@@ -6,6 +6,7 @@ import ProfileController from '@/actions/Konventix/Identity/Http/Controllers/Pro
 import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
+import ProfileDisclosureFields from '@/components/ProfileDisclosureFields.vue';
 import StatusEmojiField from '@/components/StatusEmojiField.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,6 +39,8 @@ const { profile, membershipImages, steamAvatarUrl, slots } = defineProps<{
         visibility: 'public' | 'internal' | 'event';
         /** ADR-0064: opt-in to be named on event attendee lists. */
         listedInAttendees: boolean;
+        /** ADR-0089: opt-in to be named on an event's public seat plan. */
+        showSeatPublicly: boolean;
         timezone: string | null;
         /** ADR-0068 §4: null follows the site's language. */
         locale: string | null;
@@ -108,7 +111,6 @@ const fields = {
     tagline: useFormField('tagline'),
     statusEmoji: useFormField('statusEmoji', { hint: true }),
     visibility: useFormField('visibility'),
-    listedInAttendees: useFormField('listedInAttendees', { hint: true }),
     timezone: useFormField('timezone', { hint: true }),
     locale: useFormField('locale', { hint: true }),
 };
@@ -396,47 +398,13 @@ function submitBanner(event: Event): void {
                 />
             </fieldset>
 
-            <!-- ADR-0064 §1: a second, separate choice — a public profile
-                 is not a consent to be listed next to an event. A plain
-                 checkbox: absent when unchecked, which the server reads as
-                 false. -->
-            <div class="grid gap-2">
-                <label class="flex items-start gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        name="listedInAttendees"
-                        value="1"
-                        class="mt-1 size-4 accent-accent"
-                        :checked="profile.listedInAttendees"
-                        v-bind="
-                            fields.listedInAttendees.inputAttrs(
-                                errors.listedInAttendees,
-                            )
-                        "
-                    />
-                    <span>
-                        <span class="block">{{
-                            $t(
-                                'List me as an attendee on event pages I am registered for',
-                            )
-                        }}</span>
-                        <span
-                            :id="fields.listedInAttendees.hintId"
-                            class="block text-text-muted"
-                            >{{
-                                $t(
-                                    'Only your username, only where the organizer shows the list, and only once your registration is confirmed.',
-                                )
-                            }}</span
-                        >
-                    </span>
-                </label>
-                <InputError
-                    :id="fields.listedInAttendees.errorId"
-                    class="mt-2"
-                    :message="errors.listedInAttendees"
-                />
-            </div>
+            <!-- ADR-0064 §1 and ADR-0089 §1: two separate choices, neither
+                 implied by a public profile. -->
+            <ProfileDisclosureFields
+                :listed-in-attendees="profile.listedInAttendees"
+                :show-seat-publicly="profile.showSeatPublicly"
+                :errors="errors"
+            />
 
             <div class="grid grid-cols-[minmax(0,1fr)] gap-2">
                 <Label :for="fields.timezone.id">{{ $t('Timezone') }}</Label>

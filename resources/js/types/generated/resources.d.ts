@@ -241,6 +241,10 @@ declare namespace Konventix {
                 readonly placeIds: string[];
                 readonly message: string;
             };
+            export type PublicSeatNameData = {
+                readonly username: string;
+                readonly profileUrl: string | null;
+            };
             export type PublicSeatplanBlockData = {
                 readonly eventId: string;
                 readonly planId: string;
@@ -269,6 +273,11 @@ declare namespace Konventix {
                 readonly places: Record<
                     string,
                     Konventix.Resources.Enums.PublicPlaceState
+                >;
+                readonly namesEnabled: boolean;
+                readonly names: Record<
+                    string,
+                    Konventix.Resources.Data.PublicSeatNameData
                 >;
             };
             export type PublicSeatplanResolvedData = {

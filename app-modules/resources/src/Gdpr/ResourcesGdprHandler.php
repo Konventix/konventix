@@ -17,6 +17,8 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceCompetitionEntrant;
+use Konventix\Resources\Models\SeatPerson;
+use Konventix\Resources\Support\PublicSeatNames;
 
 /**
  * Resources' contribution to GDPR export and deletion (design §9.5).
@@ -32,6 +34,11 @@ use Konventix\Resources\Models\ResourceCompetitionEntrant;
  * F3d, `resource_competition_entrants.member_user_ids` (the rosters the seat
  * overlay reads), which loses the person and keeps the entry. Everything
  * else references a registration, which Registration tombstones itself.
+ * The seat plan's name (ADR-0089) is Resources' own copy of the handle and
+ * the opt-in (`resource_seat_people`): exported as what it says, and on
+ * deletion tombstoned *first* — the person's claims and tickets are how their
+ * events are found, and the cached public answers that carry their handle are
+ * dropped with them, so the name is gone at once and not at the next TTL.
  *
  * Export is what those rows say about the person: the claims, the seat
  * bookings they fulfil (plan name, ref, label, state, interval), their
@@ -188,6 +195,19 @@ final class ResourcesGdprHandler implements GdprHandler
                     'state' => $admission->state,
                 ])
                 ->all(),
+            // What the public seat plan may print of this person (ADR-0089):
+            // their own handle and their own choice, nothing of anybody else.
+            'public_seat_name' => SeatPerson::query()
+                ->whereKey($subjectId)
+                ->whereNull('anonymized_at')
+                ->get()
+                ->map(fn (SeatPerson $person): array => [
+                    'username' => $person->username,
+                    'shown_on_public_seat_plans' => $person->shows_seat_publicly,
+                    'updated_at' => $person->updated_at?->toIso8601String(),
+                ])
+                ->values()
+                ->all(),
             // The competition read model (F3d): the entries this person is on
             // the roster of, as the seat overlay knows them — never the other
             // people on the roster.
@@ -211,6 +231,9 @@ final class ResourcesGdprHandler implements GdprHandler
         }
 
         $subjectId = (string) $subject->userId;
+
+        // First: it finds the person's events through the rows nulled below.
+        app(PublicSeatNames::class)->forget($subjectId);
 
         ResourceClaim::withoutBrandScope()
             ->where('registrant_user_id', $subjectId)

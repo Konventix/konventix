@@ -218,6 +218,20 @@ person behind it. The value here is in what is left out.
       `identity:replay-profiles` carries it, which is how Registration's
       registrants learn it after deploy.
 
+- [x] The seat-plan names opt-in (F2c, D-RES-08, ADR-0089):
+      `users.show_seat_publicly` (default false) beside `listed_in_attendees`
+      — a separate consent, because a place says *where* somebody will be —
+      set by one checkbox in `components/ProfileDisclosureFields.vue` on
+      `settings/Profile.vue` ("Show my username on the seating plan"),
+      exported by the GDPR handler and reset on anonymization.
+      `UserProfileUpdated` gained `showSeatPublicly` as its last parameter
+      with a default of `false` (a consent a hand-built payload does not
+      mention is withheld, and the parallel slices' test payloads keep
+      working); every dispatch site in this module passes it, pinned by
+      `SeatNameOptInTest`, and `identity:replay-profiles` carries it.
+      Resources projects it (`resource_seat_people`); nothing needs a
+      backfill because the column starts false for everybody.
+
 - [x] A Steam-only account can set its first password (bugfix round
       2026-09-21, Task 5). `PasswordUpdateData` demanded `current_password`
       unconditionally, which no account with a null hash could satisfy —

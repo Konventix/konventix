@@ -32,11 +32,14 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventSeatNamesPolicyChanged;
 use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Events\VenueUnassigned;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Events\UserAnonymized;
+use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -77,6 +80,7 @@ use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Gdpr\ResourcesGdprHandler;
 use Konventix\Resources\Imports\ResourcesImportSummary;
+use Konventix\Resources\Listeners\ForgetAnonymizedSeatPerson;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAmended;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAwaitingDeferredSettlement;
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationConfirmed;
@@ -88,6 +92,7 @@ use Konventix\Resources\Listeners\ProjectCompetition;
 use Konventix\Resources\Listeners\ProjectCompetitionEntrant;
 use Konventix\Resources\Listeners\ProjectEventVenue;
 use Konventix\Resources\Listeners\ProjectEventWindow;
+use Konventix\Resources\Listeners\ProjectSeatPerson;
 use Konventix\Resources\Listeners\ReduceSeatClaimOnRegistrationQuantityReduced;
 use Konventix\Resources\Listeners\ReleaseBookingOnAdmissionRevoked;
 use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationCancelled;
@@ -484,6 +489,13 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(EventAnnounced::class, [ProjectEventWindow::class, 'handleAnnounced']);
         Event::listen(EventPublished::class, [ProjectEventWindow::class, 'handlePublished']);
         Event::listen(EventArchived::class, [ProjectEventWindow::class, 'handleArchived']);
+
+        // Names on the public seat plan (ADR-0089): the event's switch, the
+        // person's opt-in and handle, and their erasure — all ungated read
+        // models, and each drops the plan's cached answer when it changes.
+        Event::listen(EventSeatNamesPolicyChanged::class, [ProjectEventWindow::class, 'handleSeatNamesPolicyChanged']);
+        Event::listen(UserProfileUpdated::class, [ProjectSeatPerson::class, 'handle']);
+        Event::listen(UserAnonymized::class, ForgetAnonymizedSeatPerson::class);
 
         // The public seat plan's cached answer (D-RES-07), in the event's
         // `seating:{event}` scope: a plan or a category written drops it.

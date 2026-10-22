@@ -76,6 +76,12 @@ import { sameView } from './viewpoints';
  * — what the organiser's view opens its details with — besides `toggle` and
  * `hint`.
  *
+ * `names` (ADR-0089) are the words to say of the person on a place — the public
+ * plan's handles, by place id — added to that place's hover tooltip and
+ * accessible name ("A-1: Taken, @berta"). What is drawn on the seat is the
+ * host's (`PlanSeatLabels` in the `#overlay` slot); this is the part a screen
+ * reader and a small seat reach.
+ *
  * Not the keyboard path: the SVG is an image with a pointer; the list the
  * picker's Accessibility button reveals is the same choice as buttons.
  * Every ineligible place still renders, hatched and with a text state in
@@ -129,6 +135,8 @@ const props = withDefaults(
         showUnavailable?: boolean;
         /** Take the height of the parent instead of 60vh. */
         fill?: boolean;
+        /** Who is on a place, in words, by place id (the public plan's handles): part of its tooltip and accessible name. */
+        names?: Record<string, string>;
     }>(),
     {
         claim: null,
@@ -138,6 +146,7 @@ const props = withDefaults(
         description: null,
         showUnavailable: false,
         fill: false,
+        names: () => ({}),
     },
 );
 
@@ -362,11 +371,21 @@ function onTap(point: Point): void {
 function placeTitle(item: RenderedPlace): string {
     const label = placeLabel(item.element);
 
-    return props.claim === null && !props.readonly
-        ? label
-        : trans(':place: :state', {
+    if (props.claim === null && !props.readonly) {
+        return label;
+    }
+
+    const name = props.names[item.element.id];
+
+    return name === undefined
+        ? trans(':place: :state', {
               place: label,
               state: stateText(item.reason),
+          })
+        : trans(':place: :state, :name', {
+              place: label,
+              state: stateText(item.reason),
+              name,
           });
 }
 
