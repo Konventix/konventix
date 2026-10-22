@@ -5,8 +5,11 @@ import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 
 /**
- * The footer of every brand-facing page: the operator's own entries, the
- * running version, and who made this.
+ * The footer of every brand-facing page: the operator's own entries and
+ * columns, and who made this.
+ *
+ * The running version is not printed here: it is an `instance-version` block
+ * in a footer column (D-PLT-18), placed by the operator like any other.
  *
  * Entries are operator-wide (see the `footer_links` migration) and arrive as
  * data on the shared `footer` prop, so this component knows no destinations
@@ -17,8 +20,6 @@ import { resolveRegisteredComponent } from '@/lib/moduleComponents';
  * behind it exists.
  */
 const page = usePage();
-
-const version = computed(() => page.props.footer?.version ?? null);
 
 const supportEmail = computed(() => page.props.footer?.supportEmail ?? null);
 
@@ -126,9 +127,6 @@ function dialogComponent(key: string | null) {
                 >
                     {{ $t('Support: :address', { address: supportEmail }) }}
                 </a>
-                <span v-if="version">{{
-                    $t('Version :version', { version })
-                }}</span>
                 <span>
                     {{ $t('Built on') }}
                     <a

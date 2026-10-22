@@ -84,7 +84,9 @@ Unter **Inhalte** baust du die öffentliche Website der Brand:
 
 - **Seiten** — eigene Inhaltsseiten, z. B. Impressum, Anfahrt, FAQ.
 - **Menü** — die Hauptnavigation der Brand.
-- **Fußzeile** — Links am Seitenende.
+- **Fußzeile** — Links und Spalten am Seitenende. Die Version der Instanz
+  (nur Haupt- und Nebenversion, z. B. „Version 0.34“) ist ein Block in der
+  ersten Spalte; verschiebe, benenne oder lösche ihn wie jeden anderen Block.
 - **Medien** — Bilder und Dateien für Seiten und Beiträge.
 
 > **Impressum und Datenschutz in Mails:** Konventix übernimmt Fußzeilen-Links,

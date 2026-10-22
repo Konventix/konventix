@@ -14,6 +14,7 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Session;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\Operator;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -57,6 +58,31 @@ test('install creates operator, admin, role and brand, and is idempotent', funct
     expect($brand)->not->toBeNull()
         ->and($brand->reverb_app_key)->not->toBeNull()
         ->and($brand->domains()->pluck('host')->all())->toBe(['con.acme.test']);
+});
+
+/**
+ * D-PLT-18: the footer shows the version through a block, so an operator the
+ * install creates starts with one in its default column. An operator that
+ * exists is not given it again: whoever removed the block meant it.
+ */
+test('install puts the instance version into a new operator\'s footer, and only then', function () {
+    $_ENV['KONVENTIX_ADMIN_PASSWORD'] = 'first-run-secret';
+
+    $this->artisan('konventix:install', installArguments())->assertSuccessful();
+
+    $operator = Operator::query()->firstWhere('name', 'Acme Events GmbH');
+    $columns = FooterColumn::query()->where('operator_id', $operator->getKey())->get();
+
+    expect($columns)->toHaveCount(1)
+        ->and($columns[0]->brand_id)->toBeNull()
+        ->and($columns[0]->heading)->toBeNull()
+        ->and($columns[0]->blocks->toArray())->toBe([['type' => 'instance-version', 'data' => ['prefix' => null]]]);
+
+    // The operator takes it out; a later release's install does not put it back.
+    $columns[0]->delete();
+    $this->artisan('konventix:install', installArguments())->assertSuccessful();
+
+    expect(FooterColumn::query()->where('operator_id', $operator->getKey())->count())->toBe(0);
 });
 
 /**

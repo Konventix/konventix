@@ -37,14 +37,19 @@
       `build:image` and into the OCI labels, the footer prop and the ribbon on
       Major.Minor, the console sidebar showing the exact build, the cache
       keys on the full version.
-- [ ] The `instance-version` block (D-PLT-18) after the block infrastructure
-      (D-PLT-15): a block type for a footer column that renders
-      `InstanceVersion::public()` (identical for every viewer, so it is
-      viewer-independent and cacheable), the default footer column migrated
-      to carry it, and then the hard-coded `Version :version` line and the
-      `footer.version` prop go from `AppFooter.vue` and
-      `HandleInertiaRequests` (marked `TODO(D-PLT-18)` there). Until then no
-      brand-facing surface may print more than `public()`.
+- [x] The `instance-version` block (D-PLT-18, #603): `Blocks\Types\
+      InstanceVersionBlock` (`ViewerIndependent`, renders
+      `InstanceVersion::public()` with an optional prefix), its editor and
+      Vue component, on the footer whitelist and the page composer;
+      `Footer\DefaultFooterVersion` puts it into the first operator-wide
+      column (migration for existing operators, `konventix:install` for a
+      new one, the demo seed); the hard-coded line in `AppFooter.vue` and the
+      shared `footer.version` prop are gone.
+- [ ] Offer the `instance-version` block on footer columns only, if
+      operators put it into page bodies where it reads oddly. The registry
+      has no per-surface restriction (`BlockEditorSurface` only tells an
+      editor-context hook where it is), so it would need one for every
+      composer, not a special case for this block.
 - [x] Per-brand data cache (0.24.0, spec §4a, plan Task 4):
       `Caching\BrandCache` (scoped, `cache.brand_store`, per-brand version
       key with an eviction guard, release in every key) holds the host →
@@ -167,10 +172,10 @@
 - [ ] The competition prizes and both gallery editors still fetch their
       choices over HTTP with `context.brandId`; they could take them from
       `ProvidesEditorContext` like the wave-2 editors. Not urgent.
-- [ ] The footer's block list is written twice
+- [x] The footer's block list was written twice
       (`UpdateFooterColumns::FOOTER_BLOCKS` and `FooterLinksAdminController`);
-      a block added to the footer (`instance-version`, D-PLT-18) must go into
-      both until they share one constant.
+      the controller now reads the Action's public constant, so a block added
+      to the footer goes into one place (#603).
 
 - [x] The live-event hub, Platform's half (0.9.0 sub-project A, design
       2026-09-22, tasks 8–14). `platform_hub_access` + `Models\HubAccess`

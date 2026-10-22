@@ -195,7 +195,9 @@ it('shares only Major.Minor with a brand-facing page', function (): void {
             $props = $page->toArray()['props'];
             $everything = json_encode($props, JSON_THROW_ON_ERROR);
 
-            expect($props['footer']['version'])->toBe('0.34')
+            // The footer's version is a block in a column (D-PLT-18), not a
+            // shared prop; `InstanceVersionBlockTest` covers what it shows.
+            expect($props['footer'])->not->toHaveKey('version')
                 // The ribbon is public on a non-production instance.
                 ->and($props['environment']['release'])->toBe('0.34')
                 ->and($props['admin'] ?? null)->toBeNull()
@@ -212,7 +214,6 @@ it('shows a commit-hash build as dev on a brand-facing page', function (): void 
     $this->get('/')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('footer.version', 'dev')
             ->where('environment.release', 'dev'));
 });
 
