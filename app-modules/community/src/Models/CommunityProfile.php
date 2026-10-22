@@ -54,6 +54,32 @@ class CommunityProfile extends Model
     protected $fillable = ['id', 'username', 'display_name', 'tagline', 'status_emoji', 'social_links', 'visibility'];
 
     /**
+     * Handles (`username`) for a set of user ids, keyed by id — the only
+     * name a participant surface may print (ADR-0065). An account Community
+     * has not heard of yet is absent from the answer and the surface prints
+     * a neutral placeholder, never `display_name`, the e-mail or the ULID.
+     *
+     * Operator-global like the model itself (ADR-0016), so there is no brand
+     * scope to escape.
+     *
+     * @param  array<int, mixed>  $userIds  as `pluck()` hands them over
+     * @return array<string, string>
+     */
+    public static function usernamesFor(array $userIds): array
+    {
+        $userIds = array_values(array_unique(array_filter($userIds, is_string(...))));
+
+        if ($userIds === []) {
+            return [];
+        }
+
+        /** @var array<string, mixed> $usernames */
+        $usernames = self::query()->whereIn('id', $userIds)->pluck('username', 'id')->all();
+
+        return array_map(strval(...), array_filter($usernames, static fn (mixed $username): bool => is_string($username) && $username !== ''));
+    }
+
+    /**
      * This account's membership row on the **resolved** brand:
      * `CommunityMember` is brand-owned, so `BrandScope` picks the brand —
      * the same row `ProfileAccess` asks about. Null where the account is no

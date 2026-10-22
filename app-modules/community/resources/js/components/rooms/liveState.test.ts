@@ -66,13 +66,37 @@ describe('announcementOf', () => {
         id: '01',
         roomId: 'r',
         authorUserId: 'u2',
-        authorDisplayName: 'Ada',
+        authorUsername: 'ada',
         body: 'Hallo',
         postedAt: '2026-10-18T20:00:00Z',
     } as Konventix.Community.Data.ShoutboxLineData;
 
-    it('reads another person\'s line as "name: text"', () => {
-        expect(announcementOf(line, 'u1')).toBe('Ada: Hallo');
+    it('reads another person\'s line as "@handle: text"', () => {
+        expect(announcementOf(line, 'u1')).toBe('@ada: Hallo');
+    });
+
+    it('reads nobody known as a neutral placeholder, never a name', () => {
+        expect(announcementOf({ ...line, authorUsername: null }, 'u1')).toBe(
+            'Participant: Hallo',
+        );
+    });
+
+    it('reads a game line by handle, or by the in-game name of an unlinked player', () => {
+        expect(announcementOf({ ...line, source: 'game' }, 'u1')).toBe(
+            '@ada said in the game: Hallo',
+        );
+        expect(
+            announcementOf(
+                {
+                    ...line,
+                    authorUserId: null,
+                    authorUsername: null,
+                    authorLabel: 'xX_Sniper_Xx',
+                    source: 'game',
+                },
+                'u1',
+            ),
+        ).toBe('xX_Sniper_Xx said in the game: Hallo');
     });
 
     it('does not read the viewer their own line, or a line without a body', () => {

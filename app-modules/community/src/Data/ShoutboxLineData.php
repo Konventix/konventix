@@ -27,8 +27,16 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `authorUserId` is null for a game or system line: nobody wrote it. `body`
  * is nullable for the broadcast path, where the row is read back after the
  * commit and could in principle be gone, and is null for a system line, which
- * has no text of its own. `authorDisplayName` is null for an account
- * Community has not heard of yet.
+ * has no text of its own.
+ *
+ * **The author is a handle, never a name** (ADR-0065 point 4, D-CMM-09):
+ * `authorUsername` is the account's `@username`, null for an account
+ * Community has not heard of yet — the client then prints a neutral
+ * placeholder. The real name is not in the participant's payload at all, on
+ * the socket or over HTTP, so no template can print it. `authorDisplayName`
+ * exists for the operator console's desk inbox alone (ADR-0029: real names
+ * on the console) and is `Optional`, so a participant's JSON has no such
+ * key; `WallReader` sets it only when the desk asks.
  *
  * A **removed** line never takes this shape: it is a `ShoutboxTombstoneData`,
  * which carries neither body nor author (spec §4.2).
@@ -43,7 +51,7 @@ final class ShoutboxLineData extends Data
         public readonly string $id,
         public readonly string $roomId,
         public readonly ?string $authorUserId,
-        public readonly ?string $authorDisplayName,
+        public readonly ?string $authorUsername,
         public readonly ?string $body,
         public readonly string $postedAt,
         public readonly MessageSource|Optional $source = new Optional,
@@ -52,5 +60,6 @@ final class ShoutboxLineData extends Data
         public readonly string|Optional|null $systemKind = new Optional,
         #[LiteralTypeScriptType('Record<string, unknown> | null')]
         public readonly array|Optional|null $params = new Optional,
+        public readonly string|Optional|null $authorDisplayName = new Optional,
     ) {}
 }

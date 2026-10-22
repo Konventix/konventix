@@ -186,6 +186,47 @@ All rows below are **proposed**. Listeners must be idempotent and replayable
 | MatchFinished, MatchCancelled; CompetitionFinished, CompetitionCancelled | Competition | set `subject_closed_at` on an existing match or competition room — display and broadcast state; `canWrite()` of the subject refuses lines, `closed_at` stays the event's retention clock |
 | AccountsMerged (#285) | Identity | ungated; `Listeners\MoveCommunityDataOnAccountsMerged` moves participations, presence, mutes, member rows, chat lines and read markers to the surviving account inside the merge transaction (survivor's row wins per event / brand / room, the newer read marker wins, both mutes of a room are kept, a profile block on the closed member row carries onto the survivor's when it has none). The closed profile row is deleted with its wall, so `/u/{old}` answers 404. Moderator columns stay, authorless system and game lines stay. The listener writes this module's primary tables directly (design spec Part D4: a merge listener is a data move inside the merge transaction, not a domain action) |
 
+## Personal data
+
+**Handles, never real names, in a room a participant reads** (0.34.0,
+D-CMM-09, #600, ADR-0065). A room names a person as `@username` and nothing
+else: `ShoutboxLineData::$authorUsername` on every line and
+`ShoutboxPresenceData::$username` on every presence row, wherever they travel
+— the event room's Inertia props, the hub card, the snapshot and feed JSON of
+every room kind (competition and match panels included), the author's own post
+answer, the heartbeat, and the Reverb payloads `shoutbox.message.posted` (web,
+game and system lines) and `presence.changed`. The real name is not in any of
+them at all, because a name in the JSON of a page is the name on the page
+(ADR-0065 point 4). The handle is read from `community_profiles.username`, this
+module's own read model (`CommunityProfile::usernamesFor()`, ADR-0004); an
+account Community has no row for is a null `username`, and the client prints
+the neutral "Participant" (`rooms/handle.ts`) — never the name, the e-mail or
+the ULID.
+
+The display name is read on one path only. `WallReader` takes `forDesk`
+(default false), and only `RoomDeskController` — the operator console's desk
+inbox, `admin/rooms/{kind}/{subject}` — passes true, which adds the `Optional`
+keys `authorDisplayName` / `displayName` beside the handle (ADR-0029: real
+names on the console, where a moderator has to know whom they mute). A
+participant's JSON therefore has no such key. The desk wall does not subscribe
+to the room channel, so no broadcast carries a name either. The shoutbox
+moderation page (`ModerationDesk`) and "Blocked profiles" are the console's and
+unchanged, and a profile page keeps its own shape (ADR-0065 point 1).
+
+A line stores only `author_user_id` — plus `author_label`, the in-game name of a
+game player with no linked account, which is not an account's name — so the
+handle is resolved when the line is read: a rename shows on the next read, and
+no name sits in a message row to be migrated, tombstoned or forgotten.
+Erasure deletes the person's profile row and their lines
+(`CommunityGdprHandler`), so no stale handle is left to print.
+
+Deliberately not in this change: a profile link on a room's handle (the
+broadcast is one payload for every subscriber and a link depends on the viewer
+— `OpenableProfiles` — so a link would be present on the page and missing on
+the socket) and `authorUserId` on a line (own-line detection and the
+moderators' mute target need it; it is an account id, not a name, and ADR-0064
+§3 keeps it off presence rows). Both are in `TODO.md`.
+
 ## Dashboard
 
 `community.activity` (community zone, `CommunityActivityQuery`, capability `community.moderate-community`): posts per bucket and brand with their active members (lines typed on the web only — match-timeline system lines and game-server lines are automated and not counted), on Platform's shared count-trend card.

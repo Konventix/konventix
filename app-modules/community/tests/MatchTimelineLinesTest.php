@@ -140,7 +140,7 @@ it('shows a system line without body or author, a match-room web line with its a
     $eventLine = Message::factory()->for($eventRoom)->create();
 
     expect(array_keys(app(WallReader::class)->line($eventLine)->toArray()))
-        ->toBe(['id', 'roomId', 'authorUserId', 'authorDisplayName', 'body', 'postedAt']);
+        ->toBe(['id', 'roomId', 'authorUserId', 'authorUsername', 'body', 'postedAt']);
 });
 
 it('broadcasts a recorded line on the room channel under the shoutbox name, without text in the event', function (): void {
@@ -209,7 +209,7 @@ it('renders a system line without an author in an event room, on the wall, over 
     $this->actingAs($member)->getJson("/live/rooms/event/{$eventId}/messages")
         ->assertOk()
         ->assertJsonPath('lines.0.authorUserId', null)
-        ->assertJsonPath('lines.0.authorDisplayName', null)
+        ->assertJsonPath('lines.0.authorUsername', null)
         ->assertJsonPath('lines.0.source', 'system')
         ->assertJsonPath('lines.0.systemKind', 'recorded');
 

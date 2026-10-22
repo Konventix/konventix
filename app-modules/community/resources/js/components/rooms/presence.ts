@@ -5,8 +5,8 @@
  * functions over plain arrays, so the rules are readable without Vue.
  *
  * Rows are keyed by `ref`, the opaque per-room handle (`PresenceRef`) —
- * the list carries no account id (ADR-0064), and two people can share a
- * display name.
+ * the list carries no account id (ADR-0064) and no real name (ADR-0065);
+ * `username` is the `@handle` the row prints.
  */
 export type Person = Konventix.Community.Data.ShoutboxPresenceData;
 
@@ -26,12 +26,12 @@ const RANK: Record<Person['status'], number> = {
     offline: 2,
 };
 
-/** Online before away, then by name — the order the server lists them in. */
+/** Online before away, then by handle — the order the server lists them in. */
 export function sortPeople(people: Person[]): Person[] {
     return [...people].sort(
         (a, b) =>
             RANK[a.status] - RANK[b.status] ||
-            (a.displayName ?? '').localeCompare(b.displayName ?? ''),
+            (a.username ?? '').localeCompare(b.username ?? ''),
     );
 }
 

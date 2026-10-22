@@ -19,11 +19,13 @@ use Konventix\Community\Rooms\WallReader;
  * hundred browsers on every join.
  *
  * **No account id on the wire** (ADR-0064): the row is keyed by `ref`
- * (`PresenceRef`), and the person's display name and badge are read at send
- * time, like a shoutbox line's body, so they exist only inside the browser's
- * message. The domain payload is ULIDs and scalars. Clients reconcile with
- * the full lists every heartbeat, so a delta lost to a dropped socket heals
- * within a minute.
+ * (`PresenceRef`), and the person's handle and badge are read at send time,
+ * like a shoutbox line's body, so they exist only inside the browser's
+ * message. **The handle, never the display name** (ADR-0065 point 4, D-CMM-09):
+ * the delta goes to every subscriber of the room channel, so a name in it is
+ * the name on every screen. The domain payload is ULIDs and scalars. Clients
+ * reconcile with the full lists every heartbeat, so a delta lost to a dropped
+ * socket heals within a minute.
  *
  * Sent by `Listeners\BroadcastToRoom`; raised by `Presence\RoomPresence`
  * directly — presence is Redis-only, there is no transaction to wait for.

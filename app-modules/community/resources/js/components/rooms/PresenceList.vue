@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { trans } from 'laravel-vue-i18n';
 import { Badge } from '@/components/ui/badge';
+import { handleLabel } from './handle';
 
 /**
  * "Who's here" (design §5, spec A5): the room's people, with the door's
  * badge beside the dot, and — in the event room — a second group for the
  * people on the live hub page. Display only: a row carries no account id
- * (ADR-0064), so it is keyed by the opaque `ref`.
+ * (ADR-0064), so it is keyed by the opaque `ref`, and no real name
+ * (ADR-0065): a person is `@handle`.
  */
 defineProps<{
     presence: Konventix.Community.Data.ShoutboxPresenceData[];
@@ -57,7 +59,7 @@ function statusLabel(
                     aria-hidden="true"
                 />
                 <span class="truncate">
-                    {{ person.displayName ?? $t('Unknown') }}
+                    {{ handleLabel(person.username) }}
                 </span>
                 <span class="sr-only">({{ statusLabel(person.status) }})</span>
                 <Badge
@@ -87,7 +89,7 @@ function statusLabel(
                     class="flex items-center gap-2 text-sm text-text-muted"
                 >
                     <span class="truncate">
-                        {{ person.displayName ?? $t('Unknown') }}
+                        {{ handleLabel(person.username) }}
                     </span>
                     <span class="sr-only"
                         >({{ statusLabel(person.status) }})</span

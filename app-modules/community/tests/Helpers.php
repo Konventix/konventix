@@ -404,6 +404,15 @@ function communityLiveAdmitted(Brand $brand, string $eventId, string $name): Use
 }
 
 /**
+ * The handle (`username`) `communityLiveAdmitted()` gave this member — the
+ * only name a room's payload may carry (ADR-0065, D-CMM-09).
+ */
+function communityLiveHandle(User $user): string
+{
+    return (string) CommunityProfile::query()->whereKey($user->id)->value('username');
+}
+
+/**
  * Presence is Redis-only; a test that needs it skips on an infrastructure gap
  * (CI's `test:php` job runs Redis beside it, so there it must not skip).
  */

@@ -347,7 +347,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
                     id: '01J00000000000000000000001',
                     roomId: 'room-1',
                     authorUserId: 'u-2',
-                    authorDisplayName: 'Bob',
+                    authorUsername: 'bob',
                     body: 'aus dem Catch-up',
                     postedAt: '2026-09-24T10:01:00+00:00',
                 },
@@ -366,12 +366,12 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000002',
             roomId: 'room-1',
             authorUserId: 'u-3',
-            authorDisplayName: 'Cleo',
+            authorUsername: 'cleo',
             body: 'Live!',
             postedAt: '2026-09-24T10:02:00+00:00',
         });
 
-        expect(api.liveAnnouncement.value).toBe('Cleo: Live!');
+        expect(api.liveAnnouncement.value).toBe('@cleo: Live!');
 
         // The same line again (a reconnect re-delivers it): no second announcement.
         api.liveAnnouncement.value = '';
@@ -379,7 +379,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000002',
             roomId: 'room-1',
             authorUserId: 'u-3',
-            authorDisplayName: 'Cleo',
+            authorUsername: 'cleo',
             body: 'Live!',
             postedAt: '2026-09-24T10:02:00+00:00',
         });
@@ -397,7 +397,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000003',
             roomId: 'room-1',
             authorUserId: 'u-1',
-            authorDisplayName: 'Me',
+            authorUsername: 'me',
             body: 'Mein Satz',
             postedAt: '2026-09-24T10:03:00+00:00',
         });
@@ -414,7 +414,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000004',
             roomId: 'room-1',
             authorUserId: null,
-            authorDisplayName: null,
+            authorUsername: null,
             body: 'gg',
             postedAt: '2026-09-24T10:04:00+00:00',
             source: 'game',
@@ -435,7 +435,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id,
             roomId: 'room-1',
             authorUserId: 'u-3',
-            authorDisplayName: 'Cleo',
+            authorUsername: 'cleo',
             body: 'gg',
             postedAt: '2026-09-24T10:05:00+00:00',
         });
@@ -454,11 +454,11 @@ describe('useRoomWall — the client fallback (#340)', () => {
             gg('01J00000000000000000000007'),
         );
 
-        expect(first).toBe('Cleo: gg');
+        expect(first).toBe('@cleo: gg');
         expect(second).not.toBe(first);
-        expect(second.trim()).toBe('Cleo: gg');
+        expect(second.trim()).toBe('@cleo: gg');
         expect(api.liveAnnouncement.value).not.toBe(second);
-        expect(api.liveAnnouncement.value.trim()).toBe('Cleo: gg');
+        expect(api.liveAnnouncement.value.trim()).toBe('@cleo: gg');
     });
 
     // Spec A7.1: the newest line is marked read while the wall is visible,
@@ -479,7 +479,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000005',
             roomId: 'room-1',
             authorUserId: 'u-2',
-            authorDisplayName: 'Bob',
+            authorUsername: 'bob',
             body: 'eins',
             postedAt: '2026-09-24T10:05:00+00:00',
         });
@@ -490,7 +490,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000006',
             roomId: 'room-1',
             authorUserId: 'u-2',
-            authorDisplayName: 'Bob',
+            authorUsername: 'bob',
             body: 'zwei',
             postedAt: '2026-09-24T10:06:00+00:00',
         });
@@ -508,7 +508,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000007',
             roomId: 'room-1',
             authorUserId: 'u-2',
-            authorDisplayName: 'Bob',
+            authorUsername: 'bob',
             body: 'drei',
             postedAt: '2026-09-24T10:07:00+00:00',
         });
@@ -528,7 +528,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000008',
             roomId: 'room-1',
             authorUserId: 'u-2',
-            authorDisplayName: 'Bob',
+            authorUsername: 'bob',
             body: 'bleibt',
             postedAt: '2026-09-24T10:08:00+00:00',
         });
@@ -536,7 +536,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J00000000000000000000009',
             roomId: 'room-1',
             authorUserId: 'u-2',
-            authorDisplayName: 'Bob',
+            authorUsername: 'bob',
             body: 'geht',
             postedAt: '2026-09-24T10:09:00+00:00',
         });
@@ -559,7 +559,7 @@ describe('useRoomWall — the client fallback (#340)', () => {
             id: '01J0000000000000000000000A',
             roomId: 'room-1',
             authorUserId: 'u-2',
-            authorDisplayName: 'Bob',
+            authorUsername: 'bob',
             body: 'hallo',
             postedAt: '2026-09-24T10:11:00+00:00',
         });

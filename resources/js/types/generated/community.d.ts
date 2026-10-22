@@ -93,7 +93,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly roomId: string;
                 readonly authorUserId: string | null;
-                readonly authorDisplayName: string | null;
+                readonly authorUsername: string | null;
                 readonly body: string | null;
                 readonly postedAt: string;
                 readonly source:
@@ -102,6 +102,7 @@ declare namespace Konventix {
                 readonly authorLabel: undefined | string | null;
                 readonly systemKind: undefined | string | null;
                 readonly params: Record<string, unknown> | null;
+                readonly authorDisplayName: undefined | string | null;
             };
             export type ShoutboxModerationData = {
                 readonly eventId: string;
@@ -112,10 +113,11 @@ declare namespace Konventix {
                 readonly muteReasonMaxLength: number;
             };
             export type ShoutboxPresenceData = {
-                readonly displayName: string | null;
+                readonly username: string | null;
                 readonly status: Konventix.Community.Enums.ConnectionStatus;
                 readonly checkedIn: boolean;
                 readonly ref: string;
+                readonly displayName: undefined | string | null;
             };
             export type ShoutboxRoomData = {
                 readonly eventName: string | null;

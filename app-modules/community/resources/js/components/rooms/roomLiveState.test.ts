@@ -349,7 +349,7 @@ describe('announcements', () => {
         id,
         roomId: 'room-1',
         authorUserId: author,
-        authorDisplayName: 'Ada',
+        authorUsername: 'ada',
         body: 'Hallo',
         postedAt: '2026-10-18T20:00:00+00:00',
     });
@@ -362,7 +362,7 @@ describe('announcements', () => {
         fire('.shoutbox.message.posted', line('01B', 'viewer-1'));
 
         expect(api.announcements.value.map((entry) => entry.text)).toEqual([
-            'Ada: Hallo',
+            '@ada: Hallo',
         ]);
     });
 
