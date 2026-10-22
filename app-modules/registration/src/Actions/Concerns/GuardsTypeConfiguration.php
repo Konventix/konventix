@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions\Concerns;
 
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Pricing\PaymentMethodKeys;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\RegistrationTypeData;
 use Konventix\Registration\Enums\ConfirmationGate;
@@ -33,6 +34,15 @@ use Konventix\Registration\Models\RegistrationType;
  *
  * The fourth guard, `GuardsSeatingGrants`, covers the seating grant's own
  * cross-field rules (seating design §7.1).
+ *
+ * Payment methods (ADR-0091, D-REG-32) are judged as they will be stored:
+ * the settlement is the one `RegistrationTypeData::storedSettlement()`
+ * derives from the list, and the default must be one the list allows. The
+ * list and the default are not frozen — a change reaches the checkouts
+ * requested after it, never a line already in a cart — but the settlement
+ * they decide still is: once a type has sold, a list cannot turn it from
+ * "invoice only" into a cart type or back, because the two settle
+ * differently (a direct order with its Rechnung against a cart line).
  */
 trait GuardsTypeConfiguration
 {
@@ -40,7 +50,7 @@ trait GuardsTypeConfiguration
 
     private function guardConfiguration(RegistrationTypeData $data): void
     {
-        $priced = $data->settlement->requestsSettlement();
+        $priced = $data->storedSettlement()->requestsSettlement();
 
         if ($priced && $data->priceDeclaration === null) {
             throw ValidationException::withMessages([
@@ -62,7 +72,35 @@ trait GuardsTypeConfiguration
             ]);
         }
 
+        $this->guardDefaultPaymentMethod($data);
         $this->guardSeatingGrants($data->grants);
+    }
+
+    /**
+     * ADR-0091 point 3: a type's default is one of its own methods. With no
+     * list of its own the type allows every account the brand offers and
+     * not invoice, so the default is one of the accounts. Whether the brand
+     * has connected it is not asked: an unconnected default simply does not
+     * match until it is (#617).
+     */
+    private function guardDefaultPaymentMethod(RegistrationTypeData $data): void
+    {
+        $default = $data->storedDefaultPaymentMethod();
+
+        if ($default === null) {
+            return;
+        }
+
+        $methods = $data->storedPaymentMethods();
+        $allowed = $methods === [] ? PaymentMethodKeys::ACCOUNTS : $methods;
+
+        if (! in_array($default, $allowed, true)) {
+            throw ValidationException::withMessages([
+                'defaultPaymentMethod' => $methods === []
+                    ? __('Without a list of its own, a type allows every method the brand offers except invoice; the default must be one of those.')
+                    : __('The default payment method must be one of the methods this type allows.'),
+            ]);
+        }
     }
 
     /**
@@ -83,7 +121,7 @@ trait GuardsTypeConfiguration
         $comparisons = [
             'eventId' => [$type->event_id, $data->eventId],
             'approval' => [$type->approval, $data->approval],
-            'settlement' => [$type->settlement, $data->settlement],
+            'settlement' => [$type->settlement, $data->storedSettlement()],
             'confirmationGate' => [$type->confirmation_gate, $data->confirmationGate],
             'termsDays' => [$type->terms_days, $data->termsDays],
             'grants' => [
@@ -102,6 +140,17 @@ trait GuardsTypeConfiguration
             }
         }
 
+        // ADR-0091 point 2: paid both before and after, so what moved the
+        // derived settlement is the list — the field to point at.
+        if (in_array('settlement', $changed, true)
+            && $type->settlement->requestsSettlement()
+            && $data->storedSettlement()->requestsSettlement()) {
+            $changed = array_map(
+                static fn (string $field): string => $field === 'settlement' ? 'paymentMethods' : $field,
+                $changed,
+            );
+        }
+
         return $changed;
     }
 
@@ -113,9 +162,15 @@ trait GuardsTypeConfiguration
             return;
         }
 
-        throw ValidationException::withMessages(array_fill_keys(
+        $messages = array_fill_keys(
             $changed,
             __('This type already has registrations; its terms are frozen. Create a new type instead.'),
-        ));
+        );
+
+        if (array_key_exists('paymentMethods', $messages)) {
+            $messages['paymentMethods'] = __('This type already has registrations: invoice as the only method and a list with other methods settle differently, so switching between them needs a new type.');
+        }
+
+        throw ValidationException::withMessages($messages);
     }
 }

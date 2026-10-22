@@ -29,6 +29,11 @@ use Konventix\Registration\Models\RegistrationType;
  * registrations reinterprets those registrations rather than migrating them.
  * A different offer is a new type; the SPEC says the same about amendments
  * ("a type change re-opens settlement, approval and gate at once").
+ *
+ * The payment methods and their default stay editable too (ADR-0091,
+ * D-REG-32): they are snapshotted on each settlement request, so a change
+ * reinterprets nobody. Only a change that would move the derived settlement
+ * between "invoice only" and a cart type is refused, as a settlement change.
  */
 final class UpdateRegistrationType implements AuthorizesRows, AuthorizingAction
 {
@@ -60,7 +65,9 @@ final class UpdateRegistrationType implements AuthorizesRows, AuthorizingAction
                 'name' => $data->name,
                 'visibility' => $data->visibility,
                 'approval' => $data->approval,
-                'settlement' => $data->settlement,
+                // ADR-0091 point 2: derived from the payment methods for a
+                // paid type — exactly `[invoice]` stores `invoice`.
+                'settlement' => $data->storedSettlement(),
                 'confirmation_gate' => $data->confirmationGate,
                 'grants' => $data->grants,
                 'price_declaration' => $data->priceDeclaration,
@@ -82,6 +89,12 @@ final class UpdateRegistrationType implements AuthorizesRows, AuthorizingAction
                 // Not an axis — it grants nothing and may be set or cleared
                 // at any time, live type or not.
                 'alternative_registration_type_id' => $data->alternativeRegistrationTypeId,
+                // ADR-0091, D-REG-32: not frozen — the list and the default
+                // are snapshotted on every settlement request, so a change
+                // reaches the checkouts requested after it and never a line
+                // already in a cart.
+                'payment_methods' => $data->storedPaymentMethods(),
+                'default_payment_method' => $data->storedDefaultPaymentMethod(),
             ])->save();
 
             $this->syncQuotas($type, $data->quotaIds);

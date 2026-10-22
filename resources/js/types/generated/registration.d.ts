@@ -155,6 +155,8 @@ declare namespace Konventix {
                 readonly alternativeRegistrationTypeId: string | null;
                 readonly salesStart: string | null;
                 readonly salesEnd: string | null;
+                readonly paymentMethods: string[];
+                readonly defaultPaymentMethod: string | null;
             };
             export type SalesCurveCardData = {
                 readonly brandPicked: boolean;

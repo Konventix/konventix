@@ -86,6 +86,13 @@ use Throwable;
  * this Action itself enforces is the one on the *event*, read off the
  * unsaved probe below, never off a persisted column.
  *
+ * The type's payment methods, its pre-selected default and its payment terms
+ * (ADR-0091 point 5, D-COM-39) are snapshotted onto the line the same way:
+ * Commerce never reads the type, so what the request carried is what the
+ * line allows from then on, and `PlaceOrderFromCart` copies it to the order
+ * line. A null list is no narrowing. Nothing here acts on them; the offer
+ * does (#618).
+ *
  * Announces itself with `RegistrationLinePlacedInCart` on the placement
  * that actually creates the line — never on the idempotent replay, which
  * has nothing new to tell anyone. Registration listens for it so its
@@ -147,6 +154,7 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
     /**
      * @param  list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string}>  $lines
      * @param  array<string, mixed>  $bindingContext  opaque scalars from the request, stored and never read (ADR-0066 D-CPL-06)
+     * @param  list<string>|null  $paymentMethods  the type's payment methods (ADR-0091), null for no narrowing
      */
     public function handle(
         string $brandId,
@@ -158,6 +166,9 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
         ?string $saleEndsAt = null,
         array $bindingContext = [],
         bool $payAgain = false,
+        ?array $paymentMethods = null,
+        ?string $defaultPaymentMethod = null,
+        ?int $termsDays = null,
     ): ?CartLine {
         $cart = app(OpenCart::class)->handle($brandId, $registrantUserId);
 
@@ -176,7 +187,7 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
 
         $this->guardSaleWindow($registrationId, $saleStartsAt, $saleEndsAt);
 
-        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext, $payAgain): ?CartLine {
+        $cartLine = DB::transaction(function () use ($cart, $registrationId, $requestKey, $lines, $saleStartsAt, $saleEndsAt, $bindingContext, $payAgain, $paymentMethods, $defaultPaymentMethod, $termsDays): ?CartLine {
             // The parent row first, before anything writes `cart_lines`
             // (#233): `OpenCart::handle()` above ran outside this transaction,
             // so two concurrent settlement requests of one buyer are both
@@ -253,6 +264,12 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
                 // copied onto the order line by `PlaceOrderFromCart`. Never
                 // read here — a product line carries none at all.
                 'binding_context' => $bindingContext === [] ? null : $bindingContext,
+                // ADR-0091 point 5: the type's choice as it stood at this
+                // request, a snapshot like the window. An empty list is no
+                // narrowing, the same as none.
+                'payment_methods' => $paymentMethods === [] ? null : $paymentMethods,
+                'default_payment_method' => $defaultPaymentMethod,
+                'terms_days' => $termsDays,
             ]);
             $cartLine->brand_id = $cart->brand_id;
             $cartLine->save();

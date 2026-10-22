@@ -20,6 +20,7 @@ import {
 } from '@/routes/admin/registration-types';
 import RegistrationTypeEntryConditionsCard from '../../../components/RegistrationTypeEntryConditionsCard.vue';
 import RegistrationTypeGrantsCard from '../../../components/RegistrationTypeGrantsCard.vue';
+import RegistrationTypePaymentCard from '../../../components/RegistrationTypePaymentCard.vue';
 import {
     approvalLabel,
     confirmationGateLabel,
@@ -28,6 +29,10 @@ import {
     taxClassLabel,
     visibilityLabel,
 } from '../../../lib/labels';
+import {
+    settlementAxisOf,
+    settlementForAxis,
+} from '../../../lib/paymentMethods';
 
 /**
  * One registration type: its axes (ADR-0005), the grants a confirmed
@@ -60,6 +65,8 @@ type Props = {
     entryConditionAssertions: Record<string, number>;
     alternativeTypes: { id: string; name: string }[];
     options: Record<string, string[]>;
+    /** ADR-0091: what the payment-method picker offers. */
+    paymentMethods: Konventix.Platform.Data.PaymentMethodOptionData[];
     eventPageUrl: string | null;
     registrations: number;
     termsFrozen: boolean;
@@ -99,7 +106,9 @@ const form = useForm({
     name: props.type.name,
     visibility: props.type.visibility,
     approval: props.type.approval,
-    settlement: props.type.settlement,
+    // ADR-0091 point 2: "paid" goes out as `instant` and the server derives
+    // `invoice` from a list of exactly `[invoice]`.
+    settlement: settlementForAxis(settlementAxisOf(props.type.settlement)),
     confirmationGate: props.type.confirmationGate,
     termsDays: props.type.termsDays,
     maxQuantityPerRegistration: props.type.maxQuantityPerRegistration,
@@ -114,13 +123,14 @@ const form = useForm({
     alternativeRegistrationTypeId: props.type.alternativeRegistrationTypeId,
     salesStart: toLocalDateTimeInput(props.type.salesStart),
     salesEnd: toLocalDateTimeInput(props.type.salesEnd),
+    // Not frozen (ADR-0091 point 1): snapshotted on every settlement request.
+    paymentMethods: [...props.type.paymentMethods],
+    defaultPaymentMethod: props.type.defaultPaymentMethod,
 });
 
 useUnsavedChanges(() => form.isDirty);
 
-const needsPrice = computed(
-    () => form.settlement === 'instant' || form.settlement === 'invoice',
-);
+const needsPrice = computed(() => settlementAxisOf(form.settlement) === 'paid');
 
 watch(needsPrice, (priced) => {
     if (props.termsFrozen) {
@@ -315,27 +325,6 @@ function submit(): void {
                             </div>
 
                             <div class="grid gap-2">
-                                <Label for="type-settlement">{{
-                                    $t('Settlement')
-                                }}</Label>
-                                <NativeSelect
-                                    id="type-settlement"
-                                    v-model="form.settlement"
-                                    :disabled="props.termsFrozen"
-                                >
-                                    <option
-                                        v-for="value in props.options
-                                            .settlement"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ settlementLabel(value) }}
-                                    </option>
-                                </NativeSelect>
-                                <InputError :message="form.errors.settlement" />
-                            </div>
-
-                            <div class="grid gap-2">
                                 <Label for="type-gate">
                                     {{ $t('Confirmation gate') }}
                                 </Label>
@@ -356,23 +345,6 @@ function submit(): void {
                                 <InputError
                                     :message="form.errors.confirmationGate"
                                 />
-                            </div>
-
-                            <div class="grid gap-2">
-                                <Label for="type-terms">{{
-                                    $t('Payment terms')
-                                }}</Label>
-                                <Input
-                                    id="type-terms"
-                                    v-model.number="form.termsDays"
-                                    type="number"
-                                    min="0"
-                                    :disabled="props.termsFrozen"
-                                />
-                                <p class="text-xs text-text-muted">
-                                    {{ $t('Days until an invoice is due.') }}
-                                </p>
-                                <InputError :message="form.errors.termsDays" />
                             </div>
 
                             <div class="grid gap-2">
@@ -432,6 +404,17 @@ function submit(): void {
             </div>
 
             <div class="flex flex-col gap-6">
+                <RegistrationTypePaymentCard
+                    v-model:settlement="form.settlement"
+                    v-model:payment-methods="form.paymentMethods"
+                    v-model:default-payment-method="form.defaultPaymentMethod"
+                    v-model:terms-days="form.termsDays"
+                    :axis-options="props.options.settlementAxis ?? []"
+                    :catalogue="props.paymentMethods"
+                    :terms-frozen="props.termsFrozen"
+                    :errors="form.errors"
+                />
+
                 <Card>
                     <CardHeader>
                         <CardTitle>{{ $t('Price') }}</CardTitle>

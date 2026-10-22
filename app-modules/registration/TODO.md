@@ -6,14 +6,18 @@
 
 ## Next
 
-- [ ] **Payment methods per ticket type, 0.35.0** (#616; ADR-0091, design
+- [x] **Payment methods per ticket type, 0.35.0** (#616; ADR-0091, design
       `docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3):
       `payment_methods` and `default_payment_method` on the type, the
       derived `settlement` (`[invoice]` → `invoice`), the migration, the
-      editor's method picker over `PaymentMethodCatalogue`, `terms_days`
-      shown whenever invoice is enabled, the two trailing fields on
-      `RegistrationSettlementRequested` on every request path, and
-      `settlement_deferred_via = invoice` (#619).
+      editor's method picker over `PaymentMethodCatalogue`
+      (`RegistrationTypePaymentCard`), `terms_days` shown whenever invoice is
+      enabled, the two trailing fields on `RegistrationSettlementRequested`
+      on every request path. The quick-create dialog offers *free / paid /
+      external* too; a paid type starts with every method and is narrowed on
+      the editor.
+- [ ] `settlement_deferred_via = invoice` for an invoice chosen at checkout
+      (#619, ADR-0091 point 2).
 
 - [ ] **Row tickets, 0.35.0** (decision log Round 12: D-REG-27 … D-REG-30,
       ADR-0090, design `docs/superpowers/specs/2026-10-22-row-tickets-design.md`

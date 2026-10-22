@@ -71,6 +71,22 @@ namespace Konventix\Registration\Events;
  * the ULID of the domain object that requested settlement — the registration
  * itself for the initial request, the `RegistrationAmendment` for an
  * amendment. That makes it deterministic across replays without a sequence.
+ *
+ * `paymentMethods`/`defaultPaymentMethod` are the type's choice of payment
+ * methods (ADR-0091 point 5, D-REG-32, D-COM-39): keys of
+ * `Platform\Pricing\PaymentMethodKeys` — the brand's connectable providers
+ * plus `invoice` — and the one the checkout pre-selects. Commerce may not
+ * read the type to learn them (ADR-0004, ADR-0017, ADR-0066 point 3), so
+ * they travel like the sales window and are snapshotted on the line the
+ * request produces: a later change to the type reaches the requests after
+ * it, never a line already in a cart. Taken off the type at every request —
+ * submission, confirmation, waitlist conversion, amendment, "Pay now".
+ *
+ * **Null on `paymentMethods` means "no narrowing"** — every account the
+ * brand offers, and not invoice — and is what a type without a list of its
+ * own sends: an empty list never travels. Null on the default leaves it to
+ * the brand. Both are appended last with null defaults, so an old queued
+ * payload replays exactly as today.
  */
 final readonly class RegistrationSettlementRequested
 {
@@ -113,5 +129,8 @@ final readonly class RegistrationSettlementRequested
          * false default so an old queued payload replays as a plain request.
          */
         public bool $payAgain = false,
+        /** @var list<string>|null */
+        public ?array $paymentMethods = null,
+        public ?string $defaultPaymentMethod = null,
     ) {}
 }

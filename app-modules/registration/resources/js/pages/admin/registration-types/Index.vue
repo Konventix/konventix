@@ -37,10 +37,16 @@ import {
     approvalLabel,
     confirmationGateLabel,
     priceDisplayLabel,
+    settlementAxisLabel,
     settlementLabel,
     taxClassLabel,
     visibilityLabel,
 } from '../../../lib/labels';
+import {
+    settlementAxisOf,
+    settlementForAxis,
+} from '../../../lib/paymentMethods';
+import type { SettlementAxis } from '../../../lib/paymentMethods';
 
 /**
  * The offer, listed by its axes (ADR-0005): four independent settings that
@@ -213,9 +219,7 @@ const form = useForm({
  * refuses the pair without one — so the fields appear here rather than
  * letting someone save into an error they cannot fix on this screen.
  */
-const needsPrice = computed(
-    () => form.settlement === 'instant' || form.settlement === 'invoice',
-);
+const needsPrice = computed(() => settlementAxisOf(form.settlement) === 'paid');
 
 watch(needsPrice, (priced) => {
     form.priceDeclaration = priced
@@ -414,16 +418,36 @@ function submit(): void {
                                     <NativeSelect
                                         id="type-settlement"
                                         v-model="form.settlement"
+                                        :aria-describedby="
+                                            needsPrice
+                                                ? 'type-settlement-hint'
+                                                : undefined
+                                        "
                                     >
                                         <option
                                             v-for="value in props.options
-                                                .settlement"
+                                                .settlementAxis"
                                             :key="value"
-                                            :value="value"
+                                            :value="
+                                                settlementForAxis(
+                                                    value as SettlementAxis,
+                                                )
+                                            "
                                         >
-                                            {{ settlementLabel(value) }}
+                                            {{ settlementAxisLabel(value) }}
                                         </option>
                                     </NativeSelect>
+                                    <p
+                                        v-if="needsPrice"
+                                        id="type-settlement-hint"
+                                        class="text-xs text-text-muted"
+                                    >
+                                        {{
+                                            $t(
+                                                'Every method the brand offers until you choose the payment methods on the next screen.',
+                                            )
+                                        }}
+                                    </p>
                                     <InputError
                                         :message="form.errors.settlement"
                                     />

@@ -356,6 +356,14 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   `HandoverActor`, the device and its name tag). `Pricing\CouponQuote` is
   Registration's way to quote and reserve coupon codes without importing Commerce
   (`NoCouponQuote` by default; Commerce binds `CommerceCouponQuote`).
+  `Pricing\PaymentMethodCatalogue::forBrand(brandId)` lists the payment
+  methods a ticket type may enable as `Data\PaymentMethodOptionData`
+  (`key`, `label`, `connected`) for the type editor (ADR-0091 point 5,
+  #616); `NoPaymentMethodCatalogue` by default (the bare keys, none
+  connected), Commerce binds `SettlementPaymentMethodCatalogue`. The keys are
+  `Pricing\PaymentMethodKeys` — the connectable providers plus `invoice`,
+  the vocabulary Registration validates a type's list against and Commerce
+  reads back off a cart line.
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
   (Identity implements it).
 - **The sponsor contracts** (0.23.4, competition sponsors and prizes design D-CSP-04, D-CSP-08) — `Sponsors\SponsorDisplay` (Sponsoring binds it; `NoSponsorDisplay` is the default: nothing to show) and `Sponsors\SponsorUsage`, which adds up the `SponsorUsageCounter`s modules tag with `SponsorUsage::TAG` (Competition's prizes), so Sponsoring's delete guard never reads another module's table.

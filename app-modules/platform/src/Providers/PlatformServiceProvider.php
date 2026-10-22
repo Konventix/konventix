@@ -120,6 +120,8 @@ use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\NoCouponQuote;
 use Konventix\Platform\Pricing\NoEndPrices;
+use Konventix\Platform\Pricing\NoPaymentMethodCatalogue;
+use Konventix\Platform\Pricing\PaymentMethodCatalogue;
 use Konventix\Platform\Queries\BrandMenuQuery;
 use Konventix\Platform\Queries\BrandsQuery;
 use Konventix\Platform\Queries\CatalogueThemesQuery;
@@ -461,6 +463,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // Commerce binds the real answer in its own provider. Fails closed —
         // a code nobody can check is refused, never waved through.
         $this->app->singletonIf(CouponQuote::class, NoCouponQuote::class);
+
+        // "Which payment methods can a ticket type enable?" starts out as the
+        // bare keys, none connected (ADR-0091 point 5): Commerce binds the
+        // brand's real accounts in its own provider. Fails soft — the type
+        // editor still works; `singletonIf` for the reason above.
+        $this->app->singletonIf(PaymentMethodCatalogue::class, NoPaymentMethodCatalogue::class);
 
         // "Which sponsor may another module show?" starts out as "none"
         // (competition sponsors and prizes design D-CSP-04): Sponsoring binds

@@ -524,7 +524,8 @@ BaFin/ZAG licensing.
   also carries `sale_starts_at`/`sale_ends_at` — the sales window
   snapshotted from the settlement request, kept for audit. Frozen at
   creation; a later edit of the type's window does not reach it, and the
-  checkout deliberately does not enforce it (#218).
+  checkout deliberately does not enforce it (#218). The type's payment
+  methods, default and terms are snapshotted beside it (ADR-0091, #616).
   `OpenCart::handle(brandId, payerUserId)` finds a payer's open cart or opens
   one, `brand_id` set explicitly rather than from ambient context (a queue
   or admin caller has none) — the partial unique index
@@ -1477,17 +1478,24 @@ payer (`Actions/Concerns/ChecksPayer`) — a row that is not the buyer's is a
 `MoveCommerceDataOnAccountsMerged` and the waiting-room store write directly
 by design. `tests/Unit/ArchitectureTest.php` pins it.
 
-## Payment methods per ticket type (planned for 0.35.0 — ADR-0091)
+## Payment methods per ticket type (0.35.0 — ADR-0091)
 
 Decision log Round 12 (D-COM-36 … D-COM-39), design
 `docs/superpowers/specs/2026-10-22-payment-methods-design.md`, slices #616
-… #618. Not built yet; amends ADR-0046, ADR-0071, ADR-0080 point 2 and
-ADR-0081 point 3.
+… #619. The line columns and the catalogue are built (#616); the offer, the
+default and invoice at checkout are planned. Amends ADR-0046, ADR-0071,
+ADR-0080 point 2 and ADR-0081 point 3.
 
-- **What a line allows.** `cart_lines` and `order_lines` carry the type's
+- **What a line allows** (built, #616). `cart_lines` carry the type's
   `payment_methods`, `default_payment_method` and `terms_days` from
-  `RegistrationSettlementRequested`; Commerce never reads the type. A product
-  line, and a line without a list, allow every account and not invoice.
+  `RegistrationSettlementRequested` (`PlaceRegistrationLineInCart`, a
+  snapshot like the sales window), and `PlaceOrderFromCart` copies them to
+  the order line; Commerce never reads the type. A null list — every product
+  and deposit line, a type without a list of its own, every line from before
+  the columns, an old payload — allows every account and not invoice
+  (`allowedPaymentMethods()` on both models). A direct order (an
+  invoice-only type's, whose route is its invoice) keeps its lines bare, so
+  its pay page offers what it offers today. Nothing acts on the columns yet.
 - **The offer** (`OfferedSettlementAccounts`): the brand's payer-selectable
   accounts ∩ every live line's list, then the existing narrowings (no
   `on_site` for products only, D-COM-35), plus `invoice` when every line
@@ -1504,8 +1512,12 @@ ADR-0081 point 3.
   and `OrderSettlementDeferred`/`OrderLineSettlementDeferred` with `provider =
   invoice` and a null `settlementAccountId`. An invoice-only type keeps its
   direct order. The `settlement_provider` binding kind lists `invoice`.
-- `Pricing\PaymentMethodCatalogue` (Platform contract, bound here) gives the
-  type editor the brand's methods with labels and whether each is connected.
+- `Pricing\PaymentMethodCatalogue` (Platform contract, bound here by
+  `Pricing\SettlementPaymentMethodCatalogue`, built in #616) gives the type
+  editor every connectable provider (`ProviderLabels`) plus invoice, each
+  `connected` when `OfferedSettlementAccounts::forBrand()` offers it now —
+  invoice never. `Platform\Pricing\PaymentMethodKeys::ACCOUNTS` is pinned
+  equal to `SettlementProviders::CONNECTABLE`.
 
 ## Activation
 

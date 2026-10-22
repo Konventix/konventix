@@ -112,6 +112,7 @@ use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
+use Konventix\Commerce\Pricing\SettlementPaymentMethodCatalogue;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
 use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
@@ -187,6 +188,7 @@ use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
+use Konventix\Platform\Pricing\PaymentMethodCatalogue;
 use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
@@ -806,6 +808,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // the invoice-type registration form previews and reserves codes
         // through it without importing Commerce. `bind` for the reason above.
         $this->app->bind(CouponQuote::class, CommerceCouponQuote::class);
+
+        // Platform's contract, Commerce's accounts (ADR-0091 point 5) — the
+        // registration-type editor lists the payment methods a type may
+        // enable through it, and never reads `settlement_accounts`. `bind`
+        // for the reason above.
+        $this->app->bind(PaymentMethodCatalogue::class, SettlementPaymentMethodCatalogue::class);
     }
 
     /**

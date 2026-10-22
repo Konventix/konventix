@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Lookups;
 
+use Konventix\Platform\Data\PaymentMethodOptionData;
+use Konventix\Platform\Pricing\PaymentMethodCatalogue;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EntryConditionAssertion;
 use Konventix\Registration\Models\Quota;
@@ -25,6 +27,19 @@ final class RegistrationTypeEditorOptions
         return Registration::withoutBrandScope()
             ->where('registration_type_id', $type->getKey())
             ->count();
+    }
+
+    /**
+     * The payment methods the type may enable (ADR-0091 point 5): the
+     * brand's connectable providers with whether each is offered now, plus
+     * invoice — from Platform's `PaymentMethodCatalogue`, which Commerce
+     * binds, so this module reads no Commerce table (ADR-0004).
+     *
+     * @return list<PaymentMethodOptionData>
+     */
+    public function paymentMethods(RegistrationType $type): array
+    {
+        return app(PaymentMethodCatalogue::class)->forBrand($type->brand_id);
     }
 
     /**
