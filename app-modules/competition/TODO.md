@@ -357,15 +357,6 @@ Found on the way and not built. Each one is still true as of #302.
       prop types on three pages (M9); "Meine Competitions", "Event" and the
       S / N / U column order (M6's remaining rows); a leaderboard value on
       *Meine Turniere* and the desk still prints with a decimal point.
-- [ ] **The competition page prints members' real names** (ADR-0065, found
-      while building the participant block): `TournamentPages::competitionPage()`
-      and `teamPage()` fill `EnteredTeamData::$members` and
-      `InterestedPersonData::$displayName` from `ParticipantProfile.display_name`
-      (`users.name`), so a guest reads every player's full name. The block shows
-      handles; the page should too (`username`, a profile link where Community
-      is on, a neutral placeholder otherwise), which changes both Data classes,
-      `EntryPanel.vue`/`FieldList.vue` and their tests. Owed: ADR-0065 point 1
-      and 4.
 - [ ] **`competition-prizes` is the odd block out**: it still fetches its
       choices over HTTP (`CompetitionChoicesController`, `useCompetitionChoices`,
       the `admin.competitions.choices` route; Platform's TODO names it too) and
@@ -484,9 +475,10 @@ Found on the way and not built. Each one is still true as of #302.
       `LimitsCacheTtl`; they name only publicly listed events
       (`competition_event_summaries.visibility`, `scopeListedPublicly()`) and
       never a draft; the participant list shows handles (ADR-0065), never
-      real names; the shared `CountdownTimer` moved to the host's components
-      and got an after-state (`finished` slot); the demo seeds a `tournaments`
-      page holding all four.
+      real names, through the same `ParticipantHandles` as the participant
+      pages; the shared `CountdownTimer` moved to the host's components and
+      got an after-state (`finished` slot); the demo seeds a `tournaments` page
+      holding all four.
 
 - [x] #116 the desk's chat inbox (0.21.0 slice 5): `admin/competitions/{competition}/chat`
       with filters, live pings, the open room in Community's desk panel and a

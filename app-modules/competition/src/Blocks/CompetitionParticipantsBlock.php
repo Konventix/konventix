@@ -26,9 +26,12 @@ use Spatie\LaravelData\Data;
  * and the team name as the team chose it. The page prints each player's
  * display name; this block prints the *handle* (ADR-0065: a participant
  * surface shows the username the person chose to be known by, and the real
- * name stays in the console and on documents), links it to the profile only
- * where Community is active, and leaves the e-mail, the account's ULID, the
- * invite code and the interest list's notes out of the props entirely. An
+ * name stays in the console and on documents) through the same
+ * `Support\ParticipantHandles` the competition and team pages use — a person
+ * without a handle is a neutral "Player", the profile link exists only where
+ * Community is active and a guest may open the profile (the rendering is
+ * shared, so it is the guest's) — and leaves the e-mail, the account's ULID,
+ * the invite code and the interest list's notes out of the props entirely. An
  * entry is a deliberate public act — the captain enters the team under a name
  * and the roster is on the page — so ADR-0064's attendee opt-in (consent to
  * be listed as *attending an event*) is a different question and does not

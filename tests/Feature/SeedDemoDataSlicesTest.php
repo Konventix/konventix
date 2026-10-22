@@ -6,8 +6,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Standing;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
@@ -211,9 +214,36 @@ it('seeds a tournaments page whose four Competition blocks render', function () 
         ->and($widget['competition'])->toMatchArray(['name' => 'Time Trial', 'state' => 'open'])
         // The eight teams of the played Main Cup, listed by the block.
         ->and($participants)->toMatchArray(['found' => true, 'heading' => 'Main Cup field', 'entrants' => 8, 'more' => 0])
-        ->and($participants['teams'])->toHaveCount(8)
-        // Players are handles, never the real names the roster rows are projected from.
-        ->and($participants['teams'][0]['members'][0]['handle'])->not->toBeNull();
+        ->and($participants['teams'])->toHaveCount(8);
+
+    // Players are handles (ADR-0065, D-CMP-50), never the real names the
+    // roster rows are projected from. The one exception is a person the
+    // compliance slice anonymized — its fulfilled deletion request is drawn
+    // from the registrants at random, so it can be in the field, and then
+    // anywhere in the list: a tombstone has no handle and prints as a neutral
+    // "Player" (`username` null). So the assertion is the rule, not one
+    // position: everybody listed with a handle has the handle their profile
+    // carries, nobody without one is a live profile, and no real name is in
+    // the props.
+    $mainCup = Competition::withoutBrandScope()->where('brand_id', $brand->getKey())->where('name', 'Main Cup')->firstOrFail();
+    $teamIds = Entrant::withoutBrandScope()->where('competition_id', $mainCup->getKey())->pluck('competition_team_id');
+    $userIds = CompetitionTeamMember::withoutBrandScope()->whereIn('competition_team_id', $teamIds)->pluck('user_id');
+    $profiles = ParticipantProfile::query()->whereIn('user_id', $userIds)->get();
+    $erased = $profiles->whereNotNull('anonymized_at');
+    $members = collect($participants['teams'])->flatMap(static fn (array $team): array => $team['members']);
+
+    expect($userIds)->not->toBeEmpty()
+        ->and($members)->toHaveCount($userIds->count())
+        ->and($members->pluck('username')->filter()->sort()->values()->all())
+        ->toBe($profiles->whereNull('anonymized_at')->pluck('username')->filter()->sort()->values()->all())
+        ->and($members->whereNull('username'))->toHaveCount($erased->count())
+        ->and($members->every(static fn (array $member): bool => array_keys($member) === ['username', 'profileUrl']))->toBeTrue();
+
+    $json = json_encode($participants, JSON_THROW_ON_ERROR);
+
+    foreach ($profiles->whereNull('anonymized_at') as $profile) {
+        expect($json)->not->toContain($profile->display_name);
+    }
 });
 
 /**

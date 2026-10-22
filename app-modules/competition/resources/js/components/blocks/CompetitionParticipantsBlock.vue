@@ -2,12 +2,15 @@
 import { Link } from '@inertiajs/vue3';
 import { useId } from 'vue';
 
+import PersonHandle from '../public/PersonHandle.vue';
+
 /**
  * The "Participants" page block (D-CMP-46): the teams entered in a
  * competition and, under each name, its players as handles (ADR-0065) —
  * never real names, and the competition's page holds the full list. A player
- * without a handle (erased, or a profile that never arrived) is a neutral
- * "Player". Resolved by `CompetitionParticipantsBlock::resolve()`;
+ * is printed by `PersonHandle`, the component the competition and team pages
+ * use: a neutral "Player" for somebody without a handle (erased, or a profile
+ * that never arrived). Resolved by `CompetitionParticipantsBlock::resolve()`;
  * `found: false` renders nothing, an empty field says so.
  */
 const props = defineProps<{
@@ -73,16 +76,7 @@ const headingId = useId();
                     class="flex flex-wrap gap-x-3 text-sm text-text-muted"
                 >
                     <li v-for="(member, at) in team.members" :key="at">
-                        <Link
-                            v-if="member.handle && member.profileUrl"
-                            :href="member.profileUrl"
-                            class="underline underline-offset-4"
-                            >@{{ member.handle }}</Link
-                        >
-                        <template v-else-if="member.handle"
-                            >@{{ member.handle }}</template
-                        >
-                        <template v-else>{{ $t('Player') }}</template>
+                        <PersonHandle :person="member" />
                     </li>
                 </ul>
             </li>

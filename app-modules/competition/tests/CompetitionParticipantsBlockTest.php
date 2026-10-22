@@ -13,6 +13,8 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Identity\Events\BrandMembershipProfileUpdated;
+use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -20,8 +22,43 @@ use Konventix\Platform\Models\Brand;
  * competition's public page shows. The handle (ADR-0065) is the only thing
  * that names a player; the real name, the e-mail, the account's ULID and the
  * team's invite code never reach the props, whether or not a template would
- * print them.
+ * print them. The people are worked out by `Support\ParticipantHandles` and
+ * carried as `RosterMemberData`, the same as the competition and team pages
+ * (D-CMP-50), so this file asserts that shape and not a second one.
  */
+
+/**
+ * A person as Identity announces them, with a profile visibility Community
+ * gates the link on (the shared `competitionParticipantName()` announces
+ * `internal` and no brand membership) and, with `$brand`, as a member of that
+ * brand's community. Prefixed: helper names are process-global
+ * (.ai/rules/tests.md).
+ */
+function cmpParticipantsAnnounce(string $userId, string $displayName, string $username, string $visibility, Brand $brand): void
+{
+    event(new UserProfileUpdated(
+        userId: $userId,
+        email: $username.'@example.test',
+        displayName: $displayName,
+        username: $username,
+        tagline: null,
+        statusEmoji: null,
+        socialLinks: [],
+        visibility: $visibility,
+        listedInAttendees: true,
+        locale: 'de',
+        updatedAt: now()->toIso8601String(),
+    ));
+
+    event(new BrandMembershipProfileUpdated(
+        userId: $userId,
+        brandId: (string) $brand->getKey(),
+        avatarUrl: null,
+        bannerUrl: null,
+        firstSeenAt: now()->subDay()->toIso8601String(),
+        updatedAt: now()->toIso8601String(),
+    ));
+}
 
 /**
  * A team with the given players on its roster (oldest first) and an entry in
@@ -97,8 +134,8 @@ it('lists the teams holding a slot with their players as handles, and nothing a 
             'name' => 'Rocket Rascals',
             'incomplete' => false,
             'members' => [
-                ['handle' => 'zaphod', 'profileUrl' => null],
-                ['handle' => 'trillian', 'profileUrl' => null],
+                ['username' => 'zaphod', 'profileUrl' => null],
+                ['username' => 'trillian', 'profileUrl' => null],
             ],
         ]]);
 
@@ -165,24 +202,43 @@ it('prints no handle for a person who was erased or whose profile never arrived,
     $props = (new CompetitionParticipantsBlock)->resolve(['competitionId' => $competition->id]);
 
     expect($props['teams'][0]['members'])->toBe([
-        ['handle' => 'visible', 'profileUrl' => null],
-        ['handle' => null, 'profileUrl' => null],
-        ['handle' => null, 'profileUrl' => null],
+        ['username' => 'visible', 'profileUrl' => null],
+        ['username' => null, 'profileUrl' => null],
+        ['username' => null, 'profileUrl' => null],
     ])->and(json_encode($props))->not->toContain('Erika')->not->toContain('erased');
 });
 
-it('links a handle to the profile only where Community is active for the brand', function (): void {
+it('links a handle to the profile only where Community is active and a guest may open the profile', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     [, $competition] = cmpParticipantsCompetition($brand);
-    cmpParticipantsTeam($competition, 'Linked', [['zaphod', 'Zaphod Beeblebrox']]);
+    [, $ids] = cmpParticipantsTeam($competition, 'Linked', [['zaphod', 'Zaphod Beeblebrox'], ['trillian', 'Tricia McMillan']]);
     $block = new CompetitionParticipantsBlock;
 
-    expect($block->resolve(['competitionId' => $competition->id])['teams'][0]['members'][0]['profileUrl'])->toBeNull();
+    // Community is off for the brand: a handle and no link at all, whatever
+    // the profile's visibility says (ADR-0065 point 2).
+    cmpParticipantsAnnounce($ids[0], 'Zaphod Beeblebrox', 'zaphod', 'public', $brand);
+    cmpParticipantsAnnounce($ids[1], 'Tricia McMillan', 'trillian', 'internal', $brand);
 
+    expect($block->resolve(['competitionId' => $competition->id])['teams'][0]['members'])->toBe([
+        ['username' => 'zaphod', 'profileUrl' => null],
+        ['username' => 'trillian', 'profileUrl' => null],
+    ]);
+
+    // Community's projections listen only while it is active, so the people
+    // announce themselves again once it is. The rendering is shared by every
+    // visitor, so it carries the guest's links: the public profile links, the
+    // brand-internal one — a link that would 404 for a guest — does not.
     $this->activateModule('community', $brand);
+    cmpParticipantsAnnounce($ids[0], 'Zaphod Beeblebrox', 'zaphod', 'public', $brand);
+    cmpParticipantsAnnounce($ids[1], 'Tricia McMillan', 'trillian', 'internal', $brand);
+    $this->app->forgetScopedInstances();
+    $this->withBrand($brand);
 
-    expect($block->resolve(['competitionId' => $competition->id])['teams'][0]['members'][0])->toBe(['handle' => 'zaphod', 'profileUrl' => '/u/zaphod']);
+    expect($block->resolve(['competitionId' => $competition->id])['teams'][0]['members'])->toBe([
+        ['username' => 'zaphod', 'profileUrl' => '/u/zaphod'],
+        ['username' => 'trillian', 'profileUrl' => null],
+    ]);
 });
 
 it('caps the list and says how many teams the competition\'s page has beyond it', function (): void {

@@ -819,14 +819,10 @@ declare namespace Konventix {
                     readonly timezone: string | null;
                     readonly competition: Konventix.Competition.Data.Blocks.CompetitionCardData | null;
                 };
-                export type ParticipantMemberData = {
-                    readonly handle: string | null;
-                    readonly profileUrl: string | null;
-                };
                 export type ParticipantTeamData = {
                     readonly name: string;
                     readonly incomplete: boolean;
-                    readonly members: Konventix.Competition.Data.Blocks.ParticipantMemberData[];
+                    readonly members: Konventix.Competition.Data.RosterMemberData[];
                 };
             }
         }

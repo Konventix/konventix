@@ -340,14 +340,14 @@ describe('CompetitionParticipantsBlock', () => {
                 name: 'Rocket Rascals',
                 incomplete: false,
                 members: [
-                    { handle: 'zaphod', profileUrl: null },
-                    { handle: 'trillian', profileUrl: '/u/trillian' },
+                    { username: 'zaphod', profileUrl: null },
+                    { username: 'trillian', profileUrl: '/u/trillian' },
                 ],
             },
             {
                 name: 'Half Full',
                 incomplete: true,
-                members: [{ handle: null, profileUrl: null }],
+                members: [{ username: null, profileUrl: null }],
             },
         ],
         more: 0,

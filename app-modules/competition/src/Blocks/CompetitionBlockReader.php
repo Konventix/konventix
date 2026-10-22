@@ -6,8 +6,8 @@ namespace Konventix\Competition\Blocks;
 
 use Illuminate\Support\Collection;
 use Konventix\Competition\Data\Blocks\CompetitionCardData;
-use Konventix\Competition\Data\Blocks\ParticipantMemberData;
 use Konventix\Competition\Data\Blocks\ParticipantTeamData;
+use Konventix\Competition\Data\RosterMemberData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\SignupState;
@@ -17,10 +17,9 @@ use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\EventSummary;
-use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Support\ParticipantHandles;
 use Konventix\Platform\Blocks\ViewerIndependent;
-use Konventix\Platform\Modules\ModuleGate;
 
 /**
  * What the four Competition page-builder blocks read (D-CMP-46), in one
@@ -227,13 +226,17 @@ final class CompetitionBlockReader
     }
 
     /**
-     * Each team's players as handles, oldest member first. A person whose
-     * profile is erased, or never arrived, has no handle and is listed as a
-     * player without one; a profile link exists only where Community does
-     * (ADR-0065 §2).
+     * Each team's players as handles, oldest member first, worked out by the
+     * one implementation every participant surface shares
+     * ({@see ParticipantHandles}, ADR-0065): a person with no handle — erased,
+     * or a profile that never arrived — is a `RosterMemberData` with a null
+     * `username` and the component prints the neutral "Player". A profile link
+     * exists only where Community is active and a *guest* may open that
+     * profile: the block is viewer-independent, so its rendering is the guest's
+     * and a link a visitor could not follow is not in it.
      *
      * @param  list<string>  $teamIds
-     * @return array<string, list<ParticipantMemberData>>
+     * @return array<string, list<RosterMemberData>>
      */
     private function handlesOf(array $teamIds): array
     {
@@ -243,24 +246,15 @@ final class CompetitionBlockReader
             ->orderBy('id')
             ->get(['competition_team_id', 'user_id']);
 
-        /** @var array<string, string|null> $handles */
-        $handles = ParticipantProfile::query()
-            ->whereIn('user_id', $members->pluck('user_id')->unique()->values()->all())
-            ->whereNull('anonymized_at')
-            ->pluck('username', 'user_id')
-            ->all();
+        $people = app(ParticipantHandles::class)->for(
+            array_values($members->pluck('user_id')->unique()->map(strval(...))->all()),
+            null,
+        );
 
-        $linkable = app(ModuleGate::class)->isActive('community');
         $rosters = [];
 
         foreach ($members as $member) {
-            $handle = $handles[$member->user_id] ?? null;
-            $handle = is_string($handle) && $handle !== '' ? $handle : null;
-
-            $rosters[$member->competition_team_id][] = new ParticipantMemberData(
-                handle: $handle,
-                profileUrl: $handle !== null && $linkable ? '/u/'.$handle : null,
-            );
+            $rosters[$member->competition_team_id][] = $people[$member->user_id] ?? new RosterMemberData(username: null, profileUrl: null);
         }
 
         return $rosters;
