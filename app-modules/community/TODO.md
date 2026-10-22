@@ -14,6 +14,12 @@ starting point for that phase.
 
 ## Next
 
+- [ ] **A word filter for chat lines** — a later follow-up, not 0.35.0
+      (decision log Round 12, D-RES-14 answer): `PostMessage::guardBody()`
+      checks length only, and the row tickets' group name ships with a length
+      limit and organiser moderation instead; one shared filter for both is
+      the follow-up.
+
 - [ ] Slice 26 (galleries) is the next Community work in `docs/ROADMAP.md`;
       groups and clans come after it. Nothing else scheduled.
 - [ ] Every room of an event (shoutbox, competition, match) is closed only by

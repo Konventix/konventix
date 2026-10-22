@@ -5,7 +5,8 @@ Amends ADR-0064 in its shape: the same two switches, both default off, both
 required, assembled from contract events — for a second disclosure, the place
 a person will sit. Relies on ADR-0065 (what a public page prints), ADR-0052
 (profile visibility), ADR-0004 (modules read each other's data only through
-events) and D-RES-07 (the public seat plan).
+events) and D-RES-07 (the public seat plan). §2 is narrowed by ADR-0090: an
+unpicked place of a row ticket's row names nobody, not the claim's registrant.
 
 ## Context
 

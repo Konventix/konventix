@@ -147,6 +147,11 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   and the signed-in viewer's own seats; see "The public seat plan block"
   below. Where the event and the person both agreed, the occupancy also
   carries the handle of the person on a place (ADR-0089).
+- **Seat rows and row claims** (*planned for 0.35.0*, D-RES-09 … D-RES-14,
+  ADR-0090; see "Row tickets" below) — a row the organiser formed by hand
+  (`resource_seat_rows`, `resources.seat_row_id`/`seat_row_position`,
+  projected from the document's `seatRows`) and the claim of a row ticket that
+  books every place of it.
 
 ## Does not own
 
@@ -160,7 +165,7 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
 | Game servers and match sessions | **GameOps** (ADR-0012). |
 | Matches, brackets, tournament schedules that need a room | **Competition** |
 | A brand's static pages, the page composer, the block registry and the page caches | **Platform**. The block that shows a seat plan on such a page is Resources' own (`public-seatplan`, D-RES-07): Platform keeps no list of other modules' blocks (ADR-0003). |
-| Notifying a holder that a booking expired or a seat was released | **Messaging**. No mail is sent for a plan-conflict release in v1 (operator decision 2026-09-10). |
+| Notifying a holder that a booking expired or a seat was released | **Messaging**. No mail is sent for a plan-conflict release in v1 (operator decision 2026-09-10). *Planned for 0.35.0* (D-RES-13): the row-ticket seat reminders and the "your row moved" notice are Resources' own templates and triggers (ADR-0048 point 3), delivered by Messaging. |
 | Which roles may book on someone else's behalf | **Platform** (per-brand role data, ADR-0013) |
 | Raster backgrounds of a plan | **Platform** media library (`MediaPicker`); Resources stores a media id. |
 
@@ -846,6 +851,53 @@ plans in one block,
 choosing or booking a seat on the public page (the picker stays in the
 purchase flow), rotating the public plan.
 
+## Row tickets (planned for 0.35.0 — ADR-0090)
+
+Decision log Round 12 (D-REG-27 … D-RES-14), design
+`docs/superpowers/specs/2026-10-22-row-tickets-design.md`, slices in milestone
+0.35.0 (#610 … #615). Not built yet; this section says what the module
+will be once they land.
+
+- **Rows** (D-RES-09, D-RES-11). The editor's "Form row" turns any selected
+  places into a `seatRow` of the document (label, groups-only); a place is in
+  at most one row and may also be in a layout group. `SavePlan` projects rows
+  into `resource_seat_rows` and `resources.seat_row_id` / `seat_row_position`
+  (natural ref order). A save that would add to, take from, delete, block or
+  recategorise a *booked* row is refused without a `release` resolution: a
+  row ticket is moved, never thinned.
+- **Row claims** (D-REG-27, D-RES-10). A row ticket's seating grant carries a
+  size range; its claim holds **every place of one completely empty row**, one
+  booking per place under `resource_bookings_no_overlap`, and its `quantity` is
+  the row's seat count — more places than admissions on purpose. The checkout
+  takes the smallest fitting empty row through `Platform\Seating\RowSeating`
+  (`HoldRowForRegistration`: `SKIP LOCKED` on the row, all-or-nothing in a
+  savepoint, a clocked hold of 30 minutes that `resources:expire-holds`
+  expires per claim, no clock on a type with approval); confirmation
+  confirms it or takes a row again, a deferred settlement (bank transfer or
+  the entrance, ADR-0071) confirms it too, and only the registration's end
+  releases it — rejection, withdrawal, or an unpaid order an operator cancels
+  by hand from Commerce's lists, which the pending list of row tickets links
+  to. Moving a
+  row (`MoveRowClaim`, the buyer's switch or the organiser's move) maps picks
+  by position and corrects the quota through `Platform\Seating\SeatUnitLedger`.
+  `AssignPlacesToRegistration`'s re-pick refuses a row claim.
+- **Seats inside the row** (D-RES-12). Only a ticket's holder picks (or an
+  organiser), only in the claim's row; a move or a given-up seat re-holds the
+  place unbound, so the row never has a free place. Organisers swap holders
+  and move rows from the seat assignment page.
+- **Reminders and the list** (D-RES-13): `resources:remind-row-seats` at 09:00
+  event time 7 days and 1 day before the start, to unpicked holders and to a
+  buyer with tickets not handed out; an organiser list of unpicked holders.
+- **Display** (D-RES-14). A row claim's places read `blocked` on the public
+  plan, with `rowBlocks` in the cached occupancy; hover "Blocked by row
+  ticket" and, only while the event's seat-names switch is on, the group name
+  and, for a picked seat, the handle ADR-0089 allows. An unbound row seat names
+  nobody (ADR-0089 §2 narrowed); the console always shows the group name and
+  the holders' real names. The group name (`resource_claims.group_name`, 40
+  characters, no word filter) is set by the buyer until the event starts;
+  organisers edit or clear any. Booking events carry
+  `seatRowId`/`seatRowLabel` for Admission's tickets and check-in.
+
 ## Settled questions
 
 - Capacity greater than one: per type, `unit` or `quantity` mode (ADR-0034).
@@ -876,7 +928,9 @@ purchase flow), rotating the public plan.
   Resources fills the slot and answers the seats from its own tables (ADR-0003,
   ADR-0004), and a viewer without `view-resources` sees no panel and no error.
 - When a registrant picks: after confirmation, never in the registration
-  form and never with a hold at submit (operator decision 2026-09-10).
+  form and never with a hold at submit (operator decision 2026-09-10). The
+  one exception from 0.35.0 is a row ticket's row, held by the system at
+  checkout on a clock (ADR-0090); nobody picks before confirmation even then.
 - The public seat plan (D-RES-07): one plan per block, read-only, occupancy as
   free / occupied / blocked without identity, from cached lazy endpoints and
   never an SSR prop; Resources registers the block itself; the signed-in
