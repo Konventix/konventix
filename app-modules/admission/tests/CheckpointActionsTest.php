@@ -10,6 +10,7 @@ use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Models\EventStation;
 
 /**
  * Door checkpoints from the console (entrance PWA design §4.3): create and
@@ -124,4 +125,127 @@ it('refuses to delete a door with a device, a door with a check-in, and the cons
 
     // Derivation: three refusals, so all three rows are still there.
     expect(Checkpoint::withoutBrandScope()->count())->toBe(3);
+});
+
+/**
+ * D-ADM-09 (#620): a door may name the station of its event's plan it stands
+ * at, from Admission's own read model. Local helpers are prefixed
+ * `checkpointStation*`.
+ */
+function checkpointStationOf(string $eventId, array $state = []): EventStation
+{
+    return EventStation::factory()->forEvent($eventId)->state($state)->create();
+}
+
+it('binds a door to a station of its event, and clears it with null', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
+    $station = checkpointStationOf($eventId);
+    $save = app(SaveCheckpoint::class);
+
+    $door = $save->handle($summary, null, 'North gate', null, $station->id);
+    expect($door->fresh()->station_id)->toBe($station->id);
+
+    // A rename that sends the door's whole form keeps it; null clears it.
+    $save->handle($summary, $door, 'Main gate', null, $station->id);
+    expect($door->fresh()->station_id)->toBe($station->id);
+
+    $save->handle($summary, $door, 'Main gate', null, null);
+    expect($door->fresh()->station_id)->toBeNull();
+});
+
+it('lets two doors share a station, and a door has only one', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
+    $desk = checkpointStationOf($eventId, ['name' => 'Desk']);
+    $gate = checkpointStationOf($eventId, ['name' => 'Gate']);
+    $save = app(SaveCheckpoint::class);
+
+    $laneOne = $save->handle($summary, null, 'Lane 1', null, $desk->id);
+    $laneTwo = $save->handle($summary, null, 'Lane 2', null, $desk->id);
+    $save->handle($summary, $laneTwo, 'Lane 2', null, $gate->id);
+
+    expect($laneOne->fresh()->station_id)->toBe($desk->id)
+        ->and($laneTwo->fresh()->station_id)->toBe($gate->id);
+});
+
+it('refuses a station that is not the event\'s own, not on its plan, or unknown', function (string $case): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
+    $station = match ($case) {
+        'another event' => checkpointStationOf((string) Str::ulid()),
+        'another brand' => tap(checkpointStationOf($eventId), fn (EventStation $row) => $row->forceFill(['brand_id' => ticketOperatorBrand()->id])->save()),
+        'withdrawn' => checkpointStationOf($eventId, ['published' => false]),
+        'switched off' => checkpointStationOf($eventId, ['active' => false]),
+        'removed' => checkpointStationOf($eventId, ['removed' => true]),
+        'unknown' => EventStation::factory()->forEvent($eventId)->make(),
+    };
+    $save = app(SaveCheckpoint::class);
+    $existing = $save->handle($summary, null, 'Existing');
+
+    // Creating and renaming are refused alike, and nothing is written.
+    $created = checkpointActionsFailure(fn () => $save->handle($summary, null, 'North gate', null, $station->id));
+    $renamed = checkpointActionsFailure(fn () => $save->handle($summary, $existing, 'Existing', null, $station->id));
+
+    expect($created->errors())->toHaveKey('stationId')
+        ->and($renamed->errors())->toHaveKey('stationId')
+        ->and(Checkpoint::withoutBrandScope()->doors()->where('event_id', $eventId)->count())->toBe(1)
+        ->and($existing->fresh()->station_id)->toBeNull();
+})->with(['another event', 'another brand', 'withdrawn', 'switched off', 'removed', 'unknown']);
+
+it('never gives the console checkpoint a station', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
+    $station = checkpointStationOf($eventId);
+    $console = Checkpoint::factory()->forEvent($eventId)->create(['kind' => CheckpointKind::Console]);
+
+    $failure = checkpointActionsFailure(fn () => app(SaveCheckpoint::class)->handle($summary, $console, 'Console', null, $station->id));
+
+    expect($failure->errors())->toHaveKey('checkpoint')
+        ->and($console->fresh()->station_id)->toBeNull();
+});
+
+it('keeps a binding whose station left the plan, through a rename, but accepts no other gone station', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
+    $station = checkpointStationOf($eventId);
+    $save = app(SaveCheckpoint::class);
+    $door = $save->handle($summary, null, 'North gate', null, $station->id);
+
+    $station->forceFill(['published' => false])->save();
+    $other = checkpointStationOf($eventId, ['removed' => true]);
+
+    // The unchanged binding is not "chosen" again, so the rename goes through ...
+    $renamed = $save->handle($summary, $door, 'Main gate', null, $station->id);
+    // ... while choosing a gone station is refused.
+    $refused = checkpointActionsFailure(fn () => $save->handle($summary, $door, 'Main gate', null, $other->id));
+
+    expect($renamed->fresh()->station_id)->toBe($station->id)
+        ->and($renamed->fresh()->name)->toBe('Main gate')
+        ->and($refused->errors())->toHaveKey('stationId');
+});
+
+it('leaves the pickup switch alone when a door is bound to a pickup station (I-CK1)', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $summary = ticketEventSummary($brand, $eventId);
+    $pickup = checkpointStationOf($eventId, ['type' => 'pickup']);
+    $save = app(SaveCheckpoint::class);
+
+    $plain = $save->handle($summary, null, 'Infopoint', null, $pickup->id);
+    $handing = $save->handle($summary, null, 'Info desk', true, $pickup->id);
+    $unbound = $save->handle($summary, $handing, 'Info desk', null, null);
+
+    // Derivation: binding sets no switch; a door that hands over keeps doing so
+    // when the station is taken away.
+    expect($plain->fresh()->hands_over_pickups)->toBeFalse()
+        ->and($plain->fresh()->handsOverPickups())->toBeFalse()
+        ->and($handing->fresh()->hands_over_pickups)->toBeTrue()
+        ->and($unbound->fresh()->hands_over_pickups)->toBeTrue()
+        ->and($unbound->fresh()->station_id)->toBeNull();
 });

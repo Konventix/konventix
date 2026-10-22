@@ -1,3 +1,5 @@
 badge
 check-ins
+infopoint
+station
 tickets

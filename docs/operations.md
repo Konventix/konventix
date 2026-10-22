@@ -563,6 +563,20 @@ no device re-pairing. The flag is Admission's and independent of the pickup
 station on the hall plan, which is what the shop names as the place to
 collect (D-COM-25); put the tablet at that station.
 
+From 0.35.0 (D-ADM-09, #620) a checkpoint can also name the **station of the
+event's plan it stands at**: Checkpoints, add or rename, choose a **Station**
+(the stations of the published plan that are switched on; check-in and pickup
+first). The tab shows the station with a "Show on plan" link, and the tablets
+show "Station: …" in their header with the next sync. It is guidance only:
+choosing a pickup station does **not** tick *Pickup point* — the tab says so
+and offers *Hand over pickups here* in one click, and says the opposite when a
+checkpoint hands over pickups but stands at no pickup station. A station that is
+withdrawn, switched off or removed keeps the binding ("No longer on the plan",
+and the tablets show nothing) until you pick another. **After the deploy run
+`vendor/bin/sail artisan resources:replay-stations` once** (the same command
+Commerce's pickup point needed): Admission keeps its own copy of the stations,
+and plans drawn before it existed fill it from that run. It is idempotent.
+
 It works **online only**: there is no offline queue for handovers, a tablet
 without uplink says so and does nothing, and nothing of an order is stored on
 the device (the sheet holds it in memory and drops it for the next guest, on

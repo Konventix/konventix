@@ -55,6 +55,7 @@ use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
 use Konventix\Admission\Listeners\MoveAdmissionDataOnAccountsMerged;
 use Konventix\Admission\Listeners\ProjectAdmissionSeat;
 use Konventix\Admission\Listeners\ProjectEventDaysOnEventDaysChanged;
+use Konventix\Admission\Listeners\ProjectEventStation;
 use Konventix\Admission\Listeners\ProjectEventSummary;
 use Konventix\Admission\Listeners\ProjectPerson;
 use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
@@ -115,6 +116,7 @@ use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Events\ResourceBookingStanding;
+use Konventix\Resources\Events\StationChanged;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
 
@@ -390,6 +392,12 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(ResourceBookingConfirmed::class, [ProjectAdmissionSeat::class, 'handleConfirmed']);
         Event::listen(ResourceBookingReleased::class, [ProjectAdmissionSeat::class, 'handleReleased']);
         Event::listen(ResourceBookingStanding::class, [ProjectAdmissionSeat::class, 'handleStanding']);
+
+        // D-ADM-09 (#620): the stations of the events' hall plans, so a door
+        // can name the one it stands at from Admission's own read model,
+        // keyed by the station id alone. `resources:replay-stations` is the
+        // backfill.
+        Event::listen(StationChanged::class, ProjectEventStation::class);
 
         // ADR-0059, #292 §9: holder changes and invitations.
         Event::listen(AdmissionHolderAssigned::class, [RecordHolderMetrics::class, 'handleAssigned']);

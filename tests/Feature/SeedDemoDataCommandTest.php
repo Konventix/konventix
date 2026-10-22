@@ -10,6 +10,7 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Admission\Models\EventStation;
 use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PickupProgress;
@@ -237,6 +238,14 @@ it('seeds checkpoints, entrance devices and real check-ins', function () {
         ->and(Checkpoint::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(4)
         // The main entrance of every edition is the pickup point (ADR-0087 point 6).
         ->and(Checkpoint::withoutBrandScope()->where('event_id', $live->getKey())->where('hands_over_pickups', true)->pluck('name')->all())->toBe(['Main entrance']);
+
+    // D-ADM-09: the LAN's main entrance stands at the plan's one pickup
+    // station, which Admission learnt from StationChanged like any other
+    // consumer; the crew door stands nowhere.
+    $pickupStation = EventStation::withoutBrandScope()->where('event_id', $live->getKey())->where('type', 'pickup')->sole();
+    expect($pickupStation->isOnPlan())->toBeTrue()
+        ->and(Checkpoint::withoutBrandScope()->where('event_id', $live->getKey())->pluck('station_id', 'name')->all())
+        ->toBe(['Main entrance' => $pickupStation->id, 'Crew door' => null]);
 
     $devices = EntranceDevice::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
     expect($devices)->toHaveCount(6)

@@ -28,6 +28,8 @@ import CameraView from './CameraView.vue';
 const props = defineProps<{
     eventName: string;
     checkpointName: string;
+    /** "Station: Einlass Nord (Check-in)": where the checkpoint stands on the plan, if it does. */
+    stationLabel: string | null;
     syncState: 'synced' | 'signature_only' | 'offline';
     queued: number;
     rejectedUnseen: number;
@@ -265,6 +267,9 @@ watch(
             <div class="where">
                 <strong class="event">{{ eventName }}</strong>
                 <span class="checkpoint">{{ checkpointName }}</span>
+                <span v-if="stationLabel" class="station" data-test="station">{{
+                    stationLabel
+                }}</span>
             </div>
             <span :class="['pill', syncState]">
                 {{
@@ -456,6 +461,7 @@ watch(
     margin-right: auto;
 }
 .checkpoint,
+.station,
 .queued {
     color: var(--text-muted);
 }

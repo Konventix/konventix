@@ -59,6 +59,7 @@ const {
     pairFailed,
     eventName,
     checkpointName,
+    stationLabel,
     syncState,
     pendingCount,
     sync,
@@ -167,6 +168,7 @@ onUnmounted(() => {
                 v-model:direction="scanDirection"
                 :event-name="eventName"
                 :checkpoint-name="checkpointName"
+                :station-label="stationLabel"
                 :sync-state="syncState"
                 :queued="pendingCount"
                 :rejected-unseen="rejectedUnseen"
