@@ -24,6 +24,8 @@ export type Reason =
     | 'taken'
     | 'not-in-category'
     | 'unavailable'
+    | 'row-reserved'
+    | 'groups-reserved'
     | 'swap';
 
 export type PlaceContext = {
@@ -53,6 +55,12 @@ export function placeReason(context: PlaceContext): Reason {
         case 'held':
         case 'booked':
             return 'taken';
+        // Row tickets (ADR-0090, D-RES-14): not taken by a person but kept
+        // for a row ticket, or for groups — said as such, never "taken".
+        case 'row-reserved':
+            return 'row-reserved';
+        case 'groups-reserved':
+            return 'groups-reserved';
         case 'free':
             return context.selectedIds.length >= context.quantity
                 ? 'swap'
@@ -114,6 +122,8 @@ export function stateText(reason: Reason): string {
         taken: trans('Taken'),
         'not-in-category': trans('Not in your category'),
         unavailable: trans('Unavailable'),
+        'row-reserved': trans('Reserved for a row ticket'),
+        'groups-reserved': trans('Reserved for groups'),
         swap: trans('Free, swaps'),
     };
 
@@ -128,6 +138,10 @@ export function hintFor(reason: Reason): string | null {
             return trans('This place is not in your category.');
         case 'unavailable':
             return trans('This place is not available.');
+        case 'row-reserved':
+            return trans('This place belongs to a row ticket.');
+        case 'groups-reserved':
+            return trans('This row is kept for groups with a row ticket.');
         default:
             return null;
     }

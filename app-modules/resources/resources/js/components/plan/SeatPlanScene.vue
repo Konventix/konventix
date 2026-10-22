@@ -82,6 +82,12 @@ import { sameView } from './viewpoints';
  * host's (`PlanSeatLabels` in the `#overlay` slot); this is the part a screen
  * reader and a small seat reach.
  *
+ * `titles` (ADR-0090, D-RES-14) are whole sentences for the places that need more
+ * than "state, name": a place a row ticket blocks says "A-1: Blocked by row
+ * ticket · Clan XY · @berta" on the public plan and "A-1: Reihe 3 · Row ticket ·
+ * Clan XY · Anna Beispiel" in the console. A place with an entry here uses it
+ * for its tooltip and accessible name instead of the default.
+ *
  * Not the keyboard path: the SVG is an image with a pointer; the list the
  * picker's Accessibility button reveals is the same choice as buttons.
  * Every ineligible place still renders, hatched and with a text state in
@@ -137,6 +143,8 @@ const props = withDefaults(
         fill?: boolean;
         /** Who is on a place, in words, by place id (the public plan's handles): part of its tooltip and accessible name. */
         names?: Record<string, string>;
+        /** The whole tooltip and accessible name of a place, by place id, where the default state-and-name sentence is not enough (row tickets). */
+        titles?: Record<string, string>;
     }>(),
     {
         claim: null,
@@ -147,6 +155,7 @@ const props = withDefaults(
         showUnavailable: false,
         fill: false,
         names: () => ({}),
+        titles: () => ({}),
     },
 );
 
@@ -370,6 +379,11 @@ function onTap(point: Point): void {
 /** The hover tooltip and accessible name of one place: its label, and with a claim its state. */
 function placeTitle(item: RenderedPlace): string {
     const label = placeLabel(item.element);
+    const title = props.titles[item.element.id];
+
+    if (title !== undefined) {
+        return title;
+    }
 
     if (props.claim === null && !props.readonly) {
         return label;

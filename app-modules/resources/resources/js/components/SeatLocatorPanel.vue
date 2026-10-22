@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trans } from 'laravel-vue-i18n';
 import { computed, ref, useId } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -24,6 +25,12 @@ import type { SeatSubjectKind } from './plan/useSeatLocation';
  * page (the desk's own last view, remembered per device). The plan folds away
  * (`aria-expanded`); the words stay. A ticket that has no place of its own but
  * whose registration holds some says so instead of claiming them.
+ *
+ * A row ticket's holder (ADR-0090, #615) is told the way the ticket tells it:
+ * "Reihe 3, Platz A-4" for a seat they picked, "Reihe 3 – Platz noch nicht
+ * gewählt" while they have not — never the row's other places as if they were
+ * theirs. The plan rings the picked seat, or every place of the row when none
+ * is picked yet.
  *
  * Without `view-resources` — `available` false, or a 403 — it renders nothing
  * and shows no error: a desk account that may check people in need not see the
@@ -57,9 +64,14 @@ const shown = computed(
         props.available && ids.value.length > 0 && status.value !== 'forbidden',
 );
 
+/** The places the plan rings: the seat each guest has, or — a row ticket's holder who has not picked — the row. */
 const highlightedPlaceIds = computed(() => [
     ...new Set(
-        entries.value.flatMap((entry) => entry.places.map((place) => place.id)),
+        entries.value.flatMap((entry) =>
+            entry.places.length > 0
+                ? entry.places.map((place) => place.id)
+                : (entry.row?.placeIds ?? []),
+        ),
     ),
 ]);
 
@@ -67,8 +79,17 @@ function nameOf(id: string): string {
     return props.subjectNames?.[id] ?? '';
 }
 
-function placeText(place: Konventix.Resources.Data.LocatedPlaceData): string {
-    return [place.ref, place.zone, place.category]
+function placeText(
+    place: Konventix.Resources.Data.LocatedPlaceData,
+    row: Konventix.Resources.Data.LocatedRowData | null,
+): string {
+    return [
+        row === null
+            ? place.ref
+            : trans(':row, place :place', { row: row.label, place: place.ref }),
+        place.zone,
+        place.category,
+    ]
         .filter((part): part is string => !!part)
         .join(' · ');
 }
@@ -125,13 +146,28 @@ function placeText(place: Konventix.Resources.Data.LocatedPlaceData): string {
                         {{ nameOf(entry.subjectId) }}:
                     </span>
                     <span
-                        v-if="entry.places.length === 0"
+                        v-if="entry.places.length === 0 && entry.row"
+                        class="text-text"
+                        data-test="seat-locator-row"
+                    >
+                        {{
+                            $t(':row – place not chosen yet', {
+                                row: entry.row.label,
+                            })
+                        }}
+                    </span>
+                    <span
+                        v-else-if="entry.places.length === 0"
                         class="text-text-muted"
                     >
                         {{ $t('No seat assigned') }}
                     </span>
                     <span v-else class="text-text">
-                        {{ entry.places.map(placeText).join('; ') }}
+                        {{
+                            entry.places
+                                .map((place) => placeText(place, entry.row))
+                                .join('; ')
+                        }}
                     </span>
                     <span
                         v-if="entry.fromRegistration"

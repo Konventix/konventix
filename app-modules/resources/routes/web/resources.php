@@ -18,6 +18,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\AdmissionSeatController;
 use Konventix\Resources\Http\Controllers\MySeatplanController;
+use Konventix\Resources\Http\Controllers\RowGroupNameController;
 use Konventix\Resources\Http\Controllers\SeatAvailabilityController;
 use Konventix\Resources\Http\Controllers\SeatPickController;
 
@@ -38,6 +39,11 @@ Route::middleware(['auth'])->group(function (): void {
 
     Route::get('/my/registrations/{registration}/seat/availability', [SeatAvailabilityController::class, 'show'])
         ->name('resources.seating.availability');
+
+    // The group name of a row ticket's row (ADR-0090, D-RES-14), until the event
+    // starts: the claim's registrant only, like the picker.
+    Route::put('/my/registrations/{registration}/seat/group-name', [RowGroupNameController::class, 'update'])
+        ->name('resources.seating.group-name');
 
     // The picker per ticket (#292 §6.4): the same page for one admission,
     // opened to its holder and to the buyer who manages the group.

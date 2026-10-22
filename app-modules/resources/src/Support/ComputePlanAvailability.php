@@ -13,6 +13,7 @@ use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\SeatRow;
 
 /**
  * The picker's availability map (design §7.4): one state per place of the
@@ -35,6 +36,15 @@ use Konventix\Resources\Models\ResourceClaim;
  * with the occupant's registration id — which the map holds for the
  * picker's `mine` — left behind, so one computation per event and three
  * seconds serves both audiences.
+ *
+ * **Rows (ADR-0090, D-RES-14).** A place that a row ticket's claim holds,
+ * held or confirmed, is a *row place*: the map carries the claim's id (an
+ * internal key, never in an answer) and whether the place is in a groups-only
+ * row. The picker names such a place "reserved for a row ticket" to everybody
+ * who does not own it, and a free place of an empty groups-only row "reserved
+ * for groups" to a single ticket; the public plan reads every row place as
+ * `blocked`, and {@see publicRowClaims()} says which places one row ticket
+ * blocks.
  */
 final class ComputePlanAvailability
 {
@@ -56,11 +66,18 @@ final class ComputePlanAvailability
         /** @var array<string, PlaceState> $states */
         $states = [];
 
-        foreach ($shared as $placeId => [$base, $occupied, $occupant]) {
+        foreach ($shared as $placeId => $entry) {
+            [$base, $occupied, $occupant] = $entry;
+            // Maps cached before the rows existed have no fifth and sixth key.
+            $rowClaimId = $entry[4] ?? null;
+            $groupsOnly = $entry[5] ?? false;
             $placeId = (string) $placeId;
             $states[$placeId] = match (true) {
                 isset($own[$placeId]) => PlaceState::Mine,
-                $occupied !== null && $occupant !== $claim->registration_id => PlaceState::from($occupied),
+                $occupied !== null && $occupant !== $claim->registration_id => $rowClaimId !== null
+                    ? PlaceState::RowReserved
+                    : PlaceState::from($occupied),
+                $groupsOnly && $base === PlaceState::Free->value && ! $claim->isRowClaim() => PlaceState::GroupsReserved,
                 default => PlaceState::from($base),
             };
         }
@@ -79,18 +96,25 @@ final class ComputePlanAvailability
      * else free. Identity never leaves the shared map: the occupant's
      * registration id is read past, not copied.
      *
+     * A place a row ticket holds is blocked, not occupied (ADR-0090,
+     * D-RES-14): the whole row is the group's, and the public plan draws it
+     * like any other place nobody else can take.
+     *
      * @return array<string, PublicPlaceState>
      */
     public function publicStates(string $brandId, string $eventId, string $planId): array
     {
         $states = [];
 
-        foreach ($this->shared($brandId, $eventId) as $placeId => [$base, $occupied, , $mapPlanId]) {
+        foreach ($this->shared($brandId, $eventId) as $placeId => $entry) {
+            [$base, $occupied, , $mapPlanId] = $entry;
+
             if ($mapPlanId !== $planId) {
                 continue;
             }
 
             $states[(string) $placeId] = match (true) {
+                ($entry[4] ?? null) !== null => PublicPlaceState::Blocked,
                 $occupied !== null => PublicPlaceState::Occupied,
                 $base === PlaceState::Unavailable->value => PublicPlaceState::Blocked,
                 default => PublicPlaceState::Free,
@@ -101,14 +125,35 @@ final class ComputePlanAvailability
     }
 
     /**
+     * The places each row ticket blocks on one plan: claim id => place ids, in
+     * the plan's order. The claim id is the key the public answer folds away —
+     * `PublicSeatplanReader` turns it into one block per claim and keeps no
+     * id, and reads a claim's group name only when the event allows it.
+     *
+     * @return array<string, list<string>>
+     */
+    public function publicRowClaims(string $brandId, string $eventId, string $planId): array
+    {
+        $claims = [];
+
+        foreach ($this->shared($brandId, $eventId) as $placeId => $entry) {
+            if ($entry[3] === $planId && ($entry[4] ?? null) !== null) {
+                $claims[(string) $entry[4]][] = (string) $placeId;
+            }
+        }
+
+        return $claims;
+    }
+
+    /**
      * The event's shared map, three seconds fresh (stale-while-revalidate
      * past that, one refill at a time — `BrandCache`).
      *
-     * @return array<string, array{0: string, 1: string|null, 2: string|null, 3: string|null}>
+     * @return array<string, array{0: string, 1: string|null, 2: string|null, 3: string|null, 4?: string|null, 5?: bool}>
      */
     private function shared(string $brandId, string $eventId): array
     {
-        /** @var array<string, array{0: string, 1: string|null, 2: string|null, 3: string|null}> */
+        /** @var array<string, array{0: string, 1: string|null, 2: string|null, 3: string|null, 4?: string|null, 5?: bool}> */
         return app(BrandCache::class)->rememberIn(
             $brandId,
             'seating:'.$eventId,
@@ -119,7 +164,7 @@ final class ComputePlanAvailability
     }
 
     /**
-     * @return array<string, array{0: string, 1: string|null, 2: string|null, 3: string|null}> place id => [base, occupant state, occupant registration, plan id]
+     * @return array<string, array{0: string, 1: string|null, 2: string|null, 3: string|null, 4: string|null, 5: bool}> place id => [base, occupant state, occupant registration, plan id, the row claim holding it, whether it is in a groups-only row]
      */
     private function sharedMap(string $brandId, string $eventId): array
     {
@@ -128,7 +173,15 @@ final class ComputePlanAvailability
         $places = Resource::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->whereIn('plan_id', $planIds)
-            ->get(['id', 'plan_id', 'is_published', 'blocked']);
+            ->get(['id', 'plan_id', 'is_published', 'blocked', 'seat_row_id']);
+
+        // Rows that keep singles out (D-RES-11); a dissolved row is not read.
+        $groupsOnlyRows = array_flip(array_map(strval(...), SeatRow::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('plan_id', $planIds)
+            ->where('groups_only', true)
+            ->pluck('id')
+            ->all()));
 
         $map = [];
 
@@ -138,22 +191,35 @@ final class ComputePlanAvailability
                 null,
                 null,
                 $place->plan_id,
+                null,
+                $place->seat_row_id !== null && isset($groupsOnlyRows[$place->seat_row_id]),
             ];
         }
 
-        ResourceBooking::withoutBrandScope()
+        $bookings = ResourceBooking::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->whereIn('resource_id', $places->modelKeys())
             ->whereIn('state', BookingState::occupyingValues())
-            ->get(['resource_id', 'registration_id', 'state'])
-            ->each(function (ResourceBooking $booking) use (&$map): void {
-                $map[$booking->resource_id] = [
-                    $map[$booking->resource_id][0],
-                    $booking->state === BookingState::Held ? PlaceState::Held->value : PlaceState::Booked->value,
-                    $booking->registration_id,
-                    $map[$booking->resource_id][3],
-                ];
-            });
+            ->get(['resource_id', 'registration_id', 'state', 'claim_id']);
+
+        // Which of the claims behind the bookings are row tickets' (ADR-0090).
+        $rowClaims = array_flip(array_map(strval(...), ResourceClaim::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('id', $bookings->pluck('claim_id')->filter()->unique()->values()->all())
+            ->whereNotNull('row_seats_min')
+            ->pluck('id')
+            ->all()));
+
+        $bookings->each(function (ResourceBooking $booking) use (&$map, $rowClaims): void {
+            $map[$booking->resource_id] = [
+                $map[$booking->resource_id][0],
+                $booking->state === BookingState::Held ? PlaceState::Held->value : PlaceState::Booked->value,
+                $booking->registration_id,
+                $map[$booking->resource_id][3],
+                $booking->claim_id !== null && isset($rowClaims[$booking->claim_id]) ? $booking->claim_id : null,
+                $map[$booking->resource_id][5],
+            ];
+        });
 
         return $map;
     }

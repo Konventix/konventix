@@ -24,6 +24,7 @@ use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationAmendment;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceType;
 
 /**
@@ -308,7 +309,8 @@ final class DemoRegistrationSeeder
      * submission takes the plan's demo row ("Reihe 1", eight seats) through
      * the real checkout hold, and its quota counts the row's seats, not the
      * four people (D-REG-28). Only where the plan has a row of the category
-     * (`$rowSeatType`, the LAN's seats). Idempotent on the type.
+     * (`$rowSeatType`, the LAN's seats). Idempotent on the type. The clan gives
+     * its row a name (#615).
      *
      * @param  Collection<int, User>  $members
      */
@@ -337,7 +339,13 @@ final class DemoRegistrationSeeder
 
         $rowTicket->quotas()->attach($quota);
 
-        $this->submit->handle($rowTicket, $members->first()->getKey(), $this->plainForm());
+        $registration = $this->submit->handle($rowTicket, $members->first()->getKey(), $this->plainForm());
+
+        // The clan's name on its row (D-RES-14): what the plan view and the
+        // buyer's page show, and the public plan where the event shows names.
+        ResourceClaim::withoutBrandScope()
+            ->where('registration_id', $registration->getKey())
+            ->update(['group_name' => 'Demo Clan']);
     }
 
     /**

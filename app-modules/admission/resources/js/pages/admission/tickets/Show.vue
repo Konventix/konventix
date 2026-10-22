@@ -100,7 +100,7 @@ const props = defineProps<Props>();
                 :holder-username="props.holderUsername"
                 :role="props.role"
                 :valid-range="props.validRange"
-                :seat-label="props.seat?.placeLabel ?? null"
+                :seat-label="props.seat?.wording ?? null"
                 :checked-in="props.checkedIn"
             />
 

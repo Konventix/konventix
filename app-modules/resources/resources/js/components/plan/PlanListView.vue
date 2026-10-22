@@ -27,6 +27,11 @@ import { placeLabel } from './labels';
  * `names` (ADR-0089) says who is on a place when that person agreed to be
  * named: their handle, a link to their profile where a visitor may open it.
  * Nothing else of them is ever here.
+ *
+ * `stateTexts` (ADR-0090, D-RES-14) rename the state of the places a row ticket
+ * blocks — "Blocked by row ticket · Clan XY" instead of "Unavailable" — by place
+ * id; the handle keeps its own line. A place without an entry says what its
+ * reason says.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
@@ -44,8 +49,15 @@ const props = withDefaults(
         selectedIds?: string[];
         /** The people on places who agreed to be named, by place id. */
         names?: Record<string, SeatName>;
+        /** What the state of a place is called, by place id, where it is more than its reason says (row tickets). */
+        stateTexts?: Record<string, string>;
     }>(),
-    { claim: null, selectedIds: () => [], names: () => ({}) },
+    {
+        claim: null,
+        selectedIds: () => [],
+        names: () => ({}),
+        stateTexts: () => ({}),
+    },
 );
 
 const emit = defineEmits<{
@@ -142,7 +154,8 @@ function describe(element: Element): string {
                             <span class="font-medium">{{
                                 placeLabel(element)
                             }}</span>
-                            <span class="text-xs">{{
+                            <span class="text-xs" data-list-place-state>{{
+                                stateTexts[element.id] ??
                                 stateText(reasonOf(element))
                             }}</span>
                             <span

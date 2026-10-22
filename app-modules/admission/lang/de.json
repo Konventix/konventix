@@ -7,6 +7,8 @@
     ":handle has reserved it for you.": ":handle hat es für dich reserviert.",
     ":holder — checked in as if scanned at the door, with you recorded as the person who let them in.": ":holder — wird eingecheckt, als wäre am Einlass gescannt worden; du wirst als die Person erfasst, die den Einlass gewährt hat.",
     ":name is removed for good. This only works while no device and no check-in belongs to it.": ":name wird endgültig entfernt. Das geht nur, solange kein Gerät und kein Check-in dazugehört.",
+    ":row – place not chosen yet": ":row – Platz noch nicht gewählt",
+    ":row, place :place": ":row, Platz :place",
     "A mailed invitation works only for that address. A copied link works for whoever opens it first.": "Eine per E-Mail verschickte Einladung gilt nur für diese Adresse. Ein kopierter Link gilt für die Person, die ihn zuerst öffnet.",
     "A reset removes the pairing and everything stored on this device. To use it again you need a new pairing link.": "Beim Zurücksetzen werden die Kopplung und alles, was auf diesem Gerät gespeichert ist, entfernt. Um es wieder zu nutzen, brauchst du einen neuen Kopplungslink.",
     "A ticket is waiting for you": "Ein Ticket wartet auf dich",

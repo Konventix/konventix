@@ -7,6 +7,7 @@ namespace Konventix\Admission\Data;
 use Carbon\CarbonImmutable;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\SeatWording;
 use Konventix\Admission\Support\TicketReference;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
@@ -132,7 +133,7 @@ final class AttendeeRowData extends Data
             email: self::nullableString($admission->getAttribute('holder_email'))
                 ?? self::nullableString($admission->getAttribute('buyer_email')),
             ticketType: self::nullableString($admission->getAttribute('type_name')) ?? $admission->role,
-            seat: self::nullableString($admission->getAttribute('seat_label')),
+            seat: self::seatWords($admission),
             seatCategory: self::nullableString($admission->getAttribute('seat_category')),
             registrationId: $registrationId,
             registrationShortId: $registrationId === null ? null : strtoupper(substr($registrationId, -8)),
@@ -151,6 +152,25 @@ final class AttendeeRowData extends Data
             canCheckOut: $actions['canCheckOut'],
             owedDoorChecks: $actions['owedDoorChecks'],
         );
+    }
+
+    /**
+     * The seat column: the ticket's own place, worded with its row when it is
+     * in one ("Reihe 3, Platz 4"); a row ticket whose holder has not picked
+     * says "Reihe 3 – Platz noch nicht gewählt" instead of listing the row's
+     * places (ADR-0090, #615); anything else is the places as they were.
+     */
+    private static function seatWords(Admission $admission): ?string
+    {
+        $label = self::nullableString($admission->getAttribute('seat_label'));
+
+        if ((int) $admission->getAttribute('has_own_seat') === 1) {
+            return $label === null ? null : SeatWording::picked(self::nullableString($admission->getAttribute('seat_row_label')), $label);
+        }
+
+        $unboundRow = self::nullableString($admission->getAttribute('unbound_row_label'));
+
+        return $unboundRow === null ? $label : SeatWording::unpicked($unboundRow);
     }
 
     private static function nullableString(mixed $value): ?string

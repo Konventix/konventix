@@ -55,6 +55,8 @@ const fill = computed(() => {
         case 'taken':
             return STATE_FILL.taken;
         case 'unavailable':
+        case 'row-reserved':
+        case 'groups-reserved':
             return STATE_FILL.unavailable;
         default:
             return tokenVar(props.category?.token ?? null);
@@ -62,6 +64,14 @@ const fill = computed(() => {
 });
 
 const hatched = computed(() => !isSelectable(props.reason));
+
+/** A place nobody may take at all — blocked, or kept for a row ticket or for groups (ADR-0090) — is cross-hatched; a taken one is hatched. */
+const blocked = computed(
+    () =>
+        props.reason === 'unavailable' ||
+        props.reason === 'row-reserved' ||
+        props.reason === 'groups-reserved',
+);
 
 /** Two thirds the shorter side, so a symbol never overruns a narrow shape. */
 const symbolSize = computed(
@@ -125,9 +135,7 @@ const badgeGlyphFrame = computed(() =>
         :shape="element.shape"
         :origin="origin"
         :rotation="element.rotation"
-        :fill="
-            reason === 'unavailable' ? 'url(#seat-blocked)' : 'url(#seat-hatch)'
-        "
+        :fill="blocked ? 'url(#seat-blocked)' : 'url(#seat-hatch)'"
     />
     <use
         v-if="category"

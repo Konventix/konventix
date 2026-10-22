@@ -54,8 +54,9 @@ function located(
     subjectId: string,
     places: ReturnType<typeof place>[],
     fromRegistration = false,
+    row: Located['row'] = null,
 ): Located {
-    return { subjectId, fromRegistration, places };
+    return { subjectId, fromRegistration, places, row };
 }
 
 let requests: string[] = [];
@@ -103,7 +104,14 @@ function mountPanel(props: Record<string, unknown> = {}) {
             ...props,
         },
         global: {
-            mocks: { $t: (key: string) => key },
+            mocks: {
+                $t: (key: string, replace: Record<string, string> = {}) =>
+                    Object.entries(replace).reduce(
+                        (text, [name, value]) =>
+                            text.replace(`:${name}`, value),
+                        key,
+                    ),
+            },
             stubs: { EventPlanEmbed },
         },
     });
@@ -150,6 +158,53 @@ describe('SeatLocatorPanel', () => {
         expect(wrapper.find('[data-test="seat-locator-toggle"]').exists()).toBe(
             false,
         );
+    });
+
+    it('says "Reihe 3, place A-04" for a seat picked in a row ticket\'s row, and rings the seat', async () => {
+        answer = () =>
+            json({
+                admissions: [
+                    located('t1', [place('p4', 'A-04')], false, {
+                        id: 'row-3',
+                        label: 'Reihe 3',
+                        placeIds: ['p4', 'p5', 'p6'],
+                    }),
+                ],
+                users: [],
+            });
+
+        const wrapper = mountPanel();
+        await flushPromises();
+
+        expect(wrapper.get('[data-test="seat-locator-entry"]').text()).toBe(
+            'Anna Beispiel: Reihe 3, place A-04 · North · Standard',
+        );
+        expect(embeds.at(-1)).toMatchObject({ highlightedPlaceIds: ['p4'] });
+    });
+
+    it('says the row alone, and rings the whole row, for a holder who has not picked', async () => {
+        answer = () =>
+            json({
+                admissions: [
+                    located('t1', [], false, {
+                        id: 'row-3',
+                        label: 'Reihe 3',
+                        placeIds: ['p4', 'p5', 'p6'],
+                    }),
+                ],
+                users: [],
+            });
+
+        const wrapper = mountPanel();
+        await flushPromises();
+
+        expect(wrapper.get('[data-test="seat-locator-entry"]').text()).toBe(
+            'Anna Beispiel: Reihe 3 – place not chosen yet',
+        );
+        expect(wrapper.text()).not.toContain('No seat assigned');
+        expect(embeds.at(-1)).toMatchObject({
+            highlightedPlaceIds: ['p4', 'p5', 'p6'],
+        });
     });
 
     it("says when the places are the registration's and not the ticket's", async () => {

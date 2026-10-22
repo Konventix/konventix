@@ -178,6 +178,8 @@ it('reports every place as free, occupied or blocked, and never says by whom', f
         // ADR-0089: names are off until the event and the person both say so.
         'namesEnabled' => false,
         'names' => [],
+        // ADR-0090: no row ticket holds a place of this plan.
+        'rowBlocks' => [],
     ]);
 
     // No registration, claim or user id anywhere in the body.

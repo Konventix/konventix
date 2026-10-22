@@ -158,6 +158,12 @@ final class AttendeeListQuery implements Query
                 'latest.scanned_at as last_scanned_at',
                 'latest.checkpoint_kind as last_checkpoint_kind',
                 DB::raw('coalesce(seat.place_label, regseat.labels) as seat_label'),
+                // ADR-0090 (#615): the own seat's row, and the one row all of
+                // a registration's unbound places are in — `AttendeeRowData`
+                // words them (the locale is the viewer's, not the query's).
+                DB::raw('seat.seat_row_label as seat_row_label'),
+                DB::raw('case when seat.id is not null then 1 else 0 end as has_own_seat'),
+                DB::raw('regseat.row_label as unbound_row_label'),
                 DB::raw('case when seat.id is not null then seat.resource_type_name else regseat.type_names end as seat_category'),
             ]);
 
@@ -202,7 +208,8 @@ final class AttendeeListQuery implements Query
     /**
      * The places each registration of the event holds without a ticket
      * binding, one row per registration: its labels and category names in
-     * natural order, the lowest natural key to sort on, and the category ids.
+     * natural order, the lowest natural key to sort on, the category ids and,
+     * when all of them are in one row (ADR-0090), that row's label.
      */
     private function unboundSeats(string $brandId, string $eventId): QueryBuilder
     {
@@ -216,6 +223,9 @@ final class AttendeeListQuery implements Query
             ->selectRaw("string_agg(place_label, ', ' order by {$key}, place_label) as labels")
             ->selectRaw('string_agg(distinct resource_type_name, \', \') as type_names')
             ->selectRaw("min({$key}) as sort_key")
+            // One row for all of them (a row ticket's unpicked seats): the
+            // label of the single row every unbound place is in, else null.
+            ->selectRaw('case when count(*) = count(seat_row_id) and count(distinct seat_row_id) = 1 then min(seat_row_label) end as row_label')
             ->selectRaw('array_agg(distinct resource_type_id::text) as type_ids');
     }
 

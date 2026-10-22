@@ -12,6 +12,10 @@ import type { PlaceCounts } from './publicSeatplan';
  * is hatched, not available cross-hatched, the viewer's own carries the
  * check. The swatches are plain CSS over the design tokens, not the scene's
  * SVG patterns, whose units are millimetres of the plan.
+ *
+ * A row ticket's places (ADR-0090, D-RES-14) are their own line, "Blocked by row
+ * ticket", with the cross-hatch of any place nobody can take; the viewer's own
+ * row, outlined on the plan, is the last line when they have one.
  */
 type Category = Konventix.Resources.Data.CategoryData;
 
@@ -19,6 +23,8 @@ defineProps<{
     categories: Category[];
     counts: PlaceCounts;
     hasOwn: boolean;
+    /** The viewer has a row ticket whose row is outlined on the plan. */
+    hasOwnRow?: boolean;
 }>();
 
 const SWATCH =
@@ -64,6 +70,18 @@ const CROSS_HATCH = `${HATCH}, repeating-linear-gradient(-45deg, var(--text-mute
                 {{ $t('Unavailable') }} ({{ counts.blocked }})
             </li>
             <li
+                v-if="counts.rowBlocked > 0"
+                class="inline-flex items-center gap-1"
+                data-legend="row-blocked"
+            >
+                <span
+                    :class="SWATCH"
+                    :style="{ background: CROSS_HATCH }"
+                    aria-hidden="true"
+                />
+                {{ $t('Blocked by row ticket') }} ({{ counts.rowBlocked }})
+            </li>
+            <li
                 v-if="hasOwn"
                 class="inline-flex items-center gap-1 text-success"
                 data-legend="mine"
@@ -76,6 +94,18 @@ const CROSS_HATCH = `${HATCH}, repeating-linear-gradient(-45deg, var(--text-mute
                     <Check class="size-2.5" />
                 </span>
                 {{ $t('Yours') }}
+            </li>
+            <li
+                v-if="hasOwnRow"
+                class="inline-flex items-center gap-1 text-text"
+                data-legend="own-row"
+            >
+                <span
+                    :class="SWATCH"
+                    :style="{ borderColor: 'var(--accent)' }"
+                    aria-hidden="true"
+                />
+                {{ $t('Your row') }}
             </li>
         </ul>
     </div>

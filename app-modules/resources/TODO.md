@@ -14,9 +14,10 @@
         `invariants.ts`), warnings, the `row_booked` conflict without
         `release`, the row claim columns on `resource_claims` (design §4).
         Follow-ups it found:
-    - [ ] The organiser's plan view (read-only, F3b) and the embedded plan do
+    - [x] The organiser's plan view (read-only, F3b) and the embedded plan do
           not draw row outlines yet; `PlanRowOutlines.vue` already takes the
           view's orientation, so the display slice (#615) only mounts it.
+          Done in #615: `PlanViewScene` outlines the booked rows.
     - [ ] The registrant's picker (`SeatPickerReader`) still gets the whole
           document, `seatRows` and `seatRowId` included: harmless today (a row
           label is what the buyer is meant to see), but #613 decides what the
@@ -26,8 +27,8 @@
           gives that plan places and a row at the same time. Done in #612:
           the LAN plan gets "Reihe 1" (eight seats, groups only) and the
           "Clan row" ticket takes it.
-    - [ ] `resource_claims.group_name` joins the claim's GDPR export and
-          erasure with the slice that writes it (#615).
+    - [x] `resource_claims.group_name` joins the claim's GDPR export and
+          erasure with the slice that writes it (#615). Done in #615.
   - [x] #612 The checkout row hold: `Platform\Seating\RowSeating` bound by
         `Seating\ResourcesRowSeating`, `HoldRowForRegistration` (first fit,
         smallest fitting row, `SKIP LOCKED`, all-or-nothing in a savepoint,
@@ -45,8 +46,9 @@
     - [ ] A confirmed row ticket without a row has no action of its own on
           the unplaced page yet; it is listed first, and the organiser's move
           (`MoveRowClaim`) is #613's.
-    - [ ] The design's §10 trailing `seatRowId`/`seatRowLabel` on the
+    - [x] The design's §10 trailing `seatRowId`/`seatRowLabel` on the
           booking events are not added here (#615 needs them for display).
+          Done in #615.
   - [ ] #613 Seats inside the row: holder-only pick in the row, unbind
         instead of release, the paths that must not unseat a row,
         `MoveRowClaim` with position mapping, `SwapRowSeats`, the Row tickets
@@ -56,10 +58,23 @@
         holders list and attention count, the pending list (approval, unpaid
         transfer, unpaid door payment) linking to Commerce's hand-cancellation
         lists (design §8).
-  - [ ] #615 Display: row places `blocked` with `rowBlocks` on the public
-        plan, hover texts, no name on an unbound row seat, the console's row
-        fields, `SetRowGroupName`, `seatRowId`/`seatRowLabel` on the booking
-        events (design §9).
+  - [x] #615 Display: row places `blocked` with `rowBlocks` on the public
+        plan, hover texts ("Blocked by row ticket", the group name and the
+        handle only under the event's seat-names switch), no name on an
+        unbound row seat, the console's row fields and hover, the picker's
+        "reserved for a row ticket / for groups", `MySeatplanData::$rowPlaceIds`,
+        `SetRowGroupName` (buyer field on "Meine Registrierung", organiser
+        field in the plan view's details), `seatRowId`/`seatRowLabel` on the
+        booking events and Admission's "Reihe 3, Platz 4" (design §9, SPEC
+        "As built"). Follow-ups it leaves:
+    - [ ] The Row tickets tab (#613) is the organiser's place to see every
+          group name at once; until it lands the plan view's details are the
+          only organiser field for `PUT admin/seating/claims/{claim}/group-name`.
+    - [ ] A shared word filter for the chat and the group names (decision log
+          D-RES-14: later, not 0.35.0).
+    - [ ] The public plan's picked-seat handles on a row show only at the
+          event's switch; a row's label is deliberately not public. If
+          operators want it, it is a new decision, not a flag here.
 
 - [x] Stations as plan elements (#567, ADR-0086, D-RES-01): `ElementKind::Station`
       with `StationType` (checkin, infopoint, tournament_desk, coffee_bar,

@@ -108,15 +108,21 @@ reading either.
   sits on, projected from Resources' `ResourceBookingConfirmed`/`Released`
   once they name an admission (#292 §5); the ticket page and the PDF name
   the seat from here. No personal data.
-  *Planned for 0.35.0* (D-RES-09, D-RES-14, ADR-0090): the booking events
-  carry `seatRowId`/`seatRowLabel`, `admission_seats` and
-  `admission_registration_seats` store them, and one wording rule
-  (`Support\SeatWording`) names "Reihe 3, Platz 4" — or, for a ticket of a
-  row ticket whose holder has not picked yet, "Reihe 3 — Platz noch nicht
-  gewählt" instead of listing the row's unbound places — on the ticket page,
-  the PDF, the attendee list and the console check-in. A row ticket's
-  admissions are ordinary admissions: check-in is never blocked by a missing
-  seat, and they are revoked only all together (D-REG-30).
+  **Rows (0.35.0, #615; D-RES-09, D-RES-14, ADR-0090):** the booking events
+  carry trailing `seatRowId`/`seatRowLabel`; `admission_seats` and
+  `admission_registration_seats` store them (`seat_row_id`, `seat_row_label`;
+  `resources:replay-seats` backfills a place projected before). One wording
+  (`Support\SeatWording`, resolved for a set of tickets by `Support\TicketSeats`
+  and carried as `TicketSeatData::$wording`) names "Reihe 3, Platz 4" for a seat
+  the holder picked in a row — or, for a ticket with no seat of its own whose
+  registration's unbound places are **all in one named row**, "Reihe 3 – Platz
+  noch nicht gewählt" instead of listing the row's places — on the ticket page,
+  the PDF (words looked up inside each page's locale window), the manager's rows
+  and the attendee list's Seat column (and its print and export); a
+  registration whose unbound places are not one row keeps the list of places
+  (#103). The console check-in desk's seat locator (Resources' slot) says the
+  same. A row ticket's admissions are ordinary admissions: check-in is never
+  blocked by a missing seat, and they are revoked only all together (D-REG-30).
 - **`Models\Person`** — this module's own holder read model (display name
   and, since ADR-0065, the handle), projected from Identity's
   `UserRegistered`/`UserProfileUpdated` and
@@ -520,7 +526,7 @@ maintains from them.
 | `UserAnonymizationRequested` (proposed) | Compliance | Hand the request to this module's `src/Gdpr/` handler; check-in records are attendance data and need an explicit answer |
 | `AdmissionLockRequested`, `AdmissionLockReleased` | Platform (dispatched by the origin module — Competition, Commerce) | Ticket locks (ADR-0085): `LockAdmissionOnLockRequested` and `ReleaseAdmissionLocksOnLockReleased`, both **synchronous**, so the lock exists (or is refused) when the origin's `event()` returns. Declared in Platform so that this module listens to one pair of events whoever asks and imports no asker |
 | `AdmissionRevoked` (own) | Admission | `ReleaseLocksOnAdmissionRevoked`, synchronous: every revocation path releases the revoked admission's ticket locks in its own commit and announces `AdmissionUnlocked` (`revoked`) |
-| `ResourceBookingConfirmed`, `ResourceBookingReleased` | Resources | `ProjectAdmissionSeat` (#292 §5): maintain `Models\AdmissionSeat` (`admission_seats`) — the place bound to an admission, for the ticket page and the ticket PDF — from a *confirmed* booking that names an `admissionId`, deleted again when that booking is released. A hold never reaches a ticket; a booking naming no admission is nobody's seat here |
+| `ResourceBookingConfirmed`, `ResourceBookingReleased`, `ResourceBookingStanding` | Resources | `ProjectAdmissionSeat` (#292 §5): maintain `Models\AdmissionSeat` (`admission_seats`) — the place bound to an admission, for the ticket page and the ticket PDF — from a *confirmed* booking that names an `admissionId`, deleted again when that booking is released; a booking naming a registration only goes to `admission_registration_seats` (#103). Since #615 both store the event's trailing `seatRowId`/`seatRowLabel`. A hold never reaches a ticket; a booking naming no admission is nobody's seat here |
 | `StationChanged` (ADR-0086, D-ADM-09) | Resources | `ProjectEventStation` keeps `Models\EventStation` (`admission_event_stations`), the station read model a door's `station_id` is shown and checked against. One upsert keyed by the station id alone (the row's primary key), `brand_id` from the payload, a rival insert absorbed in a savepoint, a removed station kept with `removed` set; ungated. Backfilled by `resources:replay-stations` |
 | `EventConcluded`, `EventCancelled` | Event | `EndHubAccessOnEventClosed` (D-HUB-01, design §4.2): a closed event has nobody inside it any more, so every `EventPresence` row of it loses `hub_access` — `concluded` or `cancelled` by which door it left through — and one `ParticipantHubAccessEnded` fires per row. Queued after commit, like the presence projection: both events fire inside the admin's transaction and a big event's sweep is thousands of rows |
 

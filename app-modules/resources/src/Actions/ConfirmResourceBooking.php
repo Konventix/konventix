@@ -13,6 +13,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Support\PlaceSeatRow;
 use RuntimeException;
 
 /**
@@ -69,6 +70,8 @@ final class ConfirmResourceBooking implements AuthorizesRows, AuthorizingAction
             $resource = $booking->resourceUnscoped();
             $type = $resource->resourceTypeUnscoped();
 
+            $row = PlaceSeatRow::of($resource);
+
             $event = new ResourceBookingConfirmed(
                 bookingId: $booking->id,
                 resourceId: $booking->resource_id,
@@ -87,6 +90,8 @@ final class ConfirmResourceBooking implements AuthorizesRows, AuthorizingAction
                 ref: $resource->ref,
                 admissionId: $booking->admission_id,
                 resourceTypeName: $type->name,
+                seatRowId: $row['id'],
+                seatRowLabel: $row['label'],
             );
 
             // Deferred to the outermost commit (design §6.1 step 7): a

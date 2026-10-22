@@ -34,5 +34,9 @@ final readonly class ResourceBookingStanding
         public ?string $ref,
         public ?string $admissionId = null,
         public ?string $resourceTypeName = null,
+        /** The row of the plan the place is in (ADR-0090, #615); null for a place in no row. Additive. */
+        public ?string $seatRowId = null,
+        /** The row's label ("Reihe 3") at the moment of the event, so a ticket can say it without reading Resources' tables. Additive. */
+        public ?string $seatRowLabel = null,
     ) {}
 }

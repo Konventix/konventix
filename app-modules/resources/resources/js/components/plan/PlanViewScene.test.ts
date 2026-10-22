@@ -102,3 +102,82 @@ describe('PlanViewScene highlights', () => {
         expect(wrapper.get('svg').attributes('data-quarter-turns')).toBe('2');
     });
 });
+
+/**
+ * A row ticket's row on the organiser's plan (ADR-0090, D-RES-14): the places
+ * the host hands over as unavailable are blocked, the booked rows are outlined
+ * with their label, state and group name as text, and a hover says row, ticket,
+ * group and occupant — or "seat not picked".
+ */
+describe('PlanViewScene row tickets', () => {
+    const seatRow = (picked: boolean) => ({
+        id: 'r3',
+        label: 'Reihe 3',
+        groupName: 'Clan XY',
+        claimId: 'claim-1',
+        picked,
+        canEditGroupName: false,
+    });
+    const entry = (
+        overrides: Partial<Konventix.Resources.Data.PlanOccupancyPlaceData>,
+    ): Konventix.Resources.Data.PlanOccupancyPlaceData => ({
+        state: 'booked',
+        holderType: 'registration',
+        registrationId: 'reg-1',
+        bookingId: 'b1',
+        holderName: null,
+        registrationUrl: null,
+        competitionEntries: [],
+        seatRow: null,
+        ...overrides,
+    });
+    const rowPlan = {
+        ...hall,
+        document: {
+            ...hall.document,
+            seatRows: [
+                { id: 'r3', label: 'Reihe 3', groupsOnly: false },
+                { id: 'r4', label: 'Reihe 4', groupsOnly: false },
+            ],
+            elements: hall.document.elements.map((e) =>
+                e.id === 'a1' || e.id === 'a2' ? { ...e, seatRowId: 'r3' } : e,
+            ),
+        },
+    };
+    const occupancy = {
+        a1: entry({ holderName: 'Anna Beispiel', seatRow: seatRow(true) }),
+        a2: entry({ seatRow: seatRow(false) }),
+    };
+
+    it('outlines a booked row with its label, state and group name, and leaves a free row to the editor', () => {
+        const wrapper = mountScene({
+            plan: rowPlan,
+            occupancy,
+            states: { a1: 'unavailable', a2: 'unavailable' },
+        });
+
+        expect(
+            wrapper
+                .findAll('[data-row-id]')
+                .map((row) => row.attributes('data-row-id')),
+        ).toEqual(['r3']);
+    });
+
+    it('says the row, the ticket, the group and the occupant on a picked seat, and "seat not picked" on the rest', () => {
+        const wrapper = mountScene({ plan: rowPlan, occupancy });
+
+        expect(wrapper.get('[data-place-id="a1"] title').text()).toBe(
+            'A-1: Reihe 3 · Row ticket · Clan XY · Anna Beispiel',
+        );
+        expect(wrapper.get('[data-place-id="a2"] title').text()).toBe(
+            'A-2: Reihe 3 · Row ticket · Clan XY · Seat not picked',
+        );
+    });
+
+    it('draws nothing of the kind for a plan with no row ticket', () => {
+        const wrapper = mountScene();
+
+        expect(wrapper.findAll('[data-row-id]')).toHaveLength(0);
+        expect(wrapper.get('[data-place-id="a1"] title').text()).toBe('A-1');
+    });
+});

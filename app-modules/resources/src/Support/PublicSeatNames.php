@@ -30,6 +30,9 @@ use Konventix\Resources\Models\SeatPerson;
  * always speak of one person, and a ticket handed to a friend names the
  * friend. An orga reservation has neither and is never named, and neither is
  * a provisional hold: a place is named once its booking is confirmed.
+ * **A row ticket's place is named only when it is picked** (ADR-0090): a
+ * booking the claim holds without a ticket is the row's, not the buyer's, so an
+ * unpicked seat names nobody and a seat bound to a ticket nobody holds does too.
  *
  * What is printed is the handle (ADR-0065): `SeatPerson::username`, nothing
  * else of the person is read here. A person with no handle has no entry —
@@ -82,7 +85,8 @@ final class PublicSeatNames
         $claims = ResourceClaim::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->whereIn('id', $bookings->pluck('claim_id')->filter()->unique()->values()->all())
-            ->pluck('registrant_user_id', 'id');
+            ->get(['id', 'registrant_user_id', 'row_seats_min'])
+            ->keyBy('id');
         $admissions = ResourceAdmission::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->whereIn('id', $bookings->pluck('admission_id')->filter()->unique()->values()->all())
@@ -92,8 +96,14 @@ final class PublicSeatNames
         $occupants = [];
 
         foreach ($bookings as $booking) {
-            $userId = ($booking->admission_id === null ? null : $admissions->get($booking->admission_id))
-                ?? ($booking->claim_id === null ? null : $claims->get($booking->claim_id));
+            $claim = $booking->claim_id === null ? null : $claims->get($booking->claim_id);
+            $userId = $booking->admission_id === null ? null : $admissions->get($booking->admission_id);
+
+            // The registrant stands in for a ticket nobody holds — except on a
+            // row ticket's claim, whose places are the group's (ADR-0090).
+            if ($userId === null && $claim !== null && $claim->row_seats_min === null) {
+                $userId = $claim->registrant_user_id;
+            }
 
             if (is_string($userId) && $userId !== '') {
                 $occupants[(string) $booking->resource_id] = $userId;
@@ -125,6 +135,50 @@ final class PublicSeatNames
                 // Community's routes, and the gate above is the topbar's.
                 profileUrl: isset($openable[$userId]) ? '/u/'.$handles[$userId] : null,
             );
+        }
+
+        return $names;
+    }
+
+    /**
+     * The group names of row tickets (ADR-0090, D-RES-14), by claim id: only
+     * a claim whose places are **confirmed** (a hold is provisional, like a
+     * handle's place) and that has a name. The one read of
+     * `resource_claims.group_name` for a public answer, and the caller makes
+     * it only while the event's switch is on — with it off the column is not
+     * even read.
+     *
+     * @param  list<string>  $claimIds
+     * @return array<string, string>
+     */
+    public function groupNamesOf(string $brandId, array $claimIds): array
+    {
+        if ($claimIds === []) {
+            return [];
+        }
+
+        $confirmed = ResourceBooking::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('claim_id', $claimIds)
+            ->where('state', BookingState::Confirmed->value)
+            ->distinct()
+            ->pluck('claim_id')
+            ->all();
+
+        if ($confirmed === []) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach (ResourceClaim::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('id', $confirmed)
+            ->whereNotNull('group_name')
+            ->pluck('group_name', 'id') as $claimId => $name) {
+            if (is_string($name) && trim($name) !== '') {
+                $names[(string) $claimId] = $name;
+            }
         }
 
         return $names;

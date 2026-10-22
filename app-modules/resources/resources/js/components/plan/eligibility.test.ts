@@ -36,6 +36,33 @@ describe('placeReason', () => {
         expect(placeReason({ ...base, state: undefined })).toBe('unavailable');
     });
 
+    it('names a place kept for a row ticket, and a free row kept for groups, and does not let either be chosen (ADR-0090)', () => {
+        expect(placeReason({ ...base, state: 'row-reserved' })).toBe(
+            'row-reserved',
+        );
+        expect(placeReason({ ...base, state: 'groups-reserved' })).toBe(
+            'groups-reserved',
+        );
+        expect(isSelectable('row-reserved')).toBe(false);
+        expect(isSelectable('groups-reserved')).toBe(false);
+        expect(stateText('row-reserved')).toBe('Reserved for a row ticket');
+        expect(stateText('groups-reserved')).toBe('Reserved for groups');
+        expect(hintFor('row-reserved')).toBe(
+            'This place belongs to a row ticket.',
+        );
+        expect(hintFor('groups-reserved')).toBe(
+            'This row is kept for groups with a row ticket.',
+        );
+        // The category still comes first: a place of another category is not "reserved" for anything.
+        expect(
+            placeReason({
+                ...base,
+                state: 'row-reserved',
+                resourceTypeId: 'vip',
+            }),
+        ).toBe('not-in-category');
+    });
+
     it('offers a free place at the cap as a swap, which stays selectable and unhatched', () => {
         expect(
             placeReason({ ...base, state: 'free', selectedIds: ['p9'] }),

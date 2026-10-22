@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { holderText, occupancyStateText } from './placeStates';
+import {
+    holderText,
+    occupancyStateText,
+    seatNotPickedText,
+    seatRowText,
+    seatRowTitle,
+} from './placeStates';
 
 /**
  * D-RES-04: what the organiser's plan says about a place, in words — the map
@@ -16,6 +22,7 @@ function entry(overrides: Partial<OccupancyPlace> = {}): OccupancyPlace {
         holderName: null,
         registrationUrl: null,
         competitionEntries: [],
+        seatRow: null,
         ...overrides,
     };
 }
@@ -63,5 +70,64 @@ describe('holderText', () => {
         expect(
             holderText(entry({ state: 'unavailable', bookingId: null })),
         ).toBeNull();
+    });
+});
+
+describe("a row ticket's place (ADR-0090, D-RES-14)", () => {
+    const seatRow = (overrides = {}) => ({
+        id: 'row-1',
+        label: 'Reihe 3',
+        groupName: 'Clan XY' as string | null,
+        claimId: 'claim-1',
+        picked: true,
+        canEditGroupName: false,
+        ...overrides,
+    });
+
+    it('reads blocked by a row ticket, not booked', () => {
+        expect(
+            occupancyStateText('booked', entry({ seatRow: seatRow() })),
+        ).toBe('Blocked by row ticket');
+        expect(occupancyStateText('booked', entry())).toBe('Booked');
+    });
+
+    it('names the row, the ticket and the group; nothing for a place of another kind', () => {
+        expect(seatRowText(entry({ seatRow: seatRow() }))).toBe(
+            'Reihe 3 · Row ticket · Clan XY',
+        );
+        expect(
+            seatRowText(entry({ seatRow: seatRow({ groupName: null }) })),
+        ).toBe('Reihe 3 · Row ticket');
+        expect(seatRowText(entry())).toBeNull();
+        expect(seatRowText(undefined)).toBeNull();
+    });
+
+    it('names the person who picked the seat, and nobody on an unpicked one', () => {
+        expect(
+            holderText(
+                entry({ holderName: 'Anna Beispiel', seatRow: seatRow() }),
+            ),
+        ).toBe('Anna Beispiel');
+        // Not even "Name not available": the seat belongs to the row.
+        expect(
+            holderText(entry({ seatRow: seatRow({ picked: false }) })),
+        ).toBeNull();
+        expect(
+            seatNotPickedText(entry({ seatRow: seatRow({ picked: false }) })),
+        ).toBe('Seat not picked');
+        expect(seatNotPickedText(entry({ seatRow: seatRow() }))).toBeNull();
+    });
+
+    it('words the hover: row, ticket, group and the occupant — or "seat not picked"', () => {
+        expect(
+            seatRowTitle(
+                'A-1',
+                entry({ holderName: 'Anna Beispiel', seatRow: seatRow() }),
+            ),
+        ).toBe('A-1: Reihe 3 · Row ticket · Clan XY · Anna Beispiel');
+        expect(
+            seatRowTitle('A-2', entry({ seatRow: seatRow({ picked: false }) })),
+        ).toBe('A-2: Reihe 3 · Row ticket · Clan XY · Seat not picked');
+        expect(seatRowTitle('A-3', entry())).toBeNull();
     });
 });

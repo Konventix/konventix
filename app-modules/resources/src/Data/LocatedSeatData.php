@@ -15,6 +15,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * whose registration holds places without a ticket binding (#103): those are
  * the ones the attendee list names for it, and the desk says so instead of
  * claiming they are this ticket's.
+ *
+ * `row` (ADR-0090, #615) is the row of a row ticket the subject belongs to:
+ * set beside the seat the holder picked in it, and on its own — `places`
+ * empty — while the holder has not picked, so the desk can say "Reihe 3 –
+ * Platz noch nicht gewählt" and ring the row instead of listing the row's
+ * places as if each were the guest's.
  */
 #[TypeScript]
 final class LocatedSeatData extends Data
@@ -27,5 +33,6 @@ final class LocatedSeatData extends Data
         public readonly bool $fromRegistration,
         #[DataCollectionOf(LocatedPlaceData::class)]
         public readonly array $places,
+        public readonly ?LocatedRowData $row = null,
     ) {}
 }
