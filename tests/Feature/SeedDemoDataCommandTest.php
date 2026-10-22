@@ -10,9 +10,10 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceSigningKey;
-use Konventix\Commerce\Enums\FulfillmentStatus;
 use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PickupProgress;
+use Konventix\Commerce\Fulfillment\PickupOrderViews;
 use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
@@ -91,7 +92,7 @@ it('seeds a LAN party and a trade fair from the same code', function () {
 
     // The LAN archetype sells merch, the trade fair does not (ADR-0080: the
     // shop is on everywhere; what differs is whether it has anything in it).
-    expect(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->count())->toBe(4)
+    expect(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->count())->toBe(5)
         ->and(Product::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0);
 
     // F5a: the merch sits under categories, so the category console and the
@@ -110,15 +111,21 @@ it('seeds a LAN party and a trade fair from the same code', function () {
         ->and(app(PickupPoints::class)->forEvent($lan->getKey(), (string) $drinks->event_id)->name())->toBe('Infopoint')
         ->and(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->where('slug', 'lanyard')->sole()->fulfillment_type)->toBe(FulfillmentType::Pickup);
 
-    // F5c (D-COM-22): one paid pre-order of the drinks, bought by a ticket
-    // holder and paid by booking, so the order page has a pickup code and a
-    // QR to show; the fair sells no drinks and has none.
-    $pickup = Order::withoutBrandScope()->where('brand_id', $lan->getKey())->where('fulfillment_type', FulfillmentType::PickupAtEvent->value)->sole();
+    // F5c/F5d (D-COM-22, D-COM-24): paid pre-orders of the drinks, bought by
+    // ticket holders and paid by booking, one at each step — paid, prepared,
+    // partly handed over, done, and a 16+ one — so the order page has a code
+    // and a QR and the pickup point's console has a row in every status; the
+    // fair sells no drinks and has none.
+    $pickups = Order::withoutBrandScope()->where('brand_id', $lan->getKey())->where('fulfillment_type', FulfillmentType::PickupAtEvent->value)->orderBy('id')->get();
+    $progress = app(PickupOrderViews::class)->forOrders($pickups);
 
-    expect($pickup->status)->toBe(OrderStatus::Paid)
-        ->and($pickup->pickup_code)->toMatch('/^[A-Z2-9]{4}-[A-Z2-9]{4}$/')
-        ->and($pickup->event_id)->toBe($drinks->event_id)
-        ->and(OrderLine::withoutBrandScope()->where('order_id', $pickup->getKey())->where('settles_kind', 'product')->sole()->fulfillment_status)->toBe(FulfillmentStatus::Paid)
+    expect($pickups)->toHaveCount(5)
+        ->and($pickups->every(fn (Order $order): bool => $order->status === OrderStatus::Paid && $order->event_id === $drinks->event_id))->toBeTrue()
+        ->and($pickups->every(fn (Order $order): bool => preg_match('/^[A-Z2-9]{4}-[A-Z2-9]{4}$/', (string) $order->pickup_code) === 1))->toBeTrue()
+        ->and(collect($progress)->map(fn ($view) => $view->progress)->countBy(fn (PickupProgress $step): string => $step->value)->all())
+        ->toBe(['paid' => 1, 'prepared' => 2, 'partial' => 1, 'done' => 1])
+        ->and(collect($progress)->contains(fn ($view): bool => $view->minimumAge === 16))->toBeTrue()
+        ->and(OrderLine::withoutBrandScope()->whereIn('order_id', $pickups->modelKeys())->where('settles_kind', 'deposit')->exists())->toBeTrue()
         ->and(Order::withoutBrandScope()->where('brand_id', $fair->getKey())->where('fulfillment_type', FulfillmentType::PickupAtEvent->value)->exists())->toBeFalse();
 
     // Nothing was seeded behind the closed gate.

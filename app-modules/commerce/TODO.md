@@ -69,12 +69,32 @@
         before its payment settles (`PlaceOrderFromCart::settleWithoutPayment`),
         so it may promise the code instead of printing it; the pickup-code
         mail that follows always carries it.
-  - [ ] F5d — the pickup point's console on `MarkLinePrepared` and
-        `HandOverLines`: open pickups of the event, search by code, name or
-        ticket, the ticket holder's name and check-in state as a hint
-        (D-COM-23), manual handover with the age confirmation, the picking
-        list (view and CSV). The reading half exists (F5c):
-        `PickupOrdersQuery` and `PickupOrderViews`.
+  - [x] #592 (F5d, D-COM-23/24/31/33, ADR-0087 point 9) — the pickup point's
+        console `/admin/events/{event}/pickups` ("Abholungen"): open pickups
+        of the event with a status filter (open, paid, prepared, partly
+        handed over, done) and its numbers, search by pickup code, buyer name
+        or e-mail, order reference and ticket reference, the order panel with
+        "prepared" per line or for all and the handover with partial
+        quantities and the age confirmation for 16/18 goods, the ticket
+        holder's name and check-in as a hint only, a 15 s refresh while the
+        tab is visible; the picking list (per variant: total, prepared, still
+        to prepare, handed over, deposit) as a page and an audited CSV; a
+        link from the Event dashboard's Commerce card; demo pickup orders at
+        every step and a 16+ drink. Everything goes through
+        `MarkLinePrepared` and `HandOverLines` — no write path of its own. See
+        SPEC.md "The pickup point's console and the picking list".
+  - [ ] Pickup at the operator's address (`pickup`, D-COM-28) has no console
+        list: the page is addressed by an event, and those orders carry none
+        (unless their product names one). A brand-wide "Abholungen" list
+        beside the event's would serve them; the Query already searches
+        across events (`[1]` null).
+  - [ ] The picking list counts every paid pickup order of the event; a
+        per-product "bought so far / still in stock" column and a printable
+        layout (packing slips per order) were not asked for.
+  - [ ] The console lists at most 500 orders per page and does the
+        step-filtering in PHP over the event's orders (one pass over ids and
+        lines). A pre-order of several thousand orders would want the step in
+        SQL; the arithmetic must stay `PickupStanding`'s.
   - [ ] The entrance PWA's pickup scan mode through Platform's
         `PickupHandover` (ADR-0087 point 6), bound by Commerce; may slip to
         0.34.x (D-PLT-24).

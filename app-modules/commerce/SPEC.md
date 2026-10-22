@@ -263,7 +263,8 @@ BaFin/ZAG licensing.
     line) — as the person who dispatched them (D-COM-31). Capability:
     `commerce.manage-products`, the shop's management capability its starting
     role holds — D-COM-31's "existing order-management permission"; no new
-    one. No screen calls them yet (F5d, the entrance app later).
+    one. The pickup point's console (F5d, below) is the screen that calls
+    them; the entrance app follows later.
   - **Bank transfer before the event (D-COM-35, #597).** A transfer for a
     `pickup_at_event` order is due at the latest on the calendar day before
     the event's first day, read on the event's own clock
@@ -405,6 +406,80 @@ BaFin/ZAG licensing.
     `commerce_checked_in_admissions`; null for an order bound to no ticket).
     **Neither hint gates anything: whoever shows the code collects.** A code of
     another brand or event is simply not found.
+- **The pickup point's console and the picking list (F5d, #592; ADR-0087
+  point 9; D-COM-23, D-COM-24, D-COM-31, D-COM-33).** The fifth and sixth step
+  of the drinks pre-order: the screen at the infopoint and the list for the
+  buying and the packing. Event-addressed
+  (`/admin/events/{event}/pickups`, `PickupAdminController`, selection class
+  `EventAddressed` like the cash desk), reached from the Event dashboard's
+  Commerce card ("Pickups (n)", once a pickup order is paid, for whoever holds
+  the capability). **Every Query and Action is the F5b/F5c one — the console
+  has no write path of its own**, and the capability is `commerce.manage-products`
+  on every route (a person who may only view products or orders gets 403 on
+  the page, both writes, the picking list and its CSV; the Query is asked
+  first, so 403 comes before any 404, and an order or event of a brand
+  outside the console's selection is simply not found).
+  - **The list** (`Fulfillment\PickupConsole`, `PickupConsoleData`) is the
+    event's paid orders with goods to collect and a pickup code, oldest paid
+    first, narrowed by a **status filter** — `open` (default: anything with a
+    unit left), `paid` (still to pack), `prepared` (packed, waiting for the
+    guest), `partial` (some units left with a guest, some still here), `done`,
+    `all` (`Enums\PickupListFilter`) — and a **search** (`PickupOrdersQuery`:
+    the pickup code however typed or scanned, the buyer's name or e-mail, the
+    order reference, and since F5d the **ticket reference** — the last eight
+    characters of the admission id the order was bound to, as the ticket and
+    the attendee list print them, with or without the hyphen). A step is
+    `Enums\PickupProgress::of()` over `PickupStanding`'s lines (the arithmetic
+    `HandOverLines` refuses on: credited units are not left), carried on
+    `PickupOrderData::$progress`, never stored. The numbers on the filter
+    (`PickupCountsData`) are over every order the search matches; one page is
+    50 orders (`limit`, "show more" in steps of 50 up to 500, `truncated` says
+    more match). The search and the filter are the server's: nothing is
+    filtered on the client.
+  - **The panel** is the order being served: the one the request names
+    (`?order=`, wherever it stands — a handover that finishes an order does
+    not pull it from under the person's hands) or, with a search and no named
+    order, the only match, so typing or scanning a whole code opens the order.
+    It shows the buyer, the code, the paid time, the ticket holder's name and
+    check-in state **as a hint that says so — whoever shows the code collects**
+    (D-COM-23: never a gate), each goods line with ordered / handed over /
+    refunded / left, its status and age mark, and the actions: **prepared** per
+    line or for all unpacked lines (`prepare`: each line one `MarkLinePrepared`;
+    a repeat is a no-op) and **hand over** (`hand-over`: a quantity per line
+    through one `HandOverLines`, defaulting to everything left; the rest
+    stays). Where a line to be handed over is marked 16 or 18 the panel asks
+    the person at the counter to confirm they checked the collector's ID
+    (D-COM-33) and does not send without it; the server refuses the same
+    without `ageConfirmed` whatever the client does. A refusal of an Action
+    (`HandoverRefusedException`) comes back as the form's `handover` error,
+    never a 500. Every move is audited as the signed-in person by F5b's events.
+    Console-only and online-only (D-COM-33): no on-site sale, no offline mode.
+  - **Refresh.** The page asks the server again every 15 s while the tab is
+    visible and no request of the panel is on its way
+    (`usePollWhileVisible`, a partial reload of the list, the panel's order and
+    the numbers), so two counters see each other's handovers; what was typed in
+    the panel survives a refresh unless that line's left quantity changed.
+  - **The picking list** (`Fulfillment\PickingListReader`, `PickingListData`;
+    `/pickups/picking-list` and `.csv`) adds the goods of the event's paid
+    pickup orders up **per product variant** (and currency): `total` (ordered
+    less credited units, never below what already left), `prepared` (every unit
+    of a line that is `prepared` or `handed_over`), `open` (the rest, the
+    packers' queue — `total = prepared + open`), `handedOver`, the SKU, and
+    the deposit (Pfand, D-COM-26) charged for those units, gross, after the
+    credit notes that took some back. The CSV is the console's Excel dialect
+    (`Platform\Exports\ExcelCsv`: BOM, `;`, formula-guarded text; the deposit
+    with a decimal comma, like the journal export) with the same numbers as
+    the page. **The download is audited** (`ExportPickingList`,
+    `commerce.picking-list.exported`, one row per brand with the event, the
+    order and row counts, never a row), before the stream starts and not at all
+    for a refused request or for an event with nothing to list.
+  - **Throttle.** Every route spends the `commerce-pickups` budget (240 a
+    minute per person: the refresh, a search and a handover share it at a busy
+    counter).
+  - **Not here:** the entrance app's scan mode and `PickupHandover` (D-PLT-24,
+    may slip to 0.34.x); a console list for `pickup` at the operator's address
+    without an event; handing back deposits (D-COM-26: returns are out of
+    scope).
 - **`Cart` and cart lines** — a person-owned reservation with **two
   lifetimes** (ADR-0047): the first Commerce root that belongs to a person
   before any order exists. While `open`, it locks stock as a quota for
@@ -1225,7 +1300,8 @@ invoices, booking payments manually, issuing refunds and credit notes, running
 dunning, managing coupons, connecting and managing the brand's settlement
 account, viewing and managing the product catalogue (which covers its
 categories, F5a, D-COM-33, and — F5b, D-COM-31 — preparing and handing over
-the goods of pickup orders, `MarkLinePrepared`/`HandOverLines`), and
+the goods of pickup orders, `MarkLinePrepared`/`HandOverLines`, and — F5d —
+the pickup point's console and picking list built on them), and
 exporting bookkeeping data. Manual payment booking and settlement account management
 are deliberately separate capabilities — one is day-to-day treasury work, the
 other changes where a brand's money goes. `commerce.shop-manager` (ADR-0045)

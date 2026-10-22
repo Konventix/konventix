@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Konventix\Commerce\Enums\FulfillmentType;
+use Konventix\Commerce\Enums\PickupProgress;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -25,7 +26,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * (pickup at the organiser).
  *
  * `open` is whether anything is left to hand over, the question the console's
- * "open pickups" list and the reminder both ask.
+ * "open pickups" list and the reminder both ask; `progress` (F5d) is the same
+ * reading in four steps — paid, prepared, partly handed over, done — which is
+ * what the console filters by.
  */
 #[TypeScript]
 final class PickupOrderData extends Data
@@ -46,6 +49,7 @@ final class PickupOrderData extends Data
         public readonly ?bool $ticketCheckedIn,
         public readonly array $lines,
         public readonly bool $open,
+        public readonly PickupProgress $progress,
         /** The highest minimum age among the lines still to hand over, null when none is restricted. */
         public readonly ?int $minimumAge,
     ) {}

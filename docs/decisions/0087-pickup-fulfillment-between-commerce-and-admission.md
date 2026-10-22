@@ -192,6 +192,35 @@ console, the picking list) and the PWA handover, which may slip to 0.34.x
      and whether the bound ticket is checked in. F5d's console and the future
      `PickupHandover::lookup()` (point 6) read it; the hints never gate.
 
+9. **The console and the picking list** (F5d, #592). The pickup point's
+   screen is Commerce's and writes nothing of its own.
+   - **Event-addressed, one capability.** `/admin/events/{event}/pickups` and
+     the picking list under it are addressed by the event (the cash desk's
+     shape), every Query and Action is the F5b/F5c one
+     (`PickupOrdersQuery`, `PickupLinesQuery`, `MarkLinePrepared`,
+     `HandOverLines`) and every route needs `commerce.manage-products`
+     (D-COM-31); an order or event outside the console's brands is not found.
+     The handover runs as the signed-in person, so the audit rows of point 4
+     name them.
+   - **An order's step is derived, never stored.** `PickupProgress` — paid
+     (something left is not packed), prepared (all left is packed), partly
+     handed over, done — is read off `PickupStanding`'s lines, the arithmetic
+     `HandOverLines` refuses on, so the filter, its numbers and the Action
+     cannot count differently. The filter and the search are the server's
+     (the numbers cover all matches, one page of 50 is built in full), and
+     the ticket reference — the tail of the admission id the order is bound
+     to — joins the code, the name and the order reference as a search key.
+   - **The hint is a hint.** The panel prints the ticket holder's name and
+     check-in state under a sentence that says whoever shows the code
+     collects (D-COM-23); the age confirmation is a checkbox on the person
+     collecting, asked while a restricted line is among the units going out
+     now and enforced by `HandOverLines` regardless (D-COM-33).
+   - **The picking list adds goods up per variant** (total, prepared, still
+     to prepare, handed over, deposit gross after credit notes), reading
+     credits the way point 4 does; its CSV is the console's Excel dialect and
+     its download is an audited record (`commerce.picking-list.exported`),
+     like the other exports — not a domain event, nothing listens.
+
 ## Alternatives considered
 
 **Snapshot the fulfillment type on the cart line.** Consistent with the
@@ -246,9 +275,11 @@ down (D-COM-31). Not taken.
   `konventix_pickup_reminders_total{brand, outcome}` joins the sale
   dashboard's "Waiting room and stock" row. Orders paid as pickup orders
   before the migration get their code from it.
-- F5d adds the console (open pickups of the event's point, search, manual
-  handover, picking list) on `MarkLinePrepared`/`HandOverLines` and the F5c
-  lookup; the PWA slice adds `PickupHandover`, Commerce's binding and
-  Admission's pickup scan mode.
+- F5d (#592) adds the console (open pickups of the event's point, search,
+  manual handover, picking list and its CSV) on `MarkLinePrepared`/
+  `HandOverLines` and the F5c lookup; it adds no table, no event and no
+  capability, one throttle (`commerce-pickups`) and one audit action
+  (`commerce.picking-list.exported`). The PWA slice adds `PickupHandover`,
+  Commerce's binding and Admission's pickup scan mode.
 - `shipping` stays an enum case: selling it needs an address, shipping costs
   and a carrier, none of which this ADR decides.

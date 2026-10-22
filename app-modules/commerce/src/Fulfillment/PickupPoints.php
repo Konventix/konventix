@@ -29,6 +29,37 @@ final class PickupPoints
     }
 
     /**
+     * An event's pickup point for the console (F5d): the event is addressed
+     * by the URL and its brand is whichever of the console's brands owns the
+     * stations — an event belongs to one brand, so the others find nothing.
+     *
+     * @param  list<string>  $brandIds  `ConsoleScope::brandIds()`
+     */
+    public function forEventInBrands(array $brandIds, string $eventId): PickupPointResolution
+    {
+        if ($brandIds === []) {
+            return PickupPointResolution::none();
+        }
+
+        $rows = EventStation::withoutBrandScope()
+            ->whereIn('brand_id', $brandIds)
+            ->where('event_id', $eventId)
+            ->where('type', EventStation::TYPE_PICKUP)
+            ->offered()
+            ->orderBy('name')
+            ->orderBy('station_id')
+            ->get(['station_id', 'name']);
+
+        $candidates = [];
+
+        foreach ($rows as $row) {
+            $candidates[] = ['stationId' => $row->station_id, 'name' => $row->name];
+        }
+
+        return new PickupPointResolution($candidates);
+    }
+
+    /**
      * One read for many events — the shop listing asks for every event its
      * `pickup_at_event` products name.
      *

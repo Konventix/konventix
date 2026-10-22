@@ -27,6 +27,11 @@ vi.mock('@/routes/admin/orders', () => ({
         url: `/admin/orders?${new URLSearchParams(options?.query).toString()}`,
     }),
 }));
+vi.mock('@/routes/admin/events/pickups', () => ({
+    index: (args: { event: string }) => ({
+        url: `/admin/events/${args.event}/pickups`,
+    }),
+}));
 vi.mock('@/routes/admin/events/pos', () => ({
     index: (args: { event: string }) => ({
         url: `/admin/events/${args.event}/pos`,
@@ -117,6 +122,26 @@ describe('EventRevenueCard', () => {
 
         expect(wrapper.find('[data-test="reversed-card"]').exists()).toBe(true);
         expect(wrapper.text()).toContain('Open: payment reversed (EUR)');
+    });
+
+    it('links to the pickup console for an account that may hand over, once a pickup order is paid (F5d)', async () => {
+        respond(200, { ...stats, canHandOver: true, pickupOrders: 4 });
+        const link = (await mountCard()).find('[data-test="pickups-link"]');
+
+        expect(link.attributes('href')).toBe('/admin/events/E1/pickups');
+        expect(link.text()).toBe('Pickups (4)');
+    });
+
+    it('offers no pickup link without the capability or without a paid pickup order (F5d)', async () => {
+        respond(200, { ...stats, canHandOver: false, pickupOrders: 4 });
+        expect(
+            (await mountCard()).find('[data-test="pickups-link"]').exists(),
+        ).toBe(false);
+
+        respond(200, { ...stats, canHandOver: true, pickupOrders: 0 });
+        expect(
+            (await mountCard()).find('[data-test="pickups-link"]').exists(),
+        ).toBe(false);
     });
 
     it('hides the cash desk link without the booking capability', async () => {
