@@ -107,6 +107,22 @@ default:
   # runner: with several agents in the repository the runners are the scarce
   # resource.
   interruptible: true
+  # One automatic retry when the runner, not the code, failed (#599): a job
+  # that hung on an overloaded host (pipeline 3411: `analyse:php` and
+  # `build:test-assets` 68 min on ci-runner, normally 2-3 min)
+  # or a runner that died used to drop the merge request from the merge train
+  # and hold every car behind it. A test failure (`script_failure`) is never
+  # retried: the code is the answer there. `job_execution_timeout` is the
+  # `timeout:` below firing (pipeline 3463: three 2-minute jobs killed at 20 min
+  # on ci-runner, reported as `server_timeout_running`, not retried).
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+      - job_execution_timeout
+      - scheduler_failure
+      - api_failure
 
 stages:
   - prepare
@@ -531,6 +547,8 @@ docs:only:
 # file nobody formatted — in about a minute and a half rather than six.
 
 verify:format:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: verify
   extends: .php-js
   variables: *offline-services
@@ -595,6 +613,8 @@ verify:format:
       fi
 
 verify:lint:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: verify
   extends: .php-js
   variables: *offline-services
@@ -637,6 +657,8 @@ verify:observability:
 ########## analyse ##########
 
 analyse:php:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: analyse
   extends: .php
   variables: *offline-services
@@ -652,6 +674,8 @@ analyse:php:
     - php artisan api:openapi --check
 
 analyse:js:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: analyse
   extends: .js
   # Tier 1. Inherits verify:lint's generated routes and actions rather than
@@ -664,6 +688,8 @@ analyse:js:
 ########## test ##########
 
 test:js:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   stage: test
   extends: .js
   # Tier 0. vitest.config.ts is deliberately standalone — no Laravel, no
@@ -674,6 +700,8 @@ test:js:
     - npm run test:js
 
 build:test-assets:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 20m
   # In `prepare`, beside the toolchain image: it is what the test stage runs
   # on, not a check of its own. `needs:` orders it after the image.
   stage: prepare
@@ -784,6 +812,8 @@ build:test-assets:
       - bootstrap/ssr/**/*.map
 
 test:php:
+  # Bounded so a hung runner fails fast and `retry` above takes over (#599).
+  timeout: 45m
   stage: test
   extends: .toolchain
   # Tier 1, and the critical path of every pipeline that runs it — so it is
