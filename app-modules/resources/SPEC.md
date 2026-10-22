@@ -48,7 +48,7 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   event and name: dimensions in millimetres, optional raster background,
   display unit, snap step, a `version` incremented per save, `published_at`,
   and the plan **document** (`konventix.plan/v1`, `PlanDocumentData`) with
-  zones, groups, places, fixtures, annotations and stations. `resource_plan_versions`
+  zones, groups, places, fixtures, annotations, stations and seat rows. `resource_plan_versions`
   keeps one row per save (source `editor|import|copy`), pruned to the last
   50 per plan.
 - **Geometry projection** — `SavePlan` projects every `place` element of the
@@ -147,11 +147,27 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   and the signed-in viewer's own seats; see "The public seat plan block"
   below. Where the event and the person both agreed, the occupancy also
   carries the handle of the person on a place (ADR-0089).
-- **Seat rows and row claims** (*planned for 0.35.0*, D-RES-09 … D-RES-14,
-  ADR-0090; see "Row tickets" below) — a row the organiser formed by hand
-  (`resource_seat_rows`, `resources.seat_row_id`/`seat_row_position`,
-  projected from the document's `seatRows`) and the claim of a row ticket that
-  books every place of it.
+- **Seat row** (D-RES-09, D-RES-11, ADR-0090, #610) — a row the organiser
+  formed by hand from any places of the plan, independent of the layout
+  `group`: an entry of the document's `seatRows` (`SeatRowData`: `id`, `label`
+  of 1 to 40 characters, `groupsOnly`) whose members are the `place` elements
+  that name it in `seatRowId` — one field, so a place is in at most one row and
+  may also be in a group. `SavePlan` projects each row into
+  `resource_seat_rows` (id = entry id; `brand_id`, `plan_id`, `event_id`,
+  `label`, `groups_only`, `seat_count`, soft deletion; the label is unique per
+  plan among live rows ignoring case) through `Plans\SeatRowProjector`, its
+  only writer, and each member's `resources.seat_row_id` and 1-based
+  `seat_row_position` — the natural order of its `ref` (text before the
+  trailing digit run, the run as a number, then label and id; `A-2` before
+  `A-10`) — in the place's own upsert. A row holds no personal data and names
+  no person.
+- **Row claims** (*planned for 0.35.0*, D-RES-10, D-REG-27, ADR-0090; see
+  "Row tickets" below) — the claim of a row ticket that books every place of a
+  row. The schema is here already: `resource_claims.seat_row_id`,
+  `row_seats_min`, `row_seats_max` and `group_name` (40 characters), written by
+  nothing yet. A row is **booked** when a claim that is not `released` names it
+  (`Plans\RowBookings::heldRows()`, one definition for the conflicts, the
+  warnings and the editor's row states).
 
 ## Does not own
 
@@ -399,6 +415,40 @@ normalisation). A switched-off station is muted, dashed and says "Inactive".
 A station needs a name and a type, is a point, and sits at the root or in a
 zone (`PlanInvariants`, mirrored by `invariants.ts`); a station id that
 belongs to another plan or brand is refused like a place id.
+
+Rows (ADR-0090, D-RES-09, D-RES-11): with two or more places selected, the
+toolbar's "Form row" button or `R` makes a row of exactly those places — "Row
+N" with the next free number, editable — taking any of them out of the row
+they were in; "Dissolve row" frees the places of the rows the selection is in.
+A row left with no place is dropped with its last one (undo brings it back),
+so nothing unreachable stays in the document. A single place's inspector names
+its row and its position there (the natural ref order, the same as the
+projection's), moves it to another row or out of every row, and has "Select
+row"; a selection of exactly a row's places is that row, whose panel edits the
+label and the groups-only switch, lists the places in position order and says
+whether a row claim holds it (`PlanEditorData::$rowStates`: absent = empty,
+`held` while a claim's booking is on its clock, `booked` otherwise, with the
+registrant, the registration link for a viewer who may open registrations and
+the group name). The element tree lists the rows as buttons (`aria-pressed`
+while exactly the row is selected) — the keyboard path to a row. The scene
+outlines each row through `PlanRowOutlines.vue` with its label at the top-left,
+upright under every turn of the view (D-RES-02), and writes "Groups only", "Held"
+and "Booked" as text after it, never colour alone; a booked row's outline is
+solid, a free row's dashed, only design tokens. A row needs a label (unique in
+the plan ignoring case), at least two places, and a `seatRowId` only on a
+place that names a row of the document (`PlanInvariants`, mirrored rule for
+rule by `invariants.ts`); a row id that belongs to another plan or brand is
+refused like a place id. The save warns, without blocking it, about a row of
+mixed categories (`row_mixed_categories`) and about singles already seated in
+a row marked groups-only (`row_groups_only_occupied`; they stay — the switch
+only keeps the next single out). Changing a booked row — a place added to or
+taken from it, the row dissolved, a member deleted, blocked or recategorised —
+is a `row_booked` conflict: one per row, 422, **no `release` resolution**
+(the dialog offers none and the save refuses even a hand-sent one), because
+releasing a place would thin a row ticket. A label or groups-only change is
+never a conflict. `SavePlan` locks the rows it touches (`FOR UPDATE`, id
+order) before it re-detects conflicts, so a checkout holding one and a save
+changing it never decide on the same stale picture.
 
 ## The seat plan scene: transform, orientation and labels
 
@@ -769,7 +819,9 @@ public` (they opt out of the group's `no-store`):
   zone, group, place, fixture, annotation and station, an inactive station
   never — and by field — each element is rebuilt without the editor's
   bookkeeping (lock, generator origin, "moved by hand", a group's layout and
-  label schema, layer). No background (a media id of the library), and the
+  label schema, layer). The rows are the console's (ADR-0090): the public
+  document has none and the answer does not even carry the `seatRows` and
+  `seatRowId` keys. No background (a media id of the library), and the
   categories are those the plan's places use, without their description.
   Whether stations and annotations are *shown* is the block's switch, applied
   in the browser.
@@ -855,16 +907,16 @@ purchase flow), rotating the public plan.
 
 Decision log Round 12 (D-REG-27 … D-RES-14), design
 `docs/superpowers/specs/2026-10-22-row-tickets-design.md`, slices in milestone
-0.35.0 (#610 … #615). Not built yet; this section says what the module
-will be once they land.
+0.35.0 (#610 … #615). The rows are built (#610); the rest is not built yet,
+and this section says what the module will be once the slices land.
 
-- **Rows** (D-RES-09, D-RES-11). The editor's "Form row" turns any selected
-  places into a `seatRow` of the document (label, groups-only); a place is in
-  at most one row and may also be in a layout group. `SavePlan` projects rows
-  into `resource_seat_rows` and `resources.seat_row_id` / `seat_row_position`
-  (natural ref order). A save that would add to, take from, delete, block or
-  recategorise a *booked* row is refused without a `release` resolution: a
-  row ticket is moved, never thinned.
+- **Rows** (D-RES-09, D-RES-11; built in #610). The editor's "Form row" turns
+  any selected places into a `seatRow` of the document (label, groups-only); a
+  place is in at most one row and may also be in a layout group. `SavePlan`
+  projects rows into `resource_seat_rows` and `resources.seat_row_id` /
+  `seat_row_position` (natural ref order). A save that would add to, take from,
+  delete, block or recategorise a *booked* row is refused without a `release`
+  resolution: a row ticket is moved, never thinned.
 - **Row claims** (D-REG-27, D-RES-10). A row ticket's seating grant carries a
   size range; its claim holds **every place of one completely empty row**, one
   booking per place under `resource_bookings_no_overlap`, and its `quantity` is

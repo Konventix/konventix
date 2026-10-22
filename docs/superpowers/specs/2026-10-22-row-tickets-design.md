@@ -652,3 +652,27 @@ and group names is a later follow-up).
 
 Deviations found during implementation are appended here with a date and the
 slice; the body above is never edited.
+
+### 2026-10-22, #610 (rows in the plan)
+
+- **A booked row is one a claim names that is not `released`** (§4.3): an
+  `unplaced` claim, such as a hold that ran out, still guards its row because
+  §6.4 lets it take the same row again. Reading the claim rather than its
+  bookings also makes a row booked the moment the claim exists.
+- **`row_booked` is one conflict per row**, not per place: `placeId` is the
+  first place the save touches (so the editor can reveal it), `PlanConflictData`
+  gains `rowId` and `rowLabel`, and the places of a booked row get no conflict
+  of their own. `guardConflicts()` refuses it whatever resolutions arrive.
+- **`PlanEditorData::$rowStates`** (§4.4) is a map by row id; a row no claim
+  holds is absent, which the editor reads as empty. `held` means a booking of
+  the claim is still on its clock.
+- **The public plan answer drops the `seatRows` and `seatRowId` keys** instead
+  of printing them empty (§4.1 says the answer stays closed).
+- **`SavePlan` locks the rows it touches** (`FOR UPDATE`, id order) before it
+  re-detects conflicts, so the checkout's `SKIP LOCKED` (§6.3) and a save
+  changing the same row see each other.
+- **The editor drops a row whose last place left it** (deleted, regenerated
+  away, moved to another row) — an empty row has nothing to select. A row with
+  one place stays and the invariant names it.
+- **No demo row**: the demo plan is an empty "awaiting layout" hall with a pickup
+  station; it gets places and a row together with the demo row ticket (§13).

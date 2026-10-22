@@ -8,11 +8,24 @@
 
 - [ ] **Row tickets, 0.35.0** (decision log Round 12, ADR-0090, design
       `docs/superpowers/specs/2026-10-22-row-tickets-design.md`). Planned:
-  - [ ] #610 Rows in the plan: `seatRows` / `seatRowId` in the document,
+  - [x] #610 Rows in the plan: `seatRows` / `seatRowId` in the document,
         "Form row", label, groups-only, `resource_seat_rows` and
         `resources.seat_row_id`/`seat_row_position`, invariants (server and
         `invariants.ts`), warnings, the `row_booked` conflict without
         `release`, the row claim columns on `resource_claims` (design §4).
+        Follow-ups it found:
+    - [ ] The organiser's plan view (read-only, F3b) and the embedded plan do
+          not draw row outlines yet; `PlanRowOutlines.vue` already takes the
+          view's orientation, so the display slice (#615) only mounts it.
+    - [ ] The registrant's picker (`SeatPickerReader`) still gets the whole
+          document, `seatRows` and `seatRowId` included: harmless today (a row
+          label is what the buyer is meant to see), but #613 decides what the
+          picker needs and should whitelist it like the public plan.
+    - [ ] The demo plan is still an empty "awaiting layout" hall, so the demo
+          data has no row; the slice that adds a demo row ticket (design §13)
+          gives that plan places and a row at the same time.
+    - [ ] `resource_claims.group_name` joins the claim's GDPR export and
+          erasure with the slice that writes it (#615).
   - [ ] #612 The checkout row hold: `Platform\Seating\RowSeating`,
         `HoldRowForRegistration` (first fit, smallest fitting row, `SKIP
         LOCKED`, all-or-nothing in a savepoint, 30-minute clock),
