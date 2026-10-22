@@ -33,6 +33,7 @@ final class RecordDeferredSettlementOnOrderLineSettlementDeferred
                 registrationId: $event->refId,
                 brandId: $event->brandId,
                 provider: $event->provider,
+                dueOn: $event->dueOn,
             );
     }
 }

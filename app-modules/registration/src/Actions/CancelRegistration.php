@@ -83,6 +83,7 @@ final class CancelRegistration implements AuthorizesRows, AuthorizingAction
                 'reason_code' => $reasonCode,
                 // ADR-0071: nothing is awaited any more.
                 'settlement_deferred_via' => null,
+                'settlement_deferred_due_on' => null,
             ])->save();
 
             event(new RegistrationCancelled(

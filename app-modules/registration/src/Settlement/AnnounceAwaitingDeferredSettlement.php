@@ -62,6 +62,7 @@ final class AnnounceAwaitingDeferredSettlement
             provider: $registration->settlement_deferred_via,
             grants: $this->grantPayloadOf($registrationType, $registration),
             awaitingSince: now()->toIso8601String(),
+            dueOn: $registration->settlement_deferred_due_on?->toDateString(),
         );
 
         $brand = app(BrandContext::class)->current();

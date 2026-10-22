@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Actions;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AfterSettlement;
@@ -14,6 +15,7 @@ use Konventix\Platform\Seating\RowHoldRequest;
 use Konventix\Platform\Seating\RowHoldResult;
 use Konventix\Resources\Actions\Concerns\TakesSeatRows;
 use Konventix\Resources\Enums\ClaimState;
+use Konventix\Resources\Enums\RowAwaiting;
 use Konventix\Resources\Enums\SeatingMode;
 use Konventix\Resources\Events\RowHoldRecorded;
 use Konventix\Resources\Events\SeatClaimCreated;
@@ -106,8 +108,12 @@ final class HoldRowForRegistration implements AuthorizesRows, AuthorizingAction
             'row_seats_min' => $request->minSeats,
             'row_seats_max' => $request->maxSeats,
         ]);
-        // brand_id from the request, not ambient context (ADR-0010).
-        $claim->forceFill(['brand_id' => $request->brandId])->save();
+        // brand_id from the request, not ambient context (ADR-0010). What the
+        // row waits for, if anything, is the organiser's pending list (#614).
+        $claim->forceFill([
+            'brand_id' => $request->brandId,
+            ...$this->awaitingOf($request),
+        ])->save();
 
         $holdMinutes = $request->runsOnClock() ? max(1, (int) config('resources.row_hold_minutes', 30)) : 0;
         $taken = $this->takeRow($claim, $window, $holdMinutes, confirm: false, onlySeatRowId: $onlySeatRowId);
@@ -145,6 +151,30 @@ final class HoldRowForRegistration implements AuthorizesRows, AuthorizingAction
             seatCount: $row->seat_count,
             holdExpiresAt: $taken['bookings'][0]->hold_expires_at?->toIso8601String(),
         );
+    }
+
+    /**
+     * Why the row will wait for its registration, as far as the request says
+     * (#614, design §8): an application waits for an organiser (`approval`);
+     * a hold with neither a clock nor an approval is an invoice type's, which
+     * waits for its payment (a free type confirms in this very transaction and
+     * `RegistrationConfirmed` clears it again). A clocked hold is an ordinary
+     * cart checkout, which its clock and the cart end by themselves — nothing
+     * to list.
+     *
+     * @return array{awaiting?: RowAwaiting, awaiting_since?: CarbonImmutable}
+     */
+    private function awaitingOf(RowHoldRequest $request): array
+    {
+        if ($request->awaitingApproval) {
+            return ['awaiting' => RowAwaiting::Approval, 'awaiting_since' => now()->toImmutable()];
+        }
+
+        if (! $request->clocked) {
+            return ['awaiting' => RowAwaiting::Invoice, 'awaiting_since' => now()->toImmutable()];
+        }
+
+        return [];
     }
 
     private function recordNoneFree(RowHoldRequest $request): void

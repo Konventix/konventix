@@ -633,6 +633,55 @@ export default dashboard({
                         'held at checkout, confirmed by the payment or the deferral, retaken after the hold ran out, expired by the sweep; none_free is a sold-out row ticket, lost_race a single ticket that won a place of a candidate row, deadlock a submission the buyer must retry.',
                 },
             ),
+            stat(
+                'Row tickets without a seat',
+                [prom(`sum(konventix_resource_row_holders_unpicked{${J}})`)],
+                {
+                    description:
+                        'Tickets of row tickets nobody has picked a seat for, events not ended (D-RES-13). The reminders chase them seven days and one day before the event; nobody is assigned a seat and check-in is not blocked.',
+                },
+            ),
+            stat(
+                'Open row tickets',
+                [prom(`sum(konventix_resource_row_tickets_pending{${J}})`)],
+                {
+                    description:
+                        'Rows held without a clock for an approval, an unpaid transfer or invoice, or a payment at the entrance (ADR-0090, R8). Nothing cancels them; the organiser does by hand from the lists the pending tab links.',
+                },
+            ),
+            stat(
+                'Overdue row ticket transfers',
+                [prom(`sum(konventix_resource_row_tickets_overdue{${J}})`)],
+                {
+                    description:
+                        'Bank transfers of row tickets past their due day. They keep their whole row until an operator cancels the unpaid order.',
+                    thresholds: thresholds('green', [1, 'orange']),
+                },
+            ),
+            timeseries(
+                'Open row tickets by reason',
+                [
+                    prom(
+                        `sum by (brand, reason) (konventix_resource_row_tickets_pending{${J}})`,
+                        '{{brand}} {{reason}}',
+                    ),
+                ],
+                { w: 8 },
+            ),
+            timeseries(
+                'Row-seat reminders per day by stage and outcome',
+                [
+                    prom(
+                        `sum by (brand, stage, outcome) (increase(konventix_resource_row_reminders_total{${J}}[1d]))`,
+                        '{{brand}} {{stage}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 8,
+                    description:
+                        'sent to Messaging, refused (the person has no address; not retried), failed (the mail threw; the next quarter hour tries again). A run of failed on the morning before an event is a mail pipeline that is down.',
+                },
+            ),
         ]),
         row('Holders and invites', [
             stat(

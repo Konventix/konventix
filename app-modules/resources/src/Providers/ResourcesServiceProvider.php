@@ -28,6 +28,7 @@ use Konventix\Competition\Events\EntrantWithdrawn;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
+use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
@@ -40,6 +41,8 @@ use Konventix\Event\Events\VenueUpdated;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Identity\Events\UserProfileUpdated;
+use Konventix\Messaging\Templates\MessageTemplate;
+use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -57,6 +60,7 @@ use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Seating\RowSeating;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationAmended;
+use Konventix\Registration\Events\RegistrationApproved;
 use Konventix\Registration\Events\RegistrationAwaitingDeferredSettlement;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
@@ -68,6 +72,7 @@ use Konventix\Resources\Console\ExpireResourceHoldsCommand;
 use Konventix\Resources\Console\PlanExportCommand;
 use Konventix\Resources\Console\PlanImportCommand;
 use Konventix\Resources\Console\ProbeSeatRace;
+use Konventix\Resources\Console\RemindRowSeatsCommand;
 use Konventix\Resources\Console\ReplaySeatsCommand;
 use Konventix\Resources\Console\ReplayStationsCommand;
 use Konventix\Resources\Dashboard\ResourcesAttention;
@@ -80,6 +85,7 @@ use Konventix\Resources\Events\ResourceBookingHeld;
 use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Events\RowHoldRecorded;
+use Konventix\Resources\Events\RowSeatReminderSent;
 use Konventix\Resources\Gdpr\ResourcesGdprHandler;
 use Konventix\Resources\Imports\ResourcesImportSummary;
 use Konventix\Resources\Listeners\ForgetAnonymizedSeatPerson;
@@ -89,12 +95,14 @@ use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationConfirmed;
 use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordRowHoldMetrics;
+use Konventix\Resources\Listeners\Metrics\RecordRowReminderMetrics;
 use Konventix\Resources\Listeners\MoveResourcesDataOnAccountsMerged;
 use Konventix\Resources\Listeners\ProjectAdmission;
 use Konventix\Resources\Listeners\ProjectCompetition;
 use Konventix\Resources\Listeners\ProjectCompetitionEntrant;
 use Konventix\Resources\Listeners\ProjectEventVenue;
 use Konventix\Resources\Listeners\ProjectEventWindow;
+use Konventix\Resources\Listeners\ProjectRowClaimAwaiting;
 use Konventix\Resources\Listeners\ProjectSeatPerson;
 use Konventix\Resources\Listeners\ReduceSeatClaimOnRegistrationQuantityReduced;
 use Konventix\Resources\Listeners\ReleaseBookingOnAdmissionRevoked;
@@ -491,6 +499,14 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             FulfilClaimsOnRegistrationAmended::class,
         );
 
+        // What a row ticket's registration is still waiting for (#614), for the
+        // organiser's list of pending row tickets: ungated read-model upkeep,
+        // registered after the fulfilment listeners above so a claim they
+        // create for an imported registration exists when these run.
+        Event::listen(RegistrationApproved::class, [ProjectRowClaimAwaiting::class, 'handleApproved']);
+        Event::listen(RegistrationAwaitingDeferredSettlement::class, [ProjectRowClaimAwaiting::class, 'handleAwaitingDeferred']);
+        Event::listen(RegistrationConfirmed::class, [ProjectRowClaimAwaiting::class, 'handleConfirmed']);
+
         Event::listen(RegistrationCancelled::class, ReleaseBookingsOnRegistrationCancelled::class);
 
         // D-REG-15: a partial cancellation. The entitlement shrinks by the
@@ -510,6 +526,9 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen(EventAnnounced::class, [ProjectEventWindow::class, 'handleAnnounced']);
         Event::listen(EventPublished::class, [ProjectEventWindow::class, 'handlePublished']);
         Event::listen(EventArchived::class, [ProjectEventWindow::class, 'handleArchived']);
+
+        // A cancelled event is not reminded about (#614).
+        Event::listen(EventCancelled::class, [ProjectEventWindow::class, 'handleCancelled']);
 
         // Names on the public seat plan (ADR-0089): the event's switch, the
         // person's opt-in and handle, and their erasure — all ungated read
@@ -564,10 +583,160 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         );
         Event::listen([PlanSaved::class, PlanSaveRefused::class], RecordPlanMetrics::class);
         Event::listen(RowHoldRecorded::class, RecordRowHoldMetrics::class);
+        Event::listen(RowSeatReminderSent::class, RecordRowReminderMetrics::class);
 
         // #285: claims, seating tickets and operator-held places follow an
         // account merge, inside the merge transaction. Ungated.
         Event::listen(AccountsMerged::class, MoveResourcesDataOnAccountsMerged::class);
+    }
+
+    /**
+     * Resources' first mail (#614, D-RES-13; ADR-0048 point 3: the claims, the
+     * bindings and `resource_admissions` are this module's facts, Messaging
+     * delivers). Two keys, both transactional — no topic, no opt-out, they say
+     * where somebody's seat is or is not:
+     *
+     * - `resources.row-seat-reminder` — the morning seven days and one day
+     *   before the event (`resources:remind-row-seats`), to a holder of a row
+     *   ticket without a seat in the row and to the buyer while tickets have no
+     *   holder; one mail for somebody who is both, so the two parts are
+     *   optional paragraphs. Every `@if` directive sits on a line of its own
+     *   (`.ai/rules/app-modules-src.md`: Blade leaves a directive glued to a
+     *   word as literal text).
+     * - `resources.row-seat-unpicked` — after a row moved, to each holder whose
+     *   seat has no counterpart in the new row (D-RES-12); sent by #613's
+     *   `MoveRowClaim`.
+     *
+     * Both locales ship (ADR-0068); English is the default and the fallback,
+     * and the German bodies address the reader as *du*. The text names the
+     * date, not "in a week", so it reads the same at both stages. Nothing here
+     * promises a seat: nobody is assigned one and the entrance does not turn
+     * anybody away (D-RES-13).
+     */
+    protected function registerMessageTemplates(): void
+    {
+        $registry = $this->app->make(TemplateRegistry::class);
+
+        $registry->register(new MessageTemplate(
+            key: 'resources.row-seat-reminder',
+            subjects: [
+                'de' => 'Bitte wähle deinen Sitzplatz: {{ $eventName }}',
+                'en' => 'Please pick your seat: {{ $eventName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p><strong>{{ $eventName }}</strong> beginnt am <strong>{{ $eventStartsAt }}</strong>. Für deine Gruppe ist eine ganze Reihe reserviert: <strong>{{ $rowLabel }}</strong>.</p>
+                    @if ($groupName)
+                    <p>Gruppe: {{ $groupName }}</p>
+                    @endif
+                    @if ($seatsToPick === 1)
+                    <p>Du hast in dieser Reihe noch keinen Platz gewählt. Such dir jetzt deinen Platz aus, damit ihr am Veranstaltungstag zusammensitzt.</p>
+                    @elseif ($seatsToPick > 1)
+                    <p>Du hast {{ $seatsToPick }} Tickets in dieser Reihe, für die noch kein Platz gewählt ist. Such die Plätze jetzt aus, damit ihr am Veranstaltungstag zusammensitzt.</p>
+                    @endif
+                    @if ($pickUrl)
+                    <p><a href="{{ $pickUrl }}">Platz wählen</a></p>
+                    @endif
+                    @if ($notHandedOut === 1)
+                    <p>Ein Ticket deiner Anmeldung ist noch nicht weitergegeben. Gib es an die Person weiter, die es nutzt – jede Person wählt danach ihren Platz in der Reihe selbst.</p>
+                    @elseif ($notHandedOut > 1)
+                    <p>{{ $notHandedOut }} Tickets deiner Anmeldung sind noch nicht weitergegeben. Gib sie an die Personen weiter, die sie nutzen – jede Person wählt danach ihren Platz in der Reihe selbst.</p>
+                    @endif
+                    @if ($ticketsUrl)
+                    <p><a href="{{ $ticketsUrl }}">Tickets weitergeben</a></p>
+                    @endif
+                    <p>Es wird dir kein Platz automatisch zugewiesen, und dein Ticket gilt am Einlass auch ohne Platzwahl.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p><strong>{{ $eventName }}</strong> starts on <strong>{{ $eventStartsAt }}</strong>. A whole row is reserved for your group: <strong>{{ $rowLabel }}</strong>.</p>
+                    @if ($groupName)
+                    <p>Group: {{ $groupName }}</p>
+                    @endif
+                    @if ($seatsToPick === 1)
+                    <p>You have not picked your seat in this row yet. Choose it now so that everybody sits together on the day.</p>
+                    @elseif ($seatsToPick > 1)
+                    <p>You hold {{ $seatsToPick }} tickets in this row and have not picked their seats yet. Choose them now so that everybody sits together on the day.</p>
+                    @endif
+                    @if ($pickUrl)
+                    <p><a href="{{ $pickUrl }}">Choose your seat</a></p>
+                    @endif
+                    @if ($notHandedOut === 1)
+                    <p>One ticket of your registration has not been handed on yet. Hand it to the person who will use it; each person then picks their own seat in the row.</p>
+                    @elseif ($notHandedOut > 1)
+                    <p>{{ $notHandedOut }} tickets of your registration have not been handed on yet. Hand them to the people who will use them; each person then picks their own seat in the row.</p>
+                    @endif
+                    @if ($ticketsUrl)
+                    <p><a href="{{ $ticketsUrl }}">Hand on your tickets</a></p>
+                    @endif
+                    <p>No seat is assigned to you automatically, and your ticket is valid at the entrance with or without a seat choice.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'recipientName' => 'Erika Musterfrau',
+                'eventName' => 'SXLan 2027',
+                'eventStartsAt' => '15.06.2027 10:00 CEST',
+                'rowLabel' => 'Reihe 3',
+                'groupName' => 'Die Kellerkinder',
+                'seatsToPick' => 2,
+                'notHandedOut' => 3,
+                'pickUrl' => 'https://example.test/my/admissions/01J0000000000000000000000/seat',
+                'ticketsUrl' => 'https://example.test/my/registrations/01J0000000000000000000001',
+            ],
+        ));
+
+        $registry->register(new MessageTemplate(
+            key: 'resources.row-seat-unpicked',
+            subjects: [
+                'de' => 'Deine Reihe wurde verlegt – bitte wähle deinen Platz neu: {{ $eventName }}',
+                'en' => 'Your row was moved – please pick your seat again: {{ $eventName }}',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hallo {{ $recipientName }},</p>
+                    @else
+                    <p>Hallo,</p>
+                    @endif
+                    <p>Die Reihe deiner Gruppe für <strong>{{ $eventName }}</strong> ({{ $eventStartsAt }}) wurde von <strong>{{ $previousRowLabel }}</strong> nach <strong>{{ $rowLabel }}</strong> verlegt.</p>
+                    <p>Dein bisheriger Platz hat in der neuen Reihe keine Entsprechung, deshalb ist dein Platz jetzt wieder offen. Such dir bitte einen neuen Platz in der Reihe aus.</p>
+                    @if ($pickUrl)
+                    <p><a href="{{ $pickUrl }}">Platz wählen</a></p>
+                    @endif
+                    BLADE,
+                'en' => <<<'BLADE'
+                    @if ($recipientName)
+                    <p>Hello {{ $recipientName }},</p>
+                    @else
+                    <p>Hello,</p>
+                    @endif
+                    <p>Your group's row for <strong>{{ $eventName }}</strong> ({{ $eventStartsAt }}) was moved from <strong>{{ $previousRowLabel }}</strong> to <strong>{{ $rowLabel }}</strong>.</p>
+                    <p>Your previous seat has no counterpart in the new row, so your seat is open again. Please choose a new seat in the row.</p>
+                    @if ($pickUrl)
+                    <p><a href="{{ $pickUrl }}">Choose your seat</a></p>
+                    @endif
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'recipientName' => 'Erika Musterfrau',
+                'eventName' => 'SXLan 2027',
+                'eventStartsAt' => '15.06.2027 10:00 CEST',
+                'previousRowLabel' => 'Reihe 3',
+                'rowLabel' => 'Reihe 5',
+                'pickUrl' => 'https://example.test/my/admissions/01J0000000000000000000000/seat',
+            ],
+        ));
     }
 
     /**
@@ -580,7 +749,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class, ReplaySeatsCommand::class, ReplayStationsCommand::class]);
+            $this->commands([ExpireResourceHoldsCommand::class, PlanImportCommand::class, PlanExportCommand::class, AssignPlaceCommand::class, ProbeSeatRace::class, ReplaySeatsCommand::class, ReplayStationsCommand::class, RemindRowSeatsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -591,6 +760,15 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             // would let both select the same lapsed row and both emit
             // `ResourceBookingReleased` for it.
             $schedule->command(ExpireResourceHoldsCommand::class)->everyMinute()->withoutOverlapping();
+
+            // The row-seat reminders (#614, D-RES-13): 09:00 in each event's own
+            // zone is a wall-clock moment, so the sweep runs every quarter hour
+            // and each claim, person and stage carries its own receipt. Offset
+            // from the other 15-minute sweeps (E23: 3/18/33/48 carts, 8/23/38/53
+            // registration orders, 11/26/41/56 pickups, 13/28/43/58 waitlist) and
+            // from the five-minute jobs; `withoutOverlapping(15)` frees a mutex
+            // a killed run left behind after one period.
+            $schedule->command(RemindRowSeatsCommand::class)->cron('6,21,36,51 * * * *')->withoutOverlapping(15);
         });
     }
 

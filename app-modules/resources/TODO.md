@@ -53,11 +53,27 @@
         instead of release, the paths that must not unseat a row,
         `MoveRowClaim` with position mapping, `SwapRowSeats`, the Row tickets
         tab and the buyer's row card (design §7).
-  - [ ] #614 `resources:remind-row-seats` (D-7 and D-1, 09:00 event time),
+  - [x] #614 `resources:remind-row-seats` (D-7 and D-1, 09:00 event time),
         `resources.row-seat-reminder` / `row-seat-unpicked`, the unpicked
         holders list and attention count, the pending list (approval, unpaid
         transfer, unpaid door payment) linking to Commerce's hand-cancellation
-        lists (design §8).
+        lists (design §8). Done (SPEC "As built (#614)"): the sweep with its
+        receipts (`resource_row_reminders`), the clock on the window's new
+        `timezone`/`cancelled_at`, the claim projection (`awaiting`,
+        `awaiting_since`, `settlement_due_on`, fed by Registration's events and
+        the new `dueOn`), two tabs on the seat assignment page, the attention
+        count, three gauges and the sale dashboard's panels, GDPR and merge.
+    - [ ] `MoveRowClaim` (#613) sends `resources.row-seat-unpicked` through
+          `RowSeatMails::sendUnpicked()` to each holder left without a
+          counterpart seat; the template and its payload are registered here.
+    - [ ] The pending list does not see an approved registration whose online
+          payment is still to come (the order sweeps end it by themselves), an
+          approved invoice type waiting for its payment, or a payer who switched
+          provider after the first announcement (the event is emitted once).
+    - [ ] The demo has one confirmed row ticket (its four tickets fill the
+          "without a seat" tab) but nothing waiting for an approval or a
+          payment; a second demo row and an application type would fill the
+          other tab.
   - [x] #615 Display: row places `blocked` with `rowBlocks` on the public
         plan, hover texts ("Blocked by row ticket", the group name and the
         handle only under the event's seat-names switch), no name on an

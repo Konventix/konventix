@@ -17,6 +17,7 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceCompetitionEntrant;
+use Konventix\Resources\Models\ResourceRowReminder;
 use Konventix\Resources\Models\SeatPerson;
 use Konventix\Resources\Support\PublicSeatNames;
 
@@ -40,6 +41,10 @@ use Konventix\Resources\Support\PublicSeatNames;
  * deletion tombstoned *first* — the person's claims and tickets are how their
  * events are found, and the cached public answers that carry their handle are
  * dropped with them, so the name is gone at once and not at the next TTL.
+ *
+ * The row-seat reminders (#614, D-RES-13) keep one receipt per claim, person
+ * and stage (`resource_row_reminders`); it names the person it was sent to, so
+ * it is exported with them and deleted on erasure.
  *
  * Export is what those rows say about the person: the claims, the seat
  * bookings they fulfil (plan name, ref, label, state, interval), their
@@ -199,6 +204,20 @@ final class ResourcesGdprHandler implements GdprHandler
                     'state' => $admission->state,
                 ])
                 ->all(),
+            // The row-seat reminders they were sent (#614, D-RES-13): which
+            // claim, which stage, when — the receipts the sweep keeps so a
+            // reminder is sent once. Nothing of anybody else.
+            'row_reminders' => ResourceRowReminder::withoutBrandScope()
+                ->where('user_id', $subjectId)
+                ->orderBy('sent_at')
+                ->orderBy('stage')
+                ->get()
+                ->map(fn (ResourceRowReminder $receipt): array => [
+                    'claim_id' => $receipt->claim_id,
+                    'stage' => $receipt->stage,
+                    'sent_at' => $receipt->sent_at->toIso8601String(),
+                ])
+                ->all(),
             // What the public seat plan may print of this person (ADR-0089):
             // their own handle and their own choice, nothing of anybody else.
             'public_seat_name' => SeatPerson::query()
@@ -271,6 +290,12 @@ final class ResourcesGdprHandler implements GdprHandler
         ResourceAdmission::withoutBrandScope()
             ->where('buyer_user_id', $subjectId)
             ->update(['buyer_user_id' => null]);
+
+        // The reminder receipts name the person and nothing else is kept in
+        // them (#614): they go with the subject.
+        ResourceRowReminder::withoutBrandScope()
+            ->where('user_id', $subjectId)
+            ->delete();
 
         // The seat overlay's rosters (F3d): the entry stays — the team plays
         // on — the person leaves its member list.

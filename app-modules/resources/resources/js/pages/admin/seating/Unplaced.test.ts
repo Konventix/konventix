@@ -124,11 +124,27 @@ function mountPage(props: Record<string, unknown> = {}) {
             claims: [anna, ben],
             canPlace: true,
             canRelease: false,
+            unpickedRowHolders: [],
+            pendingRowTickets: [],
             ...props,
         },
         global: {
             mocks: { $t: (key: string) => key },
-            stubs: { EventPlanEmbed, PlaceClaimDialog, AdminPageHeader: true },
+            stubs: {
+                EventPlanEmbed,
+                PlaceClaimDialog,
+                AdminPageHeader: true,
+                UnpickedRowHoldersPanel: defineComponent({
+                    props: ['holders'],
+                    template:
+                        '<p data-test="unpicked-panel">{{ holders.length }}</p>',
+                }),
+                PendingRowTicketsPanel: defineComponent({
+                    props: ['tickets'],
+                    template:
+                        '<p data-test="pending-panel">{{ tickets.length }}</p>',
+                }),
+            },
         },
     });
 }
@@ -219,5 +235,80 @@ describe('Unplaced: the table stays the other way in', () => {
             claim: { id: 'c2' },
             prefillPlaceId: null,
         });
+    });
+});
+
+/** A `v-show` panel is shown unless it carries `display: none`. */
+const shown = (
+    wrapper: ReturnType<typeof mountPage>,
+    selector: string,
+): boolean =>
+    (wrapper.get(selector).element as HTMLElement).style.display !== 'none';
+
+describe("Unplaced: the row tickets' tabs (#614)", () => {
+    const holder = {
+        admissionId: 't1',
+        claimId: 'c9',
+        rowId: 'r1',
+        rowLabel: 'Reihe 1',
+        groupName: null,
+        holderName: null,
+        buyerName: 'Käthe',
+        registrationUrl: null,
+        lastReminderAt: null,
+    };
+
+    it('shows no tab strip while no row ticket needs a look', () => {
+        const wrapper = mountPage();
+
+        expect(wrapper.find('[role="tablist"]').exists()).toBe(false);
+        expect(wrapper.find('[data-test="unpicked-panel"]').exists()).toBe(
+            false,
+        );
+        expect(
+            wrapper.find('[data-test="unplaced-table"]').exists() ||
+                wrapper.find('[data-test="table"]').exists(),
+        ).toBe(true);
+    });
+
+    it('adds the two lists beside the claims, with their counts, and opens on the claims', () => {
+        const wrapper = mountPage({
+            unpickedRowHolders: [holder, { ...holder, admissionId: 't2' }],
+            pendingRowTickets: [{ claimId: 'p1' }],
+        });
+        const tabs = wrapper.findAll('[role="tab"]');
+
+        expect(tabs.map((tab) => tab.text().replace(/\s+/g, ' '))).toEqual([
+            'Seat claims (2)',
+            'Row tickets without a seat (2)',
+            'Open row tickets (1)',
+        ]);
+        expect(tabs[0].attributes('aria-selected')).toBe('true');
+        expect(shown(wrapper, '#seat-assignment-panel-claims')).toBe(true);
+        expect(shown(wrapper, '#seat-assignment-panel-unpicked')).toBe(false);
+    });
+
+    it('shows one list at a time', async () => {
+        const wrapper = mountPage({
+            unpickedRowHolders: [holder],
+            pendingRowTickets: [{ claimId: 'p1' }, { claimId: 'p2' }],
+        });
+
+        await wrapper
+            .get('[data-test="seat-assignment-tab-pending"]')
+            .trigger('click');
+
+        expect(shown(wrapper, '#seat-assignment-panel-pending')).toBe(true);
+        expect(wrapper.get('[data-test="pending-panel"]').text()).toBe('2');
+        expect(shown(wrapper, '#seat-assignment-panel-claims')).toBe(false);
+        expect(shown(wrapper, '#seat-assignment-panel-unpicked')).toBe(false);
+
+        await wrapper
+            .get('[data-test="seat-assignment-tab-unpicked"]')
+            .trigger('click');
+
+        expect(wrapper.get('[data-test="unpicked-panel"]').text()).toBe('1');
+        expect(shown(wrapper, '#seat-assignment-panel-unpicked')).toBe(true);
+        expect(shown(wrapper, '#seat-assignment-panel-pending')).toBe(false);
     });
 });

@@ -171,7 +171,10 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   row: `row_seats_min`/`row_seats_max` (the grant's size range, set from the
   start — `ResourceClaim::scopeRowClaims()`), `seat_row_id` (the row it holds
   or last held), `quantity` = the row's seat count, `confirmed_at` (when the
-  payment or the deferral reached it) and `group_name` (40 characters, #615).
+  payment or the deferral reached it), `group_name` (40 characters, #615) and
+  the projection of what the registration still waits for (#614): `awaiting`
+  (`approval`, `bank_transfer`, `on_site`, `invoice`, or null), `awaiting_since`
+  and the transfer's `settlement_due_on`.
   Created at checkout by `HoldRowForRegistration`, never by `CreateSeatClaims`.
   A row is **booked** when a claim that is not `released` names it
   (`Plans\RowBookings::heldRows()`, one definition for the conflicts, the
@@ -189,7 +192,7 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
 | Game servers and match sessions | **GameOps** (ADR-0012). |
 | Matches, brackets, tournament schedules that need a room | **Competition** |
 | A brand's static pages, the page composer, the block registry and the page caches | **Platform**. The block that shows a seat plan on such a page is Resources' own (`public-seatplan`, D-RES-07): Platform keeps no list of other modules' blocks (ADR-0003). |
-| Notifying a holder that a booking expired or a seat was released | **Messaging**. No mail is sent for a plan-conflict release in v1 (operator decision 2026-09-10). *Planned for 0.35.0* (D-RES-13): the row-ticket seat reminders and the "your row moved" notice are Resources' own templates and triggers (ADR-0048 point 3), delivered by Messaging. |
+| Notifying a holder that a booking expired or a seat was released | **Messaging**. No mail is sent for a plan-conflict release in v1 (operator decision 2026-09-10). Since 0.35.0 (D-RES-13, #614) the row-ticket seat reminders (`resources.row-seat-reminder`) and the "your row moved" notice (`resources.row-seat-unpicked`, sent by #613's move) are Resources' own templates and triggers (ADR-0048 point 3), delivered by Messaging; see "Row tickets" below. |
 | Which roles may book on someone else's behalf | **Platform** (per-brand role data, ADR-0013) |
 | Raster backgrounds of a plan | **Platform** media library (`MediaPicker`); Resources stores a media id. |
 
@@ -228,6 +231,7 @@ Not part of the cross-module contract; other modules must not listen to them.
 |---|---|---|
 | `ResourceBookingRefused` | `AssignPlacesToRegistration` lost the race for a place (23P01 or 40P01) and wrote nothing | `brandId`, `eventId`, `registrationId`, `reason` (`unavailable|deadlock`) |
 | `PlanSaveRefused` | `SavePlan` refused before writing: stale version, invalid document, unresolved conflict | `planId`, `eventId`, `brandId`, `outcome` (`stale|invalid|conflict`) |
+| `RowSeatReminderSent` (#614) | `RemindRowSeats` attempted a reminder for one person of one row claim | `brandId`, `claimId`, `stage` (`7d|1d`), `outcome` (`sent|refused|failed`) |
 
 ## Consumes
 
@@ -240,6 +244,8 @@ Not part of the cross-module contract; other modules must not listen to them.
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | `ReduceSeatClaimOnRegistrationQuantityReduced`, **ungated** for the same reason: `resource_claims.quantity` drops by the `seating` grants' own quantity (already multiplied by the removed units), and whatever the claim now occupies above that cap is released through `ReleaseResourceBooking` with reason `registration_quantity_reduced` — unattended bookings first, newest first inside each group, so a place bound to a ticket stays and the seats picked earliest are kept. Never the whole claim: the quantity is floored at one, because a reduction always leaves a unit standing and an entitlement of zero would leave the picker with nothing to offer. Idempotent per `resource_claim_reduction_receipts.(claim_id, reduction_id)` — a decrement is not a state a replay converges on |
 | `RegistrationRejected` | Registration | `ReleaseBookingsOnRegistrationRejected`, ungated, reason `registration_rejected` |
 | `EventCreated`, `EventRescheduled`, `EventDetailsUpdated` | Event | `ProjectEventWindow`, ungated: upsert of `resource_event_windows` by `(brand_id, event_id)` with timezone-aware instants (ADR-0027), name and slug, and on a reschedule moves the event's occupying bookings from the old to the new window (#28); `event:replay-details` backfills existing events. The visibility they carry is projected too (a payload without one leaves it alone) and bumps the event's `seating:{event}` cache scope |
+| `EventCancelled` (#614) | Event | `ProjectEventWindow::handleCancelled`, ungated: `resource_event_windows.cancelled_at`, so a cancelled event is not reminded about. `EventCreated` and `EventRescheduled` also project the event's IANA `timezone` (the reminders are due at 09:00 in it); the migration copied both once from `events`, `event:replay-details --with-state` rebuilds them |
+| `RegistrationApproved`, `RegistrationAwaitingDeferredSettlement`, `RegistrationConfirmed` (#614) | Registration | `ProjectRowClaimAwaiting`, ungated read-model upkeep after the fulfilment listeners, writing through `SetRowClaimAwaiting` as `resources:claim-fulfilment`: the claim's `awaiting`, `awaiting_since` and `settlement_due_on` — an application ends with its approval, an unpaid deferral is named (`bank_transfer` with the day `dueOn` carries, `on_site` without), the confirmation clears all. It only shows an open payment and releases nothing (ADR-0071 point 7) |
 | `EventAnnounced`, `EventPublished`, `EventArchived` (D-RES-07) | Event | `ProjectEventWindow`, ungated: `public_since` (the first time the event left `Draft`; nothing clears it, because `UnpublishEvent` returns an event to `Announced`) and `archived_at` on the window, each bumping the event's `seating:{event}` cache scope after commit. A window the event has none for is left alone — only `EventCreated` makes one |
 | `EventSeatNamesPolicyChanged` (ADR-0089 §2) | Event | `ProjectEventWindow::handleSeatNamesPolicyChanged`, ungated: `resource_event_windows.seat_names_public` — the complete current value, so a replay converges; at creation and on every change; `event:replay-details` restates it. It only updates a window that exists, and bumps the event's `seating:{event}` cache scope after commit, which is how a switch turned off takes the names out of the cached occupancy on the next read |
 | `UserProfileUpdated` (ADR-0089 §1) | Identity | `ProjectSeatPerson`, ungated: `resource_seat_people` — handle and `show_seat_publicly`. No row is created for a person who has not opted in; a tombstone is never revived. When what a plan would print changes (the person agrees, withdraws, or renames while agreeing) the `seating:{event}` scope of every event they hold a place in is bumped after commit (`PublicSeatNames::forgetEventsOf()`: found through `resource_admissions.holder_user_id` and `resource_claims.registrant_user_id`); a save that changes nothing visible bumps nothing. `identity:replay-profiles` restates it |
@@ -366,11 +372,11 @@ to keep "Stage" — and changing one is the author's, or any holder of
 
 Booking one's own places is not a capability: the claim authorises.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The console Actions take the capability of the page that offers them and the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; system actors and API tokens pass without a console scope, because a token's brand is fixed by `ResolveApiBrand`, unlike Registration and Event whose tokens resolve the scope): `SavePlan` and `UnpublishPlan` `manage-plans`; `ExportPlan` `view-resources` (the plan download of the console, the token API and `resources:plan-export` — plan geometry is no personal data, so the Resource Desk role may download it, #385); `ReservePlaceForOperator`, `ReleaseOperatorReservation`, `TransferResourceBooking` and `PlaceClaimForOperator` `book-on-behalf` (the last also needs `release-bookings` when it releases admissions); `ReleaseSeatForOperator` `release-bookings`; `CreatePlanViewPreset` `view-resources`, and `RenamePlanViewPreset` / `DeletePlanViewPreset` `view-resources` plus the row rule of the author or `manage-plans` (`Actions\Concerns\ChecksPlanViewPresetAuthor`). `Actor::can()` resolves brand-team and operator-team grants on the console, so no capability helper of the module's own is left. `AssignPlacesToRegistration` and `AssignPlaceToAdmission` are `Capability::Authenticated` with a row rule on the actor: the claim's registrant (or the admission's holder) in registrant mode, `book-on-behalf` in operator mode, system actors pass; their mode argument still selects the business rules. The booking and claim machinery (`HoldResourceBooking`, `ConfirmResourceBooking`, `ReleaseResourceBooking`, `CreateSeatClaims`, `FulfilResourceClaims`, `ReleaseSeatClaims`, `ReleaseBookingsForRegistration`, `ReduceSeatClaim`, `ShiftEventBookings`, `ExpireResourceHolds`, and for row tickets `HoldRowForRegistration` and `ConfirmRowClaim`) are inner Actions only the system may dispatch (`SystemOnly`). Readers and helpers are no Actions: `Support\ComputePlanAvailability`, `Support\HasFreePlaceForClaim`, `Support\ClaimAdmissions`, `Support\EligiblePlaces`, `Support\FittingSeatRows` (which rows a row ticket can take), `Support\SeatRace` (the race constants and `isRaceFailure()`), `Support\SeatPickerReader`, `Support\BuildRegistrationSeatCard`, `Support\SeatingCategoryOptions`, `Support\BuildSeatSummary` and `Support\BuildTicketSeat` (the participant slot bodies, empty without an actor), `Support\PlanConsoleReader`, `Support\PlanOrganiserViewReader`, `Support\SeatLocationReader`, `Support\BuildSeatLocatorSlot` (the check-in desks' slot props: the viewer's `view-resources` through `canQuery()` and a published plan, no capability of its own), `Support\SeatAssignmentReader` and `Support\ResourceTypeConsoleReader` (console relation readers that take a row already proven by a Query and carry no capability) and `Planning\ValidatePlan`. A person's own seat is read through `MySeatClaimQuery` and `MyAdmissionSeatQuery` (`Capability::Authenticated`; a stranger's claim or ticket answers 404), and on a public plan through `MyEventSeatClaimsQuery` and `MyEventSeatTicketsQuery` (the same two rules across one event; `Support\MySeatplanReader` turns them into the viewer's places and picker link); the public seat plan's own answers carry no actor at all (`Support\PublicSeatplanReader`, `Support\PublicSeatplanDocument`, `ComputePlanAvailability::publicStates()` — pure readers over the ambient brand); the slot readers render under the authority of their host page and carry no capability of their own. The console reads through `PlansAdminQuery`, `PlanForExportQuery`, `ResourceTypesAdminQuery` (now bounded to the console scope), `SeatClaimsAdminQuery`, `SeatBookingsAdminQuery`, `UnplacedClaimsQuery`, `EventStationsQuery` (`view-resources`: an event's stations, optionally of one type and only those on offer, ADR-0086), `PlansViewQuery` (`view-resources`: the plans of the organiser's plan view, the same rows as `PlansAdminQuery` for the capability to look), `PlanViewPresetsQuery` (`view-resources`: saved views, the finder of the rename and delete endpoints) and `SeatLocationQuery` (`view-resources`: an event's occupying bookings of claims, which `Support\SeatLocationReader` narrows to the tickets or people a check-in desk asks about); the token API finds the event window and the row through Queries carrying the route's capability (`ApiPlanEventWindowQuery`, `ApiTypeEventWindowQuery`, `ManagedPlansQuery`, `ManagedResourceTypesQuery`; the list alone keeps `ApiEventWindowQuery`), so a token without the route's capability gets 403 before 404. The navigation entries "Seating plans", "Plan view" and "Categories" name `PlansAdminQuery`, `PlansViewQuery` and `ResourceTypesAdminQuery`. Background work runs as named system actors: `resources:claim-fulfilment`, `resources:registration-release`, `resources:claim-reduction`, `resources:admission-revoked`, `resources:event-reschedule`, `resources:hold-expiry`, `resources:assign-place`, `resources:row-hold` (the checkout's row hold, from `Seating\ResourcesRowSeating`), `resources:probe-seat-race`, `resources:plan-export` and `resources:plan-import`. Events raised after commit (`PlanSaved`, `PlanUnpublished`, the operator seat events, the seat events) go through `Platform\Authorization\AfterCommit`, which keeps both the dispatching actor and the ambient brand for the listeners. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The console Actions take the capability of the page that offers them and the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; system actors and API tokens pass without a console scope, because a token's brand is fixed by `ResolveApiBrand`, unlike Registration and Event whose tokens resolve the scope): `SavePlan` and `UnpublishPlan` `manage-plans`; `ExportPlan` `view-resources` (the plan download of the console, the token API and `resources:plan-export` — plan geometry is no personal data, so the Resource Desk role may download it, #385); `ReservePlaceForOperator`, `ReleaseOperatorReservation`, `TransferResourceBooking` and `PlaceClaimForOperator` `book-on-behalf` (the last also needs `release-bookings` when it releases admissions); `ReleaseSeatForOperator` `release-bookings`; `CreatePlanViewPreset` `view-resources`, and `RenamePlanViewPreset` / `DeletePlanViewPreset` `view-resources` plus the row rule of the author or `manage-plans` (`Actions\Concerns\ChecksPlanViewPresetAuthor`). `Actor::can()` resolves brand-team and operator-team grants on the console, so no capability helper of the module's own is left. `AssignPlacesToRegistration` and `AssignPlaceToAdmission` are `Capability::Authenticated` with a row rule on the actor: the claim's registrant (or the admission's holder) in registrant mode, `book-on-behalf` in operator mode, system actors pass; their mode argument still selects the business rules. The booking and claim machinery (`HoldResourceBooking`, `ConfirmResourceBooking`, `ReleaseResourceBooking`, `CreateSeatClaims`, `FulfilResourceClaims`, `ReleaseSeatClaims`, `ReleaseBookingsForRegistration`, `ReduceSeatClaim`, `ShiftEventBookings`, `ExpireResourceHolds`, and for row tickets `HoldRowForRegistration`, `ConfirmRowClaim`, `SetRowClaimAwaiting` and `RemindRowSeats`) are inner Actions only the system may dispatch (`SystemOnly`). Readers and helpers are no Actions: `Support\ComputePlanAvailability`, `Support\HasFreePlaceForClaim`, `Support\ClaimAdmissions`, `Support\EligiblePlaces`, `Support\FittingSeatRows` (which rows a row ticket can take), `Support\SeatRace` (the race constants and `isRaceFailure()`), `Support\SeatPickerReader`, `Support\BuildRegistrationSeatCard`, `Support\SeatingCategoryOptions`, `Support\BuildSeatSummary` and `Support\BuildTicketSeat` (the participant slot bodies, empty without an actor), `Support\PlanConsoleReader`, `Support\PlanOrganiserViewReader`, `Support\SeatLocationReader`, `Support\BuildSeatLocatorSlot` (the check-in desks' slot props: the viewer's `view-resources` through `canQuery()` and a published plan, no capability of its own), `Support\SeatAssignmentReader`, `Support\RowTicketListsReader` and `Support\ResourceTypeConsoleReader` (console relation readers that take a row already proven by a Query and carry no capability), `Support\UnseatedTickets`, `Support\RowReminderRecipients`, `Support\RowReminderClock` and `Support\RowSeatMails` (the row-seat reminders' definition of a ticket without a seat, its recipients, its clock and its mails, #614) and `Planning\ValidatePlan`. A person's own seat is read through `MySeatClaimQuery` and `MyAdmissionSeatQuery` (`Capability::Authenticated`; a stranger's claim or ticket answers 404), and on a public plan through `MyEventSeatClaimsQuery` and `MyEventSeatTicketsQuery` (the same two rules across one event; `Support\MySeatplanReader` turns them into the viewer's places and picker link); the public seat plan's own answers carry no actor at all (`Support\PublicSeatplanReader`, `Support\PublicSeatplanDocument`, `ComputePlanAvailability::publicStates()` — pure readers over the ambient brand); the slot readers render under the authority of their host page and carry no capability of their own. The console reads through `PlansAdminQuery`, `PlanForExportQuery`, `ResourceTypesAdminQuery` (now bounded to the console scope), `SeatClaimsAdminQuery`, `SeatBookingsAdminQuery`, `UnplacedClaimsQuery`, `UnpickedRowHoldersQuery` and `PendingRowTicketsQuery` (`view-resources`: the row tickets' two lists, #614, and with `UnplacedClaimsOverviewQuery` the grouped `UnpickedRowHoldersOverviewQuery` and `PendingRowTicketsOverviewQuery` behind the attention line), `EventStationsQuery` (`view-resources`: an event's stations, optionally of one type and only those on offer, ADR-0086), `PlansViewQuery` (`view-resources`: the plans of the organiser's plan view, the same rows as `PlansAdminQuery` for the capability to look), `PlanViewPresetsQuery` (`view-resources`: saved views, the finder of the rename and delete endpoints) and `SeatLocationQuery` (`view-resources`: an event's occupying bookings of claims, which `Support\SeatLocationReader` narrows to the tickets or people a check-in desk asks about); the token API finds the event window and the row through Queries carrying the route's capability (`ApiPlanEventWindowQuery`, `ApiTypeEventWindowQuery`, `ManagedPlansQuery`, `ManagedResourceTypesQuery`; the list alone keeps `ApiEventWindowQuery`), so a token without the route's capability gets 403 before 404. The navigation entries "Seating plans", "Plan view" and "Categories" name `PlansAdminQuery`, `PlansViewQuery` and `ResourceTypesAdminQuery`. Background work runs as named system actors: `resources:claim-fulfilment`, `resources:registration-release`, `resources:claim-reduction`, `resources:admission-revoked`, `resources:event-reschedule`, `resources:hold-expiry`, `resources:assign-place`, `resources:row-hold` (the checkout's row hold, from `Seating\ResourcesRowSeating`), `resources:row-reminders` (the row-seat reminders, from `resources:remind-row-seats`), `resources:probe-seat-race`, `resources:plan-export` and `resources:plan-import`. Events raised after commit (`PlanSaved`, `PlanUnpublished`, the operator seat events, the seat events) go through `Platform\Authorization\AfterCommit`, which keeps both the dispatching actor and the ambient brand for the listeners. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Console dashboard
 
-Two cards and one attention item on the console start page (step-3 addendum §4), each behind a Query with `resources.view-resources`. **Seats of the next event** (`resources.seats`, live, next-event zone, `EventPlanSeatsQuery`): for each brand whose next event — Event answers through Platform's `Dashboard\EventTimeline` — has a published plan, one bar of the places booked, held and free (summed over the event's published plans; blocked places are left out of the bar and named in the caption, as on the event desk's seats card), and below it the seats still without a place, linking to the unplaced page. Unplaced seats are demand, not a share of the supply, so they are a figure beside the bar and not a segment of it. A brand whose next event has no published plan shows no row. **Needs attention** (`Dashboard\ResourcesAttention`, one item per event keyed `resources.unplaced.{event}`, read through `UnplacedClaimsOverviewQuery`): one item per event whose window has not ended and that has claims without a place — the number of claims as the unplaced page lists them, a link to `admin.events.seating.unplaced`; a warning when the event starts within seven days. One grouped query across the selected brands, on `resource_claims (brand_id, event_id, state)`.
+Two cards and one attention item on the console start page (step-3 addendum §4), each behind a Query with `resources.view-resources`. **Seats of the next event** (`resources.seats`, live, next-event zone, `EventPlanSeatsQuery`): for each brand whose next event — Event answers through Platform's `Dashboard\EventTimeline` — has a published plan, one bar of the places booked, held and free (summed over the event's published plans; blocked places are left out of the bar and named in the caption, as on the event desk's seats card), and below it the seats still without a place, linking to the unplaced page. Unplaced seats are demand, not a share of the supply, so they are a figure beside the bar and not a segment of it. A brand whose next event has no published plan shows no row. **Needs attention** (`Dashboard\ResourcesAttention`, one item per event keyed `resources.unplaced.{event}`, read through `UnplacedClaimsOverviewQuery`): one item per event whose window has not ended and that has claims without a place — the number of claims as the unplaced page lists them, a link to `admin.events.seating.unplaced`; a warning when the event starts within seven days. One grouped query across the selected brands, on `resource_claims (brand_id, event_id, state)`. Since #614 the same item also counts the tickets of a row ticket without a seat (`UnpickedRowHoldersOverviewQuery`) and the row tickets' bank transfers past their due day (`PendingRowTicketsOverviewQuery`, compared with the brand's own today); an event whose only open case is one of those has its line too.
 
 ## Observability (ADR-0059)
 
@@ -384,7 +390,11 @@ Catalogue in `src/Metrics/ResourcesMetrics.php`, recorders in
 (from the internal `RowHoldRecorded`; `none_free`, `lost_race` and `deadlock`
 are recorded through Platform's `AfterSettlement` once the caller's transaction
 has ended either way) and the gauge `resource_row_claims_without_row{brand}`
-(row claims with `confirmed_at` and no row). Dashboard row "Seating" on
+(row claims with `confirmed_at` and no row). For the reminders and the
+organiser's lists (#614): `resource_row_reminders_total{brand,stage=7d|1d,
+outcome=sent|refused|failed}` (from the internal `RowSeatReminderSent`) and the
+gauges `resource_row_holders_unpicked{brand}`, `resource_row_tickets_pending{brand,
+reason}` and `resource_row_tickets_overdue{brand}`. Dashboard row "Seating" on
 `konventix-sale`; alerts `KonventixResourceHoldSweepStale` (warning, sweep older
 than ten minutes) and `KonventixRowTicketWithoutRow` (warning, a paid or
 deferred row ticket without a row for five minutes); runbooks in
@@ -969,9 +979,10 @@ section says what the module will be once the slices land.
   organiser), only in the claim's row; a move or a given-up seat re-holds the
   place unbound, so the row never has a free place. Organisers swap holders
   and move rows from the seat assignment page.
-- **Reminders and the list** (D-RES-13): `resources:remind-row-seats` at 09:00
-  event time 7 days and 1 day before the start, to unpicked holders and to a
-  buyer with tickets not handed out; an organiser list of unpicked holders.
+- **Reminders and the lists** (D-RES-13; built in #614, "As built" below):
+  `resources:remind-row-seats` at 09:00 event time 7 days and 1 day before the
+  start, to unpicked holders and to a buyer with tickets not handed out; an
+  organiser list of the tickets without a seat and one of the open row tickets.
 - **Display** (D-RES-14; built in #615, "As built" below). A row claim's places read `blocked` on the public
   plan, with `rowBlocks` in the cached occupancy; hover "Blocked by row
   ticket" and, only while the event's seat-names switch is on, the group name
@@ -1122,6 +1133,72 @@ section says what the module will be once the slices land.
   and in the manager's rows; the desk's `SeatLocatorPanel` says the same and
   rings the row. A registration whose unbound places are not one named row
   keeps the list of places as before.
+
+### As built: the reminders and the organiser's lists (#614)
+
+- **The sweep** (`Actions\RemindRowSeats`, system actor `resources:row-reminders`,
+  `resources:remind-row-seats` every quarter hour at 6/21/36/51, `withoutOverlapping(15)`).
+  `Support\RowReminderClock` is the clock: 09:00 on the event's own clock (the
+  window's `timezone`), seven and one calendar days before the day the event
+  starts on, the days subtracted from the date as the organiser wrote it so the
+  hour holds across a clock change; of the two mornings already past only the
+  **latest** counts (an outage does not send both), none from the start on.
+  Windows that are cancelled, archived, without a zone or whose brand has the
+  module off are skipped.
+- **Whom** (`Support\RowReminderRecipients`). For each claim that holds a row
+  (`placed`, a `seat_row_id`, a row claim — single claims are never reminded)
+  the live tickets without a seat (`Support\UnseatedTickets`: not revoked, no
+  occupying booking bound to them): each **holder** with the number of their
+  tickets to seat (the first opens `resources.admission-seat.show`), and the
+  **buyer** with the number of unseated tickets that have no holder (a link to
+  `registration.mine.show`); somebody who is both is one recipient. Only tickets
+  unchanged since the stage's morning count (`resource_admissions.updated_at`), so
+  a ticket handed out or a registration confirmed after the morning waits for the
+  next stage instead of being mailed at once. A ticket exists only for a confirmed
+  registration (ADR-0071 point 3): an unpaid transfer has none and gets no
+  reminder, a cancelled registration's claim is `released`.
+- **Once** (`resource_row_reminders`, unique `(claim_id, user_id, stage)`). The
+  claim is locked, the recipients recomputed under the lock, the receipts written
+  and committed, then the mails queued (`Support\RowSeatMails`, transactional,
+  no topic, correlation key `row-seat-reminder:{claim}:{stage}`); a send that threw
+  deletes its receipt (the next tick retries), a refusal (no address) keeps it.
+  `RowSeatReminderSent` counts `resource_row_reminders_total`.
+- **Mail.** `resources.row-seat-reminder` (payload `RowSeatReminderMailData`:
+  recipient name, event name and start on its own clock with the zone, row
+  label, group name, `seatsToPick`, `notHandedOut`, `pickUrl`, `ticketsUrl`;
+  two optional paragraphs, de/en) and `resources.row-seat-unpicked` (payload
+  `RowSeatUnpickedMailData`; registered here, **sent by #613's `MoveRowClaim`
+  through `RowSeatMails::sendUnpicked()`** to each holder whose seat has no
+  counterpart in the new row). Resources' first `registerMessageTemplates()`.
+- **The projection** (`resource_claims.awaiting`, `awaiting_since`,
+  `settlement_due_on`): `HoldRowForRegistration` writes `approval` for an
+  application and `invoice` for a hold with neither clock nor approval (a free
+  type confirms in the same transaction and clears it); `ProjectRowClaimAwaiting`
+  carries it on through `SetRowClaimAwaiting` (see Consumes). `settlement_due_on` comes from Registration's
+  `RegistrationAwaitingDeferredSettlement.dueOn`. Known limits: the deferral is
+  announced once, so a payer who switches provider afterwards leaves the list on
+  the first one; an approved registration whose payment is still to come online is
+  not listed (the order sweeps end it by themselves), nor is an approved invoice
+  type that still waits for its payment.
+- **The lists** on the seat assignment page (`SeatAssignmentAdminController::index`
+  props `unpickedRowHolders`, `pendingRowTickets`; tabs in `Unplaced.vue`, panels
+  `UnpickedRowHoldersPanel.vue`, `PendingRowTicketsPanel.vue`, tab strip
+  `SeatAssignmentTabs.vue`; the strip appears once there is a row ticket to look
+  at). `UnpickedRowHoldersQuery` (`view-resources`): one line per unseated ticket
+  of a placed row claim — row, group, holder or "not handed out", buyer, the last
+  reminder to the person who was asked (holder, else buyer), filter by row.
+  `PendingRowTicketsQuery` (`view-resources`): every non-released row claim with
+  `awaiting` set — row, seats, group, buyer, reason, the transfer's due day (overdue,
+  computed on the brand's calendar, first), since — with a link to the registration
+  (`registration.view-registrations`) and to Commerce's hand-cancellation lists:
+  `admin.orders.index` narrowed to the event's awaiting bank transfers
+  (`commerce.view-orders`), `admin.events.pos.index` for the entrance
+  (`commerce.book-manual-payment`). `Support\RowTicketListsReader` builds the Data
+  (`UnpickedRowHolderData`, `PendingRowTicketData`); **nothing on either list cancels
+  or assigns anything**.
+- **GDPR and merge.** `row_reminders` is exported and deleted with the subject;
+  an account merge moves the receipts to the survivor (the closed account's
+  duplicate of the unique key is dropped).
 
 ## Settled questions
 

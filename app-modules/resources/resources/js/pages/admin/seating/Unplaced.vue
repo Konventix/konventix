@@ -2,12 +2,16 @@
 import { Head } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import EventPlanEmbed from '../../../components/plan/EventPlanEmbed.vue';
+import PendingRowTicketsPanel from '../../../components/seating/PendingRowTicketsPanel.vue';
 import PlaceAssignControl from '../../../components/seating/PlaceAssignControl.vue';
 import PlaceClaimDialog from '../../../components/seating/PlaceClaimDialog.vue';
+import SeatAssignmentTabs from '../../../components/seating/SeatAssignmentTabs.vue';
+import type { SeatAssignmentTab } from '../../../components/seating/SeatAssignmentTabs.vue';
+import UnpickedRowHoldersPanel from '../../../components/seating/UnpickedRowHoldersPanel.vue';
 
 /**
  * Seat claims of one event that still need an orga's hand (#279): not placed
@@ -23,6 +27,13 @@ import PlaceClaimDialog from '../../../components/seating/PlaceClaimDialog.vue';
  * holds shows its holder, as far as the viewer may know it, like the plan view
  * page. The table, the dialog's combobox and the plan's own place list are the
  * keyboard and screen reader path; the plan adds nothing the table cannot do.
+ *
+ * Row tickets (ADR-0090, #614) add two tabs beside the claims: the tickets of
+ * a row ticket that nobody has picked a seat for, and the rows held for a
+ * registration that still waits for an approval or a payment. Both are lists
+ * for the organiser to read — the first is also what the reminder mails chase,
+ * the second links the existing hand-cancellation lists; neither assigns or
+ * cancels anything by itself.
  */
 type ClaimRow = {
     id: string;
@@ -42,7 +53,35 @@ const props = defineProps<{
     claims: ClaimRow[];
     canPlace: boolean;
     canRelease: boolean;
+    unpickedRowHolders: Konventix.Resources.Data.UnpickedRowHolderData[];
+    pendingRowTickets: Konventix.Resources.Data.PendingRowTicketData[];
 }>();
+
+const tab = ref('claims');
+
+/** The strip only appears once there is a row ticket to look at. */
+const tabs = computed<SeatAssignmentTab[]>(() => [
+    {
+        value: 'claims',
+        label: trans('Seat claims'),
+        count: props.claims.length,
+    },
+    ...(props.unpickedRowHolders.length > 0 ||
+    props.pendingRowTickets.length > 0
+        ? [
+              {
+                  value: 'unpicked',
+                  label: trans('Row tickets without a seat'),
+                  count: props.unpickedRowHolders.length,
+              },
+              {
+                  value: 'pending',
+                  label: trans('Open row tickets'),
+                  count: props.pendingRowTickets.length,
+              },
+          ]
+        : []),
+]);
 
 const dialogOpen = ref(false);
 const selected = ref<ClaimRow | null>(null);
@@ -128,58 +167,91 @@ const columns: ColumnDef<ClaimRow>[] = [
             :description="props.event.name ?? ''"
         />
 
-        <section
-            v-if="props.claims.length > 0"
-            class="flex flex-col gap-3"
-            aria-labelledby="unplaced-plan-heading"
-            data-test="unplaced-plan"
+        <SeatAssignmentTabs v-if="tabs.length > 1" v-model="tab" :tabs="tabs" />
+
+        <div
+            v-show="tab === 'claims'"
+            id="seat-assignment-panel-claims"
+            class="flex flex-col gap-6"
+            :role="tabs.length > 1 ? 'tabpanel' : undefined"
+            :aria-labelledby="
+                tabs.length > 1 ? 'seat-assignment-tab-claims' : undefined
+            "
         >
-            <div class="flex flex-col gap-1">
-                <h2 id="unplaced-plan-heading" class="text-lg font-medium">
-                    {{ $t('Pick a place on the plan') }}
-                </h2>
-                <p class="text-sm text-text-muted">
-                    {{
-                        props.canPlace
-                            ? $t(
-                                  'Tap a free place, choose who gets it and confirm in the dialog. The table below does the same by name.',
-                              )
-                            : $t(
-                                  'The plan shows who holds which place. You cannot assign seats with your access.',
-                              )
-                    }}
-                </p>
-            </div>
-
-            <EventPlanEmbed
-                ref="plan"
-                :event-id="props.event.id"
-                surface="assign"
-                preset-actions
-                legend
-                list
+            <section
+                v-if="props.claims.length > 0"
+                class="flex flex-col gap-3"
+                aria-labelledby="unplaced-plan-heading"
+                data-test="unplaced-plan"
             >
-                <template #place-actions="{ place, occupancy }">
-                    <PlaceAssignControl
-                        v-model:claim-id="chosenClaimId"
-                        :claims="props.claims"
-                        :state="occupancy?.state"
-                        :can-place="props.canPlace"
-                        @assign="
-                            (claimId: string) => assignPlace(claimId, place.id)
-                        "
-                    />
-                </template>
-            </EventPlanEmbed>
-        </section>
+                <div class="flex flex-col gap-1">
+                    <h2 id="unplaced-plan-heading" class="text-lg font-medium">
+                        {{ $t('Pick a place on the plan') }}
+                    </h2>
+                    <p class="text-sm text-text-muted">
+                        {{
+                            props.canPlace
+                                ? $t(
+                                      'Tap a free place, choose who gets it and confirm in the dialog. The table below does the same by name.',
+                                  )
+                                : $t(
+                                      'The plan shows who holds which place. You cannot assign seats with your access.',
+                                  )
+                        }}
+                    </p>
+                </div>
 
-        <DataTable
-            data-test="unplaced-table"
-            :columns="columns"
-            :data="props.claims"
-            :get-row-id="(claim: ClaimRow) => claim.id"
-            :empty="{ message: $t('Every claim has a seat.') }"
-        />
+                <EventPlanEmbed
+                    ref="plan"
+                    :event-id="props.event.id"
+                    surface="assign"
+                    preset-actions
+                    legend
+                    list
+                >
+                    <template #place-actions="{ place, occupancy }">
+                        <PlaceAssignControl
+                            v-model:claim-id="chosenClaimId"
+                            :claims="props.claims"
+                            :state="occupancy?.state"
+                            :can-place="props.canPlace"
+                            @assign="
+                                (claimId: string) =>
+                                    assignPlace(claimId, place.id)
+                            "
+                        />
+                    </template>
+                </EventPlanEmbed>
+            </section>
+
+            <DataTable
+                data-test="unplaced-table"
+                :columns="columns"
+                :data="props.claims"
+                :get-row-id="(claim: ClaimRow) => claim.id"
+                :empty="{ message: $t('Every claim has a seat.') }"
+            />
+        </div>
+
+        <div
+            v-if="tabs.length > 1"
+            v-show="tab === 'unpicked'"
+            id="seat-assignment-panel-unpicked"
+            role="tabpanel"
+            aria-labelledby="seat-assignment-tab-unpicked"
+        >
+            <UnpickedRowHoldersPanel :holders="props.unpickedRowHolders" />
+        </div>
+
+        <div
+            v-if="tabs.length > 1"
+            v-show="tab === 'pending'"
+            id="seat-assignment-panel-pending"
+            role="tabpanel"
+            aria-labelledby="seat-assignment-tab-pending"
+        >
+            <PendingRowTicketsPanel :tickets="props.pendingRowTickets" />
+        </div>
 
         <PlaceClaimDialog
             v-model:open="dialogOpen"

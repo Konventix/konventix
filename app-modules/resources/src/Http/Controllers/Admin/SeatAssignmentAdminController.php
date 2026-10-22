@@ -23,9 +23,12 @@ use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Queries\PendingRowTicketsQuery;
 use Konventix\Resources\Queries\SeatBookingsAdminQuery;
 use Konventix\Resources\Queries\SeatClaimsAdminQuery;
+use Konventix\Resources\Queries\UnpickedRowHoldersQuery;
 use Konventix\Resources\Queries\UnplacedClaimsQuery;
+use Konventix\Resources\Support\RowTicketListsReader;
 use Konventix\Resources\Support\SeatAssignmentReader;
 
 /**
@@ -42,7 +45,12 @@ final class SeatAssignmentAdminController
 {
     private const string VIEW_REGISTRATIONS = 'registration.view-registrations';
 
-    public function index(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope, SeatAssignmentReader $reader): Response
+    /** Commerce's capabilities, named as strings: this module imports nothing of it (ADR-0004). */
+    private const string VIEW_ORDERS = 'commerce.view-orders';
+
+    private const string BOOK_PAYMENT = 'commerce.book-manual-payment';
+
+    public function index(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope, SeatAssignmentReader $reader, RowTicketListsReader $lists): Response
     {
         // The Query first: no `view-resources` is a 403 before the event lookup.
         $claims = $dispatcher->query(UnplacedClaimsQuery::class, $scope->brandIds(), $event)->get();
@@ -59,6 +67,24 @@ final class SeatAssignmentAdminController
         // The person column links to the registration only for a viewer who
         // may open it (as the plan inspector decides).
         $mayOpenRegistrations = $actor->can(self::VIEW_REGISTRATIONS);
+        $registrationUrl = $mayOpenRegistrations ? static fn (string $registrationId): string => route('admin.registrations.show', $registrationId, absolute: false) : null;
+
+        // The row tickets' two lists (#614): who has no seat yet, and which
+        // rows wait for an approval or a payment. They link the existing hand
+        // cancellation lists of Commerce only for a viewer who may open them.
+        $brandIds = $scope->brandIds();
+        $unpicked = $lists->unpicked($dispatcher->query(UnpickedRowHoldersQuery::class, $brandIds, $event)->get(), $brandIds, $registrationUrl);
+        $pending = $lists->pending(
+            $dispatcher->query(PendingRowTicketsQuery::class, $brandIds, $event)->get(),
+            $brandIds,
+            $registrationUrl,
+            $actor->can(self::VIEW_ORDERS)
+                ? static fn (ResourceClaim $claim): string => route('admin.orders.index', ['view' => 'awaiting-settlement', 'provider' => 'bank_transfer', 'event' => $claim->event_id], absolute: false)
+                : null,
+            $actor->can(self::BOOK_PAYMENT)
+                ? static fn (ResourceClaim $claim): string => route('admin.events.pos.index', $claim->event_id, absolute: false)
+                : null,
+        );
 
         return Inertia::render('admin/seating/Unplaced', [
             'event' => ['id' => $window->event_id, 'name' => $window->name],
@@ -86,6 +112,8 @@ final class SeatAssignmentAdminController
             ])->values()->all(),
             'canPlace' => $actor->can(PlaceClaimForOperator::capability()),
             'canRelease' => $actor->can(ReleaseSeatForOperator::capability()),
+            'unpickedRowHolders' => $unpicked,
+            'pendingRowTickets' => $pending,
         ]);
     }
 

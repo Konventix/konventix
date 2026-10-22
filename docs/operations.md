@@ -349,6 +349,53 @@ a type that gained the grant afterwards needs an amendment adding that grant.
 The amendment id keys the claim, so replaying the same amendment adds
 nothing.
 
+### Row tickets: the seat reminders and the list of open ones (0.35.0, D-RES-13, #614)
+
+`resources:remind-row-seats` runs every quarter hour at 6/21/36/51 (scheduler
+role, `withoutOverlapping(15)`). On the morning seven days and again one day
+before an event, at 09:00 **on the event's own clock** (its zone, so the hour
+is right on both sides of a clock change), it sends `resources.row-seat-reminder`
+to every holder of a row ticket's ticket who has not picked a seat in the row
+and to the buyer while tickets have no holder (one mail for somebody who is
+both). Row tickets only; a single ticket picks after confirmation and is never
+reminded. No seat is assigned and check-in is not blocked. The mail is
+transactional (no topic, no opt-out), so it also counts against the mail quota;
+an outage that skipped the first morning sends only the second stage, and
+nothing is sent once the event has started, for a cancelled or archived event,
+or for a brand with Resources off. A registration awaiting a bank transfer has no
+tickets yet and gets no reminder.
+
+Each claim, person and stage is sent exactly once: the receipt
+(`resource_row_reminders`) is written under the claim's lock before the mail is
+queued and handed back when the send threw, so the next tick retries; a person
+with no address keeps their receipt (`refused`, not retried). To send one
+again by hand (an organiser asked), delete that person's receipt for the claim
+and stage and let the next tick run. The organiser's list shows the time of the
+last reminder per person. `resource_row_reminders_total{stage,outcome}` counts
+`sent`, `refused` and `failed`; a run of `failed` on the morning before an event
+is a mail pipeline that is down (the sale dashboard's Seating row).
+
+The reminders need each event's zone on `resource_event_windows.timezone` and
+whether it was cancelled (`cancelled_at`): the migration copies both once from
+`events`, `EventCreated`/`EventRescheduled`/`EventCancelled` keep them current,
+and `event:replay-details --with-state` rebuilds them (a window without a zone
+is simply not reminded about).
+
+The seat assignment page (`admin/events/{event}/seating/unplaced`) has two tabs
+beside the claims. **Row tickets without a seat** lists the tickets nobody has
+picked a seat for (row, group, holder or "not handed out", buyer, last
+reminder; filter by row). **Open row tickets** lists the rows held without a
+clock for an approval, an unpaid bank transfer or invoice, or a payment at the
+entrance — with the transfer's due day, overdue marked on the brand's own
+calendar, and links to the existing hand-cancellation lists (the orders
+awaiting settlement, the event's door desk). **Nothing is cancelled
+automatically** (ADR-0071 point 7, D-RES-10): the operator cancels the unpaid
+order there, which frees every place and the quota units. The dashboard's
+"needs attention" line `resources.unplaced.{event}` counts the tickets without
+a seat and the overdue transfers with the claims, and warns within seven days of
+the start. Gauges: `resource_row_holders_unpicked`, `resource_row_tickets_pending`
+(by reason) and `resource_row_tickets_overdue`.
+
 ## Handing a participant their ticket
 
 A ticket is self-service: the buyer downloads every admission their

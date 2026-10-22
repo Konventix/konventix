@@ -3121,13 +3121,291 @@
       "id": 61
     },
     {
-      "id": 62,
+      "type": "stat",
+      "title": "Row tickets without a seat",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 172
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_resource_row_holders_unpicked{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Tickets of row tickets nobody has picked a seat for, events not ended (D-RES-13). The reminders chase them seven days and one day before the event; nobody is assigned a seat and check-in is not blocked.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 62
+    },
+    {
+      "type": "stat",
+      "title": "Open row tickets",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 172
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_resource_row_tickets_pending{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Rows held without a clock for an approval, an unpaid transfer or invoice, or a payment at the entrance (ADR-0090, R8). Nothing cancels them; the organiser does by hand from the lists the pending tab links.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 63
+    },
+    {
+      "type": "stat",
+      "title": "Overdue row ticket transfers",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 172
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_resource_row_tickets_overdue{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Bank transfers of row tickets past their due day. They keep their whole row until an operator cancels the unpaid order.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 64
+    },
+    {
+      "type": "timeseries",
+      "title": "Open row tickets by reason",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 12,
+        "y": 172
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, reason) (konventix_resource_row_tickets_pending{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "{{brand}} {{reason}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 65
+    },
+    {
+      "type": "timeseries",
+      "title": "Row-seat reminders per day by stage and outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 180
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, stage, outcome) (increase(konventix_resource_row_reminders_total{job=\"$release\", namespace=\"$namespace\"}[1d]))",
+          "legendFormat": "{{brand}} {{stage}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "sent to Messaging, refused (the person has no address; not retried), failed (the mail threw; the next quarter hour tries again). A run of failed on the morning before an event is a mail pipeline that is down.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 66
+    },
+    {
+      "id": 67,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 172,
+        "y": 188,
         "w": 24,
         "h": 1
       },
@@ -3140,7 +3418,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 173
+        "y": 189
       },
       "targets": [
         {
@@ -3186,7 +3464,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 63
+      "id": 68
     },
     {
       "type": "stat",
@@ -3195,7 +3473,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 173
+        "y": 189
       },
       "targets": [
         {
@@ -3241,7 +3519,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 64
+      "id": 69
     },
     {
       "type": "stat",
@@ -3250,7 +3528,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 173
+        "y": 189
       },
       "targets": [
         {
@@ -3296,7 +3574,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 65
+      "id": 70
     },
     {
       "type": "stat",
@@ -3305,7 +3583,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 173
+        "y": 189
       },
       "targets": [
         {
@@ -3350,7 +3628,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 66
+      "id": 71
     },
     {
       "type": "stat",
@@ -3359,7 +3637,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 173
+        "y": 189
       },
       "targets": [
         {
@@ -3404,7 +3682,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 67
+      "id": 72
     },
     {
       "type": "stat",
@@ -3413,7 +3691,7 @@
         "w": 4,
         "h": 4,
         "x": 20,
-        "y": 173
+        "y": 189
       },
       "targets": [
         {
@@ -3463,7 +3741,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 68
+      "id": 73
     },
     {
       "type": "timeseries",
@@ -3472,7 +3750,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 177
+        "y": 193
       },
       "targets": [
         {
@@ -3517,7 +3795,7 @@
           "sort": "desc"
         }
       },
-      "id": 69
+      "id": 74
     },
     {
       "type": "timeseries",
@@ -3526,7 +3804,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 177
+        "y": 193
       },
       "targets": [
         {
@@ -3571,7 +3849,7 @@
           "sort": "desc"
         }
       },
-      "id": 70
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3580,7 +3858,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 185
+        "y": 201
       },
       "targets": [
         {
@@ -3625,7 +3903,7 @@
           "sort": "desc"
         }
       },
-      "id": 71
+      "id": 76
     },
     {
       "type": "stat",
@@ -3634,7 +3912,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 185
+        "y": 201
       },
       "targets": [
         {
@@ -3680,7 +3958,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 72
+      "id": 77
     },
     {
       "type": "timeseries",
@@ -3689,7 +3967,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 185
+        "y": 201
       },
       "targets": [
         {
@@ -3735,7 +4013,7 @@
           "sort": "desc"
         }
       },
-      "id": 73
+      "id": 78
     },
     {
       "type": "stat",
@@ -3744,7 +4022,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 193
+        "y": 209
       },
       "targets": [
         {
@@ -3790,7 +4068,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 74
+      "id": 79
     },
     {
       "type": "timeseries",
@@ -3799,7 +4077,7 @@
         "w": 12,
         "h": 8,
         "x": 4,
-        "y": 193
+        "y": 209
       },
       "targets": [
         {
@@ -3844,7 +4122,7 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 80
     },
     {
       "type": "timeseries",
@@ -3853,7 +4131,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 201
+        "y": 217
       },
       "targets": [
         {
@@ -3899,16 +4177,16 @@
           "sort": "desc"
         }
       },
-      "id": 76
+      "id": 81
     },
     {
-      "id": 77,
+      "id": 82,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 209,
+        "y": 225,
         "w": 24,
         "h": 1
       },
@@ -3921,7 +4199,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 210
+        "y": 226
       },
       "targets": [
         {
@@ -3967,7 +4245,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 78
+      "id": 83
     },
     {
       "type": "stat",
@@ -3976,7 +4254,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 210
+        "y": 226
       },
       "targets": [
         {
@@ -4021,7 +4299,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 79
+      "id": 84
     },
     {
       "type": "stat",
@@ -4030,7 +4308,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 210
+        "y": 226
       },
       "targets": [
         {
@@ -4076,7 +4354,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 80
+      "id": 85
     },
     {
       "type": "timeseries",
@@ -4085,7 +4363,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 210
+        "y": 226
       },
       "targets": [
         {
@@ -4140,7 +4418,7 @@
           "sort": "desc"
         }
       },
-      "id": 81
+      "id": 86
     },
     {
       "type": "timeseries",
@@ -4149,7 +4427,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 218
+        "y": 234
       },
       "targets": [
         {
@@ -4194,7 +4472,7 @@
           "sort": "desc"
         }
       },
-      "id": 82
+      "id": 87
     }
   ]
 }

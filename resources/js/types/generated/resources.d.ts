@@ -64,6 +64,19 @@ declare namespace Konventix {
                 }[];
                 readonly releaseAdmissionIds: string[];
             };
+            export type PendingRowTicketData = {
+                readonly claimId: string;
+                readonly rowLabel: string | null;
+                readonly seats: number;
+                readonly groupName: string | null;
+                readonly buyerName: string | null;
+                readonly awaiting: Konventix.Resources.Enums.RowAwaiting;
+                readonly dueOn: string | null;
+                readonly overdue: boolean;
+                readonly since: string;
+                readonly registrationUrl: string | null;
+                readonly listUrl: string | null;
+            };
             export type PickPlacesData = {
                 readonly placeIds: string[];
             };
@@ -381,6 +394,25 @@ declare namespace Konventix {
             export type RowGroupNameData = {
                 readonly groupName: string | null;
             };
+            export type RowSeatReminderMailData = {
+                readonly recipientName: string | null;
+                readonly eventName: string;
+                readonly eventStartsAt: string;
+                readonly rowLabel: string;
+                readonly groupName: string | null;
+                readonly seatsToPick: number;
+                readonly notHandedOut: number;
+                readonly pickUrl: string | null;
+                readonly ticketsUrl: string | null;
+            };
+            export type RowSeatUnpickedMailData = {
+                readonly recipientName: string | null;
+                readonly eventName: string;
+                readonly eventStartsAt: string;
+                readonly previousRowLabel: string;
+                readonly rowLabel: string;
+                readonly pickUrl: string | null;
+            };
             export type SeatClaimData = {
                 readonly id: string;
                 readonly resourceTypeIds: string[];
@@ -477,6 +509,17 @@ declare namespace Konventix {
                 readonly seatingMode: string;
                 readonly noFreePlaces: boolean;
             };
+            export type UnpickedRowHolderData = {
+                readonly admissionId: string;
+                readonly claimId: string;
+                readonly rowId: string;
+                readonly rowLabel: string;
+                readonly groupName: string | null;
+                readonly holderName: string | null;
+                readonly buyerName: string | null;
+                readonly registrationUrl: string | null;
+                readonly lastReminderAt: string | null;
+            };
         }
         namespace Enums {
             export type BookingState =
@@ -526,6 +569,9 @@ declare namespace Konventix {
                 | 'row_mixed_categories'
                 | 'row_groups_only_occupied';
             export type PublicPlaceState = 'free' | 'occupied' | 'blocked';
+            export type RowAwaiting =
+                'approval' | 'bank_transfer' | 'on_site' | 'invoice';
+            export type RowReminderStage = '7d' | '1d';
             export type SeatCompetitionStatus =
                 | 'incomplete'
                 | 'entered'

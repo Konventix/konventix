@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
+use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
@@ -57,6 +58,11 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * exists, like the details; the same bump follows, which is how a switch
  * turned off takes the names out of the cached occupancy on the next read.
  *
+ * The window also carries the event's zone (`timezone`, off `EventCreated` and
+ * `EventRescheduled`, #614) and whether it was cancelled (`cancelled_at`, off
+ * `EventCancelled`): the row-seat reminders are due at 09:00 on the event's own
+ * clock and not sent for a cancelled event.
+ *
  * Deliberately **not** short-circuited on the Pennant gate, unlike claim
  * fulfilment: a brand that switches Resources on mid-event must find the
  * window already there, or its first booking would have no interval to use.
@@ -70,6 +76,7 @@ final class ProjectEventWindow
             'ends_at' => $this->instant($event->endsAt, $event->timezone),
             'name' => $event->name,
             'slug' => $event->slug,
+            'timezone' => $event->timezone,
             ...$this->visibilityOf($event->visibility),
         ]);
 
@@ -94,7 +101,7 @@ final class ProjectEventWindow
         $startsAt = $this->instant($event->startsAt, $event->timezone);
         $endsAt = $this->instant($event->endsAt, $event->timezone);
 
-        $this->upsert($event->eventId, $brandId, ['starts_at' => $startsAt, 'ends_at' => $endsAt]);
+        $this->upsert($event->eventId, $brandId, ['starts_at' => $startsAt, 'ends_at' => $endsAt, 'timezone' => $event->timezone]);
 
         // No old window (a replay creating it) or an unchanged one: nothing to move.
         if ($old !== null && ($old->starts_at->utc()->format('Y-m-d H:i:s') !== $startsAt || $old->ends_at->utc()->format('Y-m-d H:i:s') !== $endsAt)) {
@@ -144,6 +151,20 @@ final class ProjectEventWindow
             ->update(['archived_at' => $event->archivedAt]);
 
         $this->bumpPublicSeatplan($event->brandId, $event->eventId);
+    }
+
+    /**
+     * The event will not take place: its row-seat reminders stop (#614). The
+     * window stays, with its bookings — releasing them is the event's
+     * cancellation business, not this projection's. `event:replay-details
+     * --with-state` carries the cancellation of events older than the column.
+     */
+    public function handleCancelled(EventCancelled $event): void
+    {
+        ResourceEventWindow::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->where('event_id', $event->eventId)
+            ->update(['cancelled_at' => $this->instant($event->cancelledAt, 'UTC')]);
     }
 
     public function handleSeatNamesPolicyChanged(EventSeatNamesPolicyChanged $event): void
