@@ -37,6 +37,10 @@ use Konventix\Resources\Enums\SeatingMode;
  * @property SeatingMode $seating_mode
  * @property int $quantity
  * @property ClaimState $state
+ * @property string|null $seat_row_id
+ * @property int|null $row_seats_min
+ * @property int|null $row_seats_max
+ * @property string|null $group_name
  * @property CarbonImmutable|null $operator_changed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -57,6 +61,10 @@ class ResourceClaim extends Model
         'seating_mode',
         'quantity',
         'state',
+        'seat_row_id',
+        'row_seats_min',
+        'row_seats_max',
+        'group_name',
     ];
 
     /**
@@ -106,6 +114,8 @@ class ResourceClaim extends Model
             'seating_mode' => SeatingMode::class,
             'quantity' => 'integer',
             'state' => ClaimState::class,
+            'row_seats_min' => 'integer',
+            'row_seats_max' => 'integer',
             'operator_changed_at' => 'immutable_datetime',
         ];
     }

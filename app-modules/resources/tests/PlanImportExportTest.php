@@ -39,7 +39,7 @@ it('exports the document as canonical, stable JSON', function (): void {
     $json = app(ExportPlan::class)->handle($plan);
     $decoded = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
 
-    expect(array_keys($decoded))->toBe(['elements', 'schema'])
+    expect(array_keys($decoded))->toBe(['elements', 'schema', 'seatRows'])
         ->and($decoded['schema'])->toBe('konventix.plan/v1')
         ->and($decoded['elements'][0]['id'])->toBe($a['id'])
         ->and($decoded['elements'][1]['rotation'])->toBe(90)

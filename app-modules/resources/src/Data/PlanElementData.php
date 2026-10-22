@@ -38,7 +38,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * (towards larger x), 180 down and 270 left. The projection stores the
  * *world* heading, the station's own rotation plus every ancestor's. The two
  * fields are additive and optional on the wire: a document written before
- * stations existed has neither and validates unchanged.
+ * stations existed has neither and validates unchanged. So is a place's
+ * `seatRowId` (ADR-0090): only a `place` carries one.
  */
 #[TypeScript]
 final class PlanElementData extends Data
@@ -105,6 +106,14 @@ final class PlanElementData extends Data
 
         #[Required, BooleanType]
         public readonly bool $blocked = false,
+
+        /**
+         * The row the place is in (ADR-0090, D-RES-09): an `id` of the
+         * document's `seatRows`, null for a place in no row. A place in a
+         * layout group may also be in a row; it is in at most one.
+         */
+        #[Nullable, Ulid]
+        public readonly ?string $seatRowId = null,
 
         // Fixture
         #[Nullable]

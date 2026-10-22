@@ -89,3 +89,15 @@ it('keeps the schema and the order of the document', function (): void {
     expect($document->schema)->toBe(PlanDocumentData::SCHEMA)
         ->and(collect($document->elements)->pluck('text')->all())->toBe(['First', 'Second']);
 });
+
+it('leaves the rows out: no seatRows entry, no seatRowId on a place', function (): void {
+    $row = seatingRawRow('Reihe 1', groupsOnly: true);
+    $type = (string) Str::ulid();
+    $document = app(PublicSeatplanDocument::class)->of(seatingRowDocument([
+        seatingPlace($type, 'A-01', ['seatRowId' => $row['id']]),
+        seatingPlace($type, 'A-02', ['seatRowId' => $row['id']]),
+    ], [$row]));
+
+    expect($document->seatRows)->toBe([])
+        ->and(collect($document->elements)->map(fn (PlanElementData $element): ?string => $element->seatRowId)->filter()->all())->toBe([]);
+});

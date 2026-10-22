@@ -500,5 +500,14 @@
     "Tournaments": "Turniere",
     "Tournament rosters (seat plan)": "Turnier-Teams (Sitzplan)",
     "Usernames are shown only for guests who agreed to it.": "Benutzernamen werden nur bei Gästen gezeigt, die zugestimmt haben.",
-    ":place: :state, :name": ":place: :state, :name"
+    ":place: :state, :name": ":place: :state, :name",
+    "Row id is used more than once.": "Die Reihen-ID wird mehrfach verwendet.",
+    "Only a place can be in a row.": "Nur ein Platz kann in einer Reihe sein.",
+    "The row does not exist.": "Die Reihe existiert nicht.",
+    "A row needs a label.": "Eine Reihe braucht eine Bezeichnung.",
+    "Row label is used more than once.": "Die Reihenbezeichnung wird mehrfach verwendet.",
+    "A row needs at least two places.": "Eine Reihe braucht mindestens zwei Plätze.",
+    "This row id already exists under another plan or brand.": "Diese Reihen-ID gibt es bereits in einem anderen Sitzplan oder einer anderen Marke.",
+    "Row :label mixes places of several categories.": "Reihe :label enthält Plätze verschiedener Kategorien.",
+    "Row :label is groups only, but :count of its places are already taken by other tickets.": "Reihe :label ist nur für Gruppen, aber :count ihrer Plätze sind bereits mit anderen Tickets belegt."
 }

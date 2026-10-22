@@ -18,7 +18,7 @@ use Konventix\Resources\Models\Resource as BookableResource;
  * asks for (every place, keyed by id); `current` is what the table holds
  * for this plan, soft-deleted rows included.
  *
- * @phpstan-type ProjectionRow array{id: string, resource_type_id: string, label: string, ref: ?string, zone_id: ?string, group_id: ?string, accessible: bool, blocked: bool, neighbors: list<string>, origin_id: ?string}
+ * @phpstan-type ProjectionRow array{id: string, resource_type_id: string, label: string, ref: ?string, zone_id: ?string, group_id: ?string, accessible: bool, blocked: bool, neighbors: list<string>, origin_id: ?string, seat_row_id: ?string, seat_row_position: ?int}
  */
 final readonly class PlanDiffResult
 {

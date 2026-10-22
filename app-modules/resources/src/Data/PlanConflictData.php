@@ -14,6 +14,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * state `held` or `confirmed` occupies it (design §6.3). Without a matching
  * `PlanConflictResolutionData` the save is refused with the list of these
  * (422 `{ conflicts }`) and nothing is written.
+ *
+ * A `row_booked` conflict (ADR-0090, design §4.3) is about a *row*: one entry
+ * per booked row the save would change, `placeId` the first place it touches
+ * (so the editor can reveal it), `rowId` and `rowLabel` the row, `bookings`
+ * the bookings of the row claim. It takes no resolution — the save is refused
+ * even when the editor sends `release` for the place.
  */
 #[TypeScript]
 final class PlanConflictData extends Data
@@ -30,5 +36,8 @@ final class PlanConflictData extends Data
         /** @var list<PlanConflictBookingData> */
         #[DataCollectionOf(PlanConflictBookingData::class)]
         public readonly array $bookings,
+
+        public readonly ?string $rowId = null,
+        public readonly ?string $rowLabel = null,
     ) {}
 }

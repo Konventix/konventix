@@ -10,8 +10,10 @@ use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PlanOccupancyData;
 use Konventix\Resources\Data\PlanOccupancyPlaceData;
 use Konventix\Resources\Data\PlanVenueOptionData;
+use Konventix\Resources\Data\SeatRowStateData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\PlaceState;
+use Konventix\Resources\Enums\SeatRowState;
 use Konventix\Resources\Models\Plan;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
@@ -23,6 +25,7 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventVenue;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Plans\RowBookings;
 
 /**
  * The reads that hang off a plan the console already proved (R17/R18: the
@@ -40,6 +43,7 @@ final class PlanConsoleReader
     public function __construct(
         private readonly UserDirectory $directory,
         private readonly SeatCompetitionReader $competitions,
+        private readonly RowBookings $rowBookings,
     ) {}
 
     /**
@@ -204,6 +208,62 @@ final class PlanConsoleReader
         }
 
         return new PlanOccupancyData(places: $result);
+    }
+
+    /**
+     * Which rows of the plan a row claim holds and by whom (ADR-0090): the
+     * editor's row states, keyed by row id. A row no claim holds is absent
+     * (the editor reads that as empty). The state is `held` while any of the
+     * claim's bookings is on its clock, `booked` otherwise; the holder is the
+     * claim's registrant, named by the directory and linked to the
+     * registration when the viewer may open them. Three batched reads, never
+     * one per row.
+     *
+     * @return array<string, SeatRowStateData>
+     */
+    public function rowStates(Plan $plan, bool $mayOpenRegistrations): array
+    {
+        $held = $this->rowBookings->heldRows($plan);
+
+        if ($held === []) {
+            return [];
+        }
+
+        $claimIds = array_merge(...array_values($held));
+
+        /** @var Collection<string, ResourceClaim> $claims */
+        $claims = ResourceClaim::withoutBrandScope()->whereIn('id', $claimIds)->get()->keyBy('id');
+        $onClock = ResourceBooking::withoutBrandScope()
+            ->whereIn('claim_id', $claimIds)
+            ->where('state', BookingState::Held->value)
+            ->pluck('claim_id')
+            ->flip();
+        $names = $this->directory->namesFor(
+            array_values(array_unique(array_filter($claims->pluck('registrant_user_id')->all()))),
+            [$plan->brand_id],
+        );
+
+        $states = [];
+
+        foreach ($held as $rowId => $rowClaimIds) {
+            // One claim holds a row; if a bug ever left two, the oldest speaks.
+            $claim = $claims->get($rowClaimIds[0]);
+
+            if ($claim === null) {
+                continue;
+            }
+
+            $states[$rowId] = new SeatRowStateData(
+                state: $onClock->has($claim->id) ? SeatRowState::Held : SeatRowState::Booked,
+                claimId: $claim->id,
+                registrationId: $claim->registration_id,
+                holderName: $claim->registrant_user_id === null ? null : ($names[$claim->registrant_user_id]['name'] ?? null),
+                registrationUrl: $mayOpenRegistrations ? route('admin.registrations.show', $claim->registration_id) : null,
+                groupName: $claim->group_name,
+            );
+        }
+
+        return $states;
     }
 
     /**
