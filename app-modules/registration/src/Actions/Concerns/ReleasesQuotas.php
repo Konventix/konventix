@@ -15,7 +15,8 @@ use Konventix\Registration\Models\RegistrationAmendment;
  * every unit each quota referenced by the registration's type gave up, and
  * both emit `QuotaReleased` per quota (SPEC.md "Public contract" table).
  *
- * That is the submission's own `quantity` units (`ConsumesQuotas`, called
+ * That is the submission's own units — `Registration::quotaUnits()`, its
+ * `quantity` or a row ticket's seats (#611) — (`ConsumesQuotas`, called
  * from `SubmitRegistration`) **plus** one per admission any amendment added
  * (ADR-0036). Releasing only the submission's unit would leak capacity
  * permanently on every amended registration — the seats would stay counted
@@ -52,10 +53,12 @@ trait ReleasesQuotas
             ->get();
 
         // Symmetry with `ConsumesQuotas` (Task 19): the submission consumed
-        // `quantity` units, so the cancellation gives back `quantity` —
-        // plus one per admission any amendment added (ADR-0036). A row
-        // written before the column existed reads as one.
-        $units = $registration->quantity + $this->amendedUnits($registration);
+        // the registration's quota units — `quantity`, or a row ticket's
+        // seats (`quota_units`, #611) as the ledger last set them — so the
+        // cancellation gives back exactly that, plus one per admission any
+        // amendment added (ADR-0036). A row written before either column
+        // existed reads as one.
+        $units = $registration->quotaUnits() + $this->amendedUnits($registration);
 
         foreach ($quotas as $quota) {
             $this->releaseQuota($quota, $units);

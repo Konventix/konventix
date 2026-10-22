@@ -62,6 +62,8 @@ it('submits and immediately confirms an on_submit / free registration, emitting 
                 'resource_type_id' => null,
                 'resource_type_ids' => null,
                 'seating_mode' => null,
+                'row_seats_min' => null,
+                'row_seats_max' => null,
             ]);
 
         return true;

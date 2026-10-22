@@ -30,7 +30,12 @@ use Konventix\Registration\Models\RegistrationType;
  * `DB::table`: eager-loading `quotas` would re-apply `BrandScope` on the
  * related model and read nothing on the admin host (.ai/rules).
  *
- * @phpstan-type TypeRow array{id: string, name: string, sold: int, capacity: int|null, remaining: int|null, offer: string, salesStart: string|null, editUrl: string}
+ * A row ticket type (#611, D-REG-28) counts its sold units in seats — the
+ * `quota_units` its registrations hold — and adds `row`: its rows, people
+ * and seats ("1 row · 6 people · 10 seats"). People are the type's
+ * admissions per row, the attendance figure; the bar stays in seats.
+ *
+ * @phpstan-type TypeRow array{id: string, name: string, sold: int, capacity: int|null, remaining: int|null, offer: string, salesStart: string|null, editUrl: string, row: array{rows: int, people: int, seats: int}|null}
  */
 final readonly class EventRegistrationStats
 {
@@ -88,7 +93,7 @@ final readonly class EventRegistrationStats
      */
     private function rows(Builder $registrations): Collection
     {
-        return (clone $registrations)->get(['registration_type_id', 'status', 'quantity', 'confirmed_at']);
+        return (clone $registrations)->get(['registration_type_id', 'status', 'quantity', 'quota_units', 'confirmed_at']);
     }
 
     /**
@@ -99,7 +104,7 @@ final readonly class EventRegistrationStats
         return RegistrationType::withoutBrandScope()
             ->where('event_id', $eventId)
             ->orderBy('name')
-            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end']);
+            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end', 'grants']);
     }
 
     /**
@@ -161,11 +166,13 @@ final readonly class EventRegistrationStats
     private function typeRow(RegistrationType $type, Collection $rows, Collection $quotaLinks, Collection $quotas): array
     {
         // Units, not rows: a registration of three tickets holds three
-        // units of every quota it draws on (`ConsumesQuotas`).
-        $sold = (int) $rows
+        // units of every quota it draws on (`ConsumesQuotas`), a row ticket
+        // its row's seats (`quotaUnits()`, D-REG-28).
+        $active = $rows
             ->where('registration_type_id', $type->id)
-            ->whereIn('status', self::ACTIVE_STATUSES)
-            ->sum('quantity');
+            ->whereIn('status', self::ACTIVE_STATUSES);
+
+        $sold = (int) $active->sum(fn (Registration $registration): int => $registration->quotaUnits());
 
         $typeQuotas = $quotaLinks
             ->where('registration_type_id', $type->id)
@@ -191,6 +198,11 @@ final readonly class EventRegistrationStats
             'offer' => $type->publicOfferStatus()->value,
             'salesStart' => $type->sales_start?->toIso8601String(),
             'editUrl' => route('admin.registration-types.edit', $type->id, absolute: false),
+            'row' => $type->isRowTicket() ? [
+                'rows' => $active->count(),
+                'people' => (int) $active->sum(fn (Registration $registration): int => $registration->quantity * $type->admissionsPerUnit()),
+                'seats' => $sold,
+            ] : null,
         ];
     }
 

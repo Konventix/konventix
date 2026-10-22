@@ -8671,6 +8671,18 @@
                             "assign",
                             null
                         ]
+                    },
+                    "rowSeatsMin": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "rowSeatsMax": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     }
                 },
                 "required": [

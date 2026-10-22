@@ -9,8 +9,9 @@
 - [ ] **Row tickets, 0.35.0** (ADR-0090, design
       `docs/superpowers/specs/2026-10-22-row-tickets-design.md`): the
       contracts `Seating\RowSeating` (bound by Resources, #612) and
-      `Seating\SeatUnitLedger` (bound by Registration, #611), each with a
-      default that fails closed.
+      `Seating\SeatUnitLedger` (bound by Registration, #611 — done:
+      `NoSeatUnitLedger` refuses, `SeatUnitAdjustment` is the answer), each
+      with a default that fails closed.
 - [x] **Payment methods, 0.35.0** (#616, ADR-0091): the contract
       `Pricing\PaymentMethodCatalogue` (bound by Commerce; the default,
       `NoPaymentMethodCatalogue`, lists the keys without labels) for the

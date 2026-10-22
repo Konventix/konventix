@@ -138,6 +138,8 @@ use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Seating\NoSeatUnitLedger;
+use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Sponsors\NoSponsorDisplay;
 use Konventix\Platform\Sponsors\SponsorDisplay;
@@ -469,6 +471,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // brand's real accounts in its own provider. Fails soft — the type
         // editor still works; `singletonIf` for the reason above.
         $this->app->singletonIf(PaymentMethodCatalogue::class, NoPaymentMethodCatalogue::class);
+
+        // "What does a row's new size cost the quota?" starts as "nobody can
+        // say" (ADR-0090, #611): Registration binds the real ledger in its
+        // own provider. Fails closed — a row move that cannot correct the
+        // quota is refused, never waved through.
+        $this->app->singletonIf(SeatUnitLedger::class, NoSeatUnitLedger::class);
 
         // "Which sponsor may another module show?" starts out as "none"
         // (competition sponsors and prizes design D-CSP-04): Sponsoring binds

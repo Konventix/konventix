@@ -27,7 +27,9 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  *
  * - **Sold** is the units of the *active* registrations (`Submitted`,
  *   `Approved`, `Confirmed` — a cart hold is a `Submitted` registration and
- *   counts), `SUM(quantity)` per type. Never `quota.consumed`: a blocked
+ *   counts), `SUM(COALESCE(quota_units, quantity))` per type: seats, so a row
+ *   ticket counts its row's seats, not its one purchase (#611, D-REG-28).
+ *   Never `quota.consumed`: a blocked
  *   place and a place reserved for the organisation consume a unit exactly as
  *   a sale does (`AdjustQuotaOnPlaceSupplyChanged`), and so does an open
  *   waitlist offer, but none of them is a ticket somebody bought.
@@ -144,12 +146,13 @@ final class PublicTicketStats
         /** @var list<string> $quotaIds */
         $quotaIds = $links->pluck('quota_id')->unique()->values()->all();
 
-        // Units, not rows: a registration of three tickets is three sold.
+        // Units, not rows: a registration of three tickets is three sold,
+        // and a row ticket its row's seats (`quota_units`, D-REG-28).
         $sold = Registration::query()
             ->whereIn('registration_type_id', $typeIds)
             ->whereIn('status', $active)
             ->groupBy('registration_type_id')
-            ->selectRaw('registration_type_id, SUM(quantity) as sold')
+            ->selectRaw('registration_type_id, SUM(COALESCE(quota_units, quantity)) as sold')
             ->pluck('sold', 'registration_type_id');
 
         $figures = $this->quotaFigures($brandId, $quotaIds, $active);
@@ -201,7 +204,7 @@ final class PublicTicketStats
             ->where('registration.brand_id', $brandId)
             ->whereIn('registration.status', $active)
             ->groupBy('link.quota_id')
-            ->selectRaw('link.quota_id as quota_id, SUM(registration.quantity) as units')
+            ->selectRaw('link.quota_id as quota_id, SUM(COALESCE(registration.quota_units, registration.quantity)) as units')
             ->pluck('units', 'quota_id');
 
         $figures = [];

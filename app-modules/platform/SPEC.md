@@ -364,6 +364,13 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   `Pricing\PaymentMethodKeys` — the connectable providers plus `invoice`,
   the vocabulary Registration validates a type's list against and Commerce
   reads back off a cart line.
+  `Seating\SeatUnitLedger` (#611, ADR-0090) moves a registration's quota
+  units to a row's new seat count inside the caller's transaction —
+  `adjust(brandId, registrationId, seatUnits, changeId)` answers a
+  `SeatUnitAdjustment` (`ok`, units before and after, a refusal code,
+  `replayed`), refuses a growth no quota can take with nothing written and
+  applies a `changeId` once (`NoSeatUnitLedger` by default refuses every
+  adjustment as `unavailable`; Registration binds `RegistrationSeatUnitLedger`).
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
   (Identity implements it).
 - **The sponsor contracts** (0.23.4, competition sponsors and prizes design D-CSP-04, D-CSP-08) — `Sponsors\SponsorDisplay` (Sponsoring binds it; `NoSponsorDisplay` is the default: nothing to show) and `Sponsors\SponsorUsage`, which adds up the `SponsorUsageCounter`s modules tag with `SponsorUsage::TAG` (Competition's prizes), so Sponsoring's delete guard never reads another module's table.

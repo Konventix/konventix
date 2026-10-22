@@ -296,7 +296,10 @@ holder type, a roster a list of ULIDs; the console's names come from
   ticket once admissions exist); `admission.ticket.show` →
   `TicketSeatSlot` (the way into the per-ticket picker, when the viewer may
   act on the ticket's claim);
-  `registration.type-editor.seating-fields` → `SeatingGrantFields`;
+  `registration.type-editor.seating-fields` → `SeatingGrantFields` (since
+  #611 with the "Whole row" switch and the row size range of a row grant;
+  the host hands in `admissions`, the grant row's `errors` and its
+  `fieldPrefix`);
   `registration.quota-form.categories` (design §12b, #282) → props only, the
   quota console's own category select reads them and renders no foreign
   component; all three carry `module: 'resources'` and no feature.

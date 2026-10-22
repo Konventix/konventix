@@ -33,7 +33,9 @@ use Konventix\Registration\Models\RegistrationType;
  * values when a payment lands or an approval is given.
  *
  * The fourth guard, `GuardsSeatingGrants`, covers the seating grant's own
- * cross-field rules (seating design §7.1).
+ * cross-field rules (seating design §7.1) and a row grant's (#611,
+ * ADR-0090). A row grant is frozen with the other grants once the type has
+ * sold.
  *
  * Payment methods (ADR-0091, D-REG-32) are judged as they will be stored:
  * the settlement is the one `RegistrationTypeData::storedSettlement()`
@@ -74,6 +76,7 @@ trait GuardsTypeConfiguration
 
         $this->guardDefaultPaymentMethod($data);
         $this->guardSeatingGrants($data->grants);
+        $this->guardRowGrant($data->grants, $data);
     }
 
     /**

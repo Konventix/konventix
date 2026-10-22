@@ -30,6 +30,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * them are plain ULIDs (no FK) because Resources owns those entities
  * (ADR-0014). Which fields a kind needs is a cross-field rule and lives in
  * `Actions\Concerns\GuardsSeatingGrants`, not here.
+ *
+ * `rowSeatsMin`/`rowSeatsMax` (#611, ADR-0090, D-REG-27, D-REG-29) make a
+ * seating grant a **row grant**: the registration books one whole row of
+ * that many seats for the type's admissions. Both or neither; only on a
+ * seating grant.
  */
 #[TypeScript]
 final class GrantData extends Data
@@ -56,7 +61,24 @@ final class GrantData extends Data
 
         #[Nullable]
         public readonly ?SeatingMode $seatingMode = null,
+
+        #[Nullable, IntegerType, Min(1)]
+        public readonly ?int $rowSeatsMin = null,
+
+        #[Nullable, IntegerType, Min(1)]
+        public readonly ?int $rowSeatsMax = null,
     ) {}
+
+    /**
+     * A seating grant with a row size range (ADR-0090): the registration books
+     * one whole row. Either bound alone is an incomplete row grant the guard
+     * refuses (`GuardsSeatingGrants`), so either one makes it a row grant here.
+     */
+    public function isRowGrant(): bool
+    {
+        return $this->kind === GrantKind::Seating
+            && ($this->rowSeatsMin !== null || $this->rowSeatsMax !== null);
+    }
 
     /**
      * Only the element rule: laravel-data replaces the inferred ruleset for
@@ -79,7 +101,11 @@ final class GrantData extends Data
      *
      * Not a `from*` name on purpose (.ai/rules/data.md).
      *
-     * @return array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null}
+     * `row_seats_min`/`row_seats_max` trail the older keys (#611, ADR-0090)
+     * and are null on every grant but a row grant; a consumer that predates
+     * them ignores them.
+     *
+     * @return array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null, row_seats_min: int|null, row_seats_max: int|null}
      */
     public function toEventPayload(): array
     {
@@ -92,6 +118,8 @@ final class GrantData extends Data
             // validation), so no re-indexing is needed here.
             'resource_type_ids' => $this->resourceTypeIds,
             'seating_mode' => $this->seatingMode?->value,
+            'row_seats_min' => $this->rowSeatsMin,
+            'row_seats_max' => $this->rowSeatsMax,
         ];
     }
 }

@@ -14,6 +14,7 @@ use Konventix\Registration\Enums\PriceDisplay;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationVisibility;
+use Konventix\Registration\Enums\SeatingMode;
 use Konventix\Registration\Enums\TaxClass;
 use Konventix\Registration\Models\RegistrationType;
 
@@ -136,6 +137,31 @@ class RegistrationTypeFactory extends Factory
         return $this->state(fn (array $attributes): array => [
             'payment_methods' => $methods,
             'default_payment_method' => $default,
+        ]);
+    }
+
+    /**
+     * A row ticket type (#611, ADR-0090): `$admissions` people and one whole
+     * row of `$min` to `$max` seats of `$categoryIds` (fresh ULIDs when
+     * none are given — Resources' categories, no FK), picked by the
+     * holders. Built past the guards like every factory row; the shape is
+     * the one `GuardsSeatingGrants::guardRowGrant()` accepts.
+     *
+     * @param  list<string>|null  $categoryIds
+     */
+    public function rowTicket(int $admissions = 6, int $min = 6, int $max = 10, ?array $categoryIds = null): static
+    {
+        return $this->withGrants([
+            new GrantData(kind: GrantKind::Admission, role: 'visitor', quantity: $admissions),
+            new GrantData(
+                kind: GrantKind::Seating,
+                role: 'row',
+                quantity: 1,
+                resourceTypeIds: $categoryIds ?? [(string) Str::ulid()],
+                seatingMode: SeatingMode::Pick,
+                rowSeatsMin: $min,
+                rowSeatsMax: $max,
+            ),
         ]);
     }
 

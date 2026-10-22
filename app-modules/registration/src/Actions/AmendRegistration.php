@@ -6,6 +6,7 @@ namespace Konventix\Registration\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -19,6 +20,7 @@ use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Exceptions\IllegalRegistrationStateTransitionException;
+use Konventix\Registration\Exceptions\RowTicketIndivisibleException;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationAmendment;
 use Konventix\Registration\Settlement\RequestSettlement;
@@ -96,6 +98,12 @@ final class AmendRegistration implements AuthorizesRows, AuthorizingAction
             // property, and a caller may only have had the registration's ID.
             $registrationType = $registration->loadMissing('registrationType')->registrationType;
 
+            // D-REG-30 (#611): a row ticket is not amended in 0.35.0 — its
+            // row has the admissions in it, and its units are its seats.
+            if ($registration->quota_units !== null || $registrationType->isRowTicket()) {
+                throw RowTicketIndivisibleException::forAmendment($registration->id);
+            }
+
             $addedAdmissions = $this->admissionUnits($grants);
 
             if ($addedAdmissions > 0) {
@@ -161,6 +169,16 @@ final class AmendRegistration implements AuthorizesRows, AuthorizingAction
         // amendment that adds a seat is a second claim keyed on itself, and
         // it needs categories and a mode like the original.
         $this->guardSeatingGrants($grants);
+
+        // A row is booked by a row ticket type at checkout (ADR-0090), never
+        // added to a registration afterwards.
+        foreach ($grants as $index => $grant) {
+            if ($grant->isRowGrant()) {
+                throw ValidationException::withMessages([
+                    "grants.{$index}.rowSeatsMin" => __('A row is booked with a row ticket type, not added by an amendment.'),
+                ]);
+            }
+        }
     }
 
     /**

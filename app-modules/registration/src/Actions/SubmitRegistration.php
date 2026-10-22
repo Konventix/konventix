@@ -276,9 +276,11 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
             // so it must not cover the order, listeners and confirmation
             // above. A refusal throws out of the closure (nothing here
             // catches it) and rolls the whole submission back. A waitlist
-            // conversion consumed at offer time and skips this.
+            // conversion consumed at offer time and skips this. The units
+            // are the registration's own (`quotaUnits()`, #611): its
+            // quantity, or a row ticket's seats once the row is held.
             if ($fromWaitlist === null) {
-                $this->consumeQuotasAtomically($registrationType, $quantity);
+                $this->consumeQuotasAtomically($registrationType, $registration->quotaUnits());
             }
 
             return $registration;
