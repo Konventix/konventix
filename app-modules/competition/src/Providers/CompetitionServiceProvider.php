@@ -23,7 +23,11 @@ use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Community\Events\RoomActivityPinged;
+use Konventix\Competition\Blocks\CompetitionListBlock;
+use Konventix\Competition\Blocks\CompetitionParticipantsBlock;
 use Konventix\Competition\Blocks\CompetitionPrizesBlock;
+use Konventix\Competition\Blocks\CompetitionSignupCountdownBlock;
+use Konventix\Competition\Blocks\CompetitionWidgetBlock;
 use Konventix\Competition\Board\BoardPingCoalescer;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Board\Events\MatchStarted;
@@ -196,14 +200,22 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The "Competition prizes" page block (competition sponsors and prizes
-     * design §5), contributed to Platform's registry like Sponsoring's
-     * blocks. Platform owns pages, storage and rendering; its gate hides the
-     * block wherever `competition` is off.
+     * The page blocks (competition sponsors and prizes design §5, D-CMP-46):
+     * "Competition prizes", the event's competition list, one competition as a
+     * widget, the participant list and the signup countdown, contributed to
+     * Platform's registry like Sponsoring's blocks. Platform owns pages,
+     * storage and rendering; its gate hides every one of them wherever
+     * `competition` is off.
      */
     protected function registerBlockTypes(): void
     {
-        $this->app->make(BlockRegistry::class)->register(new CompetitionPrizesBlock);
+        $registry = $this->app->make(BlockRegistry::class);
+
+        $registry->register(new CompetitionPrizesBlock);
+        $registry->register(new CompetitionListBlock);
+        $registry->register(new CompetitionWidgetBlock);
+        $registry->register(new CompetitionParticipantsBlock);
+        $registry->register(new CompetitionSignupCountdownBlock);
     }
 
     /**

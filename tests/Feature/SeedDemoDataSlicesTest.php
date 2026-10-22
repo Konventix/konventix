@@ -6,8 +6,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Standing;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Consent;
@@ -26,6 +29,7 @@ use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Recipient;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Platform\Blocks\BlockCompositionRenderer;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\MediaAccess;
 use Konventix\Platform\Models\AdminFavorite;
@@ -174,6 +178,72 @@ it('seeds resources, staffing and a played tournament', function () {
         // single elimination you finish where you were knocked out, and
         // nothing else seeded here reaches a decided state.
         ->and(Standing::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8);
+});
+
+/**
+ * The page-builder blocks Competition registers (D-CMP-46) are proven end to
+ * end by a page the tournament slice seeds: it names the live event and its
+ * competitions by ULID, so it exists only after they do. Rendered the way a
+ * visitor's request renders it, through the block pipeline under the brand.
+ */
+it('seeds a tournaments page whose four Competition blocks render', function () {
+    $brand = seededDemoBrandForTest();
+    $live = seededDemoEventsForTest($brand)->firstWhere('state', EventLifecycleState::Running);
+    $page = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->firstWhere('slug', 'tournaments');
+
+    expect($page)->not->toBeNull();
+
+    $rendered = app(BrandContext::class)->withBrand($brand, fn (): array => app(BlockCompositionRenderer::class)->renderCached(
+        $brand->getKey(),
+        $page->blocks->toArray(),
+    ));
+
+    expect(array_column($rendered, 'key'))->toBe(['competition-list', 'competition-signup-countdown', 'competition-widget', 'competition-participants']);
+
+    [$list, $countdown, $widget, $participants] = array_column($rendered, 'props');
+
+    // The event's competitions, the Time Trial still open for entries; the
+    // Main Cup was played out and signup closed long ago.
+    expect($list['found'])->toBeTrue()
+        ->and($list['eventName'])->toBe($live->name)
+        ->and(array_column($list['competitions'], 'name'))->toContain('Main Cup', 'Time Trial')
+        ->and(collect($list['competitions'])->firstWhere('name', 'Time Trial')['state'])->toBe('open')
+        ->and(collect($list['competitions'])->firstWhere('name', 'Main Cup')['state'])->toBe('running')
+        ->and($countdown['competition'])->toMatchArray(['name' => 'Time Trial', 'state' => 'open'])
+        ->and($countdown['competition']['signupClosesAt'])->not->toBeNull()
+        ->and($widget['competition'])->toMatchArray(['name' => 'Time Trial', 'state' => 'open'])
+        // The eight teams of the played Main Cup, listed by the block.
+        ->and($participants)->toMatchArray(['found' => true, 'heading' => 'Main Cup field', 'entrants' => 8, 'more' => 0])
+        ->and($participants['teams'])->toHaveCount(8);
+
+    // Players are handles (ADR-0065, D-CMP-50), never the real names the
+    // roster rows are projected from. The one exception is a person the
+    // compliance slice anonymized — its fulfilled deletion request is drawn
+    // from the registrants at random, so it can be in the field, and then
+    // anywhere in the list: a tombstone has no handle and prints as a neutral
+    // "Player" (`username` null). So the assertion is the rule, not one
+    // position: everybody listed with a handle has the handle their profile
+    // carries, nobody without one is a live profile, and no real name is in
+    // the props.
+    $mainCup = Competition::withoutBrandScope()->where('brand_id', $brand->getKey())->where('name', 'Main Cup')->firstOrFail();
+    $teamIds = Entrant::withoutBrandScope()->where('competition_id', $mainCup->getKey())->pluck('competition_team_id');
+    $userIds = CompetitionTeamMember::withoutBrandScope()->whereIn('competition_team_id', $teamIds)->pluck('user_id');
+    $profiles = ParticipantProfile::query()->whereIn('user_id', $userIds)->get();
+    $erased = $profiles->whereNotNull('anonymized_at');
+    $members = collect($participants['teams'])->flatMap(static fn (array $team): array => $team['members']);
+
+    expect($userIds)->not->toBeEmpty()
+        ->and($members)->toHaveCount($userIds->count())
+        ->and($members->pluck('username')->filter()->sort()->values()->all())
+        ->toBe($profiles->whereNull('anonymized_at')->pluck('username')->filter()->sort()->values()->all())
+        ->and($members->whereNull('username'))->toHaveCount($erased->count())
+        ->and($members->every(static fn (array $member): bool => array_keys($member) === ['username', 'profileUrl']))->toBeTrue();
+
+    $json = json_encode($participants, JSON_THROW_ON_ERROR);
+
+    foreach ($profiles->whereNull('anonymized_at') as $profile) {
+        expect($json)->not->toContain($profile->display_name);
+    }
 });
 
 /**

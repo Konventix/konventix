@@ -724,6 +724,78 @@ declare namespace Konventix {
                 readonly eventName: string;
             };
             namespace Blocks {
+                export type CompetitionBlockCompetitionOptionData = {
+                    readonly id: string;
+                    readonly name: string;
+                    readonly eventId: string;
+                    readonly eventName: string | null;
+                    readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                    readonly listed: boolean;
+                };
+                export type CompetitionBlockEventOptionData = {
+                    readonly id: string;
+                    readonly name: string;
+                    readonly listed: boolean;
+                    readonly competitions: number;
+                };
+                export type CompetitionBlockOptionsData = {
+                    readonly events: Konventix.Competition.Data.Blocks.CompetitionBlockEventOptionData[];
+                    readonly competitions: Konventix.Competition.Data.Blocks.CompetitionBlockCompetitionOptionData[];
+                };
+                export type CompetitionCardData = {
+                    readonly slug: string;
+                    readonly name: string;
+                    readonly url: string;
+                    readonly disciplineName: string;
+                    readonly teamSize: number;
+                    readonly format: string | null;
+                    readonly state: Konventix.Competition.Enums.SignupState;
+                    readonly entrants: number;
+                    readonly maxEntrants: number | null;
+                    readonly signupOpensAt: string | null;
+                    readonly signupClosesAt: string | null;
+                    readonly startsAt: string | null;
+                };
+                export type CompetitionCountdownBlockData = {
+                    readonly competitionId: string;
+                    readonly label: string | null;
+                };
+                export type CompetitionCountdownBlockResolvedData = {
+                    readonly found: boolean;
+                    readonly label: string | null;
+                    readonly eventName: string | null;
+                    readonly timezone: string | null;
+                    readonly competition: Konventix.Competition.Data.Blocks.CompetitionCardData | null;
+                };
+                export type CompetitionListBlockData = {
+                    readonly eventId: string;
+                    readonly heading: string | null;
+                };
+                export type CompetitionListBlockResolvedData = {
+                    readonly found: boolean;
+                    readonly heading: string | null;
+                    readonly eventName: string | null;
+                    readonly eventUrl: string | null;
+                    readonly timezone: string | null;
+                    readonly competitions: Konventix.Competition.Data.Blocks.CompetitionCardData[];
+                };
+                export type CompetitionParticipantsBlockData = {
+                    readonly competitionId: string;
+                    readonly heading: string | null;
+                    readonly showMembers: boolean;
+                };
+                export type CompetitionParticipantsBlockResolvedData = {
+                    readonly found: boolean;
+                    readonly heading: string | null;
+                    readonly competitionName: string | null;
+                    readonly competitionUrl: string | null;
+                    readonly teamSize: number;
+                    readonly entrants: number;
+                    readonly maxEntrants: number | null;
+                    readonly showMembers: boolean;
+                    readonly teams: Konventix.Competition.Data.Blocks.ParticipantTeamData[];
+                    readonly more: number;
+                };
                 export type CompetitionPrizesBlockData = {
                     readonly competitionId: string;
                     readonly heading: string | null;
@@ -735,6 +807,22 @@ declare namespace Konventix {
                     readonly competitionUrl: string | null;
                     readonly prizes: Konventix.Competition.Data.PrizeData[];
                     readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+                };
+                export type CompetitionWidgetBlockData = {
+                    readonly competitionId: string;
+                    readonly heading: string | null;
+                };
+                export type CompetitionWidgetBlockResolvedData = {
+                    readonly found: boolean;
+                    readonly heading: string | null;
+                    readonly eventName: string | null;
+                    readonly timezone: string | null;
+                    readonly competition: Konventix.Competition.Data.Blocks.CompetitionCardData | null;
+                };
+                export type ParticipantTeamData = {
+                    readonly name: string;
+                    readonly incomplete: boolean;
+                    readonly members: Konventix.Competition.Data.RosterMemberData[];
                 };
             }
         }
@@ -806,6 +894,14 @@ declare namespace Konventix {
             export type ProofPolicy = 'none' | 'optional' | 'required';
             export type ReportSource = 'participant' | 'game_server';
             export type ResultSubmissionMode = 'desk_only' | 'participants';
+            export type SignupState =
+                | 'upcoming'
+                | 'open'
+                | 'full'
+                | 'closed'
+                | 'running'
+                | 'finished'
+                | 'cancelled';
             export type SlackState =
                 'ahead' | 'on_track' | 'behind' | 'critical';
             export type StageEntrySource = 'signup' | 'previous_stage';
