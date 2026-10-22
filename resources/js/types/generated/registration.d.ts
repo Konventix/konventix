@@ -183,6 +183,37 @@ declare namespace Konventix {
                 readonly acceptedLegalTexts: boolean;
                 readonly couponCodes: string[];
             };
+            export type TicketStatsBlockData = {
+                readonly eventId: string;
+                readonly mode: 'event' | 'types';
+                readonly registrationTypeIds: string[];
+                readonly display: 'numbers' | 'status';
+                readonly fewLeftThreshold: number;
+                readonly label: string | null;
+            };
+            export type TicketStatsEditorOptionsData = {
+                readonly types: Konventix.Registration.Data.TicketStatsEditorTypeData[];
+            };
+            export type TicketStatsEditorTypeData = {
+                readonly id: string;
+                readonly eventId: string;
+                readonly name: string;
+                readonly visibility: Konventix.Registration.Enums.RegistrationVisibility;
+            };
+            export type TicketStatsResolvedData = {
+                readonly found: boolean;
+                readonly heading: string | null;
+                readonly display: 'numbers' | 'status';
+                readonly rows: Konventix.Registration.Data.TicketStatsRowData[];
+            };
+            export type TicketStatsRowData = {
+                readonly name: string | null;
+                readonly state: Konventix.Registration.Enums.TicketStatsState;
+                readonly salesStart: string | null;
+                readonly sold: number | null;
+                readonly total: number | null;
+                readonly available: number | null;
+            };
             export type TicketTypeAvailabilityData = {
                 readonly id: string;
                 readonly name: string;
@@ -256,6 +287,12 @@ declare namespace Konventix {
                 'public' | 'link' | 'invite_only';
             export type SeatingMode = 'pick' | 'assign';
             export type TaxClass = 'standard' | 'reduced';
+            export type TicketStatsState =
+                | 'before-sale'
+                | 'on-sale'
+                | 'few-left'
+                | 'sold-out'
+                | 'after-sale';
             export type WaitlistState =
                 'queued' | 'offered' | 'converted' | 'expired' | 'withdrawn';
         }
