@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Cache\Events\CacheHit;
+use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -112,7 +113,7 @@ it('names the release dev when the version is empty', function (): void {
 
     $version = $cache->version('b1');
 
-    expect(Cache::store(config('cache.brand_store'))->get("brand-cache:b1:v{$version}:dev:k"))->toBe('x');
+    expect(Cache::store(config('cache.brand_store'))->get("brand-cache:b1:v{$version}:dev:k")['value'] ?? null)->toBe('x');
 });
 
 it('reads each version once per request and sees its own bump', function (): void {
@@ -368,4 +369,154 @@ it('does not bump a scope when the transaction rolls back', function (): void {
     }
 
     expect($cache->scopeVersion('b1', 'shop'))->toBe($before);
+});
+
+/**
+ * The fill lock (D-PLT-15): past its TTL a value is refilled by one reader
+ * while the others keep the stale one, so a hot key expiring under load is
+ * one computation. Concurrency is simulated the only way one process can: a
+ * second reader (its own instance, the same store) reads while the first is
+ * still inside its refill.
+ */
+it('keeps a value fresh for its ttl and in the store a short grace beyond it', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
+    $written = [];
+    Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$written): void {
+        if (str_ends_with($event->key, ':long') || str_ends_with($event->key, ':short')) {
+            $written[] = [$event->seconds, $event->value['freshUntil'] - now()->getTimestamp()];
+        }
+    });
+
+    $cache = app(BrandCache::class);
+    $cache->remember('b1', 'long', fn (): array => ['x'], 600);
+    $cache->remember('b1', 'short', fn (): array => ['y'], 10);
+
+    // Stored for TTL + grace, fresh for the TTL; the grace is at most the TTL.
+    expect($written)->toBe([[600 + BrandCache::STALE_SECONDS, 600], [20, 10]]);
+});
+
+it('serves the stale value to a second reader while the first refills it', function (): void {
+    $this->freezeTime();
+    $cache = app(BrandCache::class);
+    $cache->remember('b1', 'menu', fn (): array => ['old'], 10);
+    $this->travel(11)->seconds();
+
+    $seenMeanwhile = null;
+    $refilled = $cache->remember('b1', 'menu', function () use (&$seenMeanwhile): array {
+        // Another request reads the same key while this one holds the lock:
+        // it must not compute, only serve what is there.
+        $seenMeanwhile = (new BrandCache)->remember('b1', 'menu', fn (): never => throw new LogicException('a second refill'), 10);
+
+        return ['new'];
+    }, 10);
+
+    expect($refilled)->toBe(['new'])
+        ->and($seenMeanwhile)->toBe(['old'])
+        ->and((new BrandCache)->remember('b1', 'menu', fn (): array => ['newer'], 10))->toBe(['new']);
+});
+
+it('serves the stale scoped value while the scope is refilled', function (): void {
+    $this->freezeTime();
+    $cache = app(BrandCache::class);
+    $cache->rememberIn('b1', 'shop', 'k', fn (): string => 'old', 10);
+    $this->travel(11)->seconds();
+
+    $seenMeanwhile = null;
+    $cache->rememberIn('b1', 'shop', 'k', function () use (&$seenMeanwhile): string {
+        $seenMeanwhile = (new BrandCache)->rememberIn('b1', 'shop', 'k', fn (): never => throw new LogicException('a second refill'), 10);
+
+        return 'new';
+    }, 10);
+
+    expect($seenMeanwhile)->toBe('old');
+});
+
+it('gives the fill lock back after a refill, also when the refill throws', function (): void {
+    $this->freezeTime();
+    $cache = app(BrandCache::class);
+    $calls = 0;
+    $read = function (string $answer) use ($cache, &$calls): string {
+        return $cache->remember('b1', 'k', function () use (&$calls, $answer): string {
+            $calls++;
+
+            return $answer === 'throw' ? throw new RuntimeException('refill failed') : $answer;
+        }, 10);
+    };
+
+    $read('one');
+    $this->travel(11)->seconds();
+    expect(fn () => $read('throw'))->toThrow(RuntimeException::class, 'refill failed');
+
+    // Had the failed refill kept the lock, this reader would get the stale
+    // 'one' for the lock's lifetime instead of refilling.
+    expect($read('two'))->toBe('two')
+        ->and($calls)->toBe(3);
+
+    // And after a refill that worked, the next expiry is refilled again.
+    $this->travel(11)->seconds();
+    expect($read('three'))->toBe('three')
+        ->and($calls)->toBe(4);
+});
+
+it('computes a value past its grace like any miss, and never serves a stale value across a bump', function (): void {
+    $this->freezeTime();
+    $cache = app(BrandCache::class);
+    $cache->remember('b1', 'k', fn (): string => 'one', 10);
+
+    $this->travel(10 + 10 + 1)->seconds();
+    expect($cache->remember('b1', 'k', fn (): string => 'two', 10))->toBe('two');
+
+    $this->travel(11)->seconds();
+    $cache->bump('b1');
+    expect($cache->remember('b1', 'k', fn (): string => 'three', 10))->toBe('three');
+});
+
+/**
+ * A write is never followed by a stale read (D-PLT-15): the stale value is
+ * only ever served under the key it was stored at, and a bump moves the key
+ * while a forget removes the entry, so the reader after either computes —
+ * even while another request still holds the old value's fill lock.
+ */
+it('reads fresh after a bump or a forget, even while another request is refilling the stale value', function (): void {
+    $this->freezeTime();
+    $cache = app(BrandCache::class);
+    $cache->remember('b1', 'menu', fn (): string => 'before', 10);
+    $cache->rememberIn('b1', 'shop', 'k', fn (): string => 'before', 10);
+    $cache->remember('b1', 'avatar', fn (): string => 'before', 10);
+    $this->travel(11)->seconds();
+
+    $seen = [];
+    $cache->remember('b1', 'avatar', function () use (&$seen): string {
+        // While this request holds the avatar's fill lock, another one writes
+        // and reads back in the same request flow.
+        $writer = new BrandCache;
+        $writer->forget('b1', 'avatar');
+        $seen['forget'] = $writer->remember('b1', 'avatar', fn (): string => 'after', 10);
+
+        return 'before, refilled';
+    }, 10);
+
+    $cache->rememberIn('b1', 'shop', 'k', function () use (&$seen): string {
+        $writer = new BrandCache;
+        $writer->bumpScope('b1', 'shop');
+        $seen['scope'] = $writer->rememberIn('b1', 'shop', 'k', fn (): string => 'after', 10);
+
+        return 'before, refilled';
+    }, 10);
+
+    // The next request reads the scope's new generation, never the late
+    // refill of the old one.
+    expect((new BrandCache)->rememberIn('b1', 'shop', 'k', fn (): string => 'x', 10))->toBe('after');
+
+    $cache->remember('b1', 'menu', function () use (&$seen): string {
+        $writer = new BrandCache;
+        $writer->bump('b1');
+        $seen['brand'] = $writer->remember('b1', 'menu', fn (): string => 'after', 10);
+
+        return 'before, refilled';
+    }, 10);
+
+    expect($seen)->toBe(['forget' => 'after', 'scope' => 'after', 'brand' => 'after'])
+        ->and((new BrandCache)->remember('b1', 'menu', fn (): string => 'x', 10))->toBe('after');
 });

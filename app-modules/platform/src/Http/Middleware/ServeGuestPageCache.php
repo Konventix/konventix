@@ -23,6 +23,10 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
  * `guest-page-cache:120,page` for both. Any query the route does not allow
  * bypasses the cache.
  *
+ * Whatever rendered the page may shorten the TTL for this answer
+ * (`GuestPageCache::limitTtl()`, a block that flips at a sale opening): the
+ * entry is then fresh for the shorter of the two.
+ *
  * An entry past its TTL is refilled by one request while the others are
  * served the stale page (`X-Page-Cache: stale`, see GuestPageCache), so an
  * expiry under load is one render, not one per waiting guest. A refill
@@ -152,7 +156,10 @@ final class ServeGuestPageCache
                 $response->headers->removeCookie($cookie->getName(), $cookie->getPath(), $cookie->getDomain());
             }
 
+            // A block on the page may go stale before the route's TTL is over
+            // (a sale opening): the shorter of the two wins.
             $ttl = $seconds ?? (int) config('platform.page_cache.ttl', 60);
+            $ttl = min($ttl, GuestPageCache::ttlLimit($request) ?? $ttl);
             $this->pages->put($key, $response, $nonce, $correlationId, max(1, $ttl));
             $response->headers->set(GuestPageCache::HEADER, 'miss');
         } elseif ($stale !== null) {

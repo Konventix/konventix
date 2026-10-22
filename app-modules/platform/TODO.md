@@ -135,6 +135,29 @@
 - [ ] Guest page cache hit/miss is visible only as the `X-Page-Cache`
       response header (ingress log); a counter would cost a Redis write on
       every hit. Decide after the 0.24.0 load test whether it earns one.
+- [x] Block infrastructure before new blocks (0.34.0, D-PLT-15, #570):
+      `Blocks\ViewerIndependent` replaces `BlockCompositionRenderer::
+      VIEWER_INDEPENDENT` — the eleven listed types declare it in their own
+      modules, `BlockCompositionCacheTest` pins them; the editor-context
+      hook `Blocks\ProvidesEditorContext` (collected by
+      `Blocks\BlockEditorContexts` into `Data\Blocks\BlockEditorContextData`
+      on the page editor and both footer column composers, handed to each
+      editor as `options`); `BrandCache` stale-while-revalidate with a fill
+      lock (`brand-fill:{key}`, grace `STALE_SECONDS` = 30 s capped by the
+      TTL, fail-open when the lock cannot be asked for); the guest page
+      cache keeps a page with a `LimitsCacheTtl` block fresh no longer than
+      that block (`GuestPageCache::limitTtl()`).
+- [ ] `BrandCache` has no lock on a cold miss: right after a brand bump
+      every key of the brand is new and concurrent first readers compute
+      together (as on the guest page cache). Measure at the next load test
+      whether a bump under 10k users needs a short wait-for-the-filler.
+- [ ] The competition prizes and both gallery editors still fetch their
+      choices over HTTP with `context.brandId`; they could take them from
+      `ProvidesEditorContext` like the wave-2 editors. Not urgent.
+- [ ] The footer's block list is written twice
+      (`UpdateFooterColumns::FOOTER_BLOCKS` and `FooterLinksAdminController`);
+      a block added to the footer (`instance-version`, D-PLT-18) must go into
+      both until they share one constant.
 
 - [x] The live-event hub, Platform's half (0.9.0 sub-project A, design
       2026-09-22, tasks 8–14). `platform_hub_access` + `Models\HubAccess`

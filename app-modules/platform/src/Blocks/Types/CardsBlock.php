@@ -6,13 +6,16 @@ namespace Konventix\Platform\Blocks\Types;
 
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Data\Blocks\CardsBlockData;
 
 /**
  * Platform's key-details-grid block: a list of title/body/icon cards, used
  * for things like "Date & Time" / "Venue" / "Registration" summaries.
+ *
+ * Viewer-independent (D-PLT-15): its props are the stored payload.
  */
-class CardsBlock implements BlockType, HasBlockEditor
+class CardsBlock implements BlockType, HasBlockEditor, ViewerIndependent
 {
     public function key(): string
     {

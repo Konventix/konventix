@@ -6,6 +6,8 @@ namespace Konventix\Platform\Caching;
 
 use Closure;
 use Illuminate\Cache\RedisStore;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Redis\Connections\PhpRedisConnection;
 use Illuminate\Support\Facades\Cache;
@@ -38,10 +40,25 @@ use Illuminate\Support\Facades\DB;
  * process is seen by the next request, and a bump in this one updates the
  * memo, so the request that wrote sees its own write.
  *
+ * Expiry is stale-while-revalidate (D-PLT-15): a value is fresh for its TTL
+ * and stays in the store for a short grace beyond it ({@see STALE_SECONDS},
+ * at most the TTL itself). The first reader past the TTL that wins the
+ * value's fill lock recomputes and stores it; every other reader meanwhile
+ * gets the stale value instead of recomputing it too, so a hot key expiring
+ * under load is one computation, not one per request in flight. The lock is
+ * never waited for, lives on the store's lock connection (on Redis the
+ * noeviction `default` instance, as `GuestPageCache::fillLock()`'s does) and
+ * expires on its own should its holder die. A value nobody read during its
+ * grace is gone, and its next reader computes it like any miss; so are the
+ * values after a bump, whose keys are new — accepted, as for the guest page
+ * cache: bumps follow a write, not the clock, and a stale value must never
+ * outlive one.
+ *
  * Fails open ({@see CacheOutage}): with the cache instance unreachable a
  * reader computes its value directly, nothing is stored, a bump is skipped
- * and logged, and `version()` answers 0 without remembering it. A bump lost
- * that way can leave an instance that kept its data serving the old entries
+ * and logged, and `version()` answers 0 without remembering it. A fill lock
+ * that cannot be asked for means computing without one. A bump lost that
+ * way can leave an instance that kept its data serving the old entries
  * until their TTL once it is reachable again.
  */
 final class BrandCache
@@ -49,6 +66,15 @@ final class BrandCache
     private const string GLOBAL = 'global';
 
     private const int DEFAULT_TTL_SECONDS = 600;
+
+    /**
+     * How long, at most, a value is kept past its TTL to be served while one
+     * reader refills it; a shorter TTL keeps it that much shorter.
+     */
+    public const int STALE_SECONDS = 30;
+
+    /** How long one reader may hold the right to refill a value. */
+    private const int FILL_LOCK_SECONDS = 10;
 
     /** The version key only expires so an abandoned brand's key goes away. */
     private const int VERSION_TTL_SECONDS = 31_536_000;
@@ -112,24 +138,100 @@ final class BrandCache
         $store = $this->store();
         $cacheKey = null;
 
-        $value = CacheOutage::attempt('brand-cache.get', function () use ($store, $makeKey, &$cacheKey): mixed {
+        $entry = CacheOutage::attempt('brand-cache.get', function () use ($store, $makeKey, &$cacheKey): mixed {
             $cacheKey = $makeKey();
 
             return $store->get($cacheKey);
         }, static fn (): mixed => null);
 
-        if ($value !== null) {
+        if ($cacheKey === null || ! $this->isEntry($entry)) {
+            return $this->fill($store, $cacheKey, $callback, $ttlSeconds);
+        }
+
+        if ($entry['freshUntil'] > now()->getTimestamp()) {
+            return $entry['value'];
+        }
+
+        // Stale: one reader refills, everyone else keeps the old value until
+        // it has. A lock that cannot be asked for (no lock support, the lock
+        // instance unreachable) is no reason to serve stale: fail open and
+        // compute, as on any miss.
+        $lock = $this->fillLock($store, $cacheKey);
+
+        if ($lock !== null) {
+            $acquired = CacheOutage::attempt('brand-cache.lock', static fn (): bool => (bool) $lock->get(), static fn (): ?bool => null);
+
+            if ($acquired === false) {
+                return $entry['value'];
+            }
+
+            if ($acquired === null) {
+                $lock = null;
+            }
+        }
+
+        try {
+            return $this->fill($store, $cacheKey, $callback, $ttlSeconds);
+        } finally {
+            if ($lock !== null) {
+                CacheOutage::attempt('brand-cache.lock', static fn (): bool => $lock->release(), static fn (): bool => false);
+            }
+        }
+    }
+
+    /**
+     * Computes the value and stores it, fresh for its TTL and kept for the
+     * grace beyond it. Without a key (the cache was unreachable) nothing is
+     * stored; a TTL of zero or less stores nothing either and drops what the
+     * key held, which is what `put()` does with it.
+     *
+     * @param  Closure(): mixed  $callback
+     * @param  int|Closure(mixed): int  $ttlSeconds
+     */
+    private function fill(Repository $store, ?string $cacheKey, Closure $callback, int|Closure $ttlSeconds): mixed
+    {
+        $value = $callback();
+
+        if ($cacheKey === null || $value === null) {
             return $value;
         }
 
-        $value = $callback();
+        $ttl = $ttlSeconds instanceof Closure ? $ttlSeconds($value) : $ttlSeconds;
+        $entry = ['value' => $value, 'freshUntil' => now()->getTimestamp() + $ttl];
+        $keepFor = $ttl <= 0 ? $ttl : $ttl + min($ttl, self::STALE_SECONDS);
 
-        if ($cacheKey !== null && $value !== null) {
-            $ttl = $ttlSeconds instanceof Closure ? $ttlSeconds($value) : $ttlSeconds;
-            CacheOutage::attempt('brand-cache.put', static fn (): bool => $store->put($cacheKey, $value, $ttl), static fn (): bool => false);
-        }
+        CacheOutage::attempt('brand-cache.put', static fn (): bool => $store->put($cacheKey, $entry, $keepFor), static fn (): bool => false);
 
         return $value;
+    }
+
+    /**
+     * What `fill()` stores: the value and the moment it stops being fresh.
+     * Anything else under a key (nothing, a bare value from before entries
+     * carried their freshness) is a miss.
+     *
+     * @phpstan-assert-if-true array{value: mixed, freshUntil: int} $entry
+     */
+    private function isEntry(mixed $entry): bool
+    {
+        return is_array($entry)
+            && array_key_exists('value', $entry)
+            && $entry['value'] !== null
+            && is_int($entry['freshUntil'] ?? null);
+    }
+
+    /**
+     * The right to refill one stale value, or null when the store has no
+     * locks or cannot be reached. Named after the full key, so a new brand
+     * or scope version (or release) never shares a lock with the old one.
+     */
+    private function fillLock(Repository $store, string $cacheKey): ?Lock
+    {
+        return CacheOutage::attempt('brand-cache.lock', static function () use ($store, $cacheKey): ?Lock {
+            $backend = $store->getStore();
+
+            return $backend instanceof LockProvider ? $backend->lock('brand-fill:'.$cacheKey, self::FILL_LOCK_SECONDS) : null;
+        }, static fn (): ?Lock => null);
     }
 
     /**

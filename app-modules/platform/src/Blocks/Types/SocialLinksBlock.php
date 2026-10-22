@@ -6,13 +6,16 @@ namespace Konventix\Platform\Blocks\Types;
 
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Data\Blocks\SocialLinksBlockData;
 
 /**
  * A small set of social/profile links — built for a footer column, but a
  * block like any other, so it can be dropped onto a static page too.
+ *
+ * Viewer-independent (D-PLT-15): its props are the stored payload.
  */
-class SocialLinksBlock implements BlockType, HasBlockEditor
+class SocialLinksBlock implements BlockType, HasBlockEditor, ViewerIndependent
 {
     public function key(): string
     {

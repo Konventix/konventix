@@ -8,6 +8,7 @@ use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\LimitsCacheTtl;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Registration\Data\TicketsForEventBlockData;
 use Konventix\Registration\Data\TicketsForEventResolvedData;
 use Konventix\Registration\Models\EventSummary;
@@ -31,8 +32,12 @@ use Konventix\Registration\Offers\PublicOffers;
  * whether it may be shown. It owes the listing rule `/shop` owes
  * (`EventSummary::scopeListedPublicly()` — announced or published, public
  * rather than unlisted, not archived), and answers `found: false` otherwise.
+ *
+ * Viewer-independent (D-PLT-15): the public offers, the same for
+ * everyone; `cacheTtlFor()` keeps the shared rendering from outliving the
+ * next sale boundary.
  */
-final class TicketsForEventBlock implements BlockType, HasBlockEditor, LimitsCacheTtl, ResolvesBlockProps
+final class TicketsForEventBlock implements BlockType, HasBlockEditor, LimitsCacheTtl, ResolvesBlockProps, ViewerIndependent
 {
     public function key(): string
     {

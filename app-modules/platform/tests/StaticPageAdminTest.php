@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Exceptions;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -18,6 +19,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
+use Konventix\Platform\Tests\Fixtures\Blocks\ProbeEditorBlock;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -248,6 +250,37 @@ it('hands the editor the brand\'s images, the console\'s events and the editable
     $this->actingAs($admin)
         ->get("http://admin.pages.test/admin/pages/{$home->getKey()}/edit")
         ->assertInertia(fn (AssertableInertia $response) => $response->where('page.publicUrl', app(BrandUrl::class)->baseFor($brand).'/'));
+});
+
+it('hands each editable type its own editor options, with the page\'s brand in context', function (): void {
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-options']);
+    $page = pageOf($brand);
+    $registry = app(BlockRegistry::class);
+    $registry->register(new ProbeEditorBlock('probe-editor'));
+    $registry->register(new ProbeEditorBlock('probe-quiet', offersNothing: true));
+    $registry->register(new ProbeEditorBlock('probe-broken', throws: true));
+    Exceptions::fake();
+
+    $this->actingAs($admin)
+        ->get("http://admin.pages.test/admin/pages/{$page->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $response) => $response
+            ->where('context.brandId', $brand->getKey())
+            ->where('context.options.probe-editor', [
+                'targetBrandId' => $brand->getKey(),
+                'surface' => 'page',
+                // The admin host resolves no brand; the hook runs with the page's.
+                'brandInContext' => $brand->getKey(),
+            ])
+            // Nothing to offer is no entry; a failing provider costs its own entry only.
+            ->missing('context.options.probe-quiet')
+            ->missing('context.options.probe-broken')
+            ->has('context.media')
+            ->has('context.events')
+            ->where('types', fn ($types): bool => collect($types)->pluck('key')->contains('probe-broken')));
+
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'editor options failed');
 });
 
 it('deletes a page and releases what it referenced', function (): void {

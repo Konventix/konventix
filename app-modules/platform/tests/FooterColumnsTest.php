@@ -6,11 +6,13 @@ use Illuminate\Cache\Events\KeyWritten;
 use Illuminate\Support\Facades\Event;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Blocks\BlockEditorContexts;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Tests\Fixtures\Blocks\ProbeEditorBlock;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -102,7 +104,9 @@ it('renders the operator\'s and the brand\'s columns through the block pipeline'
     });
 });
 
-it('keeps the footer composition only as long as the guest page cache keeps a page', function (): void {
+it('keeps the footer composition fresh only as long as the guest page cache keeps a page fresh', function (): void {
+    // Frozen, so a second boundary between a write and its check cannot shift a TTL.
+    $this->freezeTime();
     config(['platform.page_cache.ttl' => 45]);
     $brand = $this->withBrand();
     $operator = Operator::factory()->create();
@@ -111,7 +115,9 @@ it('keeps the footer composition only as long as the guest page cache keeps a pa
 
     $written = [];
     Event::listen(KeyWritten::class, function (KeyWritten $event) use (&$written): void {
-        $written[$event->key] = $event->seconds;
+        $written[$event->key] = is_array($event->value) && is_int($event->value['freshUntil'] ?? null)
+            ? $event->value['freshUntil'] - now()->getTimestamp()
+            : $event->seconds;
     });
 
     $this->get('/')->assertOk();
@@ -120,4 +126,36 @@ it('keeps the footer composition only as long as the guest page cache keeps a pa
     $guestRender = collect($written)->filter(fn (?int $seconds, string $key): bool => str_contains($key, ':blocks:'));
     expect($guestRender)->toHaveCount(1)
         ->and($guestRender->first())->toBe(45);
+});
+
+it('hands the operator-wide and the brand\'s column composers their own editor context', function (): void {
+    [$operator, $admin] = footerColumnsOperator('admin.footercolsctx.test');
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'fc-context']);
+
+    $this->actingAs($admin)
+        ->get("http://admin.footercolsctx.test/admin/settings/footer?brand={$brand->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/settings/FooterLinks')
+            ->where('operatorColumnsContext', ['brandId' => null, 'media' => [], 'events' => [], 'options' => []])
+            ->where('brandColumnsContext.brandId', $brand->getKey())
+            ->where('brandColumnsContext.media', [])
+            ->where('brandColumnsContext.events', []));
+
+    $this->actingAs($admin)
+        ->get('http://admin.footercolsctx.test/admin/settings/footer')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('brandColumnsContext', null));
+});
+
+it('asks a footer type for its editor options as a footer column, with the brand in context when there is one', function (): void {
+    $brand = Brand::factory()->create(['slug' => 'fc-hook']);
+    $contexts = app(BlockEditorContexts::class);
+    $probe = new ProbeEditorBlock('probe-footer');
+
+    expect($contexts->forFooterColumns($brand, [$probe])->options['probe-footer'])->toBe([
+        'targetBrandId' => $brand->getKey(),
+        'surface' => 'footer-column',
+        'brandInContext' => $brand->getKey(),
+    ])
+        ->and($contexts->forFooterColumns(null, [$probe])->options['probe-footer']['targetBrandId'])->toBeNull();
 });

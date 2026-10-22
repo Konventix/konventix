@@ -6,13 +6,16 @@ namespace Konventix\Platform\Blocks\Types;
 
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Data\Blocks\TextBlockData;
 
 /**
  * Platform's own baseline block: heading plus markdown body. Also the
  * reference implementation for modules contributing their own types.
+ *
+ * Viewer-independent (D-PLT-15): its props are the stored payload.
  */
-class TextBlock implements BlockType, HasBlockEditor
+class TextBlock implements BlockType, HasBlockEditor, ViewerIndependent
 {
     public function key(): string
     {

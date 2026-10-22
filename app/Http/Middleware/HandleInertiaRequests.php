@@ -470,9 +470,9 @@ class HandleInertiaRequests extends Middleware
      *
      * The stored rows are cached per brand (0.24.0 §4a). The rendered blocks
      * are cached on top for every viewer, per locale and URL root, but only
-     * the viewer-independent block types
-     * ({@see BlockCompositionRenderer::VIEWER_INDEPENDENT}); any other type
-     * (a gallery the viewer may see) resolves live on each request. A cached
+     * the block types that declare themselves viewer-independent
+     * (`Blocks\ViewerIndependent`, D-PLT-15); any other type (a gallery the
+     * viewer may see) resolves live on each request. A cached
      * block's own data (latest news, a countdown) may lag by up to
      * `platform.page_cache.ttl`, as it would in the guest page cache.
      *

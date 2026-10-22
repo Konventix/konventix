@@ -7,6 +7,7 @@ namespace Konventix\Sponsoring\Blocks;
 use Konventix\Platform\Blocks\BlockType;
 use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
+use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Sponsoring\Data\Blocks\SponsorsBlockData;
 use Konventix\Sponsoring\Data\Blocks\SponsorsBlockResolvedData;
 use Konventix\Sponsoring\Enums\SponsorLogoSize;
@@ -19,8 +20,11 @@ use Konventix\Sponsoring\Support\VisibleSponsors;
  * ordered list of the brand's sponsors. The stored payload is ULIDs only;
  * `resolve()` turns them into logos inside Sponsoring (ADR-0003's block
  * contract), active sponsors only, because a block has no event (D-SPO-04).
+ *
+ * Viewer-independent (D-PLT-15): active sponsors are public, the same for
+ * everyone.
  */
-final class SponsorsBlock implements BlockType, HasBlockEditor, ResolvesBlockProps
+final class SponsorsBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
     public const string KEY = 'sponsors';
 
