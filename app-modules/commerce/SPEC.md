@@ -1442,8 +1442,9 @@ provider**, so the provider is chosen first and the texts are shown after.
 
 1. **Step one — choose.** `/pay/registration/{registration}`,
    `/pay/order/{order}` and `/cart` name the order, its deadline and its
-   status, and offer the accounts. They name **no legal text at all**. The
-   choice posts to `…/choose` and is held in the session per checkout
+   status, and offer the accounts as one choice list with the default ticked
+   and one Continue (ADR-0091, below). They name **no legal text at all**.
+   The choice posts to `…/choose` and is held in the session per checkout
    target — not on a column, because the cart path has no order yet — and it
    is not a declaration of anything.
 2. **Step two — confirm.** `…/confirm` (`pay/Confirm.vue`,
@@ -1462,8 +1463,8 @@ provider**, so the provider is chosen first and the texts are shown after.
 there is no choice to make, so the payer lands on the confirmation with that
 provider already resolved, and the page carries the deadline and the payment
 status step one would have shown. The cart is the exception — step one there
-*is* the basket, which the payer has to see regardless, so its single button
-simply leads straight on.
+*is* the basket, which the payer has to see regardless, so it shows the single
+method as text beside its Continue.
 
 `EXEMPTION_NOTICE` is unchanged and still not a policy.
 
@@ -1482,9 +1483,10 @@ by design. `tests/Unit/ArchitectureTest.php` pins it.
 
 Decision log Round 12 (D-COM-36 … D-COM-39), design
 `docs/superpowers/specs/2026-10-22-payment-methods-design.md`, slices #616
-… #619. The line columns and the catalogue (#616) and the intersection with
-its refusal (#618) are built; the default and invoice at checkout are
-planned. Amends ADR-0046, ADR-0071, ADR-0080 point 2 and ADR-0081 point 3.
+… #619. The line columns and the catalogue (#616), the intersection with
+its refusal (#618), and the default and the choice list (#617) are built;
+invoice at checkout is planned. Amends ADR-0046, ADR-0071, ADR-0080 point 2
+and ADR-0081 point 3.
 
 - **What a line allows** (built, #616). `cart_lines` carry the type's
   `payment_methods`, `default_payment_method` and `terms_days` from
@@ -1530,12 +1532,35 @@ planned. Amends ADR-0046, ADR-0071, ADR-0080 point 2 and ADR-0081 point 3.
   sentence: an order is not split, and an empty offer there reads as before.
   `CartData::$transferNotice` blames D-COM-35 only when the lines' lists
   allow the transfer.
-- **The default** is pre-selected: the lines' shared type default, else
-  `commerce_brand_settings.default_payment_method` (on
-  `CommerceBrandSettingsCard`), else the first offered. Step one is one
-  choice list (radios, the default checked, one Continue);
-  `ChoosesSettlementAccount` remembers a method key (account id or
-  `invoice`); one offered method still skips step one on the pay pages.
+- **The default** (built, #617, D-COM-37) is pre-selected:
+  `Settlement\DefaultPaymentMethod` answers over the offer it is handed —
+  the lines' shared type default (every live line carries the same one and
+  it is offered; a line without one, a product or a type that left it to the
+  brand, does not share it), else `commerce_brand_settings.default_payment_method`
+  when it is offered, else the first offered in `PaymentMethodKeys::ALL`
+  order (the connectable providers, invoice last). It never offers anything
+  itself, so the invoice route of #619 changes what it can pick, not how; the
+  local `null` account of a demo brand answers to every hosted provider's
+  key, as it does for the lines' lists
+  (`OfferedSettlementAccounts::methodKeysOf()`). In a mixed cart (#618's
+  offer) the same three rules apply to whatever is left on offer. The brand's default is a connectable provider
+  or nothing — never `invoice`, which a ticket type opts into — set on
+  `CommerceBrandSettingsCard` (the brand page) from the providers the brand
+  has connected; disconnecting the account leaves the value in place and the
+  card lists it as not connected until it is changed.
+  Step one is one choice list on `cart/Show.vue`, `pay/Show.vue` and
+  `pay/Order.vue` (`components/PaymentChoiceList.vue`): a `fieldset` with a
+  `legend`, one native radio per method with the account's label and an
+  icon, the default checked, one Continue (the arrow keys, the space bar and
+  Enter are the browser's); the page props carry the offer in that same
+  order and `defaultChoice`, the id of the radio to tick. A single offered
+  method skips step one on the pay pages as before; the cart, whose step one
+  is the basket, shows it as text beside Continue.
+  `ChoosesSettlementAccount` remembers a **method key** — the account id
+  today, `invoice` once #619 offers it — and `offeredAccountFor()` resolves
+  it against the offer as it stands at step two and again at the start, so a
+  manipulated or outdated key is refused (a validation error on `account`)
+  and a payer is never held to a list they were not shown.
 - **Invoice at checkout:** a complete billing address, no payment row, the
   Rechnung at placement due after the shortest line's `terms_days`, dunning,
   and `OrderSettlementDeferred`/`OrderLineSettlementDeferred` with `provider =

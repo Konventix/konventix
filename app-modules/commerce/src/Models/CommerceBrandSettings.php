@@ -12,10 +12,11 @@ use Konventix\Commerce\Database\Factories\CommerceBrandSettingsFactory;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
- * Per-brand Commerce settings (ADR-0057 point 4). Today one column: the
- * repayment window a reversed payment gets before
- * `commerce:cancel-unpaid-reversals` cancels the order —
- * `Settlement\RepaymentWindow` is the only production reader.
+ * Per-brand Commerce settings. Two columns today: the repayment window a
+ * reversed payment gets before `commerce:cancel-unpaid-reversals` cancels the
+ * order (ADR-0057 point 4, `Settlement\RepaymentWindow` is its only
+ * production reader), and the default payment method the checkout ticks in
+ * advance (ADR-0091 point 3, D-COM-37; `Settlement\DefaultPaymentMethod`).
  *
  * `forBrand()` hands back an unsaved defaulted instance when nothing was
  * configured yet, the same idiom `WaitingRoomSettings::forBrand()` uses:
@@ -25,6 +26,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $id
  * @property string $brand_id
  * @property int $reversal_repayment_days
+ * @property string|null $default_payment_method a provider key (never `invoice`), null for no preference
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -39,10 +41,14 @@ class CommerceBrandSettings extends Model
 
     protected $fillable = [
         'reversal_repayment_days',
+        'default_payment_method',
     ];
 
     protected $attributes = [
         'reversal_repayment_days' => 7,
+        // Readable on the unsaved instance `forBrand()` hands back (strict
+        // models): no preference until the brand picks one.
+        'default_payment_method' => null,
     ];
 
     /**

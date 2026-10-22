@@ -6,7 +6,10 @@ Brand-Teams sehen die Seite nicht.
 
 Das Geld fließt direkt von der zahlenden Person auf ein Konto des Betreibers;
 Konventix verwahrt nie Gelder. Eine Brand kann mehrere Zahlungsarten
-gleichzeitig anbieten; an der Kasse wählt die Person eine aus.
+gleichzeitig anbieten; der Checkout listet sie als eine Auswahl, in der die
+Vorauswahl der Brand schon angekreuzt ist (Karte **Zahlung** auf der
+Brand-Seite, [Brand einrichten](03-brand-einrichten.md#zahlung)). Die Person
+bestätigt sie oder wählt eine andere und geht mit einem **Weiter** weiter.
 
 > Ohne verbundene Zahlungsart kann niemand kostenpflichtige Anmeldungen oder
 > Produkte kaufen. Kostenlose Anmeldungen funktionieren immer.

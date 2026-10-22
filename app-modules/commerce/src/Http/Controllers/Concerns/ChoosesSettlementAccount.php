@@ -5,16 +5,31 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Http\Controllers\Concerns;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection as SupportCollection;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 
 /**
  * The two-step checkout's shared machinery (ADR-0066 §6.3, D-CPL-07):
- * remembering which settlement account the payer chose in step one, and
+ * remembering which payment method the payer chose in step one, and
  * building the context step two resolves its legal texts from.
+ *
+ * **A method key, not an account.** Since ADR-0091 step one is one choice
+ * list with a default ticked (`DefaultPaymentMethod`) and one Continue, and
+ * what the payer picks is a *method key*: today the id of an offered
+ * `SettlementAccount`, and `none` for a cart a coupon made free (the cart
+ * only); `invoice` joins them when #619 offers it. The key is remembered per
+ * checkout target, and step two and the start both resolve it against the
+ * offer **as it stands then** (`offeredAccountFor()`): a key that is no
+ * longer offered — an account disconnected between the steps, a cart whose
+ * lines changed — resolves to nothing and sends the payer back to the list,
+ * never to a provider they did not pick. A posted
+ * key is only ever a claim about the offer, so a manipulated one is refused
+ * the way any other rejected field is.
  *
  * **Why two steps at all.** The texts that apply may depend on the provider
  * — "our Stripe addendum, but only at the big event" is expressible — so the
@@ -46,6 +61,32 @@ trait ChoosesSettlementAccount
     private function accountChoiceKey(string $scope, string $id): string
     {
         return self::ACCOUNT_CHOICE_SESSION.'.'.$scope.'.'.$id;
+    }
+
+    /**
+     * The method key step one posted, as a claim and nothing more: its shape
+     * is checked here (one account id, or `invoice` once it is offered — hence
+     * a short string and not a ULID), whether the offer holds it is
+     * `offeredAccountFor()`'s question.
+     */
+    private function postedChoiceKey(Request $request): string
+    {
+        /** @var array{account: string} $validated */
+        $validated = $request->validate(['account' => ['required', 'string', 'max:32']]);
+
+        return $validated['account'];
+    }
+
+    /**
+     * The offered account a method key names, or null: no key on record, or
+     * one the offer does not hold (the account is not live, not this brand's,
+     * not allowed by the lines, not in the choice list the payer was shown).
+     *
+     * @param  SupportCollection<int, SettlementAccount>  $accounts  the offer, as the caller computed it just now
+     */
+    private function offeredAccountFor(?string $key, SupportCollection $accounts): ?SettlementAccount
+    {
+        return $key === null ? null : $accounts->firstWhere('id', $key);
     }
 
     private function rememberedAccountId(Request $request, string $scope, string $id): ?string

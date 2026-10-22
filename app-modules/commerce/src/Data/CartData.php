@@ -13,10 +13,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * The cart page's whole shape (ADR-0047, Task 11): lines, a tax preview of
- * the totals checkout will recompute for real, and one button per offered
- * settlement account (ADR-0046) — the same `CheckoutAccountData` shape
- * `pay/Show.vue` already renders. `expiresAt` is null when the payer has no
- * open cart at all, which the page reads as the empty state.
+ * the totals checkout will recompute for real, and the offered settlement
+ * accounts (ADR-0046) as one choice list with the default ticked
+ * (ADR-0091) — the same `CheckoutAccountData` shape `pay/Show.vue` renders.
+ * `expiresAt` is null when the payer has no open cart at all, which the page
+ * reads as the empty state.
  *
  * ADR-0079: `subtotalGross` is the list-price total, `coupons` one row per
  * applied code (their `discountGross` add up to `subtotalGross − totalGross`),
@@ -115,6 +116,14 @@ final class CartData extends Data
          * checkout refuses with the same words (`PlaceOrderFromCart`).
          */
         public readonly ?string $paymentMethodsProblem = null,
+        /**
+         * ADR-0091 point 3, D-COM-37: the id of the account whose radio is
+         * ticked in advance on step one — the lines' shared type default,
+         * else the brand's default, else the first offered
+         * (`Settlement\DefaultPaymentMethod`). Null while nothing is
+         * offered.
+         */
+        public readonly ?string $defaultChoice = null,
     ) {}
 
     /**
@@ -148,6 +157,7 @@ final class CartData extends Data
         ?string $fulfillmentProblemUrl = null,
         ?string $transferNotice = null,
         ?string $paymentMethodsProblem = null,
+        ?string $defaultChoice = null,
     ): self {
         return new self(
             lines: $lines,
@@ -178,6 +188,7 @@ final class CartData extends Data
             fulfillmentProblemUrl: $fulfillmentProblemUrl,
             transferNotice: $transferNotice,
             paymentMethodsProblem: $paymentMethodsProblem,
+            defaultChoice: $defaultChoice,
         );
     }
 }
