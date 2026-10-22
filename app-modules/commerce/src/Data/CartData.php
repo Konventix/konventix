@@ -106,6 +106,15 @@ final class CartData extends Data
          * for a transfer to be due by the day before it; null otherwise.
          */
         public readonly ?string $transferNotice = null,
+        /**
+         * D-COM-38 (#618): why no payment method is offered although the
+         * brand has accounts — the lines' ticket types share none — naming
+         * the items and what each allows, and asking for separate checkouts;
+         * null when something is offered, when nothing is owed, and when the
+         * brand has no account to offer (the page's own sentence then). The
+         * checkout refuses with the same words (`PlaceOrderFromCart`).
+         */
+        public readonly ?string $paymentMethodsProblem = null,
     ) {}
 
     /**
@@ -138,6 +147,7 @@ final class CartData extends Data
         ?string $fulfillmentProblem = null,
         ?string $fulfillmentProblemUrl = null,
         ?string $transferNotice = null,
+        ?string $paymentMethodsProblem = null,
     ): self {
         return new self(
             lines: $lines,
@@ -167,6 +177,7 @@ final class CartData extends Data
             fulfillmentProblem: $fulfillmentProblem,
             fulfillmentProblemUrl: $fulfillmentProblemUrl,
             transferNotice: $transferNotice,
+            paymentMethodsProblem: $paymentMethodsProblem,
         );
     }
 }

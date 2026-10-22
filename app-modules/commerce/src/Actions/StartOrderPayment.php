@@ -32,8 +32,10 @@ use Konventix\Platform\Authorization\Capability;
  * is that the signed-in person is the order's payer and the account belongs
  * to the order's brand. The refusals are the pay page's own:
  *
- * - an account the brand does not offer for this order is the `account`
- *   validation error the controller already raised for an unknown choice;
+ * - an account the brand does not offer for this order — or that a line's
+ *   list of payment methods leaves out (ADR-0091 point 4,
+ *   `OfferedSettlementAccounts::forOrder()`) — is the `account` validation
+ *   error the controller already raised for an unknown choice;
  * - an order a sweep cancelled between the refusal check and the start's lock
  *   (final review M3, #357) reads "no longer awaiting payment";
  * - a brand that takes no online payment stays a 409 — unreachable in

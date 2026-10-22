@@ -61,7 +61,9 @@ use LogicException;
  * orders); otherwise the cart must be `open` and non-empty, and the chosen
  * account must be live, offered (ADR-0046) and able to host a checkout page,
  * or to defer settlement to a person (ADR-0071), and — for on_site — not a
- * cart of shop products only (spec §2.3),
+ * cart of shop products only (spec §2.3), and one that every line's list of
+ * payment methods allows (ADR-0091 point 4: lines that share none are refused
+ * with a sentence naming the items, D-COM-38),
  * checked *before* the order is created so an unreachable account never
  * leaves a stray pending order behind — a later retry with a good account
  * still finds nothing to reuse, since no order was ever placed. One guard
@@ -566,9 +568,17 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             throw CartCheckoutRefusedException::noOnlinePayment();
         }
 
-        // Spec §2.3: nothing to collect at an entrance for merchandise.
+        // Spec §2.3: nothing to collect at an entrance for merchandise;
+        // D-COM-35: no late transfer; ADR-0091 point 4: every line's list.
         if (! $this->offered->fitsCart($offered, $cart, $liveLines)) {
-            throw CartCheckoutRefusedException::accountNotOffered($account->id, $cart->brand_id);
+            // D-COM-38: when the lines leave nothing to pay by, the payer is
+            // told which items to check out apart, not that one account is
+            // not offered.
+            $conflict = $this->offered->conflictForCart($cart, $liveLines);
+
+            throw $conflict === null
+                ? CartCheckoutRefusedException::accountNotOffered($account->id, $cart->brand_id)
+                : CartCheckoutRefusedException::noSharedPaymentMethod($conflict);
         }
 
         return $offered;

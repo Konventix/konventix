@@ -9,7 +9,7 @@ use RuntimeException;
 /**
  * Thrown by `PlaceOrderFromCart`'s own guards — cart not open, cart empty,
  * chosen account not offered or not hosted-checkout-capable (ADR-0047
- * point 4) — never by the PSP adapter call the same Action makes once the
+ * point 4), lines that share no payment method (D-COM-38) — never by the PSP adapter call the same Action makes once the
  * guards pass.
  *
  * The distinction is what `CartController::checkout()` catches: this
@@ -44,6 +44,16 @@ final class CartCheckoutRefusedException extends RuntimeException
     public static function orderNoLongerAwaitingPayment(): self
     {
         return new self('This order is no longer awaiting payment.');
+    }
+
+    /**
+     * D-COM-38: the cart's lines share no payment method. `$hint` is the
+     * sentence that names the items (`PaymentMethodConflict`), which is what
+     * the payer reads; one order per checkout stays (ADR-0047 point 4).
+     */
+    public static function noSharedPaymentMethod(string $hint): self
+    {
+        return new self($hint);
     }
 
     public static function noOnlinePayment(): self

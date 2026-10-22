@@ -89,6 +89,7 @@ declare namespace Konventix {
                 readonly fulfillmentProblem: string | null;
                 readonly fulfillmentProblemUrl: string | null;
                 readonly transferNotice: string | null;
+                readonly paymentMethodsProblem: string | null;
             };
             export type CartLineData = {
                 readonly id: string;

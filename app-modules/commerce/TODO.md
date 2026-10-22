@@ -14,15 +14,24 @@
       narrowing); a direct order's lines carry none.
       `Pricing\SettlementPaymentMethodCatalogue` binds Platform's
       `PaymentMethodCatalogue`.
+- [x] **Payment methods per ticket type, 0.35.0 — the intersection** (#618,
+      ADR-0091 point 4, D-COM-38): `OfferedSettlementAccounts` intersects every
+      live line's list (`CartLine::allowedPaymentMethods()` /
+      `OrderLine::allowedPaymentMethods()`) with the brand's accounts in
+      `displayForCart()`, `forCart()`, `fitsCart()` and `forOrder()`, beside
+      the existing narrowings; an empty offer is refused with a sentence that
+      names the items (`conflictForCart()`, `PaymentMethodConflict`,
+      `CartData::$paymentMethodsProblem`, `CartCheckoutRefusedException::
+      noSharedPaymentMethod()`). Follow-ups: #619 adds invoice to the cart's
+      offer — `PaymentMethodConflict` already counts it as a method a cart
+      could offer, so only the offer needs to learn it; the mixed-cart
+      *default* is #617's.
 - [ ] **Payment methods per ticket type, 0.35.0 — the rest** (ADR-0091,
       design `docs/superpowers/specs/2026-10-22-payment-methods-design.md`):
       #617 the brand default, the choice list on the cart and pay pages, the
-      method key in `ChoosesSettlementAccount`; #618 the intersection, the
-      mixed-cart default and the refusal hint in `OfferedSettlementAccounts`
-      (over `CartLine::allowedPaymentMethods()` /
-      `OrderLine::allowedPaymentMethods()`); #619 the invoice route of
-      `PlaceOrderFromCart` and the pay pages, the deferred event without an
-      account, the `invoice` binding key.
+      method key in `ChoosesSettlementAccount`, the default over the offer;
+      #619 the invoice route of `PlaceOrderFromCart` and the pay pages, the
+      deferred event without an account, the `invoice` binding key.
 
 - [x] #566 (F5a, D-COM-26/27/30/33) — the shop catalogue for the drinks
       pre-order: product categories as their own brand-scoped entity (console
