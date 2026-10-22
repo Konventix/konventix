@@ -57,6 +57,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property array<string, string>|null $social_links
  * @property ProfileVisibility $profile_visibility
  * @property bool $listed_in_attendees
+ * @property bool $show_seat_publicly
  * @property string|null $locale
  * @property string|null $timezone
  * @property AccountState $state
@@ -69,7 +70,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['name', 'email', 'password', 'username', 'tagline', 'status_emoji', 'social_links', 'profile_visibility', 'listed_in_attendees', 'locale', 'timezone', 'preferences'])]
+#[Fillable(['name', 'email', 'password', 'username', 'tagline', 'status_emoji', 'social_links', 'profile_visibility', 'listed_in_attendees', 'show_seat_publicly', 'locale', 'timezone', 'preferences'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements HasLocalePreference, MustVerifyEmail, PasskeyUser
 {
@@ -101,6 +102,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             'social_links' => 'array',
             'profile_visibility' => ProfileVisibility::class,
             'listed_in_attendees' => 'boolean',
+            'show_seat_publicly' => 'boolean',
             'state' => AccountState::class,
             'preferences' => AccountPreferencesData::class.':default',
             'two_factor_confirmed_at' => 'datetime',

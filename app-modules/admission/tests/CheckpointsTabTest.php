@@ -38,6 +38,7 @@ it('lists the event\'s doors with device and check-in counts, and never the cons
             ->where('checkpoints.0.deviceCount', 2)
             ->where('checkpoints.0.checkInCount', 3)
             ->where('checkpoints.0.deletable', false)
+            ->where('checkpoints.0.handsOverPickups', false)
             ->where('checkpoints.1.id', $south->id)
             ->where('checkpoints.1.deletable', true));
 });
@@ -59,6 +60,35 @@ it('creates and renames a door and refuses a duplicate name', function (): void 
     // Derivation: one create, one rename; the three refusals wrote nothing.
     expect($door->fresh()->name)->toBe('Main gate')
         ->and(Checkpoint::withoutBrandScope()->doors()->where('event_id', $eventId)->count())->toBe(1);
+});
+
+it('makes a door a pickup point and back, and keeps the switch on a rename that does not send it (ADR-0087 point 6)', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    [$operator, $admin] = entranceConsole($brand);
+    $url = entranceConsoleUrl($operator, $eventId, 'checkpoints');
+
+    $this->actingAs($admin)->post($url, ['name' => 'Infopoint', 'handsOverPickups' => true])->assertSessionHasNoErrors();
+    $door = Checkpoint::withoutBrandScope()->doors()->where('event_id', $eventId)->sole();
+
+    expect($door->hands_over_pickups)->toBeTrue()
+        ->and($door->handsOverPickups())->toBeTrue();
+
+    $this->actingAs($admin)
+        ->get($url)
+        ->assertInertia(fn (Assert $page) => $page->where('checkpoints.0.handsOverPickups', true));
+
+    // A rename without the field keeps the switch; sending false turns it off.
+    $this->actingAs($admin)->put("{$url}/{$door->id}", ['name' => 'Info desk'])->assertSessionHasNoErrors();
+    expect($door->fresh()->hands_over_pickups)->toBeTrue();
+
+    $this->actingAs($admin)->put("{$url}/{$door->id}", ['name' => 'Info desk', 'handsOverPickups' => false])->assertSessionHasNoErrors();
+    expect($door->fresh()->hands_over_pickups)->toBeFalse();
+
+    $this->actingAs($admin)->post($url, ['name' => 'Gate 2', 'handsOverPickups' => 'sometimes'])->assertSessionHasErrors('handsOverPickups');
+    $this->actingAs($admin)->post($url, ['name' => 'Gate 3'])->assertSessionHasNoErrors();
+
+    expect(Checkpoint::withoutBrandScope()->doors()->where('event_id', $eventId)->where('name', 'Gate 3')->sole()->hands_over_pickups)->toBeFalse();
 });
 
 it('deletes an unused door and refuses one with a device', function (): void {

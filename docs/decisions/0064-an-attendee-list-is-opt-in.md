@@ -1,6 +1,8 @@
 # ADR-0064: An attendee list is opt-in — per person, and per event
 
-**Status:** accepted. Builds on ADR-0051 §7 and ADR-0052.
+**Status:** accepted. Builds on ADR-0051 §7 and ADR-0052. Amended by ADR-0089,
+which takes this shape (a consent of the person and a switch of the event, both
+default off, both required, handle only) to the public seat plan.
 
 ## Context
 

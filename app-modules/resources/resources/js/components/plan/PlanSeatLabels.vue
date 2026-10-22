@@ -15,6 +15,7 @@ import {
 import type { SeatOverlay } from './seatOverlays';
 import {
     MIN_LABEL_CHARS,
+    fitHandle,
     fitLabel,
     seatLabelMetrics,
     seatOverlayStatus,
@@ -43,6 +44,12 @@ import type { Orientation } from './transform';
  *   is in play or still to come, a ring once it is over (`statusMarker`), so
  *   shape and word carry it, not colour alone. The legend explains them.
  *
+ * `words` (ADR-0089) is the public seat plan's use of the same labels: the
+ * words to write on a place by its id — the handles of the people who agreed
+ * to be named — instead of an overlay read from an occupancy. They are drawn
+ * the same way (upright, fitted, hidden where too small, printed) except that
+ * a handle is never shortened to initials (`fitHandle`).
+ *
  * Decorative for assistive technology (`aria-hidden`): the place list and the
  * details say the same in full sentences. Nothing here takes a pointer.
  */
@@ -51,8 +58,10 @@ type OccupancyPlace = Konventix.Resources.Data.PlanOccupancyPlaceData;
 
 const props = defineProps<{
     document: Document;
-    occupancy: Record<string, OccupancyPlace>;
-    overlay: SeatOverlay;
+    occupancy?: Record<string, OccupancyPlace>;
+    overlay?: SeatOverlay;
+    /** Words by place id, written as they are; they replace the overlay. */
+    words?: Record<string, string>;
     orientation: Orientation;
     /** Screen pixels per plan millimetre at zoom 1 (the scene's). */
     pxPerUnit: number;
@@ -73,7 +82,10 @@ type Label = {
 const index = computed(() => elementIndex(props.document));
 
 const labels = computed<Label[]>(() => {
-    if (props.overlay === 'none') {
+    const overlay = props.overlay ?? 'none';
+    const occupancy = props.occupancy ?? {};
+
+    if (props.words === undefined && overlay === 'none') {
         return [];
     }
 
@@ -84,8 +96,11 @@ const labels = computed<Label[]>(() => {
             continue;
         }
 
-        const entry = props.occupancy[element.id];
-        const raw = seatOverlayText(props.overlay, entry);
+        const entry = occupancy[element.id];
+        const raw =
+            props.words === undefined
+                ? seatOverlayText(overlay, entry)
+                : (props.words[element.id] ?? null);
 
         if (raw === null || raw.trim() === '') {
             continue;
@@ -94,7 +109,10 @@ const labels = computed<Label[]>(() => {
         const origin = absoluteOrigin(element, index.value);
         const box = shapeBbox(element.shape, origin);
         const center = shapeCenter(element.shape, origin);
-        const status = seatOverlayStatus(props.overlay, entry);
+        const status =
+            props.words === undefined
+                ? seatOverlayStatus(overlay, entry)
+                : null;
 
         // The marker takes a slot of its own before the word.
         const plain = seatLabelMetrics(box, props.orientation.quarterTurns);
@@ -112,7 +130,15 @@ const labels = computed<Label[]>(() => {
             continue;
         }
 
-        const text = fitLabel(raw, maxChars);
+        const text =
+            props.words === undefined
+                ? fitLabel(raw, maxChars)
+                : fitHandle(raw, maxChars);
+
+        if (text === null) {
+            continue;
+        }
+
         const frame = uprightFrame(
             center,
             { x: reserve / 2, y: fontMm * TEXT_MIDDLE_EM },
@@ -149,7 +175,7 @@ const labels = computed<Label[]>(() => {
         class="pointer-events-none [print-color-adjust:exact]"
         aria-hidden="true"
         data-seat-labels
-        :data-overlay="overlay"
+        :data-overlay="words === undefined ? (overlay ?? 'none') : 'handles'"
     >
         <g
             v-for="label in labels"

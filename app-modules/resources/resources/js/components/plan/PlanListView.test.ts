@@ -112,3 +112,34 @@ describe('PlanListView with a claim (the picker)', () => {
         expect(wrapper.emitted('toggle')).toBeUndefined();
     });
 });
+
+describe('PlanListView names (ADR-0089)', () => {
+    const names = {
+        a1: { username: 'berta', profileUrl: '/u/berta' },
+        a2: { username: 'carl', profileUrl: null },
+    };
+
+    it('names nobody unless it is given names', () => {
+        const wrapper = mountList({
+            availability: { a1: 'booked', a2: 'booked' },
+        });
+
+        expect(wrapper.find('[data-list-place-name]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('@');
+    });
+
+    it('writes the handle on the place, as a link only where a profile can be opened', () => {
+        const wrapper = mountList({
+            availability: { a1: 'booked', a2: 'booked' },
+            names,
+        });
+        const [first, second] = wrapper.findAll('li');
+
+        expect(first.get('[data-list-place-name] a').attributes('href')).toBe(
+            '/u/berta',
+        );
+        expect(first.get('[data-list-place-name]').text()).toBe('@berta');
+        expect(second.get('[data-list-place-name]').text()).toBe('@carl');
+        expect(second.find('a').exists()).toBe(false);
+    });
+});

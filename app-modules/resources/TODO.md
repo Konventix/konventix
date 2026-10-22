@@ -61,10 +61,28 @@
       `PublicSeatplanDocumentTest`, `EventWindowListingTest`; vitest for the
       block, the scene's readonly mode, the list view and the pure rules; the
       demo seeds `/pages/seating` for the LAN.
-- [ ] Follow-ups of the public seat plan: names on the seats (D-RES-08,
-      ADR-0089, opt-in default off, may slip to 0.34.x — the occupancy answer
-      would then need a per-viewer variant or a second opt-in answer, because
-      today's is identity-free by construction); the demo plan has a pickup
+- [x] Names on the public seat plan (F2c, D-RES-08, ADR-0089): the event's
+      switch (`resource_event_windows.seat_names_public` from Event's
+      `EventSeatNamesPolicyChanged`) and the person's opt-in
+      (`resource_seat_people`, `ProjectSeatPerson` from `UserProfileUpdated`,
+      tombstoned by `PublicSeatNames::forget()` through the GDPR handler and
+      `ForgetAnonymizedSeatPerson`) decide which places of the cached
+      occupancy carry `names` (handle and a guest-openable profile link);
+      `PublicSeatNames::forgetEventsOf()` bumps `seating:{event}` on every
+      change, an account merge included. Front end: handles on the seats
+      through `PlanSeatLabels`' new `words` mode (upright, fitted, never
+      initials), in the place's tooltip and accessible name
+      (`SeatPlanScene` `names`) and in the list (`PlanListView` `names`), a
+      line saying names are on. `PublicSeatNamesTest` (22 cases: both switches,
+      holder vs buyer, holds, orga reservations, links, toggles in both
+      directions, rename, erasure by handler and by event, tombstone against
+      replay, merge, brands, leaks, shared answer), vitest for the label
+      fitting, the scene, the list, the block and the pure rules.
+- [ ] Follow-ups of the public seat plan: the demo seeds the event's switch on
+      and nobody opted in, so `/pages/seating` shows the note and no name;
+      names carry no team or status (the organiser's plan view has those);
+      a switch per plan, should an organizer want names in one hall only; the
+      demo plan has a pickup
       station and no places (the demo's 24 seats are seeded straight into
       `resources`, not drawn), so `/pages/seating` shows an empty plan;
       polling is deliberately absent (the page view is the freshness, "Refresh"

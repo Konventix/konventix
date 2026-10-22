@@ -43,6 +43,9 @@ class TypeScriptTransformerServiceProvider extends BaseTypeScriptTransformerServ
                 // `RoomSubjectKind` lives with the registry that owns it
                 // (ADR-0078), not in an `Enums` directory.
                 ...glob(base_path('app-modules/platform/src/Rooms')) ?: [],
+                // The pickup handover contract's payloads (ADR-0087 point 6)
+                // live with the contract, and the entrance app reads them.
+                ...glob(base_path('app-modules/platform/src/Fulfillment')) ?: [],
             )
             ->outputDirectory($outputDirectory)
             ->writer(new GlobalNamespacePerModuleWriter($outputDirectory, 'generated'))

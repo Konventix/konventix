@@ -233,6 +233,28 @@ export function fitLabel(text: string, maxChars: number): string {
 }
 
 /**
+ * A handle cut to `maxChars` with an ellipsis, `null` when it cannot keep
+ * three letters and the ellipsis. Unlike a name (`fitLabel`), a handle has no
+ * initials to fall back on — `@b` says nothing and could be taken for another
+ * person — so a seat too small for it carries no label; the tooltip and the
+ * list still name the person in full.
+ */
+export function fitHandle(handle: string, maxChars: number): string | null {
+    const chars = Array.from(handle.trim());
+
+    if (chars.length <= maxChars) {
+        return chars.join('');
+    }
+
+    return maxChars >= 4
+        ? `${chars
+              .slice(0, maxChars - 1)
+              .join('')
+              .trimEnd()}…`
+        : null;
+}
+
+/**
  * How a label sits on a seat (D-RES-02: always horizontal on screen): the
  * font size in plan millimetres and how many characters fit, from the seat's
  * box *as drawn* — a quarter turn swaps its width and height on screen —

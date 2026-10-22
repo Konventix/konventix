@@ -27,8 +27,18 @@ it('tells the device its event, checkpoint and label', function (): void {
     // Derivation: names come from the event summary, the checkpoint row and
     // the device row; the legacy lane has no expiry.
     expect($response->json('event'))->toBe(['id' => $lane['eventId'], 'name' => 'Kon Fest 2026', 'timezone' => 'Europe/Berlin'])
-        ->and($response->json('checkpoint'))->toBe(['id' => $lane['checkpoint']->id, 'name' => 'North gate'])
+        ->and($response->json('checkpoint'))->toBe(['id' => $lane['checkpoint']->id, 'name' => 'North gate', 'hands_over_pickups' => false])
         ->and($response->json('device'))->toBe(['label' => 'Tablet 1', 'expires_at' => null]);
+});
+
+it('tells a device at a pickup point that it may hand over pickups (ADR-0087 point 6)', function (): void {
+    $this->withBrand();
+    $lane = entranceTestLane();
+    $lane['checkpoint']->forceFill(['hands_over_pickups' => true])->save();
+
+    $this->getJson('/api/entrance/delta?since=0', entranceTestHeaders($lane['token']))
+        ->assertOk()
+        ->assertJsonPath('checkpoint.hands_over_pickups', true);
 });
 
 it('reports the expiry as an instant, and falls back to the event id without an event summary', function (): void {

@@ -6,14 +6,18 @@ import { computed, nextTick, ref, useId } from 'vue';
 import { Button } from '@/components/ui/button';
 import { formatTime } from '@/lib/datetime';
 import PlanListView from '../plan/PlanListView.vue';
+import PlanSeatLabels from '../plan/PlanSeatLabels.vue';
 import {
     ownPlaceLabels,
     placeCounts,
     sceneAvailability,
+    seatNameWords,
     shownPlan,
+    shownSeatNames,
 } from '../plan/publicSeatplan';
 import PublicSeatplanLegend from '../plan/PublicSeatplanLegend.vue';
 import SeatPlanScene from '../plan/SeatPlanScene.vue';
+import { IDENTITY_ORIENTATION } from '../plan/transform';
 import { usePublicSeatplan } from '../plan/usePublicSeatplan';
 
 /**
@@ -40,6 +44,13 @@ import { usePublicSeatplan } from '../plan/usePublicSeatplan';
  * real button before the picture (`aria-expanded`, focus moves into the list
  * when it opens). The summary line is text, not a live region — it does not
  * tick; the own-seat line is a polite status, because it arrives after load.
+ *
+ * Names (ADR-0089): where the event lets people who agreed be named, the
+ * occupancy answer carries their handles, and the block writes each on its
+ * place, adds it to the place's tooltip and accessible name and to the list
+ * (a link where a visitor may open the profile). Nobody else is named, and
+ * the line under the plan says so. The props still carry none of it — the
+ * names come with the occupancy, after mount, the same for every viewer.
  *
  * The props are `Konventix.Resources.Data.PublicSeatplanResolvedData`,
  * spelled out because the SFC compiler cannot expand a global namespace
@@ -94,6 +105,24 @@ const availability = computed(() =>
               plan.value,
               seatplan.occupancy.value,
               seatplan.ownPlaceIds.value,
+          ),
+);
+const seatNames = computed(() =>
+    plan.value === null
+        ? {}
+        : shownSeatNames(
+              plan.value,
+              seatplan.occupancy.value,
+              seatplan.names.value,
+          ),
+);
+const seatWords = computed(() =>
+    plan.value === null
+        ? {}
+        : seatNameWords(
+              plan.value,
+              seatplan.occupancy.value,
+              seatplan.names.value,
           ),
 );
 const counts = computed(() =>
@@ -209,8 +238,30 @@ async function toggleList(): Promise<void> {
                 :categories="categories"
                 :availability="availability"
                 :description="description"
+                :names="seatWords"
                 readonly
-            />
+            >
+                <template #overlay="{ pxPerUnit, zoom }">
+                    <PlanSeatLabels
+                        v-if="seatplan.namesEnabled.value"
+                        :document="plan.document"
+                        :words="seatWords"
+                        :orientation="IDENTITY_ORIENTATION"
+                        :px-per-unit="pxPerUnit"
+                        :zoom="zoom"
+                    />
+                </template>
+            </SeatPlanScene>
+
+            <p
+                v-if="seatplan.namesEnabled.value"
+                class="text-xs text-text-muted"
+                data-seatplan-names-note
+            >
+                {{
+                    $t('Usernames are shown only for guests who agreed to it.')
+                }}
+            </p>
 
             <div
                 class="flex flex-wrap items-center gap-x-4 gap-y-2"
@@ -251,6 +302,7 @@ async function toggleList(): Promise<void> {
                     :plan="plan"
                     :categories="categories"
                     :availability="availability"
+                    :names="seatNames"
                 />
             </section>
 

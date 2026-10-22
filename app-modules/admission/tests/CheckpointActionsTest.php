@@ -58,6 +58,22 @@ it('renames a door and refuses a name another door of the event already has', fu
         ->and($renamed->fresh()->name)->toBe('Main gate');
 });
 
+it('makes a new door a pickup point only when asked, and a rename keeps what it has unless told', function (): void {
+    $brand = $this->withBrand();
+    $summary = ticketEventSummary($brand, (string) Str::ulid());
+    $save = app(SaveCheckpoint::class);
+
+    $plain = $save->handle($summary, null, 'North gate');
+    $infopoint = $save->handle($summary, null, 'Infopoint', true);
+    $renamed = $save->handle($summary, $infopoint, 'Info desk');
+
+    expect($plain->hands_over_pickups)->toBeFalse()
+        ->and($renamed->fresh()->hands_over_pickups)->toBeTrue()
+        ->and($save->handle($summary, $renamed, 'Info desk', false)->fresh()->hands_over_pickups)->toBeFalse()
+        // The console checkpoint is never a pickup point, whatever its column says.
+        ->and(Checkpoint::factory()->forEvent($summary->event_id)->create(['kind' => CheckpointKind::Console, 'hands_over_pickups' => true])->handsOverPickups())->toBeFalse();
+});
+
 it('lets two events use the same door name, and refuses a duplicate on create', function (): void {
     $brand = $this->withBrand();
     $eventA = ticketEventSummary($brand, (string) Str::ulid(), ['slug' => 'event-a']);

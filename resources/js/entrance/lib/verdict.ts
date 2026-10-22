@@ -170,3 +170,27 @@ export function oversizedVerdict(
         clientScanId,
     };
 }
+
+/**
+ * The red answer for a pickup QR (`KVXP1.`, ADR-0087 point 6) scanned at a
+ * device that is not a pickup point. It is not a ticket, so it is never
+ * enqueued, never stored and never sent as a scan: the guest is told where
+ * their goods are handed over instead.
+ */
+export function pickupElsewhereVerdict(
+    direction: 'in' | 'out',
+    clientScanId: string,
+): Verdict {
+    return {
+        kind: 'red',
+        direction,
+        word: t('PICKUP CODE'),
+        reason: t(
+            'This is a pickup code, not a ticket. Pre-ordered goods are handed over at the pickup point.',
+        ),
+        reference: null,
+        ticketType: null,
+        checks: [],
+        clientScanId,
+    };
+}

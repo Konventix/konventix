@@ -78,6 +78,7 @@ function accountMergeSchemaAllowList(): array
         'registrations.approved_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registrations.cancelled_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'registrations.rejected_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
+        'resource_seat_people.user_id' => 'Resources\' seat-plan read model of the account row itself (handle and opt-in, projected from UserProfileUpdated, ADR-0089): the closed account\'s row is tombstoned by MoveResourcesDataOnAccountsMerged so it is never named again, and the survivor has its own row; the places move with the claims and tickets.',
         'sessions.user_id' => 'Nothing moves: the closed account\'s sessions are destroyed after the commit (MergeUserAccounts::handle), on the database driver as on redis.',
         'social_identities.provider_user_id' => 'The identity provider\'s own account id, not a Konventix user; the sign-in method itself moves in MergeUserAccounts.',
         'support_requests.assigned_to_user_id' => 'Actor column: the desk member the thread is assigned to (spec B8 Stay: assigned_to).',

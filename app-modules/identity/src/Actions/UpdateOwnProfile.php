@@ -51,6 +51,7 @@ final class UpdateOwnProfile implements AuthorizesRows, AuthorizingAction
                 'social_links' => array_filter($data->socialLinks ?? []) ?: null,
                 'profile_visibility' => ProfileVisibility::from($data->visibility),
                 'listed_in_attendees' => $data->listedInAttendees,
+                'show_seat_publicly' => $data->showSeatPublicly,
                 'timezone' => $data->timezone === '' ? null : $data->timezone,
                 'locale' => $data->locale === '' ? null : $data->locale,
             ]);
@@ -73,6 +74,7 @@ final class UpdateOwnProfile implements AuthorizesRows, AuthorizingAction
                 listedInAttendees: $user->listed_in_attendees,
                 locale: $user->locale,
                 updatedAt: now()->toIso8601String(),
+                showSeatPublicly: $user->show_seat_publicly,
             ));
 
             return $user;

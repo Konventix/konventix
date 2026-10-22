@@ -2,6 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { category, hall } from './__fixtures__/orientationPlan';
+import PlanSeatLabels from './PlanSeatLabels.vue';
 import PlanViewScene from './PlanViewScene.vue';
 
 /**
@@ -124,5 +125,79 @@ describe('the seat overlay on the plan', () => {
         const label = labels(mountScene({ overlay: 'name' }))[0];
 
         expect(label.classes()).toEqual(['hidden', 'print:inline']);
+    });
+});
+
+describe('the handles of the public plan on the seats (ADR-0089)', () => {
+    function mountWords(
+        words: Record<string, string>,
+        props: Record<string, unknown> = {},
+    ) {
+        return mount(PlanSeatLabels, {
+            props: {
+                document: hall.document,
+                words,
+                orientation: { quarterTurns: 0 },
+                pxPerUnit: 1,
+                zoom: 1,
+                ...props,
+            },
+            global,
+        });
+    }
+
+    it('writes each handle into its seat and nothing on the others', () => {
+        const wrapper = mountWords({ a1: '@berta' });
+
+        expect(
+            wrapper
+                .findAll('[data-seat-label]')
+                .map((label) => label.attributes('data-seat-label')),
+        ).toEqual(['a1']);
+        expect(wrapper.get('[data-seat-label] text').text()).toBe('@berta');
+        expect(
+            wrapper.get('[data-seat-labels]').attributes('data-overlay'),
+        ).toBe('handles');
+        expect(
+            wrapper.get('[data-seat-labels]').attributes('aria-hidden'),
+        ).toBe('true');
+        // No marker: a handle carries no status.
+        expect(wrapper.find('circle').exists()).toBe(false);
+    });
+
+    it('cuts a long handle with an ellipsis but never to initials', () => {
+        const wrapper = mountWords({ a1: '@berta_the_great' });
+
+        expect(wrapper.get('[data-seat-label] text').text()).toBe('@berta…');
+    });
+
+    it('draws nothing without words, and stays upright under a turn', async () => {
+        expect(mountWords({}).findAll('[data-seat-label]')).toHaveLength(0);
+
+        const wrapper = mountWords({ a1: '@berta' });
+        await wrapper.setProps({ orientation: { quarterTurns: 1 } });
+
+        expect(wrapper.get('[data-seat-label]').attributes('transform')).toBe(
+            'matrix(0 -1 1 0 2100 1600)',
+        );
+    });
+
+    it('keeps drawing the organiser overlay when there are no words', () => {
+        const wrapper = mount(PlanSeatLabels, {
+            props: {
+                document: hall.document,
+                occupancy,
+                overlay: 'name',
+                orientation: { quarterTurns: 0 },
+                pxPerUnit: 1,
+                zoom: 1,
+            },
+            global,
+        });
+
+        expect(wrapper.findAll('[data-seat-label]')).toHaveLength(2);
+        expect(
+            wrapper.get('[data-seat-labels]').attributes('data-overlay'),
+        ).toBe('name');
     });
 });

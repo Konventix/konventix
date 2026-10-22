@@ -15,6 +15,7 @@ use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventSeatNamesPolicyChanged;
 use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventVenuesReplayed;
 use Konventix\Event\Events\VenueAssigned;
@@ -23,9 +24,9 @@ use Konventix\Event\Models\EventDay;
 
 /**
  * Tells the rest of the application what is true about an event now:
- * `EventRescheduled`, `EventDaysChanged`, `EventDetailsUpdated`, one
- * `VenueAssigned` per venue (primary last) and, with `$withState`, the lifecycle
- * event for the current state. Shared by `event:replay-details` (rebuilding
+ * `EventRescheduled`, `EventDaysChanged`, `EventDetailsUpdated`,
+ * `EventSeatNamesPolicyChanged`, one `VenueAssigned` per venue (primary last)
+ * and, with `$withState`, the lifecycle event for the current state. Shared by `event:replay-details` (rebuilding
  * read models) and the API's event import (which creates rows without the
  * transitions that would normally announce them). Deliberately never
  * `EventCreated`: several modules react to creation with side effects an
@@ -64,6 +65,16 @@ final class EventStateAnnouncer
             visibility: $event->visibility->value,
             bannerMediaId: $event->banner_media_id,
             ticketImageMediaId: $event->ticket_image_media_id,
+        ));
+
+        // The seat-plan names switch (ADR-0089 §2): Resources' window only
+        // *names* a row that exists, which the schedule above has just made.
+        event(new EventSeatNamesPolicyChanged(
+            eventId: $event->id,
+            brandId: $event->brand_id,
+            // Cast: a row just created from a partial attribute list (the
+            // import) has not read its column default back.
+            seatNamesPublic: (bool) $event->seat_names_public,
         ));
 
         // Every venue, the primary last: Resources' `resource_event_venues`

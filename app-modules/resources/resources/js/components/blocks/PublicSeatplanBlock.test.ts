@@ -387,3 +387,137 @@ describe('PublicSeatplanBlock', () => {
         );
     });
 });
+
+describe('PublicSeatplanBlock names (ADR-0089)', () => {
+    function withNames(
+        names: Record<string, { username: string; profileUrl: string | null }>,
+        places: Occupancy = { a1: 'occupied', a2: 'occupied' },
+    ) {
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                planId: 'plan-1',
+                places,
+                namesEnabled: true,
+                names,
+            },
+        };
+    }
+
+    it('names nobody and says nothing about names while the event keeps them off', async () => {
+        const wrapper = await mountBlock();
+
+        expect(wrapper.find('[data-seat-label]').exists()).toBe(false);
+        expect(wrapper.find('[data-seatplan-names-note]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('@');
+    });
+
+    it('writes the handle on the place, in its tooltip and accessible name, and says who is named', async () => {
+        withNames({ a2: { username: 'berta', profileUrl: null } });
+
+        const wrapper = await mountBlock();
+
+        expect(
+            wrapper
+                .findAll('[data-seat-label]')
+                .map((label) => label.attributes('data-seat-label')),
+        ).toEqual(['a2']);
+        expect(wrapper.get('[data-seat-label] text').text()).toBe('@berta');
+        expect(
+            wrapper.get('[data-place-id="a2"]').attributes('aria-label'),
+        ).toBe('A-2: Taken, @berta');
+        expect(
+            wrapper.get('[data-place-id="a1"]').attributes('aria-label'),
+        ).toBe('A-1: Taken');
+        expect(wrapper.get('[data-seatplan-names-note]').text()).toBe(
+            'Usernames are shown only for guests who agreed to it.',
+        );
+    });
+
+    it('says that names are on even when nobody has agreed yet, and writes none', async () => {
+        withNames({});
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.find('[data-seatplan-names-note]').exists()).toBe(true);
+        expect(wrapper.find('[data-seat-label]').exists()).toBe(false);
+    });
+
+    it('lists the handle with the place, a link where a visitor may open the profile', async () => {
+        withNames({
+            a1: { username: 'berta', profileUrl: '/u/berta' },
+            a2: { username: 'carl', profileUrl: null },
+        });
+
+        const wrapper = await mountBlock();
+        await wrapper
+            .findAll('button')
+            .find((candidate) => candidate.text() === 'Show as list')!
+            .trigger('click');
+
+        const first = wrapper.get('[data-list-place-id="a1"]');
+        const second = wrapper.get('[data-list-place-id="a2"]');
+
+        expect(first.get('[data-list-place-name] a').attributes('href')).toBe(
+            '/u/berta',
+        );
+        expect(second.get('[data-list-place-name]').text()).toBe('@carl');
+        expect(second.find('a').exists()).toBe(false);
+    });
+
+    it('ignores names that arrive while the event keeps them off', async () => {
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                planId: 'plan-1',
+                places: { a1: 'occupied', a2: 'occupied' } satisfies Occupancy,
+                namesEnabled: false,
+                names: { a1: { username: 'berta', profileUrl: null } },
+            },
+        };
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.find('[data-seat-label]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('berta');
+    });
+
+    it('takes a withdrawn name off the screen on the next answer, and a seat that changed hands with it', async () => {
+        withNames({
+            a1: { username: 'berta', profileUrl: null },
+            a2: { username: 'carl', profileUrl: null },
+        });
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.findAll('[data-seat-label]')).toHaveLength(2);
+
+        // Berta withdrew, and Carl's seat is free again: nothing of either may stay.
+        withNames({}, { a1: 'occupied', a2: 'free' });
+        await wrapper
+            .findAll('button')
+            .find((candidate) => candidate.text() === 'Refresh')!
+            .trigger('click');
+        await flushPromises();
+
+        expect(wrapper.find('[data-seat-label]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('berta');
+        expect(wrapper.text()).not.toContain('carl');
+    });
+
+    it('does not name a place the answer no longer calls occupied, even from an older name', async () => {
+        withNames(
+            { a2: { username: 'carl', profileUrl: null } },
+            { a1: 'occupied', a2: 'free' },
+        );
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.find('[data-seat-label]').exists()).toBe(false);
+        expect(
+            wrapper.get('[data-place-id="a2"]').attributes('aria-label'),
+        ).toBe('A-2: Free');
+    });
+});

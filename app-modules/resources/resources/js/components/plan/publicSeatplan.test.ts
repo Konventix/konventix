@@ -4,7 +4,9 @@ import {
     ownPlaceLabels,
     placeCounts,
     sceneAvailability,
+    seatNameWords,
     shownPlan,
+    shownSeatNames,
 } from './publicSeatplan';
 
 /**
@@ -131,5 +133,39 @@ describe('ownPlaceLabels', () => {
         expect(ownPlaceLabels(hall, ['a2', 'a1'])).toEqual(['A-1', 'A-2']);
         expect(ownPlaceLabels(hall, ['a2'])).toEqual(['A-2']);
         expect(ownPlaceLabels(hall, ['unknown'])).toEqual([]);
+    });
+});
+
+describe('seatNameWords and shownSeatNames (ADR-0089)', () => {
+    const names = {
+        a1: { username: 'berta', profileUrl: '/u/berta' },
+        a2: { username: 'carl', profileUrl: null },
+        gone: { username: 'ghost', profileUrl: null },
+    };
+
+    it('writes @handle for each named place that is still occupied', () => {
+        expect(
+            seatNameWords(hall, { a1: 'occupied', a2: 'occupied' }, names),
+        ).toEqual({ a1: '@berta', a2: '@carl' });
+    });
+
+    it('drops a name whose place the plan does not draw, and one whose place is no longer occupied', () => {
+        const occupancy = {
+            a1: 'free',
+            a2: 'occupied',
+            gone: 'occupied',
+        } as const;
+
+        expect(seatNameWords(hall, occupancy, names)).toEqual({ a2: '@carl' });
+        expect(Object.keys(shownSeatNames(hall, occupancy, names))).toEqual([
+            'a2',
+        ]);
+    });
+
+    it('keeps the profile link with the list entry and says nothing without names', () => {
+        expect(
+            shownSeatNames(hall, { a1: 'occupied', a2: 'occupied' }, names).a1,
+        ).toEqual({ username: 'berta', profileUrl: '/u/berta' });
+        expect(seatNameWords(hall, { a1: 'occupied' }, {})).toEqual({});
     });
 });

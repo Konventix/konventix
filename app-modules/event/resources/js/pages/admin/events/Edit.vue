@@ -53,6 +53,8 @@ type Props = {
         reentryPolicy: string;
         /** ADR-0064: the per-event attendee-list switch. */
         attendeeListVisibility: string;
+        /** ADR-0089: names on the public seat plan, for people who opted in. */
+        seatNamesPublic: boolean;
         predecessorEventId: string | null;
         bannerMediaId: string | null;
         ticketImageMediaId: string | null;
@@ -83,6 +85,7 @@ const form = useForm({
     visibility: props.event.visibility,
     reentryPolicy: props.event.reentryPolicy,
     attendeeListVisibility: props.event.attendeeListVisibility,
+    seatNamesPublic: props.event.seatNamesPublic,
     predecessorEventId: props.event.predecessorEventId,
     bannerMediaId: props.event.bannerMediaId,
     ticketImageMediaId: props.event.ticketImageMediaId,
@@ -399,6 +402,35 @@ function promoteVenue(venueId: string): void {
                         <InputError
                             :message="form.errors.attendeeListVisibility"
                         />
+                    </div>
+                    <div class="grid gap-2">
+                        <label
+                            class="flex items-start gap-2 text-sm"
+                            for="edit-seat-names"
+                        >
+                            <input
+                                id="edit-seat-names"
+                                v-model="form.seatNamesPublic"
+                                type="checkbox"
+                                class="mt-1 size-4 accent-accent"
+                                aria-describedby="edit-seat-names-hint"
+                            />
+                            <span>
+                                <span class="block">{{
+                                    $t('Names on the public seating plan')
+                                }}</span>
+                                <span
+                                    id="edit-seat-names-hint"
+                                    class="block text-text-muted"
+                                    >{{
+                                        $t(
+                                            'Only people who opted in on their profile are ever named, by username, on the place that is theirs.',
+                                        )
+                                    }}</span
+                                >
+                            </span>
+                        </label>
+                        <InputError :message="form.errors.seatNamesPublic" />
                     </div>
                 </CardContent>
             </Card>

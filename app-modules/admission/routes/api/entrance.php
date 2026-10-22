@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\EntranceAdmissionCheckInController;
 use Konventix\Admission\Http\Controllers\EntranceController;
+use Konventix\Admission\Http\Controllers\EntrancePickupController;
 use Konventix\Admission\Http\Controllers\EntranceSearchController;
 use Konventix\Admission\Http\Middleware\EnsureEntranceDevice;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
@@ -45,4 +46,15 @@ Route::middleware([NoStoreResponses::class, EnsureEntranceDevice::class])
         Route::post('admissions/{admission}/check-out', [EntranceAdmissionCheckInController::class, 'checkOut'])
             ->middleware('throttle:admission-entrance-check-in')
             ->name('admissions.check-out');
+
+        // The pickup mode (ADR-0087 point 6): only a device at a checkpoint
+        // that is a pickup point, online only, through Platform's
+        // `PickupHandover`. POST both, so the code never sits in a URL; one
+        // budget per device for the lookup and the handover together.
+        Route::post('pickups/lookup', [EntrancePickupController::class, 'lookup'])
+            ->middleware('throttle:admission-entrance-pickup')
+            ->name('pickups.lookup');
+        Route::post('pickups/hand-over', [EntrancePickupController::class, 'handOver'])
+            ->middleware('throttle:admission-entrance-pickup')
+            ->name('pickups.hand-over');
     });
