@@ -424,6 +424,12 @@ it('schedules no reminder and no cancellation of unpaid orders', function (): vo
             continue;
         }
 
+        // The row-seat reminder (0.35.0, #614) asks a row ticket's holders to
+        // pick their seat; it reads Resources' claims and never a payment.
+        if (str_contains((string) $event->command, 'resources:remind-row-seats')) {
+            continue;
+        }
+
         $label = implode(' | ', array_filter([
             (string) $event->command,
             (string) $event->description,

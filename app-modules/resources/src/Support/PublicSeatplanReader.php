@@ -216,6 +216,9 @@ final class PublicSeatplanReader
         }
 
         $states = $this->availability->publicStates($brandId, $eventId, $planId);
+        // By place id, not in whatever order the rows came back: the answer is
+        // cached and compared by its body, so its order must not drift.
+        ksort($states, SORT_STRING);
         $rowClaims = $this->availability->publicRowClaims($brandId, $eventId, $planId);
 
         // Names (ADR-0089): the event's switch first — with it off nothing

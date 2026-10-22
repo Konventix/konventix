@@ -319,3 +319,75 @@ it('records an invoice chosen at checkout as the deferral, with no account, and 
     expect($registration->fresh()->status)->toBe(RegistrationStatus::Confirmed)
         ->and($registration->fresh()->settlement_deferred_via)->toBe('invoice');
 });
+
+it('carries the bank transfer\'s day on the announcement, and none for the entrance (#614)', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $transfer = deferredRegRegistration(deferredRegType());
+    $door = deferredRegRegistration(deferredRegType());
+
+    event(deferredRegOrderEvent($transfer, 'bank_transfer'));
+    event(deferredRegOrderEvent($door, 'on_site'));
+
+    expect($transfer->fresh()->settlement_deferred_due_on?->toDateString())->toBe('2026-10-05')
+        ->and($door->fresh()->settlement_deferred_due_on)->toBeNull();
+    Event::assertDispatched(RegistrationAwaitingDeferredSettlement::class, fn (RegistrationAwaitingDeferredSettlement $e): bool => $e->registrationId === $transfer->id && $e->dueOn === '2026-10-05');
+    Event::assertDispatched(RegistrationAwaitingDeferredSettlement::class, fn (RegistrationAwaitingDeferredSettlement $e): bool => $e->registrationId === $door->id && $e->dueOn === null);
+});
+
+it('carries the day through a cart order\'s registration line too (#614)', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType());
+
+    event(new OrderLineSettlementDeferred(
+        orderId: (string) Str::ulid(),
+        brandId: $registration->brand_id,
+        kind: 'registration',
+        refId: $registration->id,
+        orderRequestKey: (string) Str::ulid(),
+        provider: 'bank_transfer',
+        settlementAccountId: (string) Str::ulid(),
+        dueOn: '2026-11-20',
+    ));
+
+    Event::assertDispatched(RegistrationAwaitingDeferredSettlement::class, fn (RegistrationAwaitingDeferredSettlement $e): bool => $e->dueOn === '2026-11-20');
+});
+
+it('keeps the day until the approval that announces it (#614)', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType(approval: true));
+
+    event(deferredRegOrderEvent($registration));
+    Event::assertNotDispatched(RegistrationAwaitingDeferredSettlement::class);
+    expect($registration->fresh()->settlement_deferred_due_on?->toDateString())->toBe('2026-10-05');
+
+    app(ApproveRegistration::class)->handle($registration->fresh(), (string) Str::ulid());
+
+    Event::assertDispatched(RegistrationAwaitingDeferredSettlement::class, fn (RegistrationAwaitingDeferredSettlement $e): bool => $e->registrationId === $registration->id && $e->dueOn === '2026-10-05');
+});
+
+it('replaces the stored day on a new start without announcing again, and clears it on cancellation (#614)', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class]);
+    $registration = deferredRegRegistration(deferredRegType());
+
+    event(deferredRegOrderEvent($registration, 'bank_transfer'));
+    event(new OrderSettlementDeferred(
+        orderId: (string) Str::ulid(),
+        brandId: $registration->brand_id,
+        settlesType: 'registration',
+        settlesId: $registration->id,
+        provider: 'bank_transfer',
+        settlementAccountId: (string) Str::ulid(),
+        dueOn: '2026-10-12',
+    ));
+
+    expect($registration->fresh()->settlement_deferred_due_on?->toDateString())->toBe('2026-10-12');
+    Event::assertDispatchedTimes(RegistrationAwaitingDeferredSettlement::class, 1);
+
+    app(CancelRegistration::class)->handle($registration->fresh(), null, 'not_paid');
+
+    expect($registration->fresh()->settlement_deferred_due_on)->toBeNull();
+});

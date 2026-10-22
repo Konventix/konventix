@@ -43,8 +43,15 @@
       `cancelled_unpaid`), and the demo row ticket "Clan row" on the LAN
       events. An invoice chosen at checkout on an `instant` row type (#619)
       confirms the row without a clock on the awaiting event, as a transfer
-      does. Left: the pending list (#614) reads approval and deferral from
-      Resources' claim.
+      does; the pending list (#614) reads approval and deferral from
+      Resources' claim. Done in #614:
+      `RegistrationAwaitingDeferredSettlement` gains the trailing `dueOn`,
+      kept in `registrations.settlement_deferred_due_on` beside
+      `settlement_deferred_via` (a new start replaces it, `CancelRegistration`
+      clears it) so an announcement made on approval still carries the
+      bank transfer's day. Left: a payer who switches provider after the first
+      announcement changes Registration's record, not the event (it is emitted
+      once), so the pending list keeps the first provider and day.
 
 - [x] `ticket-stats` static-page block (0.34.0, F2a, #601; D-REG-25,
       D-REG-26). `Blocks\TicketStatsBlock` (viewer-independent, limited at

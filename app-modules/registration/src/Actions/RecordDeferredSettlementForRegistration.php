@@ -25,6 +25,10 @@ use Konventix\Registration\Settlement\AnnounceAwaitingDeferredSettlement;
  * yet confirmed. A payer switching providers, or a reversed (confirmed)
  * registration being repaid, changes the record and nothing else.
  *
+ * `dueOn` is Commerce's calendar day (`Y-m-d`) for a bank transfer, null at
+ * the entrance; it is stored beside the provider and travels on
+ * `RegistrationAwaitingDeferredSettlement` (#614).
+ *
  * Scalars in, never the Commerce event (the listener unpacks it), and
  * `withoutBrandScope()` scoped to the payload's brand (ADR-0010).
  *
@@ -56,9 +60,9 @@ final class RecordDeferredSettlementForRegistration implements AuthorizesRows, A
         private readonly AnnounceAwaitingDeferredSettlement $announce,
     ) {}
 
-    public function handle(string $registrationId, string $brandId, string $provider): ?Registration
+    public function handle(string $registrationId, string $brandId, string $provider, ?string $dueOn = null): ?Registration
     {
-        return DB::transaction(function () use ($registrationId, $brandId, $provider): ?Registration {
+        return DB::transaction(function () use ($registrationId, $brandId, $provider, $dueOn): ?Registration {
             /** @var Registration|null $registration */
             $registration = Registration::withoutBrandScope()
                 ->where('brand_id', $brandId)
@@ -78,6 +82,10 @@ final class RecordDeferredSettlementForRegistration implements AuthorizesRows, A
 
             $registration->forceFill([
                 'settlement_deferred_via' => $provider,
+                // The transfer's due day as Commerce announced it (#614); a
+                // new start owes a new day, the entrance has none. Kept so
+                // an announcement made on approval still carries it.
+                'settlement_deferred_due_on' => $dueOn,
                 'cart_hold_expires_at' => null,
             ])->save();
 

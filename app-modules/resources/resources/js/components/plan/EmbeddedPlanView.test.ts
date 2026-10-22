@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { flushPromises, mount } from '@vue/test-utils';
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { category, element, hall } from './__fixtures__/orientationPlan';
 import EmbeddedPlanView from './EmbeddedPlanView.vue';
@@ -129,6 +129,11 @@ beforeEach(() => {
         '/admin/events/event-1/entrance?search=anna',
     );
 });
+
+// Every view a test mounts is unmounted after it: a view left alive keeps its
+// occupancy poll running on real timers, and on a slow runner that poll
+// lands in a later test's request log (main pipeline 3638, merge train 3709).
+enableAutoUnmount(afterEach);
 
 afterEach(() => {
     vi.useRealTimers();

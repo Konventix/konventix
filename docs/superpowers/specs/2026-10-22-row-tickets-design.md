@@ -815,3 +815,61 @@ slice; the body above is never edited.
 - **The demo row ticket's clan is named "Demo Clan"** (§13), so the plan view,
   the buyer's page and — under the event's switch — the public plan have one to
   show.
+
+### 2026-10-22, #614 (the reminders and the organiser's lists)
+
+- **The clock needs the event's zone and its cancellation** (§8). `resource_event_windows`
+  holds UTC instants only, so it gains `timezone` (from `EventCreated` and
+  `EventRescheduled`) and `cancelled_at` (from `EventCancelled`); the migration
+  copies both once from `events`, `event:replay-details --with-state` rebuilds
+  them. A cancelled or archived event, and one without a zone, is not reminded
+  about.
+- **Of the two mornings already past, only the latest counts.** An outage that
+  skipped the 7-day morning does not send both mails on the 1-day one. A stage is
+  also skipped for a ticket that changed after its morning
+  (`resource_admissions.updated_at`, the ticket handed out or issued then): it is
+  not mailed within the quarter hour of being handed over, the next stage reaches
+  it. The text names the date, not "in a week", so it reads the same at both
+  stages.
+- **"Without a seat" is one definition** (`Support\UnseatedTickets`): a live ticket
+  that no occupying booking is bound to. The buyer's "not handed out" counts the
+  unseated tickets that have no holder (a seated ticket whose holder was removed
+  needs nobody to pick), so the reminders and the organiser's list agree. A claim
+  without a row (`unplaced`) is the unplaced list's case, not this one.
+- **Receipts are written and committed before the mail is queued**, not held open
+  across the send; the correlation key is per claim and stage
+  (`row-seat-reminder:{claim}:{stage}`, the delivery log's column holds 64
+  characters), the person being the log row's own recipient. A database error
+  inside `SendMessage` is no "refusal" (a `PDOException` is a `RuntimeException`):
+  it propagates, the receipt is handed back.
+- **The pending list's projection** (`awaiting`, `awaiting_since`,
+  `settlement_due_on` on the claim) is written by `HoldRowForRegistration`
+  (`approval` for an application; `invoice` for a hold with neither clock nor
+  approval, which a free type clears again in the same transaction) and carried on
+  by `ProjectRowClaimAwaiting` from `RegistrationApproved`,
+  `RegistrationAwaitingDeferredSettlement` and `RegistrationConfirmed`.
+  Registration keeps the bank transfer's day beside `settlement_deferred_via`
+  (`registrations.settlement_deferred_due_on`, replaced by a new start, cleared on
+  cancellation) and `RegistrationAwaitingDeferredSettlement` gains the trailing
+  `dueOn`. Limits: the deferral is announced once, so a payer who switches
+  provider later leaves the projection on the first; an approved registration
+  with its online payment still to come is not listed (the order sweeps end it by
+  themselves), nor an approved invoice type waiting for its payment.
+- **The links** go to the pages that host Commerce's lists, not to their JSON
+  endpoints: `admin.orders.index` with `view=awaiting-settlement&provider=bank_transfer&event=…`
+  (the "Cancel all overdue bank transfers" button, `commerce.view-orders`) and
+  `admin.events.pos.index` (the uncollected dialog, `commerce.book-manual-payment`),
+  each offered only to a viewer who may open it.
+- **The lists are page props**, not endpoints of their own: `unpickedRowHolders` and
+  `pendingRowTickets` on the seat assignment page, so the tabs carry their counts
+  before they are opened. Overdue is computed on the brand's own calendar.
+- **The attention line counts the tickets without a seat and the overdue
+  transfers** with the claims (`resources.unplaced.{event}`, the label is unchanged:
+  the item is the page's "to be seated" count); an application, a transfer not yet
+  due and a door payment are the pending tab's and not counted.
+- **Three gauges beside `resource_row_holders_unpicked`**: `resource_row_tickets_pending{reason}`
+  and `resource_row_tickets_overdue`, because the pending list (R8) is operational
+  state with no clock behind it.
+- **`resources.row-seat-unpicked` is registered here** with its payload
+  (`RowSeatUnpickedMailData`) and sent by #613's `MoveRowClaim` through
+  `RowSeatMails::sendUnpicked()`.

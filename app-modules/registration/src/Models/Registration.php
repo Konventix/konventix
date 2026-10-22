@@ -68,6 +68,7 @@ use Konventix\Registration\Enums\RegistrationStatus;
  * @property Carbon|null $cart_hold_expires_at read by the confirmation mail only (ADR-0081)
  * @property Carbon|null $payable_lapsed_at set by RecordPayableLapsed, cleared by a new cart line
  * @property string|null $settlement_deferred_via
+ * @property Carbon|null $settlement_deferred_due_on the bank transfer's due day, as Commerce announced it (#614)
  * @property Carbon|null $confirmed_at
  * @property Carbon|null $cancelled_at
  * @property string|null $cancelled_by_user_id
@@ -188,6 +189,7 @@ class Registration extends Model
             'rejected_at' => 'datetime',
             'invoiced_at' => 'datetime',
             'cart_hold_expires_at' => 'datetime',
+            'settlement_deferred_due_on' => 'date',
             'payable_lapsed_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',
