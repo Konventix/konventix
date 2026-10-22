@@ -17,6 +17,7 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Admission\Events\AdmissionUnlocked;
 use Konventix\Agenda\Events\AgendaItemAnnounced;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Events\AgendaItemPublished;
@@ -36,6 +37,7 @@ use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Console\AnnounceCompetitionsCommand;
 use Konventix\Competition\Console\BackfillStagePlansCommand;
 use Konventix\Competition\Console\BoardTickCommand;
+use Konventix\Competition\Console\LockEntryTicketsCommand;
 use Konventix\Competition\Console\ProtectProofsCommand;
 use Konventix\Competition\Console\SignupWindowTickCommand;
 use Konventix\Competition\Dashboard\CompetitionAttention;
@@ -77,6 +79,7 @@ use Konventix\Competition\Listeners\ProjectParticipantProfile;
 use Konventix\Competition\Listeners\ProjectSessionState;
 use Konventix\Competition\Listeners\RebroadcastRoomActivity;
 use Konventix\Competition\Listeners\RecordReportedResult;
+use Konventix\Competition\Listeners\RemoveLostTicketHolders;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
 use Konventix\Competition\Prizes\PrizeSponsorUsage;
@@ -222,6 +225,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             SignupWindowTickCommand::class,
             AnnounceCompetitionsCommand::class,
             BackfillStagePlansCommand::class,
+            LockEntryTicketsCommand::class,
             BoardTickCommand::class,
             ProtectProofsCommand::class,
         ]);
@@ -580,6 +584,13 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionRevoked::class, [ProjectAdmissionPresence::class, 'handleRevoked']);
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectAdmissionPresence::class, 'handleOwnershipAnnounced']);
 
+        // D-CMP-39, ADR-0085: a ticket a live entry locked stopped holding —
+        // revoked, or refused when the lock was asked for. Another valid
+        // ticket is locked instead; otherwise the member leaves (a solo
+        // entry is withdrawn with `ticket_lost`). Queued after commit and
+        // gated on the event's brand inside the listener.
+        Event::listen(AdmissionUnlocked::class, RemoveLostTicketHolders::class);
+
         // The recorders behind §13's two counters, on this module's own
         // events. They need no gate: these events only exist where a brand
         // runs tournaments.
@@ -647,7 +658,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     /**
      * The two messages §5.4 owes people, the one §8.2 does, and the pre-signup
      * four of D-CMP-43 (entry confirmed, the two signup reminders, and the
-     * system withdrawal that wave 2 sends).
+     * system withdrawal of D-CMP-39).
      *
      * Both locales ship (ADR-0068); English is the default and the fallback,
      * and the German bodies address the reader as *du*.
@@ -844,12 +855,13 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         ));
 
         /*
-         * D-CMP-43, the pre-signup mails. Four keys, all on
-         * `competition.entries`: an entry that stands, the two reminders a day
-         * before signup closes (one per audience, because a template branching
-         * on who reads it is a trap, `.ai/rules/app-modules-src.md`), and the
-         * one the system sends when somebody's ticket takes them out of the
-         * field. The "team complete" mail is the existing
+         * D-CMP-43, the pre-signup mails. Four keys: on
+         * `competition.entries` an entry that stands and the two reminders a
+         * day before signup closes (one per audience, because a template
+         * branching on who reads it is a trap, `.ai/rules/app-modules-src.md`),
+         * and on the non-suppressible `competition.ticket-lost` the
+         * transactional one the system sends when somebody's ticket takes them
+         * out of the field. The "team complete" mail is the existing
          * `competition.roster-filled`.
          */
         $registry->register(new MessageTemplate(
@@ -955,16 +967,17 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             ],
         ));
 
-        // TODO(D-CMP-39, ADR-0085, wave 2): registered now so the template
-        // exists when the ticket lock lands; nothing sends it yet. The
-        // lock's listener sends it when a member's ticket is lost, and
-        // fills `detail` with the sentence for a solo entry (withdrawn) or a
-        // team member (removed; the team keeps its slot).
+        // D-CMP-39, D-CMP-43: a player's ticket stopped holding and they
+        // left the entry — sent by `RemoveLostTicketHolder` to the person and,
+        // in a team, to its captain, once per entry. Transactional: `urgent`
+        // and on the non-suppressible `competition.ticket-lost`
+        // (`NotifiesRosterMembers`). The subject fits both readers; `detail`
+        // says which of the two it is, in the reader's own locale.
         $registry->register(new MessageTemplate(
             key: 'competition.entry-withdrawn-by-system',
             subjects: [
-                'de' => 'Du bist nicht mehr dabei: {{ $competitionName }}',
-                'en' => 'You are no longer in: {{ $competitionName }}',
+                'de' => 'Änderung an deiner Turnieranmeldung: {{ $competitionName }}',
+                'en' => 'A change to your tournament entry: {{ $competitionName }}',
             ],
             bodies: [
                 'de' => <<<'BLADE'
@@ -973,6 +986,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     <p>Turnier: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>Wenn das ein Irrtum ist, sprich die Turnierleitung an.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Zum Turnier</a></p>
+                    @endisset
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
@@ -980,10 +996,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                     <p>Tournament: <strong>{{ $competitionName }}</strong><br>
                     Team: <strong>{{ $teamName }}</strong></p>
                     <p>If this is a mistake, talk to the organizers.</p>
+                    @isset($url)
+                    <p><a href="{{ $url }}">Open the tournament</a></p>
+                    @endisset
                     BLADE,
             ],
             defaultLocale: 'en',
             sample: [
+                'url' => 'https://example.test/events/lan-2026/tournaments/cs2',
                 'competitionName' => 'Counter-Strike 2 — 5v5',
                 'teamName' => 'Die Kellerkinder',
                 'detail' => 'Your ticket for the event is no longer valid, so you are no longer in this tournament.',
@@ -1052,9 +1072,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The two topics the roster notices go through (#433). Until then they
-     * were sent without a topic, which means mail only and no preference
-     * gate, so a match call never reached push or the bell.
+     * The topics the roster notices go through (#433). Until then they were
+     * sent without a topic, which means mail only and no preference gate, so
+     * a match call never reached push or the bell.
      *
      * `competition.matches` is what a person is waiting on at a keyboard, so
      * push is on by default; `competition.entries` is bookkeeping about a
@@ -1062,6 +1082,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      * Neither is digestable: a call to play must not wait in a 30-minute
      * window or for the end of quiet hours (`HoldPolicy` holds digestable
      * topics only).
+     *
+     * `competition.ticket-lost` carries the one transactional notice
+     * (D-CMP-43, D-CMP-39): `competition.entry-withdrawn-by-system`, sent
+     * when a lost ticket took somebody out of an entry. **Not suppressible**
+     * — the way Messaging marks a notice a preference must not silence
+     * (`commerce.dunning`, `identity.email-missing`) — so a person who turned
+     * `competition.entries` off still learns that they, or a member of their
+     * team, are out. A topic rather than none, so the bell keeps its in-app
+     * row beside the mail; push stays out, because a non-suppressible topic
+     * takes no opt-in.
      */
     protected function registerMessageTopics(): void
     {
@@ -1082,6 +1112,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             suppressible: true,
             digestable: false,
             optInChannels: [Channel::Push],
+        ));
+
+        $topics->register(new Topic(
+            key: 'competition.ticket-lost',
+            label: 'Tournament entries after a ticket became invalid',
+            defaultChannels: [Channel::InApp, Channel::Mail],
+            suppressible: false,
+            digestable: false,
         ));
     }
 

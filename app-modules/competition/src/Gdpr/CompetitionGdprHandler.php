@@ -7,6 +7,7 @@ namespace Konventix\Competition\Gdpr;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionTeamMember;
+use Konventix\Competition\Models\EntryTicket;
 use Konventix\Competition\Models\LinkedIdentity;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
@@ -100,6 +101,11 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * `competition_event_summaries` (an event's slug, name, state and zone) and
  * the bracket tables hold no person at all, and are not touched.
  *
+ * The **entry tickets** (`competition_entry_tickets`, D-CMP-39) — which
+ * admission each live entry of theirs stands on — are exported and, like a
+ * membership, keep their ULIDs on erasure: a pair of ids that goes with the
+ * entry, whose ticket is Admission's to erase.
+ *
  * Nothing else is. Results, standings and team membership are a public record
  * of a competition that took place — removing a player from a finished
  * bracket would falsify the tournament rather than protect them, and a
@@ -138,6 +144,19 @@ final class CompetitionGdprHandler implements GdprHandler
                     'competition_team_id' => $member->competition_team_id,
                     'role' => $member->role->value,
                     'joined_at' => $member->created_at?->toIso8601String(),
+                ])
+                ->all(),
+            // D-CMP-39: which ticket each live entry of theirs stands on.
+            'entry_tickets' => EntryTicket::withoutBrandScope()
+                ->where('user_id', $subjectId)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (EntryTicket $ticket): array => [
+                    'competition_id' => $ticket->competition_id,
+                    'entrant_id' => $ticket->entrant_id,
+                    'admission_id' => $ticket->admission_id,
+                    'since' => $ticket->created_at?->toIso8601String(),
                 ])
                 ->all(),
             'interests' => CompetitionInterest::withoutBrandScope()

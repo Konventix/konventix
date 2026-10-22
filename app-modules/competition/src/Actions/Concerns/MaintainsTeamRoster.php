@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Actions\Concerns;
 
 use Konventix\Competition\Actions\SyncEntrantCompleteness;
+use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\LinkedProvider;
 use Konventix\Competition\Enums\TeamRole;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
@@ -42,6 +43,11 @@ use Konventix\Competition\Models\LinkedIdentity;
  *    contests require. It is checked last, after the gate and the roster
  *    bound, so that the join form's distinct "link your Steam account"
  *    answer only reaches somebody the code would otherwise have let in.
+ * 5. **The ticket is locked** (D-CMP-39, ADR-0085, `LocksEntryTickets`).
+ *    Joining a team that holds slots puts the person's ticket under each of
+ *    those entries' locks; leaving it releases exactly their locks. A team
+ *    that has entered nothing locks nothing yet — `EnterCompetition` locks
+ *    the whole roster the moment it enters.
  *
  * Captaincy is maintained here too: the first member of a team is its captain
  * and a departing captain hands over to the longest-standing member. Every
@@ -51,6 +57,8 @@ use Konventix\Competition\Models\LinkedIdentity;
  */
 trait MaintainsTeamRoster
 {
+    use LocksEntryTickets;
+
     /**
      * Puts a person on a roster. Refuses an ineligible person, a duplicate,
      * and a join that would take the roster past what one of the team's
@@ -84,6 +92,13 @@ trait MaintainsTeamRoster
         $this->retireInterest($team, $userId);
         $this->syncCompleteness($team);
 
+        foreach ($this->liveEntrantsOf($team) as $entrant) {
+            /** @var Competition $competition */
+            $competition = $entrant->getRelation('competition');
+
+            $this->lockEntryTickets($competition, $entrant, [$userId]);
+        }
+
         return $member;
     }
 
@@ -112,6 +127,7 @@ trait MaintainsTeamRoster
             $this->rotateCaptaincy($team);
         }
 
+        $this->releaseMemberEntryTickets($team, $userId);
         $this->syncCompleteness($team);
     }
 
@@ -376,6 +392,47 @@ trait MaintainsTeamRoster
             ->whereIn('state', Entrant::slotHoldingStates())
             ->pluck('competition_id')
             ->all()));
+    }
+
+    /**
+     * The team's entries whose tickets are locked (`LocksEntryTickets`): a
+     * slot held in a competition that is not over. Each carries its
+     * competition as the `competition` relation, read without the brand
+     * scope.
+     *
+     * @return list<Entrant>
+     */
+    protected function liveEntrantsOf(CompetitionTeam $team): array
+    {
+        $entrants = Entrant::withoutBrandScope()
+            ->where('brand_id', $team->brand_id)
+            ->where('competition_team_id', $team->getKey())
+            ->whereIn('state', Entrant::slotHoldingStates())
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        if ($entrants->isEmpty()) {
+            return [];
+        }
+
+        $competitions = Competition::withoutBrandScope()
+            ->whereIn('id', $entrants->pluck('competition_id')->unique()->values()->all())
+            ->whereNotIn('status', [CompetitionStatus::Finished->value, CompetitionStatus::Cancelled->value])
+            ->get()
+            ->keyBy('id');
+
+        $live = [];
+
+        foreach ($entrants as $entrant) {
+            $competition = $competitions->get($entrant->competition_id);
+
+            if ($competition !== null) {
+                $live[] = $entrant->setRelation('competition', $competition);
+            }
+        }
+
+        return $live;
     }
 
     protected function syncCompleteness(CompetitionTeam $team): void

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
+use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
@@ -51,6 +52,7 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
     use GuardsCompetitionIdentity;
+    use LocksEntryTickets;
 
     public function __construct(
         private readonly EnsureStagePlan $plans,
@@ -150,6 +152,13 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
                         at: now()->toIso8601String(),
                     ));
                 });
+            }
+
+            // ADR-0085 point 7: the ticket locks carry the name as their
+            // label ("die Anmeldung zu „…“"), stored by Admission; asking for
+            // each lock again refreshes the wording.
+            if ($previousName !== $competition->name) {
+                $this->refreshEntryTicketLabels($competition);
             }
 
             // `BoardProjection` reads `must_finish_by` as the deadline it

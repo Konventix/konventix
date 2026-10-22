@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
@@ -35,6 +36,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 final class FinishCompetition implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
+    use LocksEntryTickets;
     use TransitionsCompetitionStatus;
 
     public function __construct(
@@ -62,6 +64,10 @@ final class FinishCompetition implements AuthorizesRows, AuthorizingAction
             $this->guardLastStageIsDone($competition);
 
             $competition = $this->transition($competition, CompetitionStatus::Finished);
+
+            // D-CMP-39, ADR-0085: locks end at the latest with the
+            // competition — nothing rests on a player's ticket any more.
+            $this->releaseCompetitionEntryTickets($competition);
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new CompetitionFinished(

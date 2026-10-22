@@ -178,17 +178,30 @@ Found on the way and not built. Each one is still true as of #302.
       `RemindSignupClosing` (D-CMP-43); the demand overview per event and the
       CSV per competition (D-CMP-45); the captain's QR code of the join link
       (D-CMP-47).
-- [ ] **Pre-signup, wave 2** (after ADR-0085 / X02 and P0): the ticket lock
-      and a lost ticket taking the member out (D-CMP-39: a solo entry is
-      withdrawn with `ticket_lost`, in a team only the member leaves and the
-      team keeps its slot) — which adds `WithdrawalReason::TicketLost`, sends
-      the registered `competition.entry-withdrawn-by-system` (transactional,
-      `urgent`; its `detail` sentences are written then) and reverses D-CMP-05's
-      "losing either later removes nobody"; the gate asks Platform's
-      `TicketHolding` instead of the presence projection
-      (`TODO(ADR-0085)` on `EligibleRegistration::userMayEnter()`); and the
-      page-builder blocks of D-CMP-46 (competition list with call to action,
-      single competition, participant list, signup-close countdown).
+- [x] **Pre-signup, wave 2: the ticket lock** (Round 11, D-CMP-39, D-CMP-40,
+      D-CMP-43, D-CMP-48, D-CMP-49, ADR-0085, #590), `SPEC.md` "Pre-signup":
+      the gate asks Platform's `TicketHolding` (the `TODO(ADR-0085)` markers
+      are gone; `AdmissionPresence` stays for the door, the person search,
+      the CSV reference and the D-CMP-49 offer); every path onto a live entry
+      locks the player's ticket and every path off it releases it, finished
+      and cancelled competitions included (`LocksEntryTickets`,
+      `competition_entry_tickets`); a lost ticket takes the member out
+      (`RemoveLostTicketHolder` on `AdmissionUnlocked`: another valid ticket
+      is locked instead; a solo entry is withdrawn with `ticket_lost`, in a
+      team only the member leaves) and sends
+      `competition.entry-withdrawn-by-system`; D-CMP-48 is a unique index;
+      the signup page and the join form offer "Dieses Ticket mir zuweisen"
+      on Admission's `admission.holder.store`; the system's withdrawal mail is
+      transactional on the non-suppressible `competition.ticket-lost`
+      (in-app and mail); `competition:lock-entry-tickets`
+      backfills entries made before the lock; metric
+      `competition_ticket_losses_total`.
+- [ ] **Pre-signup, page-builder blocks** (D-CMP-46, after P0): competition
+      list with call to action, single competition, participant list,
+      signup-close countdown.
+- [ ] **Lock labels outlive a brand's language change** (ADR-0085 point 7):
+      the label is worded in the brand's language when the lock is asked for,
+      and only a rename (or `competition:lock-entry-tickets`) asks again.
 - [ ] **Drop the dormant registration projection** (D-CMP-40 follow-up):
       `competition_eligible_registrations` is still projected from
       Registration's five events and erased on GDPR and merge, but nothing
@@ -204,15 +217,16 @@ Found on the way and not built. Each one is still true as of #302.
       Resources and Competition has no read model of it; it needs a new
       contract. The ticket column is empty for an admission projected before
       `ticket_reference` existed until `admission:announce-ownership` has run.
-- [ ] **One live entry per person is checked, not constrained** (D-CMP-48): two
-      simultaneous joins of the same person to two different teams of one
-      competition can both pass the read-then-write check. The rows are
-      visible on the entrants panel and the desk moves or removes one; a
-      database guarantee would need the competition on the member row.
-- [ ] **Expiry and the ticket leg** (design §5.1 addendum, point 7): the
-      ticket leg keeps an `expired` admission's holder, and whoever builds
-      expiry owes it a listen. `AdmissionState::Expired` has no producing
-      Action yet.
+- [x] **One live entry per person is checked, not constrained** (D-CMP-48):
+      since #590 `competition_entry_tickets` is unique on (competition,
+      person), so of two simultaneous joins of one person into one
+      competition only one commits.
+- [ ] **Expiry and the ticket leg** (design §5.1 addendum, point 7): since
+      ADR-0085 the gate asks `TicketHolding`, which counts no `expired`
+      admission, but an entry's lock is only released — and its player only
+      taken out (D-CMP-39) — on `AdmissionRevoked`. Whoever builds expiry
+      must emit it (ADR-0085, Consequences). `AdmissionState::Expired` has no
+      producing Action yet.
 - [x] **`CompetitionUnpublished`** before Agenda's competition half ships
       (design §14; Agenda's `TODO.md` names it as its precondition).
       Emitted by `UnpublishCompetition` from 0.9.1 (#331), and

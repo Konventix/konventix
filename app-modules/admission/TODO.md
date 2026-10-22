@@ -17,10 +17,12 @@
       tagged for Platform's `TicketHolding`; the lock badge and disabled
       holder actions in the ticket manager and on the console ticket page;
       `admission_ticket_locks_total` on the sale dashboard.
-- [ ] Wave 2 of 0.34.0: Competition requests a lock per entry member and
+- [x] Wave 2 of 0.34.0: Competition requests a lock per entry member and
       reacts to `AdmissionUnlocked` (D-CMP-39, re-asking `TicketHolding`
-      first); Commerce asks `TicketHolding` before `pickup_at_event`
-      (D-COM-21). Both on ADR-0085's contract, nothing to change here.
+      first; F1b, #590); Commerce asks `TicketHolding` before
+      `pickup_at_event` (D-COM-21, F5b, #587). Both on ADR-0085's contract,
+      nothing changed here. Competition words its labels in the brand's
+      language rather than the requester's.
 - [ ] The holder's own ticket page (`/my/tickets/{admission}`) does not say
       the ticket is locked; only the buyer's ticket manager and the console
       do. Add the badge there if holders ask why a friend cannot take it back.

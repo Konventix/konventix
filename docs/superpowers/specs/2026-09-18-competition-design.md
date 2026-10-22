@@ -111,7 +111,7 @@ participant routes in `routes/web/` behind `ensure-module:competition`.
 | D-CMP-23 | Capabilities gain `ManageSchedule`, `CheckInEntrants`, `ViewEntrantContacts`; the default role set splits into **Tournament Admin** and **Tournament Desk**. | §11 |
 | D-CMP-24 | **Swiss stays available** with the absorbed greedy pairing; blossom remains a later decision (closes the first half of #33). | §7 |
 | D-CMP-25 | **No Eventula tournament import.** | §2 |
-| D-CMP-05 (amended 2026-09-23, again 2026-10-21 by D-CMP-40) | **A confirmed registration or a non-revoked admission held in one's own name opens the signup gate; losing either later removes nobody.** *Since Round 11 only the admission does: see the 2026-10-21 addendum.* | §5.1, §5.7 |
+| D-CMP-05 (amended 2026-09-23, again 2026-10-21 by D-CMP-40 and D-CMP-39) | **A confirmed registration or a non-revoked admission held in one's own name opens the signup gate; losing either later removes nobody.** *Since Round 11 only the admission does (D-CMP-40), and losing it does remove the member (D-CMP-39): see the 2026-10-21 addenda.* | §5.1, §5.7 |
 | D-GOP-04 (amended) | **`Discipline` is the source of record for contest defaults**; GameOps' catalogue event carries identity and operational fields only. | ADR-0062 |
 
 ---
@@ -230,24 +230,58 @@ before this deploy. No new command is needed.
 #### Addendum, 2026-10-21 — only the ticket opens the gate (Round 11, D-CMP-40)
 
 **The rule.** The registration leg of the gate is gone. A person passes when
-Competition's presence projection holds, for the competition's brand and
-event, a non-revoked admission whose holder they are (crew admissions
-included, as above). A confirmed registration without a ticket in the
-person's name opens nothing: not a team, not an entry, not a join, not the
-interested list, not the desk's person search. The gate keeps its one
-definition, `EligibleRegistration::userMayEnter()`, now over
-`AdmissionPresence::holdsAdmission()`; `competition_eligible_registrations`
-is still projected, ungated, but no decision reads it (TODO.md, "Owed").
+they hold, for the competition's event, a non-revoked admission whose holder
+they are (crew admissions included, as above). A confirmed registration
+without a ticket in the person's name opens nothing: not a team, not an
+entry, not a join, not the interested list, not the desk's person search.
+The gate keeps its one definition, `EligibleRegistration::userMayEnter()`;
+since wave 2 it asks Platform's `TicketHolding` (ADR-0085), which Admission
+answers from its own rows, instead of the presence projection, and refuses
+an erased person; `competition_eligible_registrations` is still projected,
+ungated, but no decision reads it (TODO.md, "Owed").
 
 **Why.** Pre-signup is a binding entry made weeks before the event (§5.7),
 and the entry is tied to the ticket that is later locked (ADR-0085). A
 booking that has not produced a ticket in the person's own name is not yet
 somebody who can be on a roster.
 
-**Existing entries are not touched.** "Losing either leg later removes
-nobody" holds until the ticket lock (D-CMP-39, wave 2) makes a lost ticket
-take the member off the roster. `TODO(ADR-0085)`: the gate asks Platform's
-`TicketHolding` contract once Admission binds it.
+**Existing entries are not touched** by the gate itself; they are locked
+after the fact by `competition:lock-entry-tickets` (below).
+
+#### Addendum, 2026-10-21 — a lost ticket takes the member out (Round 11, D-CMP-39, wave 2)
+
+**D-CMP-05's "losing either later removes nobody" no longer holds.** A live
+entry locks each player's ticket (ADR-0085): Competition asks
+`TicketHolding::admissionIdFor()` for the admission, keeps it in
+`competition_entry_tickets` and asks Admission for the lock under the
+entrant's ULID; the lock stops any holder change of that ticket, and ends
+when the member leaves, the entry leaves the field, or the competition is
+finished or cancelled. A cancellation, a refund, a quantity reduction or a
+crew release is never refused — the ticket ends, Admission announces the
+unlock (`revoked`, or `refused` for a ticket that was no longer the person's
+when the lock was asked for), and Competition reacts: a person who holds
+another valid ticket stays, on that one; otherwise **a solo entry (or the
+last player of a team) is withdrawn with `ticket_lost`**, and **in a team
+only the member leaves** — the team keeps its slot as `incomplete`, and the
+organizer's fill-up or decline at signup close applies. The person and, in a
+team, the captain are told by `competition.entry-withdrawn-by-system`. The
+person leaves the *team*, so every entry of that team at the event loses
+them: a ticket counts for the whole event. SPEC.md "Pre-signup" has the
+paths in full.
+
+**D-CMP-48 is a constraint now.** `competition_entry_tickets` is unique on
+(competition, person); of two joins of one person to two teams of one
+competition in the same instant only one commits.
+
+**Tickets nobody is named on (D-CMP-49).** A booking's tickets have no
+holder until somebody is named on them. Where a signed-in person holds no
+ticket for the event but bought one that is still unnamed, the competition
+page and the join form offer one click on Admission's own "this one is mine"
+(`admission.holder.store`); nothing is assigned automatically.
+
+**Backfill.** `competition:lock-entry-tickets` locks the players of every
+live entry made before the lock; players without a valid ticket are counted
+and left for the desk, never removed.
 
 ### 5.2 Teams, captains, invite codes
 
@@ -441,12 +475,16 @@ and where it is specified in detail, `SPEC.md` "Pre-signup":
 | D-CMP-40 | The gate is a ticket in one's own name; the registration leg goes | §5.1 addendum |
 | D-CMP-48 | One live entry per person per competition, refused at entering, joining, adding and moving | `MaintainsTeamRoster` |
 | D-CMP-42 | The console suggests the event start as the signup close; after the close only the organizer adds | `eventStarts`, `JoinTeamByCode` |
-| D-CMP-43 | Mails on `competition.entries`: entry confirmed, team complete (`competition.roster-filled`), the reminder 24 h before the close; withdrawn by the system (wave 2) | `RemindSignupClosing` |
+| D-CMP-43 | Mails on `competition.entries`: entry confirmed, team complete (`competition.roster-filled`), the reminder 24 h before the close; withdrawn by the system (wave 2), transactional on the non-suppressible `competition.ticket-lost` | `RemindSignupClosing`, `RemoveLostTicketHolder` |
+| D-CMP-39 | A live entry locks its players' tickets; a lost ticket takes the member out | §5.1 addendum (wave 2), `LocksEntryTickets` |
+| D-CMP-49 | "Dieses Ticket mir zuweisen" on the signup page and the join form | `Teams\UnnamedTicketOffer` |
 | D-CMP-45 | A demand overview per event and a CSV per competition | `CompetitionDemandController` |
 | D-CMP-47 | A QR code of the join link on the captain's team page | `Teams\JoinLinkQr` |
 
-**Wave 2** (not here): the ticket lock and the member leaving with a lost
-ticket (D-CMP-39, ADR-0085) and the page-builder blocks (D-CMP-46).
+**Wave 2**: the ticket lock and the member leaving with a lost ticket
+(D-CMP-39, ADR-0085), the one-click "this ticket is mine" (D-CMP-49) and
+D-CMP-48 as a constraint — §5.1's second 2026-10-21 addendum; the
+page-builder blocks (D-CMP-46) follow in their own slice.
 
 ---
 

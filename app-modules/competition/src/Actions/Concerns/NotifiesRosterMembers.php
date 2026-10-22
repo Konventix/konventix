@@ -70,11 +70,13 @@ trait NotifiesRosterMembers
         'competition.checked-in' => 'competition.entries',
         'competition.roster-filled' => 'competition.entries',
         'competition.entry-declined' => 'competition.entries',
-        // D-CMP-43: the pre-signup mails, all bookkeeping about a signup.
+        // D-CMP-43: the pre-signup mails, all bookkeeping about a signup…
         'competition.entry-confirmed' => 'competition.entries',
         'competition.signup-closing-team' => 'competition.entries',
         'competition.signup-closing-interest' => 'competition.entries',
-        'competition.entry-withdrawn-by-system' => 'competition.entries',
+        // …but the system's withdrawal, which D-CMP-43 calls transactional:
+        // its own topic, which no preference can switch off (D-CMP-39).
+        'competition.entry-withdrawn-by-system' => 'competition.ticket-lost',
     ];
 
     /**
@@ -89,7 +91,7 @@ trait NotifiesRosterMembers
         'competition.match-disputed',
         // D-CMP-43 calls it transactional: a person who left the field
         // because their ticket went must hear it at once, not after a
-        // quota hold. (Registered now, sent from wave 2.)
+        // quota hold (`RemoveLostTicketHolder`, D-CMP-39).
         'competition.entry-withdrawn-by-system',
     ];
 

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { store as holderStore } from '@/routes/admission/holder';
 import { store as joinStore } from '@/routes/competition/my/join';
 import { edit as editLinkedAccounts } from '@/routes/linked-accounts';
 
@@ -25,11 +26,22 @@ import { edit as editLinkedAccounts } from '@/routes/linked-accounts';
  * plays a competition that requires a linked account the person has not
  * linked. The page then links to the account settings below the error.
  *
+ * Only a ticket in one's own name lets somebody onto a roster (D-CMP-40), and
+ * a booking's tickets have no holder until somebody is named on them
+ * (D-CMP-49). For every event of the brand where the person bought a ticket
+ * nobody is named on and holds none, the page offers "Dieses Ticket mir
+ * zuweisen": one click on Admission's own `admission.holder.store`. The
+ * answer comes back to this page with the code still in the field, and the
+ * join continues. The code itself is not looked at for the offer.
+ *
  * a11y: the error is linked to the field through `aria-describedby` and
  * `aria-invalid`, per `.ai/rules/js.md` — the public pages target WCAG 2.1 AA
  * whatever the operator's own exemption says (ADR-0055).
  */
-const props = defineProps<{ code: string }>();
+const props = defineProps<{
+    code: string;
+    unnamedTickets: Konventix.Competition.Data.UnnamedTicketData[];
+}>();
 
 const form = useForm({ code: props.code ?? '' });
 
@@ -50,6 +62,26 @@ function submit(): void {
     form.code = normalize(form.code);
     form.post(joinStore().url, { preserveScroll: true });
 }
+
+/** Admission's refusal of "this one is mine" (`HolderController`). */
+const holderError = computed<string | undefined>(
+    () => page.props.errors?.holder,
+);
+
+const assigning = ref<string | null>(null);
+
+function assignTicketToMe(admissionId: string): void {
+    router.post(
+        holderStore(admissionId).url,
+        {},
+        {
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => (assigning.value = admissionId),
+            onFinish: () => (assigning.value = null),
+        },
+    );
+}
 </script>
 
 <template>
@@ -61,6 +93,50 @@ function submit(): void {
             :title="$t('Join a team')"
             :description="$t('Enter the invite code your captain shared.')"
         />
+
+        <section
+            v-if="props.unnamedTickets.length > 0"
+            class="mb-6 flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
+            aria-labelledby="unnamed-tickets-heading"
+        >
+            <h2 id="unnamed-tickets-heading" class="font-medium text-text">
+                {{ $t('A ticket without a name') }}
+            </h2>
+            <p id="unnamed-tickets-hint" class="text-sm text-text-muted">
+                {{
+                    $t(
+                        'Only a ticket in your own name lets you join a team. You bought one that has no name on it yet:',
+                    )
+                }}
+            </p>
+            <ul class="flex flex-col gap-2">
+                <li
+                    v-for="ticket in props.unnamedTickets"
+                    :key="ticket.admissionId"
+                    class="flex flex-wrap items-center justify-between gap-2"
+                >
+                    <span class="text-sm text-text">{{
+                        ticket.eventName
+                    }}</span>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        :disabled="assigning !== null"
+                        :aria-describedby="
+                            holderError
+                                ? 'unnamed-tickets-hint unnamed-tickets-error'
+                                : 'unnamed-tickets-hint'
+                        "
+                        @click="assignTicketToMe(ticket.admissionId)"
+                    >
+                        {{ $t('Assign this ticket to me') }}
+                        <span class="sr-only">({{ ticket.eventName }})</span>
+                    </Button>
+                </li>
+            </ul>
+            <InputError id="unnamed-tickets-error" :message="holderError" />
+        </section>
 
         <form class="flex flex-col gap-4" @submit.prevent="submit">
             <div class="flex flex-col gap-2">

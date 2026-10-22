@@ -101,6 +101,12 @@ final class CompetitionMetrics
                 'Board blocks with open matches and no result for 1.5 turnarounds, outside pauses, in running events.',
                 ['brand'],
             ),
+            new MetricDefinition(
+                'competition_ticket_losses_total',
+                MetricKind::Counter,
+                'Players whose locked ticket stopped holding (D-CMP-39): relocked onto another valid ticket, member_removed from a team, or the entry_withdrawn.',
+                ['brand', 'outcome'],
+            ),
         ];
     }
 }

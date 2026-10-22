@@ -42,5 +42,11 @@ final class CompetitionViewerData extends Data
         public readonly bool $missingLinkedAccount = false,
         /** The viewer's own active entrant, for the proof upload on a leaderboard score (#322). */
         public readonly ?string $entrantId = null,
+        /**
+         * A ticket the viewer bought for the event and nobody is named on,
+         * while they hold none (D-CMP-49): the panel offers "Dieses Ticket
+         * mir zuweisen" through Admission's `admission.holder.store`.
+         */
+        public readonly ?string $unnamedTicketId = null,
     ) {}
 }

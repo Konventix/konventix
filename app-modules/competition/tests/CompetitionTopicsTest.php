@@ -74,11 +74,12 @@ beforeEach(function (): void {
     });
 });
 
-it('declares the two competition topics with their channels', function (): void {
+it('declares the three competition topics with their channels', function (): void {
     $topics = app(TopicRegistry::class);
 
     $matches = $topics->get('competition.matches');
     $entries = $topics->get('competition.entries');
+    $ticketLost = $topics->get('competition.ticket-lost');
 
     expect($matches->label)->toBe('My matches')
         ->and($matches->defaultChannels)->toBe([Channel::InApp, Channel::Push, Channel::Mail])
@@ -88,7 +89,13 @@ it('declares the two competition topics with their channels', function (): void 
         ->and($entries->defaultChannels)->toBe([Channel::InApp, Channel::Mail])
         ->and($entries->optInChannels)->toBe([Channel::Push])
         ->and($entries->suppressible)->toBeTrue()
-        ->and($entries->digestable)->toBeFalse();
+        ->and($entries->digestable)->toBeFalse()
+        // D-CMP-43: the system's withdrawal is transactional — the bell and
+        // the mail, and nothing a preference can switch off.
+        ->and($ticketLost->defaultChannels)->toBe([Channel::InApp, Channel::Mail])
+        ->and($ticketLost->optInChannels)->toBe([])
+        ->and($ticketLost->suppressible)->toBeFalse()
+        ->and($ticketLost->digestable)->toBeFalse();
 });
 
 it('sends a call to play as in-app, push and mail, immediately, with the match page as its link', function (): void {
@@ -182,4 +189,55 @@ it('sends an entry notice to push only for a recipient who opted in', function (
         ->and(topicsTestChannels($mate, 'competition.checked-in'))->toBe(['in_app', 'mail', 'push'])
         ->and($push?->topic_key)->toBe('competition.entries')
         ->and($push?->payload['url'])->toEndWith("/tournaments/{$competition->slug}");
+});
+
+it('tells a player that a lost ticket took them out even when they switched the entry notices off', function (): void {
+    // D-CMP-43 calls the system's withdrawal transactional (D-CMP-39): a
+    // person who silenced `competition.entries` still hears it, on the bell
+    // and by mail — while the entry confirmation the same preference covers
+    // stays silenced.
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    BrandDomain::factory()->create(['brand_id' => $brand->getKey(), 'host' => 'lan.topics.test', 'is_primary' => true]);
+
+    $eventId = (string) Str::ulid();
+    competitionPublicEvent((string) $brand->getKey(), $eventId);
+    $competition = Competition::factory()->create([
+        'event_id' => $eventId,
+        'discipline_id' => Discipline::factory()->teamSize(1)->create()->getKey(),
+    ]);
+
+    $player = (string) Str::ulid();
+    $ticket = competitionTicket($eventId, (string) $brand->getKey(), $player);
+    topicsTestRecipient($player, (string) $brand->getKey());
+
+    foreach ([Channel::InApp, Channel::Mail] as $channel) {
+        NotificationPreference::query()->create([
+            'recipient_id' => $player,
+            'topic_key' => 'competition.entries',
+            'channel' => $channel,
+            'enabled' => false,
+        ]);
+    }
+
+    $team = app(CreateTeam::class)->handle((string) $brand->getKey(), $eventId, 'Solo', $player);
+    app(EnterCompetition::class)->handle($competition, $team);
+
+    competitionRevokeTicket($ticket);
+
+    $withdrawn = MessageRecord::withoutBrandScope()
+        ->where('recipient_id', $player)
+        ->where('template_key', 'competition.entry-withdrawn-by-system')
+        ->get();
+    $confirmed = MessageRecord::withoutBrandScope()
+        ->where('recipient_id', $player)
+        ->where('template_key', 'competition.entry-confirmed')
+        ->get();
+
+    expect(topicsTestChannels($player, 'competition.entry-withdrawn-by-system'))->toBe(['in_app', 'mail'])
+        ->and($withdrawn->pluck('topic_key')->unique()->all())->toBe(['competition.ticket-lost'])
+        ->and($withdrawn->contains(fn (MessageRecord $row): bool => $row->status === MessageStatus::Suppressed))->toBeFalse()
+        ->and($withdrawn->every(fn (MessageRecord $row): bool => $row->urgent))->toBeTrue()
+        ->and($confirmed)->not->toBeEmpty()
+        ->and($confirmed->every(fn (MessageRecord $row): bool => $row->status === MessageStatus::Suppressed))->toBeTrue();
 });

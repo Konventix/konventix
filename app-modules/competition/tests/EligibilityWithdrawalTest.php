@@ -3,9 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
-use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
-use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Admission\Models\Admission;
 use Konventix\Competition\Actions\CreateTeam;
 use Konventix\Competition\Actions\EnterCompetition;
 use Konventix\Competition\Actions\ExpressInterest;
@@ -25,11 +24,12 @@ use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationStandingAnnounced;
 
 /**
- * The §5.1 gate is a ticket in one's own name (D-CMP-40) and hears that the
- * ticket was revoked (the presence projection deletes the row on
- * `AdmissionRevoked`). A ticket that never emitted its events can be
- * announced into it (`admission:announce-ownership`), and a confirmed
- * registration opens nothing at all.
+ * The §5.1 gate is a ticket in one's own name (D-CMP-40), asked of Platform's
+ * `TicketHolding` (ADR-0085), so it sees a revoked ticket gone the moment
+ * Admission revoked it. A ticket that never emitted its events counts at once
+ * (the gate reads Admission's answer, not the projection); only the person
+ * search waits for `admission:announce-ownership`. A confirmed registration
+ * opens nothing at all.
  *
  * Every refusal below is asked of the same person twice: once while their
  * ticket stands, where the call succeeds or would, and once after it was
@@ -40,38 +40,19 @@ use Konventix\Registration\Events\RegistrationStandingAnnounced;
  */
 
 /**
- * A ticket in the person's own name, the only sanctioned way: Admission's
- * contract event. Returns the admission's ULID.
+ * A ticket in the person's own name: a real admission (the gate asks
+ * Admission through `TicketHolding`) announced with Admission's contract
+ * event (the projection behind the person search). Returns its ULID.
  */
 function eligibilityTestTicket(string $eventId, string $brandId, string $userId): string
 {
-    $admissionId = (string) Str::ulid();
-
-    event(new AdmissionIssued(
-        admissionId: $admissionId,
-        registrationId: (string) Str::ulid(),
-        eventId: $eventId,
-        brandId: $brandId,
-        role: 'attendee',
-        holderUserId: $userId,
-        issuedAt: now()->toIso8601String(),
-    ));
-
-    return $admissionId;
+    return competitionTicket($eventId, $brandId, $userId)->id;
 }
 
-/** The ticket is revoked, e.g. because the booking behind it was refunded. */
-function eligibilityTestRevoke(string $admissionId, string $eventId, string $brandId): void
+/** The ticket is revoked, the way a refund or a cancellation revokes it. */
+function eligibilityTestRevoke(string $admissionId): void
 {
-    event(new AdmissionRevoked(
-        admissionId: $admissionId,
-        registrationId: (string) Str::ulid(),
-        eventId: $eventId,
-        brandId: $brandId,
-        revokedByUserId: null,
-        reasonCode: 'registration_cancelled',
-        revokedAt: now()->toIso8601String(),
-    ));
+    competitionRevokeTicket(Admission::withoutBrandScope()->findOrFail($admissionId));
 }
 
 it('refuses a person whose ticket was revoked everywhere the §5.1 gate stands: enter, join, interest, fill-up and the person search', function (): void {
@@ -103,7 +84,7 @@ it('refuses a person whose ticket was revoked everywhere the §5.1 gate stands: 
     // Her own team, formed while the ticket stood, entered only after the refund.
     $ownTeam = app(CreateTeam::class)->handle($brand->id, $eventId, 'Ritas Team', $guest);
 
-    eligibilityTestRevoke($admissionId, $eventId, $brand->id);
+    eligibilityTestRevoke($admissionId);
 
     expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $guest))->toBeFalse()
         ->and(ParticipantProfile::searchEligible($brand->id, $eventId, 'Rita')->all())->toBe([]);
@@ -160,7 +141,7 @@ it('keeps a person eligible through another ticket for the same event after one 
     $first = eligibilityTestTicket($eventId, $brand->id, $userId);
     eligibilityTestTicket($eventId, $brand->id, $userId);
 
-    eligibilityTestRevoke($first, $eventId, $brand->id);
+    eligibilityTestRevoke($first);
 
     expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeTrue();
 });
@@ -174,25 +155,42 @@ it('hears a revocation with no brand in context, the way a refund webhook or the
     $admissionId = eligibilityTestTicket($eventId, $brand->id, $userId);
 
     app(BrandContext::class)->forget();
-    eligibilityTestRevoke($admissionId, $eventId, $brand->id);
+    eligibilityTestRevoke($admissionId);
 
     expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $userId))->toBeFalse();
 });
 
-it('builds eligibility from the backfill for a ticket that never emitted its events, and unlearns it for a revoked one', function (): void {
-    // The hand-run Eventula import writes admissions directly: Competition
-    // never heard of them until `admission:announce-ownership` restates them.
+it('lets a ticket that never emitted its events through the gate at once, and finds its holder in the search only after the backfill', function (): void {
+    // The hand-run Eventula import writes admissions directly. The gate asks
+    // Admission (ADR-0085), so it needs no backfill; the console's person
+    // search reads the projection, which learns of the ticket from
+    // `admission:announce-ownership`.
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
     $eventId = (string) Str::ulid();
     $imported = (string) Str::ulid();
     $refunded = (string) Str::ulid();
+    competitionParticipantName($imported, 'Imported Ida', 'ida');
 
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $imported))->toBeFalse();
+    $ticket = Admission::factory()->assigned($imported)->create(['brand_id' => $brand->id, 'event_id' => $eventId]);
+    Admission::factory()->assigned($refunded)->revoked()->create(['brand_id' => $brand->id, 'event_id' => $eventId]);
+
+    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $imported))->toBeTrue()
+        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $refunded))->toBeFalse()
+        ->and(ParticipantProfile::searchEligible($brand->id, $eventId, 'Ida')->all())->toBe([]);
 
     event(new AdmissionOwnershipAnnounced(
-        admissionId: (string) Str::ulid(),
-        registrationId: (string) Str::ulid(),
+        admissionId: $ticket->id,
+        registrationId: (string) $ticket->registration_id,
+        eventId: $eventId,
+        brandId: $brand->id,
+        holderUserId: $imported,
+        buyerUserId: $imported,
+        state: 'assigned',
+    ));
+    event(new AdmissionOwnershipAnnounced(
+        admissionId: $ticket->id,
+        registrationId: (string) $ticket->registration_id,
         eventId: $eventId,
         brandId: $brand->id,
         holderUserId: $imported,
@@ -200,22 +198,7 @@ it('builds eligibility from the backfill for a ticket that never emitted its eve
         state: 'assigned',
     ));
 
-    // A ticket the projection saw issued, later revoked while the listener
-    // could not hear it: the replay says `revoked`.
-    $admissionId = eligibilityTestTicket($eventId, $brand->id, $refunded);
-
-    event(new AdmissionOwnershipAnnounced(
-        admissionId: $admissionId,
-        registrationId: (string) Str::ulid(),
-        eventId: $eventId,
-        brandId: $brand->id,
-        holderUserId: $refunded,
-        buyerUserId: $refunded,
-        state: 'revoked',
-    ));
-
-    expect(EligibleRegistration::userMayEnter($brand->id, $eventId, $imported))->toBeTrue()
-        ->and(EligibleRegistration::userMayEnter($brand->id, $eventId, $refunded))->toBeFalse()
+    expect(ParticipantProfile::searchEligible($brand->id, $eventId, 'Ida')->pluck('user_id')->all())->toBe([$imported])
         // Upserted on the admission, never duplicated by a replay.
         ->and(AdmissionPresence::withoutBrandScope()->where('holder_user_id', $imported)->count())->toBe(1);
 });

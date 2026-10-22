@@ -727,16 +727,17 @@ Unlinking and re-linking there also repairs a single account.
 
 Competition reads other modules only through its own read models (ADR-0004),
 so a brand that switches `competition` on, or a deploy that brings one of
-those tables, finds them empty for everything that happened before. Seven of
-the post-rollout backfills fill them. All seven are safe to re-run; six of
-them listen to a projection, and `competition:board-backfill-plans` below is
-the exception — it writes a stage's own plan row directly, once:
+those tables, finds them empty for everything that happened before. Eight of
+the post-rollout backfills fill them. All eight are safe to re-run; six of
+them listen to a projection, and `competition:board-backfill-plans` and
+`competition:lock-entry-tickets` below are the exceptions — they write
+Competition's own rows (and ask Admission for locks) directly:
 
 - `registration:announce-standing` fills `competition_eligible_registrations`.
   **Since 0.34.0 (D-CMP-40) that table is no longer the §5.1 gate**: entering,
   joining and being added need a ticket in the person's own name, which
-  `admission:announce-ownership` below carries, and a confirmed registration
-  alone opens nothing. The projection is still maintained until it is
+  Admission answers itself through Platform's `TicketHolding` (ADR-0085),
+  and a confirmed registration alone opens nothing. The projection is still maintained until it is
   dropped, so this run changes nothing a person can do in Competition. Run it
   **after any import that writes registrations directly**, which includes the
   hand-run Eventula migration, and once after the 0.9.1 deploy: it also fills Admission's
@@ -786,13 +787,15 @@ the exception — it writes a stage's own plan row directly, once:
 - `admission:announce-ownership` fills `competition_admission_presence`, the
   door presence that `requires_event_check_in` checks. The door listeners are
   gated on the brand, so admissions issued or claimed while `competition` was
-  off for it are missing until this runs. It also fills the ticket half of
-  the §5.1 gate, which since 0.34.0 (D-CMP-40) is the ticket alone: until it
-  runs after an enable, a person whose ticket was claimed or issued while the
-  module was off cannot enter, join a team, put their name on an interest list
-  or be found by the desk's search. It also restates each ticket's short
-  reference (`ticket_reference`), which the demand export prints; a ticket
-  projected before 0.34.0 has none until this has run. Run it after
+  off for it are missing until this runs. **Since 0.34.0 the §5.1 gate does
+  not read it** (ADR-0085: Competition asks Admission through Platform's
+  `TicketHolding`, so a ticket claimed while the module was off lets its
+  holder enter at once), but until it runs after an enable such a holder is
+  not found by the desk's person search. It also restates each ticket's
+  short reference (`ticket_reference`), which the demand export prints, and
+  its buyer (`buyer_user_id`, D-CMP-49), which the signup page and the join
+  form need to offer a buyer "Dieses Ticket mir zuweisen"; a ticket projected
+  before 0.34.0 has neither until this has run. Run it after
   **every** enable of `competition`, including a re-enable: a revocation or
   an unassignment heard while the module was off never reached the table,
   and an announced `revoked` deletes the stale row. The table and its
@@ -807,6 +810,23 @@ the exception — it writes a stage's own plan row directly, once:
        where brand_id = '<brand>' and holder_user_id is not null and state <> 'revoked';
       select count(*) from competition_admission_presence
        where brand_id = '<brand>' and holder_user_id is not null;
+- `competition:lock-entry-tickets` locks the tickets of the players of every
+  live entry that predates the ticket lock (0.34.0, D-CMP-39, ADR-0085).
+  Entries made since lock their players' tickets as they are made; one from
+  before has no lock, so its players could still hand the ticket on and a
+  refund would not take them out of the entry. Run it **once after the
+  0.34.0 deploy, after `admission:announce-ownership`**, and after every
+  enable of `competition` (a lock lost while the module was off was not
+  reacted to). It walks every competition that is neither finished nor
+  cancelled on every brand with the module on, asks Admission for each
+  player's lock under the entry, and prints per competition how many players
+  hold **no valid ticket** — those are counted, never removed (D-CMP-39 takes
+  out a player who *loses* a ticket, not one an older entry never asked) —
+  and how many stand on two entries of one competition (an account merge
+  keeps both; the first keeps the lock). The desk settles both by hand. A
+  re-run asks for the same locks again, which only refreshes their wording.
+  Afterwards `admission_ticket_locks_total{outcome="locked"}` on the sale
+  dashboard has moved by the printed count.
 - `agenda:announce-items` fills `competition_pauses` from programme items
   flagged as tournament pauses (#364). Once after the deploy; safe to re-run.
   Until it has run, an item flagged before the deploy does not pause the
@@ -843,6 +863,23 @@ who play for no team, once per competition
 Moving the close afterwards does not send it again. To send one again by hand
 (an organizer asked), clear the stamp on that competition and let the next
 tick run; the people are mailed a second time.
+
+**Tickets and entries** (0.34.0, D-CMP-39, ADR-0085). A tournament entry
+locks the ticket of every player on it, from the moment the person comes onto
+a live entry until they leave it or the competition is finished or
+cancelled. While locked, nobody can put another name on the ticket, take the
+name off or send a claim link for it: the ticket manager and the console
+ticket page show *Locked* with "the entry to “<tournament>”" in the brand's
+language. To hand such a ticket on, the player leaves the team (or the desk
+removes them, or withdraws the entry) first. A cancellation, a refund, a
+quantity reduction or a released crew shift is never refused: the ticket
+ends, and the player leaves the entry — a solo entry is withdrawn with
+`ticket_lost`, in a team only that member goes and the team keeps its slot as
+incomplete — unless they hold another valid ticket for the event, which is
+locked instead. The player and, in a team, the captain get the mail
+"A change to your tournament entry" (and its in-app notice) once per entry;
+it is transactional, so no notification preference switches it off. Panel *Lost tickets per
+hour by outcome* in the platform dashboard's Tournaments row counts them.
 
 **The board's clock.** The scheduler runs `competition:board-tick` every
 five minutes. For every running event of a brand with `competition` on it
