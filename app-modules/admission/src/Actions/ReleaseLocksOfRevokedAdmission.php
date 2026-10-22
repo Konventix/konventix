@@ -42,7 +42,26 @@ final class ReleaseLocksOfRevokedAdmission implements AuthorizesRows, Authorizin
      */
     public function handle(string $admissionId, string $revocationReasonCode): int
     {
+        // Most revoked tickets were never locked: one plain read answers them.
+        // Safe before any lock — the revocation already waited for the
+        // admission row, so a `LockAdmission` that held it has committed, and
+        // one that comes later finds the ticket revoked and is refused.
+        if (! AdmissionLock::withoutBrandScope()->where('admission_id', $admissionId)->exists()) {
+            return 0;
+        }
+
         return DB::transaction(function () use ($admissionId, $revocationReasonCode): int {
+            // The admission row before the lock rows, the order every lock
+            // path takes (`Support\AdmissionLocks`, #596). Inside a
+            // revocation's own transaction the row is already held, and
+            // this costs nothing.
+            /** @var Admission|null $admission */
+            $admission = Admission::withoutBrandScope()->whereKey($admissionId)->lockForUpdate()->first();
+
+            if ($admission === null) {
+                return 0;
+            }
+
             $locks = AdmissionLock::withoutBrandScope()
                 ->where('admission_id', $admissionId)
                 ->orderBy('id')
@@ -52,9 +71,6 @@ final class ReleaseLocksOfRevokedAdmission implements AuthorizesRows, Authorizin
             if ($locks->isEmpty()) {
                 return 0;
             }
-
-            /** @var Admission $admission */
-            $admission = Admission::withoutBrandScope()->whereKey($admissionId)->firstOrFail();
 
             AdmissionLock::withoutBrandScope()->whereKey($locks->modelKeys())->delete();
 

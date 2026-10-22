@@ -2,6 +2,8 @@
 
 **Status:** accepted (2026-10-21; decision log Round 11, D-ADM-08, D-PLT-23,
 D-CMP-40, D-COM-21; GitLab #572). Builds on ADR-0004, ADR-0005, ADR-0037.
+Hardened the same day after review (#596): points 8 to 10 — the lock order,
+the key check and the repair command.
 
 ## Context
 
@@ -94,6 +96,47 @@ its own holder changes because of records it cannot see.
    price is that the label is frozen in the requester's locale and wording;
    the origin refreshes it by requesting the same lock again.
 
+8. **One lock order on every path** (#596). The first version locked only
+   the lock rows on release, and a release running beside an uncommitted
+   `LockAdmission` of the same reference found no row (an uncommitted
+   insert is invisible and cannot be row-locked), returned, and the lock
+   landed a moment later with nobody left to release it. Now:
+   **(a)** the reference's transaction-scoped advisory lock
+   (`pg_advisory_xact_lock` over brand, origin and reference — the same
+   tool `ExternalReferences` uses for a row that does not exist yet), taken
+   first by the two paths that address a reference, `LockAdmission` and
+   `ReleaseAdmissionLocks`; **(b)** the admission row(s) `FOR UPDATE`, in
+   ULID order; **(c)** the lock rows. `ReleaseLocksOfRevokedAdmission` and
+   the holder changes start at (b); `RevokeAdmissionsForRegistration` now
+   locks its admissions in ULID order too. A path that holds an admission
+   row never waits for a reference lock afterwards, so no two paths can wait
+   on each other in a cycle. A release that arrives while the lock is in
+   flight waits for its commit and then removes it.
+
+9. **Keys are checked at the door, not by the database** (#596). An
+   `origin_module` or `reason` that is empty, carries outer whitespace or is
+   longer than its 64-character column, or a `reference_id` that is not a
+   ULID, is **refused, not truncated**: nothing is written and the origin
+   hears `AdmissionUnlocked` (`refused`), as for any ticket that cannot be
+   locked — instead of a database exception inside the synchronous
+   listener, in the origin's request after its commit. A truncated key would
+   never match the release that names it in full, and two long keys could
+   collide. A release naming keys no lock can have releases nothing. The
+   `label` alone is cut to its 160 characters: it is prose, not a key.
+
+10. **Orphans are repaired by hand, not reaped** (#596). With point 8 a lock
+    and its release can no longer cross; a lock can still outlive its record
+    if the origin forgets to release it (a bug, a record deleted outside its
+    Action). Admission cannot ask whether the origin's record exists
+    (ADR-0004), so there is no automatic reaper and no check on read.
+    `admission:release-locks {admission} [--origin=] [--reference=]
+    [--dry-run]` lists one ticket's locks and releases them through
+    `ReleaseAdmissionLocks`, so each origin hears `released` (runbook:
+    `docs/operations.md`, "A ticket that stays locked"). A reconciliation
+    the origin drives — announcing its live references so Admission drops
+    the rest — is the next step if orphans turn out to be more than a
+    rarity.
+
 ## The integration contract (for Competition, Commerce and any later origin)
 
 Everything an origin module needs; it imports only Platform classes plus
@@ -117,9 +160,9 @@ AfterCommit::dispatch(new AdmissionLockRequested(
     brandId: $brandId,           // the brand of your record
     eventId: $eventId,           // the event you asked admissionIdFor() about
     holderUserId: $userId,       // the person you asked about
-    originModule: 'competition', // your module name, at most 64 characters
-    reason: 'competition_entry', // your machine key, at most 64 characters
-    referenceId: $entrantId,     // ULID of your record
+    originModule: 'competition', // your module name, 1 to 64 characters
+    reason: 'competition_entry', // your machine key, 1 to 64 characters
+    referenceId: $entrantId,     // the ULID of your record — nothing else
     label: __('the entry to “:name”', ['name' => $competition->name]),
 ));
 ```
@@ -130,7 +173,9 @@ AfterCommit::dispatch(new AdmissionLockRequested(
   holder and the console, so not "your entry".
 - Admission's listener is **synchronous**: when `event()` returns, the lock
   exists, or a refusal has been announced. It never throws for a domain
-  reason.
+  reason — keys that do not fit (point 9) are a refusal too.
+- A release you send while your own lock request is still committing waits
+  for it and then removes it (point 8); you need not order the two.
 - Idempotent per (admission, origin, reference): a repeat writes no second
   lock and emits nothing; it refreshes `reason` and `label`.
 - One reference may lock several admissions (a team entry locking each

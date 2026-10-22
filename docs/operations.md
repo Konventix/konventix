@@ -371,6 +371,35 @@ a claim link is used. The buyer's own
 registration granted, holder or not, so a buyer can always retrieve every
 ticket their registration paid for, claimed or otherwise.
 
+### A ticket that stays locked
+
+Since 0.34.0 a competition entry or a pickup order can lock the ticket it
+rests on (ADR-0085): the buyer's ticket manager and the console ticket page
+show *Ticket locked — Locked by …*, and nobody can take the ticket back,
+name another holder or send a claim link while the lock stands. The module
+that set the lock releases it when its record ends; a cancellation, refund,
+quantity reduction or crew release releases it too, and is never refused.
+
+If the record behind a lock is gone and the lock is still there — the
+origin module never sent its release — list and release it by hand:
+
+```
+vendor/bin/sail artisan admission:release-locks ADMISSION_ULID --dry-run
+vendor/bin/sail artisan admission:release-locks ADMISSION_ULID [--origin=competition] [--reference=ULID]
+```
+
+The admission ULID is the one in the console ticket URL
+(`/admin/tickets/{admission}`). The dry run prints each lock's origin,
+reason, reference and label. Check with that module first that the
+reference really is gone (a withdrawn entry, a handed-over order): a lock
+whose record still stands is released all the same, and its origin is told
+`released`, so it will not lock the ticket again by itself. Admission cannot
+check this for you; it may not read the other module's tables (ADR-0004).
+`admission_ticket_locks_total{outcome="refused"}` on the sale dashboard
+counts lock requests Admission turned down — a run of them is a holder
+change racing an entry, or an origin sending keys that do not fit
+(an origin or reason over 64 characters, a reference that is no ULID).
+
 ### The brand's entrance signing key
 
 Every KVX1 code — on a ticket, on a badge, in the entrance API — is signed

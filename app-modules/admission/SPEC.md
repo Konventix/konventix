@@ -355,7 +355,16 @@ reading either.
   announcing `AdmissionUnlocked` (`revoked`). A checked-in admission a
   cancellation keeps keeps its locks. Counted on
   `admission_ticket_locks_total{brand, outcome}`. No personal data beyond
-  the ids; a row goes with its admission (FK cascade).
+  the ids; a row goes with its admission (FK cascade). Every path takes
+  its locks in one order (#596, ADR-0085 point 8): the reference's advisory
+  lock (lock and release only), then the admission rows in ULID order, then
+  the lock rows — so a release that arrives while its lock is still
+  committing waits and removes it. Keys that do not fit (an origin or
+  reason empty or over 64 characters, a reference that is no ULID) are
+  refused, never thrown or truncated (point 9). A lock whose origin forgot
+  it is released by hand with `admission:release-locks {admission}`
+  (`--origin`, `--reference`, `--dry-run`), which announces `released`
+  (point 10, `docs/operations.md`).
 
 ## Does not own
 

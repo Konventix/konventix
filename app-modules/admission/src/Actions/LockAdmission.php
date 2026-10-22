@@ -11,6 +11,7 @@ use Konventix\Admission\Events\AdmissionLocked;
 use Konventix\Admission\Events\AdmissionUnlocked;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionLock;
+use Konventix\Admission\Support\AdmissionLocks;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -35,6 +36,19 @@ use Konventix\Platform\Authorization\SystemOnly;
  * commit, and an exception there could only become a 500, never a
  * rollback.
  *
+ * **Keys are checked at the door** (#596): an origin module or reason that
+ * is empty or longer than its 64-character column, or a reference that is
+ * not a ULID, is refused the same way — nothing written, `AdmissionUnlocked`
+ * (`refused`) — instead of the database throwing inside the synchronous
+ * listener, after the origin's commit. Not truncated: a cut key would never
+ * match the release that names it in full. The label alone is cut to its
+ * column, being prose.
+ *
+ * **Lock order** (`Support\AdmissionLocks`): the reference's advisory lock,
+ * then the admission row, then the lock row — the order
+ * `ReleaseAdmissionLocks` takes too, so a release arriving while this lock
+ * is still uncommitted waits for it and then sees it (#596).
+ *
  * Idempotent per (admission, origin, reference): a repeat refreshes `reason`
  * and `label` and emits nothing. The brand comes off the admission row,
  * never ambient context — the request may be raised on the admin host.
@@ -58,9 +72,17 @@ final class LockAdmission implements AuthorizesRows, AuthorizingAction
         string $referenceId,
         string $label,
     ): ?AdmissionLock {
+        if (! AdmissionLocks::acceptsKeys($originModule, $reason, $referenceId)) {
+            $this->refuse($admissionId, $brandId, $eventId, null, $originModule, $reason, $referenceId);
+
+            return null;
+        }
+
         $label = self::cleanLabel($label, $originModule);
 
         return DB::transaction(function () use ($admissionId, $brandId, $eventId, $holderUserId, $originModule, $reason, $referenceId, $label): ?AdmissionLock {
+            AdmissionLocks::serialiseReference($brandId, $originModule, $referenceId);
+
             /** @var Admission|null $admission */
             $admission = Admission::withoutBrandScope()
                 ->whereKey($admissionId)
@@ -68,19 +90,7 @@ final class LockAdmission implements AuthorizesRows, AuthorizingAction
                 ->first();
 
             if ($admission === null || ! $this->lockable($admission, $brandId, $eventId, $holderUserId)) {
-                AfterCommit::dispatch(new AdmissionUnlocked(
-                    lockId: null,
-                    admissionId: $admissionId,
-                    eventId: $eventId,
-                    brandId: $brandId,
-                    holderUserId: $admission?->holder_user_id,
-                    originModule: $originModule,
-                    lockReason: $reason,
-                    referenceId: $referenceId,
-                    reason: AdmissionUnlockReason::Refused->value,
-                    revocationReasonCode: null,
-                    unlockedAt: now()->toIso8601String(),
-                ));
+                $this->refuse($admissionId, $brandId, $eventId, $admission?->holder_user_id, $originModule, $reason, $referenceId);
 
                 return null;
             }
@@ -123,6 +133,27 @@ final class LockAdmission implements AuthorizesRows, AuthorizingAction
 
             return $lock;
         });
+    }
+
+    /**
+     * No lock was written: the origin hears `refused` and treats its record
+     * as having lost its ticket. After commit, or at once outside one.
+     */
+    private function refuse(string $admissionId, string $brandId, string $eventId, ?string $holderUserId, string $originModule, string $reason, string $referenceId): void
+    {
+        AfterCommit::dispatch(new AdmissionUnlocked(
+            lockId: null,
+            admissionId: $admissionId,
+            eventId: $eventId,
+            brandId: $brandId,
+            holderUserId: $holderUserId,
+            originModule: $originModule,
+            lockReason: $reason,
+            referenceId: $referenceId,
+            reason: AdmissionUnlockReason::Refused->value,
+            revocationReasonCode: null,
+            unlockedAt: now()->toIso8601String(),
+        ));
     }
 
     private function lockable(Admission $admission, string $brandId, string $eventId, string $holderUserId): bool
