@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 use Konventix\Commerce\Enums\CartLineKind;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
@@ -15,6 +16,7 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Targets\ProductTargetProvider;
+use Konventix\Platform\Pricing\PaymentMethodKeys;
 
 /**
  * Every account a payer may choose (ADR-0046, ADR-0071 point 1): live,
@@ -28,8 +30,9 @@ use Konventix\Commerce\Targets\ProductTargetProvider;
  * `allowedPaymentMethods()`): the offer is the intersection of every list, a
  * null list — a product, a deposit, a type without one — narrowing nothing.
  * `invoice` is a key a list may hold but never an account, so a list only
- * ever keeps accounts out of the offer; the cart offers invoice itself with
- * #619. `on_site` is not offered for a cart, or a cart order, whose live
+ * ever keeps accounts out of the account offer; invoice is offered beside it
+ * when every live line lists it (#619, `offersInvoiceForCart()`,
+ * `offersInvoiceForOrder()`). `on_site` is not offered for a cart, or a cart order, whose live
  * lines are all shop products (spec §2.3) — there is nothing to collect at an
  * entrance for merchandise. `bank_transfer` is not offered for goods
  * collected at an event once a transfer could no longer be due by the day
@@ -37,8 +40,8 @@ use Konventix\Commerce\Targets\ProductTargetProvider;
  * at once are. Removed lines (#219) do not count. Everything else is the
  * brand admin's switch.
  *
- * When the lists leave nothing of an offer the brand would otherwise make,
- * `conflictForCart()` says why, in a sentence that names the items
+ * When the lists leave nothing of an offer the brand would otherwise make —
+ * no account and no invoice — `conflictForCart()` says why, in a sentence that names the items
  * (`PaymentMethodConflict`) — a cart is one order with one route (ADR-0046,
  * ADR-0047 point 4), so the payer is asked to check the items out
  * separately. A brand with no account at all keeps ADR-0081 point 3's
@@ -171,7 +174,7 @@ final class OfferedSettlementAccounts
             return null;
         }
 
-        if (($offer ?? $this->displayForCart($cart, $lines, $variants))->isNotEmpty()) {
+        if (($offer ?? $this->displayForCart($cart, $lines, $variants))->isNotEmpty() || $this->offersInvoiceForCart($cart, $lines)) {
             return null;
         }
 
@@ -181,6 +184,52 @@ final class OfferedSettlementAccounts
             ->flatMap(fn (SettlementAccount $account): array => $this->methodKeysOf($account))
             ->unique()
             ->all()));
+    }
+
+    /**
+     * ADR-0091 point 4 (#619): whether this cart may be paid by invoice —
+     * every live line lists `invoice`. A product line, a deposit and a type
+     * without a list never do, so invoice settles registration lines only,
+     * and an empty cart offers nothing. Invoice needs no account, so neither
+     * the brand's accounts nor the other narrowings come into it.
+     *
+     * @param  Collection<int, CartLine>|null  $liveLines
+     */
+    public function offersInvoiceForCart(Cart $cart, ?Collection $liveLines = null): bool
+    {
+        return $this->allLinesListInvoice($this->liveLinesOf($cart, $liveLines));
+    }
+
+    /**
+     * The same over an existing order, for its pay page: a pending cart order
+     * every line of which lists `invoice` (the lists travel onto the order
+     * lines, #616) and that holds no invoice yet. An order that has one is on
+     * its route already — the invoice, or a bank transfer's placement
+     * Rechnung, or the paid one of a reversed order — and a direct
+     * registration order carries no lists: today's invoice types keep their
+     * own path (ADR-0080 point 2).
+     */
+    public function offersInvoiceForOrder(Order $order): bool
+    {
+        if ($order->settles_type !== self::SETTLES_CART || $order->status !== OrderStatus::Pending) {
+            return false;
+        }
+
+        if ($order->hasInvoice()) {
+            return false;
+        }
+
+        return $this->allLinesListInvoice(OrderLine::withoutBrandScope()->where('order_id', $order->getKey())->get());
+    }
+
+    /**
+     * @param  Collection<int, CartLine>|Collection<int, OrderLine>  $lines
+     */
+    private function allLinesListInvoice(Collection $lines): bool
+    {
+        return $lines->isNotEmpty() && $lines->every(
+            static fn (CartLine|OrderLine $line): bool => in_array(PaymentMethodKeys::INVOICE, $line->allowedPaymentMethods() ?? [], true),
+        );
     }
 
     /**

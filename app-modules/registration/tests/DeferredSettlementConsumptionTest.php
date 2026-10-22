@@ -277,3 +277,45 @@ it('takes the same line event twice as one deferral', function (): void {
     expect($registration->fresh()->settlement_deferred_via)->toBe('on_site');
     Event::assertDispatchedTimes(RegistrationAwaitingDeferredSettlement::class, 1);
 });
+
+it('records an invoice chosen at checkout as the deferral, with no account, and confirms on the payment (#619)', function (): void {
+    $this->withBrand();
+    Event::fake([RegistrationAwaitingDeferredSettlement::class, RegistrationConfirmed::class]);
+    $registration = deferredRegRegistration(deferredRegType());
+
+    // ADR-0091 point 2: a deferred route without an account, due on the
+    // Rechnung's date. Registration reads neither.
+    event(new OrderLineSettlementDeferred(
+        orderId: (string) Str::ulid(),
+        brandId: $registration->brand_id,
+        kind: 'registration',
+        refId: $registration->id,
+        orderRequestKey: (string) Str::ulid(),
+        provider: 'invoice',
+        settlementAccountId: null,
+        dueOn: '2026-11-16',
+    ));
+
+    $registration->refresh();
+    expect($registration->settlement_deferred_via)->toBe('invoice')
+        ->and($registration->status)->toBe(RegistrationStatus::Submitted)
+        ->and($registration->payment_status)->toBe(PaymentStatus::Pending)
+        ->and($registration->cart_hold_expires_at)->toBeNull();
+    Event::assertDispatched(RegistrationAwaitingDeferredSettlement::class, fn (RegistrationAwaitingDeferredSettlement $e): bool => $e->provider === 'invoice');
+    Event::assertNotDispatched(RegistrationConfirmed::class);
+
+    // `on_payment`: the ticket comes when the invoice is booked paid.
+    event(new OrderPaid(
+        orderId: (string) Str::ulid(),
+        brandId: $registration->brand_id,
+        settlesType: 'registration',
+        settlesId: $registration->id,
+        amountPaid: '35.70',
+        currency: 'EUR',
+        paidAt: now()->toIso8601String(),
+        settlementMethod: 'manual',
+    ));
+
+    expect($registration->fresh()->status)->toBe(RegistrationStatus::Confirmed)
+        ->and($registration->fresh()->settlement_deferred_via)->toBe('invoice');
+});

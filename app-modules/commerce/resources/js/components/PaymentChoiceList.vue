@@ -29,6 +29,13 @@ import {
  * page sends it, with whatever else its step carries (the cart's billing
  * address). A refusal about the list is the page's `InputError`, linked to
  * the radios through `memberAttrs` (`useFormField('account')`, #180).
+ *
+ * **The `details` slot** (#619) sits between the list and Continue and is
+ * handed the ticked method: the page puts there what the choice asks for —
+ * the billing address an invoice needs — so it appears right after the radio
+ * that asked for it and before Continue in the tab order. With details on the
+ * page, a single method stacks its text, the details and Continue instead of
+ * putting Continue beside the text.
  */
 type Account = Konventix.Commerce.Data.CheckoutAccountData;
 
@@ -91,7 +98,11 @@ function submit(): void {
 <template>
     <form
         class="flex w-full flex-col items-start gap-3"
-        :class="single !== null && 'sm:flex-row sm:items-center'"
+        :class="
+            single !== null &&
+            $slots.details === undefined &&
+            'sm:flex-row sm:items-center'
+        "
         novalidate
         data-test="payment-choice"
         @submit.prevent="submit"
@@ -141,6 +152,8 @@ function submit(): void {
             />
             {{ $t('Payment method: :method', { method: single.label }) }}
         </p>
+
+        <slot name="details" :selected="selected" />
 
         <Button
             type="submit"

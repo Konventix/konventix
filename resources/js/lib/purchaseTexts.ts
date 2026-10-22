@@ -111,6 +111,13 @@ export function deferredSettlementNote(provider: string): string | null {
         );
     }
 
+    // #619: the invoice chosen at checkout — a Rechnung with payment terms.
+    if (provider === 'invoice') {
+        return trans(
+            'You pay by invoice: after ordering you get the invoice with its due date by email and on your order page. Depending on the ticket, your ticket is issued at once or once the invoice has been paid.',
+        );
+    }
+
     return null;
 }
 

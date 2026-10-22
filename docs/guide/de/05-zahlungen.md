@@ -47,6 +47,19 @@ durchspielen.
 Pro Anbieter kann eine Brand ein Live-Konto verbunden haben. Optional legst
 du die **Beschriftung des Kassen-Buttons** fest.
 
+## Rechnung
+
+Rechnung ist kein Anbieter, den du verbindest, sondern eine Zahlart, die ein
+Tickettyp erlauben kann. Ist sie die einzige, bleibt alles wie bei einem
+Rechnungstyp bisher. Steht sie neben anderen, erscheint sie an der Kasse als
+letzte Wahl, sobald jede Position im Warenkorb sie erlaubt (ein Produkt nie).
+Wer sie wählt, gibt eine vollständige Rechnungsadresse an und bekommt die
+Rechnung mit dem Zahlungsziel des Typs per E-Mail — bei mehreren Positionen
+das kürzeste. Die Bestellung bleibt offen, nichts storniert sie automatisch;
+offene Rechnungen laufen ins Mahnwesen. Den Zahlungseingang buchst du wie
+eine Überweisung in der Bestellung. Wann das Ticket kommt, entscheidet der
+Tickettyp: mit „Bei Zahlung“ erst nach der Buchung.
+
 Welche Brands noch gar keine Zahlungsart haben, zeigt auf der Kommandozeile
 `php artisan commerce:brands-without-payment`.
 

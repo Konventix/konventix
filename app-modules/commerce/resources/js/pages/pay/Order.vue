@@ -4,15 +4,20 @@ import { CheckCircle2, RotateCcw, XCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useFormField } from '@/composables/useFormField';
+import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseOrderAccount } from '@/routes/commerce/pay/order';
 import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.vue';
+import CartBillingFields from '../../components/CartBillingFields.vue';
 import PaymentChoiceList from '../../components/PaymentChoiceList.vue';
-import { describedByIds } from '../../lib/paymentChoice';
+import {
+    choiceAfterRefusal,
+    describedByIds,
+    hasBillingErrors,
+} from '../../lib/paymentChoice';
 
 /**
  * The way back to an order whose payment failed (GitLab #5) — a cart order
@@ -37,6 +42,11 @@ import { describedByIds } from '../../lib/paymentChoice';
  * here. The offer is one choice list with the default ticked in advance and
  * one Continue (ADR-0091, D-COM-37, `PaymentChoiceList`). A brand with a
  * single account is redirected past this page.
+ *
+ * #619: an order whose lines all allow invoice, and that has none yet,
+ * offers it last in the list (id `invoice`); ticked, it asks for the billing
+ * address in the list's `details` slot (`CartBillingFields`), which the
+ * server takes onto the order when the invoice is issued.
  */
 
 type Props = {
@@ -94,12 +104,54 @@ const accountField = useFormField('account', { scope: 'pay-order' });
 // `pay/Show.vue`.
 const starting = ref(false);
 
+/** #619: the address an invoice needs; DE by default, as on the cart. */
+const billingAddressLine = ref('');
+const billingPostalCode = ref('');
+const billingCity = ref('');
+const billingCountryCode = ref('DE');
+const billingOrganizationName = ref('');
+const billingVatId = ref('');
+
+const offersInvoice = computed(() =>
+    props.accounts.some((account) => account.id === 'invoice'),
+);
+
+/** A refused billing field renders with its error, the invoice ticked again. */
+const billingRefused = computed(() =>
+    hasBillingErrors(page.props.errors as Record<string, string | undefined>),
+);
+const defaultChoice = computed(() =>
+    choiceAfterRefusal(
+        props.accounts,
+        props.defaultChoice,
+        billingRefused.value,
+        false,
+    ),
+);
+
 function choose(accountId: string): void {
     starting.value = true;
     router.post(
         chooseOrderAccount(props.order.id).url,
-        { account: accountId },
-        { onFinish: () => (starting.value = false) },
+        accountId === 'invoice'
+            ? {
+                  account: accountId,
+                  billingOrganizationName:
+                      billingOrganizationName.value || null,
+                  billingAddressLine: billingAddressLine.value || null,
+                  billingPostalCode: billingPostalCode.value || null,
+                  billingCity: billingCity.value || null,
+                  billingCountryCode: billingCountryCode.value || null,
+                  billingVatId: billingVatId.value || null,
+              }
+            : { account: accountId },
+        {
+            // A refused billing field keeps what was typed, and focus lands
+            // on the first one.
+            preserveState: 'errors',
+            onError: () => focusFirstInvalid(),
+            onFinish: () => (starting.value = false),
+        },
     );
 }
 
@@ -309,7 +361,7 @@ const choiceDescribedBy = computed(() =>
             >
                 <PaymentChoiceList
                     :accounts="props.accounts"
-                    :default-choice="props.defaultChoice"
+                    :default-choice="defaultChoice"
                     :continue-label="
                         lastAttemptFailed ? $t('Try again') : $t('Continue')
                     "
@@ -321,7 +373,21 @@ const choiceDescribedBy = computed(() =>
                     :disabled="!props.payable"
                     :busy="starting"
                     @continue="choose"
-                />
+                >
+                    <template v-if="offersInvoice" #details="{ selected }">
+                        <CartBillingFields
+                            v-if="selected === 'invoice' || billingRefused"
+                            v-model:address-line="billingAddressLine"
+                            v-model:postal-code="billingPostalCode"
+                            v-model:city="billingCity"
+                            v-model:country-code="billingCountryCode"
+                            v-model:organization-name="billingOrganizationName"
+                            v-model:vat-id="billingVatId"
+                            :invoice="selected === 'invoice'"
+                            :errors="page.props.errors"
+                        />
+                    </template>
+                </PaymentChoiceList>
 
                 <p
                     id="pay-order-agreement-notice"

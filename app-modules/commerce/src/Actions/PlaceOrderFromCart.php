@@ -34,6 +34,7 @@ use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Orders\OrderEventLink;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\InvoiceRoute;
 use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
@@ -166,6 +167,22 @@ use LogicException;
  * `OrderPaid` and `OrderLineSettled` fire as for any paid order, and the buyer
  * lands on the order page. The before-provider hook still runs first, so the
  * payer's declaration is recorded for a free order too (D-CPN-12).
+ *
+ * **Invoice as the route** (ADR-0091 point 2, D-COM-36, #619): `$route` may
+ * be `InvoiceRoute` instead of an account when every live line lists invoice
+ * (`OfferedSettlementAccounts::offersInvoiceForCart()`, re-asked here before
+ * the order exists). The billing party must then carry a complete postal
+ * address whatever the total (`InvoiceRoute::guardBillingParty()`, the
+ * `guardBillingAddress()` shape); the order is placed as for any route, and
+ * where a provider would be called `StartInvoiceSettlement` issues the
+ * Rechnung with the lines' shortest terms and emits the deferred events —
+ * outside the placement transaction like a provider call, so a failure there
+ * leaves a pending order the retried checkout invoices through the reuse
+ * branch. The payer lands on the order page; no payment row is written, and
+ * the invoice keeps the order off the checkout-grace sweep (`ExpireCarts`).
+ * The cart's tax treatment is not recomputed from the party: the organisation
+ * and VAT id the payer may give are printed on the Rechnung, ADR-0030's
+ * domestic treatment stands as for every cart.
  */
 final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
 {
@@ -195,10 +212,11 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         private readonly NoPaymentSettlementAdapter $noPayment,
         private readonly RecordPaymentSuccess $recordPaymentSuccess,
         private readonly CartFulfillment $fulfillment,
+        private readonly StartInvoiceSettlement $startInvoice,
     ) {}
 
     /**
-     * @param  SettlementAccount|null  $account  null only for a €0 cart (spec §8)
+     * @param  SettlementAccount|InvoiceRoute|null  $account  the route: an account, the invoice (#619), or null only for a €0 cart (spec §8)
      * @param  Closure(Order): string  $returnUrl  Where the provider sends the payer back to, built from the placed (or reused) order
      * @param  (Closure(Order): void)|null  $beforeProvider  Runs with the placed (or reused) order right before the provider is called (see class docblock)
      *
@@ -206,7 +224,7 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
      * @throws FulfillmentRefusedException
      * @throws PreOrderClosedException
      */
-    public function handle(Cart $cart, ?SettlementAccount $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
+    public function handle(Cart $cart, SettlementAccount|InvoiceRoute|null $account, Closure $returnUrl, BillingPartyData $billingParty, ?Closure $beforeProvider = null): CheckoutRedirect
     {
         $reusableOrder = $this->reusableCheckedOutOrder($cart);
 
@@ -221,11 +239,15 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             }
 
             // Its own lookup — this branch never shares the guard call below.
-            $offered = $this->guardAccountOffered($cart, $this->requireAccount($account));
+            $offered = $account instanceof InvoiceRoute
+                ? $this->guardInvoiceOffered($cart)
+                : $this->guardAccountOffered($cart, $this->requireAccount($account));
 
             $beforeProvider?->__invoke($reusableOrder);
 
-            return $this->sendToProvider($offered, $reusableOrder, $returnUrl);
+            return $offered instanceof InvoiceRoute
+                ? $this->settleByInvoice($reusableOrder, $billingParty, $returnUrl)
+                : $this->sendToProvider($offered, $reusableOrder, $returnUrl);
         }
 
         if (! $cart->isOpen()) {
@@ -260,15 +282,23 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
 
         // Vetted before the order exists (see class docblock) — unless there
         // is nothing to pay, when no account is consulted at all.
-        $offered = self::isFree($priced->calculation->totalGross)
-            ? null
-            : $this->guardAccountOffered($cart, $this->requireAccount($account), $lines);
+        if (self::isFree($priced->calculation->totalGross)) {
+            $offered = null;
+        } elseif ($account instanceof InvoiceRoute) {
+            $offered = $this->guardInvoiceOffered($cart, $lines);
+        } else {
+            $offered = $this->guardAccountOffered($cart, $this->requireAccount($account), $lines);
+        }
 
         $order = DB::transaction(fn (): Order => $this->placeOrder(
             $cart,
             $lines,
             $billingParty,
-            $offered === null ? SettlementAccount::PROVIDER_NONE : $offered->provider,
+            match (true) {
+                $offered === null => SettlementAccount::PROVIDER_NONE,
+                $offered instanceof InvoiceRoute => InvoiceRoute::KEY,
+                default => $offered->provider,
+            },
             $priced,
             $fulfillment,
             $variants,
@@ -280,12 +310,16 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
             return $this->settleWithoutPayment($order, $returnUrl);
         }
 
+        if ($offered instanceof InvoiceRoute) {
+            return $this->settleByInvoice($order, $billingParty, $returnUrl);
+        }
+
         return $this->sendToProvider($offered, $order, $returnUrl);
     }
 
     /**
      * @param  Collection<int, CartLine>  $lines
-     * @param  string  $settlementProvider  the chosen account's provider (or `none`), carried on OrderPlaced
+     * @param  string  $settlementProvider  the chosen account's provider (`none` for a €0 cart, `invoice` for the invoice route), carried on OrderPlaced
      * @param  Collection<string, ProductVariant>  $variants  the variants behind the product lines, products loaded
      */
     private function placeOrder(Cart $cart, Collection $lines, BillingPartyData $billingParty, string $settlementProvider, PricedCart $priced, CheckedFulfillment $fulfillment, Collection $variants): Order
@@ -294,6 +328,11 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
 
         if (count($calculation->lines) !== $lines->count() + count($priced->depositKeys)) {
             throw new LogicException("Cart [{$cart->id}] was priced with a different set of lines than it holds.");
+        }
+
+        // #619: an invoice needs the full address whatever the total.
+        if ($settlementProvider === InvoiceRoute::KEY) {
+            InvoiceRoute::guardBillingParty($billingParty);
         }
 
         $this->guardBillingAddress($calculation->totalGross, $billingParty);
@@ -582,6 +621,45 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
         }
 
         return $offered;
+    }
+
+    /**
+     * ADR-0091 point 4 (#619): invoice only while every live line lists it.
+     * Lines that share nothing else are told which items to check out apart
+     * (D-COM-38), as an account refusal is.
+     *
+     * @param  Collection<int, CartLine>|null  $liveLines
+     */
+    private function guardInvoiceOffered(Cart $cart, ?Collection $liveLines = null): InvoiceRoute
+    {
+        if ($this->offered->offersInvoiceForCart($cart, $liveLines)) {
+            return new InvoiceRoute;
+        }
+
+        $conflict = $this->offered->conflictForCart($cart, $liveLines);
+
+        throw $conflict === null
+            ? CartCheckoutRefusedException::invoiceNotOffered($cart->brand_id)
+            : CartCheckoutRefusedException::noSharedPaymentMethod($conflict);
+    }
+
+    /**
+     * The invoice route's "provider call" (#619): the Rechnung and the
+     * deferred events (`StartInvoiceSettlement`), then the order's own page.
+     * A sweep that cancelled the order in between is the same refusal a
+     * deferred start meets.
+     *
+     * @param  Closure(Order): string  $returnUrl
+     */
+    private function settleByInvoice(Order $order, BillingPartyData $billingParty, Closure $returnUrl): CheckoutRedirect
+    {
+        try {
+            $this->startInvoice->handle($order, $billingParty);
+        } catch (OrderNotAwaitingPaymentException) {
+            throw CartCheckoutRefusedException::orderNoLongerAwaitingPayment();
+        }
+
+        return new CheckoutRedirect(paymentId: null, url: $returnUrl($order));
     }
 
     /**

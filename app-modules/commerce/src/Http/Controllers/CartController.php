@@ -26,7 +26,6 @@ use Konventix\Commerce\Coupons\PricedCart;
 use Konventix\Commerce\Coupons\ValidateCouponCode;
 use Konventix\Commerce\Data\AddToCartData;
 use Konventix\Commerce\Data\AvailableCouponData;
-use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\CartCouponData;
 use Konventix\Commerce\Data\CartData;
 use Konventix\Commerce\Data\CartLineData;
@@ -58,6 +57,7 @@ use Konventix\Commerce\Queries\MyCartQuery;
 use Konventix\Commerce\Queries\MyExpiredCartQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 use Konventix\Commerce\Settlement\DefaultPaymentMethod;
+use Konventix\Commerce\Settlement\InvoiceRoute;
 use Konventix\Commerce\Settlement\NoPaymentSettlementAdapter;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
@@ -86,9 +86,6 @@ final class CartController
 
     /** The choice a €0 cart makes instead of an account (spec §8). */
     private const string NO_PAYMENT = NoPaymentSettlementAdapter::PROVIDER;
-
-    /** Where step one's billing fields wait for step two. */
-    private const string BILLING_SESSION = 'commerce.checkout.billing';
 
     public function __construct(
         private readonly ActionDispatcher $dispatcher,
@@ -207,7 +204,9 @@ final class CartController
         $acceptsCodes = $priced !== null && ($available !== [] || $this->coupons->acceptsSharedCodes($brand->id));
 
         $accounts = $this->offeredAccounts($brand->id, $cart, $lines, $variantsById);
-        $defaultAccount = $this->defaults->accountFor($brand->id, $lines, $accounts);
+        // #619: invoice beside the accounts, where every line lists it.
+        $invoiceOffered = $cart !== null && $this->offered->offersInvoiceForCart($cart, $lines);
+        $defaultChoice = $this->defaults->choiceFor($brand->id, $lines, $accounts, $invoiceOffered);
 
         // No legal text on this page since ADR-0066: the list depends on the
         // provider, and the provider is chosen here (spec §6.3). What the
@@ -222,11 +221,15 @@ final class CartController
                 $totalTax,
                 $totalGross,
                 $currency,
-                // ADR-0091 point 3: one choice list, in the order it is read in.
-                array_values($this->defaults->orderedAccounts($accounts)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
-                    $account,
-                    $this->registry->forProvider($account->provider),
-                ))->all()),
+                // ADR-0091 point 3: one choice list, in the order it is read
+                // in — the accounts, then invoice (#619).
+                [
+                    ...array_values($this->defaults->orderedAccounts($accounts)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
+                        $account,
+                        $this->registry->forProvider($account->provider),
+                    ))->all()),
+                    ...($invoiceOffered ? [CheckoutAccountData::ofInvoice(InvoiceRoute::termsDaysOf($lines))] : []),
+                ],
                 // §33 UStDV vs §14 Abs. 4 UStG (#4): the same figure
                 // `PlaceOrderFromCart::guardBillingAddress()` checks at
                 // submit time, shown here so the page can ask for the
@@ -253,7 +256,7 @@ final class CartController
                         : $this->offered->conflictForCart($cart, $lines, $variantsById, $accounts),
                     // The radio ticked in advance: the lines' shared type
                     // default, else the brand's, else the first offered.
-                    'defaultChoice' => $defaultAccount === null ? null : (string) $defaultAccount->getKey(),
+                    'defaultChoice' => $defaultChoice,
                 ],
             )->toArray(),
         ]);
@@ -455,15 +458,17 @@ final class CartController
      * nothing is recorded and nothing is emitted. Both wait in the session
      * for the confirmation step, which is where the texts that depend on the
      * provider are resolved and where the single accept control lives.
+     *
+     * #619: invoice is chosen like an account, offered only where every line
+     * lists it, and asks for the full billing address here, whatever the
+     * total (`InvoiceRoute::guardBillingParty()`) — the field errors land on
+     * the fields of this page. `PlaceOrderFromCart` asks again.
      */
     public function choose(Request $request): SymfonyResponse
     {
         $validated = $request->validate([
             'account' => ['required', 'string', 'max:32'],
-            'billingAddressLine' => ['nullable', 'string', 'max:255'],
-            'billingPostalCode' => ['nullable', 'string', 'max:16'],
-            'billingCity' => ['nullable', 'string', 'max:255'],
-            'billingCountryCode' => ['nullable', 'string', 'size:2'],
+            ...self::billingFieldRules(),
         ]);
 
         $cart = $this->cartForCheckout();
@@ -478,6 +483,21 @@ final class CartController
             }
 
             $accountId = self::NO_PAYMENT;
+        } elseif ($this->isInvoiceChoice($validated['account'])) {
+            if (! $this->offered->offersInvoiceForCart($cart)) {
+                throw ValidationException::withMessages([
+                    'account' => $this->offered->conflictForCart($cart) ?? __('Choose one of the offered payment options.'),
+                ]);
+            }
+
+            InvoiceRoute::guardBillingParty(self::billingPartyOf(
+                (string) $request->user()->name,
+                (string) $request->user()->email,
+                self::billingValues($validated),
+                invoice: true,
+            ));
+
+            $accountId = InvoiceRoute::KEY;
         } else {
             $account = $this->offeredAccountFor($validated['account'], $this->offeredAccounts($cart->brand_id, $cart));
 
@@ -494,12 +514,7 @@ final class CartController
         }
 
         $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey(), $accountId);
-        $request->session()->put($this->billingKey($cart), [
-            'billingAddressLine' => $validated['billingAddressLine'] ?? null,
-            'billingPostalCode' => $validated['billingPostalCode'] ?? null,
-            'billingCity' => $validated['billingCity'] ?? null,
-            'billingCountryCode' => $validated['billingCountryCode'] ?? null,
-        ]);
+        $this->rememberBilling($request, self::CHOICE_SCOPE, (string) $cart->getKey(), $validated);
 
         return redirect()->route('commerce.cart.confirm');
     }
@@ -528,11 +543,13 @@ final class CartController
 
         $lines = $cart->lines()->get();
         $noPayment = $this->choseNoPayment($request, $cart);
-        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart, $lines);
+        $invoice = ! $noPayment && $this->choseInvoice($request, $cart, $lines);
+        $account = $noPayment || $invoice ? null : $this->confirmedAccountFor($request, $cart, $lines);
 
         // No provider on record (a direct link, a cleared session) or an
-        // empty cart: back to step one, which fixes both.
-        if (($account === null && ! $noPayment) || $lines->isEmpty()) {
+        // empty cart: back to step one, which fixes both. So is an invoice
+        // the lines no longer allow (one was added since).
+        if (($account === null && ! $noPayment && ! $invoice) || $lines->isEmpty()) {
             return redirect()->route('commerce.cart.show');
         }
 
@@ -591,15 +608,20 @@ final class CartController
                 })->all()),
                 'fulfillment' => $fulfillment !== null && $fulfillment->type->needsHandover() ? $fulfillment->toArray() : null,
             ],
-            'account' => $account === null ? null : CheckoutAccountData::ofAccount(
-                $account,
-                $this->registry->forProvider($account->provider),
-            )->toArray(),
+            'account' => match (true) {
+                $invoice => CheckoutAccountData::ofInvoice(InvoiceRoute::termsDaysOf($lines))->toArray(),
+                $account === null => null,
+                default => CheckoutAccountData::ofAccount(
+                    $account,
+                    $this->registry->forProvider($account->provider),
+                )->toArray(),
+            },
             // Spec §8: "Nothing to pay" and "Complete order" instead of the
             // provider line and the §312j button text.
             'zeroTotal' => $noPayment,
+            // #619: the texts bound to `settlement_provider = invoice` apply.
             'consentSlots' => $this->consentSlots->contributions(
-                $this->bindingContextForCart($cart, $lines, $account->provider ?? self::NO_PAYMENT),
+                $this->bindingContextForCart($cart, $lines, $invoice ? InvoiceRoute::KEY : ($account->provider ?? self::NO_PAYMENT)),
             ),
             'startUrl' => route('commerce.cart.checkout', absolute: false),
             'backUrl' => route('commerce.cart.show', absolute: false),
@@ -629,12 +651,17 @@ final class CartController
         // cart to choose.
         $lines = $cart->lines()->get();
         $noPayment = $this->choseNoPayment($request, $cart);
-        $account = $noPayment ? null : $this->confirmedAccountFor($request, $cart, $lines);
-        $provider = $account === null ? self::NO_PAYMENT : $account->provider;
+        $invoice = ! $noPayment && $this->choseInvoice($request, $cart, $lines);
+        $account = $noPayment || $invoice ? null : $this->confirmedAccountFor($request, $cart, $lines);
+        $provider = match (true) {
+            $invoice => InvoiceRoute::KEY,
+            $account === null => self::NO_PAYMENT,
+            default => $account->provider,
+        };
 
         // Nothing usable on record: refused the way any other rejected form
         // field is, with an error on `account` on the page that can fix it.
-        if ($account === null && ! $noPayment) {
+        if ($account === null && ! $noPayment && ! $invoice) {
             throw ValidationException::withMessages([
                 'account' => __('Choose one of the offered payment options.'),
             ]);
@@ -663,7 +690,11 @@ final class CartController
         // The posted account has to be the remembered one: a POST naming
         // another provider is a declaration about a list this payer was
         // never shown (D-CPL-07).
-        $expectedAccount = $account === null ? self::NO_PAYMENT : (string) $account->getKey();
+        $expectedAccount = match (true) {
+            $invoice => InvoiceRoute::KEY,
+            $account === null => self::NO_PAYMENT,
+            default => (string) $account->getKey(),
+        };
 
         if ($validated['account'] !== $expectedAccount) {
             throw ValidationException::withMessages([
@@ -679,15 +710,11 @@ final class CartController
         // own docblock). They ride the session rather than this POST because
         // the confirmation page is about the documents and the money, not
         // about re-typing an address (ADR-0066 §6.3).
-        $billing = $this->rememberedBilling($request, $cart);
-
-        $billingParty = BillingPartyData::ofAccount(
+        $billingParty = self::billingPartyOf(
             (string) $request->user()->name,
             (string) $request->user()->email,
-            $billing['billingAddressLine'],
-            $billing['billingPostalCode'],
-            $billing['billingCity'],
-            $billing['billingCountryCode'],
+            $this->rememberedBilling($request, self::CHOICE_SCOPE, (string) $cart->getKey()),
+            invoice: $invoice,
         );
 
         // Recorded as soon as the order it authorises exists, and before
@@ -738,7 +765,7 @@ final class CartController
             $redirect = $this->dispatcher->dispatch(
                 PlaceOrderFromCart::class,
                 $cart,
-                $account,
+                $invoice ? new InvoiceRoute : $account,
                 fn (Order $order): string => route('commerce.mine.show', ['order' => $order->getKey()]),
                 $billingParty,
                 $declare,
@@ -824,6 +851,19 @@ final class CartController
     }
 
     /**
+     * Step one recorded the invoice (#619), and the lines still allow it —
+     * a line added since that does not list invoice sends the payer back to
+     * the list.
+     *
+     * @param  Collection<int, CartLine>  $lines
+     */
+    private function choseInvoice(Request $request, Cart $cart, Collection $lines): bool
+    {
+        return $this->isInvoiceChoice($this->rememberedAccountId($request, self::CHOICE_SCOPE, (string) $cart->getKey()))
+            && $this->offered->offersInvoiceForCart($cart, $lines);
+    }
+
+    /**
      * Step one recorded "no payment needed" (spec §8) — the `none` choice a
      * €0 cart makes instead of an account.
      */
@@ -839,39 +879,6 @@ final class CartController
             && bccomp($this->cartPricing->price($cart)->calculation->totalGross, '0', 2) <= 0;
     }
 
-    private function billingKey(Cart $cart): string
-    {
-        return self::BILLING_SESSION.'.'.$cart->getKey();
-    }
-
-    /**
-     * The address step one collected, with every field defaulting to null —
-     * "present but blank" is missing as far as
-     * `BillingPartyData::hasPostalAddress()` is concerned (#4).
-     *
-     * @return array{billingAddressLine: string|null, billingPostalCode: string|null, billingCity: string|null, billingCountryCode: string|null}
-     */
-    private function rememberedBilling(Request $request, Cart $cart): array
-    {
-        $stored = $request->session()->get($this->billingKey($cart));
-        $stored = is_array($stored) ? $stored : [];
-
-        $value = static function (mixed $raw): ?string {
-            return is_string($raw) && $raw !== '' ? $raw : null;
-        };
-
-        return [
-            'billingAddressLine' => $value($stored['billingAddressLine'] ?? null),
-            'billingPostalCode' => $value($stored['billingPostalCode'] ?? null),
-            'billingCity' => $value($stored['billingCity'] ?? null),
-            'billingCountryCode' => $value($stored['billingCountryCode'] ?? null),
-        ];
-    }
-
-    /**
-     * Landing on step one, or finishing, clears both halves of what step one
-     * collected (D-CPL-07).
-     */
     /**
      * The codes dropped from this cart that the buyer has not yet seen, with
      * their reasons (#443). Pricing removes a dead code on the first read, so
@@ -916,10 +923,14 @@ final class CartController
         );
     }
 
+    /**
+     * Landing on step one, or finishing, clears both halves of what step one
+     * collected (D-CPL-07).
+     */
     private function forgetCheckoutState(Request $request, Cart $cart): void
     {
         $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $cart->getKey());
-        $request->session()->forget($this->billingKey($cart));
+        $this->forgetBilling($request, self::CHOICE_SCOPE, (string) $cart->getKey());
     }
 
     /**

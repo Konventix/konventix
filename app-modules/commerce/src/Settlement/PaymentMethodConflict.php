@@ -17,8 +17,9 @@ use Konventix\Platform\Pricing\PaymentMethodKeys;
  *
  * Pure: what a line allows is its list read against the methods the cart
  * could offer — the accounts that stand after the existing narrowings, and
- * `invoice`, which a list may hold and which the cart will offer itself
- * (#619). A line with no list allows the accounts, never invoice. Two cases
+ * `invoice`, which a list may hold and which the cart offers itself when
+ * every line lists it (#619). A line with no list allows the accounts, never
+ * invoice. Two cases
  * are told apart because the advice differs:
  *
  * - an item that allows nothing the cart could offer cannot be paid at all
@@ -27,8 +28,9 @@ use Konventix\Platform\Pricing\PaymentMethodKeys;
  *   cart the decision is about: grouped by what they allow, to be paid apart.
  *
  * Null when the lines do share a method (so the empty offer is not their
- * doing: invoice before #619, a brand with no account) or when no account
- * stands at all.
+ * doing: a brand with no account) or when no account stands at all; a cart
+ * every line of which allows invoice is offered it and never gets here
+ * (`OfferedSettlementAccounts::conflictForCart()`).
  */
 final class PaymentMethodConflict
 {

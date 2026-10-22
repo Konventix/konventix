@@ -22,9 +22,8 @@
       the existing narrowings; an empty offer is refused with a sentence that
       names the items (`conflictForCart()`, `PaymentMethodConflict`,
       `CartData::$paymentMethodsProblem`, `CartCheckoutRefusedException::
-      noSharedPaymentMethod()`). Follow-ups: #619 adds invoice to the cart's
-      offer — `PaymentMethodConflict` already counts it as a method a cart
-      could offer, so only the offer needs to learn it.
+      noSharedPaymentMethod()`). #619 added invoice to the offer
+      (`offersInvoiceForCart()`/`offersInvoiceForOrder()`).
 - [x] **Payment methods per ticket type, 0.35.0 — the default and the choice
       list** (#617, ADR-0091 point 3, D-COM-37):
       `commerce_brand_settings.default_payment_method` (a connectable
@@ -36,12 +35,28 @@
       in `ChoosesSettlementAccount`, checked against the offer at step two and
       at the start. The mixed-cart default is the same rule over #618's offer:
       a line without a type default does not share one.
-- [ ] **Payment methods per ticket type, 0.35.0 — the rest** (ADR-0091,
-      design `docs/superpowers/specs/2026-10-22-payment-methods-design.md`):
-      #619 the invoice route of `PlaceOrderFromCart` and the pay pages, the
-      deferred event without an account, the `invoice` binding key (and
-      `invoice` as a choice in the list, where `DefaultPaymentMethod` already
-      ranks it last).
+- [x] **Payment methods per ticket type, 0.35.0 — invoice at checkout**
+      (#619, ADR-0091 point 2, D-COM-36, design §6): invoice last in the
+      choice list where every line lists it (`offersInvoiceForCart()`,
+      `offersInvoiceForOrder()`, `CheckoutAccountData::ofInvoice()` naming the
+      terms, `DefaultPaymentMethod::choiceFor()`); the full billing address at
+      step one whatever the total, with an optional organisation and VAT id
+      (`InvoiceRoute::guardBillingParty()`, `CartBillingFields` in the choice
+      list's `details` slot); `PlaceOrderFromCart` and `StartOrderPayment`
+      with `InvoiceRoute`, `StartInvoiceSettlement` issuing the Rechnung with
+      the shortest `terms_days` and emitting the deferred events with
+      `provider = invoice` and no account; the invoiced order off the cart
+      sweep (`Order::invoiceExists()`) and payable online past the hold; the
+      Rechnung mail instead of the order confirmation; `invoice` as a
+      `settlement_provider` binding option. Invoice-only types unchanged.
+  - [ ] Follow-up: the pay page of an existing order does not prefill its
+        invoice fields with the address the order already carries; the payer
+        types it again.
+  - [ ] Follow-up: a dashboard gauge for orders awaiting their invoice
+        (today they count in `payments_pending`, like an invoice type's
+        orders, and the dunning ladder's events).
+  - [ ] Follow-up: a demo ticket type with card or invoice for the dry run
+        (design §8).
 
 - [x] #566 (F5a, D-COM-26/27/30/33) — the shop catalogue for the drinks
       pre-order: product categories as their own brand-scoped entity (console

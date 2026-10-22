@@ -26,29 +26,70 @@ import { useFormField } from '@/composables/useFormField';
  * #180, `.ai/rules/js.md`): this is the public purchase flow, where an
  * unlinked error is the thing the rule exists for. The page's `choose()`
  * moves focus to the first refused field when `/cart/choose` sends them back.
+ *
+ * **Paying by invoice** (#619, ADR-0091 point 2): `invoice` asks for the
+ * address whatever the total, says why, and adds two optional fields the
+ * Rechnung addresses — an organisation and a VAT id. The pay page of an
+ * existing order uses the block for the same case.
  */
 const addressLine = defineModel<string>('addressLine', { required: true });
 const postalCode = defineModel<string>('postalCode', { required: true });
 const city = defineModel<string>('city', { required: true });
 const countryCode = defineModel<string>('countryCode', { required: true });
+const organizationName = defineModel<string>('organizationName', {
+    default: '',
+});
+const vatId = defineModel<string>('vatId', { default: '' });
 
 defineProps<{
     errors: Record<string, string>;
+    /** The invoice was chosen: the address is required, two fields more. */
+    invoice?: boolean;
 }>();
 
 const fields = {
+    billingOrganizationName: useFormField('billingOrganizationName'),
     billingAddressLine: useFormField('billingAddressLine'),
     billingPostalCode: useFormField('billingPostalCode'),
     billingCity: useFormField('billingCity'),
     billingCountryCode: useFormField('billingCountryCode'),
+    billingVatId: useFormField('billingVatId'),
 };
 </script>
 
 <template>
-    <div class="flex flex-col gap-4 border-t border-border pt-4">
-        <p class="text-sm text-text-muted">
+    <div
+        class="flex w-full flex-col gap-4 border-t border-border pt-4"
+        data-test="billing-fields"
+    >
+        <p v-if="invoice" class="text-sm text-text-muted">
+            {{
+                $t(
+                    'Paying by invoice needs your full billing address; an organization and a VAT ID are optional.',
+                )
+            }}
+        </p>
+        <p v-else class="text-sm text-text-muted">
             {{ $t('Orders over 250 € need a billing address on the invoice.') }}
         </p>
+        <div v-if="invoice" class="grid gap-2">
+            <Label :for="fields.billingOrganizationName.id">{{
+                $t('Organization (optional)')
+            }}</Label>
+            <Input
+                v-bind="
+                    fields.billingOrganizationName.inputAttrs(
+                        errors.billingOrganizationName,
+                    )
+                "
+                v-model="organizationName"
+                autocomplete="organization"
+            />
+            <InputError
+                :id="fields.billingOrganizationName.errorId"
+                :message="errors.billingOrganizationName"
+            />
+        </div>
         <div class="grid gap-2">
             <Label :for="fields.billingAddressLine.id">{{
                 $t('Street and number')
@@ -117,6 +158,21 @@ const fields = {
             <InputError
                 :id="fields.billingCountryCode.errorId"
                 :message="errors.billingCountryCode"
+            />
+        </div>
+        <div v-if="invoice" class="grid gap-2">
+            <Label :for="fields.billingVatId.id">{{
+                $t('VAT ID (optional)')
+            }}</Label>
+            <Input
+                v-bind="fields.billingVatId.inputAttrs(errors.billingVatId)"
+                v-model="vatId"
+                maxlength="32"
+                class="max-w-64 uppercase"
+            />
+            <InputError
+                :id="fields.billingVatId.errorId"
+                :message="errors.billingVatId"
             />
         </div>
     </div>

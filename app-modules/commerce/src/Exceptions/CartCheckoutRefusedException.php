@@ -9,8 +9,9 @@ use RuntimeException;
 /**
  * Thrown by `PlaceOrderFromCart`'s own guards — cart not open, cart empty,
  * chosen account not offered or not hosted-checkout-capable (ADR-0047
- * point 4), lines that share no payment method (D-COM-38) — never by the PSP adapter call the same Action makes once the
- * guards pass.
+ * point 4), lines that share no payment method (D-COM-38), an invoice the
+ * lines do not allow (#619) — never by the PSP adapter call the same Action
+ * makes once the guards pass.
  *
  * The distinction is what `CartController::checkout()` catches: this
  * class only, translated to a 409 with the message below. An adapter
@@ -37,9 +38,19 @@ final class CartCheckoutRefusedException extends RuntimeException
     }
 
     /**
+     * #619: invoice was chosen for a cart some line of which does not list
+     * it (a product, a type without invoice) — the route is not offered.
+     */
+    public static function invoiceNotOffered(string $brandId): self
+    {
+        return new self("Invoice is not offered for this cart of brand [{$brandId}].");
+    }
+
+    /**
      * The placed (or reused) order stopped being owed between its placement
-     * and the provider call — `StartDeferredSettlement` refused it under its
-     * lock (final review M3, #357).
+     * and the provider call — `StartDeferredSettlement` (or, for the
+     * invoice, `StartInvoiceSettlement`) refused it under its lock (final
+     * review M3, #357).
      */
     public static function orderNoLongerAwaitingPayment(): self
     {

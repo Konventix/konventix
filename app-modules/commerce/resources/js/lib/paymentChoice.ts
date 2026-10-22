@@ -61,3 +61,50 @@ export function describedByIds(
 
     return present.length > 0 ? present.join(' ') : undefined;
 }
+
+/**
+ * The billing fields step one may post (#4, #619) — the names
+ * `CartBillingFields` binds its errors to.
+ */
+export const BILLING_FIELDS = [
+    'billingOrganizationName',
+    'billingAddressLine',
+    'billingPostalCode',
+    'billingCity',
+    'billingCountryCode',
+    'billingVatId',
+] as const;
+
+/**
+ * Whether the page carries a refusal for one of the billing fields. The
+ * fields then render whatever else the page would decide — a refused field
+ * nobody can see is no form error (ADR-0055) — on the server render too.
+ */
+export function hasBillingErrors(
+    errors: Readonly<Record<string, string | undefined>>,
+): boolean {
+    return BILLING_FIELDS.some((field) => Boolean(errors[field]));
+}
+
+/**
+ * The method a refused step one starts on again (#619). A billing refusal on
+ * a page whose total asks for no address can only have come from the
+ * invoice, so the invoice is ticked again where it is offered and its
+ * fields show their errors; otherwise the server's default.
+ */
+export function choiceAfterRefusal(
+    accounts: readonly Choosable[],
+    defaultChoice: string | null,
+    billingRefused: boolean,
+    addressRequired: boolean,
+): string | null {
+    if (
+        billingRefused &&
+        !addressRequired &&
+        accounts.some((account) => account.id === 'invoice')
+    ) {
+        return 'invoice';
+    }
+
+    return defaultChoice;
+}

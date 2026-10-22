@@ -32,8 +32,9 @@ use Konventix\Messaging\Data\MailSettingsData;
  * `OfferedSettlementAccounts` (products only: no `on_site`; D-COM-35: no late
  * transfer), and refuses with a sentence naming the items when nothing is
  * left. `forOrder()` reads the order lines the same way, so the pay pages and
- * `StartOrderPayment` offer what the checkout did. Invoice in a list is a key
- * the cart does not offer yet (#619).
+ * `StartOrderPayment` offer what the checkout did. Invoice in a list keeps no
+ * account in; the cart offers it beside the accounts when every line lists
+ * it (#619, `InvoiceCheckoutTest`).
  *
  * Helpers prefixed `methodMix*`: Pest helpers are process-global.
  */
@@ -249,16 +250,23 @@ it('asks no list of a cart a coupon or a price took to zero', function (): void 
             ->where('cart.paymentMethodsProblem', null));
 });
 
-it('does not blame the lists while invoice is all the lines share', function (): void {
-    [, $cart] = methodMixCart();
+it('offers invoice where it is all the lines share, and does not blame the lists', function (): void {
+    [$buyer, $cart] = methodMixCart();
 
-    // The cart does not offer invoice yet (#619): an empty offer, and no
-    // "pay separately" advice, because the items do share a method.
+    // No account is on both lists; invoice is (#619): it is offered beside
+    // the empty account offer, and nobody is told to pay separately.
     methodMixTicket($cart, 'Exhibitor package', ['invoice']);
     methodMixTicket($cart, 'Sponsor package', ['invoice', 'stripe']);
 
     expect(methodMixOffer($cart))->toBe([])
+        ->and(app(OfferedSettlementAccounts::class)->offersInvoiceForCart($cart))->toBeTrue()
         ->and(app(OfferedSettlementAccounts::class)->conflictForCart($cart))->toBeNull();
+
+    $this->actingAs($buyer)->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('cart.accounts', 1)
+            ->where('cart.accounts.0.id', 'invoice')
+            ->where('cart.paymentMethodsProblem', null));
 });
 
 it('re-vets the chosen account at checkout against every line\'s list', function (): void {

@@ -1,7 +1,9 @@
 import { Banknote, CreditCard, Landmark, ReceiptText } from '@lucide/vue';
 import { describe, expect, it } from 'vitest';
 import {
+    choiceAfterRefusal,
     describedByIds,
+    hasBillingErrors,
     initialChoice,
     paymentMethodIcon,
 } from './paymentChoice';
@@ -50,5 +52,36 @@ describe('describedByIds', () => {
     it('is undefined, not an empty attribute, when none applies', () => {
         expect(describedByIds()).toBeUndefined();
         expect(describedByIds(false, null, undefined, '')).toBeUndefined();
+    });
+});
+
+describe('a refused step one (#619)', () => {
+    const accounts = [{ id: 'acc-stripe' }, { id: 'invoice' }];
+
+    it('sees a refusal on any billing field, and only there', () => {
+        expect(hasBillingErrors({ billingVatId: 'Too long.' })).toBe(true);
+        expect(hasBillingErrors({ account: 'Choose one.' })).toBe(false);
+        expect(hasBillingErrors({})).toBe(false);
+    });
+
+    it('ticks the invoice again after a billing refusal the total cannot explain', () => {
+        expect(choiceAfterRefusal(accounts, 'acc-stripe', true, false)).toBe(
+            'invoice',
+        );
+        // Above the ceiling the card needs the address too: the default stays.
+        expect(choiceAfterRefusal(accounts, 'acc-stripe', true, true)).toBe(
+            'acc-stripe',
+        );
+        expect(choiceAfterRefusal(accounts, 'acc-stripe', false, false)).toBe(
+            'acc-stripe',
+        );
+        expect(
+            choiceAfterRefusal(
+                [{ id: 'acc-stripe' }],
+                'acc-stripe',
+                true,
+                false,
+            ),
+        ).toBe('acc-stripe');
     });
 });

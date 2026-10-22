@@ -205,6 +205,66 @@ describe('PaymentChoiceList', () => {
         });
     });
 
+    describe('with the details a choice asks for (#619)', () => {
+        const invoice: Account = {
+            id: 'invoice',
+            provider: 'invoice',
+            label: 'Invoice (payable within 14 days)',
+        };
+
+        const mountWithDetails = (props: Record<string, unknown>) =>
+            mount(PaymentChoiceList, {
+                props: {
+                    accounts: [stripe, invoice],
+                    defaultChoice: stripe.id,
+                    continueLabel: 'Continue',
+                    ...props,
+                } as never,
+                slots: {
+                    details: `<template #details="{ selected }"><p data-test="details">{{ selected }}</p></template>`,
+                },
+                global: { mocks: { $t: interpolate } },
+            });
+
+        it('hands the slot the ticked method, between the list and Continue', async () => {
+            const wrapper = mountWithDetails({});
+
+            expect(wrapper.find('[data-test="details"]').text()).toBe(
+                stripe.id,
+            );
+
+            await radios(wrapper)[1]?.setValue(true);
+
+            expect(wrapper.find('[data-test="details"]').text()).toBe(
+                'invoice',
+            );
+
+            // Read in order: the radios, what the choice asks for, Continue.
+            const html = wrapper.html();
+            expect(html.indexOf('fieldset')).toBeLessThan(
+                html.indexOf('data-test="details"'),
+            );
+            expect(html.indexOf('data-test="details"')).toBeLessThan(
+                html.indexOf('data-test="payment-choice-continue"'),
+            );
+
+            await wrapper.find('form').trigger('submit');
+            expect(wrapper.emitted('continue')).toEqual([['invoice']]);
+        });
+
+        it('stacks a single method, its details and Continue', () => {
+            const wrapper = mountWithDetails({
+                accounts: [invoice],
+                defaultChoice: invoice.id,
+            });
+
+            expect(wrapper.find('[data-test="details"]').text()).toBe(
+                'invoice',
+            );
+            expect(wrapper.find('form').classes()).not.toContain('sm:flex-row');
+        });
+    });
+
     it('cannot continue with an empty offer', async () => {
         const wrapper = mountList({ accounts: [], defaultChoice: null });
 
