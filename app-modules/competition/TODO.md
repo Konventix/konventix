@@ -28,6 +28,19 @@ ADR-0062). The build order for #32, each item its own merge request:
 - [x] Check-in (D-CMP-18, #298): the presence read model from Admission's
       events, `CheckInEntrant` / `UndoCheckIn`, self-service window, desk
       list.
+- [x] The check-in desk's UI slot (F3c, #593, D-RES-04):
+      `competition.desk.check-in` on the check-in list, resolved by
+      `Platform\Slots\ConsoleSlots`; a "Show seats" toggle per team binds the
+      roster to the panel (`subject-ids`, `subject-names`, heading), Resources
+      fills it with the members' seats on the plan. `CheckInSeatSlotTest`, vitest
+      for the page.
+- [x] The seat overlay's contract (F3d, D-RES-05): `EntrantRegistered`
+      carries `teamName`; `EntrantUpdated` restates every live entry of a team
+      after a roster change (`MaintainsTeamRoster`, `AnnouncesEntrants`), a
+      rename (`RenameTeam`) and an undone check-in (`UndoCheckIn`);
+      `competition:announce-entrants` restates every entry as the
+      projection-only `EntrantAnnounced`. Resources projects them into its own
+      read model. `EntrantUpdatedTest`.
 - [x] Leaderboard format (D-CMP-16, #299): `competition_score_entries`,
       `LeaderboardSettings`, `LeaderboardStandingsCalculator`,
       `SubmitScoreEntry` / `VerifyScoreEntry`; `entry_source` /
@@ -210,6 +223,11 @@ Found on the way and not built. Each one is still true as of #302.
       of `docs/operations.md`, and the docblock of Registration's
       `RegistrationStandingAnnounced` that still names Competition's table as
       the §5.1 gate.
+- [ ] **No knock-out per entry is announced** (F3d follow-up): Resources' seat
+      overlay can say "playing" and "finished" but not "eliminated", because
+      a knocked-out entry is a standing here and no contract event. A narrow
+      `EntrantEliminated` (entry, competition, stage, round) from the bracket
+      advance would let it, once somebody needs it.
 - [ ] **The demand CSV has no seat column** (D-CMP-45): the seat lives in
       Resources and Competition has no read model of it; it needs a new
       contract. The ticket column is empty for an admission projected before

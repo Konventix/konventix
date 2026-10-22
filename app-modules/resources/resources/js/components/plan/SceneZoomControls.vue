@@ -47,7 +47,7 @@ const buttonClass =
 </script>
 
 <template>
-    <div class="absolute right-3 bottom-3 flex flex-col gap-1">
+    <div class="absolute right-3 bottom-3 flex flex-col gap-1 print:hidden">
         <button
             type="button"
             :class="buttonClass"
@@ -76,7 +76,7 @@ const buttonClass =
 
     <div
         v-if="rotatable"
-        class="absolute bottom-3 left-3 flex gap-1"
+        class="absolute bottom-3 left-3 flex gap-1 print:hidden"
         role="group"
         :aria-label="$t('Rotate the view')"
     >

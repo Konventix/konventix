@@ -406,5 +406,7 @@
     "since :date": "seit :date",
     "This ticket is locked by :labels, so its holder cannot change.": "Dieses Ticket ist gesperrt durch :labels, deshalb kann der Inhaber nicht wechseln.",
     "Ticket lock": "Ticketsperre",
-    "Ticket locked": "Ticket gesperrt"
+    "Ticket locked": "Ticket gesperrt",
+    "Seat of the guest": "Platz des Gastes",
+    "Show seat on the plan": "Platz im Plan zeigen"
 }

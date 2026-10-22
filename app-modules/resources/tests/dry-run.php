@@ -25,4 +25,16 @@ return [
         'resources.public-seatplan.occupancy' => 'JSON answer of the public seat plan block, not a screen; covered by PublicSeatplanEndpointTest',
         'resources.public-seatplan.mine' => 'JSON answer of the public seat plan block, not a screen; covered by MySeatplanEndpointTest',
     ],
+    'redirectAllowed' => [
+        // The "Plan view" navigation entry (F3b): with an event selected in the
+        // console shell (D-SEL-01) and a published plan on it, it goes straight
+        // to that event's plan view; otherwise it renders the chooser of events
+        // that have one. Which of the two the walk meets depends on the seed and
+        // on the selection earlier requests left in the session, so the walk
+        // asks for "reachable" (<400), not for a fixed 200 — a redirect target
+        // cannot be asserted either, it carries the selected event's id. Both
+        // arms are pinned in PlanViewTest, and the plan view the redirect leads
+        // to is `admin.events.seating.plan`, walked as an ordinary screen.
+        'admin.seating.plan',
+    ],
 ];

@@ -6,12 +6,14 @@ namespace Konventix\Competition\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\Concerns\AnnouncesEntrants;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -38,6 +40,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  */
 final class UndoCheckIn implements AuthorizesRows, AuthorizingAction
 {
+    use AnnouncesEntrants;
     use ChecksConsoleBrand;
 
     public static function capability(): BackedEnum
@@ -88,6 +91,16 @@ final class UndoCheckIn implements AuthorizesRows, AuthorizingAction
                 'state' => EntrantState::Registered,
                 'checked_in_at' => null,
             ])->save();
+
+            // F3d: no "never mind" event (see `EntrantCheckedIn`), but the
+            // entry restated as it is now, so a read model that showed it
+            // checked in does not keep saying so.
+            /** @var CompetitionTeam|null $team */
+            $team = CompetitionTeam::withoutBrandScope()->whereKey($entrant->competition_team_id)->first();
+
+            if ($team !== null) {
+                $this->announceEntrant($entrant, $team);
+            }
 
             return $entrant->refresh();
         });

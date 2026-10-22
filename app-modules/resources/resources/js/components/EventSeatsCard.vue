@@ -4,7 +4,7 @@ import { onMounted, ref, watch } from 'vue';
 import SegmentBar from '@/components/charts/SegmentBar.vue';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { unplaced } from '@/routes/admin/events/seating';
+import { plan as planView, unplaced } from '@/routes/admin/events/seating';
 
 /**
  * Resources' contribution to the Event admin dashboard's
@@ -13,6 +13,8 @@ import { unplaced } from '@/routes/admin/events/seating';
  * numbers from `GET /admin/events/{event}/seat-stats`; the Event dashboard
  * never reads Resources data. The card renders nothing without
  * `resources.view-resources` (403) or when the event has no published plan.
+ * It links to the organiser's plan view (F3b), which needs the same
+ * capability, so the link is exactly as visible as the card.
  */
 type SeatFigures = {
     places: number;
@@ -140,6 +142,14 @@ watch(
                     })
                 }}
             </p>
+
+            <Link
+                :href="planView(props.eventId).url"
+                class="text-sm text-text-muted underline underline-offset-4 hover:text-text"
+                data-test="plan-view-link"
+            >
+                {{ $t('Open the plan view') }}
+            </Link>
 
             <Link
                 v-if="stats.unplaced"

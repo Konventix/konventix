@@ -39,6 +39,7 @@ use Konventix\Competition\Brackets\Formats\RoundRobinGenerator;
 use Konventix\Competition\Brackets\Formats\SingleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Console\AnnounceCompetitionsCommand;
+use Konventix\Competition\Console\AnnounceEntrantsCommand;
 use Konventix\Competition\Console\BackfillStagePlansCommand;
 use Konventix\Competition\Console\BoardTickCommand;
 use Konventix\Competition\Console\LockEntryTicketsCommand;
@@ -236,6 +237,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         $this->commands([
             SignupWindowTickCommand::class,
             AnnounceCompetitionsCommand::class,
+            AnnounceEntrantsCommand::class,
             BackfillStagePlansCommand::class,
             LockEntryTicketsCommand::class,
             BoardTickCommand::class,

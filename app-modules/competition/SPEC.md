@@ -381,9 +381,11 @@ design's §12 and why.
 | `CompetitionEndProjected` (board design §8.3, #362) | A plan or pause write changes a published competition's projected end, and by `competition:board-tick` when reconciliation has moved it by more than 15 minutes since the last emission (`competitions.projected_ends_at_announced`). Not for drafts, finished or cancelled competitions | `competition_id`, `event_id`, `brand_id`, `planned_ends_at` (nullable), `projected_ends_at`, `at` |
 | `CompetitionStarted` / `CompetitionFinished` / `CompetitionCancelled` (D-CMP-15) | The lifecycle moves | `competition_id`, `event_id`, `discipline_id`, `brand_id`, `status`, `at` |
 | `SignupOpened` / `SignupClosed` (D-CMP-15) | Publish into an open window, reopen, or the window opening (`competition:signup-tick`, once per window); the organizer closes, or the tick once `signup_closes_at` passes | `competition_id`, `event_id`, `brand_id`, `entrant_count`, `at` |
-| `EntrantRegistered` | A team enters, complete or not | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `registered_at`, `member_user_ids`, `state` (`registered` or `incomplete`) |
+| `EntrantRegistered` | A team enters, complete or not | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `registered_at`, `member_user_ids`, `state` (`registered` or `incomplete`), `team_name` (F3d, additive, the team's name at entry) |
 | `EntrantWithdrawn` | An entrant is withdrawn, declined or disqualified — or, since 0.34.0, withdrawn by the system because its only player's ticket was lost (`reason` `ticket_lost`, D-CMP-39) | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `member_user_ids`, `reason`, `final_state`, `withdrawn_at` |
 | `EntrantCheckedIn` | The desk or the captain checks a team in | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `member_user_ids`, `checked_in_at`, `via_self_service` |
+| `EntrantUpdated` (F3d, D-RES-05) | An entry that holds a slot changed in a way none of the three above says: its **roster** (every add and remove goes through `MaintainsTeamRoster` — a join with the code, the desk's add, move and removal, a leave, a lost ticket — after `SyncEntrantCompleteness`, so the state between `incomplete` and `registered` is the new one), its **team's name** (`RenameTeam`, only when it changed) or an **undone check-in** (`UndoCheckIn`, back to `registered` — the entry restated, not an undo announced). After the commit, once per entry and change, for every entry of the team in `incomplete`, `registered` or `checked_in`; never for one that left. Consumers upsert on `entrant_id` and order by `at`. First consumer: Resources' seat overlay | `entrant_id`, `competition_id`, `competition_team_id`, `event_id`, `brand_id`, `team_name`, `member_user_ids` (after the change), `state`, `at` |
+| `EntrantAnnounced` (F3d) — **projection-only, backfill** | `competition:announce-entrants`, once per entry of every brand and every state, on demand. Not a lifecycle event and not auditable; only a read model may listen. Never a replay of `EntrantRegistered`, which the metrics count. The roster is the team's now; `at` is when the chunk was read, so a live change after it wins | `EntrantUpdated`'s payload, `state` any `EntrantState` value |
 | `MatchResultReported` / `MatchDisputed` (D-CMP-19) | A side reports; the sides disagree or one disputes | `match_id`, `competition_id`, `brand_id`, `entrant_id`, `user_id`, `at` |
 | `MatchDisputeResolved` (D-CMP-19) | A dispute ends: the desk resolves it or corrects the contested result, or the sides agree after all (a confirm, an agreeing re-report) | `match_id`, `competition_id`, `brand_id`, `entrant_id` (the side the result went to, null for a draw), `user_id` (whoever ended it: the organizer, or the member of a side whose agreement settled the match), `at`. Not sent when a disqualification's forfeit ends a dispute: nobody acted on the match |
 
@@ -666,6 +668,20 @@ exist.
 competition's event; the `can*()` answers read with `withoutBrandScope()` and
 the subject's own brand, reachable through the resolved brand or, on the
 admin host, the `ConsoleScope`.
+
+**The check-in desk's seat panel** (F3c, #593, D-RES-04). The desk's check-in
+list (`GET /admin/competitions/{competition}/check-in`) carries the UI slot
+`competition.desk.check-in` (ADR-0003; context `eventId`, `brandId`,
+`competitionId`), resolved with the competition's brand in context
+(`Platform\Slots\ConsoleSlots`). Each team has a "Show seats" toggle
+(`aria-pressed`, named for its team, offered only when a module fills the
+slot); the page binds the selected team's roster to the panels as `subject-ids`
+(the members' user ids) and `subject-names` (their display names) and a heading
+"Seats of :team", and renders what comes back. Resources fills it with the
+members' places on the plan, and says "No seat assigned" for a member without
+one. Competition reads nothing of Resources and nothing changes in its own
+model: the roster is what `CheckInPageReader` already hands the page, and a
+desk account without Resources' `view-resources` gets no panel and no button.
 
 **Prizes and sponsors** (0.23.4, `docs/superpowers/specs/2026-10-11-competition-sponsors-and-prizes-design.md`): the editor's Prizes section; on the competition page a Prizes section and a "Sponsored by" row; on the tournament overview at most three "Presented by" logos, "+N" and a "Prizes to win" hint; the live hub card `competition.prizes` (order 42; the event's published, not cancelled competitions with prizes; withdrawn when none); the page block `competition-prizes` (one competition, optional heading, sponsors switch; nothing for a draft). All read `Prizes\PrizeShowcase`. Sponsors and a prize's sponsor come from Platform's `Sponsors\SponsorDisplay` — Competition never reads Sponsoring; where Sponsoring is off, prizes show without sponsors. Prize pictures are resolved by `Prizes\PrizePictures` only (library access; the architecture test's one doorway). Sponsoring links Competition › Sponsors into the editor through the UI slot `competition.admin.edit` (context `competitionId`, `brandId`), which the editor resolves with the competition's brand set.
 

@@ -50,6 +50,8 @@ use Konventix\Resources\Blocks\PublicSeatplanBlock;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceCompetition;
+use Konventix\Resources\Models\ResourceCompetitionEntrant;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
@@ -178,6 +180,13 @@ it('seeds resources, staffing and a played tournament', function () {
         // single elimination you finish where you were knocked out, and
         // nothing else seeded here reaches a decided state.
         ->and(Standing::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8);
+
+    // F3d: Resources' copy of the field, for the plan view's team and status
+    // overlays — every entry, named, under a competition it knows.
+    $copies = ResourceCompetitionEntrant::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
+    expect($copies)->toHaveCount(32)
+        ->and($copies->whereNull('team_name'))->toBeEmpty()
+        ->and(ResourceCompetition::withoutBrandScope()->whereIn('id', $copies->pluck('competition_id')->unique())->whereNotNull('name')->count())->toBe(4);
 });
 
 /**

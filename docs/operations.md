@@ -626,6 +626,28 @@ seat a second time. Held, expired and released bookings are not announced.
 Safe to re-run (both projections upsert); run it once after the deploy that
 brings the table, cluster form as for the other backfills.
 
+### Backfilling the plan view's seat overlays — the post-deploy step for 0.34.0 (F3d)
+
+The organiser's plan view can write the occupant's team and competition status
+on each seat (D-RES-05). It reads Resources' own copies of the competitions and
+their entries (`resource_competitions`, `resource_competition_entrants`),
+projected from Competition's events; competitions and entries made before the
+deploy that brings the tables are not in them. Two commands fill them, both
+safe to re-run, only projections listen:
+
+```
+vendor/bin/sail artisan competition:announce-competitions   # names and status
+vendor/bin/sail artisan competition:announce-entrants       # teams, rosters, state
+kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:announce-competitions
+kubectl --context rancher -n konventix exec <web pod> -- php artisan competition:announce-entrants
+```
+
+`competition:announce-entrants` restates every entry as `EntrantAnnounced`,
+never as `EntrantRegistered`, which the metrics would count again. Until it has
+run, the team and status overlays leave the seats of older entries blank; the
+name overlay needs no step. A run that races a roster change can write back
+what it read a moment earlier; a second run heals that.
+
 ### Backfilling the gallery's event names — the post-deploy step for 0.19.0
 
 0.19.0 adds `gallery_event_summaries`, the event names the gallery console's

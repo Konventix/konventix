@@ -9,6 +9,7 @@ use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\ResourceCompetitionEntrant;
 
 /**
  * #285 (spec B8): seat claims (who may pick), Resources' copy of the
@@ -20,6 +21,11 @@ use Konventix\Resources\Models\ResourceClaim;
  * plan's `created_by` is authorship and stays. No unique index involves
  * these columns. Ungated, inside the merge transaction. Writes this
  * module's own tables directly, like a projection listener (ledger R8-D6).
+ *
+ * The seat overlay's rosters (F3d, `resource_competition_entrants`) follow
+ * too: Competition moves its own memberships on the same event and
+ * announces nothing, so the merged-away id is replaced in every member list
+ * here — once, if both accounts were on the same roster.
  */
 final class MoveResourcesDataOnAccountsMerged
 {
@@ -38,5 +44,18 @@ final class MoveResourcesDataOnAccountsMerged
             ->where('holder_type', ResourceBooking::HOLDER_OPERATOR)
             ->where('holder_id', $from)
             ->update(['holder_id' => $to]));
+
+        $entries = ResourceCompetitionEntrant::withoutBrandScope()->whereJsonContains('member_user_ids', $from)->get();
+
+        foreach ($entries as $entrant) {
+            $entrant->forceFill([
+                'member_user_ids' => array_values(array_unique(array_map(
+                    static fn (string $userId): string => $userId === $from ? $to : $userId,
+                    $entrant->member_user_ids,
+                ))),
+            ])->save();
+        }
+
+        $report->record(self::MODULE, 'Tournament rosters (seat plan)', $entries->count());
     }
 }

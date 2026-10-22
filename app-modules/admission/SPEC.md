@@ -298,6 +298,19 @@ reading either.
   a scan field for a USB scanner or the camera, `Doors\ResolveScannedAdmission`
   to turn the code into an admission, then the same dialog and
   `CheckInFromConsole` as the attendee list (`Support\BuildAttendeePage`).
+- **The Check-in tab's UI slot `admission.entrance.check-in`** (F3c,
+  D-RES-04) — other modules put a panel next to the guest the desk has
+  selected. The controller resolves it with the event's brand in context
+  (`Platform\Slots\ConsoleSlots`, `eventId` and `brandId`), the page renders
+  what it is handed and binds the selection to each panel as `subject-ids` (the
+  ticket a scan resolved to, the one a row's check-in or check-out opened, or the
+  row's "Show seat on the plan" — the selection outlives the dialog, the guest is
+  still being told where to go) and `subject-names` (the holder's name, else
+  "Unassigned"). Resources fills it with the guest's seat on the plan; Admission
+  reads nothing of it, offers the row action only through `attendeeColumns`'
+  optional `onShowSeat` (the attendee list passes none) and renders nothing for
+  a slot nobody fills. Admission's own `admission_seats` stays what it was: the
+  place's label for the list and the ticket, not its id (the plan is Resources').
 - **The offline-capable entrance client.** Runtime separation in Konventix is
   reserved for genuine offline requirements, and this is the one named case
   (ADR-0002, `docs/architecture/overview.md`): the door must keep working when

@@ -34,6 +34,18 @@ declare namespace Konventix {
                 readonly rowSpacing: number | null;
                 readonly startIndex: number;
             };
+            export type LocatedPlaceData = {
+                readonly id: string;
+                readonly planId: string;
+                readonly ref: string;
+                readonly zone: string | null;
+                readonly category: string;
+            };
+            export type LocatedSeatData = {
+                readonly subjectId: string;
+                readonly fromRegistration: boolean;
+                readonly places: Konventix.Resources.Data.LocatedPlaceData[];
+            };
             export type MySeatplanData = {
                 readonly placeIds: string[];
                 readonly pickerUrl: string | null;
@@ -144,6 +156,18 @@ declare namespace Konventix {
                 readonly bookingId: string | null;
                 readonly holderName: string | null;
                 readonly registrationUrl: string | null;
+                readonly competitionEntries: Konventix.Resources.Data.SeatCompetitionEntryData[];
+            };
+            export type PlanOrganiserViewData = {
+                readonly eventId: string;
+                readonly eventName: string | null;
+                readonly plans: Konventix.Resources.Data.PlanViewData[];
+                readonly categories: Konventix.Resources.Data.CategoryData[];
+                readonly stations: Konventix.Resources.Data.StationData[];
+                readonly presets: Konventix.Resources.Data.PlanViewPresetData[];
+                readonly selectedPlanId: string | null;
+                readonly occupancy: Konventix.Resources.Data.PlanOccupancyData;
+                readonly canManagePresets: boolean;
             };
             export type PlanRowData = {
                 readonly id: string;
@@ -183,6 +207,34 @@ declare namespace Konventix {
                 readonly heightMm: number;
                 readonly background: Konventix.Resources.Data.BackgroundData | null;
                 readonly document: Konventix.Resources.Data.PlanDocumentData;
+            };
+            export type PlanViewEventData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandName: string | null;
+                readonly plans: number;
+            };
+            export type PlanViewPresetData = {
+                readonly id: string;
+                readonly planId: string;
+                readonly name: string;
+                readonly quarterTurns: number;
+                readonly panX: number;
+                readonly panY: number;
+                readonly zoom: number;
+                readonly stationId: string | null;
+                readonly mine: boolean;
+            };
+            export type PlanViewPresetRenameData = {
+                readonly name: string;
+            };
+            export type PlanViewPresetSaveData = {
+                readonly name: string;
+                readonly quarterTurns: number;
+                readonly panX: number;
+                readonly panY: number;
+                readonly zoom: number;
+                readonly stationId: string | null;
             };
             export type PlanWarningData = {
                 readonly code: Konventix.Resources.Enums.PlanWarningCode;
@@ -291,6 +343,16 @@ declare namespace Konventix {
                 readonly eventName: string | null;
                 readonly eventSlug: string | null;
             };
+            export type SeatCompetitionEntryData = {
+                readonly competitionId: string;
+                readonly competitionName: string | null;
+                readonly teamName: string | null;
+                readonly status: Konventix.Resources.Enums.SeatCompetitionStatus;
+            };
+            export type SeatLocationData = {
+                readonly admissions: Konventix.Resources.Data.LocatedSeatData[];
+                readonly users: Konventix.Resources.Data.LocatedSeatData[];
+            };
             export type SeatPickerData = {
                 readonly registrationId: string;
                 readonly claim: Konventix.Resources.Data.SeatClaimData;
@@ -338,6 +400,16 @@ declare namespace Konventix {
                 readonly ry: number | null;
                 readonly points: number[][] | null;
             };
+            export type StationData = {
+                readonly id: string;
+                readonly planId: string;
+                readonly name: string;
+                readonly type: Konventix.Resources.Enums.StationType;
+                readonly xMm: number;
+                readonly yMm: number;
+                readonly headingDegrees: number;
+                readonly active: boolean;
+            };
             export type TicketSeatActionData = {
                 readonly admissionId: string;
                 readonly placeLabel: string | null;
@@ -383,6 +455,15 @@ declare namespace Konventix {
             export type PlanVersionSource = 'editor' | 'import' | 'copy';
             export type PlanWarningCode = 'overlap' | 'outside_zone';
             export type PublicPlaceState = 'free' | 'occupied' | 'blocked';
+            export type SeatCompetitionStatus =
+                | 'incomplete'
+                | 'entered'
+                | 'checked_in'
+                | 'playing'
+                | 'finished'
+                | 'withdrawn'
+                | 'disqualified'
+                | 'cancelled';
             export type SeatingMode = 'pick' | 'assign';
             export type ShapeKind = 'point' | 'rect' | 'ellipse' | 'polygon';
             export type StationType =

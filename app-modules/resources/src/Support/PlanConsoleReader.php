@@ -37,7 +37,10 @@ use Konventix\Resources\Models\ResourceType;
  */
 final class PlanConsoleReader
 {
-    public function __construct(private readonly UserDirectory $directory) {}
+    public function __construct(
+        private readonly UserDirectory $directory,
+        private readonly SeatCompetitionReader $competitions,
+    ) {}
 
     /**
      * The event names and place counts the list shows. A grouped count, not
@@ -136,8 +139,15 @@ final class PlanConsoleReader
      * the `occupancy` action and the editor's initial props, so the two never
      * compute it differently. `$mayOpenRegistrations` is the viewer's
      * `registration.view-registrations`, decided by the controller.
+     *
+     * `$withCompetitionEntries` (F3d, D-RES-05) adds each occupant's teams and
+     * competition status from Resources' own read models — the plan view's
+     * overlays, so only its `view-resources` path passes true; the editor
+     * keeps the plain occupancy. The person looked up is the one the name is
+     * (the ticket's holder, else the registrant), so the name, the team and
+     * the status on a seat always speak of the same person.
      */
-    public function occupancy(Plan $plan, bool $mayOpenRegistrations): PlanOccupancyData
+    public function occupancy(Plan $plan, bool $mayOpenRegistrations, bool $withCompetitionEntries = false): PlanOccupancyData
     {
         $places = BookableResource::withoutBrandScope()
             ->where('plan_id', $plan->getKey())
@@ -163,10 +173,11 @@ final class PlanConsoleReader
             ?? ($booking->claim_id === null ? null : $claims->get($booking->claim_id));
         // Once per booking: the batch lookup below and `holderName` share it.
         $userIds = $occupying->map($userIdFor);
-        $names = $this->directory->namesFor(
-            array_values(array_unique(array_filter($userIds->all()))),
-            [$plan->brand_id],
-        );
+        $occupantIds = array_values(array_unique(array_filter($userIds->all())));
+        $names = $this->directory->namesFor($occupantIds, [$plan->brand_id]);
+        $entries = $withCompetitionEntries
+            ? $this->competitions->entriesFor($plan->brand_id, $plan->event_id, $occupantIds)
+            : [];
 
         /** @var array<string, PlanOccupancyPlaceData> $result */
         $result = [];
@@ -174,6 +185,7 @@ final class PlanConsoleReader
         foreach ($places as $place) {
             /** @var ResourceBooking|null $booking */
             $booking = $occupying->get($place->getKey());
+            $occupantId = $booking === null ? null : $userIds->get($place->getKey());
 
             $result[(string) $place->getKey()] = new PlanOccupancyPlaceData(
                 state: match (true) {
@@ -185,8 +197,9 @@ final class PlanConsoleReader
                 holderType: $booking?->holder_type,
                 registrationId: $booking?->registration_id,
                 bookingId: $booking === null ? null : (string) $booking->getKey(),
-                holderName: $booking === null ? null : ($names[$userIds->get($place->getKey()) ?? '']['name'] ?? null),
+                holderName: $occupantId === null ? null : ($names[$occupantId]['name'] ?? null),
                 registrationUrl: $booking?->registration_id === null || ! $mayOpenRegistrations ? null : route('admin.registrations.show', $booking->registration_id),
+                competitionEntries: $occupantId === null ? [] : ($entries[$occupantId] ?? []),
             );
         }
 

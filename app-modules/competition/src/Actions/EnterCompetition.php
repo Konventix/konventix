@@ -224,6 +224,7 @@ final class EnterCompetition implements AuthorizesRows, AuthorizingAction
                 registeredAt: now()->toIso8601String(),
                 memberUserIds: $roster,
                 state: $state->value,
+                teamName: $team->name,
             );
 
             DB::afterCommit(static function () use ($registered): void {

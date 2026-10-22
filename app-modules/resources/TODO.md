@@ -25,8 +25,8 @@
       `PlanStation.test.ts`. `StationProjectionTest`, `StationDocumentTest`,
       `StationQueryTest`.
 - [ ] Wave 2 on top of stations: the point of view (F3) reads the heading and
-      the station list through `EventStationsQuery` (a `StationData` for the
-      props is not written yet); Commerce (F5) keeps
+      the station list through `EventStationsQuery` (done in F3b, with a
+      `StationData` for the props); Commerce (F5) keeps
       its pickup point from `StationChanged` and owns "one active pickup point
       per event" (D-COM-25) — Resources neither warns nor refuses a second
       pickup station, and a `PlanWarningCode` for it is the place to add that if
@@ -79,12 +79,89 @@
       `v-model:orientation` and `rotatable` props (the picker and the editor
       pass neither and render as before), upright labels and glyphs in
       `PlanBackdrop`/`PlanPlace` with moved anchors, and the turn buttons plus
-      live region in `SceneZoomControls`. No page uses it yet.
-- [ ] Wave 2 of F3 (D-RES-03/04): the read-only organiser plan view (live
-      occupancy, full screen, the view in the URL, `view-resources`), stations
-      as viewpoints and named presets per plan, the last view remembered per
-      device, the turn on seat assignment and both check-in desks, browser
-      print (D-RES-06).
+      live region in `SceneZoomControls`. The organiser's plan view (F3b, below) is the first page to use it.
+- [x] The organiser's plan view (F3b, #574, D-RES-02/03/04/06): the read-only
+      page `admin/events/{event}/seating/plan` for `view-resources` (not only
+      `manage-plans`) with live occupancy (15 s poll, paused in a background
+      tab, last state kept with a note on a failed refresh), plan tabs, the
+      scene's turn buttons, every active station as a viewpoint (heading →
+      nearest quarter turn, ties 45° left of up, pan to the station at the
+      current zoom) and saved views per plan (`resource_plan_views`, outside the
+      plan document; save with `view-resources`, rename and delete by the author
+      or `manage-plans`); the view in the URL and, per device, in `localStorage`
+      behind `functionalCookiesAllowed()` (read in `onMounted`, cleared with the
+      consent); the beamer/print page `…/seating/beamer` (Fullscreen API,
+      large legend, print stylesheet, light theme, one landscape page); the
+      place list and details as the keyboard path. New: `PlansViewQuery`,
+      `PlanViewPresetsQuery`, `CreatePlanViewPreset` / `RenamePlanViewPreset` /
+      `DeletePlanViewPreset`, `PlanViewController`, `StationData`,
+      `PlanOrganiserViewData`; the scene's `v-model:view`, `showUnavailable`,
+      `fill`, `ariaLabel`, `place`. Entry points: the "Plan view" navigation
+      entry, the event desk's seats card. `PlanViewTest`, `PlanViewPresetTest`,
+      vitest for `viewpoints`, `planViewParams`, `planViewMemory`,
+      `usePlanViewState` and the scene.
+- [x] The plan view where the organiser works (F3c, #593, D-RES-04): the
+      seat assignment's plan above the table of `admin/seating/Unplaced.vue`
+      (a tap on a free place → "Give this place to" → the existing
+      `PlaceClaimDialog` with the place prefilled, `prefillPlace`), and Resources'
+      `SeatLocatorPanel` in the `admission.entrance.check-in` and
+      `competition.desk.check-in` slots (the guest's seat, the team's seats,
+      "no seat" said). New: `EventPlanEmbed`, `EmbeddedPlanView`,
+      `useEventPlanData`, `useSeatLocation`, `highlights.ts`, `PlaceAssignControl`;
+      `PlanViewScene`'s `highlightedPlaceIds`, `usePlanViewState`'s `surface`
+      (no URL, a device key of its own), `usePlanOccupancy`'s `poll`;
+      `SeatLocationQuery`, `SeatLocationReader`, `SeatLocationController`,
+      `BuildSeatLocatorSlot`, `SeatLocationData` & co., `plan-data` and `seats`
+      routes; `Platform\Slots\ConsoleSlots` in Platform. `SeatLocationTest`,
+      vitest for `highlights`, the scene's rings, `EmbeddedPlanView`,
+      `SeatLocatorPanel`, `PlaceAssignControl`, `prefillPlace` and the surfaces
+      of `usePlanViewState` and `planViewMemory`; the hosts' slot tests live in
+      Admission and Competition.
+- [x] Name, team and competition status on the seats (F3d, D-RES-05): "Show
+      on seats" on the plan view, the beamer page and the embeddings
+      (`PlanOverlaySelect`, `overlay` in `planViewParams`/`usePlanViewState`),
+      the labels (`PlanSeatLabels`, `seatOverlays.ts`: upright under every
+      turn, fitted to the seat, printed), the legend (`PlanOverlayLegend`), the
+      list and the details in words; the occupancy's `competitionEntries`
+      (`SeatCompetitionEntryData`, `SeatCompetitionStatus`) on the plan view's
+      `view-resources` path only, from the read models `resource_competitions`
+      and `resource_competition_entrants` (`ProjectCompetition`,
+      `ProjectCompetitionEntrant`, keyed on the foreign id alone, rival insert
+      absorbed, older facts dropped; `SeatCompetitionReader`), fed by
+      Competition's lifecycle and entry events plus the new `EntrantUpdated`
+      and `EntrantAnnounced` (Competition's SPEC); GDPR export and erasure and
+      the account merge follow the rosters. `CompetitionProjectionTest`,
+      `PlanViewOverlayTest`, vitest for `seatOverlays`, the labels, the select,
+      the legend, the list, `planViewParams` and `usePlanViewState`.
+- [ ] Follow-ups from F3d: "eliminated" is no status — Competition announces no
+      knock-out per entry (its standings are its own), so the seat says
+      "playing" until the competition finishes; a contract event per entry
+      knocked out would be Competition's to add. The status overlay shows the
+      first of a person's entries only (the details and the list name them
+      all). A seat bound to no ticket names the registrant (the name's rule), so
+      a "+1" seat shows the registrant's team. The overlay is not part of a saved
+      view. Run `competition:announce-competitions` and
+      `competition:announce-entrants` once after the deploy (operations.md).
+- [ ] Follow-ups from F3c: the demo seed publishes no plan with places, so the
+      seat assignment's plan, the desks' panels and the plan view page show
+      "no seat plan" on a seeded instance (`DemoResourcesSeeder::seedPlan` is an
+      empty draft by design); a ticket whose registration has unbound places
+      *and* other tickets with bound ones is shown the unbound places (the list
+      does the same) although they may belong to a sibling ticket; the seat
+      assignment cannot yet pick several places before opening the dialog (one
+      tap, one dialog — a group is seated place after place); the desk panels
+      show the guest's place only, not the neighbours or the table's other
+      occupants; `GET …/seating/seats` answers 40 tickets or people at most.
+- [ ] Follow-ups from F3b: a merged-away account stays the author of its saved
+      plan views (`MoveResourcesDataOnAccountsMerged` leaves `created_by`, like a
+      plan's), so only `manage-plans` changes them afterwards — move them with the
+      account if that turns out to matter; the plan list has no "open in plan view"
+      row action (it needs the event id on `PlanRowData`); the printed sheet is one
+      fixed height of the plan, a bigger paper (A3) is not used better than A4;
+      a saved view of a plan whose size changes later keeps its pan and zoom in
+      millimetres of the old page; the plan view's `localStorage` key is not in the
+      cookie declarations (cookies only) — declare it if the register should list
+      storage keys.
 
 - [x] Seat claims shrink with a reduced registration (round 4, Task 23,
       D-REG-15): `Actions\ReduceSeatClaim` +
