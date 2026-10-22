@@ -451,5 +451,21 @@
     "This is a hint only: whoever shows the code collects the goods.": "Das ist nur ein Hinweis: Wer den Code zeigt, bekommt die Ware.",
     "This line has already been handed over.": "Diese Position wurde bereits übergeben.",
     "This order changed in the meantime. Check what is left and hand over again.": "Diese Bestellung hat sich inzwischen geändert. Prüfe, was noch offen ist, und übergib erneut.",
-    "Units to hand over: :item": "Stück zum Übergeben: :item"
+    "Units to hand over: :item": "Stück zum Übergeben: :item",
+    ":name · :type (no longer on the plan)": ":name · :type (nicht mehr im Plan)",
+    "Choose a station that is on the published plan of this event.": "Wähle eine Station, die auf dem veröffentlichten Plan dieser Veranstaltung liegt.",
+    "Coffee bar": "Kaffeebar",
+    "Hand over pickups here": "Abholungen hier übergeben",
+    "Infopoint": "Infopoint",
+    "Its devices hand over pickups, but this checkpoint is not at a pickup station of the plan.": "Seine Geräte übergeben Abholungen, aber dieser Kontrollpunkt liegt an keiner Abholstation des Plans.",
+    "No longer on the plan": "Nicht mehr im Plan",
+    "No station": "Keine Station",
+    "Show on plan": "Im Plan zeigen",
+    "Station": "Station",
+    "Station: :name": "Station: :name",
+    "Station: :name (:type)": "Station: :name (:type)",
+    "The published plan of this event has no station yet. Draw one in the plan editor.": "Der veröffentlichte Plan dieser Veranstaltung hat noch keine Station. Zeichne eine im Planeditor.",
+    "This checkpoint is at a pickup station, but its devices cannot hand over pickups.": "Dieser Kontrollpunkt liegt an einer Abholstation, aber seine Geräte dürfen keine Abholungen übergeben.",
+    "Tournament desk": "Turnierleitung",
+    "Where on the plan this checkpoint stands. It is shown here and on the devices, and does not change what they may do.": "Wo im Plan dieser Kontrollpunkt steht. Das wird hier und auf den Geräten angezeigt und ändert nicht, was die Geräte dürfen."
 }

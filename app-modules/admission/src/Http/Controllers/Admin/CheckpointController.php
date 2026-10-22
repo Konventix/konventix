@@ -13,9 +13,11 @@ use Konventix\Admission\Actions\SaveCheckpoint;
 use Konventix\Admission\Data\CheckpointRowData;
 use Konventix\Admission\Data\EntranceTabsData;
 use Konventix\Admission\Data\SaveCheckpointData;
+use Konventix\Admission\Data\StationData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Queries\DoorCheckpointsQuery;
 use Konventix\Admission\Queries\EntranceSetupEventQuery;
@@ -28,10 +30,11 @@ use Konventix\Platform\Operators\SelectionClass;
  * design §4.3, #328). Dispatcher-only (ADR-0015, addendum §3.3): the event is
  * read through `EntranceSetupEventQuery` (`manage-checkpoints`, 403 without
  * it, then 404 outside the console scope), the doors through
- * `DoorCheckpointsQuery`, and the writes go through `SaveCheckpoint` /
- * `DeleteCheckpoint`. Only doors are reachable: a URL naming the console
- * checkpoint, or a checkpoint of another event, reads 404 and is never
- * confirmed to exist.
+ * `DoorCheckpointsQuery`, the event's stations through `EntranceLookups` (the
+ * event row is the authorization, D-ADM-09), and the writes go through
+ * `SaveCheckpoint` / `DeleteCheckpoint`. Only doors are reachable: a URL
+ * naming the console checkpoint, or a checkpoint of another event, reads 404
+ * and is never confirmed to exist.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
 final class CheckpointController
@@ -52,17 +55,25 @@ final class CheckpointController
             $doors->all(),
         )));
 
+        $stations = $lookups->stations($summary);
+
         return Inertia::render('admin/entrance/Checkpoints', [
             'tabs' => EntranceTabsData::ofEvent($summary, 'checkpoints'),
             'checkpoints' => $doors
-                ->map(fn (Checkpoint $door): CheckpointRowData => new CheckpointRowData(
-                    id: $door->id,
-                    name: $door->name,
-                    deviceCount: $usage['devices'][$door->id] ?? 0,
-                    checkInCount: $usage['checkIns'][$door->id] ?? 0,
-                    deletable: ($usage['devices'][$door->id] ?? 0) === 0 && ($usage['checkIns'][$door->id] ?? 0) === 0,
-                    handsOverPickups: $door->hands_over_pickups,
+                ->map(fn (Checkpoint $door): CheckpointRowData => CheckpointRowData::ofDoor(
+                    $door,
+                    $usage['devices'][$door->id] ?? 0,
+                    $usage['checkIns'][$door->id] ?? 0,
+                    $door->station_id === null ? null : $stations->get($door->station_id),
                 ))
+                ->all(),
+            // What the Station select offers: the plan's stations that are on
+            // it now. A door's own station that has left the plan is not an
+            // option; its row carries it.
+            'stations' => $stations
+                ->filter(fn (EventStation $station): bool => $station->isOnPlan())
+                ->map(fn (EventStation $station): StationData => StationData::of($station))
+                ->values()
                 ->all(),
         ]);
     }
@@ -72,7 +83,7 @@ final class CheckpointController
         $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
         $data = SaveCheckpointData::validateAndCreate($request->all());
 
-        $dispatcher->dispatch(SaveCheckpoint::class, $summary, null, $data->name, $data->handsOverPickups);
+        $dispatcher->dispatch(SaveCheckpoint::class, $summary, null, $data->name, $data->handsOverPickups, $data->stationId);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Checkpoint saved.')]);
 
@@ -85,7 +96,7 @@ final class CheckpointController
         $model = $this->findDoor($dispatcher, $summary, $checkpoint);
         $data = SaveCheckpointData::validateAndCreate($request->all());
 
-        $dispatcher->dispatch(SaveCheckpoint::class, $summary, $model, $data->name, $data->handsOverPickups);
+        $dispatcher->dispatch(SaveCheckpoint::class, $summary, $model, $data->name, $data->handsOverPickups, $data->stationId);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Checkpoint saved.')]);
 

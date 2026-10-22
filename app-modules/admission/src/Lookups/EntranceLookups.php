@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Konventix\Admission\Lookups;
 
 use Illuminate\Database\Eloquent\Collection;
+use Konventix\Admission\Enums\StationType;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
 
@@ -83,6 +85,30 @@ final class EntranceLookups
         }
 
         return $usage;
+    }
+
+    /**
+     * Every station of the event Admission has heard of, keyed by its id —
+     * withdrawn, switched-off and removed ones included, because a door keeps
+     * its station when the station leaves the plan and the Checkpoints tab
+     * says so (D-ADM-09, #620). From Admission's own `admission_event_stations`,
+     * never Resources' tables (ADR-0004). Ordered for the Station select: the
+     * check-in stations first, then pickup, then the rest, each by name.
+     *
+     * @return Collection<string, EventStation>
+     */
+    public function stations(EventSummary $event): Collection
+    {
+        return EventStation::withoutBrandScope()
+            ->where('brand_id', $event->brand_id)
+            ->where('event_id', $event->event_id)
+            ->get()
+            ->sortBy([
+                fn (EventStation $a, EventStation $b): int => StationType::rankOf($a->type) <=> StationType::rankOf($b->type),
+                fn (EventStation $a, EventStation $b): int => strcasecmp($a->name, $b->name),
+                fn (EventStation $a, EventStation $b): int => strcmp($a->id, $b->id),
+            ])
+            ->keyBy('id');
     }
 
     /**

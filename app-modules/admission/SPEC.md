@@ -227,13 +227,37 @@ reading either.
   Checkpoints tab (`SaveCheckpoint`, `manage-checkpoints`; a rename that does
   not send it keeps it), off for every existing door, never true for the
   console checkpoint (`Checkpoint::handsOverPickups()`).
-  *Planned for 0.35.0* (D-ADM-09, design
-  `docs/superpowers/specs/2026-10-22-checkpoint-stations-design.md`,
-  #620): a door may name a station of its event's published plan
-  (`checkpoints.station_id`), from Admission's own `admission_event_stations`
-  projected from Resources' `StationChanged` by the station id alone; the
-  Checkpoints tab shows and links it, the delta feed tells the device its
-  station's name and type. `hands_over_pickups` stays independent of it.
+  `station_id` (D-ADM-09, 0.35.0, #620, design
+  `docs/superpowers/specs/2026-10-22-checkpoint-stations-design.md`) names
+  **the station of the event's plan a door stands at** — guidance for people,
+  not trust for devices: it never sets `hands_over_pickups` (ADR-0087 point
+  10; interpretation I-CK1). A plain ULID with no foreign key into
+  `Models\EventStation`; only a door has one, several doors may share a
+  station, a door has at most one. `SaveCheckpoint` takes it as the door's
+  whole form (**null clears it**) and accepts a station only when it is
+  *chosen*: found by its id alone, then the door's own brand and event, and
+  published, active and not removed — an unchanged binding to a station that
+  has since left the plan is kept through a rename. A station that is
+  withdrawn, switched off or removed keeps the binding: the Checkpoints tab
+  says "no longer on the plan" (no link) and the device shows nothing, until
+  the organiser rebinds or the station comes back. A renamed station renames
+  everywhere at once (the read model is read live).
+- **`Models\EventStation`** (`admission_event_stations`) — Admission's own
+  read model of the stations drawn on the events' hall plans (ADR-0086 point
+  4, D-ADM-09), projected by `Listeners\ProjectEventStation` from Resources'
+  `StationChanged` and never from Resources' tables. **The row's `id` is the
+  station's id** — the one and only key, so the lookup and the upsert go by it
+  alone (never also by brand or event: the #589/#605 lesson), a redelivery, a
+  `resources:replay-stations` run or a station announced under another brand
+  or event changes or finds the one row, and a rival insert is met by the key
+  violation in a savepoint and updates the row it left. Carries `brand_id`
+  (from the payload, never ambient context), `event_id`, `plan_id`, `name`,
+  `type` (the `StationType` wire value as sent), `active`, `published`,
+  `removed`; a removed station keeps its row. "On the plan" is `published &&
+  active && ! removed` (`scopeOffered()`, `isOnPlan()`). Ungated like every
+  projection. No personal data. Read by `Lookups\EntranceLookups::stations()`
+  (the tab, ordered check-in, pickup, the rest, each by name) and by
+  `Doors\EntranceDeltaPayload` (the device's station).
 - **`EntranceDevice`** — one enrolled scanner, holding a hash of its own bearer
   token and revocable individually. Replaces LanCore's single shared
   integration token, where one leak meant re-tokening every scanner at the
@@ -311,7 +335,14 @@ reading either.
   (ADR-0033 amendment). A scan may carry `operator_user_id` or
   `operator_label`; the server resolves them through `OperatorAttribution`.
   The delta's `checkpoint.hands_over_pickups` tells a device it sits at a
-  pickup point.
+  pickup point. Its `checkpoint.station` (D-ADM-09, #620) tells it where on
+  the event's plan it stands: `{name, type}` of the station while that is on
+  the plan, else `null` (no station, withdrawn, switched off, removed, or an
+  id Admission never heard of) — read by the id from `admission_event_stations`
+  and held to the device's brand and the checkpoint's event; no ids, nothing
+  personal. The entrance app words it in its header ("Station: Einlass Nord
+  (Check-in)"), refreshed with every delta, and shows nothing for `null` or a
+  server older than 0.35.0. No plan picture on the device.
 - **The pickup mode of the entrance API** (ADR-0087 points 6 and 10, #607,
   0.34.1). `POST /api/entrance/pickups/lookup` and `/pickups/hand-over`
   (`EntrancePickupController`, throttle `admission-entrance-pickup`, 60 a
@@ -490,6 +521,7 @@ maintains from them.
 | `AdmissionLockRequested`, `AdmissionLockReleased` | Platform (dispatched by the origin module — Competition, Commerce) | Ticket locks (ADR-0085): `LockAdmissionOnLockRequested` and `ReleaseAdmissionLocksOnLockReleased`, both **synchronous**, so the lock exists (or is refused) when the origin's `event()` returns. Declared in Platform so that this module listens to one pair of events whoever asks and imports no asker |
 | `AdmissionRevoked` (own) | Admission | `ReleaseLocksOnAdmissionRevoked`, synchronous: every revocation path releases the revoked admission's ticket locks in its own commit and announces `AdmissionUnlocked` (`revoked`) |
 | `ResourceBookingConfirmed`, `ResourceBookingReleased` | Resources | `ProjectAdmissionSeat` (#292 §5): maintain `Models\AdmissionSeat` (`admission_seats`) — the place bound to an admission, for the ticket page and the ticket PDF — from a *confirmed* booking that names an `admissionId`, deleted again when that booking is released. A hold never reaches a ticket; a booking naming no admission is nobody's seat here |
+| `StationChanged` (ADR-0086, D-ADM-09) | Resources | `ProjectEventStation` keeps `Models\EventStation` (`admission_event_stations`), the station read model a door's `station_id` is shown and checked against. One upsert keyed by the station id alone (the row's primary key), `brand_id` from the payload, a rival insert absorbed in a savepoint, a removed station kept with `removed` set; ungated. Backfilled by `resources:replay-stations` |
 | `EventConcluded`, `EventCancelled` | Event | `EndHubAccessOnEventClosed` (D-HUB-01, design §4.2): a closed event has nobody inside it any more, so every `EventPresence` row of it loses `hub_access` — `concluded` or `cancelled` by which door it left through — and one `ParticipantHubAccessEnded` fires per row. Queued after commit, like the presence projection: both events fire inside the admin's transaction and a big event's sweep is thousands of rows |
 
 ## Capabilities

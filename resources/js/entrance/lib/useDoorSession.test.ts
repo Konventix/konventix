@@ -218,3 +218,37 @@ describe('useDoorSession resetDevice', () => {
         scope.stop();
     });
 });
+
+describe('useDoorSession station', () => {
+    it('words the station the delta names, and nothing without one (D-ADM-09)', () => {
+        const { session, scope } = pairedSession({});
+
+        // A server older than 0.35.0 sends no `station` at all.
+        expect(session.stationLabel.value).toBeNull();
+
+        session.context.value = {
+            event: { id: 'evt', name: 'Event', timezone: 'UTC' },
+            checkpoint: {
+                id: 'cp',
+                name: 'Gate',
+                station: { name: 'Einlass Nord', type: 'checkin' },
+            },
+            device: { label: 'Door 1', expires_at: null },
+        };
+
+        expect(session.stationLabel.value).toBe(
+            'Station: Einlass Nord (Check-in)',
+        );
+
+        // The station left the plan: the next delta says null.
+        session.context.value = {
+            event: { id: 'evt', name: 'Event', timezone: 'UTC' },
+            checkpoint: { id: 'cp', name: 'Gate', station: null },
+            device: { label: 'Door 1', expires_at: null },
+        };
+
+        expect(session.stationLabel.value).toBeNull();
+
+        scope.stop();
+    });
+});

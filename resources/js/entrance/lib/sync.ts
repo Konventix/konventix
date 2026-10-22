@@ -2,6 +2,7 @@ import type { EventDoorCheck } from './checks';
 import type { EventDay, ReentryPolicy } from './evaluate';
 import type { CrewMember } from './nameTag';
 import type { CancelSubmission } from './queue';
+import type { DeviceStation } from './station';
 import type { ConditionOutcome, DoorCondition } from './store';
 import type { SigningKey } from './token';
 
@@ -22,8 +23,16 @@ export type DeviceContext = {
      * `hands_over_pickups`: the checkpoint is a pickup point (ADR-0087 point
      * 6) and the device offers the pickup mode. Absent from a server older
      * than the pickup mode, which then reads as "not a pickup point".
+     * `station`: where on the event's plan the checkpoint stands (D-ADM-09),
+     * null when it has none or the station left the plan; absent from a server
+     * older than 0.35.0, which reads the same.
      */
-    checkpoint: { id: string; name: string; hands_over_pickups?: boolean };
+    checkpoint: {
+        id: string;
+        name: string;
+        hands_over_pickups?: boolean;
+        station?: DeviceStation | null;
+    };
     device: { label: string; expires_at: string | null };
 };
 

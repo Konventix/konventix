@@ -12,6 +12,7 @@ use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
 use Konventix\Admission\Data\BadgeLayoutData;
 use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\StationType;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\BadgeTemplate;
@@ -20,6 +21,7 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
@@ -122,19 +124,36 @@ final class DemoAdmissionSeeder
     /**
      * Two doors; the main entrance is also the pickup point, so its scanners
      * offer the entrance app's pickup mode for the demo pre-orders (ADR-0087
-     * point 6) — the infopoint at the door, as at SX31.
+     * point 6) — the infopoint at the door, as at SX31. Where the event's
+     * plan has a pickup station (a LAN's drinks pre-order needs one,
+     * `DemoResourcesSeeder::seedPickupPoint()`), the main entrance stands at
+     * it (D-ADM-09): the Checkpoints tab and the scanners then show where on
+     * the plan the door is, and the tab has no pickup hint to make. The
+     * station reaches Admission through `StationChanged`, like any other.
      *
      * @return list<Checkpoint>
      */
     private function seedCheckpoints(Event $event): array
     {
+        $pickupStationId = EventStation::query()
+            ->where('event_id', $event->getKey())
+            ->where('type', StationType::Pickup->value)
+            ->offered()
+            ->value('id');
         $checkpoints = [];
 
         foreach (['Main entrance' => true, 'Crew door' => false] as $name => $pickupPoint) {
-            $checkpoints[] = Checkpoint::query()
+            $stationId = $pickupPoint ? $pickupStationId : null;
+            $checkpoint = Checkpoint::query()
                 ->where('event_id', $event->getKey())
                 ->firstWhere('name', $name)
                 ?? Checkpoint::factory()->forEvent($event->getKey())->create(['name' => $name, 'hands_over_pickups' => $pickupPoint]);
+
+            if ($stationId !== null && $checkpoint->station_id === null) {
+                $checkpoint->forceFill(['station_id' => $stationId])->save();
+            }
+
+            $checkpoints[] = $checkpoint;
         }
 
         return $checkpoints;

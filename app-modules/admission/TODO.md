@@ -6,12 +6,25 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
-- [ ] **Checkpoints on plan stations, 0.35.0** (#620, D-ADM-09, design
+- [x] **Checkpoints on plan stations, 0.35.0** (#620, D-ADM-09, design
       `docs/superpowers/specs/2026-10-22-checkpoint-stations-design.md`):
-      `admission_event_stations` from `StationChanged` (by station id alone),
-      `checkpoints.station_id` in `SaveCheckpoint`, the Checkpoints tab's
-      station column, link and pickup hints, `checkpoint.station` in the
-      delta feed and the entrance app's header.
+      `admission_event_stations` (row id = station id) from `StationChanged`
+      by `Listeners\ProjectEventStation` (by the station id alone, one upsert,
+      a rival insert absorbed, replay and redelivery change nothing);
+      `checkpoints.station_id` in `SaveCheckpoint` (doors only, the event's
+      own, published, active, not removed when chosen; null clears; an
+      unchanged binding survives its station leaving the plan); the
+      Checkpoints tab's Station select, column, "Show on plan" link,
+      "no longer on the plan" and the two pickup hints (the first with one
+      click; a pickup station never sets `hands_over_pickups`, I-CK1);
+      `checkpoint.station` in the delta feed and the entrance app's header;
+      the demo's LAN main entrance stands at the plan's pickup station.
+      **Rollout:** after the deploy run `php artisan resources:replay-stations`
+      once so plans drawn before the table existed fill it (Commerce's pickup
+      point already needed this run; idempotent, safe to repeat).
+  - [ ] Follow-up, not started: a plan picture on the device, choosing a
+        checkpoint by tapping the plan, stations that create checkpoints
+        (out of scope of the design).
 
 - [ ] **Row tickets, 0.35.0** (#615; ADR-0090, design
       `docs/superpowers/specs/2026-10-22-row-tickets-design.md` §9.3):
