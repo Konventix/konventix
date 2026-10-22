@@ -88,8 +88,11 @@ Commerce may not read `RegistrationType` (ADR-0004, ADR-0017, ADR-0066 point
    invoice), then by the existing narrowings of `OfferedSettlementAccounts`
    (no `on_site` for products only, D-COM-35's pickup transfer limit);
    invoice is offered only when every line allows it. The default is the
-   lines' shared type default when every line names the same one and it is
-   offered, else the brand default if offered, else the first offered. **An
+   type default the lines agree on among the offered methods (a line
+   without one is neutral; the default most lines name wins; a tie goes to
+   the brand default when it is among the tied, else to offer order —
+   operator, 2026-10-23), else the brand default if offered, else the first
+   offered. **An
    empty intersection is refused with a hint** naming the items and what
    each allows, so the payer can pay them separately — the "no selectable
    account" path of ADR-0081 point 3, which now also covers this case. One

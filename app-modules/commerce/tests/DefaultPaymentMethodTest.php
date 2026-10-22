@@ -10,7 +10,8 @@ use Konventix\Commerce\Settlement\DefaultPaymentMethod;
 
 /**
  * Which payment method step one ticks in advance (ADR-0091 point 3, D-COM-37,
- * design §4): the lines' shared type default if it is offered, else the
+ * design §4): the type default the lines agree on among what is offered
+ * (lines without one are neutral, operator 2026-10-23), else the
  * brand's default if it is offered, else the first offered in
  * `CONNECTABLE` order with invoice last. The rule takes the offer it is
  * handed and never widens it.
@@ -32,14 +33,34 @@ it('falls back to the brand default when the type default is not offered', funct
     expect(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], ['mollie'], 'bank_transfer'))->toBe('bank_transfer');
 });
 
-it('falls back to the brand default when the lines disagree, or one has none', function (): void {
-    // Two ticket types with defaults of their own that differ.
-    expect(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], ['stripe', 'bank_transfer'], 'bank_transfer'))->toBe('bank_transfer');
-
-    // A line without a default — a product, a type that left it to the brand —
-    // does not share the other line's: its default is the brand's (D-COM-38).
-    expect(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], ['stripe', null], 'bank_transfer'))->toBe('bank_transfer')
+it('treats a line without a default as neutral, so the other line\'s default is ticked', function (): void {
+    // A ticket that wants a transfer and a T-shirt that wants nothing in
+    // particular: the offer already holds only what both allow, so the
+    // ticket's default is the one to tick (operator, 2026-10-23).
+    expect(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], ['bank_transfer', null], 'stripe'))->toBe('bank_transfer')
+        ->and(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], [null, 'bank_transfer', null], 'stripe'))->toBe('bank_transfer')
+        // Nobody with an opinion: the brand's default, as before.
         ->and(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], [null], 'bank_transfer'))->toBe('bank_transfer');
+});
+
+it('ticks the offered default most lines name when the lines disagree', function (): void {
+    expect(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], ['bank_transfer', 'stripe', 'bank_transfer'], null))->toBe('bank_transfer');
+});
+
+it('breaks a tie with the brand default when it is among the tied, else with offer order', function (): void {
+    $resolver = defaultMethodResolver();
+
+    expect($resolver->resolve(['stripe', 'bank_transfer'], ['stripe', 'bank_transfer'], 'bank_transfer'))->toBe('bank_transfer')
+        ->and($resolver->resolve(['stripe', 'bank_transfer', 'on_site'], ['bank_transfer', 'stripe'], 'on_site'))->toBe('stripe')
+        // The order of the lines does not decide it.
+        ->and($resolver->resolve(['stripe', 'bank_transfer'], ['bank_transfer', 'stripe'], null))->toBe('stripe');
+});
+
+it('ignores a line default that is not on offer', function (): void {
+    // The ticket wants Mollie, which the T-shirt does not allow; the offer
+    // shows only what both allow, so Mollie is no opinion and the other
+    // line's offered default decides.
+    expect(defaultMethodResolver()->resolve(['stripe', 'bank_transfer'], ['mollie', 'bank_transfer'], 'stripe'))->toBe('bank_transfer');
 });
 
 it('ticks the first offered in connectable order when nobody has an opinion, whatever order the offer came in', function (): void {

@@ -158,19 +158,33 @@ it('lets a ticket type default win over the brand default on the cart', function
         ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.defaultChoice', $stripe->id));
 });
 
-it('falls back to the brand default in a mixed cart whose lines do not share one', function (): void {
+it('ticks the offered line default in a mixed cart, a line without one being neutral', function (): void {
     $brand = paymentChoiceBrand();
-    [, $transfer] = paymentChoiceAccounts();
+    [$stripe] = paymentChoiceAccounts();
     paymentChoiceBrandDefault('bank_transfer');
     $payer = User::factory()->create();
-    // Two tickets, two defaults of their own; and a ticket and a line that
-    // leaves it to the brand — neither is a shared type default (D-COM-38).
+    // Two tickets with defaults of their own, one of them not on offer: the
+    // offered one is what both lines can be paid with (operator, 2026-10-23).
     paymentChoiceCart($brand, $payer, [['Weekend ticket', 'stripe'], ['Day ticket', 'on_site']]);
 
     $this->actingAs($payer)
         ->get('/cart')
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.defaultChoice', $transfer->id));
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.defaultChoice', $stripe->id));
 
+    // A line that leaves it to the brand does not overrule it.
+    CartLine::factory()->forCart(Cart::query()->sole())->registration()->create(['label' => 'Party pass', 'position' => 5]);
+
+    $this->actingAs($payer)
+        ->get('/cart')
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('cart.defaultChoice', $stripe->id));
+});
+
+it('falls back to the brand default when no line names an offered method', function (): void {
+    $brand = paymentChoiceBrand();
+    [, $transfer] = paymentChoiceAccounts();
+    paymentChoiceBrandDefault('bank_transfer');
+    $payer = User::factory()->create();
+    paymentChoiceCart($brand, $payer, [['Day ticket', 'on_site']]);
     CartLine::factory()->forCart(Cart::query()->sole())->registration()->create(['label' => 'Party pass', 'position' => 5]);
 
     $this->actingAs($payer)
@@ -315,7 +329,7 @@ it('ticks the order lines\' default on the pay page of a registration order', fu
         ->assertInertia(fn (AssertableInertia $page) => $page->where('defaultChoice', $transfer->id));
 });
 
-it('ticks the order lines\' shared default on the pay page of a cart order, and the brand\'s when they differ', function (): void {
+it('ticks the order lines\' agreed default on the pay page of a cart order, a line without one being neutral', function (): void {
     paymentChoiceBrand();
     [$stripe, $transfer] = paymentChoiceAccounts();
     paymentChoiceBrandDefault('bank_transfer');
@@ -335,6 +349,13 @@ it('ticks the order lines\' shared default on the pay page of a cart order, and 
 
     $this->actingAs($payer)
         ->get('/pay/order/'.$mixed->getKey())
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('defaultChoice', $stripe->id));
+
+    // No line names an offered method: the brand's default.
+    $neutral = paymentChoiceOrder($payer, ['on_site', null]);
+
+    $this->actingAs($payer)
+        ->get('/pay/order/'.$neutral->getKey())
         ->assertInertia(fn (AssertableInertia $page) => $page->where('defaultChoice', $transfer->id));
 });
 
