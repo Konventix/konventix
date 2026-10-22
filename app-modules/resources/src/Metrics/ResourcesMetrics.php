@@ -42,6 +42,9 @@ final class ResourcesMetrics
     /** Row tickets (ADR-0090, design §12): what became of a row, `RowHoldRecorded`'s outcomes. */
     public const array ROW_HOLD_OUTCOMES = ['held', 'confirmed', 'retaken', 'none_free', 'lost_race', 'deadlock', 'expired'];
 
+    /** Row moves (ADR-0090, design §7.3, §12): who moved a row ticket, and what became of it — `RowClaimMoved`'s outcomes. */
+    public const array ROW_MOVE_OUTCOMES = ['moved', 'refused', 'busy', 'lost_race', 'quota_refused', 'deadlock'];
+
     /** @return list<MetricDefinition> */
     public static function definitions(): array
     {
@@ -64,6 +67,8 @@ final class ResourcesMetrics
             new MetricDefinition('resource_row_holders_unpicked', MetricKind::Gauge, 'Tickets of row tickets without a seat, for events that have not ended.', ['brand']),
             new MetricDefinition('resource_row_tickets_pending', MetricKind::Gauge, 'Row tickets held for a registration that waits for an approval or a payment, by reason (approval, bank_transfer, on_site, invoice); events that have not ended.', ['brand', 'reason']),
             new MetricDefinition('resource_row_tickets_overdue', MetricKind::Gauge, 'Row tickets whose bank transfer is past its due day; nothing cancels them automatically.', ['brand']),
+            // ADR-0090 §12, #613: the buyer's switch and the organiser's move.
+            new MetricDefinition('resource_row_moves_total', MetricKind::Counter, 'Row ticket moves by actor (registrant, operator) and outcome: moved, refused, busy, lost_race, quota_refused, deadlock.', ['brand', 'actor', 'outcome']),
         ];
     }
 }

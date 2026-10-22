@@ -18,10 +18,10 @@
           not draw row outlines yet; `PlanRowOutlines.vue` already takes the
           view's orientation, so the display slice (#615) only mounts it.
           Done in #615: `PlanViewScene` outlines the booked rows.
-    - [ ] The registrant's picker (`SeatPickerReader`) still gets the whole
-          document, `seatRows` and `seatRowId` included: harmless today (a row
-          label is what the buyer is meant to see), but #613 decides what the
-          picker needs and should whitelist it like the public plan.
+    - [x] The registrant's picker (`SeatPickerReader`) still gets the whole
+          document, `seatRows` and `seatRowId` included. Decided in #613: it
+          keeps them — the per-ticket picker and "Change row" draw the rows,
+          and a row label is what the buyer is meant to see.
     - [x] The demo plan is still an empty "awaiting layout" hall, so the demo
           data has no row; the slice that adds a demo row ticket (design §13)
           gives that plan places and a row at the same time. Done in #612:
@@ -39,20 +39,25 @@
         gauge `resource_row_claims_without_row` and
         `KonventixRowTicketWithoutRow`, the demo row ("Reihe 1") on the LAN
         plan (design §6, SPEC "As built"). Follow-ups it leaves:
-    - [ ] `PlaceClaimForOperator` and `AssignPlacesToRegistration` still treat
+    - [x] `PlaceClaimForOperator` and `AssignPlacesToRegistration` still treat
           an `unplaced` row claim like a single one (an organiser could place
           single seats for it): #613 refuses the re-pick and seats holders
           in the row only.
-    - [ ] A confirmed row ticket without a row has no action of its own on
+    - [x] A confirmed row ticket without a row has no action of its own on
           the unplaced page yet; it is listed first, and the organiser's move
-          (`MoveRowClaim`) is #613's.
+          (`MoveRowClaim`) is #613's. Done: "Move row" on its line.
     - [x] The design's §10 trailing `seatRowId`/`seatRowLabel` on the
           booking events are not added here (#615 needs them for display).
           Done in #615.
-  - [ ] #613 Seats inside the row: holder-only pick in the row, unbind
-        instead of release, the paths that must not unseat a row,
-        `MoveRowClaim` with position mapping, `SwapRowSeats`, the Row tickets
-        tab and the buyer's row card (design §7).
+  - [x] #613 Seats inside the row: holder-only pick in the row, unbind
+        instead of release (`UnbindRowSeat`), the paths that must not unseat
+        a row (re-pick and CLI refused, reseat inside the row, release and
+        revocation unbind, the organiser's placement in row mode), singles out
+        of groups-only and booked rows, `MoveRowClaim` with position mapping
+        and `SeatUnitLedger`, `SwapRowSeats`, `resources.row-seat-unpicked`,
+        `resource_row_moves_total`, the Row tickets tab with move, swap and
+        the group name field (#615's `SetRowGroupName`), the buyer's row card
+        and "Change row" (design §7, SPEC "As built").
   - [x] #614 `resources:remind-row-seats` (D-7 and D-1, 09:00 event time),
         `resources.row-seat-reminder` / `row-seat-unpicked`, the unpicked
         holders list and attention count, the pending list (approval, unpaid
@@ -63,9 +68,10 @@
         `awaiting_since`, `settlement_due_on`, fed by Registration's events and
         the new `dueOn`), two tabs on the seat assignment page, the attention
         count, three gauges and the sale dashboard's panels, GDPR and merge.
-    - [ ] `MoveRowClaim` (#613) sends `resources.row-seat-unpicked` through
+    - [x] `MoveRowClaim` (#613) sends `resources.row-seat-unpicked` through
           `RowSeatMails::sendUnpicked()` to each holder left without a
           counterpart seat; the template and its payload are registered here.
+          Done in #613 (`NotifyHoldersOnRowClaimMoved`).
     - [ ] The pending list does not see an approved registration whose online
           payment is still to come (the order sweeps end it by themselves), an
           approved invoice type waiting for its payment, or a payer who switched
@@ -83,9 +89,10 @@
         field in the plan view's details), `seatRowId`/`seatRowLabel` on the
         booking events and Admission's "Reihe 3, Platz 4" (design §9, SPEC
         "As built"). Follow-ups it leaves:
-    - [ ] The Row tickets tab (#613) is the organiser's place to see every
+    - [x] The Row tickets tab (#613) is the organiser's place to see every
           group name at once; until it lands the plan view's details are the
           only organiser field for `PUT admin/seating/claims/{claim}/group-name`.
+          Done in #613: the tab edits and clears it through that endpoint.
     - [ ] A shared word filter for the chat and the group names (decision log
           D-RES-14: later, not 0.35.0).
     - [ ] The public plan's picked-seat handles on a row show only at the

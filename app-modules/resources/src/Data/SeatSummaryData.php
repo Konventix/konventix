@@ -61,6 +61,8 @@ final class SeatSummaryData extends Data
         public readonly array $categoryNames = [],
         /** ISO 8601; set when the orga last moved or placed the seat (#279), cleared by the registrant's own pick. */
         public readonly ?string $operatorChangedAt = null,
+        /** A row ticket's row card (ADR-0090, design §7.4); null for a single ticket. */
+        public readonly ?SeatSummaryRowData $row = null,
     ) {}
 
     /**
@@ -70,7 +72,7 @@ final class SeatSummaryData extends Data
      * @param  list<AdmissionSeatRowData>  $admissions
      * @param  list<string>  $categoryNames
      */
-    public static function ofClaim(ResourceClaim $claim, array $placeRefs, bool $noFreePlaces, array $admissions = [], array $categoryNames = []): self
+    public static function ofClaim(ResourceClaim $claim, array $placeRefs, bool $noFreePlaces, array $admissions = [], array $categoryNames = [], ?SeatSummaryRowData $row = null): self
     {
         return new self(
             registrationId: $claim->registration_id,
@@ -82,6 +84,7 @@ final class SeatSummaryData extends Data
             admissions: $admissions,
             categoryNames: $categoryNames,
             operatorChangedAt: $claim->operator_changed_at?->toIso8601String(),
+            row: $row,
         );
     }
 }

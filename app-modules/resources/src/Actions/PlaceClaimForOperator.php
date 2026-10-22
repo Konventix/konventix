@@ -61,6 +61,14 @@ use Konventix\Resources\Support\SeatRace;
  *   (needs `resources.release-bookings`), the claim settling to `placed` or
  *   `unplaced` as `ReleaseSeatForOperator` does.
  *
+ * A row ticket's claim (ADR-0090, design §7.2/§7.4) is seated inside its row
+ * only, and nothing the dialog submits frees a place of it: the ticket rows
+ * name places of the row; every ticket that moves is re-held unbound first
+ * (`UnbindRowSeat`) and then takes its new place through the pick's rebind,
+ * so two holders can trade seats in one save; a cleared ticket is unbound,
+ * not released; and the row's unpicked places are never dropped — a row is
+ * moved as a whole (`MoveRowClaim`), never thinned.
+ *
  * Nothing is mailed; the audit event is dispatched after the outermost commit.
  */
 final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
@@ -78,6 +86,7 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
         private readonly ConfirmResourceBooking $confirm,
         private readonly ReleaseResourceBooking $release,
         private readonly EligiblePlaces $eligiblePlaces,
+        private readonly UnbindRowSeat $unbind,
     ) {}
 
     public static function capability(): BackedEnum
@@ -151,44 +160,19 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
                 $claim = ResourceClaim::withoutBrandScope()->whereKey($claim->getKey())->lockForUpdate()->firstOrFail();
                 $previousRefs = $this->refsHeld($claim);
 
-                if ($this->changesNothing($claim, $rows, $releaseIds)) {
-                    return;
-                }
-
-                $this->releaseCleared($claim, $releaseIds);
-
-                if ($bound !== []) {
-                    $ticketRows = array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) !== null));
-
-                    $this->releaseDroppedUnbound($claim, $rows);
-                    $this->releaseMoving($claim, $ticketRows);
-                    $this->placeTickets($claim, $ticketRows, $actorUserId);
-                    $this->placeUnbound($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) === null)), $raceRefusalReason);
-                } elseif ($rows !== []) {
-                    // The pick path replaces ALL of the claim's bookings, so a
-                    // ticket's seat missing from the submission would be freed
-                    // without the release check; only a clear (above) may do that.
-                    $keptTicketSeat = ResourceBooking::withoutBrandScope()
-                        ->where('claim_id', $claim->id)
-                        ->whereNotNull('admission_id')
-                        ->whereIn('state', BookingState::occupyingValues())
-                        ->exists();
-
-                    if ($keptTicketSeat) {
-                        throw $this->refuse(__('A ticket keeps its seat unless it is cleared; submit the ticket with its seat or clear it.'));
+                if ($claim->isRowClaim()) {
+                    if (! $this->placeInRow($claim, $rows, $releaseIds, $actorUserId)) {
+                        return;
                     }
-
-                    $this->assignToRegistration->handle(
-                        $claim,
-                        array_map(static fn (array $row): string => $row['placeId'], $rows),
-                        AssignPlacesToRegistration::ACTOR_OPERATOR,
-                        $actorUserId,
-                    );
+                } elseif ($this->changesNothing($claim, $rows, $releaseIds)) {
+                    return;
+                } else {
+                    $this->placeSingles($claim, $rows, $bound, $releaseIds, $actorUserId, $raceRefusalReason);
                 }
 
                 $claim->refresh();
 
-                if ($releaseIds !== []) {
+                if ($releaseIds !== [] && ! $claim->isRowClaim()) {
                     $this->settleState($claim);
                 }
 
@@ -225,6 +209,128 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
 
             throw $exception;
         }
+    }
+
+    /**
+     * The single-ticket placement (#279, #488): ticket rows, unbound rows, or
+     * the registration-level pick.
+     *
+     * @param  list<array{admissionId: ?string, placeId: string}>  $rows
+     * @param  array<int, string>  $bound
+     * @param  list<string>  $releaseIds
+     */
+    private function placeSingles(ResourceClaim $claim, array $rows, array $bound, array $releaseIds, string $actorUserId, ?string &$raceRefusalReason): void
+    {
+        $this->releaseCleared($claim, $releaseIds);
+
+        if ($bound !== []) {
+            $ticketRows = array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) !== null));
+
+            $this->releaseDroppedUnbound($claim, $rows);
+            $this->releaseMoving($claim, $ticketRows);
+            $this->placeTickets($claim, $ticketRows, $actorUserId);
+            $this->placeUnbound($claim, array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) === null)), $raceRefusalReason);
+        } elseif ($rows !== []) {
+            // The pick path replaces ALL of the claim's bookings, so a
+            // ticket's seat missing from the submission would be freed
+            // without the release check; only a clear (above) may do that.
+            $keptTicketSeat = ResourceBooking::withoutBrandScope()
+                ->where('claim_id', $claim->id)
+                ->whereNotNull('admission_id')
+                ->whereIn('state', BookingState::occupyingValues())
+                ->exists();
+
+            if ($keptTicketSeat) {
+                throw $this->refuse(__('A ticket keeps its seat unless it is cleared; submit the ticket with its seat or clear it.'));
+            }
+
+            $this->assignToRegistration->handle(
+                $claim,
+                array_map(static fn (array $row): string => $row['placeId'], $rows),
+                AssignPlacesToRegistration::ACTOR_OPERATOR,
+                $actorUserId,
+            );
+        }
+    }
+
+    /**
+     * A row ticket's placement (design §7.2, §7.4): only places of the
+     * claim's row, the moving tickets unbound first, a cleared ticket
+     * unbound, the unpicked places left alone. Answers whether anything
+     * changed.
+     *
+     * @param  list<array{admissionId: ?string, placeId: string}>  $rows
+     * @param  list<string>  $releaseIds
+     */
+    private function placeInRow(ResourceClaim $claim, array $rows, array $releaseIds, string $actorUserId): bool
+    {
+        if ($claim->seat_row_id === null || $claim->state !== ClaimState::Placed) {
+            throw $this->refuse(__('This row ticket has no row at the moment.'));
+        }
+
+        $rowPlaceIds = BookableResource::withoutBrandScope()
+            ->where('brand_id', $claim->brand_id)
+            ->where('seat_row_id', $claim->seat_row_id)
+            ->pluck('id')
+            ->all();
+
+        foreach ($rows as $row) {
+            if (! in_array($row['placeId'], $rowPlaceIds, true)) {
+                throw $this->refuse(__('A row ticket\'s seat moves only inside its row; :ref is not in it.', ['ref' => PlaceRef::of($row['placeId'], $claim->brand_id)]));
+            }
+        }
+
+        $live = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->id)
+            ->whereIn('state', BookingState::occupyingValues())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+        $seatOf = $live->whereNotNull('admission_id')->pluck('resource_id', 'admission_id');
+
+        $ticketRows = array_values(array_filter($rows, static fn (array $row): bool => ($row['admissionId'] ?? null) !== null));
+        $moving = array_values(array_filter($ticketRows, static fn (array $row): bool => $seatOf->get((string) $row['admissionId']) !== $row['placeId']));
+        $cleared = array_values(array_filter($releaseIds, static fn (string $id): bool => $seatOf->has($id)));
+
+        if ($moving === [] && $cleared === []) {
+            return false;
+        }
+
+        $seatable = ClaimAdmissions::for($claim)->pluck('id')->all();
+
+        foreach ($moving as $row) {
+            if (! in_array($row['admissionId'], $seatable, true)) {
+                throw $this->refuse(__('This ticket cannot be seated on this registration.'));
+            }
+        }
+
+        // Everybody who moves or is cleared gives the seat back to the row
+        // first, so the new places below are unbound when they are taken —
+        // which is what lets two holders trade seats in one save.
+        foreach ($live as $booking) {
+            $admissionId = $booking->admission_id;
+
+            if ($admissionId === null) {
+                continue;
+            }
+
+            $movingThis = array_filter($moving, static fn (array $row): bool => $row['admissionId'] === $admissionId) !== [];
+
+            if ($movingThis || in_array($admissionId, $cleared, true)) {
+                $this->unbind->handle($booking, $movingThis ? self::REASON_MOVED : ReleaseSeatForOperator::REASON);
+            }
+        }
+
+        foreach ($moving as $row) {
+            $admission = ResourceAdmission::withoutBrandScope()
+                ->where('brand_id', $claim->brand_id)
+                ->whereKey($row['admissionId'])
+                ->firstOrFail();
+
+            $this->assignToAdmission->handle($claim, $admission, $row['placeId'], AssignPlaceToAdmission::ACTOR_OPERATOR, $actorUserId);
+        }
+
+        return true;
     }
 
     /**

@@ -3399,7 +3399,62 @@
       "id": 66
     },
     {
-      "id": 67,
+      "type": "timeseries",
+      "title": "Row moves per hour by outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 180
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, actor, outcome) (increase(konventix_resource_row_moves_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{actor}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "A row ticket moved to another row: by the buyer (registrant) or the organiser (operator). moved maps the picks by position; refused broke a rule, busy met a row being booked, lost_race lost a place to a single ticket, quota_refused had no seats left for a larger row, deadlock failed every retry.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 67
+    },
+    {
+      "id": 68,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
@@ -3464,7 +3519,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 68
+      "id": 69
     },
     {
       "type": "stat",
@@ -3519,7 +3574,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 69
+      "id": 70
     },
     {
       "type": "stat",
@@ -3574,7 +3629,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 70
+      "id": 71
     },
     {
       "type": "stat",
@@ -3628,7 +3683,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 71
+      "id": 72
     },
     {
       "type": "stat",
@@ -3682,7 +3737,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 72
+      "id": 73
     },
     {
       "type": "stat",
@@ -3741,7 +3796,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 73
+      "id": 74
     },
     {
       "type": "timeseries",
@@ -3795,7 +3850,7 @@
           "sort": "desc"
         }
       },
-      "id": 74
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3849,7 +3904,7 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 76
     },
     {
       "type": "timeseries",
@@ -3903,7 +3958,7 @@
           "sort": "desc"
         }
       },
-      "id": 76
+      "id": 77
     },
     {
       "type": "stat",
@@ -3958,7 +4013,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 77
+      "id": 78
     },
     {
       "type": "timeseries",
@@ -4013,7 +4068,7 @@
           "sort": "desc"
         }
       },
-      "id": 78
+      "id": 79
     },
     {
       "type": "stat",
@@ -4068,7 +4123,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 79
+      "id": 80
     },
     {
       "type": "timeseries",
@@ -4122,7 +4177,7 @@
           "sort": "desc"
         }
       },
-      "id": 80
+      "id": 81
     },
     {
       "type": "timeseries",
@@ -4177,10 +4232,10 @@
           "sort": "desc"
         }
       },
-      "id": 81
+      "id": 82
     },
     {
-      "id": 82,
+      "id": 83,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
@@ -4245,7 +4300,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 83
+      "id": 84
     },
     {
       "type": "stat",
@@ -4299,7 +4354,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 84
+      "id": 85
     },
     {
       "type": "stat",
@@ -4354,7 +4409,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 85
+      "id": 86
     },
     {
       "type": "timeseries",
@@ -4418,7 +4473,7 @@
           "sort": "desc"
         }
       },
-      "id": 86
+      "id": 87
     },
     {
       "type": "timeseries",
@@ -4472,7 +4527,7 @@
           "sort": "desc"
         }
       },
-      "id": 87
+      "id": 88
     }
   ]
 }

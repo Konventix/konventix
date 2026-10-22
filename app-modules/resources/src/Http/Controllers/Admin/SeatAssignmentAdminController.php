@@ -24,11 +24,13 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Queries\PendingRowTicketsQuery;
+use Konventix\Resources\Queries\RowClaimsAdminQuery;
 use Konventix\Resources\Queries\SeatBookingsAdminQuery;
 use Konventix\Resources\Queries\SeatClaimsAdminQuery;
 use Konventix\Resources\Queries\UnpickedRowHoldersQuery;
 use Konventix\Resources\Queries\UnplacedClaimsQuery;
 use Konventix\Resources\Support\RowTicketListsReader;
+use Konventix\Resources\Support\RowTicketsReader;
 use Konventix\Resources\Support\SeatAssignmentReader;
 
 /**
@@ -50,10 +52,11 @@ final class SeatAssignmentAdminController
 
     private const string BOOK_PAYMENT = 'commerce.book-manual-payment';
 
-    public function index(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope, SeatAssignmentReader $reader, RowTicketListsReader $lists): Response
+    public function index(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope, SeatAssignmentReader $reader, RowTicketListsReader $lists, RowTicketsReader $rowTickets): Response
     {
         // The Query first: no `view-resources` is a 403 before the event lookup.
         $claims = $dispatcher->query(UnplacedClaimsQuery::class, $scope->brandIds(), $event)->get();
+        $rowClaims = $dispatcher->query(RowClaimsAdminQuery::class, $scope->brandIds(), $event)->get();
 
         $window = $reader->window($event, $scope->brandIds());
         $figures = $reader->unplacedFigures($claims, $scope->brandIds());
@@ -102,6 +105,8 @@ final class SeatAssignmentAdminController
                     ->values()->all(),
                 'createdAt' => $claim->created_at?->toIso8601String(),
                 'partial' => $claim->state === ClaimState::Placed && (int) ($held[$claim->id] ?? 0) < $claim->quantity,
+                // A row ticket is moved to a row, never seated place by place (ADR-0090).
+                'isRowTicket' => $claim->isRowClaim(),
                 'admissions' => $admissions[$claim->id]
                     ->map(fn (ResourceAdmission $admission): array => [
                         'id' => $admission->id,
@@ -110,6 +115,8 @@ final class SeatAssignmentAdminController
                             : ($names[$admission->holder_user_id]['name'] ?? substr($admission->holder_user_id, -8)),
                     ])->values()->all(),
             ])->values()->all(),
+            // The Row tickets tab (ADR-0090, design §7.4, #613).
+            'rowTickets' => $rowTickets->tickets($rowClaims, $scope->brandIds(), $mayOpenRegistrations),
             'canPlace' => $actor->can(PlaceClaimForOperator::capability()),
             'canRelease' => $actor->can(ReleaseSeatForOperator::capability()),
             'unpickedRowHolders' => $unpicked,

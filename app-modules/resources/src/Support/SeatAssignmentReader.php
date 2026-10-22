@@ -122,7 +122,8 @@ final class SeatAssignmentReader
 
     /**
      * The places the card's "Umsetzen" may offer for one seat: eligible and
-     * free for its claim, never the seat's own place (it is occupied by it).
+     * free for its claim, never the seat's own place (it is occupied by it) —
+     * for a row ticket's seat, the places its row holds unbound.
      *
      * @return array{places: list<array{id: string, ref: string, label: string, zone: ?string, category: string}>}
      */
@@ -134,10 +135,34 @@ final class SeatAssignmentReader
             return ['places' => []];
         }
 
-        $free = $this->freePlacesFor($claim)
-            ->reject(fn (BookableResource $place): bool => $place->id === $booking->resource_id);
+        $free = $claim->isRowClaim()
+            ? $this->unboundRowPlacesOf($claim)
+            : $this->freePlacesFor($claim);
 
-        return ['places' => $this->placeOptions($free->values())];
+        return ['places' => $this->placeOptions($free->reject(fn (BookableResource $place): bool => $place->id === $booking->resource_id)->values())];
+    }
+
+    /**
+     * A row ticket's seat moves only onto a place its row holds unbound
+     * (ADR-0090, design §7.2): those places, in the row's order.
+     *
+     * @return Collection<string, BookableResource>
+     */
+    private function unboundRowPlacesOf(ResourceClaim $claim): Collection
+    {
+        $unbound = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->id)
+            ->whereNull('admission_id')
+            ->whereIn('state', BookingState::occupyingValues())
+            ->pluck('resource_id')
+            ->all();
+
+        return BookableResource::withoutBrandScope()
+            ->where('brand_id', $claim->brand_id)
+            ->whereIn('id', $unbound)
+            ->orderBy('seat_row_position')
+            ->get()
+            ->keyBy('id');
     }
 
     /**

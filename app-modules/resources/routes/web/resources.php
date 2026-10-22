@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\AdmissionSeatController;
 use Konventix\Resources\Http\Controllers\MySeatplanController;
 use Konventix\Resources\Http\Controllers\RowGroupNameController;
+use Konventix\Resources\Http\Controllers\RowSwitchController;
 use Konventix\Resources\Http\Controllers\SeatAvailabilityController;
 use Konventix\Resources\Http\Controllers\SeatPickController;
 
@@ -44,6 +45,12 @@ Route::middleware(['auth'])->group(function (): void {
     // starts: the claim's registrant only, like the picker.
     Route::put('/my/registrations/{registration}/seat/group-name', [RowGroupNameController::class, 'update'])
         ->name('resources.seating.group-name');
+
+    // A row ticket's buyer switches to another empty fitting row (ADR-0090
+    // point 6, #613). The page is the picker's own route: for a row ticket
+    // `SeatPickController::show()` renders "Change row".
+    Route::post('/my/registrations/{registration}/row', [RowSwitchController::class, 'store'])
+        ->name('resources.seating.row.store');
 
     // The picker per ticket (#292 §6.4): the same page for one admission,
     // opened to its holder and to the buyer who manages the group.

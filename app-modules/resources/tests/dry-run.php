@@ -15,6 +15,7 @@ return [
         // (#279); they need a claim or booking id the seed does not create.
         'admin.seating.claims.options' => 'JSON options of the place dialog for one unplaced claim, not a screen; covered by SeatAssignmentAdminTest',
         'admin.seating.bookings.options' => 'JSON options of the move dialog for one booking, not a screen; covered by SeatAssignmentAdminTest',
+        'admin.seating.claims.row-targets' => 'JSON rows of the row ticket move dialog for one claim, not a screen; covered by RowTicketScreensTest',
 
         // The public seat plan block's three JSON answers (D-RES-07), fetched
         // by the block after it has loaded, never navigated to. The block is

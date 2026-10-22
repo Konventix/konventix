@@ -21,5 +21,7 @@ final class AdmissionSeatRowData extends Data
         public readonly int $number,
         public readonly ?string $placeRef,
         public readonly bool $isHeld,
+        /** Whether the signed-in buyer holds this ticket — a row ticket's seat is picked by its holder only (D-RES-12). */
+        public readonly bool $heldByViewer = false,
     ) {}
 }

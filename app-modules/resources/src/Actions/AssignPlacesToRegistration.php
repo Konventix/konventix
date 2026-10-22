@@ -73,6 +73,12 @@ use Konventix\Resources\Support\SeatRace;
  * `->handle()` inside its own authorised operation; `resources:assign-place` runs
  * it as the system actor `resources:assign-place` with no user (the design's §13).
  *
+ * A row ticket's claim is refused whole (ADR-0090 point 6, design §7.2): this
+ * Action releases every booking before it books the new set, which would
+ * unseat every holder of the row — the CLI's `resources:assign-place` and the
+ * console's reseat included. A row is moved (`MoveRowClaim`) and a holder
+ * picks inside it (`AssignPlaceToAdmission`).
+ *
  * `SeatClaimPlaced` is deferred to the outermost commit through Platform's
  * `AfterCommit::dispatch()` (design §6.1 step 7): this Action is the outermost
  * transaction at every call site today, but nothing enforces that, and a
@@ -197,6 +203,12 @@ final class AssignPlacesToRegistration implements AuthorizesRows, AuthorizingAct
 
             if ($locked->state === ClaimState::Released) {
                 throw $this->refuse(__('This registration no longer holds a seat claim.'));
+            }
+
+            // A row ticket is moved, never re-picked (ADR-0090 point 6, design
+            // §7.2): releasing every booking first would unseat each holder.
+            if ($locked->isRowClaim()) {
+                throw $this->refuse(__('A row ticket is moved to another row, not re-picked seat by seat.'));
             }
 
             if ($placeIds === []) {

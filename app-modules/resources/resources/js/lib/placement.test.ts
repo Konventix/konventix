@@ -252,3 +252,31 @@ describe('prefillPlace (a tap on the plan, F3c)', () => {
         ).toEqual({ outcome: 'no-empty-row', index: null });
     });
 });
+
+describe('buildRows in row mode (ADR-0090 §7.4)', () => {
+    it('gives each ticket its own row, starts an unpicked one empty and adds no extra seats', () => {
+        const rows = buildRows(
+            {
+                quantity: 4,
+                admissions: [
+                    { id: 't1', holderName: 'Anna' },
+                    { id: 't2', holderName: null },
+                ],
+            },
+            [
+                { placeId: 'p1', admissionId: null },
+                { placeId: 'p2', admissionId: 't1' },
+                { placeId: 'p3', admissionId: null },
+                { placeId: 'p4', admissionId: null },
+            ],
+            true,
+        );
+
+        expect(
+            rows.map((row) => [row.kind, row.admissionId, row.placeId]),
+        ).toEqual([
+            ['ticket', 't1', 'p2'],
+            ['ticket', 't2', ''],
+        ]);
+    });
+});

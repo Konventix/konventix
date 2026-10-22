@@ -8,8 +8,11 @@ use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Resources\Actions\ReleaseResourceBooking;
+use Konventix\Resources\Actions\UnbindRowSeat;
 use Konventix\Resources\Enums\BookingState;
+use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
 
 /**
  * A revoked admission gives its place back (#292 §6.5): the seat was the
@@ -39,7 +42,21 @@ final class ReleaseBookingOnAdmissionRevoked
 
         $system = app(ActionDispatcher::class)->as(Actor::system('resources:admission-revoked'));
 
+        $rowClaimIds = ResourceClaim::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->whereIn('id', $bookings->pluck('claim_id')->filter()->unique()->values()->all())
+            ->rowClaims()
+            ->where('state', '!=', ClaimState::Released->value)
+            ->pluck('id')
+            ->all();
+
         foreach ($bookings as $booking) {
+            if (in_array($booking->claim_id, $rowClaimIds, true)) {
+                $system->dispatch(UnbindRowSeat::class, $booking, self::REASON);
+
+                continue;
+            }
+
             $system->dispatch(ReleaseResourceBooking::class, $booking, BookingState::Released, self::REASON);
         }
     }

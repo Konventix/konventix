@@ -48,9 +48,18 @@ use Konventix\Resources\Support\SeatPickerReader;
  */
 final class SeatPickController
 {
+    /**
+     * A row ticket's registration (ADR-0090, design §7.4) gets "Change row"
+     * instead: its holders pick per ticket, and the registration-level pick
+     * refuses a row (`AssignPlacesToRegistration`).
+     */
     public function show(string $registration, ActionDispatcher $dispatcher, SeatPickerReader $reader): Response
     {
         $claim = $dispatcher->query(MySeatClaimQuery::class, $registration)->firstOrFail();
+
+        if ($claim->isRowClaim()) {
+            return Inertia::render('seating/RowSwitch', $reader->rowSwitchData($claim)->toArray());
+        }
 
         return Inertia::render('seating/Pick', $reader->pickerData($claim)->toArray());
     }

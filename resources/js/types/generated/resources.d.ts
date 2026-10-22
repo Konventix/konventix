@@ -6,6 +6,7 @@ declare namespace Konventix {
                 readonly number: number;
                 readonly placeRef: string | null;
                 readonly isHeld: boolean;
+                readonly heldByViewer: boolean;
             };
             export type BackgroundData = {
                 readonly mediaId: string;
@@ -51,6 +52,9 @@ declare namespace Konventix {
                 readonly fromRegistration: boolean;
                 readonly places: Konventix.Resources.Data.LocatedPlaceData[];
                 readonly row: Konventix.Resources.Data.LocatedRowData | null;
+            };
+            export type MoveRowData = {
+                readonly seatRowId: string;
             };
             export type MySeatplanData = {
                 readonly placeIds: string[];
@@ -413,6 +417,55 @@ declare namespace Konventix {
                 readonly rowLabel: string;
                 readonly pickUrl: string | null;
             };
+            export type RowSwitchData = {
+                readonly registrationId: string;
+                readonly claim: Konventix.Resources.Data.SeatClaimData;
+                readonly currentRow: Konventix.Resources.Data.RowTargetData | null;
+                readonly people: number;
+                readonly groupName: string | null;
+                readonly mayChange: boolean;
+                readonly refusal: string | null;
+                readonly targets: Konventix.Resources.Data.RowTargetData[];
+                readonly plans: Konventix.Resources.Data.PlanViewData[];
+                readonly categories: Konventix.Resources.Data.CategoryData[];
+            };
+            export type RowTargetData = {
+                readonly id: string;
+                readonly label: string;
+                readonly planId: string;
+                readonly planName: string;
+                readonly zone: string | null;
+                readonly seatCount: number;
+                readonly groupsOnly: boolean;
+                readonly fitsRange: boolean;
+                readonly placeIds: string[];
+            };
+            export type RowTicketData = {
+                readonly claimId: string;
+                readonly registrationId: string;
+                readonly registrationUrl: string | null;
+                readonly buyerName: string | null;
+                readonly seatRowId: string | null;
+                readonly rowLabel: string | null;
+                readonly groupName: string | null;
+                readonly groupsOnly: boolean;
+                readonly people: number;
+                readonly seatCount: number;
+                readonly picked: number;
+                readonly status: Konventix.Resources.Enums.RowTicketStatus;
+                readonly holdExpiresAt: string | null;
+                readonly dueOn: string | null;
+                readonly overdue: boolean;
+                readonly tickets: Konventix.Resources.Data.RowTicketSeatData[];
+            };
+            export type RowTicketSeatData = {
+                readonly admissionId: string;
+                readonly number: number;
+                readonly holderName: string | null;
+                readonly placeId: string | null;
+                readonly placeRef: string | null;
+                readonly bookingId: string | null;
+            };
             export type SeatClaimData = {
                 readonly id: string;
                 readonly resourceTypeIds: string[];
@@ -442,6 +495,9 @@ declare namespace Konventix {
                 readonly currentPlaceIds: string[];
                 readonly admissionId: string | null;
                 readonly maxPlaces: number | null;
+                readonly rowLabel: string | null;
+                readonly rowPlanId: string | null;
+                readonly mayPick: boolean;
             };
             export type SeatRowData = {
                 readonly id: string;
@@ -466,6 +522,15 @@ declare namespace Konventix {
                 readonly admissions: Konventix.Resources.Data.AdmissionSeatRowData[];
                 readonly categoryNames: string[];
                 readonly operatorChangedAt: string | null;
+                readonly row: Konventix.Resources.Data.SeatSummaryRowData | null;
+            };
+            export type SeatSummaryRowData = {
+                readonly label: string | null;
+                readonly seatCount: number;
+                readonly people: number;
+                readonly picked: number;
+                readonly groupName: string | null;
+                readonly mayChange: boolean;
             };
             export type SeatsCardData = {
                 readonly events: Konventix.Resources.Data.SeatsEventData[];
@@ -502,6 +567,10 @@ declare namespace Konventix {
                 readonly yMm: number;
                 readonly headingDegrees: number;
                 readonly active: boolean;
+            };
+            export type SwapRowSeatsData = {
+                readonly firstAdmissionId: string;
+                readonly secondAdmissionId: string;
             };
             export type TicketSeatActionData = {
                 readonly admissionId: string;
@@ -572,6 +641,16 @@ declare namespace Konventix {
             export type RowAwaiting =
                 'approval' | 'bank_transfer' | 'on_site' | 'invoice';
             export type RowReminderStage = '7d' | '1d';
+            export type RowTicketStatus =
+                | 'seated'
+                | 'held'
+                | 'awaiting_approval'
+                | 'awaiting_invoice'
+                | 'awaiting_transfer'
+                | 'awaiting_door_payment'
+                | 'awaiting_confirmation'
+                | 'awaiting_payment'
+                | 'without_row';
             export type SeatCompetitionStatus =
                 | 'incomplete'
                 | 'entered'

@@ -232,8 +232,11 @@ it('tells a single ticket that a row ticket holds the place and that an empty gr
 
     foreach ($reserved['places'] as $place) {
         expect($viewsReserved[$place->getKey()])->toBe(PlaceState::GroupsReserved)
-            // A row ticket may take a groups-only row; for it the row is free.
-            ->and($viewsByRowTicket[$place->getKey()])->toBe(PlaceState::Free);
+            // A row ticket may take a groups-only row, so it is never "reserved
+            // for groups" to one; a row ticket's picker reads only its own row
+            // (#613, design §7.1) — this claim holds none, so nothing is
+            // pickable, and choosing another row is the row switch's.
+            ->and($viewsByRowTicket[$place->getKey()])->toBe(PlaceState::Unavailable);
     }
 });
 

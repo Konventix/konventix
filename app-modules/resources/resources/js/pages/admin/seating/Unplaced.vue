@@ -9,6 +9,8 @@ import EventPlanEmbed from '../../../components/plan/EventPlanEmbed.vue';
 import PendingRowTicketsPanel from '../../../components/seating/PendingRowTicketsPanel.vue';
 import PlaceAssignControl from '../../../components/seating/PlaceAssignControl.vue';
 import PlaceClaimDialog from '../../../components/seating/PlaceClaimDialog.vue';
+import RowMoveDialog from '../../../components/seating/RowMoveDialog.vue';
+import RowTicketsPanel from '../../../components/seating/RowTicketsPanel.vue';
 import SeatAssignmentTabs from '../../../components/seating/SeatAssignmentTabs.vue';
 import type { SeatAssignmentTab } from '../../../components/seating/SeatAssignmentTabs.vue';
 import UnpickedRowHoldersPanel from '../../../components/seating/UnpickedRowHoldersPanel.vue';
@@ -34,6 +36,12 @@ import UnpickedRowHoldersPanel from '../../../components/seating/UnpickedRowHold
  * for the organiser to read — the first is also what the reminder mails chase,
  * the second links the existing hand-cancellation lists; neither assigns or
  * cancels anything by itself.
+ *
+ * #613 adds the "Row tickets" tab (`RowTicketsPanel`): every row ticket of the
+ * event with its holders and seats, where the organiser changes a holder's
+ * seat, swaps two holders or moves the whole row. A row ticket in the table
+ * is moved to a row, never seated place by place, so its action opens the
+ * move dialog and the plan's "Give this place to" does not offer it.
  */
 type ClaimRow = {
     id: string;
@@ -45,6 +53,7 @@ type ClaimRow = {
     categoryNames: string[];
     createdAt: string | null;
     partial: boolean;
+    isRowTicket: boolean;
     admissions: { id: string; holderName: string | null }[];
 };
 
@@ -55,6 +64,7 @@ const props = defineProps<{
     canRelease: boolean;
     unpickedRowHolders: Konventix.Resources.Data.UnpickedRowHolderData[];
     pendingRowTickets: Konventix.Resources.Data.PendingRowTicketData[];
+    rowTickets: Konventix.Resources.Data.RowTicketData[];
 }>();
 
 const tab = ref('claims');
@@ -66,6 +76,16 @@ const tabs = computed<SeatAssignmentTab[]>(() => [
         label: trans('Seat claims'),
         count: props.claims.length,
     },
+    // #613: every row ticket of the event, with its holders and seats.
+    ...(props.rowTickets.length > 0
+        ? [
+              {
+                  value: 'rows',
+                  label: trans('Row tickets'),
+                  count: props.rowTickets.length,
+              },
+          ]
+        : []),
     ...(props.unpickedRowHolders.length > 0 ||
     props.pendingRowTickets.length > 0
         ? [
@@ -82,6 +102,19 @@ const tabs = computed<SeatAssignmentTab[]>(() => [
           ]
         : []),
 ]);
+
+/** The claims a single place can go to: a row ticket is moved, never seated by the plan. */
+const seatableClaims = computed(() =>
+    props.claims.filter((claim) => !claim.isRowTicket),
+);
+
+const moveOpen = ref(false);
+const moving = ref<ClaimRow | null>(null);
+
+function openMove(claim: ClaimRow): void {
+    moving.value = claim;
+    moveOpen.value = true;
+}
 
 const dialogOpen = ref(false);
 const selected = ref<ClaimRow | null>(null);
@@ -140,19 +173,31 @@ const columns: ColumnDef<ClaimRow>[] = [
     col.date<ClaimRow>('createdAt', { label: trans('Since'), style: 'date' }),
     col.actions<ClaimRow>(
         (claim) =>
-            props.canPlace
+            props.canPlace && claim.isRowTicket
                 ? [
                       {
-                          label: trans('Assign seat'),
-                          ariaLabel: trans('Assign seats for :name', {
-                              name:
-                                  claim.registrantName ?? claim.registrationId,
+                          label: trans('Move row'),
+                          ariaLabel: trans('Move :row to another row', {
+                              row: claim.registrantName ?? claim.registrationId,
                           }),
                           inline: true,
-                          onSelect: () => openDialog(claim),
+                          onSelect: () => openMove(claim),
                       },
                   ]
-                : [],
+                : props.canPlace
+                  ? [
+                        {
+                            label: trans('Assign seat'),
+                            ariaLabel: trans('Assign seats for :name', {
+                                name:
+                                    claim.registrantName ??
+                                    claim.registrationId,
+                            }),
+                            inline: true,
+                            onSelect: () => openDialog(claim),
+                        },
+                    ]
+                  : [],
         { label: (claim) => claim.registrantName ?? claim.registrationId },
     ),
 ];
@@ -212,7 +257,7 @@ const columns: ColumnDef<ClaimRow>[] = [
                     <template #place-actions="{ place, occupancy }">
                         <PlaceAssignControl
                             v-model:claim-id="chosenClaimId"
-                            :claims="props.claims"
+                            :claims="seatableClaims"
                             :state="occupancy?.state"
                             :can-place="props.canPlace"
                             @assign="
@@ -230,6 +275,20 @@ const columns: ColumnDef<ClaimRow>[] = [
                 :data="props.claims"
                 :get-row-id="(claim: ClaimRow) => claim.id"
                 :empty="{ message: $t('Every claim has a seat.') }"
+            />
+        </div>
+
+        <div
+            v-if="tabs.length > 1 && tab === 'rows'"
+            id="seat-assignment-panel-rows"
+            role="tabpanel"
+            aria-labelledby="seat-assignment-tab-rows"
+        >
+            <RowTicketsPanel
+                :event-id="props.event.id"
+                :row-tickets="props.rowTickets"
+                :can-place="props.canPlace"
+                :can-release="props.canRelease"
             />
         </div>
 
@@ -258,6 +317,13 @@ const columns: ColumnDef<ClaimRow>[] = [
             :claim="selected"
             :can-release="props.canRelease"
             :prefill-place-id="prefillPlaceId"
+        />
+        <RowMoveDialog
+            v-model:open="moveOpen"
+            :event-id="props.event.id"
+            :claim-id="moving?.id ?? null"
+            :title="moving?.registrantName ?? ''"
+            :people="moving?.admissions.length ?? 0"
         />
     </div>
 </template>
