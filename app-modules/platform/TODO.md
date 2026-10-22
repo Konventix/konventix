@@ -6,12 +6,16 @@
 
 ## Next
 
-- [ ] **Row tickets, 0.35.0** (ADR-0090, design
+- [x] **Row tickets, 0.35.0** (ADR-0090, design
       `docs/superpowers/specs/2026-10-22-row-tickets-design.md`): the
-      contracts `Seating\RowSeating` (bound by Resources, #612) and
-      `Seating\SeatUnitLedger` (bound by Registration, #611 — done:
-      `NoSeatUnitLedger` refuses, `SeatUnitAdjustment` is the answer), each
-      with a default that fails closed.
+      contracts `Seating\RowSeating` (bound by Resources, #612 — done:
+      `NoRowSeating` has no rows, `RowHoldRequest`/`RowHoldResult` cross the
+      boundary) and `Seating\SeatUnitLedger` (bound by Registration, #611 —
+      done: `NoSeatUnitLedger` refuses, `SeatUnitAdjustment` is the answer),
+      each with a default that fails closed. #612 also added
+      `Authorization\AfterSettlement`: `AfterCommit`'s delivery for an event
+      that must also survive the caller's rollback (a row hold that found no
+      row, a deadlock), delivered once no transaction is open.
 - [x] **Payment methods, 0.35.0** (#616, ADR-0091): the contract
       `Pricing\PaymentMethodCatalogue` (bound by Commerce; the default,
       `NoPaymentMethodCatalogue`, lists the keys without labels) for the

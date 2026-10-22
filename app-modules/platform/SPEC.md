@@ -371,6 +371,14 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   `replayed`), refuses a growth no quota can take with nothing written and
   applies a `changeId` once (`NoSeatUnitLedger` by default refuses every
   adjustment as `unavailable`; Registration binds `RegistrationSeatUnitLedger`).
+  `Seating\RowSeating` (#612, ADR-0090) is Registration's way to take a whole
+  row for a row ticket inside its submission transaction without importing
+  Resources: `fittingRows(brandId, eventId, resourceTypeIds, minSeats,
+  maxSeats)` counts the completely empty fitting rows, `holdRow(RowHoldRequest)`
+  takes the smallest one and answers a `RowHoldResult` (claim, row, label, seat
+  count, hold deadline) or null, a deadlock left uncaught for the caller
+  (`NoRowSeating` by default has no rows; Resources binds
+  `ResourcesRowSeating`).
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
   (Identity implements it).
 - **The sponsor contracts** (0.23.4, competition sponsors and prizes design D-CSP-04, D-CSP-08) — `Sponsors\SponsorDisplay` (Sponsoring binds it; `NoSponsorDisplay` is the default: nothing to show) and `Sponsors\SponsorUsage`, which adds up the `SponsorUsageCounter`s modules tag with `SponsorUsage::TAG` (Competition's prizes), so Sponsoring's delete guard never reads another module's table.

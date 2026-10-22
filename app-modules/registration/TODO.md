@@ -29,14 +29,18 @@
       `Platform\Seating\SeatUnitLedger` bound here, no waitlist for a row
       type, `ReduceRegistrationQuantity` and `AmendRegistration` refusing a row
       registration, ticket-stats in seats, the console's "1 row · 6 people ·
-      10 seats" (the public attendee count stays as it is). Left for #612:
-      `SubmitRegistration` calling `RowSeating::holdRow()` before the quota,
-      the sold-out state of the form and the block, and the bank-transfer path
-      (the row kept while pending, released by `cancelled_unpaid`) — setting
-      `quota_units` to the held row's seats before the quota consumption
-      `SubmitRegistration` already runs on `quotaUnits()`, and turning a quota
-      refusal of a row type into the `quantity` form error. A demo row ticket
-      (`SeedDemoData`) waits for #610's rows and #612's hold.
+      10 seats" (the public attendee count stays as it is). Done in #612
+      (SPEC "As built (#612)"): `SubmitRegistration` calling
+      `RowSeating::holdRow()` before the quota with the clock only for an
+      `instant` type without approval, `quota_units` from the held row, a
+      quota refusal of a row type as the `quantity` form error, the
+      controller's "try again" on a deadlock, the sold-out state of the form
+      and the block (`fittingRows()`), the bank-transfer path tested end to
+      end (row kept while pending, released with its units by
+      `cancelled_unpaid`), and the demo row ticket "Clan row" on the LAN
+      events. Left: an invoice chosen at checkout on an `instant` row type
+      (#619) still holds on the clock until it is chosen; the pending list
+      (#614) reads approval and deferral from Resources' claim.
 
 - [x] `ticket-stats` static-page block (0.34.0, F2a, #601; D-REG-25,
       D-REG-26). `Blocks\TicketStatsBlock` (viewer-independent, limited at

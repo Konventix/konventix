@@ -45,6 +45,7 @@ final class ResourcesGauges implements Collector
         $snapshots = app(GaugeSnapshots::class);
         $snapshots->define('resources', fn (): array => [
             'resource_seat_claims_unplaced' => $this->unplacedClaims(),
+            'resource_row_claims_without_row' => $this->rowClaimsWithoutRow(),
         ]);
 
         Prometheus::addGauge('Seat claims unplaced')
@@ -54,6 +55,12 @@ final class ResourcesGauges implements Collector
             ->helpText('Seat claims whose registrant has not picked a place yet, by event.')
             ->value($snapshots->reader('resources', 'resource_seat_claims_unplaced'));
 
+        Prometheus::addGauge('Row tickets without a row')
+            ->name('resource_row_claims_without_row')
+            ->label('brand')
+            ->helpText('Row tickets paid or awaiting a deferred payment that hold no row.')
+            ->value($snapshots->reader('resources', 'resource_row_claims_without_row'));
+
         Prometheus::addGauge('Hold sweep heartbeat')
             ->name('resource_hold_sweep_last_run_timestamp_seconds')
             ->helpText('When resources:expire-holds last finished a run.')
@@ -62,6 +69,37 @@ final class ResourcesGauges implements Collector
 
                 return $at === null ? [] : [[(float) $at->getTimestamp(), []]];
             });
+    }
+
+    /**
+     * Row claims the confirmation (or the deferral) reached that hold no row
+     * (ADR-0090, design §6.4, R1): the hold ran out and every fitting row
+     * was taken meanwhile, or the quota refused the seats of another one.
+     * `KonventixRowTicketWithoutRow` fires on it; the organiser moves the row
+     * ticket or refunds it.
+     *
+     * @return list<array{0: int, 1: list<string>}>
+     */
+    private function rowClaimsWithoutRow(): array
+    {
+        $slugs = Brand::query()->pluck('slug', 'id');
+
+        $rows = [];
+
+        foreach (ResourceClaim::withoutBrandScope()
+            ->rowClaims()
+            ->where('state', ClaimState::Unplaced)
+            ->whereNotNull('confirmed_at')
+            ->selectRaw('brand_id, count(*) as without_row')
+            ->groupBy('brand_id')
+            ->get() as $row) {
+            $rows[] = [
+                (int) $row->getAttribute('without_row'),
+                [(string) ($slugs[$row->brand_id] ?? BrandSlugs::UNKNOWN)],
+            ];
+        }
+
+        return $rows;
     }
 
     /**

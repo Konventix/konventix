@@ -33,6 +33,9 @@ final class ResourcesMetrics
 
     public const array PLAN_SAVE_OUTCOMES = ['saved', 'conflict', 'invalid', 'stale'];
 
+    /** Row tickets (ADR-0090, design §12): what became of a row, `RowHoldRecorded`'s outcomes. */
+    public const array ROW_HOLD_OUTCOMES = ['held', 'confirmed', 'retaken', 'none_free', 'lost_race', 'deadlock', 'expired'];
+
     /** @return list<MetricDefinition> */
     public static function definitions(): array
     {
@@ -45,6 +48,10 @@ final class ResourcesMetrics
             new MetricDefinition('resource_plan_saves_total', MetricKind::Counter, 'Plan saves by outcome: saved, conflict, invalid, stale.', ['brand', 'outcome']),
             new MetricDefinition('resource_seat_claims_unplaced', MetricKind::Gauge, 'Seat claims whose registrant has not picked a place yet, by event.', ['brand', 'event']),
             new MetricDefinition('resource_hold_sweep_last_run_timestamp_seconds', MetricKind::Gauge, 'When resources:expire-holds last finished a run.'),
+            // ADR-0090 §12: the row a row ticket books at checkout, from hold
+            // to confirmation, and the confirmed row tickets left without one.
+            new MetricDefinition('resource_row_holds_total', MetricKind::Counter, 'Row ticket rows by outcome: held, confirmed, retaken, none_free, lost_race, deadlock, expired.', ['brand', 'outcome']),
+            new MetricDefinition('resource_row_claims_without_row', MetricKind::Gauge, 'Row tickets paid or awaiting a deferred payment that hold no row.', ['brand']),
         ];
     }
 }

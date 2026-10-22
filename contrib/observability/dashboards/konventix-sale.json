@@ -3007,7 +3007,121 @@
       "id": 59
     },
     {
-      "id": 60,
+      "type": "stat",
+      "title": "Row tickets without a row",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 12,
+        "y": 164
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_resource_row_claims_without_row{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Row tickets paid or awaiting a transfer whose row hold ran out while every fitting row was taken (ADR-0090, R1). KonventixRowTicketWithoutRow fires after five minutes; the organiser moves the row ticket or refunds it.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 60
+    },
+    {
+      "type": "timeseries",
+      "title": "Row holds per hour by outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 164
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, outcome) (increase(konventix_resource_row_holds_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "held at checkout, confirmed by the payment or the deferral, retaken after the hold ran out, expired by the sweep; none_free is a sold-out row ticket, lost_race a single ticket that won a place of a candidate row, deadlock a submission the buyer must retry.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 61
+    },
+    {
+      "id": 62,
       "type": "row",
       "title": "Holders and invites",
       "collapsed": false,
@@ -3072,7 +3186,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 61
+      "id": 63
     },
     {
       "type": "stat",
@@ -3127,7 +3241,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 62
+      "id": 64
     },
     {
       "type": "stat",
@@ -3182,7 +3296,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 63
+      "id": 65
     },
     {
       "type": "stat",
@@ -3236,7 +3350,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 64
+      "id": 66
     },
     {
       "type": "stat",
@@ -3290,7 +3404,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 65
+      "id": 67
     },
     {
       "type": "stat",
@@ -3349,7 +3463,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 66
+      "id": 68
     },
     {
       "type": "timeseries",
@@ -3403,7 +3517,7 @@
           "sort": "desc"
         }
       },
-      "id": 67
+      "id": 69
     },
     {
       "type": "timeseries",
@@ -3457,7 +3571,7 @@
           "sort": "desc"
         }
       },
-      "id": 68
+      "id": 70
     },
     {
       "type": "timeseries",
@@ -3511,7 +3625,7 @@
           "sort": "desc"
         }
       },
-      "id": 69
+      "id": 71
     },
     {
       "type": "stat",
@@ -3566,7 +3680,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 70
+      "id": 72
     },
     {
       "type": "timeseries",
@@ -3621,7 +3735,7 @@
           "sort": "desc"
         }
       },
-      "id": 71
+      "id": 73
     },
     {
       "type": "stat",
@@ -3676,7 +3790,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 72
+      "id": 74
     },
     {
       "type": "timeseries",
@@ -3730,7 +3844,7 @@
           "sort": "desc"
         }
       },
-      "id": 73
+      "id": 75
     },
     {
       "type": "timeseries",
@@ -3785,10 +3899,10 @@
           "sort": "desc"
         }
       },
-      "id": 74
+      "id": 76
     },
     {
-      "id": 75,
+      "id": 77,
       "type": "row",
       "title": "Tickets and calendars",
       "collapsed": false,
@@ -3853,7 +3967,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 76
+      "id": 78
     },
     {
       "type": "stat",
@@ -3907,7 +4021,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 77
+      "id": 79
     },
     {
       "type": "stat",
@@ -3962,7 +4076,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 78
+      "id": 80
     },
     {
       "type": "timeseries",
@@ -4026,7 +4140,7 @@
           "sort": "desc"
         }
       },
-      "id": 79
+      "id": 81
     },
     {
       "type": "timeseries",
@@ -4080,7 +4194,7 @@
           "sort": "desc"
         }
       },
-      "id": 80
+      "id": 82
     }
   ]
 }

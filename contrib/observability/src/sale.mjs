@@ -606,6 +606,33 @@ export default dashboard({
                 ],
                 { w: 8 },
             ),
+            stat(
+                'Row tickets without a row',
+                [
+                    prom(
+                        `sum(konventix_resource_row_claims_without_row{${J}})`,
+                    ),
+                ],
+                {
+                    description:
+                        'Row tickets paid or awaiting a transfer whose row hold ran out while every fitting row was taken (ADR-0090, R1). KonventixRowTicketWithoutRow fires after five minutes; the organiser moves the row ticket or refunds it.',
+                    thresholds: thresholds('green', [1, 'red']),
+                },
+            ),
+            timeseries(
+                'Row holds per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_resource_row_holds_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 8,
+                    description:
+                        'held at checkout, confirmed by the payment or the deferral, retaken after the hold ran out, expired by the sweep; none_free is a sold-out row ticket, lost_race a single ticket that won a place of a candidate row, deadlock a submission the buyer must retry.',
+                },
+            ),
         ]),
         row('Holders and invites', [
             stat(

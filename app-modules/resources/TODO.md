@@ -21,16 +21,32 @@
           document, `seatRows` and `seatRowId` included: harmless today (a row
           label is what the buyer is meant to see), but #613 decides what the
           picker needs and should whitelist it like the public plan.
-    - [ ] The demo plan is still an empty "awaiting layout" hall, so the demo
+    - [x] The demo plan is still an empty "awaiting layout" hall, so the demo
           data has no row; the slice that adds a demo row ticket (design §13)
-          gives that plan places and a row at the same time.
+          gives that plan places and a row at the same time. Done in #612:
+          the LAN plan gets "Reihe 1" (eight seats, groups only) and the
+          "Clan row" ticket takes it.
     - [ ] `resource_claims.group_name` joins the claim's GDPR export and
           erasure with the slice that writes it (#615).
-  - [ ] #612 The checkout row hold: `Platform\Seating\RowSeating`,
-        `HoldRowForRegistration` (first fit, smallest fitting row, `SKIP
-        LOCKED`, all-or-nothing in a savepoint, 30-minute clock),
-        `ConfirmRowClaim`, the sweep expiring per claim, the row race in
-        `resources:probe-seat-race` (design §6).
+  - [x] #612 The checkout row hold: `Platform\Seating\RowSeating` bound by
+        `Seating\ResourcesRowSeating`, `HoldRowForRegistration` (first fit,
+        smallest fitting row, `SKIP LOCKED`, all-or-nothing in a savepoint,
+        30-minute clock or none), `ConfirmRowClaim` (confirm, re-take, the
+        quota through `SeatUnitLedger`, `confirmed_at`), the sweep expiring
+        per claim, `FulfilResourceClaims` holding in id order, the row race in
+        `resources:probe-seat-race --row`, `resource_row_holds_total`, the
+        gauge `resource_row_claims_without_row` and
+        `KonventixRowTicketWithoutRow`, the demo row ("Reihe 1") on the LAN
+        plan (design §6, SPEC "As built"). Follow-ups it leaves:
+    - [ ] `PlaceClaimForOperator` and `AssignPlacesToRegistration` still treat
+          an `unplaced` row claim like a single one (an organiser could place
+          single seats for it): #613 refuses the re-pick and seats holders
+          in the row only.
+    - [ ] A confirmed row ticket without a row has no action of its own on
+          the unplaced page yet; it is listed first, and the organiser's move
+          (`MoveRowClaim`) is #613's.
+    - [ ] The design's §10 trailing `seatRowId`/`seatRowLabel` on the
+          booking events are not added here (#615 needs them for display).
   - [ ] #613 Seats inside the row: holder-only pick in the row, unbind
         instead of release, the paths that must not unseat a row,
         `MoveRowClaim` with position mapping, `SwapRowSeats`, the Row tickets

@@ -57,6 +57,7 @@ final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
      * @param  string|null  $claimId  the seat claim this booking fulfils (S3)
      * @param  string|null  $amendmentId  the registration amendment that produced it — idempotency key with `registrationId`
      * @param  string|null  $label  snapshot label; defaults to the resource's current label
+     * @param  int|null  $holdMinutes  the clock of this hold, overriding the category's `hold_minutes`; 0 holds without a clock (row tickets, ADR-0090)
      */
     public function handle(
         Resource $resource,
@@ -70,8 +71,9 @@ final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
         ?string $amendmentId = null,
         ?string $label = null,
         ?string $admissionId = null,
+        ?int $holdMinutes = null,
     ): ResourceBooking {
-        return DB::transaction(function () use ($resource, $holderType, $holderId, $startsAt, $endsAt, $quantity, $registrationId, $claimId, $amendmentId, $label, $admissionId): ResourceBooking {
+        return DB::transaction(function () use ($resource, $holderType, $holderId, $startsAt, $endsAt, $quantity, $registrationId, $claimId, $amendmentId, $label, $admissionId, $holdMinutes): ResourceBooking {
             $type = $resource->resourceTypeUnscoped();
 
             // A unit is one thing. Booking "two" of it would write one row
@@ -93,6 +95,10 @@ final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
                 $this->guardRemainingCapacity($resource, $startsAt, $endsAt, $quantity);
             }
 
+            // A seat category holds without a clock (0); a row ticket's
+            // checkout passes its own (`resources.row_hold_minutes`, ADR-0090).
+            $minutes = $holdMinutes ?? $type->hold_minutes;
+
             $booking = new ResourceBooking([
                 'resource_id' => $resource->id,
                 'holder_type' => $holderType,
@@ -113,7 +119,7 @@ final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
                 'ends_at' => $endsAt,
                 // A type with hold_minutes 0 holds without a clock: the
                 // caller confirms in the same transaction (seat picks, S3).
-                'hold_expires_at' => $type->hold_minutes > 0 ? now()->addMinutes($type->hold_minutes) : null,
+                'hold_expires_at' => $minutes > 0 ? now()->addMinutes($minutes) : null,
             ]);
             // brand_id from the resource, not ambient context (ADR-0010).
             $booking->forceFill(['brand_id' => $resource->brand_id]);

@@ -42,6 +42,7 @@ use Konventix\Resources\Enums\SeatingMode;
  * @property int|null $row_seats_max
  * @property string|null $group_name
  * @property CarbonImmutable|null $operator_changed_at
+ * @property CarbonImmutable|null $confirmed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -86,6 +87,24 @@ class ResourceClaim extends Model
     }
 
     /**
+     * Row claims only (ADR-0090): a claim made from a row grant carries its
+     * size range from the start, before any row is held.
+     *
+     * @param  Builder<ResourceClaim>  $query
+     * @return Builder<ResourceClaim>
+     */
+    public function scopeRowClaims(Builder $query): Builder
+    {
+        return $query->whereNotNull($query->qualifyColumn('row_seats_min'));
+    }
+
+    /** A claim of a row ticket (ADR-0090): it books a whole row or nothing. */
+    public function isRowClaim(): bool
+    {
+        return $this->row_seats_min !== null && $this->row_seats_max !== null;
+    }
+
+    /**
      * @return HasMany<ResourceBooking, $this>
      */
     public function bookings(): HasMany
@@ -117,6 +136,7 @@ class ResourceClaim extends Model
             'row_seats_min' => 'integer',
             'row_seats_max' => 'integer',
             'operator_changed_at' => 'immutable_datetime',
+            'confirmed_at' => 'immutable_datetime',
         ];
     }
 

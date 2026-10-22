@@ -8,6 +8,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\Concerns\ShortCircuitsInactiveModule;
 use Konventix\Registration\Events\RegistrationAwaitingDeferredSettlement;
+use Konventix\Resources\Actions\ConfirmRowClaim;
 use Konventix\Resources\Actions\CreateSeatClaims;
 use Konventix\Resources\Actions\FulfilResourceClaims;
 
@@ -19,6 +20,11 @@ use Konventix\Resources\Actions\FulfilResourceClaims;
  * `RegistrationConfirmed` finds the claims already there: both Actions are
  * idempotent per `(registration_id, amendment_id)`. Release paths are the
  * existing ones (`RegistrationCancelled`, `RegistrationRejected`).
+ *
+ * A row ticket's row is confirmed here (ADR-0090 point 4, design §6.5): held
+ * since the checkout, it is kept with no clock while the transfer or the door
+ * payment is open, and only an operator's cancellation of the unpaid order
+ * (`cancelled_unpaid`) releases it — nothing does on a schedule.
  *
  * Gated on the payload's brand, not the ambient one — the deferral may be
  * announced from any host.
@@ -47,6 +53,18 @@ final class FulfilClaimsOnRegistrationAwaitingDeferredSettlement
             registrationId: $event->registrationId,
             eventId: $event->eventId,
             brandId: $event->brandId,
+            grants: $event->grants,
+        );
+
+        // A row ticket's row (ADR-0090, design §6.4): held since the
+        // checkout, confirmed now — or taken again if its clock ran out.
+        // Before CreateSeatClaims, which leaves a row grant to it.
+        $system->dispatch(
+            ConfirmRowClaim::class,
+            registrationId: $event->registrationId,
+            eventId: $event->eventId,
+            brandId: $event->brandId,
+            registrantUserId: $event->registrantUserId,
             grants: $event->grants,
         );
 

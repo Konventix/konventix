@@ -46,6 +46,11 @@ type Props = {
     alternativeRegistrationTypeId: string | null;
     alternativeRegistrationTypeName: string | null;
     /**
+     * A row ticket with no completely empty fitting row left (#612): the
+     * form says so and offers no submission.
+     */
+    rowSoldOut: boolean;
+    /**
      * Compliance's contributions to this page's own `registration.consent`
      * slot (ADR-0066 §6.2, §7.1) — the legal texts this registration is
      * under. Rendered by component name, never by import: the page does not
@@ -158,6 +163,29 @@ const consentRequired = props.consentSlots.some(
                         {{ errors.registrationType }}
                     </div>
 
+                    <!--
+                        #612: a row ticket has no number to choose, so its
+                        refusals — no row free any more, or a row that could
+                        not be reserved this instant — lead the form like the
+                        sale-window refusal above.
+                    -->
+                    <div
+                        v-if="!offersQuantity && errors.quantity"
+                        role="alert"
+                        class="rounded-surfaces-inset edge-surfaces border-danger/30 bg-danger/10 p-3 text-sm text-text"
+                        data-test="row-ticket-refusal"
+                    >
+                        {{ errors.quantity }}
+                    </div>
+                    <p
+                        v-else-if="props.rowSoldOut"
+                        role="status"
+                        class="rounded-surfaces-inset edge-surfaces border-border bg-surface-muted p-3 text-sm text-text"
+                        data-test="row-ticket-sold-out"
+                    >
+                        {{ $t('No row for this ticket is free any more.') }}
+                    </p>
+
                     <div v-if="offersQuantity" class="grid gap-2">
                         <Label :for="quantity.id">{{ $t('How many?') }}</Label>
                         <Input
@@ -257,6 +285,7 @@ const consentRequired = props.consentSlots.some(
                         <Button
                             :disabled="
                                 processing ||
+                                props.rowSoldOut ||
                                 !conditionsSatisfied ||
                                 (consentRequired && !acceptedLegalTexts)
                             "

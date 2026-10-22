@@ -54,6 +54,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Seating\RowSeating;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationAwaitingDeferredSettlement;
@@ -78,6 +79,7 @@ use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingHeld;
 use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\ResourceBookingReleased;
+use Konventix\Resources\Events\RowHoldRecorded;
 use Konventix\Resources\Gdpr\ResourcesGdprHandler;
 use Konventix\Resources\Imports\ResourcesImportSummary;
 use Konventix\Resources\Listeners\ForgetAnonymizedSeatPerson;
@@ -86,6 +88,7 @@ use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationAwaitingDeferredSett
 use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationConfirmed;
 use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
+use Konventix\Resources\Listeners\Metrics\RecordRowHoldMetrics;
 use Konventix\Resources\Listeners\MoveResourcesDataOnAccountsMerged;
 use Konventix\Resources\Listeners\ProjectAdmission;
 use Konventix\Resources\Listeners\ProjectCompetition;
@@ -108,6 +111,7 @@ use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
 use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
+use Konventix\Resources\Seating\ResourcesRowSeating;
 use Konventix\Resources\Support\BuildRegistrationSeatCard;
 use Konventix\Resources\Support\BuildSeatLocatorSlot;
 use Konventix\Resources\Support\BuildSeatSummary;
@@ -140,6 +144,10 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     protected function registerBindings(): void
     {
         $this->app->tag([ResourcesImportSummary::class], 'konventix.import-summary');
+
+        // Platform's `Seating\RowSeating` (#612, ADR-0090): a row ticket's
+        // submission takes a whole fitting empty row here.
+        $this->app->bind(RowSeating::class, ResourcesRowSeating::class);
     }
 
     /**
@@ -542,6 +550,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             RecordBookingMetrics::class,
         );
         Event::listen([PlanSaved::class, PlanSaveRefused::class], RecordPlanMetrics::class);
+        Event::listen(RowHoldRecorded::class, RecordRowHoldMetrics::class);
 
         // #285: claims, seating tickets and operator-held places follow an
         // account merge, inside the merge transaction. Ungated.
