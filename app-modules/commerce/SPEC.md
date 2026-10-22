@@ -1537,9 +1537,11 @@ ADR-0081 point 3.
   allow the transfer.
 - **The default** (built, #617, D-COM-37) is pre-selected:
   `Settlement\DefaultPaymentMethod` answers over the offer it is handed —
-  the lines' shared type default (every live line carries the same one and
-  it is offered; a line without one, a product or a type that left it to the
-  brand, does not share it), else `commerce_brand_settings.default_payment_method`
+  the type default the lines agree on among the offered methods (a line
+  without one, a product or a type that left it to the brand, is neutral;
+  the default most lines name wins, a tie goes to the brand default when it
+  is among the tied, else to offer order — operator, 2026-10-23), else
+  `commerce_brand_settings.default_payment_method`
   when it is offered, else the first offered in `PaymentMethodKeys::ALL`
   order (the connectable providers, invoice last). It never offers anything
   itself: `choiceFor()` answers a method key over the accounts and, where

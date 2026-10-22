@@ -107,8 +107,9 @@
   `forOrder()` does the same over the order's lines, so "Pay now" and the pay
   link offer what the checkout offered.
 - **Default** (`DefaultMethod::for(lines, offered, brandSettings)`): the
-  lines' type default when every line carries the same one and it is
-  offered; else the brand's `default_payment_method` if offered; else the
+  type default the lines agree on among the offered methods (a line without
+  one is neutral; most lines win; a tie goes to the brand default when it is
+  among the tied, else to offer order — operator, 2026-10-23); else the brand's `default_payment_method` if offered; else the
   first offered (`CONNECTABLE` order, invoice last). A single-line cart is the
   first rule.
 - **Empty offer** → the refusal ADR-0081 point 3 already shows for "no

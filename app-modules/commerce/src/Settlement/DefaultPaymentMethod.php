@@ -22,12 +22,16 @@ use Konventix\Platform\Pricing\PaymentMethodKeys;
  * widens it, never offers anything itself and never reaches for a method that
  * is not in the list it was given. Three rules, in this order:
  *
- *  1. **The lines' shared type default**, when every line carries the same
- *     one and it is offered. A line without one — a product, a type that left
- *     it to the brand — does not share it: its default *is* the brand's, so
- *     a cart of a ticket that wants a transfer and a T-shirt that wants
- *     whatever the brand wants has no shared default (D-COM-38's "if every
- *     item shares it"). A single-line cart is this rule or the next one.
+ *  1. **A type default the lines agree on**, among the methods on offer —
+ *     which are already the ones every line allows. A line without a default
+ *     of its own (a product, a type that left it to the brand) is neutral, so
+ *     a ticket that wants a transfer and a T-shirt that wants nothing in
+ *     particular tick the transfer (operator, 2026-10-23, amending D-COM-38's
+ *     "if every item shares it"). When lines name different offered
+ *     defaults, the one most lines name wins; a tie goes to the brand's
+ *     default when it is among the tied, else to offer order. A default
+ *     that is not offered is no opinion. A single-line cart is this rule or
+ *     the next one.
  *  2. **The brand's default** (`commerce_brand_settings.default_payment_method`),
  *     when it is offered. Disconnecting the account leaves the setting in
  *     place and it simply stops matching.
@@ -57,10 +61,10 @@ final class DefaultPaymentMethod
             return null;
         }
 
-        $shared = $this->sharedDefault($lineDefaults);
+        $agreed = $this->agreedLineDefault($lineDefaults, $offered, $brandDefault);
 
-        if ($shared !== null && in_array($shared, $offered, true)) {
-            return $shared;
+        if ($agreed !== null) {
+            return $agreed;
         }
 
         if ($brandDefault !== null && in_array($brandDefault, $offered, true)) {
@@ -158,16 +162,33 @@ final class DefaultPaymentMethod
     }
 
     /**
-     * The one default every line carries, or null — no lines, a line with
-     * none, or lines that disagree.
+     * The offered default most lines name, lines without one left out; null
+     * when no line names an offered method. A tie goes to the brand's default
+     * when it is one of the tied, else to the earlier method in offer order,
+     * so the answer never depends on the order of the lines.
      *
      * @param  list<string|null>  $lineDefaults
+     * @param  list<string>  $offered
      */
-    private function sharedDefault(array $lineDefaults): ?string
+    private function agreedLineDefault(array $lineDefaults, array $offered, ?string $brandDefault): ?string
     {
-        $distinct = array_values(array_unique($lineDefaults));
+        $votes = array_count_values(array_values(array_filter(
+            $lineDefaults,
+            static fn (?string $default): bool => $default !== null && in_array($default, $offered, true),
+        )));
 
-        return count($distinct) === 1 ? $distinct[0] : null;
+        if ($votes === []) {
+            return null;
+        }
+
+        $most = max($votes);
+        $tied = array_keys(array_filter($votes, static fn (int $count): bool => $count === $most));
+
+        if ($brandDefault !== null && in_array($brandDefault, $tied, true)) {
+            return $brandDefault;
+        }
+
+        return self::inOfferOrder(array_map(strval(...), $tied))[0];
     }
 
     /**
