@@ -1482,9 +1482,9 @@ by design. `tests/Unit/ArchitectureTest.php` pins it.
 
 Decision log Round 12 (D-COM-36 … D-COM-39), design
 `docs/superpowers/specs/2026-10-22-payment-methods-design.md`, slices #616
-… #619. The line columns and the catalogue are built (#616); the offer, the
-default and invoice at checkout are planned. Amends ADR-0046, ADR-0071,
-ADR-0080 point 2 and ADR-0081 point 3.
+… #619. The line columns and the catalogue (#616) and the intersection with
+its refusal (#618) are built; the default and invoice at checkout are
+planned. Amends ADR-0046, ADR-0071, ADR-0080 point 2 and ADR-0081 point 3.
 
 - **What a line allows** (built, #616). `cart_lines` carry the type's
   `payment_methods`, `default_payment_method` and `terms_days` from
@@ -1495,12 +1495,41 @@ ADR-0080 point 2 and ADR-0081 point 3.
   the columns, an old payload — allows every account and not invoice
   (`allowedPaymentMethods()` on both models). A direct order (an
   invoice-only type's, whose route is its invoice) keeps its lines bare, so
-  its pay page offers what it offers today. Nothing acts on the columns yet.
-- **The offer** (`OfferedSettlementAccounts`): the brand's payer-selectable
-  accounts ∩ every live line's list, then the existing narrowings (no
-  `on_site` for products only, D-COM-35), plus `invoice` when every line
-  lists it. An empty offer is ADR-0081 point 3's refusal with a hint naming
-  the items to pay separately. One order per checkout, one route per order.
+  its pay page offers what it offers today.
+- **The offer** (built, #618; `OfferedSettlementAccounts`): the brand's
+  payer-selectable accounts ∩ every live line's list (a removed line, #219,
+  does not count), together with the existing narrowings (no `on_site` for
+  products only, D-COM-35). `displayForCart()`, `forCart()` and `fitsCart()`
+  read the cart's lines, `forOrder()` the order lines that carry a list, so
+  the pay pages and `StartOrderPayment` offer and re-vet what the checkout
+  did; `PlaceOrderFromCart::guardAccountOffered()` re-asks `fitsCart()`.
+  A list narrows accounts by provider key: a key the brand has not connected
+  is simply not there, `invoice` is never an account. The cart does not offer
+  invoice itself yet (#619): a list of invoice only leaves the offer empty
+  and, because the lines then do share a method, no advice to split. One
+  order per checkout, one route per order.
+- **The refusal** (built, #618): an offer the lists emptied, while the brand
+  has accounts that the cart's other narrowings leave, is ADR-0081 point 3's
+  refusal with a sentence that names the items
+  (`OfferedSettlementAccounts::conflictForCart()`, worded by
+  `PaymentMethodConflict`). Items that each allow something and nothing in
+  common are grouped by what they allow — “These items share no payment
+  method, so they cannot be paid in one order: “Aussteller-Paket” (Invoice);
+  “Getränke” (Stripe, …). Please check them out separately.” An item whose
+  list holds nothing the cart could offer (a method the brand has not
+  connected, a transfer D-COM-35 withheld) is told apart, because splitting
+  does not help it: “What these items allow is not offered for this order …
+  Please contact the organizer.” The cart page shows the sentence as
+  `CartData::$paymentMethodsProblem` (`CartPaymentMethodsProblem.vue`, an
+  alert beside where the Continue buttons would be, in place of the “no way
+  to pay” note), `CartController::choose()` answers a stale choice with it
+  and `PlaceOrderFromCart` refuses with it
+  (`CartCheckoutRefusedException::noSharedPaymentMethod()`, a 409). A brand
+  with no account at all, and a €0 cart (spec §8, no method is chosen), keep
+  their old behaviour. The pay pages of an existing order give no such
+  sentence: an order is not split, and an empty offer there reads as before.
+  `CartData::$transferNotice` blames D-COM-35 only when the lines' lists
+  allow the transfer.
 - **The default** is pre-selected: the lines' shared type default, else
   `commerce_brand_settings.default_payment_method` (on
   `CommerceBrandSettingsCard`), else the first offered. Step one is one

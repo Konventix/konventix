@@ -240,7 +240,14 @@ final class CartController
                 $cart === null || $priced === null ? [] : $this->droppedNotice($request, $cart, $priced),
                 // #182: a buyer back after the sweep sees why, not an empty cart.
                 $cart === null && $this->dispatcher->query(MyExpiredCartQuery::class)->exists(),
-                ...[...$this->fulfillmentOf($cart, $lines, $variantsById), 'transferNotice' => $this->transferNotice($brand->id, $cart, $accounts)],
+                ...[
+                    ...$this->fulfillmentOf($cart, $lines, $variantsById),
+                    'transferNotice' => $this->transferNotice($brand->id, $cart, $accounts, $lines),
+                    // Nothing is owed on a €0 cart (spec §8): no method is chosen.
+                    'paymentMethodsProblem' => $cart === null || $priced === null || $priced->isZeroTotal()
+                        ? null
+                        : $this->offered->conflictForCart($cart, $lines, $variantsById, $accounts),
+                ],
             )->toArray(),
         ]);
     }
@@ -250,11 +257,15 @@ final class CartController
      * use — its goods are collected at an event too soon for one — is
      * explained rather than silently missing from the buttons.
      *
+     * Said only where the rule is what keeps the transfer out: a line whose
+     * ticket type does not list it (ADR-0091) would keep it out anyway.
+     *
      * @param  SupportCollection<int, SettlementAccount>  $accounts  the cart's offer
+     * @param  Collection<int, CartLine>  $lines
      */
-    private function transferNotice(string $brandId, ?Cart $cart, SupportCollection $accounts): ?string
+    private function transferNotice(string $brandId, ?Cart $cart, SupportCollection $accounts, Collection $lines): ?string
     {
-        if ($cart === null || ! $this->offered->withholdsTransfer($this->offered->displayForBrand($brandId), $accounts)) {
+        if ($cart === null || ! $this->offered->withholdsTransfer($this->offered->displayForBrand($brandId), $accounts, $lines)) {
             return null;
         }
 
@@ -465,7 +476,10 @@ final class CartController
 
             if ($account === null) {
                 throw ValidationException::withMessages([
-                    'account' => __('Choose one of the offered payment options.'),
+                    // D-COM-38: lines that share no method are told apart from
+                    // a stale choice — the page behind this redirect shows the
+                    // same sentence.
+                    'account' => $this->offered->conflictForCart($cart) ?? __('Choose one of the offered payment options.'),
                 ]);
             }
 

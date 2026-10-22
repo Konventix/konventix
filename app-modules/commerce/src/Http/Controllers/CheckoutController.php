@@ -1063,7 +1063,8 @@ class CheckoutController
 
     /**
      * Every account the payer may choose from (ADR-0046, ADR-0071): the
-     * shared predicate, narrowed for a shop-only cart order.
+     * shared predicate, narrowed for a shop-only cart order and by the lists
+     * of payment methods the order lines carry (ADR-0091 point 4).
      *
      * @return Collection<int, SettlementAccount>
      */

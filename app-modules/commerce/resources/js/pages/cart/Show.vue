@@ -18,6 +18,7 @@ import { index as shopIndex } from '@/routes/commerce/shop';
 import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
 import CartBillingFields from '../../components/CartBillingFields.vue';
 import CartCoupons from '../../components/CartCoupons.vue';
+import CartPaymentMethodsProblem from '../../components/CartPaymentMethodsProblem.vue';
 import CartRemovedLines from '../../components/CartRemovedLines.vue';
 import CartTotals from '../../components/CartTotals.vue';
 import FulfillmentNote from '../../components/FulfillmentNote.vue';
@@ -59,6 +60,11 @@ import FulfillmentNote from '../../components/FulfillmentNote.vue';
  * for a fulfillment reason (two kinds of handover, no ticket, no pickup
  * point), that reason — `cart.fulfillmentProblem` — with the Continue
  * buttons disabled and described by it. The server refuses regardless.
+ *
+ * D-COM-38 (ADR-0091 point 4): where the lines' ticket types share no payment
+ * method the brand's accounts could carry, `cart.paymentMethodsProblem` names
+ * the items and asks for separate checkouts, in its own block
+ * (`CartPaymentMethodsProblem`) apart from the account choice.
  */
 type CartLine = Konventix.Commerce.Data.CartLineData;
 type Cart = Konventix.Commerce.Data.CartData;
@@ -500,10 +506,20 @@ const lapsed = computed(
             </p>
 
             <!--
+                D-COM-38: lines whose ticket types share no payment method
+                are refused with a sentence naming the items, in place of the
+                "no way to pay" note below (the brand does have accounts).
+            -->
+            <CartPaymentMethodsProblem
+                v-if="cart.paymentMethodsProblem"
+                :message="cart.paymentMethodsProblem"
+            />
+
+            <!--
                 #75: how and when what was bought arrives has to be stated
                 before the order is placed, not only in the confirmation.
             -->
-            <p class="text-sm text-text-muted">
+            <p v-else class="text-sm text-text-muted">
                 {{ fulfilmentNote(cart.accounts.length > 0 || cart.zeroTotal) }}
             </p>
 
