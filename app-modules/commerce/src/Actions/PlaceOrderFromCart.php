@@ -111,7 +111,9 @@ use LogicException;
  * deposit gets a second order line right after it — label "Deposit — …", the
  * same quantity, the goods' tax class, `settles_kind = 'deposit'` and the
  * variant id as `settles_ref`. `CartPricing` calculates them behind the goods
- * (`PricedCart::depositKeys`), this Action only writes them; the invoice
+ * (`PricedCart::depositKeys`) from the gross deposit (D-COM-34: the line's
+ * gross is quantity × the deposit, its net and tax taken out of that), this
+ * Action only writes them; the invoice
  * renders order lines, so the Pfand appears on it, in the same gapless
  * series, with no special case.
  *

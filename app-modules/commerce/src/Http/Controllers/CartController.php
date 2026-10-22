@@ -171,10 +171,10 @@ final class CartController
                 preOrderClosed: $variant !== null && $variant->product->preOrderClosed(),
             )];
 
-            $depositGross = $priced?->depositGross[(string) $line->getKey()] ?? null;
+            $deposit = $priced?->depositLineFor((string) $line->getKey());
 
-            if ($depositGross !== null) {
-                $rows[] = CartLineData::ofDeposit($line, $depositGross);
+            if ($deposit !== null) {
+                $rows[] = CartLineData::ofDeposit($line, $deposit);
             }
 
             return $rows;
@@ -204,6 +204,8 @@ final class CartController
             ->all());
         $acceptsCodes = $priced !== null && ($available !== [] || $this->coupons->acceptsSharedCodes($brand->id));
 
+        $accounts = $this->offeredAccounts($brand->id, $cart, $lines, $variantsById);
+
         // No legal text on this page since ADR-0066: the list depends on the
         // provider, and the provider is chosen here (spec §6.3). What the
         // payer is agreeing to is named on `cart/Confirm`, together with the
@@ -217,7 +219,7 @@ final class CartController
                 $totalTax,
                 $totalGross,
                 $currency,
-                array_values($this->offeredAccounts($brand->id, $cart, $lines)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
+                array_values($accounts->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
                     $account,
                     $this->registry->forProvider($account->provider),
                 ))->all()),
@@ -238,9 +240,25 @@ final class CartController
                 $cart === null || $priced === null ? [] : $this->droppedNotice($request, $cart, $priced),
                 // #182: a buyer back after the sweep sees why, not an empty cart.
                 $cart === null && $this->dispatcher->query(MyExpiredCartQuery::class)->exists(),
-                ...$this->fulfillmentOf($cart, $lines, $variantsById),
+                ...[...$this->fulfillmentOf($cart, $lines, $variantsById), 'transferNotice' => $this->transferNotice($brand->id, $cart, $accounts)],
             )->toArray(),
         ]);
+    }
+
+    /**
+     * D-COM-35 (#597): a bank transfer the brand offers but this cart may not
+     * use — its goods are collected at an event too soon for one — is
+     * explained rather than silently missing from the buttons.
+     *
+     * @param  SupportCollection<int, SettlementAccount>  $accounts  the cart's offer
+     */
+    private function transferNotice(string $brandId, ?Cart $cart, SupportCollection $accounts): ?string
+    {
+        if ($cart === null || ! $this->offered->withholdsTransfer($this->offered->displayForBrand($brandId), $accounts)) {
+            return null;
+        }
+
+        return __('Bank transfer is not offered for this order: its goods are collected at the event, and a transfer could no longer be due by the day before it.');
     }
 
     /**
@@ -250,17 +268,21 @@ final class CartController
      *
      * @param  Collection<int, CartLine>  $lines
      * @param  SupportCollection<string, ProductVariant>  $variants
-     * @return array{fulfillment: ?FulfillmentData, fulfillmentProblem: ?string}
+     * @return array{fulfillment: ?FulfillmentData, fulfillmentProblem: ?string, fulfillmentProblemUrl: ?string}
      */
     private function fulfillmentOf(?Cart $cart, Collection $lines, SupportCollection $variants): array
     {
         if ($cart === null || $lines->isEmpty()) {
-            return ['fulfillment' => null, 'fulfillmentProblem' => null];
+            return ['fulfillment' => null, 'fulfillmentProblem' => null, 'fulfillmentProblemUrl' => null];
         }
+
+        $refusal = $this->fulfillment->refusalFor($cart, $lines, $variants);
 
         return [
             'fulfillment' => $this->describedFulfillment($cart, $lines, $variants),
-            'fulfillmentProblem' => $this->fulfillment->problemWith($cart, $lines, $variants),
+            'fulfillmentProblem' => $refusal?->getMessage(),
+            // The way out of a missing ticket: assign it to yourself.
+            'fulfillmentProblemUrl' => $refusal?->ticketsUrl(),
         ];
     }
 
@@ -302,8 +324,13 @@ final class CartController
             throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
         } catch (FulfillmentRefusedException $e) {
             // ADR-0087: another way of handing over than the cart's, no
-            // ticket to the event, no pickup point — said as it stands.
-            throw ValidationException::withMessages(['quantity' => $e->getMessage()]);
+            // ticket to the event, no pickup point — said as it stands. A
+            // missing ticket also names its way out (`ticketsUrl`, "My
+            // tickets"), which the product page shows as a link.
+            throw ValidationException::withMessages(array_filter([
+                'quantity' => $e->getMessage(),
+                'ticketsUrl' => $e->ticketsUrl(),
+            ]));
         }
 
         return back();
@@ -931,13 +958,16 @@ final class CartController
      * list from the cache, no credentials (0.24.2 A5), same
      * predicate as `CheckoutController::offeredAccounts()`. With a cart in
      * hand, `on_site` drops out when every live line is a shop product
-     * (spec §2.3); without one (an empty cart page) the brand's full list.
+     * (spec §2.3), and `bank_transfer` when its goods are collected at an
+     * event too soon for one (D-COM-35); without one (an empty cart page) the
+     * brand's full list.
      *
      * @param  Collection<int, CartLine>|null  $lines
+     * @param  SupportCollection<string, ProductVariant>|null  $variants  the lines' variants with products, when already loaded
      * @return Collection<int, SettlementAccount>
      */
-    private function offeredAccounts(string $brandId, ?Cart $cart = null, ?Collection $lines = null): Collection
+    private function offeredAccounts(string $brandId, ?Cart $cart = null, ?Collection $lines = null, ?SupportCollection $variants = null): Collection
     {
-        return $cart === null ? $this->offered->displayForBrand($brandId) : $this->offered->displayForCart($cart, $lines);
+        return $cart === null ? $this->offered->displayForBrand($brandId) : $this->offered->displayForCart($cart, $lines, $variants);
     }
 }

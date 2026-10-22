@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Coupons;
 
+use Konventix\Commerce\Data\CalculatedLineData;
 use Konventix\Commerce\Data\TaxCalculationData;
 use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Models\CouponCode;
@@ -70,6 +71,22 @@ final readonly class PricedCart
     public function discountGrossFor(string $couponId, string $lineKey): string
     {
         return $this->discountGross[$couponId][$lineKey] ?? '0.00';
+    }
+
+    /**
+     * The calculated deposit line of a goods line (D-COM-26), or null when
+     * the line carries none: its per-unit net, tax and gross as the order
+     * will snapshot them.
+     */
+    public function depositLineFor(string $cartLineId): ?CalculatedLineData
+    {
+        $offset = array_search($cartLineId, $this->depositKeys, true);
+
+        if ($offset === false) {
+            return null;
+        }
+
+        return $this->calculation->lines[count($this->lines) + $offset] ?? null;
     }
 
     /** A cart with lines that costs nothing (spec §8) — Task 5 settles it without a provider. */

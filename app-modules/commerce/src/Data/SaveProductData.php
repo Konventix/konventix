@@ -43,8 +43,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `$ageRestriction`, `$preOrderDeadlineAt` (an ISO-8601 instant with an
  * offset, in and out, like a sales window — the browser resolves its
  * `datetime-local` value, `preOrderDeadlineInstant()` normalises it to UTC)
- * and `$depositNet` (the deposit per unit, net like the price; empty or zero
- * means none, and a variant may override it).
+ * and `$depositGross` (the deposit per unit, **gross** — VAT included, the
+ * amount the buyer pays, D-COM-34 — unlike the price; empty or zero means
+ * none, and a variant may override it).
  *
  * F5b (D-COM-21, D-COM-28): `$fulfillmentType`, defaulted to `none` so every
  * earlier caller stays valid. `SaveProduct` refuses `shipping` (an enum case
@@ -55,7 +56,7 @@ final class SaveProductData extends Data
 {
     /**
      * @param  list<ProductVariantData>  $variants
-     * @param  numeric-string|null  $depositNet  validated by the regex below
+     * @param  numeric-string|null  $depositGross  validated by the regex below
      */
     public function __construct(
         #[Required, StringType, Max(120)]
@@ -84,7 +85,7 @@ final class SaveProductData extends Data
         #[Nullable, Date]
         public readonly ?string $preOrderDeadlineAt = null,
         #[Nullable, Regex('/^\d+(\.\d{1,2})?$/')]
-        public readonly ?string $depositNet = null,
+        public readonly ?string $depositGross = null,
         public readonly FulfillmentType $fulfillmentType = FulfillmentType::None,
     ) {}
 

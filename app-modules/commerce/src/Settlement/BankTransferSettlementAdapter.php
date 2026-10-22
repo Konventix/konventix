@@ -28,6 +28,12 @@ use Konventix\Platform\Authorization\ActorContext;
  * `repay_due_on`: `commerce:cancel-unpaid-reversals` cancels on that day,
  * so a "Pay by" beyond it would promise time the sweep does not grant.
  * `PayLink::deadlineReversalFor()` is the sweep's own pick of the reversal.
+ *
+ * An order of goods collected at an event is capped at the day before the
+ * event's first day (D-COM-35, `PickupTransferLimits`), so an order placed
+ * the day before the event is due that day. Whether a transfer may be chosen
+ * at all is `OfferedSettlementAccounts`' question, asked before this runs;
+ * this only writes the day.
  */
 final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement, SettlementAdapter
 {
@@ -37,6 +43,7 @@ final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement,
         private readonly ActionDispatcher $dispatcher,
         private readonly ResolveBrandTimezone $brandTimezone,
         private readonly PayLink $payLink,
+        private readonly PickupTransferLimits $transferLimits,
     ) {}
 
     public function startSettlement(SettlementAccount $account, Order $order): CheckoutRedirect
@@ -49,6 +56,12 @@ final class BankTransferSettlementAdapter implements ProvidesDeferredSettlement,
 
         if ($repayDueOn !== null && $repayDueOn->toDateString() < $dueOn->toDateString()) {
             $dueOn = Carbon::parse($repayDueOn->toDateString(), $zone);
+        }
+
+        $lastDueDay = $this->transferLimits->forOrder($order)?->lastDueDay;
+
+        if ($lastDueDay !== null && $lastDueDay < $dueOn->toDateString()) {
+            $dueOn = Carbon::parse($lastDueDay, $zone);
         }
 
         /** @var Payment $payment */

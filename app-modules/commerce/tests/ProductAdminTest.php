@@ -11,6 +11,7 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
@@ -455,4 +456,54 @@ it('defaults the products list to the console selection and lets it deviate (#37
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filters.event', null)
             ->count('products.data', 3));
+});
+
+it('refuses an event of another brand, or no event at all, and saves one of the product\'s own brand (#597)', function (): void {
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-event']);
+    $sibling = Brand::factory()->for($operator)->create(['slug' => 'pr-event-sibling']);
+    $own = Event::factory()->create(['brand_id' => $brand->getKey(), 'name' => 'Own LAN']);
+    $foreign = Event::factory()->create(['brand_id' => $sibling->getKey(), 'name' => 'Sibling LAN']);
+
+    $this->actingAs($admin)
+        ->put('http://admin.products.test/admin/selection', ['brandId' => $brand->getKey(), 'eventId' => null])
+        ->assertRedirect();
+
+    foreach ([$foreign->getKey(), (string) Str::ulid()] as $eventId) {
+        $this->actingAs($admin)
+            ->post('http://admin.products.test/admin/products', productPayload(['eventId' => $eventId]))
+            ->assertSessionHasErrors('eventId');
+    }
+
+    expect(Product::withoutBrandScope()->where('brand_id', $brand->getKey())->exists())->toBeFalse();
+
+    $this->actingAs($admin)
+        ->post('http://admin.products.test/admin/products', productPayload(['eventId' => $own->getKey()]))
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    $product = Product::withoutBrandScope()->where('brand_id', $brand->getKey())->sole();
+
+    expect($product->event_id)->toBe($own->getKey());
+
+    // Moving an existing product to the sibling's event is refused as well.
+    $this->actingAs($admin)
+        ->put("http://admin.products.test/admin/products/{$product->getKey()}", productPayload(['eventId' => $foreign->getKey()]))
+        ->assertSessionHasErrors('eventId');
+
+    expect($product->fresh()->event_id)->toBe($own->getKey());
+});
+
+it('keeps saving a product whose event was archived since (#597)', function (): void {
+    [$operator, $admin] = productsOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pr-archived']);
+    $event = Event::factory()->create(['brand_id' => $brand->getKey(), 'archived_at' => now()]);
+    $product = productOf($brand, ['event_id' => $event->getKey()]);
+
+    $this->actingAs($admin)
+        ->put("http://admin.products.test/admin/products/{$product->getKey()}", productPayload(['eventId' => $event->getKey(), 'name' => 'Renamed']))
+        ->assertSessionHasNoErrors();
+
+    expect($product->fresh()->name)->toBe('Renamed')
+        ->and($product->fresh()->event_id)->toBe($event->getKey());
 });

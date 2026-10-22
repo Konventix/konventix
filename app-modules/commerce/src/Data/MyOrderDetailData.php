@@ -119,6 +119,11 @@ final class MyOrderDetailData extends Data
          * with nothing to collect.
          */
         public readonly ?FulfillmentData $fulfillment = null,
+        /**
+         * F5c (ADR-0087 point 5): the pickup code, its QR and where the goods
+         * stand — only for a paid order that has goods to collect.
+         */
+        public readonly ?MyPickupData $pickup = null,
     ) {}
 
     /**
@@ -142,6 +147,7 @@ final class MyOrderDetailData extends Data
         bool $settlementOverdue = false,
         ?Payment $settledPayment = null,
         ?FulfillmentData $fulfillment = null,
+        ?MyPickupData $pickup = null,
     ): self {
         // Spec §11: list price, one row per code, total. The order was read
         // through `MyOrderQuery` (owner = actor) before it got here.
@@ -188,6 +194,7 @@ final class MyOrderDetailData extends Data
             paymentMethodLabel: $settledPayment?->method?->label(),
             paymentReference: $settledPayment?->reference,
             fulfillment: $fulfillment,
+            pickup: $pickup,
         );
     }
 }

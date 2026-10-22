@@ -9,6 +9,7 @@ use Konventix\Admission\Models\Admission;
 use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\OpenCart;
+use Konventix\Commerce\Actions\PlaceOrderFromCart;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
@@ -36,6 +37,7 @@ use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -572,4 +574,103 @@ function fulfillmentPickupAtEvent(): array
     $ticket = fulfillmentTicket($eventId, (string) $buyer->getKey());
 
     return [$eventId, $buyer, $ticket, fulfillmentVariant(FulfillmentType::PickupAtEvent, $eventId)];
+}
+
+/**
+ * F5c (D-COM-22, D-COM-32) fixtures, shared by the pickup-code test files —
+ * names prefixed `pickupCode*` (Pest helpers are process-global). A real cart
+ * order of `$quantity` units of a pickup product, placed through
+ * `PlaceOrderFromCart`: for `pickup_at_event` a ticket of `$payer`'s to
+ * `$eventId` and the event's pickup point are created first (`$eventId` null
+ * draws a fresh event). The order is pending; `commerceBookPayment()` pays it.
+ *
+ * @param  array<string, mixed>  $productAttributes
+ */
+function pickupCodeOrder(
+    Brand $brand,
+    User $payer,
+    int $quantity = 6,
+    FulfillmentType $type = FulfillmentType::PickupAtEvent,
+    ?string $eventId = null,
+    array $productAttributes = [],
+): Order {
+    $eventId ??= (string) Str::ulid();
+
+    if ($type === FulfillmentType::PickupAtEvent) {
+        if (! EventStation::withoutBrandScope()->where('event_id', $eventId)->exists()) {
+            fulfillmentPickupPoint($eventId);
+        }
+
+        fulfillmentTicket($eventId, (string) $payer->getKey());
+    }
+
+    $variant = fulfillmentVariant($type, $type === FulfillmentType::PickupAtEvent ? $eventId : null, $productAttributes);
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $payer->getKey());
+    app(AddProductToCart::class)->handle($cart, $variant, $quantity);
+    $account = SettlementAccount::query()->where('provider', SettlementAccount::PROVIDER_STRIPE)->first() ?? cartCheckoutAccount();
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($payer));
+
+    return Order::query()->where('payer_user_id', $payer->getKey())->latest('created_at')->latest('id')->firstOrFail();
+}
+
+/**
+ * A pickup order of `$payer` paid by a booking (so it holds its pickup code),
+ * with its single goods line — see `pickupCodeOrder()`.
+ *
+ * @param  array<string, mixed>  $productAttributes
+ * @return array{0: Order, 1: OrderLine}
+ */
+function pickupCodePaidOrder(
+    Brand $brand,
+    User $payer,
+    int $quantity = 6,
+    FulfillmentType $type = FulfillmentType::PickupAtEvent,
+    ?string $eventId = null,
+    array $productAttributes = [],
+): array {
+    $order = commerceBookPayment(pickupCodeOrder($brand, $payer, $quantity, $type, $eventId, $productAttributes))->fresh();
+
+    return [$order, OrderLine::query()->where('order_id', $order->getKey())->where('settles_kind', 'product')->sole()];
+}
+
+/** A buyer the mail pipeline can address, speaking German. */
+function pickupCodeBuyer(Brand $brand, string $locale = 'de'): User
+{
+    $buyer = orderMailsRecipient($brand->getKey(), $locale);
+    $buyer->forceFill(['locale' => $locale])->save();
+
+    return $buyer;
+}
+
+/**
+ * A console user of `$brand`'s operator holding `$permissions`, signed in the
+ * way a console request leaves the process: the operator's team on the
+ * permission registrar and a resolved console scope (F5c's lookup tests;
+ * `LineFulfillmentStatusTest` has the same shape under its own prefix).
+ *
+ * @param  list<string>  $permissions
+ */
+function pickupCodeActAs(Brand $brand, array $permissions = ['platform.access-admin', 'commerce.manage-products']): User
+{
+    $operator = $brand->operator ?? throw new LogicException('The brand needs an operator.');
+    $operator->forceFill(['admin_host' => 'admin.'.$operator->getKey().'.test'])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Infopoint '.Str::random(6), 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $role->givePermissionTo($permissions);
+
+    $admin = User::factory()->create();
+    $admin->assignRole($role);
+    $registrar->forgetCachedPermissions();
+
+    test()->actingAs($admin->fresh());
+    app(ConsoleScope::class)->resolve($operator, $admin);
+
+    return $admin;
 }

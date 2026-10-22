@@ -417,6 +417,13 @@ it('schedules no reminder and no cancellation of unpaid orders', function (): vo
     // command line, its description, a job class carried by the callback)
     // must not remind or cancel deferred payments.
     foreach ($events as $event) {
+        // F5c's day-before pickup reminder (D-COM-32) reminds a guest of goods
+        // they have already paid for; its name and description say "remind"
+        // for that reason, and it never touches a deferred payment.
+        if (str_contains((string) $event->command, 'commerce:remind-pickups')) {
+            continue;
+        }
+
         $label = implode(' | ', array_filter([
             (string) $event->command,
             (string) $event->description,

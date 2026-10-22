@@ -34,8 +34,10 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * F5a (D-COM-26, D-COM-33): a product belongs to at most one
  * `ProductCategory`, carries an `age_restriction` mark, may name a
  * pre-order deadline of its own (which beats its category's default) and may
- * carry a deposit per unit (`deposit_net`, which a variant may override).
- * Tax stays here, on the product.
+ * carry a deposit per unit (`deposit_gross`, which a variant may override).
+ * Tax stays here, on the product. The deposit is entered gross (D-COM-34):
+ * it is the amount the buyer pays per unit, VAT included, and the order line
+ * derives its net and tax from quantity × gross.
  *
  * F5b (D-COM-21, D-COM-28, ADR-0087): `fulfillment_type` says how the goods
  * reach the buyer — `none` for everything sold before, `pickup_at_event`
@@ -56,7 +58,7 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * @property PriceDisplay $price_display
  * @property AgeRestriction $age_restriction
  * @property Carbon|null $pre_order_deadline_at
- * @property numeric-string|null $deposit_net
+ * @property numeric-string|null $deposit_gross per unit, VAT included (D-COM-34)
  * @property FulfillmentType $fulfillment_type
  * @property Carbon|null $published_at
  * @property ProductCategory|null $category the heading, when loaded (`category()`)
@@ -80,7 +82,7 @@ class Product extends Model
         'category_id' => null,
         'age_restriction' => 'none',
         'pre_order_deadline_at' => null,
-        'deposit_net' => null,
+        'deposit_gross' => null,
         'fulfillment_type' => 'none',
     ];
 
@@ -96,7 +98,7 @@ class Product extends Model
         'price_display',
         'age_restriction',
         'pre_order_deadline_at',
-        'deposit_net',
+        'deposit_gross',
         'fulfillment_type',
         'published_at',
     ];
@@ -189,7 +191,7 @@ class Product extends Model
             'price_display' => PriceDisplay::class,
             'age_restriction' => AgeRestriction::class,
             'pre_order_deadline_at' => 'datetime',
-            'deposit_net' => 'decimal:2',
+            'deposit_gross' => 'decimal:2',
             'fulfillment_type' => FulfillmentType::class,
             'published_at' => 'datetime',
         ];

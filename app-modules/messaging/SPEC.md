@@ -284,9 +284,17 @@ they are not authorizing Actions; the console and participant operations stay in
   silently dropped on resend today, even though its `content` did reach the
   log row (the row stores the whole `AttachmentData` shape it was handed;
   nothing strips inline bytes before writing it). Event's calendar file is
-  the first and, so far, only inline consumer; Admission's ticket is
-  deliberately never mailed at all, only downloaded, so the size ceiling has
-  not yet had to say no to anything bigger.
+  the first inline consumer; Admission's ticket is deliberately never mailed
+  at all, only downloaded, so the size ceiling has not yet had to say no to
+  anything bigger. Two options of the inline form (F5c, Commerce's pickup QR):
+  `contentId` (`name@host`) embeds the file in the HTML body as an inline part
+  the body shows with `<img src="cid:{contentId}">` — an SVG attachment is not
+  rendered by Gmail or Outlook, a CID PNG is — and `base64` says `content` is
+  the base64 of the bytes, so a binary file survives the log row's JSON column
+  (the 64 KiB ceiling counts the stored, encoded string). `TemplatedMail`
+  adds the inline part to the Symfony message and leaves it out of
+  `attachments()`. Console previews and the log's rendered body cannot
+  resolve `cid:`, so a template guards its `<img>` on a payload flag.
 - **The outbound pipeline**: its own queue name, retry and backoff policy, and
   the brand context carried into and restored inside the job (ADR-0010).
 - **Rendering context**: the brand read model — name, canonical domain, sender

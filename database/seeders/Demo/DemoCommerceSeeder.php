@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Database\Seeders\Demo;
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\IssueCreditNote;
 use Konventix\Commerce\Actions\RaiseDunningLevel;
 use Konventix\Commerce\Actions\SaveProduct;
 use Konventix\Commerce\Actions\SaveProductCategory;
+use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\ProductVariantData;
 use Konventix\Commerce\Data\SaveProductCategoryData;
 use Konventix\Commerce\Data\SaveProductData;
@@ -18,14 +20,17 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
+use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\BookkeepingSettings;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Registration\Actions\SubmitRegistration;
@@ -59,6 +64,7 @@ final class DemoCommerceSeeder
         private readonly RaiseDunningLevel $raiseDunning,
         private readonly SaveProduct $saveProduct,
         private readonly SaveProductCategory $saveProductCategory,
+        private readonly TicketHolding $ticketHolding,
     ) {}
 
     /**
@@ -214,10 +220,12 @@ final class DemoCommerceSeeder
             stockCapacity: null,
             variants: [
                 new ProductVariantData(id: null, label: '0,33 l', sku: null, unitAmountNet: null, stockCapacity: 200, position: 0),
-                new ProductVariantData(id: null, label: 'Kasten 20 × 0,5 l', sku: null, unitAmountNet: '25.00', stockCapacity: 30, position: 1, depositNet: '3.36'),
+                // D-COM-34: deposits are entered gross — 20 × 0.08 for the
+                // bottles plus 1.50 for the crate.
+                new ProductVariantData(id: null, label: 'Kasten 20 × 0,5 l', sku: null, unitAmountNet: '25.00', stockCapacity: 30, position: 1, depositGross: '3.10'),
             ],
             categoryId: $drinks->getKey(),
-            depositNet: '0.13',
+            depositGross: '0.15',
             fulfillmentType: FulfillmentType::PickupAtEvent,
         ));
 
@@ -294,6 +302,92 @@ final class DemoCommerceSeeder
 
         $this->seedCreditNote();
         $this->seedDunning($brand);
+    }
+
+    /**
+     * F5c (D-COM-22): one paid pre-order of the event's drinks, bought by a
+     * member who holds a ticket and paid by booking, so the pickup order
+     * page, the code, the QR and the lookup have a real row. Seeded after the
+     * shop and the tickets exist, and after the credit note of `handle()` has
+     * taken its order (a refunded pickup order would show no code).
+     *
+     * The order is written the way `PlaceOrderFromCart` writes a goods order
+     * — one goods line at the product's price and the standard rate, the
+     * stock taken, the buyer's ticket bound — without going through the
+     * checkout, which needs a settlement account that offers an online way to
+     * pay and the demo brand has none; the payment is the real booking
+     * (`BookPayment` → `RecordPaymentSuccess`), so the line status, the
+     * pickup code and the mails come from the code a production payment runs.
+     * Skipped for an event that sells no drinks and when no member holds a
+     * ticket; idempotent on any pickup order already standing.
+     *
+     * @param  Collection<int, User>  $members
+     */
+    public function seedPickupOrder(Brand $brand, ?Event $event, Collection $members): void
+    {
+        if ($event === null || Order::query()->where('fulfillment_type', FulfillmentType::PickupAtEvent->value)->exists()) {
+            return;
+        }
+
+        $drinks = Product::query()
+            ->where('event_id', $event->getKey())
+            ->where('fulfillment_type', FulfillmentType::PickupAtEvent->value)
+            ->first();
+        $variant = $drinks?->variants()->orderBy('position')->first();
+
+        // A member who bought a Supporter ticket and now orders drinks is the
+        // natural buyer; without one, any ticket holder will do.
+        $payers = Order::query()->where('settles_type', 'registration')->whereNotNull('payer_user_id')->pluck('payer_user_id');
+        $candidates = $members->sortByDesc(fn (User $user): int => $payers->contains($user->getKey()) ? 1 : 0)->values();
+
+        $buyer = null;
+        $admissionId = null;
+
+        foreach ($candidates as $member) {
+            $admissionId = $this->ticketHolding->admissionIdFor((string) $member->getKey(), (string) $event->getKey());
+
+            if ($admissionId !== null) {
+                $buyer = $member;
+
+                break;
+            }
+        }
+
+        if ($drinks === null || $variant === null || $buyer === null) {
+            return;
+        }
+
+        $quantity = 6;
+        $net = bcmul($variant->unit_amount_net ?? $drinks->unit_amount_net, (string) $quantity, 2);
+        $tax = bcdiv(bcmul($net, '19', 4), '100', 2);
+        $gross = bcadd($net, $tax, 2);
+
+        $order = Order::factory()->forPayer($buyer->getKey())->settles('cart', (string) Str::ulid())->create([
+            'event_id' => $event->getKey(),
+            'fulfillment_type' => FulfillmentType::PickupAtEvent,
+            'admission_id' => $admissionId,
+            'billing_party' => BillingPartyData::ofAccount($buyer->name, $buyer->email),
+            'total_net' => $net,
+            'total_tax' => $tax,
+            'total_gross' => $gross,
+            'tax_treatment' => TaxTreatment::Standard,
+            'price_display' => 'gross',
+        ]);
+
+        OrderLine::factory()->forOrder($order)->create([
+            'label' => $drinks->name.' '.$variant->label,
+            'settles_kind' => 'product',
+            'settles_ref' => $variant->getKey(),
+            'quantity' => $quantity,
+            'unit_amount_net' => $variant->unit_amount_net ?? $drinks->unit_amount_net,
+            'line_net' => $net,
+            'line_tax' => $tax,
+            'line_gross' => $gross,
+        ]);
+
+        $variant->consumeStock($quantity);
+
+        $this->bookPayment->handle($order, PaymentMethod::BankTransfer, $gross, now());
     }
 
     /**

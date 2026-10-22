@@ -445,6 +445,19 @@ export default dashboard({
                         'Goods lines of pickup orders moved on (D-COM-24): prepared by the packers, partial (some units handed over), handed_over (the last unit).',
                 },
             ),
+            timeseries(
+                'Pickup reminders per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_pickup_reminders_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    description:
+                        'The day-before reminders to guests who still have goods to collect (D-COM-32): sent, refused (the guest has no address) and failed (the mail threw; tried again on the next quarter hour). A run of failed on the morning before an event is a mail pipeline that is down.',
+                },
+            ),
             stat(
                 'Confirmed seats kept (range)',
                 [

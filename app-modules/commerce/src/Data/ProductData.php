@@ -42,7 +42,8 @@ final class ProductData extends Data
         public readonly AgeRestriction $ageRestriction = AgeRestriction::None,
         /** ISO-8601 instant; the editor turns it into a wall clock in the reader's zone. */
         public readonly ?string $preOrderDeadlineAt = null,
-        public readonly ?string $depositNet = null,
+        /** D-COM-34: the deposit per unit, VAT included, as the operator entered it. */
+        public readonly ?string $depositGross = null,
         /** F5b (D-COM-21): how the goods reach the buyer. */
         public readonly FulfillmentType $fulfillmentType = FulfillmentType::None,
     ) {}
@@ -80,13 +81,13 @@ final class ProductData extends Data
                     stockCapacity: $variant->stock_capacity,
                     position: $variant->position,
                     remaining: $variant->remaining(),
-                    depositNet: $variant->deposit_net,
+                    depositGross: $variant->deposit_gross,
                 ))
                 ->all()),
             categoryId: $product->category_id,
             ageRestriction: $product->age_restriction,
             preOrderDeadlineAt: $product->pre_order_deadline_at?->toIso8601String(),
-            depositNet: $product->deposit_net,
+            depositGross: $product->deposit_gross,
             fulfillmentType: $product->fulfillment_type,
         );
     }

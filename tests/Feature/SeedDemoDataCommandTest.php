@@ -10,9 +10,13 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceSigningKey;
+use Konventix\Commerce\Enums\FulfillmentStatus;
 use Konventix\Commerce\Enums\FulfillmentType;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Models\Invoice;
+use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Competition\Models\Entrant;
@@ -105,6 +109,17 @@ it('seeds a LAN party and a trade fair from the same code', function () {
         ->and($drinks->event_id)->not->toBeNull()
         ->and(app(PickupPoints::class)->forEvent($lan->getKey(), (string) $drinks->event_id)->name())->toBe('Infopoint')
         ->and(Product::withoutBrandScope()->where('brand_id', $lan->getKey())->where('slug', 'lanyard')->sole()->fulfillment_type)->toBe(FulfillmentType::Pickup);
+
+    // F5c (D-COM-22): one paid pre-order of the drinks, bought by a ticket
+    // holder and paid by booking, so the order page has a pickup code and a
+    // QR to show; the fair sells no drinks and has none.
+    $pickup = Order::withoutBrandScope()->where('brand_id', $lan->getKey())->where('fulfillment_type', FulfillmentType::PickupAtEvent->value)->sole();
+
+    expect($pickup->status)->toBe(OrderStatus::Paid)
+        ->and($pickup->pickup_code)->toMatch('/^[A-Z2-9]{4}-[A-Z2-9]{4}$/')
+        ->and($pickup->event_id)->toBe($drinks->event_id)
+        ->and(OrderLine::withoutBrandScope()->where('order_id', $pickup->getKey())->where('settles_kind', 'product')->sole()->fulfillment_status)->toBe(FulfillmentStatus::Paid)
+        ->and(Order::withoutBrandScope()->where('brand_id', $fair->getKey())->where('fulfillment_type', FulfillmentType::PickupAtEvent->value)->exists())->toBeFalse();
 
     // Nothing was seeded behind the closed gate.
     expect(Entrant::withoutBrandScope()->where('brand_id', $fair->getKey())->count())->toBe(0)

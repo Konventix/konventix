@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
 import Show from './Show.vue';
 
@@ -10,17 +10,22 @@ import Show from './Show.vue';
  * layout, so this pins the structure that prevents it: the select carries the
  * width classes and its grid track may shrink.
  */
+const pageProps = vi.hoisted(() => ({
+    auth: { user: null } as { user: unknown },
+    errors: {} as Record<string, string>,
+    cart: { holdMinutes: 15 },
+}));
+
 vi.mock('@inertiajs/vue3', () => ({
     Head: defineComponent({ render: () => null }),
     Link: defineComponent({
+        props: ['href'],
         render() {
-            return h('a', this.$slots.default?.());
+            return h('a', { href: this.href }, this.$slots.default?.());
         },
     }),
     router: { post: vi.fn() },
-    usePage: () => ({
-        props: { auth: { user: null }, errors: {}, cart: { holdMinutes: 15 } },
-    }),
+    usePage: () => ({ props: pageProps }),
 }));
 
 vi.mock('@/routes', () => ({ login: () => ({ url: '/login' }) }));
@@ -80,6 +85,40 @@ function mountShow(product: Product, pickupAddress: string[] = []) {
 }
 
 describe('shop product page', () => {
+    beforeEach(() => {
+        pageProps.auth.user = null;
+        pageProps.errors = {};
+    });
+
+    it('names the way out when the ticket rule refuses the goods', () => {
+        pageProps.auth.user = { id: 'u1' };
+        pageProps.errors = {
+            quantity: 'Needs a ticket in your own name.',
+            ticketsUrl: '/my/tickets',
+        };
+        const wrapper = mountShow(
+            productWith({
+                fulfillmentType: 'pickup_at_event',
+                pickupPointName: 'Infopoint',
+            }),
+        );
+
+        const link = wrapper.get('[data-test="tickets-link"]');
+
+        expect(link.attributes('href')).toBe('/my/tickets');
+        expect(link.text()).toBe('Open My tickets');
+        // The hint in the note says it before anybody is refused.
+        expect(wrapper.text()).toContain('under “My tickets”');
+    });
+
+    it('offers no ticket link without that refusal', () => {
+        pageProps.auth.user = { id: 'u1' };
+        pageProps.errors = { quantity: 'Not enough stock remains.' };
+        const wrapper = mountShow(productWith());
+
+        expect(wrapper.find('[data-test="tickets-link"]').exists()).toBe(false);
+    });
+
     it('keeps a very long variant label inside the card', () => {
         const wrapper = mountShow(productWith());
         const select = wrapper.find('select#shop-variant');

@@ -45,10 +45,12 @@ use Konventix\Platform\Operators\OperatorSettings;
  *    with its reason.
  * 4. `CouponPricer` prices the valid ones; `TaxCalculator` computes the
  *    discounted lines.
- * 5. **Deposit (D-COM-26).** A product line whose variant carried a deposit
- *    when it was added (`cart_lines.deposit_net`, per unit) adds one more
- *    calculator line after all goods lines — "Deposit — <item>", the same
- *    quantity, the goods' tax class. The deposit is never a `PricedLine`: no
+ * 5. **Deposit (D-COM-26, D-COM-34).** A product line whose variant carried a
+ *    deposit when it was added (`cart_lines.deposit_gross`, per unit, VAT
+ *    included) adds one more calculator line after all goods lines —
+ *    "Deposit — <item>", the same quantity, the goods' tax class — entered
+ *    gross, so the calculator charges exactly quantity × deposit and takes
+ *    net and tax out of that total. The deposit is never a `PricedLine`: no
  *    coupon can discount it and it does not count towards a coupon's minimum
  *    order; it is part of the subtotal and the total. Derived from the line
  *    each time, so it can never drift from the quantity — no second cart row
@@ -147,7 +149,7 @@ final class CartPricing
      * calculation — and the cart line ids they belong to, in the same order.
      *
      * @param  Collection<int, CartLine>  $cartLines
-     * @return array{calculator: list<array{label: string, quantity: int, unit_amount_net: numeric-string, tax_class: string}>, keys: list<string>}
+     * @return array{calculator: list<array{label: string, quantity: int, unit_amount_gross: numeric-string, tax_class: string}>, keys: list<string>}
      */
     private function depositLines(Collection $cartLines): array
     {
@@ -155,14 +157,14 @@ final class CartPricing
         $keys = [];
 
         foreach ($cartLines as $line) {
-            if ($line->kind !== CartLineKind::Product || $line->deposit_net === null || bccomp($line->deposit_net, '0', 2) <= 0) {
+            if ($line->kind !== CartLineKind::Product || $line->deposit_gross === null || bccomp($line->deposit_gross, '0', 2) <= 0) {
                 continue;
             }
 
             $calculator[] = [
                 'label' => $line->depositLabel(),
                 'quantity' => $line->quantity,
-                'unit_amount_net' => (string) $line->deposit_net,
+                'unit_amount_gross' => (string) $line->deposit_gross,
                 'tax_class' => $line->tax_class->value,
             ];
             $keys[] = (string) $line->getKey();

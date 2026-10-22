@@ -80,7 +80,11 @@ use Konventix\Commerce\Tax\TaxCalculator;
  * deposit line is not doubled, the larger of the two counts). Picking only
  * the deposit line is still possible: a deposit given back on its own.
  * Both callers of `handle()` get the same expansion, so the amount the
- * provider is asked for and the credit note's lines agree.
+ * provider is asked for and the credit note's lines agree. **A deposit line
+ * is credited on its gross** (D-COM-34): it was charged as quantity × the
+ * deposit including VAT, so k units credit `round(gross × through ÷ n)`
+ * cumulatively — exactly k × the deposit — and the VAT share the same way,
+ * the net the difference; the last unit takes the rest, as for every line.
  */
 final class ResolveCreditNoteLines
 {
@@ -196,6 +200,37 @@ final class ResolveCreditNoteLines
             );
         }
 
+        $through = $credited['quantity'] + $units;
+
+        // A deposit line is entered gross (D-COM-34): its credit is the
+        // gross share — `round(line gross × (credited + k) ÷ n)`, which for a
+        // line of n × the deposit is exactly k × the deposit — and the VAT
+        // share the same way (cumulative, so never below zero), the net the
+        // rest. A unit price times the units would hand back 0.21 net + 0.04
+        // VAT per 0.25 bottle — 99 of them credited at 24.74 where the buyer
+        // paid 24.75.
+        if ($line->settles_kind === OrderLine::KIND_DEPOSIT) {
+            $gross = bcsub(
+                $this->cumulative((string) $line->line_gross, $through, $line->quantity),
+                bcadd($credited['net'], $credited['tax'], 2),
+                2,
+            );
+            $tax = bcsub($this->cumulative((string) $line->line_tax, $through, $line->quantity), $credited['tax'], 2);
+            $net = bcsub($gross, $tax, 2);
+
+            return new CalculatedLineData(
+                label: $line->label,
+                quantity: $units,
+                unitAmountNet: $unit,
+                taxClass: $line->tax_class,
+                taxRate: $rate,
+                lineNet: $net,
+                lineTax: $tax,
+                lineGross: $gross,
+                discountNet: '0.00',
+            );
+        }
+
         // An undiscounted line credits as it always did: the unit price times
         // the units, through the one rounding point. No allowance, so no
         // phantom cent from a 4-decimal unit price.
@@ -214,7 +249,6 @@ final class ResolveCreditNoteLines
         // the difference to what earlier notes took. Each note's rounding error
         // is therefore the difference of two bounded errors; none can go
         // negative, and the last credit's remainder rule lands on the ledger.
-        $through = $credited['quantity'] + $units;
         $net = bcsub($this->cumulative((string) $line->line_net, $through, $line->quantity), $credited['net'], 2);
         $tax = bcsub($this->cumulative((string) $line->line_tax, $through, $line->quantity), $credited['tax'], 2);
 

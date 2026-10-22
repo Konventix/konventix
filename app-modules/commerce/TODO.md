@@ -35,16 +35,46 @@
         audited, `commerce.manage-products`); two metrics on the sale
         dashboard; demo drinks with a pickup station on the LAN's plan. See
         SPEC.md "The shop's fulfillment model".
-  - [ ] F5c — the pickup code (opaque `XXXX-XXXX` plus QR on the order,
-        ADR-0087 point 5), the pickup notice in the confirmation and the
-        reminder the morning before the event (D-COM-32, needs an event-start
-        read model in Commerce); the paid mail (`commerce.payment-received`)
-        does not name the pickup point yet.
+  - [x] #589 (F5c, D-COM-22/23/29/32/33, ADR-0087 point 5) — the pickup code
+        and its mails: the opaque `XXXX-XXXX` code (`orders.pickup_code`,
+        unique per brand, drawn when the order is paid, for `pickup_at_event`
+        and `pickup`), its QR `KVXP1.<code>` (SVG, order page and mail
+        attachment), the code, QR, pickup point, forfeit note and photo-ID
+        line on the order page and in `commerce.pickup-code` (new, on
+        `OrderPaid`), `commerce.payment-received` (now naming the pickup
+        point too) and the confirmations (unpaid ones promise the code); the
+        day-before reminder at 09:00 in the event's zone
+        (`commerce:remind-pickups`, `commerce.pickup-reminder`,
+        `orders.pickup_reminder_sent_at`) on a new event-schedule read model
+        (`commerce_event_schedules` from `EventCreated`, `EventRescheduled`,
+        `EventDetailsUpdated`, `EventCancelled`); the lookup F5d and the
+        entrance app read (`PickupOrdersQuery`, `PickupOrderViews`); a
+        reminders metric on the sale dashboard; a paid demo pickup order. See
+        SPEC.md "The pickup code, its QR, the pickup mails and the reminder".
+  - [ ] After the F5c deploy, run `event:replay-details --with-state` once so
+        `commerce_event_schedules` knows the events created before Commerce
+        listened (`docs/operations.md`); until then no reminder goes out for
+        them. Pickup orders paid before the deploy get their code from the
+        migration.
+  - [ ] `girocode.svg` (the bank-transfer mails' GiroCode) has the problem the
+        pickup QR had: Gmail and Outlook do not render an SVG attachment. It
+        could be embedded as a PNG the way the pickup QR now is
+        (`AttachmentData` `contentId` + `base64`); the transfer block in the
+        text is the accessible form meanwhile.
+  - [ ] The reminder does not repeat on a moved date and does not exist for
+        `pickup` at the organiser (no event, no date). Multi-day events are
+        reminded the day before their first day only. A per-brand switch for
+        the reminder was not asked for (D-COM-32).
+  - [ ] A free pickup order's confirmation is queued with the placement,
+        before its payment settles (`PlaceOrderFromCart::settleWithoutPayment`),
+        so it may promise the code instead of printing it; the pickup-code
+        mail that follows always carries it.
   - [ ] F5d — the pickup point's console on `MarkLinePrepared` and
         `HandOverLines`: open pickups of the event, search by code, name or
         ticket, the ticket holder's name and check-in state as a hint
         (D-COM-23), manual handover with the age confirmation, the picking
-        list (view and CSV).
+        list (view and CSV). The reading half exists (F5c):
+        `PickupOrdersQuery` and `PickupOrderViews`.
   - [ ] The entrance PWA's pickup scan mode through Platform's
         `PickupHandover` (ADR-0087 point 6), bound by Commerce; may slip to
         0.34.x (D-PLT-24).
@@ -59,11 +89,26 @@
         with a ticket line and drinks in one cart removes one of them. Two
         open carts per payer (one per target) would remove that step, at
         the price of `carts_one_open_per_payer` and the cart badge.
-  - [ ] The deposit is entered **net** like every price in the editor
-        (`unit_amount_net`); an operator who thinks in gross (0.25 for a
-        bottle) has to enter 0.21. A gross entry field with the tax class's
-        rate applied would be kinder — it needs the same treatment for the
-        price, so it was left as one decision for both.
+  - [x] #597 (SX31 shop review, D-COM-34, D-COM-35) — the deposit is entered
+        **gross** ("Pfand (brutto)", `deposit_gross` on products, variants and
+        cart lines, existing net values migrated as net × (1 + rate)); the
+        deposit line costs exactly quantity × the deposit, net and VAT taken
+        out of it (`TaxCalculator`'s gross-entered line), on the cart, the
+        order, the Rechnung and the Gutschrift (credited on its gross share).
+        Bank transfer for `pickup_at_event` orders is due at the latest the
+        day before the event (event zone) and is not offered once that day
+        has passed (`PickupTransferLimits`). A refund never puts handed-over
+        units back into stock (`OrderLine::stockReleasable()`), and
+        `SaveProduct` refuses an event of another brand.
+  - [ ] The product price stays entered **net** (`unit_amount_net`); only the
+        deposit is gross since D-COM-34. A gross entry for prices would need
+        the same per-line derivation for coupons and the end-price contract.
+  - [ ] D-COM-35 does not cap a deadline an operator extends by hand
+        (`ExtendSettlementDeadline`) for a `pickup_at_event` order; a guard
+        there would keep the console from promising a day after the event.
+  - [ ] A pickup order's transfer limit reads the brand's calendar for
+        "today" and the event's for its first day; for a brand and an event
+        in different zones the two can disagree by a day at the edges.
   - [ ] A coupon never touches the deposit: no discount on it, and it does
         not count towards a coupon's minimum order. A cart whose goods a
         coupon makes free therefore still owes the deposit and is not a €0

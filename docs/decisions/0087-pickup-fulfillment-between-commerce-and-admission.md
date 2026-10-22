@@ -1,7 +1,8 @@
 # ADR-0087: Pickup fulfillment lives in Commerce; Admission's entrance app hands over through a Platform contract
 
 **Status:** accepted (2026-10-21; decision log Round 11, D-COM-21, D-COM-22,
-D-COM-23, D-COM-24, D-COM-25, D-COM-28, D-COM-31, D-COM-33; GitLab #587).
+D-COM-23, D-COM-24, D-COM-25, D-COM-28, D-COM-29, D-COM-31, D-COM-32,
+D-COM-33; GitLab #587, #589).
 Builds on ADR-0004, ADR-0047, ADR-0085, ADR-0086.
 
 ## Context
@@ -151,6 +152,46 @@ console, the picking list) and the PWA handover, which may slip to 0.34.x
    Commerce only through `PickupHandover`. Resources knows nothing about
    pickups beyond the `pickup` station type.
 
+8. **What the pickup code is, and what reads it** (F5c, #589). Point 5
+   stated the intent; this is how it is built, for the slices that read it.
+   - **The code** is `XXXX-XXXX` over `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no
+     0/O, no 1/I/L; 31^8 per brand), `orders.pickup_code`, unique per brand by
+     an index and by a check before the write. It is drawn by
+     `RecordPaymentSuccess` in the transaction that marks the order paid —
+     **never before the payment, never for an order of type `none`**, kept
+     when the order is repaid — and exists for `pickup` at the operator's
+     address as well as for `pickup_at_event`: one mechanism, so the lookup
+     and the console treat both alike.
+   - **The QR** encodes `KVXP1.<code>`. The prefix is the entrance app's
+     dispatch key (point 6): the `KVX1.` tokens of tickets and `KVXP1.` pickup
+     codes can never be taken for one another, and a later change of what the
+     QR carries is a new prefix beside this one. No secret, no signature —
+     the lookup is online only and behind a device's or a person's authority
+     (D-COM-23: whoever shows the code collects). Rendered server-side: SVG for
+     the order page, a PNG embedded in the body of the mails (Gmail and
+     Outlook do not render an SVG attachment), the typed code beside it.
+   - **The mails.** `commerce.pickup-code` goes to the payer when a pickup
+     order is paid, whichever way (a card payment gets no other mail with the
+     code); `commerce.payment-received` and the confirmations render the same
+     passage — point or address, forfeit note (D-COM-29), the code or the
+     promise of it, the photo-ID line for 16/18 goods (D-COM-33). All
+     transactional: no topic, no opt-out, because they carry what the guest
+     needs to collect what they paid for.
+   - **The reminder** (D-COM-32) is Commerce's own sweep. Commerce needs an
+     event's start, and keeps `commerce_event_schedules` from Event's ID-only
+     events (ADR-0004) rather than asking Event: wall clock plus IANA zone
+     (ADR-0027), a name and a cancellation flag. It is due at 09:00 on the
+     calendar day before the event's first day, on the event's clock, until
+     the event starts; sent once per paid `pickup_at_event` order with a unit
+     left to hand over, not to an order paid after that morning (its code mail
+     is hours old). The stamp is `orders.pickup_reminder_sent_at`.
+   - **The lookup** is `Queries\PickupOrdersQuery` plus
+     `Fulfillment\PickupOrderViews`: by code (any typing, the QR payload, a
+     prefix), order reference, or buyer; per brand and optionally per event;
+     lines with what is left of each, the highest age mark, the buyer's name
+     and whether the bound ticket is checked in. F5d's console and the future
+     `PickupHandover::lookup()` (point 6) read it; the hints never gate.
+
 ## Alternatives considered
 
 **Snapshot the fulfillment type on the cart line.** Consistent with the
@@ -197,10 +238,17 @@ down (D-COM-31). Not taken.
   "Waiting room and stock" row (ADR-0059). A run
   of `no_pickup_point` on the sale day is an organiser with no, or two,
   pickup points; buyers are told, so no alert.
-- F5c adds the pickup code and its mails on top of this model without a new
-  status; F5d adds the console (open pickups of the event's point, search,
-  manual handover, picking list) on `MarkLinePrepared`/`HandOverLines`; the
-  PWA slice adds `PickupHandover`, Commerce's binding and Admission's pickup
-  scan mode.
+- F5c (#589) adds the pickup code, its mails, the reminder and the lookup on
+  top of this model without a new status: `orders.pickup_code`,
+  `orders.pickup_reminder_sent_at` and `commerce_event_schedules` are new;
+  `event:replay-details --with-state` must run once after the deploy so
+  events created before Commerce listened have their start and zone, and
+  `konventix_pickup_reminders_total{brand, outcome}` joins the sale
+  dashboard's "Waiting room and stock" row. Orders paid as pickup orders
+  before the migration get their code from it.
+- F5d adds the console (open pickups of the event's point, search, manual
+  handover, picking list) on `MarkLinePrepared`/`HandOverLines` and the F5c
+  lookup; the PWA slice adds `PickupHandover`, Commerce's binding and
+  Admission's pickup scan mode.
 - `shipping` stays an enum case: selling it needs an address, shipping costs
   and a carrier, none of which this ADR decides.

@@ -69,7 +69,8 @@ const form = useForm<{
     categoryId: string | null;
     ageRestriction: Konventix.Commerce.Enums.AgeRestriction;
     preOrderDeadlineAt: string;
-    depositNet: string | null;
+    // D-COM-34: entered gross, VAT included — the amount the buyer pays.
+    depositGross: string | null;
     // F5b: how the goods reach the buyer; one type per order (D-COM-21).
     fulfillmentType: Konventix.Commerce.Enums.FulfillmentType;
     // Only read by the server when `variants` is empty — the capacity of
@@ -89,7 +90,7 @@ const form = useForm<{
     categoryId: props.product.categoryId,
     ageRestriction: props.product.ageRestriction,
     preOrderDeadlineAt: toLocalDateTimeInput(props.product.preOrderDeadlineAt),
-    depositNet: props.product.depositNet,
+    depositGross: props.product.depositGross,
     fulfillmentType: props.product.fulfillmentType,
     stockCapacity: props.product.variants[0]?.stockCapacity ?? 0,
     variants: props.product.variants.map((variant) => ({ ...variant })),
@@ -122,7 +123,7 @@ function addVariant(): void {
             stockCapacity: 0,
             position: form.variants.length,
             remaining: null,
-            depositNet: null,
+            depositGross: null,
         },
     ];
 }
@@ -145,13 +146,13 @@ function submit(): void {
         ...data,
         preOrderDeadlineAt: toInstant(data.preOrderDeadlineAt),
         // An emptied input posts '' — read as "no deposit of its own".
-        depositNet: data.depositNet || null,
+        depositGross: data.depositGross || null,
         variants: data.variants.map((variant, index) => ({
             id: variant.id,
             label: variant.label,
             sku: variant.sku,
             unitAmountNet: variant.unitAmountNet,
-            depositNet: variant.depositNet || null,
+            depositGross: variant.depositGross || null,
             stockCapacity: variant.stockCapacity,
             position: index,
         })),
@@ -318,22 +319,22 @@ async function remove(): Promise<void> {
                     </div>
                     <div class="grid gap-2">
                         <Label for="product-deposit">{{
-                            $t('Deposit (net)')
+                            $t('Deposit (gross)')
                         }}</Label>
                         <Input
                             id="product-deposit"
-                            v-model="form.depositNet"
+                            v-model="form.depositGross"
                             inputmode="decimal"
                             :placeholder="$t('No deposit')"
                         />
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
-                                    'Per unit, at the tax class above. The buyer pays it as its own line, “Deposit”, on the cart, the order and the invoice; a variant may override it. Taking empties back is not part of the shop.',
+                                    'Per unit, including VAT at the tax class above — the amount the buyer pays, e.g. 0.25 for a single-use bottle. It is charged as its own line, “Deposit”, on the cart, the order and the invoice, at exactly quantity × this amount; the net and the VAT are taken out of that. A variant may override it. Taking empties back is not part of the shop.',
                                 )
                             }}
                         </p>
-                        <InputError :message="form.errors.depositNet" />
+                        <InputError :message="form.errors.depositGross" />
                     </div>
                     <div class="grid gap-2">
                         <Label for="product-category">{{
@@ -579,16 +580,16 @@ async function remove(): Promise<void> {
                             </div>
                             <div class="grid gap-2">
                                 <Label :for="`variant-${index}-deposit`">
-                                    {{ $t('Deposit override (net)') }}
+                                    {{ $t('Deposit override (gross)') }}
                                 </Label>
                                 <Input
                                     :id="`variant-${index}-deposit`"
-                                    v-model="variant.depositNet"
+                                    v-model="variant.depositGross"
                                     inputmode="decimal"
                                     :placeholder="$t('Use product deposit')"
                                 />
                                 <InputError
-                                    :message="errorFor(index, 'depositNet')"
+                                    :message="errorFor(index, 'depositGross')"
                                 />
                             </div>
                             <div class="grid gap-2">

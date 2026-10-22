@@ -47,6 +47,8 @@ const props = defineProps<{
 const page = usePage();
 const isGuest = computed(() => page.props.auth.user === null);
 const quantityError = computed(() => page.props.errors.quantity);
+// F5c: set with a refusal for want of a ticket in the buyer's own name.
+const ticketsUrl = computed(() => page.props.errors.ticketsUrl ?? null);
 // #180: a refused quantity is tied to the quantity field.
 const quantityField = useFormField('quantity', { scope: 'shop' });
 const adding = ref(false);
@@ -313,6 +315,18 @@ function addToCart(): void {
                     :id="quantityField.errorId"
                     :message="quantityError"
                 />
+                <!--
+                    F5c: a missing ticket names its way out — the buyer
+                    assigns a ticket they bought to themselves.
+                -->
+                <Link
+                    v-if="ticketsUrl"
+                    :href="ticketsUrl"
+                    class="text-sm underline underline-offset-4"
+                    data-test="tickets-link"
+                >
+                    {{ $t('Open My tickets') }}
+                </Link>
             </template>
         </div>
     </div>

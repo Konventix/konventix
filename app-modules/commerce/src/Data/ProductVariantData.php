@@ -50,10 +50,11 @@ final class ProductVariantData extends Data
         #[Nullable, IntegerType]
         public readonly ?int $remaining = null,
         /**
-         * The deposit (Pfand) per unit of this variant, net (D-COM-26). Null
-         * inherits the product's; `0.00` means this size carries none.
+         * The deposit (Pfand) per unit of this variant, gross — VAT included,
+         * the amount the buyer pays (D-COM-26, D-COM-34). Null inherits the
+         * product's; `0.00` means this size carries none.
          */
         #[Nullable, Regex('/^\d+(\.\d{1,2})?$/')]
-        public readonly ?string $depositNet = null,
+        public readonly ?string $depositGross = null,
     ) {}
 }

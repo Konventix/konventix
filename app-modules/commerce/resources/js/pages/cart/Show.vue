@@ -476,6 +476,27 @@ const lapsed = computed(
                 data-test="fulfillment-problem"
             >
                 {{ cart.fulfillmentProblem }}
+                <Link
+                    v-if="cart.fulfillmentProblemUrl"
+                    :href="cart.fulfillmentProblemUrl"
+                    class="ml-1 underline underline-offset-4"
+                    data-test="fulfillment-problem-link"
+                >
+                    {{ $t('Open My tickets') }}
+                </Link>
+            </p>
+
+            <!--
+                D-COM-35: a bank transfer withheld because the goods are
+                collected at the event too soon for one is said, not just
+                missing from the buttons below.
+            -->
+            <p
+                v-if="cart.transferNotice"
+                class="text-sm text-text-muted"
+                data-test="transfer-notice"
+            >
+                {{ cart.transferNotice }}
             </p>
 
             <!--
