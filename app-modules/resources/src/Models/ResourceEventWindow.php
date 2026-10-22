@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
@@ -15,7 +16,12 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * events).
  *
  * Exists only to give whole-event resource claims an interval, which
- * ADR-0020 requires every booking to carry.
+ * ADR-0020 requires every booking to carry — and, since D-RES-07, to say
+ * whether the event may be *named* on a public page: `public_since`,
+ * `visibility` and `archived_at` are the projection of
+ * `Event::scopeListedPublicly()`, kept by `Listeners\ProjectEventWindow`
+ * from Event's contract events (the public seat-plan block owes the listing
+ * rule `/shop` owes, because a brand page is addressed by no event).
  *
  * @property string $id
  * @property string $brand_id
@@ -24,6 +30,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $slug
  * @property Carbon $starts_at
  * @property Carbon $ends_at
+ * @property Carbon|null $public_since
+ * @property string|null $visibility
+ * @property Carbon|null $archived_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -32,7 +41,31 @@ class ResourceEventWindow extends Model
     use BelongsToBrand;
     use HasUlids;
 
+    /**
+     * The one visibility a listing surface may show, compared as a string:
+     * `Konventix\Event\Enums\EventVisibility` is Event's and this module may
+     * not import it (ADR-0004).
+     */
+    public const string VISIBILITY_PUBLIC = 'public';
+
     protected $fillable = ['event_id', 'name', 'slug', 'starts_at', 'ends_at'];
+
+    /**
+     * This module's projection of `Event::scopeListedPublicly()`: out of
+     * `Draft` (`public_since`), `Public` rather than `Unlisted`
+     * (`visibility`) and not archived. A window that has never been told its
+     * visibility is null and reads as not listed — the safe direction.
+     *
+     * @param  Builder<ResourceEventWindow>  $query
+     * @return Builder<ResourceEventWindow>
+     */
+    public function scopeListedPublicly(Builder $query): Builder
+    {
+        return $query
+            ->whereNotNull('public_since')
+            ->where('visibility', self::VISIBILITY_PUBLIC)
+            ->whereNull('archived_at');
+    }
 
     public static function forEvent(string $brandId, string $eventId): ?self
     {
@@ -47,6 +80,11 @@ class ResourceEventWindow extends Model
      */
     protected function casts(): array
     {
-        return ['starts_at' => 'datetime', 'ends_at' => 'datetime'];
+        return [
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
+            'public_since' => 'datetime',
+            'archived_at' => 'datetime',
+        ];
     }
 }

@@ -125,7 +125,9 @@ const badgeGlyphFrame = computed(() =>
         :shape="element.shape"
         :origin="origin"
         :rotation="element.rotation"
-        fill="url(#seat-hatch)"
+        :fill="
+            reason === 'unavailable' ? 'url(#seat-blocked)' : 'url(#seat-hatch)'
+        "
     />
     <use
         v-if="category"

@@ -3,7 +3,12 @@ import { useElementSize } from '@vueuse/core';
 import { trans } from 'laravel-vue-i18n';
 import { computed, reactive, ref, watch } from 'vue';
 import type { Reason } from './eligibility';
-import { isSelectable, placeReason, stateText } from './eligibility';
+import {
+    isSelectable,
+    placeReason,
+    readOnlyReason,
+    stateText,
+} from './eligibility';
 import {
     absoluteOrigin,
     contentBbox,
@@ -62,6 +67,18 @@ import { useScenePointer } from './useScenePointer';
  * picker's Accessibility button reveals is the same choice as buttons.
  * Every ineligible place still renders, hatched and with a text state in
  * the list.
+ *
+ * `readonly` is the public seat plan (D-RES-07): nothing can be chosen, so a
+ * tap does nothing and no place looks clickable; a place is what the state
+ * map says (`readOnlyReason`, which — unlike the editor's reading — shows a
+ * blocked place as unavailable) and its tooltip and accessible name carry
+ * that state as words. The description the image announces is the host's
+ * (`description`), because "click a place to choose it" would be false.
+ * The plan sits in the middle of a content page, so it must not trap the
+ * page's scrolling the way the full-screen picker may: the wheel zooms only
+ * with Ctrl or Cmd held (the way embedded maps do), and while the plan is
+ * unzoomed a finger's vertical swipe scrolls the page (`touch-pan-y`) —
+ * once zoomed in, the plan takes every gesture until "Show the whole plan".
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
@@ -91,8 +108,18 @@ const props = withDefaults(
         selectedIds?: string[];
         /** Offer the turn buttons — the organiser's point of view, not the picker or the editor. */
         rotatable?: boolean;
+        /** Show only: no tap, no choosing — the public seat plan (D-RES-07). */
+        readonly?: boolean;
+        /** What the image announces; the host's, once it is not a picker. */
+        description?: string | null;
     }>(),
-    { claim: null, selectedIds: () => [], rotatable: false },
+    {
+        claim: null,
+        selectedIds: () => [],
+        rotatable: false,
+        readonly: false,
+        description: null,
+    },
 );
 
 const orientation = defineModel<Orientation>('orientation', {
@@ -181,6 +208,21 @@ const showLabels = computed(() =>
     labelsVisible(view.zoom, pxPerUnit.value, CONTAINER_LABEL_MM),
 );
 const hitRadius = computed(() => hitRadiusWorld(pxPerUnit.value, view.zoom));
+/** Zoomed in past the whole-plan fit: a gesture on the plan is the plan's. */
+const zoomedIn = computed(() => view.zoom > minZoom.value * 1.001);
+const touchAction = computed(() =>
+    props.readonly && !zoomedIn.value ? 'touch-pan-y' : 'touch-none',
+);
+
+/** The wheel zooms the plan; a read-only plan in a page leaves the page its scrolling unless Ctrl or Cmd is held. */
+function onSceneWheel(event: WheelEvent): void {
+    if (props.readonly && !event.ctrlKey && !event.metaKey) {
+        return;
+    }
+
+    event.preventDefault();
+    onWheel(event);
+}
 const categoryById = computed(
     () => new Map(props.categories.map((category) => [category.id, category])),
 );
@@ -193,6 +235,10 @@ const categoryById = computed(
  * as "not in your category".
  */
 function reasonFor(element: Element): Reason {
+    if (props.readonly) {
+        return readOnlyReason(element.id, props.availability[element.id]);
+    }
+
     const claim = props.claim;
 
     if (claim === null) {
@@ -242,6 +288,10 @@ const places = computed<RenderedPlace[]>(() =>
 );
 
 function onTap(point: Point): void {
+    if (props.readonly) {
+        return;
+    }
+
     const item = hitTestPlaces(places.value, point, hitRadius.value);
 
     if (item === null) {
@@ -261,7 +311,7 @@ function onTap(point: Point): void {
 function placeTitle(item: RenderedPlace): string {
     const label = placeLabel(item.element);
 
-    return props.claim === null
+    return props.claim === null && !props.readonly
         ? label
         : trans(':place: :state', {
               place: label,
@@ -300,7 +350,8 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
             ref="svgRef"
             :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
             preserveAspectRatio="xMidYMid meet"
-            class="block h-[60vh] w-full touch-none select-none"
+            class="block h-[60vh] w-full select-none"
+            :class="touchAction"
             :data-quarter-turns="
                 orientation.quarterTurns === 0
                     ? undefined
@@ -308,6 +359,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
             "
             role="img"
             :aria-label="
+                description ??
                 $t(
                     'Seating plan :name. Click or tap a place to choose it; drag to pan, pinch or scroll to zoom. The Accessibility button above lists every place as a button for keyboard use.',
                     { name: plan.name },
@@ -317,7 +369,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
-            @wheel.prevent="onWheel"
+            @wheel="onSceneWheel"
         >
             <PlanDefs :categories="categories" />
 
@@ -335,9 +387,11 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed });
                     :data-state="item.reason"
                     :aria-label="placeTitle(item)"
                     :class="
-                        isSelectable(item.reason)
-                            ? 'cursor-pointer'
-                            : 'cursor-not-allowed'
+                        readonly
+                            ? undefined
+                            : isSelectable(item.reason)
+                              ? 'cursor-pointer'
+                              : 'cursor-not-allowed'
                     "
                 >
                     <title>{{ placeTitle(item) }}</title>

@@ -7,7 +7,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -1175,4 +1177,66 @@ function seatingStation(string $name, array $overrides = []): array
         'active' => true,
         'shape' => ['type' => 'point', 'w' => null, 'h' => null, 'radius' => null, 'rx' => null, 'ry' => null, 'points' => null],
     ], $overrides));
+}
+
+/**
+ * Makes an event publicly *listed* in Resources' window projection (D-RES-07),
+ * through the real Event contract events: public visibility off
+ * `EventDetailsUpdated`, out of draft off `EventAnnounced`. The window is
+ * projected first when it is not there yet. Appended by F2b.
+ */
+function seatingListPublicly(string $eventId, string $brandId, string $visibility = 'public'): ResourceEventWindow
+{
+    $window = seatingWindow($eventId, $brandId);
+
+    event(new EventDetailsUpdated(
+        eventId: $eventId,
+        brandId: $brandId,
+        slug: $window->slug ?? 'e-'.Str::lower(Str::random(6)),
+        name: $window->name ?? 'Seating test event',
+        visibility: $visibility,
+    ));
+    event(new EventAnnounced(eventId: $eventId, brandId: $brandId, announcedAt: now()->toIso8601String()));
+
+    return $window->refresh();
+}
+
+/**
+ * A scene for the public seat plan (D-RES-07): an event with its window
+ * projected (and, by default, announced and public), one category and one
+ * plan of `$places` places, published by default. Appended by F2b.
+ *
+ * @return array{eventId: string, plan: Plan, places: list<BookableResource>, type: ResourceType}
+ */
+function seatplanBlockScene(Brand $brand, bool $listed = true, bool $published = true, int $places = 2): array
+{
+    $eventId = (string) Str::ulid();
+    seatingWindow($eventId, $brand->getKey());
+
+    if ($listed) {
+        seatingListPublicly($eventId, $brand->getKey());
+    }
+
+    $type = seatingCategory($eventId);
+    ['plan' => $plan, 'places' => $rows] = seatingPublishedPlan($eventId, $type, $places, $published);
+
+    return ['eventId' => $eventId, 'plan' => $plan, 'places' => $rows, 'type' => $type];
+}
+
+/**
+ * A `public-seatplan` block payload. Appended by F2b.
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function seatplanBlockData(string $eventId, string $planId, array $overrides = []): array
+{
+    return [
+        'eventId' => $eventId,
+        'planId' => $planId,
+        'showLegend' => true,
+        'showStations' => true,
+        'showAnnotations' => true,
+        ...$overrides,
+    ];
 }
