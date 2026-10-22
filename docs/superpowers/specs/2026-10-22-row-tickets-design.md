@@ -873,3 +873,59 @@ slice; the body above is never edited.
 - **`resources.row-seat-unpicked` is registered here** with its payload
   (`RowSeatUnpickedMailData`) and sent by #613's `MoveRowClaim` through
   `RowSeatMails::sendUnpicked()`.
+
+### 2026-10-22, #613 (seats inside the row, moves, the organiser's screens)
+
+- **Unbinding is an Action of its own** (§7.1): `UnbindRowSeat` releases a
+  ticket's booking and holds the same place for the same claim without a
+  ticket, same interval, confirmed if the old one was — `admission_id` stays
+  written by `HoldResourceBooking` alone. It locks the claim, then the
+  booking, so the revocation listener can dispatch it as well as the seat
+  Actions calling it inside their own transaction.
+- **The buyer's "after confirmation" is "the tickets exist"** (§7.3 step 2):
+  Resources knows no registration status, and a deferred settlement confirms
+  the row (`confirmed_at`) without any ticket (§6.5). So the buyer's switch
+  needs at least one live `resource_admissions` row of the registration; the
+  organiser's floor is the number of those tickets, or the type's
+  `row_seats_min` while none exist yet (it is never below the type's people,
+  #611's guard). The organiser has no upper bound.
+- **A row still on its checkout clock is not moved** (§7.3): nobody has
+  confirmed it, and a move would have to decide whether the new places carry
+  the clock. Approval and invoice rows (held without a clock) move and stay
+  held; confirmed rows move confirmed.
+- **The quota is asked only when the size changes** (§7.3 step 5), or when
+  the claim held no row (its units are then not known); the change id is a
+  fresh ULID per move. The ledger is called after the claim is written, last
+  in the transaction, so its quota locks stay last.
+- **"Booked" for singles is #610's definition** (§7.1): a single claim loses
+  the places of a row that a non-released row claim names — an expired one
+  too — and of a groups-only row, in `EligiblePlaces` and in the picker's
+  availability (#615's `row-reserved` / `groups-reserved`; the free places of
+  an expired claim's row read `row-reserved` through the shared map's entry
+  6). A row ticket still finds such a row empty by
+  its bookings (#612's amendment).
+- **The Row tickets tab's status** (§7.4) is the bookings' and the tickets'
+  (`held` with the clock, `seated`, `without_row`), refined by #614's
+  `awaiting` projection into approval, invoice, transfer (with `dueOn` and
+  `overdue` on the brand's calendar, as the pending list computes them) and
+  the entrance; a claim the projection does not name falls back to
+  `awaiting_confirmation` / `awaiting_payment`. Each card carries #615's group
+  name field, writing through its organiser endpoint (`SetRowGroupName`).
+- **The organiser's pick and swap** (§7.4): "Change seats" is
+  `PlaceClaimDialog` in row mode — one row per ticket, the row's places, no
+  extra seats, a ticket without a pick starting empty — and the server's row
+  path unbinds every moving or cleared ticket before it seats them again, so a
+  trade needs no `SwapRowSeats`; the swap dialog is the direct way. The Row
+  tickets tab carries its own embedded plan (surface `row-tickets`): a tap on
+  a place of a row ticket's row opens that dialog with the place on the first
+  ticket without a seat; the "Without a seat" tab's plan leaves row tickets
+  out of its "Give this place to".
+- **The buyer's picker in row mode is a page of its own** (§7.4):
+  `seating/RowSwitch`, rendered by the picker's own route for a row ticket
+  (`SeatPickController::show()`), so "Meine Registrierung" keeps one link. The
+  rows on offer are a radio group (the keyboard path); the plan shows them
+  outlined and a tap on one of their seats chooses the row.
+- **The mail** `resources.row-seat-unpicked` is #614's template; a listener
+  on `RowClaimMoved` sends it after the commit through
+  `RowSeatMails::sendUnpicked()`. The Row tickets tab is one more tab in
+  #614's `SeatAssignmentTabs` strip.

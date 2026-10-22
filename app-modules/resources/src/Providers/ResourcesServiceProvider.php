@@ -84,6 +84,7 @@ use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingHeld;
 use Konventix\Resources\Events\ResourceBookingRefused;
 use Konventix\Resources\Events\ResourceBookingReleased;
+use Konventix\Resources\Events\RowClaimMoved;
 use Konventix\Resources\Events\RowHoldRecorded;
 use Konventix\Resources\Events\RowSeatReminderSent;
 use Konventix\Resources\Gdpr\ResourcesGdprHandler;
@@ -95,8 +96,10 @@ use Konventix\Resources\Listeners\FulfilClaimsOnRegistrationConfirmed;
 use Konventix\Resources\Listeners\Metrics\RecordBookingMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordPlanMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordRowHoldMetrics;
+use Konventix\Resources\Listeners\Metrics\RecordRowMoveMetrics;
 use Konventix\Resources\Listeners\Metrics\RecordRowReminderMetrics;
 use Konventix\Resources\Listeners\MoveResourcesDataOnAccountsMerged;
+use Konventix\Resources\Listeners\NotifyHoldersOnRowClaimMoved;
 use Konventix\Resources\Listeners\ProjectAdmission;
 use Konventix\Resources\Listeners\ProjectCompetition;
 use Konventix\Resources\Listeners\ProjectCompetitionEntrant;
@@ -584,6 +587,11 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         Event::listen([PlanSaved::class, PlanSaveRefused::class], RecordPlanMetrics::class);
         Event::listen(RowHoldRecorded::class, RecordRowHoldMetrics::class);
         Event::listen(RowSeatReminderSent::class, RecordRowReminderMetrics::class);
+        Event::listen(RowClaimMoved::class, RecordRowMoveMetrics::class);
+
+        // ADR-0090 point 6 (#613): a holder whose position the new row lacks
+        // is told. Ungated: the move already happened.
+        Event::listen(RowClaimMoved::class, NotifyHoldersOnRowClaimMoved::class);
 
         // #285: claims, seating tickets and operator-held places follow an
         // account merge, inside the merge transaction. Ungated.

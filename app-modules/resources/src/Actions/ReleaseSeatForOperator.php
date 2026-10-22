@@ -28,6 +28,11 @@ use Konventix\Resources\Support\SeatRace;
  * The orga gives one seat of a registration back (#279). Booking and claim
  * are locked, the booking released with reason `operator_released_seat`;
  * the claim goes back to `unplaced` when no occupying booking of it is left.
+ *
+ * A row ticket's seat is given back to its row, never to the hall (ADR-0090,
+ * design §7.2): the holder's booking is re-held unbound (`UnbindRowSeat`), so
+ * the holder is unpicked and the row keeps every place. An unpicked seat of a
+ * row is refused — the row is moved as a whole, never thinned.
  */
 final class ReleaseSeatForOperator implements AuthorizesRows, AuthorizingAction
 {
@@ -37,6 +42,7 @@ final class ReleaseSeatForOperator implements AuthorizesRows, AuthorizingAction
 
     public function __construct(
         private readonly ReleaseResourceBooking $release,
+        private readonly UnbindRowSeat $unbind,
     ) {}
 
     public static function capability(): BackedEnum
@@ -85,17 +91,26 @@ final class ReleaseSeatForOperator implements AuthorizesRows, AuthorizingAction
 
                 $place = BookableResource::withoutBrandScope()->withTrashed()->findOrFail($locked->resource_id);
 
-                $this->release->handle($locked, BookingState::Released, self::REASON);
+                if ($claim->isRowClaim()) {
+                    if ($locked->admission_id === null) {
+                        throw $this->refuse(__('An unpicked seat belongs to the row; move the whole row instead.'));
+                    }
 
-                $remaining = ResourceBooking::withoutBrandScope()
-                    ->where('claim_id', $claim->id)
-                    ->whereIn('state', BookingState::occupyingValues())
-                    ->count();
+                    $this->unbind->handle($locked, self::REASON);
+                    $claim->forceFill(['operator_changed_at' => now()])->save();
+                } else {
+                    $this->release->handle($locked, BookingState::Released, self::REASON);
 
-                $claim->forceFill([
-                    'state' => $remaining > 0 ? ClaimState::Placed : ClaimState::Unplaced,
-                    'operator_changed_at' => now(),
-                ])->save();
+                    $remaining = ResourceBooking::withoutBrandScope()
+                        ->where('claim_id', $claim->id)
+                        ->whereIn('state', BookingState::occupyingValues())
+                        ->count();
+
+                    $claim->forceFill([
+                        'state' => $remaining > 0 ? ClaimState::Placed : ClaimState::Unplaced,
+                        'operator_changed_at' => now(),
+                    ])->save();
+                }
 
                 $event = new SeatReleasedByOperator(
                     brandId: $claim->brand_id,

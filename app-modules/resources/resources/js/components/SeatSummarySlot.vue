@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
-import { Armchair } from '@lucide/vue';
+import { Armchair, Rows3 } from '@lucide/vue';
 import AdmissionSeatController from '@/actions/Konventix/Resources/Http/Controllers/AdmissionSeatController';
 import SeatPickController from '@/actions/Konventix/Resources/Http/Controllers/SeatPickController';
 import { formatDate } from '@/lib/datetime';
@@ -9,6 +9,7 @@ import {
     categoryFullTitle,
     noFreePlacesMessage,
 } from './plan/labels';
+import { rowTicketFigures, rowTicketPicks } from './seating/rowTickets';
 
 /**
  * Resources' contribution to Registration's account page, registered by
@@ -35,6 +36,13 @@ import {
  *
  * The link is Wayfinder's `SeatPickController.show`, never a URL carried
  * in the props.
+ *
+ * A row ticket (`summary.row`, ADR-0090 design §7.4) gets the row card
+ * instead of the seat block: the row's label and seats, the people, the
+ * group name and "Change row" (the same route, which renders the row switch
+ * for a row ticket) while the buyer may switch. Its tickets are listed below
+ * as usual, but a seat in the row is picked by the ticket's holder alone
+ * (D-RES-12): the buyer gets "Choose seat" only for a ticket they hold.
  */
 type Summary = Konventix.Resources.Data.SeatSummaryData;
 
@@ -50,8 +58,68 @@ const props = defineProps<{
         aria-labelledby="registration-seat"
     >
         <h2 id="registration-seat" class="text-lg font-medium">
-            {{ props.summary.quantity === 1 ? $t('Seat') : $t('Seats') }}
+            {{
+                props.summary.row
+                    ? $t('Row ticket')
+                    : props.summary.quantity === 1
+                      ? $t('Seat')
+                      : $t('Seats')
+            }}
         </h2>
+
+        <div
+            v-if="props.summary.row"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
+            data-test="row-card"
+        >
+            <div class="flex min-w-0 flex-col gap-1">
+                <p class="text-sm font-medium text-text">
+                    {{ props.summary.row.label ?? $t('No row yet') }}
+                    <span
+                        v-if="props.summary.row.groupName"
+                        class="font-normal text-text-muted"
+                    >
+                        · {{ props.summary.row.groupName }}</span
+                    >
+                </p>
+                <p class="text-sm text-text-muted">
+                    {{
+                        rowTicketFigures(
+                            props.summary.row.people,
+                            props.summary.row.seatCount,
+                        )
+                    }}<template v-if="props.summary.row.people > 0">
+                        ·
+                        {{
+                            rowTicketPicks(
+                                props.summary.row.picked,
+                                props.summary.row.people,
+                            )
+                        }}</template
+                    >
+                </p>
+                <p
+                    v-if="props.summary.row.people === 0"
+                    class="text-sm text-text-muted"
+                    role="status"
+                >
+                    {{
+                        $t(
+                            'Your tickets are issued once the registration is confirmed; then each holder picks a seat in the row.',
+                        )
+                    }}
+                </p>
+            </div>
+            <span class="flex-1" />
+            <Link
+                v-if="props.summary.row.mayChange"
+                :href="SeatPickController.show(props.summary.registrationId)"
+                class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls border-border px-4 py-2 text-sm font-medium shadow-controls-flat hover:bg-subtle"
+            >
+                <Rows3 class="size-4" />
+                {{ $t('Change row') }}
+            </Link>
+        </div>
 
         <!-- Set by the orga's move/placement, cleared by the registrant's own
              pick (#279). A claim the orga released down to no seat reads
@@ -102,8 +170,18 @@ const props = defineProps<{
                     }}
                 </span>
                 <span class="flex-1" />
+                <span
+                    v-if="props.summary.row && !row.heldByViewer"
+                    class="text-sm text-text-muted"
+                >
+                    {{
+                        row.isHeld
+                            ? $t('Its holder picks the seat')
+                            : $t('Hand it out; its holder picks the seat')
+                    }}
+                </span>
                 <Link
-                    v-if="props.summary.seatingMode !== 'assign'"
+                    v-else-if="props.summary.seatingMode !== 'assign'"
                     :href="
                         AdmissionSeatController.show.url({
                             admission: row.admissionId,
@@ -118,7 +196,7 @@ const props = defineProps<{
         </ul>
 
         <div
-            v-else
+            v-else-if="!props.summary.row"
             class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
         >
             <template v-if="props.summary.placeRefs.length > 0">

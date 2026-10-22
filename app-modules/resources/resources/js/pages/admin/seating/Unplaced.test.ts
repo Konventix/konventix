@@ -69,9 +69,33 @@ const anna = {
     categoryNames: ['Standard'],
     createdAt: null,
     partial: false,
+    isRowTicket: false,
     admissions: [],
 };
 const ben = { ...anna, id: 'c2', registrationId: 'r2', registrantName: 'Ben' };
+const clan = {
+    ...anna,
+    id: 'c3',
+    registrationId: 'r3',
+    registrantName: 'Clan',
+    seatingMode: 'pick' as const,
+    isRowTicket: true,
+};
+
+const move = vi.hoisted(() => ({
+    props: [] as Record<string, unknown>[],
+}));
+
+const RowMoveDialog = defineComponent({
+    props: ['open', 'eventId', 'claimId', 'title', 'people'],
+    setup(props) {
+        return () => {
+            move.props.push({ ...props });
+
+            return h('div', { 'data-test': 'move-dialog' });
+        };
+    },
+});
 
 /** The plan, reduced to what the page needs from it: a free place A-01 to tap and a taken one. */
 const EventPlanEmbed = defineComponent({
@@ -126,6 +150,7 @@ function mountPage(props: Record<string, unknown> = {}) {
             canRelease: false,
             unpickedRowHolders: [],
             pendingRowTickets: [],
+            rowTickets: [],
             ...props,
         },
         global: {
@@ -133,6 +158,12 @@ function mountPage(props: Record<string, unknown> = {}) {
             stubs: {
                 EventPlanEmbed,
                 PlaceClaimDialog,
+                RowMoveDialog,
+                RowTicketsPanel: defineComponent({
+                    props: ['rowTickets'],
+                    template:
+                        '<p data-test="row-tickets-panel">{{ rowTickets.length }}</p>',
+                }),
                 AdminPageHeader: true,
                 UnpickedRowHoldersPanel: defineComponent({
                     props: ['holders'],
@@ -153,6 +184,7 @@ const latestDialog = (): Record<string, unknown> => dialog.props.at(-1) ?? {};
 
 beforeEach(() => {
     dialog.props.length = 0;
+    move.props.length = 0;
     refresh.mockClear();
 });
 
@@ -310,5 +342,51 @@ describe("Unplaced: the row tickets' tabs (#614)", () => {
         expect(wrapper.get('[data-test="unpicked-panel"]').text()).toBe('1');
         expect(shown(wrapper, '#seat-assignment-panel-unpicked')).toBe(true);
         expect(shown(wrapper, '#seat-assignment-panel-pending')).toBe(false);
+    });
+});
+
+/**
+ * #613 (ADR-0090 §7.4): the "Row tickets" tab beside the claims, and a row
+ * ticket in the table, which is moved to a row rather than seated place by
+ * place.
+ */
+describe('Unplaced: the Row tickets tab (#613)', () => {
+    it('adds the row tickets beside the claims and shows them on their tab', async () => {
+        const wrapper = mountPage({ rowTickets: [{ claimId: 'c3' }] });
+
+        expect(
+            wrapper
+                .findAll('[role="tab"]')
+                .map((tab) => tab.text().replace(/\s+/g, ' ')),
+        ).toEqual(['Seat claims (2)', 'Row tickets (1)']);
+        expect(wrapper.find('[data-test="row-tickets-panel"]').exists()).toBe(
+            false,
+        );
+
+        await wrapper
+            .get('[data-test="seat-assignment-tab-rows"]')
+            .trigger('click');
+
+        expect(wrapper.get('[data-test="row-tickets-panel"]').text()).toBe('1');
+        expect(shown(wrapper, '#seat-assignment-panel-claims')).toBe(false);
+    });
+
+    it("moves a row ticket from the table instead of seating it, and keeps it out of the plan's choice", async () => {
+        const wrapper = mountPage({ claims: [anna, ben, clan] });
+
+        const actions = table.columns.at(-1)!.cell!({ row: { original: clan } })
+            .props.actions;
+        actions[0].onSelect();
+        await wrapper.vm.$nextTick();
+
+        expect(move.props.at(-1)).toMatchObject({ open: true, claimId: 'c3' });
+
+        const offered = wrapper
+            .get('[data-test="free-place"]')
+            .findAll('option')
+            .map((option) => option.text());
+
+        expect(offered).toContain('Ben (×2)');
+        expect(offered).not.toContain('Clan (×2)');
     });
 });

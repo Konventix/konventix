@@ -160,6 +160,11 @@ export type DialogRow = {
  * booking bound to its admission, else with the next unbound current place
  * (seats booked before the binding existed); the unbound places left over
  * start the extra rows. Nothing booked is left out of the form.
+ *
+ * A row ticket (`rowMode`, ADR-0090 design §7.4) gets one row per ticket and
+ * nothing else: its unbound places are the row's, not extra seats, and a
+ * ticket without a pick starts empty — the organiser chooses its place in
+ * the row, the dialog never seats it by itself.
  */
 export function buildRows(
     claim: {
@@ -167,7 +172,21 @@ export function buildRows(
         admissions: { id: string; holderName: string | null }[];
     },
     current: readonly CurrentPlace[],
+    rowMode = false,
 ): DialogRow[] {
+    if (rowMode) {
+        return claim.admissions.map((admission) => ({
+            key: admission.id,
+            kind: 'ticket' as const,
+            number: 0,
+            admissionId: admission.id,
+            holderName: admission.holderName,
+            placeId:
+                current.find((c) => c.admissionId === admission.id)?.placeId ??
+                '',
+        }));
+    }
+
     const ticketIds = new Set(claim.admissions.map((a) => a.id));
     const pool = current
         .filter((c) => c.admissionId === null || !ticketIds.has(c.admissionId))

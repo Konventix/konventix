@@ -682,6 +682,20 @@ export default dashboard({
                         'sent to Messaging, refused (the person has no address; not retried), failed (the mail threw; the next quarter hour tries again). A run of failed on the morning before an event is a mail pipeline that is down.',
                 },
             ),
+            timeseries(
+                'Row moves per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, actor, outcome) (increase(konventix_resource_row_moves_total{${J}}[1h]))`,
+                        '{{brand}} {{actor}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 8,
+                    description:
+                        'A row ticket moved to another row: by the buyer (registrant) or the organiser (operator). moved maps the picks by position; refused broke a rule, busy met a row being booked, lost_race lost a place to a single ticket, quota_refused had no seats left for a larger row, deadlock failed every retry.',
+                },
+            ),
         ]),
         row('Holders and invites', [
             stat(

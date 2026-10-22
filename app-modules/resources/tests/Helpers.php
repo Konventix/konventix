@@ -33,6 +33,7 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Resources\Actions\ConfirmResourceBooking;
+use Konventix\Resources\Actions\ConfirmRowClaim;
 use Konventix\Resources\Actions\HoldResourceBooking;
 use Konventix\Resources\Actions\HoldRowForRegistration;
 use Konventix\Resources\Actions\SavePlan;
@@ -1582,4 +1583,85 @@ function rowDisplayOccupancy(object $test, array $scene): array
 function rowDisplayIds(array $scene): array
 {
     return array_map(fn ($place): string => (string) $place->getKey(), $scene['places']);
+}
+
+/**
+ * A confirmed row ticket (ADR-0090): a row of `$seats` places A-01… on a
+ * published plan of a fresh event, held by the checkout's real Action without
+ * a clock and confirmed by the real `ConfirmRowClaim`, plus `$people` tickets
+ * in Resources' read model, each with a holder of its own (none when
+ * `$handedOut` is false). Every place is the claim's, unbound — nobody has
+ * picked yet. Appended by #613.
+ *
+ * @return array{eventId: string, window: ResourceEventWindow, type: ResourceType, plan: Plan, row: SeatRow, places: list<resource>, claim: ResourceClaim, registrationId: string, buyerId: string, admissions: list<ResourceAdmission>}
+ */
+function seatingRowTicket(Brand $brand, int $seats = 4, int $people = 3, int $min = 2, int $max = 10, bool $confirm = true, bool $handedOut = true, ?string $buyerId = null): array
+{
+    $eventId = (string) Str::ulid();
+    $window = seatingWindow($eventId, $brand->id);
+    $type = seatingCategory($eventId);
+    $plan = seatingPlan($eventId, ['published_at' => now()]);
+    ['row' => $row, 'places' => $places] = seatingRowOfPlaces($plan, $type, $seats, 'Reihe 1', prefix: 'A');
+    $buyerId ??= (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    $held = seatingHoldRow(new RowHoldRequest(
+        brandId: $brand->id,
+        eventId: $eventId,
+        registrationId: $registrationId,
+        registrantUserId: $buyerId,
+        resourceTypeIds: [$type->id],
+        minSeats: $min,
+        maxSeats: $max,
+        clocked: false,
+        awaitingApproval: false,
+    ));
+
+    if ($held === null) {
+        throw new RuntimeException('The row ticket scene found no row.');
+    }
+
+    if ($confirm) {
+        app(ConfirmRowClaim::class)->handle($registrationId, $eventId, $brand->id, $buyerId, [seatingRowGrantPayload([$type->id], $min, $max)]);
+    }
+
+    $admissions = [];
+
+    if ($confirm) {
+        for ($i = 0; $i < $people; $i++) {
+            $admissions[] = seatingAdmission($registrationId, $eventId, $handedOut ? (string) Str::ulid() : null, $buyerId);
+        }
+    }
+
+    return [
+        'eventId' => $eventId,
+        'window' => $window,
+        'type' => $type,
+        'plan' => $plan,
+        'row' => $row,
+        'places' => $places,
+        'claim' => ResourceClaim::withoutBrandScope()->findOrFail($held->claimId),
+        'registrationId' => $registrationId,
+        'buyerId' => $buyerId,
+        'admissions' => $admissions,
+    ];
+}
+
+/**
+ * Which ticket each place of a row claim is bound to, by ref — null for an
+ * unpicked place. Appended by #613.
+ *
+ * @return array<string, string|null>
+ */
+function seatingRowBindings(string $claimId): array
+{
+    $bindings = [];
+
+    foreach (seatingClaimBookings($claimId) as $booking) {
+        $bindings[(string) Resource::withoutBrandScope()->whereKey($booking->resource_id)->value('ref')] = $booking->admission_id;
+    }
+
+    ksort($bindings, SORT_NATURAL);
+
+    return $bindings;
 }

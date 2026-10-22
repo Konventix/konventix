@@ -56,6 +56,23 @@ final class FittingSeatRows
     }
 
     /**
+     * Every row that fits right now, read-only, in first-fit order — the
+     * rows a row ticket may be moved to (`MoveRowClaim`, design §7.3/§7.4).
+     * A snapshot: the move locks and re-checks its target.
+     *
+     * @param  list<string>  $resourceTypeIds
+     * @return Collection<int, SeatRow>
+     */
+    public function emptyRows(string $brandId, string $eventId, array $resourceTypeIds, int $minSeats, int $maxSeats, ResourceEventWindow $window): Collection
+    {
+        if ($resourceTypeIds === [] || $minSeats > $maxSeats) {
+            return new Collection;
+        }
+
+        return $this->ordered($this->candidates($brandId, $eventId, $resourceTypeIds, $minSeats, $maxSeats, $window))->get();
+    }
+
+    /**
      * The next fitting row, locked `FOR UPDATE … SKIP LOCKED`: a row another
      * transaction is taking (or a plan save is changing, `SavePlan` locks the
      * rows it touches) is skipped, never waited for (design §6.3). Rows in
