@@ -24,12 +24,15 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Seating\RowHoldRequest;
+use Konventix\Platform\Seating\RowHoldResult;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Resources\Actions\ConfirmResourceBooking;
 use Konventix\Resources\Actions\HoldResourceBooking;
+use Konventix\Resources\Actions\HoldRowForRegistration;
 use Konventix\Resources\Actions\SavePlan;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanDocumentData;
@@ -52,6 +55,7 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Models\SeatRow;
 use Prometheus\CollectorRegistry;
 use Prometheus\RenderTextFormat;
 use Spatie\Permission\PermissionRegistrar;
@@ -1397,4 +1401,85 @@ function seatingSaveRow(Plan $plan, string $resourceTypeId, int $count = 3, stri
 function seatingRowClaim(string $eventId, string $seatRowId, ClaimState $state = ClaimState::Placed): ResourceClaim
 {
     return ResourceClaim::factory()->forEvent($eventId)->forRow($seatRowId)->create(['state' => $state]);
+}
+
+/**
+ * A row of `$seats` places on `$plan`, written the way `SavePlan`'s
+ * projection leaves it: the `resource_seat_rows` row and its places with
+ * `seat_row_id` and their position. Appended by #612.
+ *
+ * @return array{row: SeatRow, places: list<resource>}
+ */
+function seatingRowOfPlaces(Plan $plan, ResourceType $type, int $seats, string $label, bool $groupsOnly = false, ?string $prefix = null): array
+{
+    $row = SeatRow::factory()->forPlan($plan)->create(['label' => $label, 'groups_only' => $groupsOnly, 'seat_count' => $seats]);
+    $prefix ??= 'R'.Str::upper(Str::random(3));
+    $places = [];
+
+    for ($i = 1; $i <= $seats; $i++) {
+        $places[] = seatingPlaceRow($plan, $type, sprintf('%s-%02d', $prefix, $i), ['seat_row_id' => $row->id, 'seat_row_position' => $i]);
+    }
+
+    return ['row' => $row, 'places' => $places];
+}
+
+/**
+ * What a row ticket's submission asks for (ADR-0090). Appended by #612.
+ *
+ * @param  list<string>  $categoryIds
+ */
+function seatingRowHoldRequest(string $brandId, string $eventId, array $categoryIds, int $min = 6, int $max = 10, bool $clocked = true, bool $awaitingApproval = false, ?string $registrationId = null): RowHoldRequest
+{
+    return new RowHoldRequest(
+        brandId: $brandId,
+        eventId: $eventId,
+        registrationId: $registrationId ?? (string) Str::ulid(),
+        registrantUserId: (string) Str::ulid(),
+        resourceTypeIds: $categoryIds,
+        minSeats: $min,
+        maxSeats: $max,
+        clocked: $clocked,
+        awaitingApproval: $awaitingApproval,
+    );
+}
+
+/** The checkout's row hold, through the real Action. Appended by #612. */
+function seatingHoldRow(RowHoldRequest $request): ?RowHoldResult
+{
+    return app(HoldRowForRegistration::class)->handle($request);
+}
+
+/**
+ * A row grant (ADR-0090, #611) in the payload shape of `RegistrationConfirmed`.
+ * Appended by #612.
+ *
+ * @param  list<string>  $resourceTypeIds
+ * @return array<string, mixed>
+ */
+function seatingRowGrantPayload(array $resourceTypeIds, int $min = 6, int $max = 10): array
+{
+    return [
+        'kind' => 'seating',
+        'role' => 'row',
+        'quantity' => 1,
+        'resource_type_id' => null,
+        'resource_type_ids' => $resourceTypeIds,
+        'seating_mode' => 'pick',
+        'row_seats_min' => $min,
+        'row_seats_max' => $max,
+    ];
+}
+
+/**
+ * The occupying bookings of a claim, in id order. Appended by #612.
+ *
+ * @return Collection<int, ResourceBooking>
+ */
+function seatingClaimBookings(string $claimId): Collection
+{
+    return ResourceBooking::withoutBrandScope()
+        ->where('claim_id', $claimId)
+        ->whereIn('state', BookingState::occupyingValues())
+        ->orderBy('id')
+        ->get();
 }

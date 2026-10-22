@@ -51,8 +51,10 @@ use Konventix\Resources\Models\ResourceType;
  * **Quantity `n` is `n` seats.** In unit mode a claim for two seats makes
  * two separate bookings on two resources (a unit cannot hold quantity 2);
  * in quantity mode it is one booking drawing `n` off one resource's
- * capacity (ADR-0034). Candidates are tried in *natural* label order, so
- * `A-2` comes before `A-10` — first-fit that reads like the plan.
+ * capacity (ADR-0034). Candidates are chosen in *natural* label order, so
+ * `A-2` comes before `A-10` — first-fit that reads like the plan — and held
+ * in ascending id order, the deadlock rule every multi-place writer keeps
+ * (row tickets design §6.3).
  *
  * Only `resource_claim` grants are handled here. `seating` grants become
  * `resource_claims` rows (slice S3); unknown kinds are Admission's or a
@@ -161,23 +163,35 @@ final class FulfilResourceClaims implements AuthorizesRows, AuthorizingAction
         }
 
         $booked = [];
+        $remaining = array_values($candidates->all());
 
-        foreach ($candidates as $resource) {
-            if (count($booked) === $wanted) {
-                break;
-            }
+        // First fit chooses in natural order, but the holds go in ascending
+        // id order (row tickets design §6.3): every writer of several places
+        // in one transaction inserts in the same order, so two of them never
+        // wait on each other's uncommitted rows the other way round. The
+        // next `wanted` candidates are one batch; a place lost to a race is
+        // replaced from the next batch.
+        while (count($booked) < $wanted && $remaining !== []) {
+            $batch = array_splice($remaining, 0, $wanted - count($booked));
+            usort($batch, static fn (Resource $a, Resource $b): int => strcmp($a->id, $b->id));
 
-            $booking = $this->book($resource, 1, $registrationId, $amendmentId, $window);
+            foreach ($batch as $resource) {
+                $booking = $this->book($resource, 1, $registrationId, $amendmentId, $window);
 
-            if ($booking !== null) {
-                $booked[] = $booking;
+                if ($booking !== null) {
+                    $booked[$resource->id] = $booking;
+                }
             }
         }
 
         // Fewer than `wanted` free: the ones that were free are kept. A
         // partial fulfilment is an organizer's problem to solve in the plan,
         // not a reason to give back what the registration already has.
-        return $booked;
+        // Answered in the plan's natural order, as before.
+        $order = array_flip($candidates->modelKeys());
+        uksort($booked, static fn (string $a, string $b): int => $order[$a] <=> $order[$b]);
+
+        return array_values($booked);
     }
 
     private function book(Resource $resource, int $quantity, string $registrationId, ?string $amendmentId, ResourceEventWindow $window): ?ResourceBooking

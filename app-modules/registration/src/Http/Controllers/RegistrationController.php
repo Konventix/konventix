@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Http\Controllers;
 
+use Illuminate\Database\DeadlockException;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -26,6 +29,7 @@ use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\InvitationReach;
 use Konventix\Registration\Queries\ReachableRegistrationTypeQuery;
+use PDOException;
 
 /**
  * The public registration flow (SPEC.md, TODO.md "Add the public
@@ -111,6 +115,20 @@ final class RegistrationController
             Inertia::flash('toast', ['type' => 'info', 'message' => __('This registration is currently full — you are on the waitlist and will be notified when a spot opens.')]);
 
             return $this->waitlistLanding($type);
+        } catch (DeadlockException|QueryException $exception) {
+            // ADR-0090 point 5 (#612, design §6.3): taking a whole row can
+            // meet a deadlock or a serialisation failure. The database
+            // aborted the submission, nothing was written, and no retry in
+            // place is possible (the synchronous listeners already ran) — the
+            // buyer submits again. Anything else, or any other type, is a
+            // real failure.
+            if (! $type->isRowTicket() || ! self::isConcurrencyFailure($exception)) {
+                throw $exception;
+            }
+
+            throw ValidationException::withMessages([
+                'quantity' => __('The row could not be reserved — please try again.'),
+            ]);
         }
 
         // ADR-0080: an instant settlement always lands in the registrant's
@@ -136,6 +154,18 @@ final class RegistrationController
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Registration submitted.')]);
 
         return to_route('registration.mine.show', ['registration' => $registration->getKey()]);
+    }
+
+    /** A deadlock (`40P01`) or a serialisation failure (`40001`). */
+    private static function isConcurrencyFailure(PDOException $exception): bool
+    {
+        $code = (string) $exception->getCode();
+
+        return $exception instanceof DeadlockException
+            || $code === '40P01'
+            || $code === '40001'
+            || str_contains($exception->getMessage(), 'deadlock detected')
+            || str_contains($exception->getMessage(), 'could not serialize access');
     }
 
     /**

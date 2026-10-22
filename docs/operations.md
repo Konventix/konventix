@@ -136,18 +136,18 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other eighteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other nineteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
 KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
-KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
-KonventixMailQuotaExhausted, KonventixHardBounceSpike, KonventixBounceCollectorStale,
+KonventixResourceHoldSweepStale, KonventixRowTicketWithoutRow,
+KonventixClaimInviteMailFailing, KonventixMailQuotaExhausted, KonventixHardBounceSpike, KonventixBounceCollectorStale,
 KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
 by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
 reports, which is the acceptance in place of a live trigger. Two of those
-eighteen need more than the unit test to prove the *metric*, not just the
+nineteen need more than the unit test to prove the *metric*, not just the
 rule, is honest: KonventixWebhookSilence and KonventixPaymentFailureRate are
 proven by running a sandbox payment flow — a Stripe test-mode webhook
 withheld, and a run of declined test cards. KonventixWalArchivingFailing,
@@ -2862,7 +2862,10 @@ with a `hold_expires_at`) with reason `expired`. Seat bookings a
 registrant picked are confirmed in the same transaction as their hold and
 are never touched by it (ADR-0060), so nothing a participant sees is lost
 while this fires — but an expired direct hold keeps its resource until
-someone tries to confirm it, and the place looks taken. If
+someone tries to confirm it, and the place looks taken. The same goes for a
+row ticket's checkout hold (ADR-0090): a row whose payment never came stays
+blocked for other buyers until the sweep, or the cart's own end, gives it
+back. If
 KonventixScheduleStale fires too, the scheduler is the cause. Otherwise
 the command itself is failing: its `schedule.task` records on the Logs
 dashboard carry the exception, and
@@ -2871,6 +2874,25 @@ resources:expire-holds` runs one sweep by hand. The series only exists
 once the command has completed at least once on the instance, so an
 instance whose brands never switched Resources on never trips this alert;
 the sale dashboard's "Seconds since hold sweep" stat shows the same age.
+
+### KonventixRowTicketWithoutRow
+
+A row ticket (ADR-0090) is paid, or waits for a transfer or a door payment,
+and holds no row — for five minutes. The checkout held a whole row on a
+clock (`resources.row_hold_minutes`, 30 by default); the payment came after
+the clock ran out, and by then every fitting empty row was taken, or the
+quota could not take the seats of the one that was free (design §6.4, R1).
+The registration stands — the money is booked or owed — and its row claim is
+`unplaced` with `confirmed_at` set; the gauge
+`resource_row_claims_without_row` counts exactly those, and the sale
+dashboard's "Row tickets without a row" stat shows the same. Nothing retries
+by itself. The organiser opens the event's seat assignment
+(`admin/events/{event}/seating/unplaced`), where the case is listed first,
+and either frees a fitting row and moves the row ticket into it, or cancels
+and refunds the registration. Many at once during a rush point at the
+checkout outliving the clock: raise `RESOURCES_ROW_HOLD_MINUTES` towards the
+checkout grace (70 minutes removes most of it, at the cost of parking rows
+longer).
 
 ### KonventixDatabaseBackupMissing
 

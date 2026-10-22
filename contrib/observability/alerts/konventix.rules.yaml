@@ -150,6 +150,14 @@ groups:
           summary: "The resource hold sweep has not run for 10 minutes"
           runbook: "docs/operations.md#konventixresourceholdsweepstale"
 
+      - alert: KonventixRowTicketWithoutRow
+        expr: max by (brand) (konventix_resource_row_claims_without_row{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A row ticket of {{ $labels.brand }} is paid or awaiting payment and holds no row"
+          runbook: "docs/operations.md#konventixrowticketwithoutrow"
+
       - alert: KonventixClaimInviteMailFailing
         expr: |
           sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="send_failed"}[30m]))

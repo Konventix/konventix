@@ -707,3 +707,59 @@ slice; the body above is never edited.
   allow any list — exactly `[invoice]` stores `invoice`, every other list
   (invoice among others included) stores `instant` — and its list and default
   stay editable after sales like any type's.
+
+### 2026-10-22, #612 (the checkout's row hold)
+
+- **Emptiness is the bookings'** (§6.2 step 2): a candidate row is ruled out
+  by an occupying booking, a blocked, unpublished or foreign-category place —
+  not by a claim that names it. A row whose clock ran out is free for the next
+  buyer at once, while the expired claim keeps naming it for §6.4's "the same
+  row if it is still empty" (and for #610's booked-row conflicts).
+- **One locking query** (§6.2 steps 2–3): the first candidate is read with
+  `FOR UPDATE OF resource_seat_rows SKIP LOCKED LIMIT 1` instead of a list
+  read first and locked second; the re-check under the lock is a second
+  statement (`FittingSeatRows::emptyMembers()`). The zone in the order is the
+  smallest `zone_id` of the row's places.
+- **The claim rolls back inside the Action** (§6.2 step 1): `holdRow()`
+  creates the claim in a savepoint of its own and rolls it back itself when no
+  row is found, so a null answer has written nothing whatever the caller does.
+- **The clock** (§6.2 step 4, §15 I2): `RowHoldRequest` carries `clocked`
+  besides `awaitingApproval`; Registration sets `clocked` for an `instant`
+  type without approval only, so an invoice type holds without a clock from
+  placement as §6.5 says. An invoice chosen at checkout (#619) is not seen
+  here: such a row stays on the clock until #619's path confirms it.
+- **Recording what a rollback hides** (§6.3, §12): `none_free`, `lost_race`
+  and `deadlock` happen in transactions the caller rolls back as often as it
+  commits them. They are dispatched through Platform's new
+  `Authorization\AfterSettlement`, which delivers once the outermost
+  transaction has ended either way — after the rollback of an aborted one, so
+  the metrics listener never queries inside it. A lost race also records
+  `ResourceBookingRefused` (`unavailable`), a deadlock `ResourceBookingRefused`
+  (`deadlock`).
+- **The deadlock answer** is a `quantity` form error on the registration form
+  ("The row could not be reserved — please try again"), the field the row
+  ticket's other refusals use; a row type has no quantity input, so the form
+  shows a `quantity` error at its top. The controller catches it for row types
+  only.
+- **A quota refusal is sold out** (§5.3): besides the final consumption's
+  refusal, `guardQuantity()` refuses a row type before any row is locked when
+  a quota has less left than the grant's smallest row.
+- **The case without a row** (§6.4): `resource_claims.confirmed_at` marks a
+  row claim the confirmation or the deferral reached; with no row it is what
+  the new gauge `resource_row_claims_without_row{brand}` counts and
+  `KonventixRowTicketWithoutRow` (§12) fires on, and `UnplacedClaimsQuery`
+  lists it first. The released remainder of an expired hold carries the
+  reason `row_retaken`. A confirmation that finds no claim at all (an import)
+  creates the row claim and takes a row; `CreateSeatClaims` never makes a
+  plain claim from a row grant.
+- **The probe** (§6.6) gives every child the same start instant plus up to
+  80 ms of jitter: a single pick is less work than a row hold and otherwise
+  won every run. Row takers run the checkout's hold narrowed to the probed row
+  (`HoldRowForRegistration`'s `$onlySeatRowId`, never a buyer's input) in a
+  transaction of their own that stays open 100 ms; the probe refuses a row
+  that is not empty.
+- **The demo row** (§13, #610's amendment): the LAN plan gets "Reihe 1", eight
+  places of the `Seat` category, groups only, and the "Clan row" type (four
+  people, six to eight seats, free) takes it at its demo checkout. The
+  booking events' trailing `seatRowId`/`seatRowLabel` (§10) are left to #615,
+  which displays them.

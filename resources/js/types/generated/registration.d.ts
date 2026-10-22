@@ -126,6 +126,7 @@ declare namespace Konventix {
                 readonly entryConditions: Konventix.Registration.Data.PublicEntryConditionData[];
                 readonly alternativeRegistrationTypeId: string | null;
                 readonly alternativeRegistrationTypeName: string | null;
+                readonly rowSoldOut: boolean;
             };
             export type RegistrationMailData = {
                 readonly registrationTypeName: string;

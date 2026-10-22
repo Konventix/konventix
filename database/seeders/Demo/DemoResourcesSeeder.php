@@ -29,6 +29,7 @@ use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Models\SeatRow;
 use Konventix\Resources\Models\Station;
 
 /**
@@ -165,6 +166,57 @@ final class DemoResourcesSeeder
         );
 
         $system->dispatch(PublishPlan::class, $plan->fresh());
+    }
+
+    /**
+     * Row tickets (#612, ADR-0090, design §13): one row of eight seats,
+     * "Reihe 1", groups only, drawn on the LAN's published plan through the
+     * real `SavePlan` — the row the demo row ticket ("Clan row") takes at its
+     * checkout, so the editor's row outline, the seat assignment and the
+     * public plan all have a booked row to show. The places are the
+     * floor-plan category's (`Seat`), the same category the row ticket's
+     * grant names. Idempotent on the plan already carrying a row.
+     */
+    public function seedClanRow(Plan $plan, ResourceType $seatType): void
+    {
+        if (SeatRow::withoutBrandScope()->withTrashed()->where('plan_id', $plan->id)->exists()) {
+            return;
+        }
+
+        $plan = $plan->fresh() ?? $plan;
+        $rowId = (string) Str::ulid();
+        $document = $plan->document->toArray();
+
+        for ($seat = 1; $seat <= 8; $seat++) {
+            $ref = sprintf('R1-%02d', $seat);
+            $document['elements'][] = [
+                'id' => (string) Str::ulid(),
+                'kind' => 'place',
+                'parentId' => null,
+                'ref' => $ref,
+                'label' => $ref,
+                'layer' => 'default',
+                'x' => 3000 + ($seat - 1) * 1000,
+                'y' => 6000,
+                'rotation' => 0,
+                'shape' => ['type' => 'rect', 'w' => 800, 'h' => 800, 'radius' => null, 'rx' => null, 'ry' => null, 'points' => null],
+                'resourceTypeId' => $seatType->getKey(),
+                'accessible' => false,
+                'detached' => false,
+                'blocked' => false,
+                'seatRowId' => $rowId,
+            ];
+        }
+
+        $document['seatRows'][] = ['id' => $rowId, 'label' => 'Reihe 1', 'groupsOnly' => true];
+
+        $this->dispatcher->as(Actor::system('resources:demo-seeder'))->dispatch(
+            SavePlan::class,
+            $plan,
+            new PlanSaveData(expectedVersion: $plan->version, document: PlanDocumentData::from($document), resolutions: []),
+            null,
+            PlanVersionSource::Editor,
+        );
     }
 
     /**

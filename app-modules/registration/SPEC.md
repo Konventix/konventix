@@ -439,9 +439,9 @@ exist before Admission, Commerce, or Resources have anything to work on.
 Decision log Round 12 (D-REG-27 … D-REG-31), design
 `docs/superpowers/specs/2026-10-22-row-tickets-design.md` §5, slices #611
 and #612. #611 built the grant and its guards, the seat units with their
-ledger, the indivisibility, the waitlist refusal and the figures; the row
-taken at submission (`RowSeating::holdRow()`) and the sold-out state of the
-form and the block are #612's.
+ledger, the indivisibility, the waitlist refusal and the figures; #612 the row
+taken at submission (`RowSeating::holdRow()`), the sold-out state of the form
+and the block and the deadlock answer.
 
 - **The row grant** (D-REG-27, D-REG-29). A `seating` grant with
   `rowSeatsMin`/`rowSeatsMax` (trailing `row_seats_min`/`row_seats_max` in
@@ -489,6 +489,34 @@ form and the block are #612's.
   any more". The console's figures are `RowTicketFiguresData` (`rows`,
   `people` = admissions per row, `seats`) on the event desk's stats rows and
   the dashboard's tickets card.
+- **As built (#612).** `SubmitRegistration` asks `RowSeating::holdRow()`
+  right after the registration row exists, before `RegistrationSubmitted`, the
+  coupon reservation, the settlement request and the confirmation: the
+  request carries the grant's categories and range, `clocked` for an
+  `instant` type without approval (the hold expires after
+  `resources.row_hold_minutes` unless the payment comes) and
+  `awaitingApproval` for a type with `approval: required` (no clock); an
+  invoice type holds without a clock too. Null is the `quantity` form error
+  "No row for this ticket is free any more" and the whole submission rolls
+  back; the answer's seat count is stored as `quota_units` and consumed on
+  every quota last, as before. A quota with less left than the grant's
+  smallest row refuses the same way before any row is locked, and a refusal
+  of the final consumption ("only N left" or exhausted) is turned into the
+  same error — a row type never sees the waitlist. A free or `on_submit` type
+  confirms in the submission, so the row is confirmed there too; payment
+  (`BookPayment`, the PSP webhook) and the deferral
+  (`RegistrationAwaitingDeferredSettlement`, bank transfer or the entrance)
+  confirm it in Resources; rejection, withdrawal, the cart line's end and an
+  operator's `cancelled_unpaid` release it with `quota_units`, all through the
+  existing paths. A deadlock or serialisation failure while the row is taken
+  aborts the submission: `RegistrationController::store()` answers a row type
+  with the `quantity` error "The row could not be reserved — please try
+  again" (no retry in place — the synchronous listeners already ran); any
+  other type rethrows. `RegistrationFormData::$rowSoldOut` (recomputed per
+  request like `maxQuantity`) and the ticket-stats snapshot's `rowSoldOut`
+  ask `RowSeating::fittingRows()`: a row type with no completely empty
+  fitting row reads sold out on the form (`Register.vue`, submit disabled) and
+  in the block, whatever its quota still counts.
 
 ## Payment methods per ticket type (0.35.0 — ADR-0091)
 

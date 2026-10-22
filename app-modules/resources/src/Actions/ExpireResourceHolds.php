@@ -5,15 +5,21 @@ declare(strict_types=1);
 namespace Konventix\Resources\Actions;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Enums\BookingState;
+use Konventix\Resources\Enums\ClaimState;
+use Konventix\Resources\Events\RowHoldRecorded;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
 
 /**
  * The hold sweep (design doc §9.7, SPEC.md "Hold expiry"): every `held`
@@ -21,10 +27,17 @@ use Konventix\Resources\Models\ResourceBooking;
  * `ReleaseResourceBooking`, which frees its slot and emits
  * `ResourceBookingReleased` with reason `expired`.
  *
- * Two kinds of hold exist (ADR-0060): clocked direct holds, which this sweep
- * ends, and registration seat bookings, which are confirmed in the same
- * transaction as their hold and therefore never appear here. A hold with no
- * clock (`hold_expires_at` null) is never selected.
+ * Three kinds of hold exist (ADR-0060, ADR-0090): clocked direct holds,
+ * which this sweep ends; registration seat bookings, which are confirmed in
+ * the same transaction as their hold and therefore never appear here; and a
+ * row ticket's row, held on a clock at checkout until the payment confirms
+ * it. A row claim's places expire **together**, one transaction per claim
+ * (the claim locked first, then its held places, released all at once), and
+ * the claim goes back to `unplaced` — keeping its row, which a later
+ * confirmation takes again if it is still empty (design §6.4, §6.5). A row
+ * never loses some of its places to the sweep and keeps the others. A hold
+ * with no clock (`hold_expires_at` null) is never selected — a row held for
+ * an approval, an invoice or a deferred payment never is.
  *
  * Runs with no brand in context (scheduler), so every release happens with
  * the booking's own brand set through `BrandContext::withBrand()` — the
@@ -64,12 +77,15 @@ final class ExpireResourceHolds implements AuthorizesRows, AuthorizingAction
      */
     public function handle(): int
     {
-        $expired = 0;
+        $expired = $this->expireRowClaims();
 
         ResourceBooking::withoutBrandScope()
             ->where('state', BookingState::Held)
             ->whereNotNull('hold_expires_at')
             ->where('hold_expires_at', '<', now())
+            ->where(fn (Builder $query) => $query
+                ->whereNull('claim_id')
+                ->orWhereNotIn('claim_id', ResourceClaim::withoutBrandScope()->rowClaims()->select('id')))
             ->chunkById(self::CHUNK, function (Collection $bookings) use (&$expired): void {
                 /** @var ResourceBooking $booking */
                 foreach ($bookings as $booking) {
@@ -92,6 +108,78 @@ final class ExpireResourceHolds implements AuthorizesRows, AuthorizingAction
         Cache::store((string) config('cache.persistent_store'))->forever(self::LAST_RUN_CACHE_KEY, now()->toIso8601String());
 
         return $expired;
+    }
+
+    /**
+     * Every row claim with a lapsed hold, one transaction per claim (design
+     * §6.5).
+     */
+    private function expireRowClaims(): int
+    {
+        $claimIds = ResourceBooking::withoutBrandScope()
+            ->where('state', BookingState::Held)
+            ->whereNotNull('hold_expires_at')
+            ->where('hold_expires_at', '<', now())
+            ->whereIn('claim_id', ResourceClaim::withoutBrandScope()->rowClaims()->select('id'))
+            ->distinct()
+            ->orderBy('claim_id')
+            ->pluck('claim_id');
+
+        $expired = 0;
+
+        foreach ($claimIds as $claimId) {
+            $expired += DB::transaction(fn (): int => $this->expireRowClaim((string) $claimId), attempts: 3);
+        }
+
+        return $expired;
+    }
+
+    /**
+     * The claim first, then its held places — the lock order of every claim
+     * writer — re-read under the lock: a confirmation may have confirmed or
+     * taken the row again in the meantime.
+     */
+    private function expireRowClaim(string $claimId): int
+    {
+        $claim = ResourceClaim::withoutBrandScope()->whereKey($claimId)->lockForUpdate()->first();
+
+        if ($claim === null) {
+            return 0;
+        }
+
+        $held = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->id)
+            ->where('state', BookingState::Held)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if (! $held->contains(fn (ResourceBooking $booking): bool => $booking->isExpired())) {
+            return 0;
+        }
+
+        $brand = Brand::query()->findOrFail($claim->brand_id);
+
+        return app(BrandContext::class)->withBrand($brand, function () use ($claim, $held): int {
+            foreach ($held as $booking) {
+                $this->release->handle($booking, BookingState::Expired, self::REASON_EXPIRED);
+            }
+
+            if ($claim->state !== ClaimState::Released) {
+                $claim->forceFill(['state' => ClaimState::Unplaced])->save();
+            }
+
+            AfterCommit::dispatch(new RowHoldRecorded(
+                brandId: $claim->brand_id,
+                eventId: $claim->event_id,
+                registrationId: $claim->registration_id,
+                outcome: RowHoldRecorded::EXPIRED,
+                claimId: $claim->id,
+                seatRowId: $claim->seat_row_id,
+            ));
+
+            return $held->count();
+        });
     }
 
     /**

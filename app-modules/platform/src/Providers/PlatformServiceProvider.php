@@ -138,7 +138,9 @@ use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Seating\NoRowSeating;
 use Konventix\Platform\Seating\NoSeatUnitLedger;
+use Konventix\Platform\Seating\RowSeating;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Sponsors\NoSponsorDisplay;
@@ -477,6 +479,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // own provider. Fails closed — a row move that cannot correct the
         // quota is refused, never waved through.
         $this->app->singletonIf(SeatUnitLedger::class, NoSeatUnitLedger::class);
+
+        // "Is a whole row free for this row ticket?" starts as "no row"
+        // (ADR-0090, #612): Resources binds the real contract in its own
+        // provider. Fails closed — a row ticket is sold out, never sold
+        // without a row.
+        $this->app->singletonIf(RowSeating::class, NoRowSeating::class);
 
         // "Which sponsor may another module show?" starts out as "none"
         // (competition sponsors and prizes design D-CSP-04): Sponsoring binds
