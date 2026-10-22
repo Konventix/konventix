@@ -9226,6 +9226,18 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "paymentMethods": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "defaultPaymentMethod": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [

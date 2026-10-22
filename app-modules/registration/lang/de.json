@@ -373,5 +373,19 @@
     "Week of": "Woche ab",
     "Sales curve": "Verkaufskurve",
     "Pick a brand to compare its next event with the previous one.": "Wähle eine Brand, um ihre nächste Veranstaltung mit der vorigen zu vergleichen.",
-    "Days before start": "Tage vor Beginn"
+    "Days before start": "Tage vor Beginn",
+    "Payment methods": "Zahlungsarten",
+    "Default payment method": "Vorausgewählte Zahlungsart",
+    "Requires payment": "Kostenpflichtig",
+    "The brand’s default": "Standard der Brand",
+    "No order and no invoice: nobody pays through the platform.": "Keine Bestellung und keine Rechnung: Niemand zahlt über die Plattform.",
+    "Invoice only: the form asks for a billing address, and the order and its invoice are placed at once, due after the payment terms.": "Nur Rechnung: Das Formular fragt nach einer Rechnungsadresse, Bestellung und Rechnung entstehen sofort und sind nach dem Zahlungsziel fällig.",
+    "The registration goes to the cart and is paid with one of the methods below.": "Die Anmeldung landet im Warenkorb und wird mit einer der Zahlungsarten unten bezahlt.",
+    "Nothing ticked means every method the brand offers, except invoice. Changes reach new checkouts only.": "Ohne Haken gilt jede Zahlungsart der Brand außer Rechnung. Änderungen gelten nur für künftige Bezahlvorgänge.",
+    "Not connected — offered once the brand connects it": "Nicht verbunden — wird angeboten, sobald die Brand sie verbindet",
+    "Ticked in advance at checkout.": "Beim Bezahlen vorausgewählt.",
+    "Every method the brand offers until you choose the payment methods on the next screen.": "Jede Zahlungsart der Brand, bis du auf der nächsten Seite die Zahlungsarten wählst.",
+    "Without a list of its own, a type allows every method the brand offers except invoice; the default must be one of those.": "Ohne eigene Auswahl erlaubt ein Typ jede Zahlungsart der Brand außer Rechnung; die Vorauswahl muss eine davon sein.",
+    "The default payment method must be one of the methods this type allows.": "Die vorausgewählte Zahlungsart muss eine der Zahlungsarten sein, die dieser Typ erlaubt.",
+    "This type already has registrations: invoice as the only method and a list with other methods settle differently, so switching between them needs a new type.": "Dieser Typ hat bereits Anmeldungen: Nur Rechnung und eine Auswahl mit weiteren Zahlungsarten werden unterschiedlich abgerechnet, für einen Wechsel braucht es einen neuen Typ."
 }

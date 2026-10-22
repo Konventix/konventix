@@ -97,6 +97,11 @@ use RuntimeException;
  * pinned — it is read live off the type, so a type switched to `free` after
  * queuing converts free. That is a settlement-mode change, not a price
  * change, and D-0.8.2-2 does not reach it.
+ *
+ * The type's payment methods and their default are read live too (ADR-0091
+ * point 1, D-REG-32): they are not a promise to the registrant but the
+ * organiser's current choice of routes, and Commerce snapshots whatever this
+ * request carries on the line it produces.
  */
 final class RequestSettlement
 {
@@ -122,6 +127,8 @@ final class RequestSettlement
                 $registrationType->settlement->value,
             ));
         }
+
+        $paymentMethods = $registrationType->allowedPaymentMethods();
 
         event(new RegistrationSettlementRequested(
             registrationId: $registration->id,
@@ -171,6 +178,12 @@ final class RequestSettlement
                 'registration_id' => $registration->id,
             ],
             payAgain: $payAgain,
+            // ADR-0091 point 5: the type's methods as they stand at this
+            // request, snapshotted by Commerce on the line. An empty list —
+            // every account the brand offers — travels as null, "no
+            // narrowing".
+            paymentMethods: $paymentMethods === [] ? null : $paymentMethods,
+            defaultPaymentMethod: $registrationType->default_payment_method,
         ));
     }
 

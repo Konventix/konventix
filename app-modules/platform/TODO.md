@@ -11,9 +11,11 @@
       contracts `Seating\RowSeating` (bound by Resources, #612) and
       `Seating\SeatUnitLedger` (bound by Registration, #611), each with a
       default that fails closed.
-- [ ] **Payment methods, 0.35.0** (#616, ADR-0091): the contract
-      `Pricing\PaymentMethodCatalogue` (bound by Commerce; the default lists
-      the keys without labels) for the ticket type editor.
+- [x] **Payment methods, 0.35.0** (#616, ADR-0091): the contract
+      `Pricing\PaymentMethodCatalogue` (bound by Commerce; the default,
+      `NoPaymentMethodCatalogue`, lists the keys without labels) for the
+      ticket type editor, its `Data\PaymentMethodOptionData`, and the key
+      vocabulary `Pricing\PaymentMethodKeys` both modules speak.
 
 - [x] `Audience\TicketHolding` (0.34.0 X02, #572, D-PLT-23, ADR-0085):
       "holds a valid ticket for this event" in `EventAudience`'s shape —

@@ -299,6 +299,11 @@ declare namespace Konventix {
                 readonly locale: string;
                 readonly apiEnabled: boolean;
             };
+            export type PaymentMethodOptionData = {
+                readonly key: string;
+                readonly label: string;
+                readonly connected: boolean;
+            };
             export type SignupLegalTextData = {
                 readonly id: string;
                 readonly name: string;

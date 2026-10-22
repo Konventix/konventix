@@ -267,7 +267,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `RegistrationRejected` | A reviewer rejects it | `registration_id`, `rejected_by_user_id`, `reason_code`, `rejected_at` |
 | `RegistrationConfirmed` | The type's `confirmation_gate` has been passed — the one event that materializes entitlements | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `confirmed_at`, `grants` (list of `{kind, role, quantity, resource_type_id, resource_type_ids, seating_mode}` scalars; `resource_type_ids` and `seating_mode` are set on `kind: seating` only). `quantity` is the grant's own multiplicity **times the registration's quantity** — multiplied here and nowhere else. Trailing, optional: `entry_condition_keys` (ADR-0066) and `registration_type_name` (#329, the type's name at confirmation, for Admission's attendee list; null from an emitter that predates it) |
 | `RegistrationAwaitingDeferredSettlement` (ADR-0071) | The payer chose to settle later (bank transfer or at the entrance) and approval no longer stands in the way; the registration stays unconfirmed with `payment_status = pending`. Emitted once — on the first deferral, or on approval of a registration already deferred. Resources consumes it like `RegistrationConfirmed`; Admission deliberately does not | `registration_id`, `brand_id`, `event_id`, `registration_type_id`, `registrant_user_id`, `provider`, `grants` (same shape and multiplication as `RegistrationConfirmed`), `awaiting_since` |
-| `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030. The initial request is one line at the registration's own `quantity` and the type's **per-unit** net, so the cart and the order both multiply; an amendment sends the delta's own lines), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218) |
+| `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030. The initial request is one line at the registration's own `quantity` and the type's **per-unit** net, so the cart and the order both multiply; an amendment sends the delta's own lines), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218), `paymentMethods`/`defaultPaymentMethod` (the type's payment methods and pre-selected one, taken off the type at every request; null list = *no narrowing*, which an empty list always travels as — ADR-0091, #616) |
 | `RegistrationAmended` | Grants are added to an already-confirmed registration (ADR-0036). Always emitted; the money side is separate and conditional, so a free amendment — crew that comes with an exhibitor's package — emits only this | `registration_id`, `amendment_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `grants` (**only the added** grants, same scalar shape as `RegistrationConfirmed`), `amended_at` |
 | `RegistrationCancelled` | The contractual act is cancelled by organizer or registrant | `registration_id`, `cancelled_by_user_id`, `reason_code`, `cancelled_at` |
 | `RegistrationQuantityReduced` | An operator took units off a **confirmed** registration (D-REG-15) — the subtractive counterpart of `RegistrationAmended`, and the only partial cancellation there is | `registration_id`, `reduction_id` (the idempotency key downstream modules key on), `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `removed_units`, `previous_quantity`, `new_quantity`, `removed_grants` (**only what is taken away**, same scalar shape as `RegistrationConfirmed.grants` and already multiplied by `removed_units`), `reason_code`, `reduced_by_user_id`, `reduced_at`. **Consumer ordering is part of the contract:** Admission's listener is synchronous and throws when fewer than `removed_units` admissions are free, Commerce's is queued `afterCommit` — so a refused revocation rolls the whole reduction back and refunds nothing |
@@ -467,27 +467,48 @@ and #612. Not built yet; this section says what the module will be.
 - **Indivisible** (D-REG-30). `ReduceRegistrationQuantity` and
   `AmendRegistration` refuse a row registration; it is cancelled whole.
 
-## Payment methods per ticket type (planned for 0.35.0 — ADR-0091)
+## Payment methods per ticket type (0.35.0 — ADR-0091)
 
 Decision log Round 12 (D-REG-32, D-COM-36 … D-COM-39), design
-`docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3, slice
-#616. Not built yet.
+`docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3. The type's
+list, its default, the derived settlement and the payload are built (#616);
+the invoice chosen at checkout is planned (#619).
 
-- `registration_types.payment_methods` (keys of Commerce's connectable
-  providers plus `invoice`; empty = every account the brand offers, not
-  invoice) and `default_payment_method`, edited under a settlement axis that
-  reads *free / paid / external*. Not frozen by `GuardsTypeConfiguration`.
-- `settlement` is derived on save: a paid list of exactly `[invoice]` stores
-  `invoice` (today's invoice type, unchanged: billing party on the form,
-  direct order, Rechnung with `terms_days`, dunning); any other paid list
-  stores `instant`. Existing types migrate to `[invoice]` or `[]`.
+- `registration_types.payment_methods` (keys of
+  `Platform\Pricing\PaymentMethodKeys`: Commerce's connectable providers
+  plus `invoice`, kept in that order; **empty = every account the brand
+  offers, not invoice**) and `default_payment_method` (null leaves it to the
+  brand, #617), validated by `RegistrationTypeData` (each key once, from the
+  vocabulary) and `GuardsTypeConfiguration` (the default is one of the list;
+  with an empty list one of the accounts, never invoice). A type nobody pays
+  through the platform (`free`, `external`) stores neither. Not frozen:
+  `UpdateRegistrationType` accepts a new list or default on a sold type, and
+  the change reaches the requests after it, never a line already in a cart.
+- **The settlement axis** in the editor reads *free / paid / external*
+  (`RegistrationTypePaymentCard`); "paid" shows the method picker (an
+  unconnected method can be ticked and says so), the default and, while
+  invoice is ticked, `terms_days`, and is sent as `instant`. `settlement` is
+  derived on save (`RegistrationTypeData::storedSettlement()`): a paid list
+  of exactly `[invoice]` stores `invoice` — today's invoice type, unchanged:
+  billing party on the form, direct order, Rechnung with `terms_days`,
+  dunning — and any other paid list stores `instant`. A caller that names a
+  settlement and no list (seeders, the import, the token API, older forms)
+  keeps its meaning: `invoice` alone is `[invoice]`
+  (`RegistrationSettlement::paymentMethodsOf()`). Once a type has sold, a
+  list that would move it between invoice only and a cart type is refused on
+  `paymentMethods`, as the settlement change it is. The migration gave every
+  `invoice` type `["invoice"]` and every other type `[]`.
 - The options come from `Platform\Pricing\PaymentMethodCatalogue` (Commerce
-  binds it); Registration reads no Commerce table.
-- `RegistrationSettlementRequested` gains trailing `paymentMethods` and
-  `defaultPaymentMethod`, taken from the type at every request (submission,
-  confirmation, waitlist conversion, amendment, "Pay now").
-- An invoice chosen at checkout reaches Registration as a deferred
-  settlement (`OrderSettlementDeferred` with `provider = invoice`):
+  binds it; the default lists the bare keys), through
+  `Lookups\RegistrationTypeEditorOptions::paymentMethods()`; Registration
+  reads no Commerce table.
+- `RegistrationSettlementRequested` carries trailing `paymentMethods` and
+  `defaultPaymentMethod`, set by `RequestSettlement` from
+  `RegistrationType::allowedPaymentMethods()` at every request (submission,
+  confirmation, waitlist conversion, amendment, "Pay now"); an empty list
+  travels as null.
+- Planned (#619): an invoice chosen at checkout reaches Registration as a
+  deferred settlement (`OrderSettlementDeferred` with `provider = invoice`):
   `settlement_deferred_via = invoice`, and the type's gate decides when the
   registration confirms.
 

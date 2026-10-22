@@ -361,6 +361,12 @@ final class PlaceOrderFromCart implements AuthorizesRows, AuthorizingAction
                 // product line and for every line placed before the column
                 // existed — there was no backfill.
                 'binding_context' => $cartLine->binding_context,
+                // ADR-0091 point 5: what the line allowed travels on, so the
+                // pay pages of this order offer what the checkout offered
+                // (#618). Null on a product line — no narrowing.
+                'payment_methods' => $cartLine->payment_methods,
+                'default_payment_method' => $cartLine->default_payment_method,
+                'terms_days' => $cartLine->terms_days,
             ]);
             $orderLine->brand_id = $cart->brand_id;
             $orderLine->save();

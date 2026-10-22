@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Data;
 
 use Carbon\CarbonImmutable;
+use Konventix\Platform\Pricing\PaymentMethodKeys;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationSettlement;
@@ -124,7 +125,78 @@ final class RegistrationTypeData extends Data
 
         #[Nullable, Date]
         public readonly ?string $salesEnd = null,
+
+        /**
+         * The payment methods the type allows (ADR-0091 point 1, D-REG-32):
+         * keys of `PaymentMethodKeys::ALL`, the brand's connectable
+         * providers plus `invoice`. Empty means every account the brand
+         * offers, not invoice. Not a frozen axis, but it decides the stored
+         * `settlement` (see `storedSettlement()`), which is one.
+         *
+         * Absent — a caller that predates the list — is the empty list,
+         * except for an `invoice` settlement, which keeps meaning "invoice
+         * only" (`storedPaymentMethods()`).
+         */
+        /** @var list<string> */
+        #[ArrayType]
+        public readonly array $paymentMethods = [],
+
+        /**
+         * The method the checkout pre-selects for this type (ADR-0091
+         * point 3), or null to leave it to the brand's default (#617). One
+         * of the list; with an empty list one of the accounts, never invoice.
+         */
+        #[Nullable, StringType]
+        public readonly ?string $defaultPaymentMethod = null,
     ) {}
+
+    /**
+     * The list to store, in `PaymentMethodKeys::ALL` order (ADR-0091 point
+     * 2). A type nobody pays through the platform (`free`, `external`)
+     * stores none — the editor hides the picker for them, so whatever it
+     * still holds is not a choice. An `invoice` settlement sent without a
+     * list is "invoice only", which is what it meant before the list
+     * existed: the seeders, the import, the token API and every older form
+     * keep creating the invoice type they always created.
+     *
+     * @return list<string>
+     */
+    public function storedPaymentMethods(): array
+    {
+        return $this->settlement->paymentMethodsOf($this->paymentMethods);
+    }
+
+    /**
+     * The settlement to store, derived from the list for a paid type
+     * (ADR-0091 point 2): exactly `[invoice]` is `invoice` — today's invoice
+     * type, unchanged in every path — and every other paid list is
+     * `instant`, so the line goes to the cart. The editor sends `instant`
+     * for "paid" and lets this decide; `free` and `external` pass through.
+     */
+    public function storedSettlement(): RegistrationSettlement
+    {
+        if (! $this->settlement->requestsSettlement()) {
+            return $this->settlement;
+        }
+
+        return $this->storedPaymentMethods() === [PaymentMethodKeys::INVOICE]
+            ? RegistrationSettlement::Invoice
+            : RegistrationSettlement::Instant;
+    }
+
+    /**
+     * The default to store: none for a type nobody pays through the
+     * platform, otherwise as sent (`GuardsTypeConfiguration` checks it
+     * against the list).
+     */
+    public function storedDefaultPaymentMethod(): ?string
+    {
+        if (! $this->settlement->requestsSettlement() || $this->defaultPaymentMethod === '') {
+            return null;
+        }
+
+        return $this->defaultPaymentMethod;
+    }
 
     /**
      * The submitted window bounds as absolute moments in UTC.
@@ -189,6 +261,11 @@ final class RegistrationTypeData extends Data
             // sends an empty array, which the inferred `required` refuses.
             'entryConditionIds' => ['sometimes', 'array'],
             'entryConditionIds.*' => ['ulid'],
+            // ADR-0091: absent is the empty list (every account the brand
+            // offers); present, each key once and from the vocabulary.
+            'paymentMethods' => ['sometimes', 'array'],
+            'paymentMethods.*' => ['string', 'distinct', 'in:'.implode(',', PaymentMethodKeys::ALL)],
+            'defaultPaymentMethod' => ['nullable', 'string', 'in:'.implode(',', PaymentMethodKeys::ALL)],
         ];
     }
 
@@ -210,6 +287,8 @@ final class RegistrationTypeData extends Data
             alternativeRegistrationTypeId: $type->alternative_registration_type_id,
             salesStart: $type->sales_start?->toIso8601String(),
             salesEnd: $type->sales_end?->toIso8601String(),
+            paymentMethods: $type->allowedPaymentMethods(),
+            defaultPaymentMethod: $type->default_payment_method,
         );
     }
 }
