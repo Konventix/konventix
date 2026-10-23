@@ -13,7 +13,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * (D-RES-07). Small on purpose: the plan has up to ~2000 elements and the
  * block is rendered into every guest page, so geometry and occupancy travel
  * by the two lazy endpoints named here, never as a prop. The same for every
- * viewer — the signed-in holder's own seat is a client fetch from `mineUrl`.
+ * viewer — the signed-in holder's own seat is a client fetch from `mineUrl`,
+ * and a signed-in viewer's profile links on the seat card (D-RES-18) from
+ * `profileLinksUrl`.
  *
  * `found: false` is the graceful shape for a plan the block may not show: an
  * unknown or another brand's id (the `BelongsToBrand` scope hides it), a
@@ -34,6 +36,7 @@ final class PublicSeatplanResolvedData extends Data
         public readonly ?string $planUrl,
         public readonly ?string $occupancyUrl,
         public readonly ?string $mineUrl,
+        public readonly ?string $profileLinksUrl,
     ) {}
 
     /**
@@ -55,6 +58,7 @@ final class PublicSeatplanResolvedData extends Data
             planUrl: route('resources.public-seatplan.plan', $route, absolute: false),
             occupancyUrl: route('resources.public-seatplan.occupancy', $route, absolute: false),
             mineUrl: route('resources.public-seatplan.mine', $route, absolute: false),
+            profileLinksUrl: route('resources.public-seatplan.profile-links', $route, absolute: false),
         );
     }
 
@@ -70,6 +74,7 @@ final class PublicSeatplanResolvedData extends Data
             planUrl: null,
             occupancyUrl: null,
             mineUrl: null,
+            profileLinksUrl: null,
         );
     }
 }

@@ -8,12 +8,15 @@ import { formatTime } from '@/lib/datetime';
 import PlanListView from '../plan/PlanListView.vue';
 import PlanPlacesOutline from '../plan/PlanPlacesOutline.vue';
 import PlanSeatLabels from '../plan/PlanSeatLabels.vue';
+import PublicSeatCard from '../plan/PublicSeatCard.vue';
 import {
     ownPlaceLabels,
     placeCounts,
     rowBlockStateTexts,
     rowBlockTitles,
     sceneAvailability,
+    seatCardOf,
+    seatCardProfileUrl,
     seatNameWords,
     shownPlan,
     shownSeatNames,
@@ -21,6 +24,7 @@ import {
 import PublicSeatplanLegend from '../plan/PublicSeatplanLegend.vue';
 import SeatPlanScene from '../plan/SeatPlanScene.vue';
 import { IDENTITY_ORIENTATION } from '../plan/transform';
+import type { InspectAnchor } from '../plan/usePlaceKeyboard';
 import { usePublicSeatplan } from '../plan/usePublicSeatplan';
 
 /**
@@ -62,6 +66,17 @@ import { usePublicSeatplan } from '../plan/usePublicSeatplan';
  * name people (the server leaves both out otherwise). The viewer's own row is
  * outlined and named in a line of text; their own picked seat stays "Yours".
  *
+ * The seat card (D-RES-16, ADR-0093): a click or tap on a place — or Enter on
+ * a focused one, or on a place's label in the list — opens a card with its
+ * label, category and state, the handle of whoever has it (only where the plan
+ * names people, ADR-0089), the row ticket it belongs to (the row's label and,
+ * under the event's switch, the group name) and a link to the occupant's
+ * profile. The card is built from the answers the plan is drawn from and holds
+ * nothing of its own, so it can show no more than the tooltip and the list do.
+ * A guest's link is the shared answer's; for a signed-in viewer the block asks
+ * `profileLinksUrl` once per handle for the links *that viewer* may follow
+ * (D-RES-18) and shows the guest link until the answer arrives.
+ *
  * The props are `Konventix.Resources.Data.PublicSeatplanResolvedData`,
  * spelled out because the SFC compiler cannot expand a global namespace
  * type inside `defineProps<>`.
@@ -76,6 +91,8 @@ const props = defineProps<{
     planUrl: string | null;
     occupancyUrl: string | null;
     mineUrl: string | null;
+    /** Absent on a page cached before the seat card: guests are unaffected, a member keeps the guest links. */
+    profileLinksUrl?: string | null;
 }>();
 
 const page = usePage();
@@ -94,6 +111,7 @@ const seatplan = usePublicSeatplan(
                   plan: props.planUrl,
                   occupancy: props.occupancyUrl,
                   mine: props.mineUrl,
+                  profileLinks: props.profileLinksUrl ?? null,
               }
             : null,
     () => signedIn.value,
@@ -182,11 +200,59 @@ const summary = computed(() =>
     }),
 );
 const description = computed(() =>
-    trans(
-        'Seating plan :name. Free, taken and unavailable places are shown; hold Ctrl or Cmd and scroll, pinch, or use the buttons to zoom, drag to move. The button above lists every place as text.',
-        { name: props.planName ?? '' },
-    ),
+    [
+        trans(
+            'Seating plan :name. Free, taken and unavailable places are shown; hold Ctrl or Cmd and scroll, pinch, or use the buttons to zoom, drag to move. The button above lists every place as text.',
+            { name: props.planName ?? '' },
+        ),
+        trans(
+            'Click or tap a place for its details. With the keyboard, move between places with the arrow keys and press Enter.',
+        ),
+    ].join(' '),
 );
+
+/** The place whose card is open, and the element it opened from (it gets the focus back). */
+const selected = ref<{
+    placeId: string;
+    anchor: InspectAnchor | null;
+} | null>(null);
+
+const card = computed(() =>
+    selected.value === null || plan.value === null
+        ? null
+        : seatCardOf(
+              plan.value,
+              categories.value,
+              seatplan.occupancy.value,
+              seatplan.names.value,
+              seatplan.rowBlocks.value,
+              seatplan.ownPlaceIds.value,
+              selected.value.placeId,
+          ),
+);
+const cardProfileUrl = computed(() =>
+    card.value === null
+        ? null
+        : seatCardProfileUrl(
+              card.value,
+              seatplan.profileLinks.value,
+              signedIn.value,
+          ),
+);
+
+function inspect(placeId: string, anchor: InspectAnchor | null): void {
+    selected.value = { placeId, anchor };
+
+    const handle = seatplan.names.value[placeId]?.username;
+
+    if (handle !== undefined) {
+        void seatplan.requestProfileLinks([handle]);
+    }
+}
+
+function closeCard(): void {
+    selected.value = null;
+}
 
 const showList = ref(false);
 const listRef = ref<HTMLElement | null>(null);
@@ -277,6 +343,8 @@ async function toggleList(): Promise<void> {
                 :names="seatWords"
                 :titles="rowTitles"
                 readonly
+                inspectable
+                @inspect="inspect"
             >
                 <template #overlay="{ pxPerUnit, zoom }">
                     <PlanPlacesOutline
@@ -366,8 +434,17 @@ async function toggleList(): Promise<void> {
                     :availability="availability"
                     :names="seatNames"
                     :state-texts="rowStateTexts"
+                    inspectable
+                    @inspect="inspect"
                 />
             </section>
+
+            <PublicSeatCard
+                :card="card"
+                :anchor="selected?.anchor ?? null"
+                :profile-url="cardProfileUrl"
+                @close="closeCard"
+            />
 
             <div
                 class="flex flex-wrap items-center gap-3 text-xs text-text-muted"

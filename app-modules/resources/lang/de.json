@@ -657,5 +657,10 @@
     "Payment at the entrance not made yet": "Zahlung am Einlass noch offen",
     "The seat plan of the event. Your own seats are marked. Nothing can be changed any more.": "Der Sitzplan der Veranstaltung. Deine eigenen Plätze sind markiert. Es lässt sich nichts mehr ändern.",
     "This event is over, so its seats can no longer change.": "Die Veranstaltung ist vorbei, deshalb lassen sich ihre Plätze nicht mehr ändern.",
-    "This event is over, so the group name can no longer change.": "Die Veranstaltung ist vorbei, deshalb lässt sich der Gruppenname nicht mehr ändern."
+    "This event is over, so the group name can no longer change.": "Die Veranstaltung ist vorbei, deshalb lässt sich der Gruppenname nicht mehr ändern.",
+    "Taken by": "Belegt von",
+    "Profile of :handle": "Profil von :handle",
+    "Details of this place": "Details zu diesem Platz",
+    "Details of :place": "Details zu :place",
+    "Click or tap a place for its details. With the keyboard, move between places with the arrow keys and press Enter.": "Klicke oder tippe auf einen Platz für Details. Mit der Tastatur wechselst du mit den Pfeiltasten zwischen den Plätzen und öffnest die Details mit der Eingabetaste."
 }

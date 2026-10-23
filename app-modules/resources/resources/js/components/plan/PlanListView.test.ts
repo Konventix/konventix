@@ -9,7 +9,15 @@ import PlanListView from './PlanListView.vue';
  * button per place, and — without a claim — the public seat plan's
  * read-only list (D-RES-07), plain list items with the state in words.
  */
-const global = { mocks: { $t: (key: string) => key } };
+const global = {
+    mocks: {
+        $t: (key: string, replace: Record<string, string> = {}) =>
+            Object.entries(replace).reduce(
+                (text, [name, value]) => text.replace(`:${name}`, value),
+                key,
+            ),
+    },
+};
 
 type Claim = Konventix.Resources.Data.SeatClaimData;
 
@@ -141,5 +149,52 @@ describe('PlanListView names (ADR-0089)', () => {
         expect(first.get('[data-list-place-name]').text()).toBe('@berta');
         expect(second.get('[data-list-place-name]').text()).toBe('@carl');
         expect(second.find('a').exists()).toBe(false);
+    });
+});
+
+describe('PlanListView inspectable (D-RES-16, ADR-0093)', () => {
+    it('stays a list of text, with no control at all, unless the host asks for the card', () => {
+        const wrapper = mountList();
+
+        expect(wrapper.findAll('button')).toHaveLength(0);
+    });
+
+    it("makes each place's label one button that opens the host's card with the button as its anchor", async () => {
+        const wrapper = mountList({ inspectable: true });
+        const buttons = wrapper.findAll('[data-list-place-inspect]');
+
+        expect(wrapper.findAll('button')).toHaveLength(2);
+        expect(buttons.map((button) => button.text())).toEqual(['A-1', 'A-2']);
+        expect(buttons[0].attributes('aria-label')).toBe('Details of A-1');
+        expect(buttons[0].attributes('aria-haspopup')).toBe('dialog');
+
+        await buttons[1].trigger('click');
+
+        expect(wrapper.emitted('inspect')).toEqual([
+            ['a2', buttons[1].element],
+        ]);
+        expect(wrapper.emitted('toggle')).toBeUndefined();
+    });
+
+    it('keeps the handle a link of its own, above the button', () => {
+        const wrapper = mountList({
+            inspectable: true,
+            availability: { a1: 'booked', a2: 'booked' },
+            names: { a1: { username: 'berta', profileUrl: '/u/berta' } },
+        });
+
+        expect(wrapper.get('[data-list-place-name] a').classes()).toContain(
+            'relative',
+        );
+        expect(wrapper.get('[data-list-place-name] a').attributes('href')).toBe(
+            '/u/berta',
+        );
+    });
+
+    it("does not turn the picker's list, which has a claim, into anything else", () => {
+        const wrapper = mountList({ claim, inspectable: true });
+
+        expect(wrapper.find('[data-list-place-inspect]').exists()).toBe(false);
+        expect(wrapper.findAll('button')).toHaveLength(2);
     });
 });

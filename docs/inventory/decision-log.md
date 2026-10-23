@@ -567,13 +567,36 @@ A second topic joined the round the same day (operator, 2026-10-23): a
 **capacity bar on the event hero** (D-EVT-16). It is unrelated to the lock and
 ships in 0.35.1 as its own slice (#623). Its Platform contract
 (`Sales\EventCapacity`) follows the `RowSeating` pattern and is documented in
-the Platform SPEC, so the ADR-0093 reserved for it stays unused.
+the Platform SPEC, so the ADR-0093 reserved for it went to the seat card of
+Round 14 instead.
 
 | ID | Decision | Chosen | Status |
 |---|---|---|---|
 | D-ADM-10 | Holders on a closed event | **Self-service is locked once the event is concluded, archived or cancelled.** The trigger is the lifecycle state, not the end date or the import marker. An imported past event arrives `concluded` and is locked; an imported upcoming event (SX31) stays open until it concludes; a past event that is still `published` is locked by concluding it in the console. The buyer can no longer assign (themselves or someone else), take back or invite, and a claim link opened after closing is refused like an expired one (410). The ticket manager shows "Event is over" in place of those actions. **Organisers may correct:** operator holder changes stay allowed (`ACTOR_OPERATOR` with its permission), and so do system actors. Withdrawing the buyer's own open invitation stays allowed (harmless). | 0.35.1, #621, ADR-0092 |
 | D-RES-15 | Seats on a closed event | **The same rule for seats.** Once the event is concluded, archived or cancelled, a buyer or holder cannot pick or change a seat, pick or unbind a seat in a row, or switch rows. The seat picker shows the plan read-only with "Event is over". The organiser's seat tools stay allowed: reserve, place, release, move a row, swap. So do system paths: a release on cancellation or refund, expiring holds. | 0.35.1, #622, ADR-0092 |
 | D-EVT-16 | Capacity bar on the event hero | **The `event-hero` block gets a switch "Show capacity"**, off for every existing block (a missing key reads false) and off for a new one. When it is on, the hero shows a percentage bar of **seats taken** against the event's capacity. The figures are the `ticket-stats` block's event-wide sum (`PublicTicketStats`: sold in seats, D-REG-28, against the total), so both blocks always agree. Event reads them through a Platform contract that Registration binds (ADR-0004, the `RowSeating` pattern), and gets null without Registration. No bar when the event has no ceiling, is not publicly listed (`listedPublicly`), or has no types. Rounded down and capped at 100 %, so "100 %" means sold out. | 0.35.1, #623 |
+
+## Round 14 — a card for a seat on the public plan (2026-10-23, operator)
+
+Asked on 2026-10-23: "Can we introduce a seat detail card that's coming up, on
+click on a seat? Showing occupation by User + optional row ticket details
+following privacy settings on public. User gets a link to the user's profile
+page (responsive to its privacy setting as well). The card also should show the
+seat's name/label." Until now a visitor to the public seat plan
+(`public-seatplan` block, D-RES-07) saw a state in the tooltip and the list and
+nothing more; the read-only scene even ignored a tap. The operator answered
+three questions the same day: the **row label** is shown **for booked rows
+only**, the **profile link** is **resolved per viewer**, and the card is for
+**the public seat plan only** (the console's place panel is unchanged). Ships in
+**0.35.2** as one slice (#624); **ADR-0093** records the three decisions and
+amends ADR-0089 (the profile link is no longer only the guest's) and ADR-0090
+(a booked row's label is public).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-RES-16 | A seat card on the public seat plan | **Clicking or tapping a place on the public seat plan** (the `public-seatplan` block) **opens a card for that place.** The card shows: <br>• the place's **label** (e.g. "A-07") and its category name;<br>• its **state** (free / taken / unavailable, or "Yours" for the viewer's own place);<br>• for a taken place, the **occupant's handle** only when the event's seat-names switch is on and the person opted in (ADR-0089, unchanged), else just "Taken";<br>• for a place of a booked row, **"Row ticket"** with the **row's label** (D-RES-17) and the **group name** (only under the event switch, D-RES-14), plus the holder's handle of a picked seat under the same two opt-ins;<br>• a **link to the occupant's profile** when the viewer may open it (D-RES-18).<br>The card is keyboard accessible: the places are reachable by keyboard with one tab stop and the arrow keys, Enter or Space on a focused place opens the card, Escape closes it and the focus returns to the place; the list of places opens the same card from each label. It is a **popover anchored at the place on wide screens** and a **bottom sheet below the `sm` breakpoint**. The console's own place panel is unchanged. | 0.35.2, #624, ADR-0093 |
+| D-RES-17 | Row labels on the public plan | **A booked row's label is public** (amends ADR-0090's "rows are the console's" for booked rows only). The public occupancy's `rowBlocks` gain the row label (`rowLabel`), whatever the event's switch says: it names a row of the hall, not a person. Rows that are not booked stay invisible, so the public plan document still carries no `seatRows`/`seatRowId`. | 0.35.2, #624, ADR-0093 |
+| D-RES-18 | The profile link per viewer | **The link follows the profile's own visibility for the viewer** (ADR-0052: public / brand members / same event; a moderated-hidden profile never). This is the attendee list's rule (`OpenableProfiles::among($ids, $viewer, …)`). The shared cached occupancy keeps its guest links. For a signed-in viewer, opening the card asks a small authenticated endpoint (`GET /my/seatplans/{event}/{plan}/profile-links`, `private, no-store`, throttled per account, as the precedent `resources.public-seatplan.mine`) for that viewer's links to the handles on the card. Guests never call it. It answers only for handles that are already public on that plan's occupancy, so it reveals no one the public payload does not already name. | 0.35.2, #624, ADR-0093 |
 
 ## Open
 

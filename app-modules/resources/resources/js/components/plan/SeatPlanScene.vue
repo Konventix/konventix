@@ -22,7 +22,9 @@ import { CONTAINER_LABEL_MM, labelsVisible, placeLabel } from './labels';
 import PlanBackdrop from './PlanBackdrop.vue';
 import PlanDefs from './PlanDefs.vue';
 import PlanPlace from './PlanPlace.vue';
+import PlanShape from './PlanShape.vue';
 import SceneZoomControls from './SceneZoomControls.vue';
+import { STATE_FILL } from './tokens';
 import type { Bbox, Orientation, Point, View } from './transform';
 import {
     FIT_PADDING,
@@ -33,6 +35,8 @@ import {
     rotateOrientation,
     worldTransform,
 } from './transform';
+import { usePlaceKeyboard } from './usePlaceKeyboard';
+import type { InspectAnchor } from './usePlaceKeyboard';
 import { useScenePointer } from './useScenePointer';
 import { sameView } from './viewpoints';
 
@@ -88,10 +92,10 @@ import { sameView } from './viewpoints';
  * Clan XY · Anna Beispiel" in the console. A place with an entry here uses it
  * for its tooltip and accessible name instead of the default.
  *
- * Not the keyboard path: the SVG is an image with a pointer; the list the
- * picker's Accessibility button reveals is the same choice as buttons.
- * Every ineligible place still renders, hatched and with a text state in
- * the list.
+ * Not the keyboard path, unless the host asks for it (`inspectable`, below):
+ * the SVG is an image with a pointer; the list the picker's Accessibility
+ * button reveals is the same choice as buttons. Every ineligible place still
+ * renders, hatched and with a text state in the list.
  *
  * `readonly` is the public seat plan (D-RES-07): nothing can be chosen, so a
  * tap does nothing and no place looks clickable; a place is what the state
@@ -104,6 +108,18 @@ import { sameView } from './viewpoints';
  * with Ctrl or Cmd held (the way embedded maps do), and while the plan is
  * unzoomed a finger's vertical swipe scrolls the page (`touch-pan-y`) —
  * once zoomed in, the plan takes every gesture until "Show the whole plan".
+ *
+ * `inspectable` (with `readonly`; D-RES-16, ADR-0093) is the public plan's
+ * seat card: a tap on a place — or Enter or Space on a focused one — emits
+ * `inspect` with the place's id and the element to anchor the card to, and
+ * still chooses nothing. The places become reachable by keyboard the way a
+ * grid is: **one** of them is in the tab order (the roving stop — a plan has
+ * up to ~2000 seats, and none of them is worth a tab press), the arrow keys
+ * move it to the neighbour on screen (`placeNavigation.ts`, aware of a turned
+ * view) and Home and End to the first and last. The image then holds buttons,
+ * so its role is a group rather than an image; the focused place is ringed in
+ * the scene itself, since an `outline` on an SVG group is not drawn by every
+ * browser.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
@@ -135,6 +151,8 @@ const props = withDefaults(
         rotatable?: boolean;
         /** Show only: no tap, no choosing — the public seat plan (D-RES-07). */
         readonly?: boolean;
+        /** With `readonly`: a tap or Enter on a place emits `inspect` (the seat card, D-RES-16) and the places are keyboard-reachable. */
+        inspectable?: boolean;
         /** What the image announces; the host's, once it is not a picker (the public plan, the organiser's view). */
         description?: string | null;
         /** Draw a blocked place as unavailable (hatched, muted) rather than free, when there is no claim. */
@@ -151,6 +169,7 @@ const props = withDefaults(
         selectedIds: () => [],
         rotatable: false,
         readonly: false,
+        inspectable: false,
         description: null,
         showUnavailable: false,
         fill: false,
@@ -170,6 +189,7 @@ const emit = defineEmits<{
     toggle: [placeId: string];
     hint: [reason: Reason];
     place: [placeId: string];
+    inspect: [placeId: string, anchor: InspectAnchor | null];
 }>();
 
 const svgRef = ref<SVGSVGElement | null>(null);
@@ -356,6 +376,14 @@ const places = computed<RenderedPlace[]>(() =>
 
 function onTap(point: Point): void {
     if (props.readonly) {
+        if (inspecting.value) {
+            const hit = hitTestPlaces(places.value, point, hitRadius.value);
+
+            if (hit !== null) {
+                emit('inspect', hit.element.id, placeElement(hit.element.id));
+            }
+        }
+
         return;
     }
 
@@ -375,6 +403,24 @@ function onTap(point: Point): void {
 
     emit('hint', item.reason);
 }
+
+/** Whether the places are buttons that open the host's card (D-RES-16). */
+const inspecting = computed(() => props.readonly && props.inspectable);
+
+const {
+    tabStop,
+    ringItem,
+    placeElement,
+    onPlaceFocus,
+    onPlaceBlur,
+    onPlaceKeydown,
+} = usePlaceKeyboard({
+    svgRef,
+    places,
+    orientation,
+    active: inspecting,
+    onInspect: (placeId, anchor) => emit('inspect', placeId, anchor),
+});
 
 /** The hover tooltip and accessible name of one place: its label, and with a claim its state. */
 function placeTitle(item: RenderedPlace): string {
@@ -447,7 +493,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed, currentView });
                     ? undefined
                     : orientation.quarterTurns
             "
-            role="img"
+            :role="inspecting ? 'group' : 'img'"
             :aria-label="
                 description ??
                 $t(
@@ -476,13 +522,27 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed, currentView });
                     :data-place-id="item.element.id"
                     :data-state="item.reason"
                     :aria-label="placeTitle(item)"
+                    :role="inspecting ? 'button' : undefined"
+                    :tabindex="
+                        inspecting
+                            ? item.element.id === tabStop
+                                ? 0
+                                : -1
+                            : undefined
+                    "
+                    :aria-haspopup="inspecting ? 'dialog' : undefined"
                     :class="
                         readonly
-                            ? undefined
+                            ? inspecting
+                                ? 'cursor-pointer outline-none'
+                                : undefined
                             : isSelectable(item.reason)
                               ? 'cursor-pointer'
                               : 'cursor-not-allowed'
                     "
+                    @focus="onPlaceFocus(item, $event)"
+                    @blur="onPlaceBlur(item)"
+                    @keydown="onPlaceKeydown(item, $event)"
                 >
                     <title>{{ placeTitle(item) }}</title>
                     <PlanPlace
@@ -495,6 +555,18 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed, currentView });
                         :orientation="orientation"
                     />
                 </g>
+
+                <PlanShape
+                    v-if="ringItem"
+                    :shape="ringItem.element.shape"
+                    :origin="ringItem.origin"
+                    :rotation="ringItem.element.rotation"
+                    fill="none"
+                    :stroke="STATE_FILL.focusRing"
+                    :stroke-width="90"
+                    class="pointer-events-none"
+                    data-focus-ring
+                />
 
                 <!--
                     Anything a host draws on top of the plan — the editor's

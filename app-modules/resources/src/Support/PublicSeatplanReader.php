@@ -38,7 +38,10 @@ use Konventix\Resources\Models\ResourceType;
  * built from the same state as the occupancy and under the same TTL, and
  * dropped by a bump of the event's scope when either consent changes
  * (`PublicSeatNames::forgetEventsOf()`, `ProjectEventWindow`). Names are the
- * same for every viewer, which is what lets them sit in a shared string.
+ * same for every viewer, which is what lets them sit in a shared string — and
+ * so is the label of a booked row (D-RES-17), which rides on the row's block.
+ * What differs per viewer, the profile link, is not in it: the seat card asks
+ * `PublicSeatProfileLinks` for a signed-in viewer (D-RES-18).
  *
  * The listing check runs when an entry is built, not on every read: a draft,
  * unlisted, archived or foreign event, an unpublished or unknown plan builds
@@ -61,6 +64,7 @@ final class PublicSeatplanReader
         private readonly PublicSeatplanDocument $document,
         private readonly BrandContext $brands,
         private readonly PublicSeatNames $seatNames,
+        private readonly PublicRowLabels $rowLabels,
     ) {}
 
     /**
@@ -227,6 +231,9 @@ final class PublicSeatplanReader
         // in. They are built in the same entry as the states they belong to.
         $namesEnabled = $this->seatNames->enabledFor($brandId, $eventId);
         $groupNames = $namesEnabled ? $this->seatNames->groupNamesOf($brandId, array_keys($rowClaims)) : [];
+        // A booked row's label is public whatever the switch says (D-RES-17):
+        // it names a row of the hall, not a person.
+        $rowLabels = $this->rowLabels->forClaims($brandId, array_keys($rowClaims));
 
         // A row ticket's places are blocked; their picked seats may carry a
         // handle like any occupied place (an unpicked one never does).
@@ -245,7 +252,7 @@ final class PublicSeatplanReader
             places: $states,
             namesEnabled: $namesEnabled,
             names: $namesEnabled ? $this->seatNames->forPlaces($brandId, $namable) : [],
-            rowBlocks: $this->rowBlocks($rowClaims, $groupNames),
+            rowBlocks: $this->rowBlocks($rowClaims, $groupNames, $rowLabels),
         ))->toArray();
 
         // An empty plan is `{}` on the wire, not `[]`: the client reads a map.
@@ -256,21 +263,26 @@ final class PublicSeatplanReader
     }
 
     /**
-     * One block per row ticket, in the plan's own order: the places it holds
-     * and, when the event allows names, its group name. The claim id that
-     * keys the input never leaves this method.
+     * One block per row ticket, in the plan's own order: the places it holds,
+     * the label of its row (D-RES-17) and, when the event allows names, its
+     * group name. The claim id that keys the inputs never leaves this method.
      *
      * @param  array<string, list<string>>  $rowClaims  claim id => place ids
      * @param  array<string, string>  $groupNames  claim id => group name
+     * @param  array<string, string>  $rowLabels  claim id => row label
      * @return list<PublicRowBlockData>
      */
-    private function rowBlocks(array $rowClaims, array $groupNames): array
+    private function rowBlocks(array $rowClaims, array $groupNames, array $rowLabels): array
     {
         $blocks = [];
 
         foreach ($rowClaims as $claimId => $placeIds) {
             sort($placeIds);
-            $blocks[] = new PublicRowBlockData(placeIds: $placeIds, groupName: $groupNames[$claimId] ?? null);
+            $blocks[] = new PublicRowBlockData(
+                placeIds: $placeIds,
+                groupName: $groupNames[$claimId] ?? null,
+                rowLabel: $rowLabels[$claimId] ?? null,
+            );
         }
 
         usort($blocks, static fn (PublicRowBlockData $a, PublicRowBlockData $b): int => strcmp($a->placeIds[0], $b->placeIds[0]));

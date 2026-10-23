@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { element, hall } from './__fixtures__/orientationPlan';
+import { category, element, hall } from './__fixtures__/orientationPlan';
 import {
     ownPlaceLabels,
     placeCounts,
     rowBlockStateTexts,
     rowBlockTitles,
     sceneAvailability,
+    seatCardOf,
+    seatCardProfileUrl,
     seatNameWords,
     shownPlan,
     shownSeatNames,
@@ -134,7 +136,7 @@ describe('placeCounts', () => {
     it('counts the places a row ticket blocks apart from any other block (ADR-0090)', () => {
         expect(
             placeCounts(hall, { a1: 'blocked', a2: 'blocked' }, [
-                { placeIds: ['a1'], groupName: null },
+                { placeIds: ['a1'], groupName: null, rowLabel: null },
             ]),
         ).toEqual({
             free: 0,
@@ -196,7 +198,7 @@ describe('a row ticket on the public plan (ADR-0090, D-RES-14)', () => {
             rowBlockTitles(
                 hall,
                 occupancy,
-                [{ placeIds: ['a1', 'a2'], groupName: null }],
+                [{ placeIds: ['a1', 'a2'], groupName: null, rowLabel: null }],
                 {},
             ),
         ).toEqual({
@@ -209,7 +211,7 @@ describe('a row ticket on the public plan (ADR-0090, D-RES-14)', () => {
         const titles = rowBlockTitles(
             hall,
             occupancy,
-            [{ placeIds: ['a1', 'a2'], groupName: 'Clan XY' }],
+            [{ placeIds: ['a1', 'a2'], groupName: 'Clan XY', rowLabel: null }],
             { a1: { username: 'berta', profileUrl: null } },
         );
 
@@ -223,7 +225,7 @@ describe('a row ticket on the public plan (ADR-0090, D-RES-14)', () => {
             rowBlockTitles(
                 hall,
                 { a1: 'blocked', a2: 'free' },
-                [{ placeIds: ['a1', 'a2'], groupName: null }],
+                [{ placeIds: ['a1', 'a2'], groupName: null, rowLabel: null }],
                 {},
             ),
         ).toEqual({ a1: 'A-1: Blocked by row ticket' });
@@ -233,7 +235,7 @@ describe('a row ticket on the public plan (ADR-0090, D-RES-14)', () => {
     it('says the state in the list with the group name, leaving the handle to its own line', () => {
         expect(
             rowBlockStateTexts(hall, occupancy, [
-                { placeIds: ['a1'], groupName: 'Clan XY' },
+                { placeIds: ['a1'], groupName: 'Clan XY', rowLabel: null },
             ]),
         ).toEqual({ a1: 'Blocked by row ticket · Clan XY' });
     });
@@ -243,7 +245,7 @@ describe('a row ticket on the public plan (ADR-0090, D-RES-14)', () => {
             a1: { username: 'berta', profileUrl: '/u/berta' },
             a2: { username: 'carl', profileUrl: null },
         };
-        const blocks = [{ placeIds: ['a1'], groupName: null }];
+        const blocks = [{ placeIds: ['a1'], groupName: null, rowLabel: null }];
 
         // Only a1 is in a row block: a2 is an ordinary block, and a blocked place nobody holds has no name to show.
         expect(seatNameWords(hall, occupancy, names, blocks)).toEqual({
@@ -261,5 +263,184 @@ describe('a row ticket on the public plan (ADR-0090, D-RES-14)', () => {
             a1: 'mine',
             a2: 'unavailable',
         });
+    });
+});
+
+describe('seatCardOf (D-RES-16, ADR-0093)', () => {
+    const names = {
+        a1: { username: 'berta', profileUrl: '/u/berta' },
+        a2: { username: 'carl', profileUrl: null },
+    };
+    const card = (
+        occupancy: Record<string, 'free' | 'occupied' | 'blocked'>,
+        options: {
+            names?: Record<
+                string,
+                { username: string; profileUrl: string | null }
+            >;
+            blocks?: Parameters<typeof seatCardOf>[4];
+            own?: string[];
+            place?: string;
+        } = {},
+    ) =>
+        seatCardOf(
+            hall,
+            [category],
+            occupancy,
+            options.names ?? {},
+            options.blocks ?? [],
+            options.own ?? [],
+            options.place ?? 'a1',
+        );
+
+    it('says the label, the category and a free place as Free', () => {
+        expect(card({ a1: 'free' })).toEqual({
+            placeId: 'a1',
+            label: 'A-1',
+            category: 'Standard',
+            state: 'free',
+            stateText: 'Free',
+            handle: null,
+            guestProfileUrl: null,
+            rowTicket: null,
+        });
+    });
+
+    it("says only Taken for an occupied place nobody is named on: the event's switch is off or the person did not agree", () => {
+        const taken = card({ a1: 'occupied' });
+
+        expect(taken?.stateText).toBe('Taken');
+        expect(taken?.state).toBe('taken');
+        expect(taken?.handle).toBeNull();
+    });
+
+    it('names the person the occupancy names, with the link a guest may follow', () => {
+        const taken = card({ a1: 'occupied' }, { names });
+
+        expect(taken?.handle).toBe('berta');
+        expect(taken?.guestProfileUrl).toBe('/u/berta');
+        expect(card({ a2: 'occupied' }, { names, place: 'a2' })).toMatchObject({
+            handle: 'carl',
+            guestProfileUrl: null,
+        });
+    });
+
+    it("names nobody on a place the occupancy no longer calls occupied, or on a blocked one that is not a row ticket's", () => {
+        expect(card({ a1: 'free' }, { names })?.handle).toBeNull();
+        expect(card({ a1: 'blocked' }, { names })?.handle).toBeNull();
+        expect(card({ a1: 'blocked' }, { names })?.stateText).toBe(
+            'Unavailable',
+        );
+    });
+
+    it("says Yours for the viewer's own place", () => {
+        const mine = card({ a1: 'occupied' }, { own: ['a1'] });
+
+        expect(mine?.state).toBe('mine');
+        expect(mine?.stateText).toBe('Yours');
+    });
+
+    it('shows the row ticket of a place of a booked row, with its row label and the group name where the answer has one', () => {
+        const blocks = [
+            { placeIds: ['a1', 'a2'], groupName: 'Clan XY', rowLabel: 'Row C' },
+        ];
+        const row = card({ a1: 'blocked', a2: 'blocked' }, { blocks });
+
+        expect(row?.stateText).toBe('Blocked by row ticket');
+        expect(row?.rowTicket).toEqual({
+            rowLabel: 'Row C',
+            groupName: 'Clan XY',
+        });
+        expect(row?.handle).toBeNull();
+    });
+
+    it("leaves out the group name when the event's switch is off, and keeps the row label", () => {
+        const blocks = [
+            { placeIds: ['a1'], groupName: null, rowLabel: 'Row C' },
+        ];
+
+        expect(card({ a1: 'blocked' }, { blocks })?.rowTicket).toEqual({
+            rowLabel: 'Row C',
+            groupName: null,
+        });
+    });
+
+    it('names the holder of a picked seat of a row, and no one on an unpicked one', () => {
+        const blocks = [
+            { placeIds: ['a1', 'a2'], groupName: null, rowLabel: 'Row C' },
+        ];
+        const occupancy = { a1: 'blocked', a2: 'blocked' } as const;
+        const picked = { a1: names.a1 };
+
+        expect(card(occupancy, { blocks, names: picked })?.handle).toBe(
+            'berta',
+        );
+        expect(
+            card(occupancy, { blocks, names: picked, place: 'a2' })?.handle,
+        ).toBeNull();
+    });
+
+    it("keeps the viewer's own seat in a row theirs, with the row ticket still shown", () => {
+        const blocks = [
+            { placeIds: ['a1', 'a2'], groupName: null, rowLabel: 'Row C' },
+        ];
+        const mine = card(
+            { a1: 'blocked', a2: 'blocked' },
+            { blocks, own: ['a1'] },
+        );
+
+        expect(mine?.stateText).toBe('Yours');
+        expect(mine?.rowTicket?.rowLabel).toBe('Row C');
+    });
+
+    it('does not take a row block as a say-so when the occupancy no longer calls the place blocked', () => {
+        const blocks = [
+            { placeIds: ['a1'], groupName: 'Clan XY', rowLabel: 'Row C' },
+        ];
+
+        expect(card({ a1: 'free' }, { blocks })?.rowTicket).toBeNull();
+    });
+
+    it('is null for a place the plan does not draw and for an element that is not a place', () => {
+        expect(card({}, { place: 'gone' })).toBeNull();
+        expect(card({}, { place: 'stage' })).toBeNull();
+    });
+});
+
+describe('seatCardProfileUrl (D-RES-18)', () => {
+    const named = { handle: 'berta', guestProfileUrl: '/u/berta' };
+    const unlinked = { handle: 'carl', guestProfileUrl: null };
+
+    it('links a guest to what the shared answer says, whatever the viewer links hold', () => {
+        expect(seatCardProfileUrl(named, {}, false)).toBe('/u/berta');
+        expect(seatCardProfileUrl(unlinked, {}, false)).toBeNull();
+        expect(seatCardProfileUrl(named, { berta: null }, false)).toBe(
+            '/u/berta',
+        );
+    });
+
+    it("lets a signed-in viewer's own answer replace the guest link: more profiles open to a member", () => {
+        expect(seatCardProfileUrl(unlinked, { carl: '/u/carl' }, true)).toBe(
+            '/u/carl',
+        );
+    });
+
+    it('lets that answer take a link away, which the server only does when the viewer may not follow it', () => {
+        expect(seatCardProfileUrl(named, { berta: null }, true)).toBeNull();
+    });
+
+    it("keeps the guest link until the viewer's answer has arrived", () => {
+        expect(seatCardProfileUrl(named, {}, true)).toBe('/u/berta');
+        expect(seatCardProfileUrl(unlinked, {}, true)).toBeNull();
+    });
+
+    it('links nobody when the card has no handle', () => {
+        expect(
+            seatCardProfileUrl(
+                { handle: null, guestProfileUrl: null },
+                { berta: '/u/berta' },
+                true,
+            ),
+        ).toBeNull();
     });
 });

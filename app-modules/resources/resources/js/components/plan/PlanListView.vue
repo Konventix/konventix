@@ -10,6 +10,7 @@ import {
 } from './eligibility';
 import { planTree } from './geometry';
 import { placeLabel } from './labels';
+import type { InspectAnchor } from './usePlaceKeyboard';
 
 /**
  * The same choice as the scene, as buttons (design §7.4; ADR-0055): zone
@@ -27,6 +28,11 @@ import { placeLabel } from './labels';
  * `names` (ADR-0089) says who is on a place when that person agreed to be
  * named: their handle, a link to their profile where a visitor may open it.
  * Nothing else of them is ever here.
+ *
+ * `inspectable` (D-RES-16, ADR-0093) turns each place's label into a button that
+ * emits `inspect` with the place and the button — the keyboard path to the public
+ * plan's seat card. The button's hit area is the whole tile (a stretched
+ * pseudo-element); the handle's link stays above it. Without a claim only.
  *
  * `stateTexts` (ADR-0090, D-RES-14) rename the state of the places a row ticket
  * blocks — "Blocked by row ticket · Clan XY" instead of "Unavailable" — by place
@@ -51,18 +57,22 @@ const props = withDefaults(
         names?: Record<string, SeatName>;
         /** What the state of a place is called, by place id, where it is more than its reason says (row tickets). */
         stateTexts?: Record<string, string>;
+        /** Without a claim: each place's label opens the host's card (the public plan's seat card). */
+        inspectable?: boolean;
     }>(),
     {
         claim: null,
         selectedIds: () => [],
         names: () => ({}),
         stateTexts: () => ({}),
+        inspectable: false,
     },
 );
 
 const emit = defineEmits<{
     toggle: [placeId: string];
     hint: [reason: Reason];
+    inspect: [placeId: string, anchor: InspectAnchor | null];
 }>();
 
 const tree = computed(() => planTree(props.plan.document));
@@ -142,7 +152,7 @@ function describe(element: Element): string {
                             v-if="claim === null"
                             :data-list-place-id="element.id"
                             :data-state="reasonOf(element)"
-                            class="inline-flex min-h-11 min-w-11 flex-col items-center justify-center rounded-controls edge-controls px-3 py-1 text-sm"
+                            class="relative inline-flex min-h-11 min-w-11 flex-col items-center justify-center rounded-controls edge-controls px-3 py-1 text-sm"
                             :class="
                                 reasonOf(element) === 'mine'
                                     ? 'border-success text-success'
@@ -151,7 +161,28 @@ function describe(element: Element): string {
                                       : 'border-border text-text-muted'
                             "
                         >
-                            <span class="font-medium">{{
+                            <button
+                                v-if="inspectable"
+                                type="button"
+                                class="rounded-controls font-medium after:absolute after:inset-0 after:rounded-controls after:content-[''] focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50"
+                                aria-haspopup="dialog"
+                                :aria-label="
+                                    $t('Details of :place', {
+                                        place: placeLabel(element),
+                                    })
+                                "
+                                data-list-place-inspect
+                                @click="
+                                    emit(
+                                        'inspect',
+                                        element.id,
+                                        $event.currentTarget as InspectAnchor,
+                                    )
+                                "
+                            >
+                                {{ placeLabel(element) }}
+                            </button>
+                            <span v-else class="font-medium">{{
                                 placeLabel(element)
                             }}</span>
                             <span class="text-xs" data-list-place-state>{{
@@ -174,7 +205,7 @@ function describe(element: Element): string {
                                         names[element.id].profileUrl ??
                                         undefined
                                     "
-                                    class="underline underline-offset-2"
+                                    class="relative underline underline-offset-2"
                                     >@{{ names[element.id].username }}</a
                                 >
                                 <template v-else

@@ -576,6 +576,13 @@ class SeedDemoDataCommand extends Command
         // — needs the full picture rather than the `$confirmed` snapshot
         // taken before Commerce ran.
         $this->inBrand($brand, fn () => $this->resources->seedSeatClaims($event, $archetype));
+
+        // After the competition slice, which decides who may enter on the
+        // tickets people hold: the clan's captain takes a ticket, agrees to be
+        // named and picks a seat, so the public plan's seat card has a handle.
+        if ($archetype === EventArchetype::Lan) {
+            $this->inBrand($brand, fn () => $this->resources->seedNamedClanSeat($event));
+        }
     }
 
     /**
