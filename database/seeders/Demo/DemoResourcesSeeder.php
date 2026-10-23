@@ -6,11 +6,16 @@ namespace Database\Seeders\Demo;
 
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Konventix\Admission\Actions\AssignHolder;
+use Konventix\Admission\Models\Admission;
 use Konventix\Event\Models\Event;
+use Konventix\Identity\Events\UserProfileUpdated;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
+use Konventix\Resources\Actions\AssignPlaceToAdmission;
 use Konventix\Resources\Actions\ConfirmResourceBooking;
 use Konventix\Resources\Actions\CreatePlan;
 use Konventix\Resources\Actions\CreateSeatClaims;
@@ -26,7 +31,9 @@ use Konventix\Resources\Enums\SeatingMode;
 use Konventix\Resources\Enums\StationType;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
+use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Models\SeatRow;
@@ -57,6 +64,7 @@ final class DemoResourcesSeeder
         private readonly ConfirmResourceBooking $confirm,
         private readonly ActionDispatcher $dispatcher,
         private readonly CreateSeatClaims $createSeatClaims,
+        private readonly AssignHolder $assignHolder,
     ) {}
 
     /**
@@ -216,6 +224,97 @@ final class DemoResourcesSeeder
             new PlanSaveData(expectedVersion: $plan->version, document: PlanDocumentData::from($document), resolutions: []),
             null,
             PlanVersionSource::Editor,
+        );
+    }
+
+    /**
+     * The seat card (D-RES-16, ADR-0093) has somebody to name: the clan's buyer
+     * takes the first ticket of the row ticket, agrees to be shown on the seating
+     * plan and picks the row's first seat — through the real Actions, as they
+     * would on the ticket page and in the profile settings, so `/pages/seating`
+     * shows "Blocked by row ticket", the row, "Demo Clan" and one handle with a
+     * profile link where the viewer may open it. A buyer who already holds a
+     * ticket of the row ticket keeps it; a clan with a seat picked is left
+     * alone, so a re-run changes nothing. Runs after the competition slice,
+     * which decides who may enter on the tickets people hold.
+     */
+    public function seedNamedClanSeat(Event $event): void
+    {
+        $claim = ResourceClaim::withoutBrandScope()
+            ->where('brand_id', $event->brand_id)
+            ->where('event_id', $event->getKey())
+            ->whereNotNull('row_seats_min')
+            ->whereNotNull('seat_row_id')
+            ->where('group_name', 'Demo Clan')
+            ->first();
+
+        $captain = $claim === null ? null : User::query()->find($claim->registrant_user_id);
+
+        if ($claim === null || $captain === null || $captain->username === null) {
+            return;
+        }
+
+        $alreadyPicked = ResourceBooking::withoutBrandScope()
+            ->where('claim_id', $claim->getKey())
+            ->whereNotNull('admission_id')
+            ->exists();
+
+        $place = Resource::withoutBrandScope()
+            ->where('seat_row_id', $claim->seat_row_id)
+            ->orderBy('seat_row_position')
+            ->first();
+
+        if ($alreadyPicked || $place === null) {
+            return;
+        }
+
+        $tickets = ResourceAdmission::withoutBrandScope()
+            ->where('registration_id', $claim->registration_id)
+            ->orderBy('id')
+            ->get();
+        $ticket = $tickets->firstWhere('holder_user_id', $captain->getKey())
+            ?? $tickets->first(fn (ResourceAdmission $candidate): bool => $candidate->holder_user_id === null);
+
+        if ($ticket === null) {
+            return;
+        }
+
+        if ($ticket->holder_user_id === null) {
+            $admission = Admission::withoutBrandScope()->whereKey($ticket->getKey())->first();
+
+            if ($admission === null) {
+                return;
+            }
+
+            $this->assignHolder->handle($admission, (string) $captain->getKey(), AssignHolder::ACTOR_MANAGER, (string) $captain->getKey());
+            $ticket = $ticket->fresh() ?? $ticket;
+        }
+
+        // The person's own consent (ADR-0089), told to Resources the way
+        // Identity tells it.
+        $captain->forceFill(['show_seat_publicly' => true])->save();
+        event(new UserProfileUpdated(
+            userId: (string) $captain->getKey(),
+            email: $captain->email,
+            displayName: $captain->name,
+            username: $captain->username,
+            tagline: $captain->tagline,
+            statusEmoji: $captain->status_emoji,
+            socialLinks: $captain->social_links ?? [],
+            visibility: $captain->profile_visibility->value,
+            listedInAttendees: $captain->listed_in_attendees,
+            locale: $captain->locale,
+            updatedAt: now()->toIso8601String(),
+            showSeatPublicly: true,
+        ));
+
+        $this->dispatcher->as(Actor::system('resources:demo-seeder'))->dispatch(
+            AssignPlaceToAdmission::class,
+            $claim,
+            $ticket,
+            (string) $place->getKey(),
+            AssignPlaceToAdmission::ACTOR_REGISTRANT,
+            (string) $captain->getKey(),
         );
     }
 

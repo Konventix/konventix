@@ -321,8 +321,11 @@ holder type, a roster a list of ULIDs; the console's names come from
   routes `GET /seatplans/{event}/{plan}` (the plan's public subset and the
   categories it uses) and `GET /seatplans/{event}/{plan}/occupancy`
   (`routes/lean/resources.php`: no session, no cookie, no account), and behind
-  `auth` `GET /my/seatplans/{event}/{plan}` (the viewer's own seats). The block
-  page itself is a static page of the brand's. See "The public seat plan block".
+  `auth` `GET /my/seatplans/{event}/{plan}` (the viewer's own seats) and `GET
+  /my/seatplans/{event}/{plan}/profile-links?handles[]=…` (the seat card's
+  per-viewer profile links, throttled `seatplan-profile-links`: 60 a minute per
+  account; D-RES-18). The block page itself is a static page of the brand's.
+  See "The public seat plan block".
 - **Slots**: `registration.mine.show` → `SeatSummarySlot` (with a row per
   ticket once admissions exist) and `RowGroupNameSlot` (a row ticket's group
   name field, #615); `admission.ticket.show` →
@@ -899,7 +902,8 @@ ADR-0065): never the display name, the e-mail or an id; a person without a
 handle has no entry at all, never a placeholder. `profileUrl` is `/u/{username}`
 only while Community is active for the brand and the profile is one a visitor
 with no account may open (`Platform\Users\OpenableProfiles` asked for no
-viewer — the answer is shared, so it is the guest's), else null.
+viewer — the answer is shared, so it is the guest's), else null; a signed-in
+viewer's own links come from the seat card's endpoint (below).
 `Support\PublicSeatNames` builds it in the same cache entry as the occupancy,
 under the same TTL, so a name cannot outlast the seat it belongs to, and with
 the event's switch off nothing about who sits where is even read. The block's
@@ -944,12 +948,63 @@ zone → group → place tree as plain list items with state and category as tex
 behind a "Show as list" button before the picture. A blocked place is
 cross-hatched (`seat-blocked`), a taken one hatched.
 
+**The seat card** (D-RES-16, D-RES-17, D-RES-18, ADR-0093). A click or tap on a
+place — Enter or Space on a focused one, or the label of a place in the list —
+opens a card: the place's label and category, its state (Free, Taken,
+Unavailable, Yours, or "Blocked by row ticket"), the handle of whoever has it
+when the occupancy names the place (so only under the event's switch **and** the
+person's opt-in, ADR-0089; otherwise a taken place is just "Taken"), and for a
+place of a booked row "Row ticket" with the row's label and the buyer's group
+name (the name only under the event's switch, D-RES-14), plus the handle of a
+picked seat. It is built in the browser from the answers the plan is drawn from
+(`publicSeatplan.ts`: `seatCardOf()`), holds nothing of its own and so says no
+more than the tooltip and the list. `PublicSeatCard.vue` is a popover anchored
+at the place from the `sm` breakpoint (640 px) up and a bottom sheet below it;
+`PublicSeatCardBody.vue` is the content they share. Both close on Escape, on the
+close button and on a press outside, and give the focus back to the element they
+were opened from. The scene's `inspectable` mode (`SeatPlanScene`, with
+`readonly`) makes the places keyboard-reachable with a roving tab stop
+(`usePlaceKeyboard.ts`: one place in the tab order, arrow keys to the neighbour
+on screen via `placeNavigation.ts`, Home and End, a focus ring drawn in the
+scene) and turns the image into a group of buttons; `PlanListView` with
+`inspectable` puts a button on each label. The console's `PlanPlaceDetails` is
+unchanged.
+
+- *The row label* (D-RES-17). `PublicRowBlockData` has `rowLabel`, read by
+  `Support\PublicRowLabels` in two batched reads (the blocks' claims' row ids,
+  then the rows' labels) and printed whatever the names switch says: a booked
+  row's label is public, an unbooked row is never named, and the plan document
+  still carries no `seatRows`, no `seatRowId` and no label.
+- *The profile link per viewer* (D-RES-18). The shared occupancy keeps its
+  guest links. A signed-in viewer's browser asks `profile-links` for the handles
+  on the card (`Support\PublicSeatProfileLinks`, `PublicSeatProfileLinksController`,
+  request `PublicSeatProfileLinksRequestData`: at most 25 handles of at most 64
+  characters; answer `PublicSeatProfileLinksData { links: handle => "/u/handle" |
+  null }`, `private, no-store`) and its answer replaces the guest link for those
+  handles. The rule is `OpenableProfiles::among($ids, $viewer, …)` — the attendee
+  list's: public, brand members, the same confirmed event (ADR-0052), a profile
+  hidden by moderation never, nothing while Community is off. **It answers only
+  for handles the plan's cached occupancy already names** (it reads them from that
+  entry, not from a lookup), and a handle that is not there is absent from the
+  answer rather than null, so it reveals no one the public payload does not. A
+  handle two `resource_seat_people` rows claim is ambiguous and gets null. The
+  client (`usePublicSeatplan.requestProfileLinks()`) asks once per handle per
+  occupancy, never as a guest, keeps the guest link on any failure and
+  forgets the answers when the names are replaced.
+- Tests: `PublicSeatProfileLinksTest` (visibility matrix, omitted handles, switch
+  off, consent withdrawn, ambiguity, validation, headers and no identity, query
+  count, throttle), `RowDisplayPublicTest` (the label, one query), vitest for
+  `seatCardOf()`, the scene's keyboard and tap, the list's button and the card
+  through the block (`PublicSeatplanBlockCard.test.ts`).
+
 **Not here.** Real names, e-mails, teams or tournament status of the people on
 the seats (the handle is the one thing said of them), a switch per block or
 per plan (the endpoints know no block; the switch is the event's), several
 plans in one block,
 choosing or booking a seat on the public page (the picker stays in the
-purchase flow), rotating the public plan.
+purchase flow), rotating the public plan, a card on the console's plan (its own
+panel stays), the profile links of the list view's handles per viewer (the list
+keeps the guest links; the card is where the viewer's rule applies).
 
 ## Row tickets (planned for 0.35.0 — ADR-0090)
 
@@ -993,7 +1048,8 @@ below; this section says what the module is with all of them.
   start, to unpicked holders and to a buyer with tickets not handed out; an
   organiser list of the tickets without a seat and one of the open row tickets.
 - **Display** (D-RES-14; built in #615, "As built" below). A row claim's places read `blocked` on the public
-  plan, with `rowBlocks` in the cached occupancy; hover "Blocked by row
+  plan, with `rowBlocks` in the cached occupancy (and, since D-RES-17, the
+  row's label on each block); hover "Blocked by row
   ticket" and, only while the event's seat-names switch is on, the group name
   and, for a picked seat, the handle ADR-0089 allows. An unbound row seat names
   nobody (ADR-0089 §2 narrowed); the console always shows the group name and
@@ -1074,12 +1130,14 @@ below; this section says what the module is with all of them.
   **held or confirmed**, is `blocked` in `places`
   (`ComputePlanAvailability::publicStates()`; the shared map carries the
   claim's id as an internal key, never an answer) and `rowBlocks:
-  list<PublicRowBlockData { placeIds, groupName }>` says which blocked places
+  list<PublicRowBlockData { placeIds, groupName, rowLabel }>` says which blocked places
   are one row ticket's, one block per claim, in place-id order. **With the
   event's seat-names switch off `groupName` is null and
   `resource_claims.group_name` is not even read**; with it on the name is there
   once the claim's places are confirmed (`PublicSeatNames::groupNamesOf()`, the
-  one read). No row label, no claim, registration or user id, no seat count —
+  one read). The booked row's label (`rowLabel`, D-RES-17, ADR-0093) is there
+  whatever the switch says, read by `Support\PublicRowLabels`; no claim,
+  registration or user id, no seat count —
   the public document stays without rows. The picked seats of such a row may
   carry a handle like any occupied place (ADR-0089: switch on, holder opted in,
   confirmed, a handle): `PublicSeatNames` names a seat's **bound ticket's
