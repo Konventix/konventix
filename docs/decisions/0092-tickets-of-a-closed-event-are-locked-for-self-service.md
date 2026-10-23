@@ -1,7 +1,7 @@
 # ADR-0092: Tickets of a closed event are locked for self-service
 
 **Status:** accepted (2026-10-23, operator; decision log Round 13, D-ADM-10,
-D-RES-15; GitLab #621 for Admission and the seats slice for Resources). Amends
+D-RES-15; GitLab #621 for Admission and #622 for Resources). Amends
 ADR-0085: this lock is computed from the event's lifecycle, not stored as a row
 on the ticket. Builds on ADR-0004, ADR-0015, ADR-0060 and ADR-0090.
 

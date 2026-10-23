@@ -565,14 +565,15 @@ lock is computed from the event's state, not stored as a row on the ticket.
 
 A second topic joined the round the same day (operator, 2026-10-23): a
 **capacity bar on the event hero** (D-EVT-16). It is unrelated to the lock and
-ships in 0.35.1 as its own slice. **ADR-0093** is reserved for it, should the
-new Platform contract it needs call for an ADR.
+ships in 0.35.1 as its own slice (#623). Its Platform contract
+(`Sales\EventCapacity`) follows the `RowSeating` pattern and is documented in
+the Platform SPEC, so the ADR-0093 reserved for it stays unused.
 
 | ID | Decision | Chosen | Status |
 |---|---|---|---|
 | D-ADM-10 | Holders on a closed event | **Self-service is locked once the event is concluded, archived or cancelled.** The trigger is the lifecycle state, not the end date or the import marker. An imported past event arrives `concluded` and is locked; an imported upcoming event (SX31) stays open until it concludes; a past event that is still `published` is locked by concluding it in the console. The buyer can no longer assign (themselves or someone else), take back or invite, and a claim link opened after closing is refused like an expired one (410). The ticket manager shows "Event is over" in place of those actions. **Organisers may correct:** operator holder changes stay allowed (`ACTOR_OPERATOR` with its permission), and so do system actors. Withdrawing the buyer's own open invitation stays allowed (harmless). | 0.35.1, #621, ADR-0092 |
-| D-RES-15 | Seats on a closed event | **The same rule for seats.** Once the event is concluded, archived or cancelled, a buyer or holder cannot pick or change a seat, pick or unbind a seat in a row, or switch rows. The seat picker shows the plan read-only with "Event is over". The organiser's seat tools stay allowed: reserve, place, release, move a row, swap. So do system paths: a release on cancellation or refund, expiring holds. | 0.35.1, the seats slice, ADR-0092 |
-| D-EVT-16 | Capacity bar on the event hero | **The `event-hero` block gets a switch "Show capacity"**, off for every existing block (a missing key reads false) and off for a new one. When it is on, the hero shows a percentage bar of **seats taken** against the event's capacity. The figures are the `ticket-stats` block's event-wide sum (`PublicTicketStats`: sold in seats, D-REG-28, against the total), so both blocks always agree. Event reads them through a Platform contract that Registration binds (ADR-0004, the `RowSeating` pattern), and gets null without Registration. No bar when the event has no ceiling, is not publicly listed (`listedPublicly`), or has no types. Rounded down and capped at 100 %, so "100 %" means sold out. | 0.35.1, the hero slice |
+| D-RES-15 | Seats on a closed event | **The same rule for seats.** Once the event is concluded, archived or cancelled, a buyer or holder cannot pick or change a seat, pick or unbind a seat in a row, or switch rows. The seat picker shows the plan read-only with "Event is over". The organiser's seat tools stay allowed: reserve, place, release, move a row, swap. So do system paths: a release on cancellation or refund, expiring holds. | 0.35.1, #622, ADR-0092 |
+| D-EVT-16 | Capacity bar on the event hero | **The `event-hero` block gets a switch "Show capacity"**, off for every existing block (a missing key reads false) and off for a new one. When it is on, the hero shows a percentage bar of **seats taken** against the event's capacity. The figures are the `ticket-stats` block's event-wide sum (`PublicTicketStats`: sold in seats, D-REG-28, against the total), so both blocks always agree. Event reads them through a Platform contract that Registration binds (ADR-0004, the `RowSeating` pattern), and gets null without Registration. No bar when the event has no ceiling, is not publicly listed (`listedPublicly`), or has no types. Rounded down and capped at 100 %, so "100 %" means sold out. | 0.35.1, #623 |
 
 ## Open
 
