@@ -28,6 +28,8 @@ export const STATE_FILL = {
     taken: 'var(--surface-muted)',
     unavailable: 'var(--surface-muted)',
     selectedStroke: 'var(--accent)',
+    /** The keyboard focus ring drawn on a place of the public plan (D-RES-16). */
+    focusRing: 'var(--ring)',
     outline: 'var(--border)',
     zone: 'var(--surface-muted)',
     text: 'var(--text)',

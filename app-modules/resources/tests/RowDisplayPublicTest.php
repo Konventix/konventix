@@ -13,6 +13,7 @@ use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\PlaceState;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\SeatRow;
 use Konventix\Resources\Support\ComputePlanAvailability;
 
 /**
@@ -39,7 +40,7 @@ it('reads every place a row ticket holds as blocked, held or confirmed, and says
     sort($ids);
 
     expect(array_unique(array_values($answer['places'])))->toBe(['blocked'])
-        ->and($answer['rowBlocks'])->toBe([['placeIds' => $ids, 'groupName' => null]]);
+        ->and($answer['rowBlocks'])->toBe([['placeIds' => $ids, 'groupName' => null, 'rowLabel' => 'Reihe 3']]);
 });
 
 it('keeps singles occupied and an ordinary block blocked, and a row ticket\'s block apart from both', function (): void {
@@ -146,7 +147,7 @@ it('keeps the group name out until the places are confirmed: a hold is provision
 
     $held = rowDisplayOccupancy($this, $scene);
 
-    expect($held['rowBlocks'][0])->toBe(['placeIds' => rowDisplayIds($scene), 'groupName' => null]);
+    expect($held['rowBlocks'][0])->toBe(['placeIds' => rowDisplayIds($scene), 'groupName' => null, 'rowLabel' => 'Reihe 3']);
 
     foreach ($take['bookings'] as $booking) {
         $booking->forceFill(['state' => BookingState::Confirmed])->save();
@@ -157,7 +158,7 @@ it('keeps the group name out until the places are confirmed: a hold is provision
     expect(rowDisplayOccupancy($this, $scene)['rowBlocks'][0]['groupName'])->toBe('Clan Alpha');
 });
 
-it('never prints the row\'s label, the claim or the registration, with names on or off', function (): void {
+it('never prints the claim, the registration or the row itself, with names on or off; the row\'s label only as the block\'s own field (D-RES-17)', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources', $brand);
     $scene = rowDisplayScene($brand, places: 3, label: 'Reihe 3');
@@ -169,10 +170,14 @@ it('never prints the row\'s label, the claim or the registration, with names on 
         $planBody = $this->getJson('/seatplans/'.$scene['eventId'].'/'.$scene['plan']->id)->assertOk()->getContent();
 
         foreach ([$body, $planBody] as $text) {
-            foreach (['Reihe 3', $take['claim']->id, $take['registrationId'], $take['registrantId'], $scene['row']->id, 'seatRow'] as $secret) {
+            foreach ([$take['claim']->id, $take['registrationId'], $take['registrantId'], $scene['row']->id, 'seatRow'] as $secret) {
                 expect($text)->not->toContain($secret);
             }
         }
+
+        // The label is the one thing of the row that is public, and only on a booked row's block.
+        expect($body)->toContain('"rowLabel":"Reihe 3"')
+            ->and($planBody)->not->toContain('Reihe 3');
     }
 });
 
@@ -252,4 +257,85 @@ it('keeps a seat a single already holds in a row that became groups-only taken, 
 
     expect($states[$scene['places'][0]->getKey()])->toBe(PlaceState::Booked)
         ->and($states[$scene['places'][1]->getKey()])->toBe(PlaceState::GroupsReserved);
+});
+
+/**
+ * A plan of four places in two rows, "Reihe 3" and "Reihe 9"; only the first is
+ * booked by a row ticket. Returns the scene narrowed to the booked row's places.
+ *
+ * @return array<string, mixed>
+ */
+function rowDisplayTwoRows(Brand $brand): array
+{
+    $scene = rowDisplayScene($brand, places: 4, label: 'Reihe 3');
+    $other = SeatRow::factory()->forPlan($scene['plan'])->create(['label' => 'Reihe 9', 'seat_count' => 2]);
+
+    foreach (array_slice($scene['places'], 2) as $index => $place) {
+        $place->forceFill(['seat_row_id' => $other->id, 'seat_row_position' => $index + 1])->save();
+    }
+
+    return [...$scene, 'places' => array_slice($scene['places'], 0, 2), 'unbooked' => array_slice($scene['places'], 2)];
+}
+
+it('prints a booked row\'s label whatever the event\'s switch says, and never the label of a row nobody booked (D-RES-17)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = rowDisplayTwoRows($brand);
+    rowDisplayTake($scene, groupName: 'Clan Alpha');
+
+    $off = $this->getJson('/seatplans/'.$scene['eventId'].'/'.$scene['plan']->id.'/occupancy')->assertOk();
+
+    expect($off->json('namesEnabled'))->toBeFalse()
+        // The switch is off: the group name is not even read, the row's label is public.
+        ->and($off->json('rowBlocks'))->toBe([['placeIds' => rowDisplayIds($scene), 'groupName' => null, 'rowLabel' => 'Reihe 3']])
+        ->and($off->getContent())->not->toContain('Reihe 9');
+
+    foreach ($scene['unbooked'] as $place) {
+        expect($off->json('places')[$place->getKey()])->toBe('free');
+    }
+
+    rowDisplayNames($scene, $brand, true);
+
+    expect(rowDisplayOccupancy($this, $scene)['rowBlocks'])->toBe([['placeIds' => rowDisplayIds($scene), 'groupName' => 'Clan Alpha', 'rowLabel' => 'Reihe 3']]);
+});
+
+it('keeps the rows themselves out of the plan answer: a label rides on the occupancy\'s block and nowhere else', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = rowDisplayTwoRows($brand);
+    rowDisplayTake($scene);
+
+    $plan = $this->getJson('/seatplans/'.$scene['eventId'].'/'.$scene['plan']->id)->assertOk();
+    $document = $plan->json('plan.document');
+
+    expect($document)->not->toHaveKey('seatRows')
+        ->and(collect($document['elements'])->every(fn (array $element): bool => ! array_key_exists('seatRowId', $element)))->toBeTrue()
+        ->and($plan->getContent())->not->toContain('Reihe 3')->not->toContain('Reihe 9')->not->toContain($scene['row']->id);
+});
+
+it('reads the labels of any number of booked rows in one query, not one per block', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = rowDisplayTwoRows($brand);
+    $reads = function () use ($scene): int {
+        app(BrandCache::class)->bumpScope($scene['window']->brand_id, 'seating:'.$scene['eventId']);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->getJson('/seatplans/'.$scene['eventId'].'/'.$scene['plan']->id.'/occupancy')->assertOk();
+        $count = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, '"resource_seat_rows"'))->count();
+        DB::disableQueryLog();
+
+        return $count;
+    };
+
+    rowDisplayTake($scene);
+    $oneBlock = $reads();
+
+    // The second row booked by a second row ticket of the same plan.
+    rowDisplayTake([...$scene, 'row' => SeatRow::query()->where('label', 'Reihe 9')->sole(), 'places' => $scene['unbooked']]);
+    $twoBlocks = $reads();
+
+    expect(collect(rowDisplayOccupancy($this, $scene)['rowBlocks'])->pluck('rowLabel')->all())->toBe(['Reihe 3', 'Reihe 9'])
+        ->and($oneBlock)->toBeGreaterThan(0)
+        ->and($twoBlocks)->toBe($oneBlock);
 });

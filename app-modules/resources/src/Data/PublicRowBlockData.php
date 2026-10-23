@@ -14,11 +14,17 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * buyer gave the row. With the event's switch off `groupName` is null and the
  * claim's name was never read.
  *
- * Nothing else of the ticket is here: no row label (the public document stays
- * without rows), no claim, registration or user id, no seat count. The places
- * read `blocked` in the occupancy's `places`; this says which of the blocked
- * ones are one row ticket's, so the plan can say "Blocked by row ticket"
- * rather than "Not available".
+ * `rowLabel` is the label of the row the ticket booked (D-RES-17, ADR-0093):
+ * a *booked* row's label is public, whatever the event's switch says, because
+ * the seat card names the row the place belongs to. It rides only here, on a
+ * block, so a row that nobody has booked stays invisible and the public plan
+ * document still carries no `seatRows` and no `seatRowId`. Null only if the
+ * row is gone from the projection.
+ *
+ * Nothing else of the ticket is here: no claim, registration or user id, no
+ * seat count. The places read `blocked` in the occupancy's `places`; this says
+ * which of the blocked ones are one row ticket's, so the plan can say "Blocked
+ * by row ticket" rather than "Not available".
  */
 #[TypeScript]
 final class PublicRowBlockData extends Data
@@ -30,5 +36,6 @@ final class PublicRowBlockData extends Data
         /** @var list<string> */
         public readonly array $placeIds,
         public readonly ?string $groupName = null,
+        public readonly ?string $rowLabel = null,
     ) {}
 }

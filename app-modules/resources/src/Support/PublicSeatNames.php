@@ -50,6 +50,16 @@ final class PublicSeatNames
     public function __construct(private readonly ModuleGate $gate) {}
 
     /**
+     * ADR-0051 §7's literal path: this module may not import Community's
+     * routes, and whether it may be followed is `OpenableProfiles`' answer.
+     * Shared with `PublicSeatProfileLinks`, so the two cannot drift.
+     */
+    public static function profilePath(string $handle): string
+    {
+        return '/u/'.$handle;
+    }
+
+    /**
      * Whether the event lets people who opted in be named (Event's switch, as
      * projected). A window that was never told stays off.
      */
@@ -131,9 +141,7 @@ final class PublicSeatNames
 
             $names[$placeId] = new PublicSeatNameData(
                 username: $handles[$userId],
-                // ADR-0051 §7's literal path: this module may not import
-                // Community's routes, and the gate above is the topbar's.
-                profileUrl: isset($openable[$userId]) ? '/u/'.$handles[$userId] : null,
+                profileUrl: isset($openable[$userId]) ? self::profilePath($handles[$userId]) : null,
             );
         }
 

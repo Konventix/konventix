@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
@@ -173,6 +176,19 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         $this->registerMetrics();
+        $this->configureRateLimiting();
+    }
+
+    /**
+     * The public seat plan's per-viewer profile links (D-RES-18, ADR-0093): one
+     * bucket per signed-in account. A card opening asks once, and the block
+     * keeps the answers, so 60 a minute is a person tapping through a hall,
+     * not a script walking handles.
+     */
+    private function configureRateLimiting(): void
+    {
+        RateLimiter::for('seatplan-profile-links', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('seatplan-profile-links:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
     }
 
     /**

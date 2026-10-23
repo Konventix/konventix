@@ -194,13 +194,31 @@
       directions, rename, erasure by handler and by event, tombstone against
       replay, merge, brands, leaks, shared answer), vitest for the label
       fitting, the scene, the list, the block and the pure rules.
+- [x] The seat card on the public seat plan (0.35.2, #624, D-RES-16 …
+      D-RES-18, ADR-0093): a click, tap or Enter on a place — or a label in the
+      list — opens a card with the label, category, state, the occupant's
+      handle (both opt-ins), the row ticket with the booked row's label
+      (`PublicRowBlockData::$rowLabel`, `Support\PublicRowLabels`) and the group
+      name (under the switch), and the profile link. Popover from `sm` up,
+      bottom sheet below, focus back to the place on Escape;
+      `SeatPlanScene` `inspectable` (roving tab stop, arrow keys, focus ring),
+      `PlanListView` `inspectable`. The viewer's own link comes from `GET
+      /my/seatplans/{event}/{plan}/profile-links` (`PublicSeatProfileLinks`,
+      throttled, answers only for handles the cached occupancy names).
+      `PublicSeatProfileLinksTest`, `RowDisplayPublicTest`, vitest.
+      Follow-ups: the list view's handles keep the guest links (the card is
+      where a member's rule applies); the endpoint has no metric (a read behind
+      `auth` and a throttle); a card for the console's plan is not wanted (its
+      own panel stays).
 - [ ] Follow-ups of the public seat plan: the demo seeds the event's switch on
-      and nobody opted in, so `/pages/seating` shows the note and no name;
+      and, since 0.35.2, one opted-in occupant (the clan's buyer, who holds a
+      ticket of the row ticket and picked its first seat,
+      `DemoResourcesSeeder::seedNamedClanSeat()`), so `/pages/seating` shows the
+      note, one handle and a seat card to open; the demo's drawn places are the
+      clan row's eight (the 24 seats of the catalogue are seeded straight into
+      `resources`, not drawn);
       names carry no team or status (the organiser's plan view has those);
-      a switch per plan, should an organizer want names in one hall only; the
-      demo plan has a pickup
-      station and no places (the demo's 24 seats are seeded straight into
-      `resources`, not drawn), so `/pages/seating` shows an empty plan;
+      a switch per plan, should an organizer want names in one hall only;
       polling is deliberately absent (the page view is the freshness, "Refresh"
       asks again) — add it only with a load test, the shared map is three
       seconds fresh already; a block showing several floors as tabs is

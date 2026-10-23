@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\Competition;
@@ -24,6 +25,7 @@ use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\Author;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
@@ -57,6 +59,7 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceCompetition;
 use Konventix\Resources\Models\ResourceCompetitionEntrant;
 use Konventix\Resources\Models\SeatRow;
+use Konventix\Resources\Support\PublicSeatplanReader;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
@@ -172,6 +175,29 @@ it('seeds resources, staffing and a played tournament', function () {
         ->and($rowClaim->group_name)->toBe('Demo Clan')
         ->and(ResourceBooking::withoutBrandScope()->where('claim_id', $rowClaim->id)->where('state', BookingState::Confirmed->value)->count())->toBe(8)
         ->and(Registration::withoutBrandScope()->findOrFail($rowClaim->registration_id)->quotaUnits())->toBe(8);
+
+    // The seat card (D-RES-16, ADR-0093) has somebody to name: the clan's buyer
+    // holds a ticket of the row ticket, agreed to be shown on the plan, and
+    // picked the row's first seat — so the public plan carries one handle, on
+    // that seat, where the event shows names.
+    $captain = User::query()->findOrFail($rowClaim->registrant_user_id);
+    $picked = ResourceBooking::withoutBrandScope()->where('claim_id', $rowClaim->id)->whereNotNull('admission_id')->get();
+    $firstSeat = Resource::withoutBrandScope()->where('seat_row_id', $row->id)->orderBy('seat_row_position')->firstOrFail();
+    expect($captain->show_seat_publicly)->toBeTrue()
+        ->and($picked)->toHaveCount(1)
+        ->and($picked->first()->resource_id)->toBe($firstSeat->getKey())
+        ->and(Admission::withoutBrandScope()->whereKey($picked->first()->admission_id)->value('holder_user_id'))->toBe($captain->getKey());
+
+    $plan = Plan::withoutBrandScope()->where('event_id', $live->getKey())->firstOrFail();
+    $occupancy = app(BrandContext::class)->withBrand($brand, fn (): ?array => app(PublicSeatplanReader::class)->occupancyBody($live->getKey(), $plan->getKey()));
+
+    expect($occupancy)->not->toBeNull();
+
+    $answer = json_decode($occupancy['body'], true);
+    expect($answer['namesEnabled'])->toBeTrue()
+        ->and($answer['names'])->toBe([$firstSeat->getKey() => ['username' => $captain->username, 'profileUrl' => null]])
+        ->and($answer['rowBlocks'][0]['rowLabel'])->toBe('Reihe 1')
+        ->and($answer['rowBlocks'][0]['groupName'])->toBe('Demo Clan');
 
     $bookings = ResourceBooking::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
     expect($bookings)->not->toBeEmpty()
