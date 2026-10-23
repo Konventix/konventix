@@ -112,6 +112,7 @@ use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
+use Konventix\Commerce\Pricing\SettlementPaymentMethodCatalogue;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
 use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Commerce\Queries\CommerceBrandSettingsQuery;
@@ -171,6 +172,7 @@ use Konventix\Platform\Cookies\CookieRegistry;
 use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
+use Konventix\Platform\Data\PaymentMethodOptionData;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Features\BrandFeature;
 use Konventix\Platform\Features\BrandFeatureRegistry;
@@ -187,6 +189,8 @@ use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
+use Konventix\Platform\Pricing\PaymentMethodCatalogue;
+use Konventix\Platform\Pricing\PaymentMethodKeys;
 use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
@@ -459,12 +463,16 @@ class CommerceServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The payment-window (repayment window) card on the brand edit page
-     * (#434, ADR-0057 point 4). It is a brand policy, so it lives where brand
+     * The Commerce settings card on the brand edit page (#434, ADR-0057
+     * point 4): the payment (repayment) window and, since ADR-0091, the
+     * default payment method. It is a brand policy, so it lives where brand
      * people work, not on the operator-only settlement-accounts page. The
      * card shows only to a viewer who may save it
      * (`UpdateCommerceBrandSettings`); the props are read through
-     * `CommerceBrandSettingsQuery`.
+     * `CommerceBrandSettingsQuery`, and the methods the default may be
+     * picked from through Platform's `PaymentMethodCatalogue` — the
+     * connectable providers with whether the brand offers each one now,
+     * never invoice (D-COM-37).
      */
     protected function registerBrandSettingsCards(): void
     {
@@ -485,6 +493,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     return [
                         'brandId' => $brand->getKey(),
                         'settings' => CommerceBrandSettingsData::ofRow($row)->toArray(),
+                        'paymentMethods' => array_values(array_map(
+                            static fn (PaymentMethodOptionData $option): array => $option->toArray(),
+                            array_filter(
+                                app(PaymentMethodCatalogue::class)->forBrand((string) $brand->getKey()),
+                                static fn (PaymentMethodOptionData $option): bool => $option->key !== PaymentMethodKeys::INVOICE,
+                            ),
+                        )),
                     ];
                 },
             ),
@@ -806,6 +821,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // the invoice-type registration form previews and reserves codes
         // through it without importing Commerce. `bind` for the reason above.
         $this->app->bind(CouponQuote::class, CommerceCouponQuote::class);
+
+        // Platform's contract, Commerce's accounts (ADR-0091 point 5) — the
+        // registration-type editor lists the payment methods a type may
+        // enable through it, and never reads `settlement_accounts`. `bind`
+        // for the reason above.
+        $this->app->bind(PaymentMethodCatalogue::class, SettlementPaymentMethodCatalogue::class);
     }
 
     /**

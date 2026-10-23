@@ -6,10 +6,13 @@ import { computed, nextTick, ref, useId } from 'vue';
 import { Button } from '@/components/ui/button';
 import { formatTime } from '@/lib/datetime';
 import PlanListView from '../plan/PlanListView.vue';
+import PlanPlacesOutline from '../plan/PlanPlacesOutline.vue';
 import PlanSeatLabels from '../plan/PlanSeatLabels.vue';
 import {
     ownPlaceLabels,
     placeCounts,
+    rowBlockStateTexts,
+    rowBlockTitles,
     sceneAvailability,
     seatNameWords,
     shownPlan,
@@ -51,6 +54,13 @@ import { usePublicSeatplan } from '../plan/usePublicSeatplan';
  * (a link where a visitor may open the profile). Nobody else is named, and
  * the line under the plan says so. The props still carry none of it — the
  * names come with the occupancy, after mount, the same for every viewer.
+ *
+ * Row tickets (ADR-0090, D-RES-14): the places a row ticket holds are blocked,
+ * and the occupancy says which ones are one ticket's. Their tooltip, name and
+ * list entry read "Blocked by row ticket" — with the buyer's group name and the
+ * handle of the person who picked the seat only where the event lets the plan
+ * name people (the server leaves both out otherwise). The viewer's own row is
+ * outlined and named in a line of text; their own picked seat stays "Yours".
  *
  * The props are `Konventix.Resources.Data.PublicSeatplanResolvedData`,
  * spelled out because the SFC compiler cannot expand a global namespace
@@ -114,6 +124,7 @@ const seatNames = computed(() =>
               plan.value,
               seatplan.occupancy.value,
               seatplan.names.value,
+              seatplan.rowBlocks.value,
           ),
 );
 const seatWords = computed(() =>
@@ -123,12 +134,36 @@ const seatWords = computed(() =>
               plan.value,
               seatplan.occupancy.value,
               seatplan.names.value,
+              seatplan.rowBlocks.value,
+          ),
+);
+const rowTitles = computed(() =>
+    plan.value === null
+        ? {}
+        : rowBlockTitles(
+              plan.value,
+              seatplan.occupancy.value,
+              seatplan.rowBlocks.value,
+              seatplan.names.value,
+          ),
+);
+const rowStateTexts = computed(() =>
+    plan.value === null
+        ? {}
+        : rowBlockStateTexts(
+              plan.value,
+              seatplan.occupancy.value,
+              seatplan.rowBlocks.value,
           ),
 );
 const counts = computed(() =>
     plan.value === null
-        ? { free: 0, occupied: 0, blocked: 0, total: 0 }
-        : placeCounts(plan.value, seatplan.occupancy.value),
+        ? { free: 0, occupied: 0, blocked: 0, rowBlocked: 0, total: 0 }
+        : placeCounts(
+              plan.value,
+              seatplan.occupancy.value,
+              seatplan.rowBlocks.value,
+          ),
 );
 const ownLabels = computed(() =>
     plan.value === null
@@ -218,6 +253,7 @@ async function toggleList(): Promise<void> {
                 :categories="categories"
                 :counts="counts"
                 :has-own="seatplan.ownPlaceIds.value.length > 0"
+                :has-own-row="seatplan.ownRowPlaceIds.value.length > 0"
             />
 
             <div class="flex flex-wrap items-center gap-3">
@@ -239,9 +275,19 @@ async function toggleList(): Promise<void> {
                 :availability="availability"
                 :description="description"
                 :names="seatWords"
+                :titles="rowTitles"
                 readonly
             >
                 <template #overlay="{ pxPerUnit, zoom }">
+                    <PlanPlacesOutline
+                        v-if="seatplan.ownRowPlaceIds.value.length > 0"
+                        :document="plan.document"
+                        :place-ids="seatplan.ownRowPlaceIds.value"
+                        :label="$t('Your row')"
+                        :orientation="IDENTITY_ORIENTATION"
+                        :px-per-unit="pxPerUnit"
+                        :zoom="zoom"
+                    />
                     <PlanSeatLabels
                         v-if="seatplan.namesEnabled.value"
                         :document="plan.document"
@@ -281,6 +327,22 @@ async function toggleList(): Promise<void> {
                         }}
                     </p>
                 </template>
+                <p
+                    v-if="seatplan.ownRowPlaceIds.value.length > 0"
+                    class="text-sm font-medium text-text"
+                    data-seatplan-own-row
+                >
+                    {{
+                        $t(
+                            'Your row ticket’s row is outlined on the plan: :count places.',
+                            {
+                                count: String(
+                                    seatplan.ownRowPlaceIds.value.length,
+                                ),
+                            },
+                        )
+                    }}
+                </p>
                 <Link
                     v-if="seatplan.pickerUrl.value"
                     :href="seatplan.pickerUrl.value"
@@ -303,6 +365,7 @@ async function toggleList(): Promise<void> {
                     :categories="categories"
                     :availability="availability"
                     :names="seatNames"
+                    :state-texts="rowStateTexts"
                 />
             </section>
 

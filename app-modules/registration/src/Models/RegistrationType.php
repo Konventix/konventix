@@ -18,6 +18,7 @@ use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\PriceDeclarationData;
 use Konventix\Registration\Database\Factories\RegistrationTypeFactory;
 use Konventix\Registration\Enums\ConfirmationGate;
+use Konventix\Registration\Enums\GrantKind;
 use Konventix\Registration\Enums\PublicOfferStatus;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationSettlement;
@@ -51,6 +52,8 @@ use Spatie\LaravelData\Support\EloquentCasts\DataCollectionEloquentCast;
  * @property string|null $alternative_registration_type_id
  * @property Carbon|null $sales_start
  * @property Carbon|null $sales_end
+ * @property list<string> $payment_methods
+ * @property string|null $default_payment_method
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -80,6 +83,11 @@ class RegistrationType extends Model
         // Same reason: `alternativeType()` and the form read it on instances
         // that were created without ever naming it.
         'alternative_registration_type_id' => null,
+        // ADR-0091: no list of its own (every account the brand offers) and
+        // no default of its own, readable on an instance that never named
+        // them.
+        'payment_methods' => '[]',
+        'default_payment_method' => null,
     ];
 
     protected $fillable = [
@@ -96,6 +104,8 @@ class RegistrationType extends Model
         'alternative_registration_type_id',
         'sales_start',
         'sales_end',
+        'payment_methods',
+        'default_payment_method',
     ];
 
     /**
@@ -111,6 +121,70 @@ class RegistrationType extends Model
     public function maxQuantityPerRegistration(): int
     {
         return max(1, $this->max_quantity_per_registration ?? 1);
+    }
+
+    /**
+     * The payment methods this type allows (ADR-0091 point 1, D-REG-32), in
+     * `PaymentMethodKeys::ALL` order. Empty means every account the brand
+     * offers, and not invoice.
+     *
+     * The column is the answer, with one repair
+     * (`RegistrationSettlement::paymentMethodsOf()`): an `invoice` type whose
+     * list is empty — a row written past `CreateRegistrationType`, a factory
+     * row — allows invoice only, because that is what its stored settlement
+     * means (ADR-0091 point 2). The migration gave every existing invoice
+     * type its `["invoice"]`, so on real data the repair never fires; it
+     * keeps the editor from showing such a type as "every method" and saving
+     * it into an `instant` one.
+     *
+     * A type nobody pays through the platform (`free`, `external`) allows
+     * nothing.
+     *
+     * @return list<string>
+     */
+    public function allowedPaymentMethods(): array
+    {
+        return $this->settlement->paymentMethodsOf($this->payment_methods);
+    }
+
+    /**
+     * The type's row grant, if it sells row tickets (#611, ADR-0090): the
+     * seating grant with a row size range. A type carries at most one
+     * seating grant (`GuardsSeatingGrants`).
+     */
+    public function rowGrant(): ?GrantData
+    {
+        foreach ($this->grants as $grant) {
+            if ($grant->isRowGrant()) {
+                return $grant;
+            }
+        }
+
+        return null;
+    }
+
+    /** A row ticket type: one whole row per registration (ADR-0090, D-REG-27). */
+    public function isRowTicket(): bool
+    {
+        return $this->rowGrant() !== null;
+    }
+
+    /**
+     * The admissions one unit of this type grants — the people of a row
+     * ticket ("1 row · 6 people · 10 seats", D-REG-28), and the floor of its
+     * row size.
+     */
+    public function admissionsPerUnit(): int
+    {
+        $admissions = 0;
+
+        foreach ($this->grants as $grant) {
+            if ($grant->kind === GrantKind::Admission) {
+                $admissions += $grant->quantity;
+            }
+        }
+
+        return $admissions;
     }
 
     /**
@@ -274,6 +348,9 @@ class RegistrationType extends Model
             'max_quantity_per_registration' => 'integer',
             'sales_start' => 'datetime',
             'sales_end' => 'datetime',
+            // ADR-0091: keys of `Platform\Pricing\PaymentMethodKeys`, read
+            // through `allowedPaymentMethods()`.
+            'payment_methods' => 'array',
         ];
     }
 

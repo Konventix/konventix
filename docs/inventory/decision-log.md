@@ -499,6 +499,56 @@ holding (D-ADM-08, D-PLT-23), **ADR-0086** stations as plan elements
 | D-COM-35 | Bank transfer for `pickup_at_event` orders | **Due at the latest on the day before the event starts** (event zone). An order placed too late for that is not offered bank transfer — instant methods only. Unpaid orders lapse through the existing unpaid-order cancellation before the event. | 0.34.0, #597 |
 | D-CMM-09 | Real names in the Community chat and presence list | **Fixed in 0.34.0, not later (operator, 2026-10-22):** the chat panel on the competition and match pages, the event room, the hub card and the "who is here" list print the handle (`@username`) instead of the display name, and the real name is not in the Inertia props, the JSON answers or the Reverb payloads at all (ADR-0065). Same approach as D-CMP-50; the desk inbox and the moderation page of the console keep real names. | #600 |
 
+## Round 12 — row tickets (2026-10-22, operator discussion)
+
+One feature, put to the operator in one sitting on 2026-10-22 after the code
+was checked the same day: a **row ticket** that a clan or team buys once, which
+admits a fixed number of people and books one whole row of the hall plan.
+Everything ships in milestone **0.35.0**; the design is
+`docs/superpowers/specs/2026-10-22-row-tickets-design.md`, the SPEC, ADR and
+TODO changes travel with slice 1's code (#610), as in Round 11. Three
+premises of the discussion do not hold in the code and are recorded so nobody
+re-plans them: grid rows are no entities (a layout `group` only groups places
+and its label is not projected), today's seat picking happens strictly after
+confirmation with no hold at submit (ADR-0060 §5), and Community chat has **no
+word filter** — `PostMessage` checks length only. The operator answered four
+of the design's interpretations the same day, folded into the rows below:
+bank transfer is allowed for row tickets (D-RES-10), the attendee count stays
+ADR-0064's (D-REG-28), and the group name gets no word filter and shows on the
+public plan only under the event's seat-names switch (D-RES-14). The other
+interpretations stand in the design's §15 for the operator to confirm.
+
+Two more 0.35.0 topics joined the round the same day: entrance checkpoints on
+plan stations (D-ADM-09, design
+`docs/superpowers/specs/2026-10-22-checkpoint-stations-design.md`) and payment
+methods per ticket type (D-REG-32, D-COM-36 … D-COM-39, design
+`docs/superpowers/specs/2026-10-22-payment-methods-design.md`); the whole
+0.35.0 design ships with slice 1.
+
+ADR numbers reserved for this round: **ADR-0090** row tickets book a whole row
+(D-RES-10, amending ADR-0060) and **ADR-0091** payment methods per ticket type
+(D-COM-36, amending ADR-0046, ADR-0071, ADR-0080 and ADR-0081).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-REG-27 | What a row ticket is | **A ticket type that grants N admissions (e.g. 6) and claims one whole row**; the row may have more seats than people (6 people can block 10 seats), and the whole row is blocked. | 0.35.0, #611 |
+| D-RES-09 | Where rows come from | **Rows are an entity of their own**, formed by hand in the plan editor from any selected seats ("Form row"), independent of the layout `group` (a seat may be in a group and in a row, and in at most one row). A row carries a **label** ("Reihe 3"), shown to the buyer, on tickets and at check-in. | 0.35.0, #610 |
+| D-REG-28 | Seats, plan and quota | **Rows and single tickets share the same seats, plan and quota, and the quota counts seats**: a row ticket consumes its row's seat count (10) though it admits 6. Capacity views (sold-out logic, ticket-stats bar, seat occupancy) count seats; attendance views (check-in counts, demand overview, attendee count) count people (admissions); the console shows e.g. "1 row · 6 people · 10 seats". *Answered 2026-10-22:* the public attendee count stays as today (ADR-0064 §2 unchanged, registrants); only a row ticket's own figures differ — capacity in its row's seats, people in its admissions. | 0.35.0, #611 |
+| D-REG-29 | Which rows fit | **The ticket type declares a row size range** (min/max seats); buyers are offered only rows that fit. | 0.35.0, #611, #612 |
+| D-RES-10 | Collisions and the checkout | **Only completely empty rows can take a row ticket**; a seat booked by any other ticket, or a blocked seat, rules the row out. **Checkout holds a free fitting row** (clocked hold, ~30 min, reusing first-fit claim fulfilment), payment confirms it; no fitting empty row means the row ticket is sold out; the quota is booked with that row's exact seat count. Afterwards the buyer may **switch to another empty fitting row** (quota adjusted). *Answered 2026-10-22:* **bank transfer is allowed** — the deferred settlement confirms the row, it stays booked while the transfer is pending (quota counted from placement), and the existing cancellation of an overdue transfer releases every place and the quota. *Answered as well:* an unpaid transfer or door payment is **never cancelled automatically, always by hand** from the existing lists (ADR-0071 point 7; `CancelUncollectedOnSiteOrders` after the event for the door), and the organiser gets a list of pending row tickets linking there; **approval is allowed** on a type with the row grant (no type of its own) — the row is booked without a clock and counted in the quota, approval keeps it, rejection or withdrawal releases every place and the quota. | 0.35.0, #612, #614, ADR-0090 |
+| D-RES-11 | Keeping singles out | **A per-row "groups only" switch** keeps singles out of a row; unmarked rows are open to everyone. | 0.35.0, #610 |
+| D-RES-12 | Seats inside the row | **Holders must pick their seat inside the row themselves** and may move to any free seat of their row; swaps between holders stay organiser-only. Organisers can pick and change seats and **move the whole row**; on a move, picks **map by position**, and holders without a counterpart become unpicked and are told. | 0.35.0, #613 |
+| D-RES-13 | Getting everyone seated | **Reminder mails 7 days and 1 day before the event** to holders without a seat and to a buyer whose tickets are not yet handed out, and **an organiser list of unpicked holders**. No auto-assign; check-in is not blocked. | 0.35.0, #614 |
+| D-REG-30 | Cancelling part of a row ticket | **No partial refund or cancel of a row ticket's admissions** — "the row has the admissions in it". | 0.35.0, #611 |
+| D-RES-14 | How a booked row looks | **Blocked, everywhere, the public plan included**; on hover "Blocked by row ticket" plus an optional **group name** the buyer sets (clan or team; plain text, about 40 characters, editable by the buyer until the event starts, organisers can edit or clear it, through the same word filter as Community chat — see the answer below). **Hovering a seat shows the group name together with the seat's occupant**: on the public plan the occupant's handle, and only if they opted in under F2c/ADR-0089 (otherwise just the group name); in the console the real name, as elsewhere in the console. *Answered 2026-10-22:* **no word filter** for 0.35.0 (the chat has none either; a shared filter for chat and group names is a later follow-up) — a length limit, and organisers can edit or clear any group name; on the public plan the group name **follows the event's seat-names switch** (F2c): off, a booked row reads only "Blocked by row ticket"; on, the group name plus the opted-in holders' handles per seat. The console always shows the group name and real names. | 0.35.0, #615 |
+| D-REG-31 | Invoice for row tickets | **Allowed** (operator, 2026-10-22): a row ticket on an invoice type — or with an invoice chosen at checkout (ADR-0091) — keeps its row from placement like a deferred settlement, and it is released only when it is cancelled by hand. | 0.35.0, #611, #612, ADR-0090 |
+| D-ADM-09 | Entrance checkpoint and plan station | **An Admission checkpoint may name a station of its event's published plan**, from Admission's own read model of `StationChanged` (keyed by the station id alone, idempotent); the checkpoint list and the entrance device show where on the plan they are. Whether a pickup station implies `hands_over_pickups` is the design's interpretation to confirm (it does not, ADR-0087 point 10). | 0.35.0, #620 |
+| D-REG-32 | Payment methods per ticket type | **A ticket type enables a list of payment methods** from the brand's connectable accounts (`stripe`, `mollie`, `unzer`, `bank_transfer`, `on_site`; never `manual` or `none`) **plus `invoice`**; an empty list means all of the brand's (as today). Not a frozen axis: a change affects future checkouts only. | 0.35.0, #616, ADR-0091 |
+| D-COM-36 | Invoice as a payment method | **Invoice becomes one option in that list**: choosing it requires a full billing address and issues the Rechnung with the type's terms, as invoice types do today; today's organiser-only invoice mode becomes "invoice is the only enabled option". | 0.35.0, #619, ADR-0091 |
+| D-COM-37 | A default payment method | **A brand setting "default payment method"**, overridable per ticket type; the checkout **pre-selects** it — one choice list with the default checked and one Continue instead of a button per account. | 0.35.0, #617, ADR-0091 |
+| D-COM-38 | Mixed carts | **The intersection of every line's allowed methods**, after the existing narrowings (products only → no `on_site`; D-COM-35). Default: the type default the lines agree on among the offered methods: a line without one (a product, a type that left it to the brand) is neutral, the default most lines name wins, a tie goes to the brand default when it is among the tied, else to offer order (operator, 2026-10-23), else the brand default if still offered, else the first offered. **An empty intersection is refused with a hint** naming the items to pay separately; one order per checkout, one account per order. | 0.35.0, #618, ADR-0091 |
+| D-COM-39 | Where the type's choice lives in Commerce | **Commerce never reads `RegistrationType`**: the allowed list and the type default travel as scalars on `RegistrationSettlementRequested` (like the sales window) and are stored on the cart line; policy bindings on `settlement_provider` × `registration_type` keep their meaning. | 0.35.0, #616, ADR-0091 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

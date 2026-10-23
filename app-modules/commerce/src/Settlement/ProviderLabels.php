@@ -58,6 +58,9 @@ final class ProviderLabels
             'manual' => __('Bank transfer / manual'),
             'null' => __('Test payment'),
             'none' => __('No payment needed'),
+            // Not an account but a route of the order, named in a type's list
+            // of payment methods (ADR-0091).
+            'invoice' => __('Invoice'),
             default => ucfirst($provider),
         };
     }

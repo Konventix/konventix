@@ -125,6 +125,32 @@ it('keeps the editor\'s bookkeeping and inactive stations out of the public docu
     }
 });
 
+it('says nothing of rows: no seatRows in the document and no seatRowId on an element', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = seatplanBlockScene($brand, places: 3);
+
+    // The organiser forms a row of the plan's places and saves: the console
+    // has it, a visitor's answer does not even have the keys (ADR-0090).
+    $row = seatingRawRow('Reihe VIP', groupsOnly: true);
+    $document = $scene['plan']->document;
+    $elements = array_map(
+        fn (PlanElementData $element): array => $element->kind->value === 'place' ? [...$element->toArray(), 'seatRowId' => $row['id']] : $element->toArray(),
+        $document->elements,
+    );
+    seatingSave($scene['plan'], PlanDocumentData::from(['schema' => $document->schema, 'elements' => $elements, 'seatRows' => [$row]]));
+    $scene['plan']->refresh();
+    expect($scene['plan']->document->seatRows)->toHaveCount(1);
+
+    Cache::store((string) config('cache.brand_store'))->flush();
+    $response = $this->getJson(seatplanPlanUrl($scene))->assertOk();
+    $payload = $response->json();
+
+    expect($payload['plan']['document'])->not->toHaveKey('seatRows')
+        ->and(collect($payload['plan']['document']['elements'])->every(fn (array $element): bool => ! array_key_exists('seatRowId', $element)))->toBeTrue()
+        ->and($response->getContent())->not->toContain('Reihe VIP')->not->toContain($row['id']);
+});
+
 it('reports every place as free, occupied or blocked, and never says by whom', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources', $brand);
@@ -152,6 +178,8 @@ it('reports every place as free, occupied or blocked, and never says by whom', f
         // ADR-0089: names are off until the event and the person both say so.
         'namesEnabled' => false,
         'names' => [],
+        // ADR-0090: no row ticket holds a place of this plan.
+        'rowBlocks' => [],
     ]);
 
     // No registration, claim or user id anywhere in the body.

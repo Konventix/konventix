@@ -3,7 +3,8 @@ import type { PlanStore, Tool } from './usePlanStore';
 
 /**
  * The editor's keyboard (design §8.3): V select, S place, L annotation,
- * T station, D delete, Space pans while held, Esc clears, Del deletes, Ctrl+Z /
+ * T station, D delete, R forms a row from the selected places (ADR-0090),
+ * Space pans while held, Esc clears, Del deletes, Ctrl+Z /
  * Shift+Ctrl+Z undo and redo, Ctrl+S saves. Nothing fires while focus is
  * in a form control, so the inspector keeps its own keys.
  */
@@ -29,6 +30,7 @@ export function usePlanShortcuts(handlers: {
     store: PlanStore;
     save: () => void;
     deleteSelection: () => void;
+    formRow: () => void;
 }): void {
     let toolBeforePan: Tool | null = null;
 
@@ -78,6 +80,13 @@ export function usePlanShortcuts(handlers: {
             event.preventDefault();
             toolBeforePan = handlers.store.tool.value;
             handlers.store.tool.value = 'pan';
+
+            return;
+        }
+
+        if (key === 'r' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            event.preventDefault();
+            handlers.formRow();
 
             return;
         }

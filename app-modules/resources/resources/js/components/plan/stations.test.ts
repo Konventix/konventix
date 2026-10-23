@@ -43,6 +43,7 @@ function element(
         accessible: false,
         detached: false,
         blocked: false,
+        seatRowId: null,
         fixtureType: null,
         text: null,
         fontSizeMm: null,
@@ -77,6 +78,7 @@ describe('stationHeading', () => {
                 station,
                 elementIndex({
                     schema: 'konventix.plan/v1',
+                    seatRows: [],
                     elements: [station],
                 }),
             ),
@@ -99,6 +101,7 @@ describe('stationHeading', () => {
         });
         const index = elementIndex({
             schema: 'konventix.plan/v1',
+            seatRows: [],
             elements: [outer, inner, station],
         });
 
@@ -113,6 +116,7 @@ describe('stationHeading', () => {
         });
         const index2 = elementIndex({
             schema: 'konventix.plan/v1',
+            seatRows: [],
             elements: [outer, inner, wrapped],
         });
 
@@ -140,6 +144,7 @@ describe('stationHeading', () => {
         });
         const index = elementIndex({
             schema: 'konventix.plan/v1',
+            seatRows: [],
             elements: [a, b, station],
         });
 
@@ -201,6 +206,7 @@ describe('rotationForHeading', () => {
         const station = element({ id: 's', kind: 'station', rotation: 10 });
         const index = elementIndex({
             schema: 'konventix.plan/v1',
+            seatRows: [],
             elements: [station],
         });
 
@@ -217,6 +223,7 @@ describe('rotationForHeading', () => {
         });
         const index = elementIndex({
             schema: 'konventix.plan/v1',
+            seatRows: [],
             elements: [zone, station],
         });
 

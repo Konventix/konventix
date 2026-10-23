@@ -8671,6 +8671,18 @@
                             "assign",
                             null
                         ]
+                    },
+                    "rowSeatsMin": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "rowSeatsMax": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -9222,6 +9234,18 @@
                         ]
                     },
                     "salesEnd": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "paymentMethods": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "defaultPaymentMethod": {
                         "type": [
                             "string",
                             "null"

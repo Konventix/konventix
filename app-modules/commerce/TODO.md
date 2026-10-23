@@ -6,6 +6,58 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
+- [x] **Payment methods per ticket type, 0.35.0 — the line columns** (#616,
+      ADR-0091 point 5): `payment_methods`, `default_payment_method` and
+      `terms_days` on `cart_lines` (from `RegistrationSettlementRequested`,
+      `PlaceRegistrationLineInCart`) and `order_lines` (copied by
+      `PlaceOrderFromCart`), read through `allowedPaymentMethods()` (null = no
+      narrowing); a direct order's lines carry none.
+      `Pricing\SettlementPaymentMethodCatalogue` binds Platform's
+      `PaymentMethodCatalogue`.
+- [x] **Payment methods per ticket type, 0.35.0 — the intersection** (#618,
+      ADR-0091 point 4, D-COM-38): `OfferedSettlementAccounts` intersects every
+      live line's list (`CartLine::allowedPaymentMethods()` /
+      `OrderLine::allowedPaymentMethods()`) with the brand's accounts in
+      `displayForCart()`, `forCart()`, `fitsCart()` and `forOrder()`, beside
+      the existing narrowings; an empty offer is refused with a sentence that
+      names the items (`conflictForCart()`, `PaymentMethodConflict`,
+      `CartData::$paymentMethodsProblem`, `CartCheckoutRefusedException::
+      noSharedPaymentMethod()`). #619 added invoice to the offer
+      (`offersInvoiceForCart()`/`offersInvoiceForOrder()`).
+- [x] **Payment methods per ticket type, 0.35.0 — the default and the choice
+      list** (#617, ADR-0091 point 3, D-COM-37):
+      `commerce_brand_settings.default_payment_method` (a connectable
+      provider, never invoice) on `CommerceBrandSettingsCard`;
+      `Settlement\DefaultPaymentMethod` (the lines' shared type default, else
+      the brand's, else the first offered) over the offer it is handed; step
+      one of the cart and both pay pages as `PaymentChoiceList` (a fieldset
+      with a legend, radios, the default ticked, one Continue); the method key
+      in `ChoosesSettlementAccount`, checked against the offer at step two and
+      at the start. The mixed-cart default is the same rule over #618's offer:
+      a line without a type default does not share one.
+- [x] **Payment methods per ticket type, 0.35.0 — invoice at checkout**
+      (#619, ADR-0091 point 2, D-COM-36, design §6): invoice last in the
+      choice list where every line lists it (`offersInvoiceForCart()`,
+      `offersInvoiceForOrder()`, `CheckoutAccountData::ofInvoice()` naming the
+      terms, `DefaultPaymentMethod::choiceFor()`); the full billing address at
+      step one whatever the total, with an optional organisation and VAT id
+      (`InvoiceRoute::guardBillingParty()`, `CartBillingFields` in the choice
+      list's `details` slot); `PlaceOrderFromCart` and `StartOrderPayment`
+      with `InvoiceRoute`, `StartInvoiceSettlement` issuing the Rechnung with
+      the shortest `terms_days` and emitting the deferred events with
+      `provider = invoice` and no account; the invoiced order off the cart
+      sweep (`Order::invoiceExists()`) and payable online past the hold; the
+      Rechnung mail instead of the order confirmation; `invoice` as a
+      `settlement_provider` binding option. Invoice-only types unchanged.
+  - [ ] Follow-up: the pay page of an existing order does not prefill its
+        invoice fields with the address the order already carries; the payer
+        types it again.
+  - [ ] Follow-up: a dashboard gauge for orders awaiting their invoice
+        (today they count in `payments_pending`, like an invoice type's
+        orders, and the dunning ladder's events).
+  - [ ] Follow-up: a demo ticket type with card or invoice for the dry run
+        (design §8).
+
 - [x] #566 (F5a, D-COM-26/27/30/33) — the shop catalogue for the drinks
       pre-order: product categories as their own brand-scoped entity (console
       CRUD under the product capabilities, shop grouped by category,

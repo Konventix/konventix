@@ -67,9 +67,13 @@ final class BillingPartyData extends Data
      * asks for exactly when the order needs it
      * (`GermanVat::requiresBillingAddress()`, #4). Below that threshold a
      * shop checkout still gathers nothing more than account identity, the
-     * small-amount invoice (§33 UStDV) needing no address at all. VAT id
-     * stays out of scope here regardless — a cart checkout is B2C by
-     * construction, never the reverse-charge path.
+     * small-amount invoice (§33 UStDV) needing no address at all.
+     *
+     * An organisation and a VAT id come only with an invoice chosen at
+     * checkout (#619, ADR-0091 point 2), whose Rechnung addresses them; they
+     * are printed, never read for tax — the cart is still never the
+     * reverse-charge path, which stays an invoice type's (its direct order
+     * prices with the party, `PlaceOrderFromSettlementRequest`).
      *
      * Country is independent of tax treatment either way: the cart's own
      * tax calculation always resolves ADR-0030's domestic treatment with no
@@ -84,16 +88,18 @@ final class BillingPartyData extends Data
         ?string $postalCode = null,
         ?string $city = null,
         ?string $countryCode = null,
+        ?string $organizationName = null,
+        ?string $vatId = null,
     ): self {
         return new self(
-            organizationName: null,
+            organizationName: $organizationName,
             recipientName: $name,
             email: $email,
             addressLine: $addressLine,
             postalCode: $postalCode,
             city: $city,
             countryCode: $countryCode,
-            vatId: null,
+            vatId: $vatId,
         );
     }
 

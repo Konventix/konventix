@@ -82,6 +82,8 @@ it('adds grants to a confirmed registration and records the delta', function ():
                 'resource_type_id' => null,
                 'resource_type_ids' => null,
                 'seating_mode' => null,
+                'row_seats_min' => null,
+                'row_seats_max' => null,
             ]],
     );
 });

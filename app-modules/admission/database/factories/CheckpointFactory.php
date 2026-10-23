@@ -37,6 +37,14 @@ class CheckpointFactory extends Factory
         ]);
     }
 
+    /** A door that stands at a station of the event's plan (D-ADM-09). */
+    public function atStation(string $stationId): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'station_id' => $stationId,
+        ]);
+    }
+
     public function forEvent(string $eventId): static
     {
         return $this->state(fn (array $attributes): array => [

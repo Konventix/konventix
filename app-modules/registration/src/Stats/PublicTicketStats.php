@@ -7,6 +7,7 @@ namespace Konventix\Registration\Stats;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Caching\BrandCache;
+use Konventix\Platform\Seating\RowSeating;
 use Konventix\Registration\Data\TicketStatsRowData;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Enums\TicketStatsState;
@@ -27,7 +28,9 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  *
  * - **Sold** is the units of the *active* registrations (`Submitted`,
  *   `Approved`, `Confirmed` — a cart hold is a `Submitted` registration and
- *   counts), `SUM(quantity)` per type. Never `quota.consumed`: a blocked
+ *   counts), `SUM(COALESCE(quota_units, quantity))` per type: seats, so a row
+ *   ticket counts its row's seats, not its one purchase (#611, D-REG-28).
+ *   Never `quota.consumed`: a blocked
  *   place and a place reserved for the organisation consume a unit exactly as
  *   a sale does (`AdjustQuotaOnPlaceSupplyChanged`), and so does an open
  *   waitlist offer, but none of them is a ticket somebody bought.
@@ -57,7 +60,12 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  * time-dependent part — the state — is computed from the snapshot's sales
  * windows when a block resolves, never cached with the numbers.
  *
- * @phpstan-type SnapshotType array{id: string, name: string, visibility: string, salesStart: string|null, salesEnd: string|null, sold: int, quotaIds: list<string>}
+ * A row ticket type with no completely empty fitting row left reads
+ * `sold-out` whatever its quota still has (#612, design §5.4): Resources
+ * counts the rows through Platform's `Seating\RowSeating` when the snapshot
+ * is computed, so the answer is as fresh as the numbers (R6).
+ *
+ * @phpstan-type SnapshotType array{id: string, name: string, visibility: string, salesStart: string|null, salesEnd: string|null, sold: int, quotaIds: list<string>, rowSoldOut?: bool}
  * @phpstan-type SnapshotQuota array{total: int, available: int}
  * @phpstan-type Snapshot array{types: list<SnapshotType>, quotas: array<string, SnapshotQuota>}
  */
@@ -127,7 +135,7 @@ final class PublicTicketStats
         $types = RegistrationType::query()
             ->where('event_id', $eventId)
             ->orderBy('name')
-            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end']);
+            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end', 'grants']);
 
         if ($types->isEmpty()) {
             return ['types' => [], 'quotas' => []];
@@ -144,12 +152,13 @@ final class PublicTicketStats
         /** @var list<string> $quotaIds */
         $quotaIds = $links->pluck('quota_id')->unique()->values()->all();
 
-        // Units, not rows: a registration of three tickets is three sold.
+        // Units, not rows: a registration of three tickets is three sold,
+        // and a row ticket its row's seats (`quota_units`, D-REG-28).
         $sold = Registration::query()
             ->whereIn('registration_type_id', $typeIds)
             ->whereIn('status', $active)
             ->groupBy('registration_type_id')
-            ->selectRaw('registration_type_id, SUM(quantity) as sold')
+            ->selectRaw('registration_type_id, SUM(COALESCE(quota_units, quantity)) as sold')
             ->pluck('sold', 'registration_type_id');
 
         $figures = $this->quotaFigures($brandId, $quotaIds, $active);
@@ -163,7 +172,7 @@ final class PublicTicketStats
         }
 
         return [
-            'types' => array_values($types->map(static fn (RegistrationType $type): array => [
+            'types' => array_values($types->map(fn (RegistrationType $type): array => [
                 'id' => $type->id,
                 'name' => $type->name,
                 'visibility' => $type->visibility->value,
@@ -171,9 +180,28 @@ final class PublicTicketStats
                 'salesEnd' => $type->sales_end?->toIso8601String(),
                 'sold' => (int) ($sold[$type->id] ?? 0),
                 'quotaIds' => $quotaIdsByType[$type->id] ?? [],
+                'rowSoldOut' => $this->rowSoldOut($brandId, $eventId, $type),
             ])->all()),
             'quotas' => $figures,
         ];
+    }
+
+    /** A row ticket type without a fitting empty row (#612); false for every other type. */
+    private function rowSoldOut(string $brandId, string $eventId, RegistrationType $type): bool
+    {
+        $grant = $type->rowGrant();
+
+        if ($grant === null) {
+            return false;
+        }
+
+        return app(RowSeating::class)->fittingRows(
+            $brandId,
+            $eventId,
+            $grant->resourceTypeIds ?? [],
+            (int) $grant->rowSeatsMin,
+            (int) $grant->rowSeatsMax,
+        ) === 0;
     }
 
     /**
@@ -201,7 +229,7 @@ final class PublicTicketStats
             ->where('registration.brand_id', $brandId)
             ->whereIn('registration.status', $active)
             ->groupBy('link.quota_id')
-            ->selectRaw('link.quota_id as quota_id, SUM(registration.quantity) as units')
+            ->selectRaw('link.quota_id as quota_id, SUM(COALESCE(registration.quota_units, registration.quantity)) as units')
             ->pluck('units', 'quota_id');
 
         $figures = [];
@@ -227,6 +255,12 @@ final class PublicTicketStats
         $sold = array_sum(array_column($group, 'sold'));
         [$total, $available] = $this->ceilingOf($group, $quotas);
         [$state, $salesStart] = $this->stateOf($group, $available, $fewLeftThreshold, $now);
+
+        // Every type of the group a row ticket with no row to sell: sold out
+        // however many seats the quota still counts (#612).
+        if ($state !== TicketStatsState::BeforeSale && array_filter($group, static fn (array $type): bool => ! ($type['rowSoldOut'] ?? false)) === []) {
+            $state = TicketStatsState::SoldOut;
+        }
 
         return new TicketStatsRowData(
             name: $name,

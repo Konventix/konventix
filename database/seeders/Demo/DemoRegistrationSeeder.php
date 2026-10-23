@@ -24,6 +24,7 @@ use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationAmendment;
 use Konventix\Registration\Models\RegistrationType;
+use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceType;
 
 /**
@@ -77,6 +78,7 @@ final class DemoRegistrationSeeder
         ?ResourceType $boothType,
         ?User $approver,
         EventArchetype $archetype,
+        ?ResourceType $rowSeatType = null,
     ): Collection {
         $attendee = $this->attendeeType($event, $registrations, $archetype);
 
@@ -88,6 +90,7 @@ final class DemoRegistrationSeeder
         $this->seedCrew($event, $members, $approver);
         $this->seedTradeRegistrations($event, $members, $boothType, $archetype);
         $this->seedLateBirds($event, $members);
+        $this->seedRowTicket($event, $members, $rowSeatType);
         $this->seedAmendment($attendee, $archetype);
         $this->seedCancellation($attendee, $approver);
 
@@ -298,6 +301,51 @@ final class DemoRegistrationSeeder
         $this->releaseOneSpot($lateBird);
 
         $this->promote->handle($quota->getKey(), $lateBird->brand_id);
+    }
+
+    /**
+     * A row ticket (#612, ADR-0090): "Clan row", four people in one whole row
+     * of six to eight seats, free and confirmed at submission — the
+     * submission takes the plan's demo row ("Reihe 1", eight seats) through
+     * the real checkout hold, and its quota counts the row's seats, not the
+     * four people (D-REG-28). Only where the plan has a row of the category
+     * (`$rowSeatType`, the LAN's seats). Idempotent on the type. The clan gives
+     * its row a name (#615).
+     *
+     * @param  Collection<int, User>  $members
+     */
+    private function seedRowTicket(Event $event, Collection $members, ?ResourceType $rowSeatType): void
+    {
+        if ($rowSeatType === null || $members->isEmpty()) {
+            return;
+        }
+
+        $existing = RegistrationType::query()
+            ->where('event_id', $event->getKey())
+            ->firstWhere('name', 'Clan row');
+
+        if ($existing !== null) {
+            return;
+        }
+
+        $quota = Quota::factory()
+            ->withCapacity(16)
+            ->create(['name' => 'Clan row seats']);
+
+        $rowTicket = RegistrationType::factory()
+            ->forEvent($event->getKey())
+            ->rowTicket(admissions: 4, min: 6, max: 8, categoryIds: [$rowSeatType->getKey()])
+            ->create(['name' => 'Clan row']);
+
+        $rowTicket->quotas()->attach($quota);
+
+        $registration = $this->submit->handle($rowTicket, $members->first()->getKey(), $this->plainForm());
+
+        // The clan's name on its row (D-RES-14): what the plan view and the
+        // buyer's page show, and the public plan where the event shows names.
+        ResourceClaim::withoutBrandScope()
+            ->where('registration_id', $registration->getKey())
+            ->update(['group_name' => 'Demo Clan']);
     }
 
     /**

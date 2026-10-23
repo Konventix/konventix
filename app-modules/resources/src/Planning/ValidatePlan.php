@@ -15,6 +15,8 @@ use Konventix\Resources\Plans\PlanConflicts;
 use Konventix\Resources\Plans\PlanDiff;
 use Konventix\Resources\Plans\PlanInvariants;
 use Konventix\Resources\Plans\PlanWarnings;
+use Konventix\Resources\Plans\RowBookings;
+use Konventix\Resources\Plans\SeatRowProjector;
 use Konventix\Resources\Plans\StationProjector;
 
 /**
@@ -30,6 +32,8 @@ final class ValidatePlan
         private readonly PlanDiff $diff,
         private readonly PlanConflicts $conflicts,
         private readonly StationProjector $stations,
+        private readonly SeatRowProjector $seatRows,
+        private readonly RowBookings $rowBookings,
     ) {}
 
     public function dryRun(Plan $plan, PlanSaveData $data): PlanValidationData
@@ -42,7 +46,11 @@ final class ValidatePlan
 
         $diff = $this->diff->compute($plan, $data->document);
 
-        $foreign = [...$diff->foreignErrors($data->document), ...$this->stations->foreignErrors($plan, $data->document)];
+        $foreign = [
+            ...$diff->foreignErrors($data->document),
+            ...$this->stations->foreignErrors($plan, $data->document),
+            ...$this->seatRows->foreignErrors($plan, $data->document),
+        ];
 
         if ($foreign !== []) {
             throw ValidationException::withMessages($foreign);
@@ -50,7 +58,7 @@ final class ValidatePlan
 
         return new PlanValidationData(
             conflicts: $this->conflicts->detect($plan, $diff),
-            warnings: PlanWarnings::collect($data->document),
+            warnings: PlanWarnings::collect($data->document, $this->rowBookings->takenBySingles($plan, $data->document)),
             diff: $diff->summary(),
         );
     }

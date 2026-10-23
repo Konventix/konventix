@@ -13,6 +13,7 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Support\PlaceSeatRow;
 
 /**
  * Gives a booking's interval back.
@@ -58,6 +59,8 @@ final class ReleaseResourceBooking implements AuthorizesRows, AuthorizingAction
             $resource = $booking->resourceUnscoped();
             $type = $resource->resourceTypeUnscoped();
 
+            $row = PlaceSeatRow::of($resource);
+
             $event = new ResourceBookingReleased(
                 bookingId: $booking->id,
                 resourceId: $booking->resource_id,
@@ -74,6 +77,8 @@ final class ReleaseResourceBooking implements AuthorizesRows, AuthorizingAction
                 ref: $resource->ref,
                 admissionId: $booking->admission_id,
                 resourceTypeName: $type->name,
+                seatRowId: $row['id'],
+                seatRowLabel: $row['label'],
             );
 
             // Deferred to the outermost commit (design §6.1 step 7): SavePlan

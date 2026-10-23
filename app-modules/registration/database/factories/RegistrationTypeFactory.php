@@ -14,6 +14,7 @@ use Konventix\Registration\Enums\PriceDisplay;
 use Konventix\Registration\Enums\RegistrationApproval;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationVisibility;
+use Konventix\Registration\Enums\SeatingMode;
 use Konventix\Registration\Enums\TaxClass;
 use Konventix\Registration\Models\RegistrationType;
 
@@ -91,10 +92,17 @@ class RegistrationTypeFactory extends Factory
         ]);
     }
 
+    /**
+     * ADR-0091 point 2: the list the settlement means on its own — an
+     * `invoice` type allows invoice only, which is what the migration wrote
+     * for every real one, and any other type has no list. Chain
+     * `->paymentMethods()` after this one to name a list of its own.
+     */
     public function settlement(RegistrationSettlement $settlement): static
     {
         return $this->state(fn (array $attributes): array => [
             'settlement' => $settlement,
+            'payment_methods' => $settlement->paymentMethodsOf([]),
         ]);
     }
 
@@ -112,6 +120,48 @@ class RegistrationTypeFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'grants' => $grants,
+        ]);
+    }
+
+    /**
+     * The payment methods the type allows and the one it pre-selects
+     * (ADR-0091). Stored as given — the derived settlement is
+     * `CreateRegistrationType`'s job, so combine with `->settlement(...)`,
+     * chained before this. Left alone, a type allows every account the
+     * brand offers, and an `invoice` type invoice only.
+     *
+     * @param  list<string>  $methods
+     */
+    public function paymentMethods(array $methods, ?string $default = null): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'payment_methods' => $methods,
+            'default_payment_method' => $default,
+        ]);
+    }
+
+    /**
+     * A row ticket type (#611, ADR-0090): `$admissions` people and one whole
+     * row of `$min` to `$max` seats of `$categoryIds` (fresh ULIDs when
+     * none are given — Resources' categories, no FK), picked by the
+     * holders. Built past the guards like every factory row; the shape is
+     * the one `GuardsSeatingGrants::guardRowGrant()` accepts.
+     *
+     * @param  list<string>|null  $categoryIds
+     */
+    public function rowTicket(int $admissions = 6, int $min = 6, int $max = 10, ?array $categoryIds = null): static
+    {
+        return $this->withGrants([
+            new GrantData(kind: GrantKind::Admission, role: 'visitor', quantity: $admissions),
+            new GrantData(
+                kind: GrantKind::Seating,
+                role: 'row',
+                quantity: 1,
+                resourceTypeIds: $categoryIds ?? [(string) Str::ulid()],
+                seatingMode: SeatingMode::Pick,
+                rowSeatsMin: $min,
+                rowSeatsMax: $max,
+            ),
         ]);
     }
 

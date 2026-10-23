@@ -15,6 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\StartOrderPayment;
 use Konventix\Commerce\Cart\ProductPageUrls;
+use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\CheckoutAccountData;
 use Konventix\Commerce\Data\MyOrderLineData;
 use Konventix\Commerce\Enums\CartLineKind;
@@ -35,6 +36,8 @@ use Konventix\Commerce\Queries\MyRegistrationOrderQuery;
 use Konventix\Commerce\Queries\OthersRegistrationOrdersQuery;
 use Konventix\Commerce\Settlement\CheckoutConsentSlots;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\DefaultPaymentMethod;
+use Konventix\Commerce\Settlement\InvoiceRoute;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
@@ -76,6 +79,14 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
  * order's own payer, or 404" is the Queries' row rule rather than a check
  * here (`MyOrderQuery`, `MyRegistrationOrderQuery`), and starting the
  * chosen provider's settlement is the `StartOrderPayment` Action.
+ *
+ * #619: a pending cart order every line of which lists invoice, and that
+ * holds no invoice yet, offers invoice on its pay page beside the accounts
+ * (`OfferedSettlementAccounts::offersInvoiceForOrder()`); step one then
+ * takes the full billing address, which waits in the session for the start.
+ * Such a page always has a step one — the address is asked there. An order
+ * paid by invoice is off the clock (ADR-0081 point 2): its pay page stays
+ * open for paying the Rechnung online.
  */
 class CheckoutController
 {
@@ -90,6 +101,7 @@ class CheckoutController
         private readonly PaymentWindow $paymentWindow,
         private readonly PayLink $payLink,
         private readonly OfferedSettlementAccounts $offered,
+        private readonly DefaultPaymentMethod $defaults,
     ) {}
 
     public function show(Request $request, ActionDispatcher $dispatcher, string $registration): Response|RedirectResponse
@@ -125,7 +137,7 @@ class CheckoutController
         // Step one is also where the choice is *un*made (D-CPL-07): coming
         // back here clears the provider, and with it any acceptance the
         // confirmation step had collected against it.
-        $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $order->getKey());
+        $this->forgetCheckoutChoice($request, $order);
 
         $latestPayment = $this->latestPaymentFor($dispatcher, $order);
 
@@ -136,13 +148,15 @@ class CheckoutController
         $refusal = $this->refusalReason($dispatcher, $order, $hold, deadlineReversal: $deadlineReversal);
 
         $accounts = $this->offeredAccounts($order);
+        $invoiceOffered = $this->offered->offersInvoiceForOrder($order);
 
         // A brand with one account has no choice to make, so there is no
         // step one for it: the payer lands straight on the confirmation with
         // that provider already resolved (D-CPL-07). Only while the order is
         // actually payable — a refusal is a sentence this page shows, and
-        // skipping past it would hide it.
-        if ($refusal === null && $accounts->count() === 1) {
+        // skipping past it would hide it — and never beside an invoice, whose
+        // address step one asks for (#619).
+        if ($refusal === null && $accounts->count() === 1 && ! $invoiceOffered) {
             $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $order->getKey(), (string) $accounts->first()->getKey());
 
             return redirect()->route('commerce.pay.confirm', ['registration' => $registration]);
@@ -164,10 +178,9 @@ class CheckoutController
                 'totalGross' => $order->total_gross,
                 'lines' => self::lineProps($order),
             ],
-            'accounts' => $accounts->map(fn (SettlementAccount $account): array => CheckoutAccountData::ofAccount(
-                $account,
-                $this->registry->forProvider($account->provider),
-            )->toArray())->values()->all(),
+            'accounts' => $this->choiceListOf($order, $accounts, $invoiceOffered),
+            // ADR-0091 point 3: the radio step one ticks in advance.
+            'defaultChoice' => $this->defaultChoiceOf($order, $accounts, $invoiceOffered),
             'paymentStatus' => $latestPayment?->status->value,
             // #131, whole-branch review finding 2: the payment window this
             // order really has — sixty minutes from placement on a brand
@@ -231,20 +244,22 @@ class CheckoutController
         }
 
         $accounts = $this->offeredAccounts($order);
-        $account = $this->confirmedAccountFor($request, $order, $accounts);
+        $choice = $this->confirmedChoiceFor($request, $order, $accounts);
 
         // No provider chosen (a direct link, a cleared session), or one that
         // is no longer offered: back to step one, where the choice is made.
         // Also back there when the order cannot be paid at all, because that
         // is the page that says why.
-        if ($account === null || $this->refusalReason($dispatcher, $order, $this->holdFor($order)) !== null) {
+        if ($choice === null || $this->refusalReason($dispatcher, $order, $this->holdFor($order)) !== null) {
             return redirect()->route('commerce.pay.show', ['registration' => $registration]);
         }
 
+        $single = $this->hasNoStepOne($order, $accounts);
+
         return Inertia::render('pay/Confirm', [
-            ...$this->confirmationProps($dispatcher, $order, $account, single: $accounts->count() === 1),
+            ...$this->confirmationProps($dispatcher, $order, $choice, single: $single),
             'startUrl' => route('commerce.pay.start', ['registration' => $registration], absolute: false),
-            'backUrl' => $accounts->count() === 1
+            'backUrl' => $single
                 ? null
                 : route('commerce.pay.show', ['registration' => $registration], absolute: false),
         ]);
@@ -322,14 +337,14 @@ class CheckoutController
         // The provider the confirmation step actually rendered its list
         // against (D-CPL-07). Without one there is nothing this POST could
         // be a declaration about, and the payer goes back to choose.
-        $account = $this->startingAccountFor($request, $order);
+        $choice = $this->startingChoiceFor($request, $order);
 
         // Nothing usable on record: an account that is unknown, not offered,
         // another brand's, or a choice this session never made. All of them
         // are refused the same way any other rejected form field is — a
         // redirect back with an error on `account`, which lands the payer on
         // the page that can fix it.
-        if ($account === null) {
+        if ($choice === null) {
             throw ValidationException::withMessages([
                 'account' => __('Choose one of the offered payment options.'),
             ]);
@@ -338,24 +353,24 @@ class CheckoutController
         // Resolved with that provider, so `declarationRequired` and the
         // versions `RecordCheckoutConsent` will write are the ones the
         // confirmation step showed.
-        $context = $this->bindingContextForOrder($order, $account->provider);
+        $context = $this->bindingContextForOrder($order, self::providerOf($choice));
         $consentSlots = $this->consentSlots->contributions($context);
 
-        $this->validateDeclaration($request, $consentSlots, (string) $account->getKey());
+        $this->validateDeclaration($request, $consentSlots, self::keyOf($choice));
 
         $this->emitConsent($request, $order, $context, $consentSlots);
 
         // Hosted or deferred (ADR-0071 point 1): both answer where the
         // payer goes next, and both land them on the order's own page in
-        // the end — a hosted provider after its own page, a deferred one at
-        // once.
+        // the end — a hosted provider after its own page, a deferred one and
+        // the invoice (#619) at once.
         /** @var CheckoutRedirect $checkout */
-        $checkout = $dispatcher->dispatch(StartOrderPayment::class, $order, $account);
+        $checkout = $dispatcher->dispatch(StartOrderPayment::class, $order, $choice, $this->invoicePartyFor($request, $order, $choice));
 
         // The choice has done its work. A payer who comes back for another
         // attempt chooses again and is shown the list again — which is the
         // whole point of clearing it (D-CPL-07).
-        $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $order->getKey());
+        $this->forgetCheckoutChoice($request, $order);
 
         // A hard redirect out of the SPA to the provider's hosted page.
         return Inertia::location($checkout->url);
@@ -391,7 +406,7 @@ class CheckoutController
         }
 
         // Step one clears the choice, exactly as `show()` does.
-        $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $model->getKey());
+        $this->forgetCheckoutChoice($request, $model);
 
         $latestPayment = $this->latestPaymentFor($dispatcher, $model);
         $hold = $this->holdFor($model);
@@ -402,10 +417,12 @@ class CheckoutController
         $refusal = $this->refusalReason($dispatcher, $model, $hold, deadlineReversal: $deadlineReversal);
 
         $accounts = $this->offeredAccounts($model);
+        $invoiceOffered = $this->offered->offersInvoiceForOrder($model);
 
         // One account, nothing to choose: straight to the confirmation with
-        // it already resolved (D-CPL-07).
-        if ($refusal === null && $accounts->count() === 1) {
+        // it already resolved (D-CPL-07) — unless invoice stands beside it
+        // and needs its address (#619).
+        if ($refusal === null && $accounts->count() === 1 && ! $invoiceOffered) {
             $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $model->getKey(), (string) $accounts->first()->getKey());
 
             return redirect()->route('commerce.pay.order.confirm', ['order' => $model->getKey()]);
@@ -426,10 +443,8 @@ class CheckoutController
                 'totalGross' => $model->total_gross,
                 'lines' => self::lineProps($model),
             ],
-            'accounts' => $accounts->map(fn (SettlementAccount $account): array => CheckoutAccountData::ofAccount(
-                $account,
-                $this->registry->forProvider($account->provider),
-            )->toArray())->values()->all(),
+            'accounts' => $this->choiceListOf($model, $accounts, $invoiceOffered),
+            'defaultChoice' => $this->defaultChoiceOf($model, $accounts, $invoiceOffered),
             'paymentStatus' => $latestPayment?->status->value,
             // The deadline the *first* placement fixed, never renewed by a
             // retry (review 6 finding 3) — null once it has passed, and the
@@ -489,16 +504,18 @@ class CheckoutController
         }
 
         $accounts = $this->offeredAccounts($model);
-        $account = $this->confirmedAccountFor($request, $model, $accounts);
+        $choice = $this->confirmedChoiceFor($request, $model, $accounts);
 
-        if ($account === null || $this->refusalReason($dispatcher, $model, $this->holdFor($model)) !== null) {
+        if ($choice === null || $this->refusalReason($dispatcher, $model, $this->holdFor($model)) !== null) {
             return redirect()->route('commerce.pay.order.show', ['order' => $model->getKey()]);
         }
 
+        $single = $this->hasNoStepOne($model, $accounts);
+
         return Inertia::render('pay/Confirm', [
-            ...$this->confirmationProps($dispatcher, $model, $account, single: $accounts->count() === 1),
+            ...$this->confirmationProps($dispatcher, $model, $choice, single: $single),
             'startUrl' => route('commerce.pay.order.start', ['order' => $model->getKey()], absolute: false),
-            'backUrl' => $accounts->count() === 1
+            'backUrl' => $single
                 ? null
                 : route('commerce.pay.order.show', ['order' => $model->getKey()], absolute: false),
         ]);
@@ -546,43 +563,63 @@ class CheckoutController
             throw ValidationException::withMessages(['account' => $refusal]);
         }
 
-        $account = $this->startingAccountFor($request, $model);
+        $choice = $this->startingChoiceFor($request, $model);
 
-        if ($account === null) {
+        if ($choice === null) {
             throw ValidationException::withMessages([
                 'account' => __('Choose one of the offered payment options.'),
             ]);
         }
 
-        $context = $this->bindingContextForOrder($model, $account->provider);
+        $context = $this->bindingContextForOrder($model, self::providerOf($choice));
         $consentSlots = $this->consentSlots->contributions($context);
 
-        $this->validateDeclaration($request, $consentSlots, (string) $account->getKey());
+        $this->validateDeclaration($request, $consentSlots, self::keyOf($choice));
 
         $this->emitConsent($request, $model, $context, $consentSlots);
 
         /** @var CheckoutRedirect $checkout */
-        $checkout = $dispatcher->dispatch(StartOrderPayment::class, $model, $account);
+        $checkout = $dispatcher->dispatch(StartOrderPayment::class, $model, $choice, $this->invoicePartyFor($request, $model, $choice));
 
-        $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $model->getKey());
+        $this->forgetCheckoutChoice($request, $model);
 
         return Inertia::location($checkout->url);
     }
 
     /**
-     * Step one's write: record which offered account the payer picked.
+     * Step one's write: record which offered method the payer picked.
      *
      * A refusal is a validation error on `account`, the same as any other
-     * rejected form field — an id that is unknown, not offered, or another
+     * rejected form field — a key that is unknown, not offered, or another
      * brand's all land here alike (redirect-back-with-errors for a normal
      * request; Inertia's XHR client surfaces it on the page's shared
      * `errors` prop instead of following the redirect).
      */
-    private function chooseAccountFor(Request $request, Order $order): SettlementAccount
+    private function chooseAccountFor(Request $request, Order $order): void
     {
-        $validated = $request->validate(['account' => ['required', 'ulid']]);
+        $key = $this->postedChoiceKey($request);
 
-        $account = $this->offeredAccounts($order)->firstWhere('id', $validated['account']);
+        // #619: the invoice, where the order's lines allow it, with the full
+        // address it needs — refused on the fields of this step.
+        if ($this->isInvoiceChoice($key)) {
+            if (! $this->offered->offersInvoiceForOrder($order)) {
+                throw ValidationException::withMessages([
+                    'account' => __('Choose one of the offered payment options.'),
+                ]);
+            }
+
+            /** @var array<string, mixed> $billing */
+            $billing = $request->validate(self::billingFieldRules());
+
+            InvoiceRoute::guardBillingParty($this->invoicePartyOf($request, $order, self::billingValues($billing)));
+
+            $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $order->getKey(), InvoiceRoute::KEY);
+            $this->rememberBilling($request, self::CHOICE_SCOPE, (string) $order->getKey(), $billing);
+
+            return;
+        }
+
+        $account = $this->offeredAccountFor($key, $this->offeredAccounts($order));
 
         if ($account === null) {
             throw ValidationException::withMessages([
@@ -591,24 +628,27 @@ class CheckoutController
         }
 
         $this->rememberAccountId($request, self::CHOICE_SCOPE, (string) $order->getKey(), (string) $account->getKey());
-
-        return $account;
     }
 
     /**
-     * The account step one recorded, or null — no choice on record, or one
-     * that is no longer offered (an account disconnected between the two
-     * steps). Null sends the payer back to step one rather than resolving a
+     * The method step one recorded — an offered account, or the invoice
+     * (#619) — or null: no choice on record, or one that is no longer offered
+     * (an account disconnected between the two steps, an invoice issued
+     * since). Null sends the payer back to step one rather than resolving a
      * list against a provider they did not pick.
      *
      * @param  Collection<int, SettlementAccount>  $accounts
      */
-    private function confirmedAccountFor(Request $request, Order $order, Collection $accounts): ?SettlementAccount
+    private function confirmedChoiceFor(Request $request, Order $order, Collection $accounts): SettlementAccount|InvoiceRoute|null
     {
         $chosen = $this->rememberedAccountId($request, self::CHOICE_SCOPE, (string) $order->getKey());
 
+        if ($this->isInvoiceChoice($chosen)) {
+            return $this->offered->offersInvoiceForOrder($order) ? new InvoiceRoute : null;
+        }
+
         if ($chosen !== null) {
-            return $accounts->firstWhere('id', $chosen);
+            return $this->offeredAccountFor($chosen, $accounts);
         }
 
         // A brand that offers a single account **has no step one**
@@ -617,18 +657,76 @@ class CheckoutController
         // against. Demanding a session entry there would refuse a payer
         // whose session was recycled between two requests, over a choice
         // that never existed. With two or more accounts, nothing on record
-        // means nothing chosen.
-        return $accounts->count() === 1 ? $accounts->first() : null;
+        // means nothing chosen — and so it does beside an invoice.
+        return $this->hasNoStepOne($order, $accounts) ? $accounts->first() : null;
     }
 
     /**
      * The same question at the moment the checkout starts. With two or more
-     * accounts the remembered one is the only answer: a POST naming another
+     * methods the remembered one is the only answer: a POST naming another
      * provider is a declaration about a list this payer was never shown.
      */
-    private function startingAccountFor(Request $request, Order $order): ?SettlementAccount
+    private function startingChoiceFor(Request $request, Order $order): SettlementAccount|InvoiceRoute|null
     {
-        return $this->confirmedAccountFor($request, $order, $this->offeredAccounts($order));
+        return $this->confirmedChoiceFor($request, $order, $this->offeredAccounts($order));
+    }
+
+    /**
+     * Whether this order's pay page skips step one (D-CPL-07): one account on
+     * offer and no invoice beside it.
+     *
+     * @param  Collection<int, SettlementAccount>  $accounts
+     */
+    private function hasNoStepOne(Order $order, Collection $accounts): bool
+    {
+        return $accounts->count() === 1 && ! $this->offered->offersInvoiceForOrder($order);
+    }
+
+    /**
+     * The address step one collected for an invoice (#619), on top of the
+     * name and email the order already carries; null for an account, which
+     * keeps the order's party.
+     */
+    private function invoicePartyFor(Request $request, Order $order, SettlementAccount|InvoiceRoute $choice): ?BillingPartyData
+    {
+        if (! $choice instanceof InvoiceRoute) {
+            return null;
+        }
+
+        return $this->invoicePartyOf($request, $order, $this->rememberedBilling($request, self::CHOICE_SCOPE, (string) $order->getKey()));
+    }
+
+    /**
+     * @param  array{billingOrganizationName: string|null, billingAddressLine: string|null, billingPostalCode: string|null, billingCity: string|null, billingCountryCode: string|null, billingVatId: string|null}  $billing
+     */
+    private function invoicePartyOf(Request $request, Order $order, array $billing): BillingPartyData
+    {
+        $existing = $order->billing_party;
+
+        return self::billingPartyOf(
+            $existing->recipientName ?? (string) $request->user()->name,
+            $existing->email ?? (string) $request->user()->email,
+            $billing,
+            invoice: true,
+        );
+    }
+
+    /** Starting, like landing on step one, forgets the choice and the address. */
+    private function forgetCheckoutChoice(Request $request, Order $order): void
+    {
+        $this->forgetAccountChoice($request, self::CHOICE_SCOPE, (string) $order->getKey());
+        $this->forgetBilling($request, self::CHOICE_SCOPE, (string) $order->getKey());
+    }
+
+    private static function providerOf(SettlementAccount|InvoiceRoute $choice): string
+    {
+        return $choice instanceof InvoiceRoute ? InvoiceRoute::KEY : $choice->provider;
+    }
+
+    /** The method key the confirmation step posts back for the choice. */
+    private static function keyOf(SettlementAccount|InvoiceRoute $choice): string
+    {
+        return $choice instanceof InvoiceRoute ? InvoiceRoute::KEY : (string) $choice->getKey();
     }
 
     /**
@@ -640,7 +738,7 @@ class CheckoutController
      *
      * @return array<string, mixed>
      */
-    private function confirmationProps(ActionDispatcher $dispatcher, Order $order, SettlementAccount $account, bool $single): array
+    private function confirmationProps(ActionDispatcher $dispatcher, Order $order, SettlementAccount|InvoiceRoute $choice, bool $single): array
     {
         return [
             'order' => [
@@ -657,12 +755,13 @@ class CheckoutController
                 'totalGross' => $order->total_gross,
                 'lines' => self::lineProps($order),
             ],
-            'account' => CheckoutAccountData::ofAccount(
-                $account,
-                $this->registry->forProvider($account->provider),
+            'account' => ($choice instanceof InvoiceRoute
+                ? CheckoutAccountData::ofInvoice(InvoiceRoute::termsDaysOf($order->lines))
+                : CheckoutAccountData::ofAccount($choice, $this->registry->forProvider($choice->provider))
             )->toArray(),
+            // #619: an invoice resolves the texts bound to `settlement_provider = invoice`.
             'consentSlots' => $this->consentSlots->contributions(
-                $this->bindingContextForOrder($order, $account->provider),
+                $this->bindingContextForOrder($order, self::providerOf($choice)),
             ),
             'singleAccount' => $single,
             // Carried onto step two as well, because a brand with a single
@@ -692,13 +791,15 @@ class CheckoutController
      *
      * @param  list<array{module: string, component: string, props: array<string, mixed>}>  $consentSlots
      */
-    private function validateDeclaration(Request $request, array $consentSlots, string $expectedAccountId): void
+    private function validateDeclaration(Request $request, array $consentSlots, string $expectedKey): void
     {
+        // A method key: an account's ULID, or `invoice` (#619). It is
+        // compared with the remembered one below, which is the real check.
         $validated = $request->validate($this->consentSlots->declarationRequired($consentSlots)
-            ? ['account' => ['required', 'ulid'], 'accept_terms' => ['accepted']]
-            : ['account' => ['required', 'ulid']]);
+            ? ['account' => ['required', 'string', 'max:32'], 'accept_terms' => ['accepted']]
+            : ['account' => ['required', 'string', 'max:32']]);
 
-        if ($validated['account'] !== $expectedAccountId) {
+        if ($validated['account'] !== $expectedKey) {
             throw ValidationException::withMessages([
                 'account' => __('The payment option changed. Please confirm the documents for the option you picked.'),
             ]);
@@ -840,12 +941,17 @@ class CheckoutController
         // deadline is shown, never enforced. Neither a missing cart hold (an
         // on-site cart order has none) nor a passed due day may refuse a
         // payer who wants to pay — by transfer after all, or another way.
+        //
+        // So is an order whose route is its invoice (#619, ADR-0081 point
+        // 2): the Rechnung's terms bind it, not the cart hold, and the payer
+        // may still pay it here online.
         $awaitsDeferred = $this->paymentWindow->awaitsDeferredSettlement($order);
 
         if ($order->status === OrderStatus::Pending
             && $order->settles_type === 'cart'
             && ! $awaitsDeferred
-            && ($hold === null || $hold->isPast())) {
+            && ($hold === null || $hold->isPast())
+            && ! $this->paymentWindow->isInvoiced($order)) {
             return __('The reservation for this order has run out.');
         }
 
@@ -1063,12 +1169,47 @@ class CheckoutController
 
     /**
      * Every account the payer may choose from (ADR-0046, ADR-0071): the
-     * shared predicate, narrowed for a shop-only cart order.
+     * shared predicate, narrowed for a shop-only cart order and by the lists
+     * of payment methods the order lines carry (ADR-0091 point 4).
      *
      * @return Collection<int, SettlementAccount>
      */
     private function offeredAccounts(Order $order): Collection
     {
         return $this->offered->forOrder($order);
+    }
+
+    /**
+     * The choice list step one renders (ADR-0091 point 3): the offer in the
+     * order the list shows it, as the page's account objects.
+     *
+     * The invoice comes last where the order's lines allow it (#619).
+     *
+     * @param  Collection<int, SettlementAccount>  $accounts
+     * @return list<array<string, mixed>>
+     */
+    private function choiceListOf(Order $order, Collection $accounts, bool $invoiceOffered): array
+    {
+        return [
+            ...array_values($this->defaults->orderedAccounts($accounts)->map(
+                fn (SettlementAccount $account): array => CheckoutAccountData::ofAccount(
+                    $account,
+                    $this->registry->forProvider($account->provider),
+                )->toArray(),
+            )->all()),
+            ...($invoiceOffered ? [CheckoutAccountData::ofInvoice(InvoiceRoute::termsDaysOf($order->lines))->toArray()] : []),
+        ];
+    }
+
+    /**
+     * The value of the radio ticked in advance: the account of the method the
+     * order's lines, the brand and the offer settle on
+     * (`DefaultPaymentMethod`). Null while nothing is offered.
+     *
+     * @param  Collection<int, SettlementAccount>  $accounts
+     */
+    private function defaultChoiceOf(Order $order, Collection $accounts, bool $invoiceOffered): ?string
+    {
+        return $this->defaults->choiceFor((string) $order->brand_id, $order->lines, $accounts, $invoiceOffered);
     }
 }

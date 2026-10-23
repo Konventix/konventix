@@ -7,6 +7,7 @@ import type {
     StationType,
 } from './document';
 import { clone, descendantIds } from './document';
+import { pruneEmptyRows } from './rowEditing';
 
 /**
  * Working copy, selection and undo ring of the plan editor (design §8.3).
@@ -95,6 +96,9 @@ export function createPlanStore(
 
         const draft = clone(document.value);
         fn(draft);
+        // A row left with no place has nothing to select and nothing to fix:
+        // it goes with its last place, whichever edit took it (ADR-0090).
+        pruneEmptyRows(draft);
         document.value = draft;
         lastLabel = coalesce ? label : null;
         lastAt = at;
@@ -151,6 +155,18 @@ export function createPlanStore(
 
     function select(ids: string[]): void {
         selection.value = [...new Set(ids)];
+    }
+
+    /** Selects every place of a row, which is how a row is selected. */
+    function selectRow(rowId: string): void {
+        select(
+            document.value.elements
+                .filter(
+                    (element) =>
+                        element.kind === 'place' && element.seatRowId === rowId,
+                )
+                .map((element) => element.id),
+        );
     }
 
     function toggleSelected(id: string): void {
@@ -242,6 +258,7 @@ export function createPlanStore(
         markSaved,
         replaceDocument,
         select,
+        selectRow,
         toggleSelected,
         clearSelection,
         updateElement,

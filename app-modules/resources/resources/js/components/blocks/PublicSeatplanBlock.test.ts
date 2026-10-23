@@ -319,6 +319,144 @@ describe('PublicSeatplanBlock', () => {
         ).toHaveLength(0);
     });
 
+    it('says "Blocked by row ticket" on the places a row ticket holds, with the group name only when the answer carries it (ADR-0090)', async () => {
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                planId: 'plan-1',
+                places: { a1: 'blocked', a2: 'blocked' },
+                namesEnabled: true,
+                names: { a1: { username: 'berta', profileUrl: null } },
+                rowBlocks: [{ placeIds: ['a1', 'a2'], groupName: 'Clan XY' }],
+            },
+        };
+
+        const wrapper = await mountBlock();
+
+        // Both places are drawn as blocked, and say who blocked them and what they are called.
+        expect(
+            wrapper.get('[data-place-id="a1"]').attributes('data-state'),
+        ).toBe('unavailable');
+        expect(wrapper.get('[data-place-id="a1"] title').text()).toBe(
+            'A-1: Blocked by row ticket · Clan XY · @berta',
+        );
+        expect(wrapper.get('[data-place-id="a2"] title').text()).toBe(
+            'A-2: Blocked by row ticket · Clan XY',
+        );
+        expect(wrapper.get('[data-legend="row-blocked"]').text()).toBe(
+            'Blocked by row ticket (2)',
+        );
+        expect(wrapper.find('[data-legend="unavailable"]').exists()).toBe(
+            false,
+        );
+    });
+
+    it('says only "Blocked by row ticket" while the event keeps names off', async () => {
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                planId: 'plan-1',
+                places: { a1: 'blocked', a2: 'blocked' },
+                namesEnabled: false,
+                names: {},
+                rowBlocks: [{ placeIds: ['a1', 'a2'], groupName: null }],
+            },
+        };
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.get('[data-place-id="a2"] title').text()).toBe(
+            'A-2: Blocked by row ticket',
+        );
+        expect(wrapper.html()).not.toContain('@');
+    });
+
+    it("keeps the list entry of a row ticket's place to its words, with the handle on its own line", async () => {
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                planId: 'plan-1',
+                places: { a1: 'blocked', a2: 'blocked' },
+                namesEnabled: true,
+                names: { a1: { username: 'berta', profileUrl: null } },
+                rowBlocks: [{ placeIds: ['a1', 'a2'], groupName: 'Clan XY' }],
+            },
+        };
+
+        const wrapper = await mountBlock();
+        await wrapper
+            .findAll('button')
+            .find((candidate) => candidate.text() === 'Show as list')!
+            .trigger('click');
+
+        const first = wrapper.get('[data-list-place-id="a1"]');
+
+        expect(first.get('[data-list-place-state]').text()).toBe(
+            'Blocked by row ticket · Clan XY',
+        );
+        expect(first.get('[data-list-place-name]').text()).toBe('@berta');
+    });
+
+    it('serves an answer from before row tickets: no blocks, an ordinary block stays unavailable', async () => {
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                planId: 'plan-1',
+                places: { a1: 'blocked', a2: 'free' },
+            },
+        };
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.get('[data-legend="unavailable"]').text()).toBe(
+            'Unavailable (1)',
+        );
+        expect(wrapper.find('[data-legend="row-blocked"]').exists()).toBe(
+            false,
+        );
+    });
+
+    it("outlines the viewer's own row and says so in words, apart from their own seat", async () => {
+        page.props.auth.user = { id: 'u1' };
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                planId: 'plan-1',
+                places: { a1: 'blocked', a2: 'blocked' },
+                namesEnabled: false,
+                names: {},
+                rowBlocks: [{ placeIds: ['a1', 'a2'], groupName: null }],
+            },
+        };
+        replies[urls.mineUrl] = {
+            status: 200,
+            body: {
+                placeIds: ['a1'],
+                pickerUrl: '/my/admissions/t1/seat',
+                rowPlaceIds: ['a1', 'a2'],
+            },
+        };
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.find('[data-places-outline]').exists()).toBe(true);
+        expect(wrapper.get('[data-seatplan-own-row]').text()).toContain(
+            'Your row ticket’s row is outlined on the plan: 2 places.',
+        );
+        expect(wrapper.find('[data-legend="own-row"]').exists()).toBe(true);
+        expect(
+            wrapper.get('[data-place-id="a1"]').attributes('data-state'),
+        ).toBe('mine');
+        expect(
+            wrapper.get('[data-place-id="a2"]').attributes('data-state'),
+        ).toBe('unavailable');
+    });
+
     it('says so when the plan was withdrawn since the page was rendered', async () => {
         replies[urls.planUrl] = { status: 404 };
         replies[urls.occupancyUrl] = { status: 404 };

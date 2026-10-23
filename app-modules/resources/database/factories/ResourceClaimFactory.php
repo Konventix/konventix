@@ -59,6 +59,20 @@ class ResourceClaimFactory extends Factory
         return $this->state(fn (array $attributes): array => ['resource_type_ids' => array_values($resourceTypeIds)]);
     }
 
+    /**
+     * A row claim (ADR-0090): it holds `$seatRowId`, sized by the grant's
+     * range. The bookings are the test's to add.
+     */
+    public function forRow(string $seatRowId, int $seatsMin = 2, int $seatsMax = 10, ?string $groupName = null): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'seat_row_id' => $seatRowId,
+            'row_seats_min' => $seatsMin,
+            'row_seats_max' => $seatsMax,
+            'group_name' => $groupName,
+        ]);
+    }
+
     public function placed(): static
     {
         return $this->state(fn (array $attributes): array => ['state' => ClaimState::Placed]);

@@ -35,6 +35,12 @@ use Konventix\Registration\Enums\RegistrationStatus;
  * `RegistrationType::max_quantity_per_registration` is the ceiling, and its
  * null default of one is why every older row reads as one.
  *
+ * `quota_units` is what the registration holds on every quota of its type
+ * when that is not its `quantity` (#611, ADR-0090, D-REG-28): a row ticket
+ * admits six with quantity one and holds its row's ten seats. Null means
+ * `quantity`; `quotaUnits()` is the one reader, and every consume and
+ * release path goes through it.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $registration_type_id
@@ -43,6 +49,7 @@ use Konventix\Registration\Enums\RegistrationStatus;
  * @property RegistrationStatus $status
  * @property PaymentStatus $payment_status
  * @property int $quantity
+ * @property int|null $quota_units null means `quantity` — read through `quotaUnits()`
  * @property string|null $organization_name
  * @property string|null $billing_recipient_name
  * @property string|null $billing_email
@@ -61,6 +68,7 @@ use Konventix\Registration\Enums\RegistrationStatus;
  * @property Carbon|null $cart_hold_expires_at read by the confirmation mail only (ADR-0081)
  * @property Carbon|null $payable_lapsed_at set by RecordPayableLapsed, cleared by a new cart line
  * @property string|null $settlement_deferred_via
+ * @property Carbon|null $settlement_deferred_due_on the bank transfer's due day, as Commerce announced it (#614)
  * @property Carbon|null $confirmed_at
  * @property Carbon|null $cancelled_at
  * @property string|null $cancelled_by_user_id
@@ -85,6 +93,7 @@ class Registration extends Model
      */
     protected $attributes = [
         'quantity' => 1,
+        'quota_units' => null,
     ];
 
     protected $fillable = [
@@ -112,6 +121,17 @@ class Registration extends Model
         'cancelled_at',
         'cancelled_by_user_id',
     ];
+
+    /**
+     * The quota units this registration holds on every quota of its type
+     * (#611, ADR-0090): its row's seat count for a row ticket, otherwise its
+     * `quantity`. Amendments hold their own units on top
+     * (`Actions\Concerns\ReleasesQuotas`); a row ticket has none.
+     */
+    public function quotaUnits(): int
+    {
+        return $this->quota_units ?? $this->quantity;
+    }
 
     /**
      * Within-module foreign key — RegistrationType is owned by this same
@@ -163,11 +183,13 @@ class Registration extends Model
             'status' => RegistrationStatus::class,
             'payment_status' => PaymentStatus::class,
             'quantity' => 'integer',
+            'quota_units' => 'integer',
             'submitted_at' => 'datetime',
             'approved_at' => 'datetime',
             'rejected_at' => 'datetime',
             'invoiced_at' => 'datetime',
             'cart_hold_expires_at' => 'datetime',
+            'settlement_deferred_due_on' => 'date',
             'payable_lapsed_at' => 'datetime',
             'confirmed_at' => 'datetime',
             'cancelled_at' => 'datetime',

@@ -8,11 +8,16 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\MissingActor;
 use Konventix\Resources\Data\AdmissionSeatRowData;
 use Konventix\Resources\Data\SeatSummaryData;
+use Konventix\Resources\Data\SeatSummaryRowData;
 use Konventix\Resources\Enums\BookingState;
+use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Models\SeatRow;
 use Konventix\Resources\Queries\MySeatClaimQuery;
 
 /**
@@ -86,13 +91,40 @@ final class BuildSeatSummary
             ->whereKey($bound->values())
             ->get(['id', 'ref', 'label'])
             ->mapWithKeys(fn (Resource $place): array => [$place->id => $place->ref ?? $place->label]);
+        $viewerId = auth()->id();
         $rows = array_values($admissions->values()->map(fn (ResourceAdmission $admission, int $index): AdmissionSeatRowData => new AdmissionSeatRowData(
             admissionId: $admission->id,
             number: $index + 1,
             placeRef: $bound->has($admission->id) ? ($boundRefs->get($bound->get($admission->id)) ?? null) : null,
             isHeld: $admission->holder_user_id !== null,
+            heldByViewer: $viewerId !== null && $admission->holder_user_id === (string) $viewerId,
         ))->all());
 
-        return SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows, $categoryNames);
+        return SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows, $categoryNames, $this->rowCard($claim, $admissions->count(), $bound->count()));
+    }
+
+    /**
+     * A row ticket's row card (ADR-0090, design §7.4): the buyer may change
+     * the row once the tickets exist and until the event starts.
+     */
+    private function rowCard(ResourceClaim $claim, int $people, int $picked): ?SeatSummaryRowData
+    {
+        if (! $claim->isRowClaim()) {
+            return null;
+        }
+
+        $row = $claim->seat_row_id === null || $claim->state !== ClaimState::Placed
+            ? null
+            : SeatRow::query()->withTrashed()->find($claim->seat_row_id);
+        $window = ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id);
+
+        return new SeatSummaryRowData(
+            label: $row?->label,
+            seatCount: $row === null ? 0 : $row->seat_count,
+            people: $people,
+            picked: $picked,
+            groupName: $claim->group_name,
+            mayChange: $people > 0 && $window !== null && now()->lt($window->starts_at),
+        );
     }
 }

@@ -48,11 +48,15 @@ use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Models\WaitlistEntry;
 use Konventix\Resources\Blocks\PublicSeatplanBlock;
+use Konventix\Resources\Enums\BookingState;
+use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceCompetition;
 use Konventix\Resources\Models\ResourceCompetitionEntrant;
+use Konventix\Resources\Models\SeatRow;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
@@ -153,8 +157,21 @@ it('seeds resources, staffing and a played tournament', function () {
 
     // The LAN catalogue: a 24-seat grid, four sponsor booths and one
     // quantity-mode locker bank — both capacity modes, seats booked through
-    // the real hold/confirm pair.
-    expect(Resource::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(29);
+    // the real hold/confirm pair — plus the eight places of the plan's demo
+    // row (#612).
+    expect(Resource::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(37);
+
+    // The demo row ticket (#612, ADR-0090): "Clan row" took "Reihe 1" whole
+    // at its checkout, every place confirmed, its quota counting the seats.
+    $row = SeatRow::withoutBrandScope()->where('brand_id', $brand->getKey())->where('event_id', $live->getKey())->sole();
+    $rowClaim = ResourceClaim::withoutBrandScope()->where('seat_row_id', $row->id)->sole();
+    expect($row->label)->toBe('Reihe 1')
+        ->and($row->seat_count)->toBe(8)
+        ->and($rowClaim->state)->toBe(ClaimState::Placed)
+        // The clan named its row (#615, D-RES-14).
+        ->and($rowClaim->group_name)->toBe('Demo Clan')
+        ->and(ResourceBooking::withoutBrandScope()->where('claim_id', $rowClaim->id)->where('state', BookingState::Confirmed->value)->count())->toBe(8)
+        ->and(Registration::withoutBrandScope()->findOrFail($rowClaim->registration_id)->quotaUnits())->toBe(8);
 
     $bookings = ResourceBooking::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
     expect($bookings)->not->toBeEmpty()

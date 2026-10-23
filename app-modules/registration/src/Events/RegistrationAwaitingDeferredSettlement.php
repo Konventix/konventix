@@ -19,7 +19,15 @@ namespace Konventix\Registration\Events;
  * Emitted once per registration, on the first deferral with approval
  * satisfied, or on approval of a registration already deferred.
  *
- * @phpstan-type GrantPayload array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null}
+ * `dueOn` (trailing, #614, row tickets design §8) is the calendar day
+ * (`Y-m-d`) Commerce announced for a bank transfer, null at the entrance and
+ * for a payer who has not got one; Registration keeps it beside
+ * `settlement_deferred_via` so an announcement made later, on approval, still
+ * carries it. It is the day as first announced: a payer who later switches
+ * provider changes Registration's record, not this event, which is emitted
+ * once.
+ *
+ * @phpstan-type GrantPayload array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null, row_seats_min: int|null, row_seats_max: int|null}
  */
 final class RegistrationAwaitingDeferredSettlement
 {
@@ -35,5 +43,6 @@ final class RegistrationAwaitingDeferredSettlement
         public readonly string $provider,
         public readonly array $grants,
         public readonly string $awaitingSince,
+        public readonly ?string $dueOn = null,
     ) {}
 }

@@ -26,7 +26,10 @@ use Konventix\Registration\Events\RegistrationSettlementRequested;
  * ADR-0080 (amending ADR-0047 point 3): every `instant` settlement request
  * joins the registrant's cart as a line instead of placing an order — the
  * registration still exists and still holds its quota, only where the money
- * settles changes. `invoice` settlements keep the direct order. A request
+ * settles changes. `invoice` settlements keep the direct order — since
+ * ADR-0091 that is a type whose only payment method is invoice; a type that
+ * lists invoice beside other methods requests `instant` and its line carries
+ * the list. A request
  * whose brand no longer resolves (it cannot happen for a real submission)
  * keeps the direct order too, so this listener never throws on a stale
  * payload. `Platform`'s `Brand` is the allowed cross-module primitive
@@ -70,6 +73,12 @@ final class CreateOrderOnSettlementRequested
                 // ADR-0081: only a "Pay now" re-request is held to one
                 // payable; an amendment's delta is its own charge.
                 payAgain: $event->payAgain,
+                // ADR-0091 point 5, D-COM-39: the type's payment methods,
+                // its default and its terms, snapshotted on the line —
+                // Commerce never reads the type. Null is no narrowing.
+                paymentMethods: $event->paymentMethods,
+                defaultPaymentMethod: $event->defaultPaymentMethod,
+                termsDays: $event->termsDays,
             );
 
             return;

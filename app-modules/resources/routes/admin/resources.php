@@ -21,6 +21,8 @@ use Konventix\Resources\Http\Controllers\Admin\PlanAdminController;
 use Konventix\Resources\Http\Controllers\Admin\PlanStatsController;
 use Konventix\Resources\Http\Controllers\Admin\PlanViewController;
 use Konventix\Resources\Http\Controllers\Admin\ResourceTypeAdminController;
+use Konventix\Resources\Http\Controllers\Admin\RowGroupNameAdminController;
+use Konventix\Resources\Http\Controllers\Admin\RowTicketsAdminController;
 use Konventix\Resources\Http\Controllers\Admin\SeatAssignmentAdminController;
 use Konventix\Resources\Http\Controllers\Admin\SeatLocationController;
 
@@ -39,6 +41,16 @@ Route::get('/events/{event}/seat-stats', PlanStatsController::class)->name('admi
 Route::get('/events/{event}/seating/unplaced', [SeatAssignmentAdminController::class, 'index'])->name('admin.events.seating.unplaced');
 Route::get('/seating/claims/{claim}/options', [SeatAssignmentAdminController::class, 'options'])->name('admin.seating.claims.options');
 Route::post('/seating/claims/{claim}/place', [SeatAssignmentAdminController::class, 'place'])->name('admin.seating.claims.place');
+
+// The group name of a row ticket's row (ADR-0090, D-RES-14): an organiser edits
+// or clears it, at any time (`resources.book-on-behalf`).
+Route::put('/seating/claims/{claim}/group-name', [RowGroupNameAdminController::class, 'update'])->name('admin.seating.claims.group-name');
+
+// Row tickets (ADR-0090, #613): the rows a row ticket may move to (JSON for
+// the move dialog), the move itself and the swap of two holders' seats.
+Route::get('/seating/claims/{claim}/row-targets', [RowTicketsAdminController::class, 'targets'])->name('admin.seating.claims.row-targets');
+Route::post('/seating/claims/{claim}/move', [RowTicketsAdminController::class, 'move'])->name('admin.seating.claims.move');
+Route::post('/seating/claims/{claim}/swap', [RowTicketsAdminController::class, 'swap'])->name('admin.seating.claims.swap');
 
 // One seat of a registration (#279): the console card's options, move and release.
 Route::get('/seating/bookings/{booking}/options', [SeatAssignmentAdminController::class, 'bookingOptions'])->name('admin.seating.bookings.options');

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Konventix\Commerce\Models\CommerceBrandSettings;
+use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\RepaymentWindow;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
@@ -178,4 +179,99 @@ it('403s an admin without the brand-settings capability', function (): void {
             'reversalRepaymentDays' => 30,
         ])
         ->assertForbidden();
+});
+
+/*
+|--------------------------------------------------------------------------
+| The brand's default payment method (ADR-0091 point 3, D-COM-37, #617)
+|--------------------------------------------------------------------------
+*/
+
+it('gives a brand with no settings row no default payment method', function (): void {
+    $brand = $this->withBrand();
+
+    expect(CommerceBrandSettings::forBrand($brand->id)->default_payment_method)->toBeNull();
+});
+
+it('saves the default payment method from the console, next to the repayment window', function (): void {
+    [$admin, $brand] = commerceSettingsOperator();
+
+    $this->actingAs($admin)
+        ->put('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/commerce-settings', [
+            'reversalRepaymentDays' => 14,
+            'defaultPaymentMethod' => 'bank_transfer',
+        ])
+        ->assertRedirect();
+
+    $row = CommerceBrandSettings::withoutBrandScope()->where('brand_id', $brand->id)->sole();
+
+    expect($row->default_payment_method)->toBe('bank_transfer')
+        ->and($row->reversal_repayment_days)->toBe(14);
+});
+
+it('refuses invoice and anything that is not a connectable provider as the default', function (): void {
+    [$admin, $brand] = commerceSettingsOperator();
+
+    // Invoice is a route of the order a ticket type opts into, never a
+    // default for everything a brand sells (D-COM-37).
+    foreach (['invoice', 'manual', 'none', 'paypal', 'Stripe'] as $key) {
+        $this->actingAs($admin)
+            ->put('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/commerce-settings', [
+                'reversalRepaymentDays' => 7,
+                'defaultPaymentMethod' => $key,
+            ])
+            ->assertSessionHasErrors('defaultPaymentMethod');
+    }
+
+    expect(CommerceBrandSettings::withoutBrandScope()->where('brand_id', $brand->id)->count())->toBe(0);
+});
+
+it('keeps the default when a form that does not know it saves, and clears it for an explicit null', function (): void {
+    [$admin, $brand] = commerceSettingsOperator();
+
+    CommerceBrandSettings::factory()->create(['brand_id' => $brand->id, 'default_payment_method' => 'stripe']);
+
+    // The repayment-window form of before this field existed.
+    $this->actingAs($admin)
+        ->put('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/commerce-settings', [
+            'reversalRepaymentDays' => 21,
+        ])
+        ->assertRedirect();
+
+    expect(CommerceBrandSettings::withoutBrandScope()->where('brand_id', $brand->id)->sole()->default_payment_method)->toBe('stripe');
+
+    $this->actingAs($admin)
+        ->put('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/commerce-settings', [
+            'reversalRepaymentDays' => 21,
+            'defaultPaymentMethod' => null,
+        ])
+        ->assertRedirect();
+
+    expect(CommerceBrandSettings::withoutBrandScope()->where('brand_id', $brand->id)->sole()->default_payment_method)->toBeNull();
+});
+
+it('offers the card the brand\'s providers, marks the connected ones and never offers invoice', function (): void {
+    config()->set('services.stripe.secret', 'sk_test_card');
+    config()->set('services.stripe.webhook_secret', 'whsec_card');
+    [$admin, $brand] = commerceSettingsOperator(['platform.access-admin', 'platform.view-brands', 'commerce.manage-brand-settings']);
+
+    // Stripe is saved as the default and then disconnected: the value stays
+    // and simply stops matching (ADR-0091 point 3), so the card still lists
+    // it, as not connected.
+    CommerceBrandSettings::factory()->create(['brand_id' => $brand->id, 'default_payment_method' => 'stripe']);
+    SettlementAccount::factory()->provider(SettlementAccount::PROVIDER_STRIPE)->disconnected()->create(['brand_id' => $brand->id]);
+    SettlementAccount::factory()->bankTransfer()->create(['brand_id' => $brand->id]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.commerce-settings.test/admin/brands/'.$brand->id.'/edit')
+        ->assertOk()
+        ->assertInertia(function ($page): void {
+            $page->where('settingsCards.0.props.settings.defaultPaymentMethod', 'stripe');
+
+            $methods = collect($page->toArray()['props']['settingsCards'][0]['props']['paymentMethods']);
+
+            expect($methods->pluck('key')->all())->toBe(['stripe', 'mollie', 'unzer', 'bank_transfer', 'on_site'])
+                ->and($methods->firstWhere('key', 'stripe')['connected'])->toBeFalse()
+                ->and($methods->firstWhere('key', 'bank_transfer')['connected'])->toBeTrue();
+        });
 });

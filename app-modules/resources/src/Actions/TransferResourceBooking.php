@@ -21,6 +21,7 @@ use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\SeatReseatedByOperator;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource as BookableResource;
+use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
@@ -37,6 +38,13 @@ use Konventix\Resources\Support\SeatRace;
  * A target occupied before we even try is refused as "already taken"; the
  * exclusion constraint stays the final word and reports a lost race as
  * "just been taken".
+ *
+ * A row ticket's seat moves only inside its row (ADR-0090, design §7.2): a
+ * holder's seat goes onto another place the row holds unbound — the pick's
+ * rebind (`AssignPlaceToAdmission` in `operator` mode), the old place
+ * re-held unbound — and a place outside the row, or one another holder sits
+ * on, is refused. An unpicked seat of the row stays the row's; the row as a
+ * whole is moved (`MoveRowClaim`).
  */
 final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
 {
@@ -49,6 +57,7 @@ final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
         private readonly ConfirmResourceBooking $confirm,
         private readonly ReleaseResourceBooking $release,
         private readonly EligiblePlaces $eligiblePlaces,
+        private readonly AssignPlaceToAdmission $assignToAdmission,
     ) {}
 
     public static function capability(): BackedEnum
@@ -116,6 +125,10 @@ final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
                 throw $this->refuse(__('The seat is already on place :ref.', ['ref' => $ref]));
             }
 
+            if ($claim->isRowClaim()) {
+                return $this->transferInRow($claim, $locked, $from, $target, $ref, $actorUserId);
+            }
+
             if ($this->eligiblePlaces->forClaim($claim, [(string) $target->getKey()])->isEmpty()) {
                 throw $this->refuse(__('Place :ref is not available for this registration.', ['ref' => $ref]));
             }
@@ -172,6 +185,46 @@ final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
 
             return $new;
         });
+    }
+
+    /**
+     * A holder's seat onto another unbound place of the same row.
+     */
+    private function transferInRow(ResourceClaim $claim, ResourceBooking $locked, BookableResource $from, BookableResource $target, string $ref, string $actorUserId): ResourceBooking
+    {
+        if ($locked->admission_id === null) {
+            throw $this->refuse(__('An unpicked seat belongs to the row; move the whole row instead.'));
+        }
+
+        if ($target->seat_row_id === null || $target->seat_row_id !== $claim->seat_row_id) {
+            throw $this->refuse(__('A row ticket\'s seat moves only inside its row; :ref is not in it.', ['ref' => $ref]));
+        }
+
+        $admission = ResourceAdmission::withoutBrandScope()
+            ->where('brand_id', $claim->brand_id)
+            ->whereKey($locked->admission_id)
+            ->first();
+
+        if ($admission === null) {
+            throw $this->refuse(__('This ticket cannot be seated on this registration.'));
+        }
+
+        $new = $this->assignToAdmission->handle($claim, $admission, (string) $target->getKey(), AssignPlaceToAdmission::ACTOR_OPERATOR, $actorUserId)
+            ?? throw $this->refuse(__('This seat is no longer booked.'));
+
+        $claim->forceFill(['operator_changed_at' => now()])->save();
+
+        AfterCommit::dispatch(new SeatReseatedByOperator(
+            brandId: $claim->brand_id,
+            eventId: $claim->event_id,
+            registrationId: $claim->registration_id,
+            claimId: $claim->id,
+            fromRef: (string) ($from->ref ?? $from->label),
+            toRef: $ref,
+            actorUserId: $actorUserId,
+        ));
+
+        return $new;
     }
 
     private function changing(string $ref): ValidationException

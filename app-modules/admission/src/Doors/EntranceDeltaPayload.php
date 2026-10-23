@@ -12,6 +12,7 @@ use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDeltaEntry;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\EventCrew;
 
@@ -43,7 +44,7 @@ final class EntranceDeltaPayload
             ->first();
 
         return [
-            ...EntranceDeviceContextData::ofDevice($device, $checkpoint, $summary)->toArray(),
+            ...EntranceDeviceContextData::ofDevice($device, $checkpoint, $summary, $this->stationOf($device, $checkpoint))->toArray(),
             'since' => $since,
             'next' => $entries->max('sequence') ?? $since,
             'entries' => $entries->map(fn (EntranceDeltaEntry $entry): array => [
@@ -67,5 +68,26 @@ final class EntranceDeltaPayload
             ),
             'crew' => EventCrew::for($device->brand_id, $checkpoint->event_id),
         ];
+    }
+
+    /**
+     * The station the door stands at, while it is on the plan: the checkpoint's
+     * own binding, read by the station id from Admission's read model and held
+     * to the device's brand and the checkpoint's event. A station that is
+     * withdrawn, switched off or removed — or an id the read model never heard
+     * of — reads as none, so the device shows nothing (D-ADM-09).
+     */
+    private function stationOf(EntranceDevice $device, Checkpoint $checkpoint): ?EventStation
+    {
+        if ($checkpoint->station_id === null) {
+            return null;
+        }
+
+        return EventStation::withoutBrandScope()
+            ->offered()
+            ->where('brand_id', $device->brand_id)
+            ->where('event_id', $checkpoint->event_id)
+            ->whereKey($checkpoint->station_id)
+            ->first();
     }
 }

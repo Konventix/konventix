@@ -9,9 +9,12 @@ use Konventix\Platform\Users\UserDirectory;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PlanOccupancyData;
 use Konventix\Resources\Data\PlanOccupancyPlaceData;
+use Konventix\Resources\Data\PlanOccupancySeatRowData;
 use Konventix\Resources\Data\PlanVenueOptionData;
+use Konventix\Resources\Data\SeatRowStateData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\PlaceState;
+use Konventix\Resources\Enums\SeatRowState;
 use Konventix\Resources\Models\Plan;
 // Aliased: an unqualified "Resource" in a docblock generic collides with
 // PHP's `resource` pseudo-type and pint's docblock fixer silently lowercases
@@ -23,6 +26,8 @@ use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventVenue;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Models\SeatRow;
+use Konventix\Resources\Plans\RowBookings;
 
 /**
  * The reads that hang off a plan the console already proved (R17/R18: the
@@ -40,6 +45,7 @@ final class PlanConsoleReader
     public function __construct(
         private readonly UserDirectory $directory,
         private readonly SeatCompetitionReader $competitions,
+        private readonly RowBookings $rowBookings,
     ) {}
 
     /**
@@ -146,12 +152,20 @@ final class PlanConsoleReader
      * keeps the plain occupancy. The person looked up is the one the name is
      * (the ticket's holder, else the registrant), so the name, the team and
      * the status on a seat always speak of the same person.
+     *
+     * **A row ticket's places (ADR-0090, D-RES-14)** carry `seatRow`: the row,
+     * the buyer's group name (always, whatever the public switch says) and
+     * whether the seat is picked. Only the holder of the ticket a seat is bound
+     * to is its occupant; an unpicked seat belongs to the row, so it names
+     * nobody — the buyer bought the row, not that seat. `$mayEditGroupNames`
+     * (`book-on-behalf`) only decides whether the details offer the organiser's
+     * edit of the name.
      */
-    public function occupancy(Plan $plan, bool $mayOpenRegistrations, bool $withCompetitionEntries = false): PlanOccupancyData
+    public function occupancy(Plan $plan, bool $mayOpenRegistrations, bool $withCompetitionEntries = false, bool $mayEditGroupNames = false): PlanOccupancyData
     {
         $places = BookableResource::withoutBrandScope()
             ->where('plan_id', $plan->getKey())
-            ->get(['id', 'blocked']);
+            ->get(['id', 'blocked', 'seat_row_id']);
 
         $occupying = ResourceBooking::withoutBrandScope()
             ->whereIn('resource_id', $places->pluck('id'))
@@ -165,12 +179,27 @@ final class PlanConsoleReader
         // back to the registration id).
         $claims = ResourceClaim::withoutBrandScope()
             ->whereIn('id', $occupying->pluck('claim_id')->filter()->unique()->all())
-            ->pluck('registrant_user_id', 'id');
+            ->get(['id', 'registrant_user_id', 'seat_row_id', 'row_seats_min', 'group_name'])
+            ->keyBy('id');
         $admissions = ResourceAdmission::withoutBrandScope()
             ->whereIn('id', $occupying->pluck('admission_id')->filter()->unique()->all())
             ->pluck('holder_user_id', 'id');
-        $userIdFor = static fn (ResourceBooking $booking): ?string => ($booking->admission_id === null ? null : $admissions->get($booking->admission_id))
-            ?? ($booking->claim_id === null ? null : $claims->get($booking->claim_id));
+        // A row ticket's seat belongs to the person who picked it — the
+        // holder of the bound ticket — and to nobody while it is unpicked: the
+        // claim's registrant bought the row, not this seat (ADR-0090).
+        $userIdFor = static function (ResourceBooking $booking) use ($admissions, $claims): ?string {
+            $claim = $booking->claim_id === null ? null : $claims->get($booking->claim_id);
+
+            return ($booking->admission_id === null ? null : $admissions->get($booking->admission_id))
+                ?? ($claim === null || $claim->row_seats_min !== null ? null : $claim->registrant_user_id);
+        };
+        $rowLabels = SeatRow::withoutBrandScope()
+            ->withTrashed()
+            ->whereIn('id', array_values(array_unique(array_filter(array_merge(
+                $claims->pluck('seat_row_id')->all(),
+                $places->pluck('seat_row_id')->all(),
+            )))))
+            ->pluck('label', 'id');
         // Once per booking: the batch lookup below and `holderName` share it.
         $userIds = $occupying->map($userIdFor);
         $occupantIds = array_values(array_unique(array_filter($userIds->all())));
@@ -186,6 +215,8 @@ final class PlanConsoleReader
             /** @var ResourceBooking|null $booking */
             $booking = $occupying->get($place->getKey());
             $occupantId = $booking === null ? null : $userIds->get($place->getKey());
+            $claim = $booking?->claim_id === null ? null : $claims->get($booking->claim_id);
+            $seatRowId = $claim === null || $claim->row_seats_min === null ? null : ($claim->seat_row_id ?? $place->seat_row_id);
 
             $result[(string) $place->getKey()] = new PlanOccupancyPlaceData(
                 state: match (true) {
@@ -200,10 +231,74 @@ final class PlanConsoleReader
                 holderName: $occupantId === null ? null : ($names[$occupantId]['name'] ?? null),
                 registrationUrl: $booking?->registration_id === null || ! $mayOpenRegistrations ? null : route('admin.registrations.show', $booking->registration_id),
                 competitionEntries: $occupantId === null ? [] : ($entries[$occupantId] ?? []),
+                seatRow: $seatRowId === null || $claim === null ? null : new PlanOccupancySeatRowData(
+                    id: $seatRowId,
+                    label: (string) ($rowLabels->get($seatRowId) ?? ''),
+                    groupName: $claim->group_name,
+                    claimId: $claim->id,
+                    picked: $booking->admission_id !== null,
+                    canEditGroupName: $mayEditGroupNames,
+                ),
             );
         }
 
         return new PlanOccupancyData(places: $result);
+    }
+
+    /**
+     * Which rows of the plan a row claim holds and by whom (ADR-0090): the
+     * editor's row states, keyed by row id. A row no claim holds is absent
+     * (the editor reads that as empty). The state is `held` while any of the
+     * claim's bookings is on its clock, `booked` otherwise; the holder is the
+     * claim's registrant, named by the directory and linked to the
+     * registration when the viewer may open them. Three batched reads, never
+     * one per row.
+     *
+     * @return array<string, SeatRowStateData>
+     */
+    public function rowStates(Plan $plan, bool $mayOpenRegistrations): array
+    {
+        $held = $this->rowBookings->heldRows($plan);
+
+        if ($held === []) {
+            return [];
+        }
+
+        $claimIds = array_merge(...array_values($held));
+
+        /** @var Collection<string, ResourceClaim> $claims */
+        $claims = ResourceClaim::withoutBrandScope()->whereIn('id', $claimIds)->get()->keyBy('id');
+        $onClock = ResourceBooking::withoutBrandScope()
+            ->whereIn('claim_id', $claimIds)
+            ->where('state', BookingState::Held->value)
+            ->pluck('claim_id')
+            ->flip();
+        $names = $this->directory->namesFor(
+            array_values(array_unique(array_filter($claims->pluck('registrant_user_id')->all()))),
+            [$plan->brand_id],
+        );
+
+        $states = [];
+
+        foreach ($held as $rowId => $rowClaimIds) {
+            // One claim holds a row; if a bug ever left two, the oldest speaks.
+            $claim = $claims->get($rowClaimIds[0]);
+
+            if ($claim === null) {
+                continue;
+            }
+
+            $states[$rowId] = new SeatRowStateData(
+                state: $onClock->has($claim->id) ? SeatRowState::Held : SeatRowState::Booked,
+                claimId: $claim->id,
+                registrationId: $claim->registration_id,
+                holderName: $claim->registrant_user_id === null ? null : ($names[$claim->registrant_user_id]['name'] ?? null),
+                registrationUrl: $mayOpenRegistrations ? route('admin.registrations.show', $claim->registration_id) : null,
+                groupName: $claim->group_name,
+            );
+        }
+
+        return $states;
     }
 
     /**

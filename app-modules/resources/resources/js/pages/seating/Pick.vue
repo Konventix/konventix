@@ -66,6 +66,10 @@ type Props = {
     /** Per-ticket mode (#292 §6.4): one admission, one place. */
     admissionId?: string | null;
     maxPlaces?: number | null;
+    /** A row ticket (ADR-0090 §7.1): its row, the plan it lies on, and whether the viewer holds the ticket. */
+    rowLabel?: string | null;
+    rowPlanId?: string | null;
+    mayPick?: boolean;
 };
 
 const props = defineProps<Props>();
@@ -96,22 +100,38 @@ const assignedByOrganiser = computed(
 const pageTitle = computed(() =>
     assignedByOrganiser.value ? trans('Your seat') : trans('Choose your seat'),
 );
+/**
+ * A row ticket's ticket (ADR-0090 §7.1, D-RES-12): the seat is picked inside
+ * the row, and only by the ticket's holder — the buyer opening another
+ * holder's ticket reads why instead of the picker.
+ */
+const inRow = computed(() => Boolean(props.rowLabel));
+const mayPick = computed(() => props.mayPick !== false);
 const pageDescription = computed(() =>
     assignedByOrganiser.value
         ? assignedByOrganiserMessage()
-        : maxPlaces.value === 1
-          ? perTicket.value
-              ? trans('Pick the place this ticket sits on.')
-              : trans(
-                    'Pick one place from the categories your registration includes.',
-                )
-          : trans(
-                'Pick up to :count places from the categories your registration includes.',
-                { count: String(maxPlaces.value) },
-            ),
+        : inRow.value
+          ? trans(
+                "Pick your seat in :row. The other seats of the row are your group's.",
+                { row: props.rowLabel ?? '' },
+            )
+          : maxPlaces.value === 1
+            ? perTicket.value
+                ? trans('Pick the place this ticket sits on.')
+                : trans(
+                      'Pick one place from the categories your registration includes.',
+                  )
+            : trans(
+                  'Pick up to :count places from the categories your registration includes.',
+                  { count: String(maxPlaces.value) },
+              ),
 );
 
-const activePlanId = ref(props.plans[0]?.id ?? '');
+const activePlanId = ref(
+    props.rowPlanId && props.plans.some((plan) => plan.id === props.rowPlanId)
+        ? props.rowPlanId
+        : (props.plans[0]?.id ?? ''),
+);
 const activePlan = computed(
     () => props.plans.find((plan) => plan.id === activePlanId.value) ?? null,
 );
@@ -124,7 +144,7 @@ const { availability } = useAvailabilityPoll(
                   admission: props.admissionId,
               })
             : SeatAvailabilityController.show.url(props.registrationId),
-    !assignedByOrganiser.value,
+    !assignedByOrganiser.value && mayPick.value,
 );
 const selected = ref<string[]>([...props.currentPlaceIds]);
 const hint = ref<string | null>(null);
@@ -270,6 +290,19 @@ watch(availability, (places) => {
             class="rounded-surfaces-inset edge-surfaces border-border bg-surface-raised p-4 text-sm text-text-muted shadow-surfaces-flat"
         >
             {{ assignedByOrganiserMessage() }}
+        </p>
+
+        <p
+            v-else-if="!mayPick"
+            role="status"
+            class="rounded-surfaces-inset edge-surfaces border-border bg-surface-raised p-4 text-sm text-text-muted shadow-surfaces-flat"
+            data-test="row-holder-only"
+        >
+            {{
+                $t(
+                    "The seat of a row ticket is picked by the ticket's holder. Hand the ticket out, or take it yourself, to pick its seat.",
+                )
+            }}
         </p>
 
         <template v-else>

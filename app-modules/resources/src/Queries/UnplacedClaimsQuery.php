@@ -17,7 +17,8 @@ use Konventix\Resources\Models\ResourceClaim;
 /**
  * The seat claims of one event that still need an orga's hand (#279): state
  * `unplaced`, plus a `placed` claim holding fewer occupying bookings than
- * its quantity (a partially placed group). Oldest first.
+ * its quantity (a partially placed group). Oldest first — except a row
+ * ticket whose confirmation found no row (ADR-0090, R1), which leads.
  *
  * Arguments: `[0]` the list of brand ULIDs (`ConsoleScope::brandIds()`),
  * `[1]` the event ULID. Brand scope is lifted on purpose (the console has
@@ -58,6 +59,9 @@ final class UnplacedClaimsQuery implements Query
                             );
                     });
             })
+            // A row ticket whose confirmation found no row comes first
+            // (ADR-0090, design §6.4, R1): paid or owed, and no seat at all.
+            ->orderByRaw('(row_seats_min IS NOT NULL AND confirmed_at IS NOT NULL) DESC')
             ->orderBy('created_at')
             ->orderBy('id');
     }

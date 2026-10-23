@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +35,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $visibility
  * @property Carbon|null $archived_at
  * @property bool $seat_names_public
+ * @property string|null $timezone the IANA zone of the event's wall clock (ADR-0027, #614)
+ * @property Carbon|null $cancelled_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -68,6 +71,16 @@ class ResourceEventWindow extends Model
             ->whereNull('archived_at');
     }
 
+    /**
+     * Whether the event has begun: `starts_at` is the projected instant
+     * (ADR-0027), so this is a plain comparison. The registrant's group name
+     * closes with it (ADR-0090, D-RES-14).
+     */
+    public function hasStarted(?CarbonInterface $now = null): bool
+    {
+        return ! ($now ?? now())->lessThan($this->starts_at);
+    }
+
     public static function forEvent(string $brandId, string $eventId): ?self
     {
         return self::withoutBrandScope()
@@ -87,6 +100,7 @@ class ResourceEventWindow extends Model
             'public_since' => 'datetime',
             'archived_at' => 'datetime',
             'seat_names_public' => 'boolean',
+            'cancelled_at' => 'datetime',
         ];
     }
 }

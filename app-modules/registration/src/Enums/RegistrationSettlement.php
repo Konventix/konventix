@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Enums;
 
+use Konventix\Platform\Pricing\PaymentMethodKeys;
+
 /**
  * How a `RegistrationType`'s registrations are settled (ADR-0005, SPEC.md
  * "Owns" — `RegistrationType`).
@@ -33,5 +35,33 @@ enum RegistrationSettlement: string
             self::Instant, self::Invoice => true,
             self::Free, self::External => false,
         };
+    }
+
+    /**
+     * A type's payment methods under this settlement (ADR-0091 points 1
+     * and 2), deduplicated and in `PaymentMethodKeys::ALL` order.
+     *
+     * A settlement nobody pays through the platform allows none. An empty
+     * list under `invoice` is "invoice only": that is what an `invoice` type
+     * meant before the list existed, and what every caller that does not
+     * send a list still means by it. Every other empty list stays empty —
+     * every account the brand offers, and not invoice.
+     *
+     * @param  array<int, string>  $methods
+     * @return list<string>
+     */
+    public function paymentMethodsOf(array $methods): array
+    {
+        if (! $this->requestsSettlement()) {
+            return [];
+        }
+
+        $methods = PaymentMethodKeys::ordered($methods);
+
+        if ($methods === [] && $this === self::Invoice) {
+            return [PaymentMethodKeys::INVOICE];
+        }
+
+        return $methods;
     }
 }

@@ -60,6 +60,18 @@ class RegistrationFactory extends Factory
         ]);
     }
 
+    /**
+     * The quota units the registration holds when that is not its quantity —
+     * a row ticket's seats (#611, ADR-0090). A factory row consumes nothing;
+     * a test that releases them consumes them on its quotas itself.
+     */
+    public function quotaUnits(?int $units): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'quota_units' => $units,
+        ]);
+    }
+
     public function forType(RegistrationType $registrationType): static
     {
         return $this->state(fn (array $attributes): array => [

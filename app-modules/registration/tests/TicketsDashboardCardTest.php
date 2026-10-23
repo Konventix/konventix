@@ -97,8 +97,8 @@ it('lists each ticket type of the brand\'s next event, sold against its tightest
             'running' => false,
         ])
         ->and($types->keys()->sort()->values()->all())->toBe(['Crew', 'Standard'])
-        ->and($types['Standard'])->toBe(['id' => $standard->id, 'name' => 'Standard', 'sold' => 4, 'capacity' => 10])
-        ->and($types['Crew'])->toBe(['id' => $crew->id, 'name' => 'Crew', 'sold' => 1, 'capacity' => null]);
+        ->and($types['Standard'])->toBe(['id' => $standard->id, 'name' => 'Standard', 'sold' => 4, 'capacity' => 10, 'row' => null])
+        ->and($types['Crew'])->toBe(['id' => $crew->id, 'name' => 'Crew', 'sold' => 1, 'capacity' => null, 'row' => null]);
 });
 
 it('keeps a brand user to the next event of the brand they work in', function (): void {
@@ -156,4 +156,26 @@ it('reads live, without the trends cache', function (): void {
     Registration::factory()->forType($type)->create(['status' => RegistrationStatus::Submitted]);
 
     expect(dashboardCardResponse($reader, ticketsCardUrl(), $pick)->json('events.0.types.0.sold'))->toBe(2);
+});
+
+it('gives a row ticket type its rows, people and seats, the bar counting seats (#611)', function (): void {
+    [, $reader] = dashboardConsoleOperator(['registration.view-registrations'], 'admin.dash-tickets.test');
+
+    $this->withBrand($this->a);
+    $hall = Quota::factory()->withCapacity(40)->consumed(10)->create();
+    $rows = RegistrationType::factory()->forEvent($this->nextA->id)->rowTicket(admissions: 6, min: 6, max: 10)->create(['name' => 'Clan row']);
+    $rows->quotas()->attach($hall);
+    Registration::factory()->forType($rows)->quotaUnits(10)->create(['status' => RegistrationStatus::Confirmed, 'confirmed_at' => now()]);
+
+    $json = dashboardCardResponse($reader, ticketsCardUrl(), [ConsoleSelection::SESSION_BRAND => $this->a->getKey()])
+        ->assertOk()
+        ->json();
+
+    expect(collect($json['events'][0]['types'])->firstWhere('name', 'Clan row'))->toBe([
+        'id' => $rows->id,
+        'name' => 'Clan row',
+        'sold' => 10,
+        'capacity' => 40,
+        'row' => ['rows' => 1, 'people' => 6, 'seats' => 10],
+    ]);
 });

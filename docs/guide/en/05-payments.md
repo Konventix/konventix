@@ -6,7 +6,10 @@ teams do not see the page.
 
 Money flows directly from the payer to an account of the operator; Konventix
 never holds funds. A brand can offer several payment methods at once; the
-payer picks one at checkout.
+checkout lists them as one choice with the brand's default method already
+ticked (the **Payment** card on the brand page,
+[Setting up a brand](03-setting-up-a-brand.md#payment)), and the payer confirms
+it or picks another with one **Continue**.
 
 > Without a connected payment method nobody can buy paid registrations or
 > products. Free registrations always work.
@@ -40,6 +43,18 @@ With test keys (`sk_test_…`) you can run the whole flow without real money.
 
 A brand can have one live account connected per provider. Optionally set the
 **Checkout button label**.
+
+## Invoice
+
+Invoice is not a provider you connect but a payment method a ticket type can
+allow. When it is the only one, everything stays as for an invoice type
+before. Beside others, it appears at checkout as the last choice whenever every
+item in the cart allows it (a product never does). Whoever picks it gives a
+full billing address and gets the invoice with the type's payment terms by
+email — the shortest one when several items carry terms. The order stays open
+and nothing cancels it automatically; open invoices go through dunning. Book
+the payment in the order as you would a bank transfer. When the ticket comes
+is the ticket type's decision: with "On payment" only after the booking.
 
 `php artisan commerce:brands-without-payment` lists the brands that have no
 payment method at all.

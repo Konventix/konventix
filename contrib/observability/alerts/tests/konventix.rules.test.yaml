@@ -332,6 +332,24 @@ tests:
 
   - interval: 1m
     input_series:
+      - series: 'konventix_resource_row_claims_without_row{job="konventix", namespace="konventix", brand="sxlan"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixRowTicketWithoutRow
+        exp_alerts: []
+      - eval_time: 8m
+        groupname: konventix.app
+        alertname: KonventixRowTicketWithoutRow
+        exp_alerts:
+          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "A row ticket of sxlan is paid or awaiting payment and holds no row"
+              runbook: "docs/operations.md#konventixrowticketwithoutrow"
+
+  - interval: 1m
+    input_series:
       - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="konventix", pod="konventix-db-1"}'
         values: '0x60'
     alert_rule_test:

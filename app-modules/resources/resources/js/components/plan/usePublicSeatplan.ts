@@ -22,6 +22,7 @@ type PublicSeatplan = Konventix.Resources.Data.PublicSeatplanData;
 type Occupancy = Konventix.Resources.Data.PublicSeatplanOccupancyData;
 type Mine = Konventix.Resources.Data.MySeatplanData;
 type SeatNames = Occupancy['names'];
+type RowBlocks = Occupancy['rowBlocks'];
 
 export type SeatplanStatus = 'loading' | 'ready' | 'unavailable' | 'error';
 
@@ -64,7 +65,11 @@ export function usePublicSeatplan(
     /** Whether the event lets people who agreed be named, and the people on places who did (ADR-0089). */
     namesEnabled: Ref<boolean>;
     names: Ref<SeatNames>;
+    /** Which blocked places are one row ticket's, with its group name where the event allows (ADR-0090). */
+    rowBlocks: Ref<RowBlocks>;
     ownPlaceIds: Ref<string[]>;
+    /** The whole row of the viewer's own row ticket, to outline it (ADR-0090). */
+    ownRowPlaceIds: Ref<string[]>;
     pickerUrl: Ref<string | null>;
     loadedAt: Ref<Date | null>;
     refreshing: Ref<boolean>;
@@ -76,7 +81,9 @@ export function usePublicSeatplan(
     const occupancy = shallowRef<Occupancy['places']>({});
     const namesEnabled = ref(false);
     const names = shallowRef<SeatNames>({});
+    const rowBlocks = shallowRef<RowBlocks>([]);
     const ownPlaceIds = ref<string[]>([]);
+    const ownRowPlaceIds = ref<string[]>([]);
     const pickerUrl = ref<string | null>(null);
     const loadedAt = ref<Date | null>(null);
     const refreshing = ref(false);
@@ -93,6 +100,7 @@ export function usePublicSeatplan(
     async function loadMine(signal: AbortSignal, revalidate: boolean) {
         if (!signedIn()) {
             ownPlaceIds.value = [];
+            ownRowPlaceIds.value = [];
             pickerUrl.value = null;
 
             return;
@@ -108,10 +116,12 @@ export function usePublicSeatplan(
             const answer = await getJson<Mine>(known.mine, signal, revalidate);
 
             ownPlaceIds.value = answer.data?.placeIds ?? [];
+            ownRowPlaceIds.value = answer.data?.rowPlaceIds ?? [];
             pickerUrl.value = answer.data?.pickerUrl ?? null;
         } catch {
             if (!signal.aborted) {
                 ownPlaceIds.value = [];
+                ownRowPlaceIds.value = [];
                 pickerUrl.value = null;
             }
         }
@@ -120,12 +130,15 @@ export function usePublicSeatplan(
     /**
      * An answer older than this feature has neither field: it names nobody.
      * The names are replaced, never merged — a person who withdrew is gone
-     * from the next answer and must be gone from the screen with it.
+     * from the next answer and must be gone from the screen with it. The row
+     * blocks are replaced the same way, and an answer from before row tickets
+     * has none.
      */
     function takeOccupancy(answer: Occupancy): void {
         occupancy.value = answer.places;
         namesEnabled.value = answer.namesEnabled === true;
         names.value = answer.namesEnabled === true ? (answer.names ?? {}) : {};
+        rowBlocks.value = answer.rowBlocks ?? [];
     }
 
     async function load(): Promise<void> {
@@ -217,7 +230,9 @@ export function usePublicSeatplan(
         occupancy,
         namesEnabled,
         names,
+        rowBlocks,
         ownPlaceIds,
+        ownRowPlaceIds,
         pickerUrl,
         loadedAt,
         refreshing,

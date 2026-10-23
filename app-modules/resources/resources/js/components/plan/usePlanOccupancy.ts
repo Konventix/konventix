@@ -92,7 +92,11 @@ export function usePlanOccupancy(options: {
         const out: Record<string, PlaceState> = {};
 
         for (const [id, entry] of Object.entries(occupancy.value.places)) {
-            out[id] = entry.state as PlaceState;
+            // A row ticket's place is drawn blocked (ADR-0090, D-RES-14): the
+            // row is the group's, held or booked, and the details say whose.
+            out[id] = entry.seatRow
+                ? 'unavailable'
+                : (entry.state as PlaceState);
         }
 
         return out;

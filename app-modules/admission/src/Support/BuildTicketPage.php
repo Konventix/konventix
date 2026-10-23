@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Support;
 
 use Konventix\Admission\Data\TicketPageData;
-use Konventix\Admission\Data\TicketSeatData;
 use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
@@ -41,6 +39,7 @@ final class BuildTicketPage
         private readonly OperatorDateTimeFormat $dates,
         private readonly MediaLibrary $media,
         private readonly SlotRegistry $slots,
+        private readonly TicketSeats $seats,
     ) {}
 
     /**
@@ -55,7 +54,7 @@ final class BuildTicketPage
         $bannerMediaId = $event?->ticketImageOrBannerMediaId();
         $banner = $bannerMediaId === null ? null : $this->media->referenceFor($bannerMediaId);
         $holder = $admission->holder_user_id === null ? null : Person::query()->find($admission->holder_user_id);
-        $seat = AdmissionSeat::query()->where('admission_id', $admission->id)->first();
+        $seat = $this->seats->for([$admission])[$admission->id] ?? null;
         $checkedIn = CheckIn::query()
             ->where('admission_id', $admission->id)
             ->standing()
@@ -81,11 +80,7 @@ final class BuildTicketPage
             checkedIn: $checkedIn,
             qrSvg: $this->qr->svg($this->tokens->current($admission)),
             doorCode: TicketReference::of($admission->id),
-            seat: $seat === null ? null : new TicketSeatData(
-                bookingId: $seat->booking_id,
-                placeRef: $seat->place_ref,
-                placeLabel: $seat->place_label,
-            ),
+            seat: $seat,
             // The manager's way back to the registration, and the only key
             // to its combined file (#316): a holder who did not buy the
             // ticket gets null, so the page cannot even name the bundle

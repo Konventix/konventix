@@ -35,12 +35,20 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * what those devices are trusted with, not a rule for the people scanned
  * there; `handsOverPickups()` is the one question asked.
  *
+ * `station_id` names the station of the event's plan the door stands at
+ * (D-ADM-09, #620): a plain ULID into `admission_event_stations`, so the tab
+ * and the device can say where on the plan it is. It is guidance, not trust —
+ * it never implies `hands_over_pickups` (ADR-0087 point 10) — and it outlives
+ * the station: a station that leaves the plan keeps the binding. Only a door
+ * has one.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $event_id
  * @property string $name
  * @property CheckpointKind $kind
  * @property bool $hands_over_pickups
+ * @property string|null $station_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -56,6 +64,7 @@ class Checkpoint extends Model
         'name',
         'kind',
         'hands_over_pickups',
+        'station_id',
     ];
 
     /**
@@ -67,6 +76,7 @@ class Checkpoint extends Model
     protected $attributes = [
         'kind' => 'door',
         'hands_over_pickups' => false,
+        'station_id' => null,
     ];
 
     /**

@@ -32,10 +32,18 @@ use Konventix\Resources\Enums\ShapeKind;
  * summed, locked guard ADR-0034 already calls weaker than the
  * constraint. Refusing it here, at save time, is cheaper than trusting an
  * operator never to pick the wrong category for a seat.
+ *
+ * Rows (ADR-0090, design §4.3): every `seatRowId` names an entry of the
+ * document's `seatRows` and only a place carries one; a row has a label,
+ * unique in the plan ignoring case, and at least two places. A place is in at
+ * most one row by construction — it has one field. `invariants.ts` is the
+ * client mirror, rule for rule, and the messages are the same catalog keys.
  */
 final class PlanInvariants
 {
     public const int POLYGON_MIN_POINTS = 3;
+
+    public const int ROW_MIN_PLACES = 2;
 
     /**
      * @param  array<string, CapacityMode>  $categories  the plan's event's categories, id => capacity mode
@@ -60,7 +68,32 @@ final class PlanInvariants
 
         $refs = [];
 
+        $rowIds = [];
+
+        foreach ($document->seatRows as $index => $row) {
+            if (isset($rowIds[$row->id])) {
+                $violations[] = self::rowViolation($index, 'id', __('Row id is used more than once.'));
+
+                continue;
+            }
+
+            $rowIds[$row->id] = true;
+        }
+
+        /** @var array<string, int> $rowPlaces */
+        $rowPlaces = [];
+
         foreach ($document->elements as $index => $element) {
+            if ($element->seatRowId !== null) {
+                if ($element->kind !== ElementKind::Place) {
+                    $violations[] = self::violation($index, 'seatRowId', __('Only a place can be in a row.'));
+                } elseif (! isset($rowIds[$element->seatRowId])) {
+                    $violations[] = self::violation($index, 'seatRowId', __('The row does not exist.'));
+                } else {
+                    $rowPlaces[$element->seatRowId] = ($rowPlaces[$element->seatRowId] ?? 0) + 1;
+                }
+            }
+
             if ($element->parentId !== null) {
                 $parent = $byId[$element->parentId] ?? null;
 
@@ -119,6 +152,24 @@ final class PlanInvariants
             }
         }
 
+        $labels = [];
+
+        foreach ($document->seatRows as $index => $row) {
+            $label = mb_strtolower(trim($row->label));
+
+            if ($label === '') {
+                $violations[] = self::rowViolation($index, 'label', __('A row needs a label.'));
+            } elseif (isset($labels[$label])) {
+                $violations[] = self::rowViolation($index, 'label', __('Row label is used more than once.'));
+            }
+
+            $labels[$label] = true;
+
+            if (($rowPlaces[$row->id] ?? 0) < self::ROW_MIN_PLACES) {
+                $violations[] = self::rowViolation($index, 'places', __('A row needs at least two places.'));
+            }
+        }
+
         return $violations;
     }
 
@@ -156,5 +207,13 @@ final class PlanInvariants
     private static function violation(int $index, string $field, string $message): array
     {
         return ['path' => "document.elements.{$index}.{$field}", 'message' => $message];
+    }
+
+    /**
+     * @return array{path: string, message: string}
+     */
+    private static function rowViolation(int $index, string $field, string $message): array
+    {
+        return ['path' => "document.seatRows.{$index}.{$field}", 'message' => $message];
     }
 }

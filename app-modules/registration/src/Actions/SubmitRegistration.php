@@ -15,6 +15,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
 use Konventix\Platform\Imports\ImportContext;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Seating\RowHoldRequest;
+use Konventix\Platform\Seating\RowSeating;
 use Konventix\Registration\Actions\Concerns\ConsumesQuotas;
 use Konventix\Registration\Consent\RegistrationConsentSlots;
 use Konventix\Registration\Coupons\RegistrationCouponCodes;
@@ -58,6 +60,14 @@ use RuntimeException;
  *
  * An invoice-settled submission reserves its coupon codes through Platform's
  * `CouponQuote` before any settlement is requested (#440).
+ *
+ * A row ticket (#612, ADR-0090 point 4) takes its whole row right after the
+ * registration exists, through Platform's `Seating\RowSeating`: the smallest
+ * fitting empty row, all its places held — on the row-hold clock for an
+ * `instant` type without approval, without a clock otherwise. No row is the
+ * `quantity` form error "No row for this ticket is free any more" with
+ * nothing written; the row's seat count becomes `quota_units`, consumed on
+ * every quota of the type last, as always; a row type never waitlists.
  *
  * A waitlist conversion (`$fromWaitlist`) settles at the price the entry
  * pinned at submission rather than the type's current one (D-0.8.2-2, #8) —
@@ -176,6 +186,14 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
             // re-querying a relation this Action already holds.
             $registration->setRelation('registrationType', $registrationType);
 
+            // A row ticket takes its whole row now (ADR-0090 point 4, #612),
+            // before anything is announced, requested or confirmed: no row is
+            // the sold-out refusal with nothing written, and the row's seats
+            // are the units the quotas consume last below.
+            if ($registrationType->isRowTicket()) {
+                $this->holdRow($registrationType, $registration);
+            }
+
             event(new RegistrationSubmitted(
                 registrationId: $registration->id,
                 registrationTypeId: $registrationType->id,
@@ -276,13 +294,77 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
             // so it must not cover the order, listeners and confirmation
             // above. A refusal throws out of the closure (nothing here
             // catches it) and rolls the whole submission back. A waitlist
-            // conversion consumed at offer time and skips this.
+            // conversion consumed at offer time and skips this. The units
+            // are the registration's own (`quotaUnits()`, #611): its
+            // quantity, or a row ticket's seats once the row is held.
             if ($fromWaitlist === null) {
-                $this->consumeQuotasAtomically($registrationType, $quantity);
+                $this->consumeQuotasFor($registrationType, $registration);
             }
 
             return $registration;
         });
+    }
+
+    /**
+     * Asks Resources for a whole fitting empty row (Platform's
+     * `Seating\RowSeating`, ADR-0090, design §5.3/§6.2), inside this
+     * transaction. The hold runs on the row-hold clock only where the payment
+     * confirms it soon — an `instant` type without approval waiting for its
+     * cart checkout; an approval or an invoice type holds the row without a
+     * clock until a person decides (D-RES-10, D-REG-31). A deadlock is not
+     * caught here: it aborted this transaction, and the controller answers it.
+     */
+    private function holdRow(RegistrationType $registrationType, Registration $registration): void
+    {
+        $grant = $registrationType->rowGrant();
+
+        $result = $grant === null ? null : app(RowSeating::class)->holdRow(new RowHoldRequest(
+            brandId: $registration->brand_id,
+            eventId: $registrationType->event_id,
+            registrationId: $registration->id,
+            registrantUserId: $registration->registrant_user_id,
+            resourceTypeIds: $grant->resourceTypeIds ?? [],
+            minSeats: (int) $grant->rowSeatsMin,
+            maxSeats: (int) $grant->rowSeatsMax,
+            clocked: $registrationType->settlement === RegistrationSettlement::Instant
+                && $registrationType->approval === RegistrationApproval::None,
+            awaitingApproval: $registrationType->approval === RegistrationApproval::Required,
+        ));
+
+        if ($result === null) {
+            throw self::rowSoldOut();
+        }
+
+        $registration->forceFill(['quota_units' => $result->seatCount])->save();
+    }
+
+    /**
+     * The last step (#454). A row ticket's refusal is the sold-out form error
+     * however the quota put it (D-REG-28, design §5.3): "only 3 left" means
+     * seats, which the buyer of a row cannot act on, and a row type never
+     * waitlists.
+     */
+    private function consumeQuotasFor(RegistrationType $registrationType, Registration $registration): void
+    {
+        if (! $registrationType->isRowTicket()) {
+            $this->consumeQuotasAtomically($registrationType, $registration->quotaUnits());
+
+            return;
+        }
+
+        try {
+            $this->consumeQuotasAtomically($registrationType, $registration->quotaUnits());
+        } catch (QuotaExhaustedException|ValidationException) {
+            throw self::rowSoldOut();
+        }
+    }
+
+    /** No fitting empty row, or no quota room for its seats (#612). */
+    private static function rowSoldOut(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'quantity' => __('No row for this ticket is free any more.'),
+        ]);
     }
 
     /**
@@ -411,6 +493,14 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
         }
 
         $quotas = $registrationType->quotas()->get();
+
+        // A row ticket needs at least its smallest row's seats on every
+        // quota (D-REG-28): fewer is sold out before any row is locked.
+        $rowGrant = $registrationType->rowGrant();
+
+        if ($rowGrant !== null && $quotas->contains(fn (Quota $quota): bool => $quota->remaining() < (int) $rowGrant->rowSeatsMin)) {
+            throw self::rowSoldOut();
+        }
 
         $exhausted = $quotas->first(fn (Quota $quota): bool => $quota->remaining() === 0);
 

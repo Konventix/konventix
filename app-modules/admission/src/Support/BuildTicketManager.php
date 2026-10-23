@@ -8,10 +8,8 @@ use Illuminate\Database\Eloquent\Collection;
 use Konventix\Admission\Data\InviteStateData;
 use Konventix\Admission\Data\ManagedAdmissionData;
 use Konventix\Admission\Data\TicketManagerData;
-use Konventix\Admission\Data\TicketSeatData;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
-use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Queries\BoughtRegistrationAdmissionsQuery;
@@ -38,6 +36,7 @@ final class BuildTicketManager
     public function __construct(
         private readonly ActionDispatcher $dispatcher,
         private readonly ClaimLinkUrl $links,
+        private readonly TicketSeats $seats,
     ) {}
 
     public function handle(string $registrationId, string $viewerUserId): ?TicketManagerData
@@ -76,18 +75,13 @@ final class BuildTicketManager
             ->pluck('admission_id')
             ->flip();
 
-        $seats = AdmissionSeat::query()
-            ->whereIn('admission_id', $ids)
-            ->get()
-            ->keyBy('admission_id');
+        $seats = $this->seats->for($admissions);
 
         $locks = AdmissionLocks::dataFor($admissions->first()->brand_id, array_values(array_map('strval', $ids)));
 
         $rows = $admissions->map(function (Admission $admission) use ($people, $links, $checkedIn, $seats, $locks, $viewerUserId): ManagedAdmissionData {
             /** @var AdmissionClaimLink|null $link */
             $link = $links->get($admission->id);
-            /** @var AdmissionSeat|null $seat */
-            $seat = $seats->get($admission->id);
 
             return new ManagedAdmissionData(
                 id: $admission->id,
@@ -102,11 +96,7 @@ final class BuildTicketManager
                     expiresAt: $link->expires_at->toIso8601String(),
                     url: $this->links->urlFor($link),
                 ),
-                seat: $seat === null ? null : new TicketSeatData(
-                    bookingId: $seat->booking_id,
-                    placeRef: $seat->place_ref,
-                    placeLabel: $seat->place_label,
-                ),
+                seat: $seats[$admission->id] ?? null,
                 locks: $locks[$admission->id] ?? [],
             );
         })->values()->all();

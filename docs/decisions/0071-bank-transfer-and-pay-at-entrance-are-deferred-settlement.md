@@ -1,7 +1,10 @@
 # ADR-0071: Bank transfer and pay at entrance are deferred settlement providers the payer chooses and a person books
 
 **Status:** accepted (2026-09-28, points 3 and 4 implemented for #357;
-design in `docs/superpowers/specs/2026-09-24-deferred-settlement-design.md`)
+design in `docs/superpowers/specs/2026-09-24-deferred-settlement-design.md`).
+Amended by ADR-0091 (planned for 0.35.0): an invoice chosen at checkout is a
+deferred route without an account; the rejection of "Vorkasse as invoice"
+stands, its premise "never for carts" does not.
 
 ## Context
 

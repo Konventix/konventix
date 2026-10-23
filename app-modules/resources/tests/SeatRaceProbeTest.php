@@ -56,6 +56,46 @@ it('proves that parallel picks of one place have exactly one winner', function (
         ->and(ResourceClaim::withoutBrandScope()->where('event_id', $eventId)->where('state', ClaimState::Released->value)->count())->toBe(3);
 });
 
+it('proves that row tickets racing single picks for one row end with the whole row or none of it', function (): void {
+    // ADR-0090 point 5, design §6.6: four row takers and two singles at the
+    // same instant — exactly one row winner with every place and no single
+    // winner, or no row winner; never a place twice, never part of a row.
+    $brand = $this->withBrand(Brand::factory()->create());
+    $eventId = (string) Str::ulid();
+    seatingWindow($eventId, $brand->id);
+    $type = ResourceType::factory()->forEvent($eventId)->create();
+    $row = seatingRowOfPlaces(seatingPlan($eventId, ['published_at' => now()]), $type, 6, 'Reihe 1');
+
+    $exit = Artisan::call('resources:probe-seat-race', [
+        '--row' => $row['row']->id,
+        '--workers' => 4,
+        '--singles' => 2,
+    ]);
+    $output = Artisan::output();
+
+    expect($exit)->toBe(0, $output)
+        ->and($output)->toContain('at most one row winner')
+        ->and($output)->toContain('no place booked twice')
+        ->and($output)->toContain('no partial row')
+        ->and($output)->not->toContain('FAILED');
+
+    // Without --keep the probe gives every place back and closes its claims.
+    expect(ResourceBooking::withoutBrandScope()->whereIn('resource_id', collect($row['places'])->pluck('id'))->whereIn('state', BookingState::occupyingValues())->count())->toBe(0)
+        ->and(ResourceClaim::withoutBrandScope()->where('event_id', $eventId)->where('state', '!=', ClaimState::Released->value)->count())->toBe(0);
+});
+
+it('refuses to race for a row that is not empty', function (): void {
+    $brand = $this->withBrand(Brand::factory()->create());
+    $eventId = (string) Str::ulid();
+    seatingWindow($eventId, $brand->id);
+    $type = ResourceType::factory()->forEvent($eventId)->create();
+    $row = seatingRowOfPlaces(seatingPlan($eventId, ['published_at' => now()]), $type, 3, 'Reihe 1');
+    seatingOccupy($row['places'][1]);
+
+    expect(Artisan::call('resources:probe-seat-race', ['--row' => $row['row']->id, '--workers' => 1, '--singles' => 0]))->not->toBe(0)
+        ->and(Artisan::output())->toContain('not empty');
+});
+
 it('fails loudly for a place that does not exist', function (): void {
     $exit = Artisan::call('resources:probe-seat-race', [
         'place' => '01JZZZZZZZZZZZZZZZZZZZZZZZ',

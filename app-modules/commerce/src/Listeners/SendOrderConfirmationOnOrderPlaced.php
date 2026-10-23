@@ -16,6 +16,7 @@ use Konventix\Commerce\Fulfillment\DescribeFulfillment;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\InvoiceRoute;
 use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
@@ -81,8 +82,10 @@ final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
         // ADR-0071: a cart placed for bank transfer or the entrance hears
         // from `ConfirmDeferredSettlementOnOrderSettlementDeferred` instead —
         // with the bank details or the desk reference — not first "your
-        // reservation holds until …, pay now".
-        if (in_array($event->settlementProvider, SettlementAccount::DEFERRED_PROVIDERS, true)) {
+        // reservation holds until …, pay now". A cart paid by invoice (#619)
+        // gets its Rechnung mailed, as an invoice type's order does
+        // (`SendInvoiceMail`): that is its confirmation.
+        if (in_array($event->settlementProvider, [...SettlementAccount::DEFERRED_PROVIDERS, InvoiceRoute::KEY], true)) {
             return;
         }
 

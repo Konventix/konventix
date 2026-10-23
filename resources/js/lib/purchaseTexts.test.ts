@@ -52,6 +52,9 @@ describe('purchase path wording', () => {
             'GiroCode',
         );
         expect(deferredSettlementNote('on_site')).toContain('at the entrance');
+        // #619: the invoice chosen at checkout.
+        expect(deferredSettlementNote('invoice')).toContain('by invoice');
+        expect(deferredSettlementNote('invoice')).toContain('due date');
         expect(deferredSettlementNote('stripe')).toBeNull();
     });
 

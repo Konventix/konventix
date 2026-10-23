@@ -2,7 +2,10 @@
 
 **Status:** accepted (2026-09-10, operator decisions in the question round of
 the same day; design at docs/superpowers/specs/2026-09-10-seating-design.md;
-GitLab #80 is the umbrella, #28, #52, #73, #70, #104, #105 the parts)
+GitLab #80 is the umbrella, #28, #52, #73, #70, #104, #105 the parts).
+Amended by ADR-0090 (row tickets, 2026-10-22): §5's "no hold at submit"
+does not hold for a row ticket's row, §6 gains the clocked hold of a row's
+places, and §8's claim quantity is a row's seat count for a row claim.
 
 ## Context
 

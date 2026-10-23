@@ -7,10 +7,11 @@ namespace Konventix\Admission\Documents;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Collection;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\Person;
+use Konventix\Admission\Support\SeatWording;
 use Konventix\Admission\Support\TicketReference;
+use Konventix\Admission\Support\TicketSeats;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Platform\Documents\DocumentWatermark;
 use Konventix\Platform\Locales\LocaleResolver;
@@ -99,6 +100,7 @@ final class TicketDocumentRenderer
         private readonly TicketQr $qr,
         private readonly LocaleResolver $localeResolver,
         private readonly Locales $locales,
+        private readonly TicketSeats $ticketSeats,
     ) {}
 
     /**
@@ -120,7 +122,8 @@ final class TicketDocumentRenderer
 
         $eventSummaries = $this->eventSummariesFor($admissions, $brandId);
         $people = $this->peopleFor($admissions);
-        $seats = $this->seatsFor($admissions);
+        // The facts now, the words inside each page's locale window.
+        $seats = $this->ticketSeats->facts($admissions);
         // One resolution per distinct banner, not per page: a group's
         // twenty tickets share one event and one picture (#292 §5a). The
         // `ticket_banner` variant is the band's own shape at 1240px, so the
@@ -162,7 +165,9 @@ final class TicketDocumentRenderer
                     $operatorLegalName,
                     $eventSummaries->get($admission->event_id),
                     $admission->holder_user_id === null ? null : $people->get($admission->holder_user_id),
-                    $seats->get($admission->id),
+                    isset($seats[$admission->id])
+                        ? SeatWording::of($seats[$admission->id]['rowLabel'], $seats[$admission->id]['placeLabel'])
+                        : null,
                     $banners->get($eventSummaries->get($admission->event_id)?->ticketImageOrBannerMediaId() ?? ''),
                 );
 
@@ -212,17 +217,6 @@ final class TicketDocumentRenderer
         }
 
         return Person::query()->whereIn('id', $holderIds)->get()->keyBy('id');
-    }
-
-    /**
-     * @param  Collection<int, Admission>  $admissions
-     * @return Collection<string, string> place label keyed by admission id
-     */
-    private function seatsFor(Collection $admissions): Collection
-    {
-        return AdmissionSeat::withoutBrandScope()
-            ->whereIn('admission_id', $admissions->pluck('id'))
-            ->pluck('place_label', 'admission_id');
     }
 
     /**

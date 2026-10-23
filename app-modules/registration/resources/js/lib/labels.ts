@@ -105,6 +105,21 @@ export function settlementLabel(settlement: string): string {
     );
 }
 
+/**
+ * The type editor's settlement axis (ADR-0091 point 2): "paid" covers
+ * `instant` and `invoice`, which the payment methods decide between.
+ */
+export function settlementAxisLabel(axis: string): string {
+    return lookup(
+        {
+            free: trans('Free of charge'),
+            paid: trans('Requires payment'),
+            external: trans('External'),
+        },
+        axis,
+    );
+}
+
 /** `RegistrationApproval`. */
 export function approvalLabel(approval: string): string {
     return lookup(

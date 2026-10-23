@@ -50,6 +50,7 @@ function element(
         accessible: false,
         detached: false,
         blocked: false,
+        seatRowId: null,
         fixtureType: null,
         text: null,
         fontSizeMm: null,
@@ -60,7 +61,7 @@ function element(
 }
 
 function document(elements: Element[]): Document {
-    return { schema: 'konventix.plan/v1', elements };
+    return { schema: 'konventix.plan/v1', elements, seatRows: [] };
 }
 
 const zone = element({

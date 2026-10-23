@@ -15,6 +15,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
 use Konventix\Resources\Database\Factories\ResourceClaimFactory;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
+use Konventix\Resources\Enums\RowAwaiting;
 use Konventix\Resources\Enums\SeatingMode;
 
 /**
@@ -37,7 +38,15 @@ use Konventix\Resources\Enums\SeatingMode;
  * @property SeatingMode $seating_mode
  * @property int $quantity
  * @property ClaimState $state
+ * @property string|null $seat_row_id
+ * @property int|null $row_seats_min
+ * @property int|null $row_seats_max
+ * @property string|null $group_name
  * @property CarbonImmutable|null $operator_changed_at
+ * @property CarbonImmutable|null $confirmed_at
+ * @property RowAwaiting|null $awaiting why the row waits for its registration (#614)
+ * @property CarbonImmutable|null $awaiting_since
+ * @property CarbonImmutable|null $settlement_due_on the bank transfer's day (#614)
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -57,6 +66,10 @@ class ResourceClaim extends Model
         'seating_mode',
         'quantity',
         'state',
+        'seat_row_id',
+        'row_seats_min',
+        'row_seats_max',
+        'group_name',
     ];
 
     /**
@@ -75,6 +88,24 @@ class ResourceClaim extends Model
     public function scopeUnplaced(Builder $query): Builder
     {
         return $query->where($query->qualifyColumn('state'), ClaimState::Unplaced->value);
+    }
+
+    /**
+     * Row claims only (ADR-0090): a claim made from a row grant carries its
+     * size range from the start, before any row is held.
+     *
+     * @param  Builder<ResourceClaim>  $query
+     * @return Builder<ResourceClaim>
+     */
+    public function scopeRowClaims(Builder $query): Builder
+    {
+        return $query->whereNotNull($query->qualifyColumn('row_seats_min'));
+    }
+
+    /** A claim of a row ticket (ADR-0090): it books a whole row or nothing. */
+    public function isRowClaim(): bool
+    {
+        return $this->row_seats_min !== null && $this->row_seats_max !== null;
     }
 
     /**
@@ -106,7 +137,13 @@ class ResourceClaim extends Model
             'seating_mode' => SeatingMode::class,
             'quantity' => 'integer',
             'state' => ClaimState::class,
+            'row_seats_min' => 'integer',
+            'row_seats_max' => 'integer',
             'operator_changed_at' => 'immutable_datetime',
+            'confirmed_at' => 'immutable_datetime',
+            'awaiting' => RowAwaiting::class,
+            'awaiting_since' => 'immutable_datetime',
+            'settlement_due_on' => 'immutable_date',
         ];
     }
 

@@ -6,7 +6,10 @@ Brand-Teams sehen die Seite nicht.
 
 Das Geld fließt direkt von der zahlenden Person auf ein Konto des Betreibers;
 Konventix verwahrt nie Gelder. Eine Brand kann mehrere Zahlungsarten
-gleichzeitig anbieten; an der Kasse wählt die Person eine aus.
+gleichzeitig anbieten; der Checkout listet sie als eine Auswahl, in der die
+Vorauswahl der Brand schon angekreuzt ist (Karte **Zahlung** auf der
+Brand-Seite, [Brand einrichten](03-brand-einrichten.md#zahlung)). Die Person
+bestätigt sie oder wählt eine andere und geht mit einem **Weiter** weiter.
 
 > Ohne verbundene Zahlungsart kann niemand kostenpflichtige Anmeldungen oder
 > Produkte kaufen. Kostenlose Anmeldungen funktionieren immer.
@@ -43,6 +46,19 @@ durchspielen.
 
 Pro Anbieter kann eine Brand ein Live-Konto verbunden haben. Optional legst
 du die **Beschriftung des Kassen-Buttons** fest.
+
+## Rechnung
+
+Rechnung ist kein Anbieter, den du verbindest, sondern eine Zahlart, die ein
+Tickettyp erlauben kann. Ist sie die einzige, bleibt alles wie bei einem
+Rechnungstyp bisher. Steht sie neben anderen, erscheint sie an der Kasse als
+letzte Wahl, sobald jede Position im Warenkorb sie erlaubt (ein Produkt nie).
+Wer sie wählt, gibt eine vollständige Rechnungsadresse an und bekommt die
+Rechnung mit dem Zahlungsziel des Typs per E-Mail — bei mehreren Positionen
+das kürzeste. Die Bestellung bleibt offen, nichts storniert sie automatisch;
+offene Rechnungen laufen ins Mahnwesen. Den Zahlungseingang buchst du wie
+eine Überweisung in der Bestellung. Wann das Ticket kommt, entscheidet der
+Tickettyp: mit „Bei Zahlung“ erst nach der Buchung.
 
 Welche Brands noch gar keine Zahlungsart haben, zeigt auf der Kommandozeile
 `php artisan commerce:brands-without-payment`.

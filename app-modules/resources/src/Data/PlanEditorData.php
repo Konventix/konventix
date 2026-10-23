@@ -14,6 +14,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * step, the event's categories for the inspector's select, and the
  * occupancy the inspector shows before anyone touches a place.
  *
+ * `rowStates` (ADR-0090) say which rows of the plan a row claim holds, so
+ * the editor can show a booked row and the conflict dialog is no surprise.
+ *
  * `publishedAt` is an ISO-8601 instant and the page only uses it as a flag
  * (.ai/rules/js.md: never print a raw timestamp).
  */
@@ -23,6 +26,7 @@ final class PlanEditorData extends Data
     /**
      * @param  list<CategoryData>  $categories
      * @param  list<PlanVenueOptionData>  $venues
+     * @param  array<string, SeatRowStateData>  $rowStates  by row id; a row of the document that no claim holds is absent
      */
     public function __construct(
         public readonly PlanViewData $plan,
@@ -38,5 +42,8 @@ final class PlanEditorData extends Data
         public readonly ?string $venueId,
         #[DataCollectionOf(PlanVenueOptionData::class)]
         public readonly array $venues,
+        /** @var array<string, SeatRowStateData> */
+        #[DataCollectionOf(SeatRowStateData::class)]
+        public readonly array $rowStates = [],
     ) {}
 }

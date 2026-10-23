@@ -13,6 +13,7 @@ import {
 import { flush as queueFlush, idbPort, pendingItems } from './queue';
 import type { FlushOutcome, QueuePort } from './queue';
 import { createSerial, skipSuperseded } from './serial';
+import { stationLine } from './station';
 import {
     allConditions,
     allDeltaEntries,
@@ -111,6 +112,10 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
 
     const eventName = computed(() => context.value?.event.name ?? '');
     const checkpointName = computed(() => context.value?.checkpoint.name ?? '');
+    /** "Station: Einlass Nord (Check-in)" — where the checkpoint stands on the plan, or null. */
+    const stationLabel = computed(() =>
+        stationLine(context.value?.checkpoint.station),
+    );
     const stale = computed(() =>
         isStale(lastSyncedAt.value, staleAfterSeconds.value, now.value),
     );
@@ -777,6 +782,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         api,
         eventName,
         checkpointName,
+        stationLabel,
         stale,
         syncState,
         // the cached feed

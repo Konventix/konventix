@@ -58,7 +58,16 @@ roles on the brand (see [Roles](06-roles-and-users.md)).
 **Features** holds switches for features without a module of their own,
 currently the **Waiting room** for sale openings with heavy demand.
 
-## Payment window
+## Payment
+
+**Default payment method** is the method the checkout ticks in advance, out of
+the providers this brand has connected (see [Payments](05-payments.md)). The
+payer can still pick another one, and a ticket type can set a default of its
+own; a method the items in the cart do not allow is never ticked. Without a
+default the checkout ticks the first method on offer. Invoice cannot be the
+brand's default, it is chosen per ticket type. If you later disconnect the
+provider you chose, the setting stays and is marked *not connected* until you
+change it; the checkout ignores it meanwhile.
 
 **Repayment window (days)** sets how long a payer has to pay back money that
 was reversed (a returned direct debit, a lost chargeback) before the order is

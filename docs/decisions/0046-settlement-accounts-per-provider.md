@@ -1,6 +1,8 @@
 # ADR-0046: A brand offers the payer every live settlement account — one per provider, one per order
 
-**Status:** accepted
+**Status:** accepted. Amended by ADR-0091 (2026-10-22, planned for 0.35.0):
+the offer is a choice list narrowed by the ticket types of the order's lines,
+with a default ticked, and invoice may be one of its choices.
 
 ## Context
 

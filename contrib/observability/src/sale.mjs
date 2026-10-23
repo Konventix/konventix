@@ -606,6 +606,96 @@ export default dashboard({
                 ],
                 { w: 8 },
             ),
+            stat(
+                'Row tickets without a row',
+                [
+                    prom(
+                        `sum(konventix_resource_row_claims_without_row{${J}})`,
+                    ),
+                ],
+                {
+                    description:
+                        'Row tickets paid or awaiting a transfer whose row hold ran out while every fitting row was taken (ADR-0090, R1). KonventixRowTicketWithoutRow fires after five minutes; the organiser moves the row ticket or refunds it.',
+                    thresholds: thresholds('green', [1, 'red']),
+                },
+            ),
+            timeseries(
+                'Row holds per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_resource_row_holds_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 8,
+                    description:
+                        'held at checkout, confirmed by the payment or the deferral, retaken after the hold ran out, expired by the sweep; none_free is a sold-out row ticket, lost_race a single ticket that won a place of a candidate row, deadlock a submission the buyer must retry.',
+                },
+            ),
+            stat(
+                'Row tickets without a seat',
+                [prom(`sum(konventix_resource_row_holders_unpicked{${J}})`)],
+                {
+                    description:
+                        'Tickets of row tickets nobody has picked a seat for, events not ended (D-RES-13). The reminders chase them seven days and one day before the event; nobody is assigned a seat and check-in is not blocked.',
+                },
+            ),
+            stat(
+                'Open row tickets',
+                [prom(`sum(konventix_resource_row_tickets_pending{${J}})`)],
+                {
+                    description:
+                        'Rows held without a clock for an approval, an unpaid transfer or invoice, or a payment at the entrance (ADR-0090, R8). Nothing cancels them; the organiser does by hand from the lists the pending tab links.',
+                },
+            ),
+            stat(
+                'Overdue row ticket transfers',
+                [prom(`sum(konventix_resource_row_tickets_overdue{${J}})`)],
+                {
+                    description:
+                        'Bank transfers of row tickets past their due day. They keep their whole row until an operator cancels the unpaid order.',
+                    thresholds: thresholds('green', [1, 'orange']),
+                },
+            ),
+            timeseries(
+                'Open row tickets by reason',
+                [
+                    prom(
+                        `sum by (brand, reason) (konventix_resource_row_tickets_pending{${J}})`,
+                        '{{brand}} {{reason}}',
+                    ),
+                ],
+                { w: 8 },
+            ),
+            timeseries(
+                'Row-seat reminders per day by stage and outcome',
+                [
+                    prom(
+                        `sum by (brand, stage, outcome) (increase(konventix_resource_row_reminders_total{${J}}[1d]))`,
+                        '{{brand}} {{stage}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 8,
+                    description:
+                        'sent to Messaging, refused (the person has no address; not retried), failed (the mail threw; the next quarter hour tries again). A run of failed on the morning before an event is a mail pipeline that is down.',
+                },
+            ),
+            timeseries(
+                'Row moves per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, actor, outcome) (increase(konventix_resource_row_moves_total{${J}}[1h]))`,
+                        '{{brand}} {{actor}} {{outcome}}',
+                    ),
+                ],
+                {
+                    w: 8,
+                    description:
+                        'A row ticket moved to another row: by the buyer (registrant) or the organiser (operator). moved maps the picks by position; refused broke a rule, busy met a row being booked, lost_race lost a place to a single ticket, quota_refused had no seats left for a larger row, deadlock failed every retry.',
+                },
+            ),
         ]),
         row('Holders and invites', [
             stat(

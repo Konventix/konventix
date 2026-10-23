@@ -136,18 +136,18 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other eighteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other nineteen — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
 KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
-KonventixResourceHoldSweepStale, KonventixClaimInviteMailFailing,
-KonventixMailQuotaExhausted, KonventixHardBounceSpike, KonventixBounceCollectorStale,
+KonventixResourceHoldSweepStale, KonventixRowTicketWithoutRow,
+KonventixClaimInviteMailFailing, KonventixMailQuotaExhausted, KonventixHardBounceSpike, KonventixBounceCollectorStale,
 KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
 by hand for #168; each has a `vmalert-tool` unit test in
 `contrib/observability/alerts/tests/konventix.rules.test.yaml` that shapes an
 input series so the rule's expression fires and asserts the labels vmalert
 reports, which is the acceptance in place of a live trigger. Two of those
-eighteen need more than the unit test to prove the *metric*, not just the
+nineteen need more than the unit test to prove the *metric*, not just the
 rule, is honest: KonventixWebhookSilence and KonventixPaymentFailureRate are
 proven by running a sandbox payment flow — a Stripe test-mode webhook
 withheld, and a run of declined test cards. KonventixWalArchivingFailing,
@@ -348,6 +348,53 @@ registration is confirmed or amended, so an already-confirmed registration on
 a type that gained the grant afterwards needs an amendment adding that grant.
 The amendment id keys the claim, so replaying the same amendment adds
 nothing.
+
+### Row tickets: the seat reminders and the list of open ones (0.35.0, D-RES-13, #614)
+
+`resources:remind-row-seats` runs every quarter hour at 6/21/36/51 (scheduler
+role, `withoutOverlapping(15)`). On the morning seven days and again one day
+before an event, at 09:00 **on the event's own clock** (its zone, so the hour
+is right on both sides of a clock change), it sends `resources.row-seat-reminder`
+to every holder of a row ticket's ticket who has not picked a seat in the row
+and to the buyer while tickets have no holder (one mail for somebody who is
+both). Row tickets only; a single ticket picks after confirmation and is never
+reminded. No seat is assigned and check-in is not blocked. The mail is
+transactional (no topic, no opt-out), so it also counts against the mail quota;
+an outage that skipped the first morning sends only the second stage, and
+nothing is sent once the event has started, for a cancelled or archived event,
+or for a brand with Resources off. A registration awaiting a bank transfer has no
+tickets yet and gets no reminder.
+
+Each claim, person and stage is sent exactly once: the receipt
+(`resource_row_reminders`) is written under the claim's lock before the mail is
+queued and handed back when the send threw, so the next tick retries; a person
+with no address keeps their receipt (`refused`, not retried). To send one
+again by hand (an organiser asked), delete that person's receipt for the claim
+and stage and let the next tick run. The organiser's list shows the time of the
+last reminder per person. `resource_row_reminders_total{stage,outcome}` counts
+`sent`, `refused` and `failed`; a run of `failed` on the morning before an event
+is a mail pipeline that is down (the sale dashboard's Seating row).
+
+The reminders need each event's zone on `resource_event_windows.timezone` and
+whether it was cancelled (`cancelled_at`): the migration copies both once from
+`events`, `EventCreated`/`EventRescheduled`/`EventCancelled` keep them current,
+and `event:replay-details --with-state` rebuilds them (a window without a zone
+is simply not reminded about).
+
+The seat assignment page (`admin/events/{event}/seating/unplaced`) has two tabs
+beside the claims. **Row tickets without a seat** lists the tickets nobody has
+picked a seat for (row, group, holder or "not handed out", buyer, last
+reminder; filter by row). **Open row tickets** lists the rows held without a
+clock for an approval, an unpaid bank transfer or invoice, or a payment at the
+entrance — with the transfer's due day, overdue marked on the brand's own
+calendar, and links to the existing hand-cancellation lists (the orders
+awaiting settlement, the event's door desk). **Nothing is cancelled
+automatically** (ADR-0071 point 7, D-RES-10): the operator cancels the unpaid
+order there, which frees every place and the quota units. The dashboard's
+"needs attention" line `resources.unplaced.{event}` counts the tickets without
+a seat and the overdue transfers with the claims, and warns within seven days of
+the start. Gauges: `resource_row_holders_unpicked`, `resource_row_tickets_pending`
+(by reason) and `resource_row_tickets_overdue`.
 
 ## Handing a participant their ticket
 
@@ -562,6 +609,20 @@ next request from those devices is refused with 403 (audited as
 no device re-pairing. The flag is Admission's and independent of the pickup
 station on the hall plan, which is what the shop names as the place to
 collect (D-COM-25); put the tablet at that station.
+
+From 0.35.0 (D-ADM-09, #620) a checkpoint can also name the **station of the
+event's plan it stands at**: Checkpoints, add or rename, choose a **Station**
+(the stations of the published plan that are switched on; check-in and pickup
+first). The tab shows the station with a "Show on plan" link, and the tablets
+show "Station: …" in their header with the next sync. It is guidance only:
+choosing a pickup station does **not** tick *Pickup point* — the tab says so
+and offers *Hand over pickups here* in one click, and says the opposite when a
+checkpoint hands over pickups but stands at no pickup station. A station that is
+withdrawn, switched off or removed keeps the binding ("No longer on the plan",
+and the tablets show nothing) until you pick another. **After the deploy run
+`vendor/bin/sail artisan resources:replay-stations` once** (the same command
+Commerce's pickup point needed): Admission keeps its own copy of the stations,
+and plans drawn before it existed fill it from that run. It is idempotent.
 
 It works **online only**: there is no offline queue for handovers, a tablet
 without uplink says so and does nothing, and nothing of an order is stored on
@@ -2848,7 +2909,10 @@ with a `hold_expires_at`) with reason `expired`. Seat bookings a
 registrant picked are confirmed in the same transaction as their hold and
 are never touched by it (ADR-0060), so nothing a participant sees is lost
 while this fires — but an expired direct hold keeps its resource until
-someone tries to confirm it, and the place looks taken. If
+someone tries to confirm it, and the place looks taken. The same goes for a
+row ticket's checkout hold (ADR-0090): a row whose payment never came stays
+blocked for other buyers until the sweep, or the cart's own end, gives it
+back. If
 KonventixScheduleStale fires too, the scheduler is the cause. Otherwise
 the command itself is failing: its `schedule.task` records on the Logs
 dashboard carry the exception, and
@@ -2857,6 +2921,25 @@ resources:expire-holds` runs one sweep by hand. The series only exists
 once the command has completed at least once on the instance, so an
 instance whose brands never switched Resources on never trips this alert;
 the sale dashboard's "Seconds since hold sweep" stat shows the same age.
+
+### KonventixRowTicketWithoutRow
+
+A row ticket (ADR-0090) is paid, or waits for a transfer or a door payment,
+and holds no row — for five minutes. The checkout held a whole row on a
+clock (`resources.row_hold_minutes`, 30 by default); the payment came after
+the clock ran out, and by then every fitting empty row was taken, or the
+quota could not take the seats of the one that was free (design §6.4, R1).
+The registration stands — the money is booked or owed — and its row claim is
+`unplaced` with `confirmed_at` set; the gauge
+`resource_row_claims_without_row` counts exactly those, and the sale
+dashboard's "Row tickets without a row" stat shows the same. Nothing retries
+by itself. The organiser opens the event's seat assignment
+(`admin/events/{event}/seating/unplaced`), where the case is listed first,
+and either frees a fitting row and moves the row ticket into it, or cancels
+and refunds the registration. Many at once during a rush point at the
+checkout outliving the clock: raise `RESOURCES_ROW_HOLD_MINUTES` towards the
+checkout grace (70 minutes removes most of it, at the cost of parking rows
+longer).
 
 ### KonventixDatabaseBackupMissing
 

@@ -7,10 +7,12 @@ namespace Konventix\Commerce\Actions;
 use BackedEnum;
 use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
+use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Exceptions\OrderNotAwaitingPaymentException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\InvoiceRoute;
 use Konventix\Commerce\Settlement\OfferedSettlementAccounts;
 use Konventix\Commerce\Settlement\ProvidesDeferredSettlement;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
@@ -32,12 +34,22 @@ use Konventix\Platform\Authorization\Capability;
  * is that the signed-in person is the order's payer and the account belongs
  * to the order's brand. The refusals are the pay page's own:
  *
- * - an account the brand does not offer for this order is the `account`
- *   validation error the controller already raised for an unknown choice;
+ * - an account the brand does not offer for this order — or that a line's
+ *   list of payment methods leaves out (ADR-0091 point 4,
+ *   `OfferedSettlementAccounts::forOrder()`) — is the `account` validation
+ *   error the controller already raised for an unknown choice;
  * - an order a sweep cancelled between the refusal check and the start's lock
  *   (final review M3, #357) reads "no longer awaiting payment";
  * - a brand that takes no online payment stays a 409 — unreachable in
  *   practice, since only offered accounts get here.
+ *
+ * **Invoice** (ADR-0091 point 2, #619): `InvoiceRoute` in place of an account
+ * for a pending cart order every line of which lists invoice and that holds no
+ * invoice yet (`OfferedSettlementAccounts::offersInvoiceForOrder()`).
+ * `StartInvoiceSettlement` writes the address the payer typed at step one
+ * onto the order, issues the Rechnung and emits the deferred events; the
+ * payer lands on the order's own page. A missing address is the field error
+ * of the pay page's billing fields.
  */
 final class StartOrderPayment implements AuthorizesRows, AuthorizingAction
 {
@@ -46,6 +58,7 @@ final class StartOrderPayment implements AuthorizesRows, AuthorizingAction
     public function __construct(
         private readonly SettlementAdapterRegistry $registry,
         private readonly OfferedSettlementAccounts $offered,
+        private readonly StartInvoiceSettlement $startInvoice,
     ) {}
 
     public static function capability(): BackedEnum
@@ -54,7 +67,7 @@ final class StartOrderPayment implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * Arguments are `handle()`'s: `[$order, $account]`.
+     * Arguments are `handle()`'s: `[$order, $account, $billingParty]`.
      */
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
@@ -62,13 +75,20 @@ final class StartOrderPayment implements AuthorizesRows, AuthorizingAction
         $account = $arguments[1] ?? null;
 
         return $order instanceof Order
-            && $account instanceof SettlementAccount
-            && (string) $account->brand_id === (string) $order->brand_id
+            && ($account instanceof InvoiceRoute
+                || ($account instanceof SettlementAccount && (string) $account->brand_id === (string) $order->brand_id))
             && $this->mayActAsPayer($actor, $order->payer_user_id);
     }
 
-    public function handle(Order $order, SettlementAccount $account): CheckoutRedirect
+    /**
+     * @param  BillingPartyData|null  $billingParty  the invoice route's address from step one; ignored for an account
+     */
+    public function handle(Order $order, SettlementAccount|InvoiceRoute $account, ?BillingPartyData $billingParty = null): CheckoutRedirect
     {
+        if ($account instanceof InvoiceRoute) {
+            return $this->startInvoice($order, $billingParty);
+        }
+
         $isOffered = $this->offered->forOrder($order)
             ->contains(fn (SettlementAccount $offered): bool => (string) $offered->getKey() === (string) $account->getKey());
 
@@ -100,5 +120,24 @@ final class StartOrderPayment implements AuthorizesRows, AuthorizingAction
             $order,
             route('commerce.mine.show', ['order' => $order->getKey()]),
         );
+    }
+
+    private function startInvoice(Order $order, ?BillingPartyData $billingParty): CheckoutRedirect
+    {
+        if (! $this->offered->offersInvoiceForOrder($order)) {
+            throw ValidationException::withMessages([
+                'account' => __('Choose one of the offered payment options.'),
+            ]);
+        }
+
+        try {
+            $this->startInvoice->handle($order, $billingParty);
+        } catch (OrderNotAwaitingPaymentException) {
+            throw ValidationException::withMessages([
+                'account' => __('This order is no longer awaiting payment.'),
+            ]);
+        }
+
+        return new CheckoutRedirect(paymentId: null, url: route('commerce.mine.show', ['order' => $order->getKey()]));
     }
 }

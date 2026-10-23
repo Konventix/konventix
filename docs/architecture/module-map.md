@@ -28,7 +28,7 @@ not cosmetic — they force generic data models instead of relabeled LAN concept
 | Konventix | Absorbs | Notes |
 |---|---|---|
 | **Staffing** | OrgaTeam | Differentiator: teams, shifts, shift roles, assignments, staffer read-model |
-| **Resources** | Seating | Seat becomes one resource type with a **time dimension**; rooms, devices, booth space are future types. Since ADR-0060 the hall plan, the seat picker and seat claims are surfaces of this module: a place is a unit-mode resource, a category is a resource type, and the plan document is a typed JSON column projected into `resources`; its stations (check-in, infopoint, pickup point, …) are plan elements projected into `resource_stations` (ADR-0086) |
+| **Resources** | Seating | Seat becomes one resource type with a **time dimension**; rooms, devices, booth space are future types. Since ADR-0060 the hall plan, the seat picker and seat claims are surfaces of this module: a place is a unit-mode resource, a category is a resource type, and the plan document is a typed JSON column projected into `resources`; its stations (check-in, infopoint, pickup point, …) are plan elements projected into `resource_stations` (ADR-0086), and the rows the organiser forms from places are entries of the document projected into `resource_seat_rows` (ADR-0090) |
 | **Competition** | Competition, CompetitionSchedule | Match results state stays here |
 | **GameOps** | Orchestration, Games | The explicitly LAN-specific plugin: game catalogue, Spawnpoint leases and TMT2 matches for Competition's scheduled matches (ADR-0012 amended, D-GOP-05…17). Couples to Competition through events only |
 | **Agenda** | Program | |

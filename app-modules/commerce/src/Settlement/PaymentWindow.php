@@ -8,7 +8,6 @@ use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\Cart;
-use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -101,7 +100,7 @@ final class PaymentWindow
             );
         }
 
-        if (Invoice::withoutBrandScope()->where('order_id', $order->getKey())->exists()) {
+        if ($this->isInvoiced($order)) {
             return new SettlementPolicy(route: 'invoice', endsAt: null, enforced: false);
         }
 
@@ -148,6 +147,17 @@ final class PaymentWindow
     public function awaitsDeferredSettlement(Order $order): bool
     {
         return $this->pendingDeferredPayment($order) !== null;
+    }
+
+    /**
+     * Whether the order's route is its invoice (ADR-0081 point 1) — an
+     * invoice type's direct order, or an invoice chosen at checkout (#619):
+     * the dunning ladder owns it, no clock does. The cart pay page asks it
+     * before it refuses on a lapsed hold.
+     */
+    public function isInvoiced(Order $order): bool
+    {
+        return $order->hasInvoice();
     }
 
     /**

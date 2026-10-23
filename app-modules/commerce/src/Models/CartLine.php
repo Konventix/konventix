@@ -44,6 +44,14 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * never "is the type on sale now". Only `PlaceRegistrationLineInCart` acts on
  * it; the checkout deliberately does not (see `PlaceOrderFromCart`).
  *
+ * `payment_methods`, `default_payment_method` and `terms_days` (ADR-0091
+ * point 5, D-COM-39) are the registration type's choice of payment methods,
+ * snapshotted the same way and copied onto the order line at checkout:
+ * Commerce never reads the type. A null list allows every account the brand
+ * offers and not invoice — every product line, every line of a type without
+ * a list, every line from before the columns existed. `allowedPaymentMethods()`
+ * is how the offer (#618) reads it.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $cart_id
@@ -59,6 +67,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property Carbon|null $sale_starts_at
  * @property Carbon|null $sale_ends_at
  * @property array<string, mixed>|null $binding_context
+ * @property list<string>|null $payment_methods the type's payment methods (ADR-0091), null for no narrowing
+ * @property string|null $default_payment_method the type's pre-selected method (ADR-0091), null for none
+ * @property int|null $terms_days the type's payment terms in days (ADR-0091), null on a product line
  * @property Carbon|null $removed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -80,6 +91,11 @@ class CartLine extends Model
     protected $attributes = [
         'binding_context' => null,
         'deposit_gross' => null,
+        // ADR-0091: no narrowing, no default, no terms — what a product line
+        // carries.
+        'payment_methods' => null,
+        'default_payment_method' => null,
+        'terms_days' => null,
     ];
 
     protected $fillable = [
@@ -96,6 +112,9 @@ class CartLine extends Model
         'sale_starts_at',
         'sale_ends_at',
         'binding_context',
+        'payment_methods',
+        'default_payment_method',
+        'terms_days',
         'removed_at',
     ];
 
@@ -107,6 +126,17 @@ class CartLine extends Model
     public function depositLabel(): string
     {
         return __('Deposit — :item', ['item' => $this->label]);
+    }
+
+    /**
+     * The payment methods this line allows (ADR-0091 point 4), or null for
+     * no narrowing: every account the brand offers, and not invoice.
+     *
+     * @return list<string>|null
+     */
+    public function allowedPaymentMethods(): ?array
+    {
+        return $this->payment_methods === [] ? null : $this->payment_methods;
     }
 
     /**
@@ -173,6 +203,10 @@ class CartLine extends Model
             // carried to the order line at checkout and interpreted by
             // nothing in this module.
             'binding_context' => 'array',
+            // ADR-0091: the type's methods, snapshotted from the settlement
+            // request; null for no narrowing.
+            'payment_methods' => 'array',
+            'terms_days' => 'integer',
             // #219: set while the line sits in its undo window, null for
             // every line that is simply in the cart.
             'removed_at' => 'datetime',

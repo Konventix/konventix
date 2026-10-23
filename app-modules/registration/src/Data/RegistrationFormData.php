@@ -7,6 +7,7 @@ namespace Konventix\Registration\Data;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Models\Scopes\BrandScope;
+use Konventix\Platform\Seating\RowSeating;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
@@ -69,6 +70,15 @@ final class RegistrationFormData extends Data
         public readonly ?string $alternativeRegistrationTypeId = null,
 
         public readonly ?string $alternativeRegistrationTypeName = null,
+
+        /**
+         * A row ticket with no completely empty fitting row left (#612,
+         * ADR-0090, D-REG-28): the form says it is sold out instead of
+         * offering a submission `SubmitRegistration` would refuse. Always
+         * false for every other type. Recomputed per request like
+         * `maxQuantity`.
+         */
+        public readonly bool $rowSoldOut = false,
     ) {}
 
     public static function fromModel(RegistrationType $registrationType): self
@@ -109,6 +119,7 @@ final class RegistrationFormData extends Data
                 ->all()),
             alternativeRegistrationTypeId: $alternative?->getKey(),
             alternativeRegistrationTypeName: $alternative?->name,
+            rowSoldOut: self::rowSoldOutFor($registrationType),
         );
     }
 
@@ -130,8 +141,32 @@ final class RegistrationFormData extends Data
         );
 
         $props['maxQuantity'] = self::maxQuantityFor($registrationType);
+        $props['rowSoldOut'] = self::rowSoldOutFor($registrationType);
 
         return $props;
+    }
+
+    /**
+     * Whether a row ticket has no row to sell (#612): Resources counts the
+     * completely empty fitting rows through Platform's `Seating\RowSeating`
+     * (none without Resources). A best-effort read — the submission's own
+     * hold decides (R6).
+     */
+    private static function rowSoldOutFor(RegistrationType $registrationType): bool
+    {
+        $grant = $registrationType->rowGrant();
+
+        if ($grant === null) {
+            return false;
+        }
+
+        return app(RowSeating::class)->fittingRows(
+            (string) $registrationType->brand_id,
+            (string) $registrationType->event_id,
+            $grant->resourceTypeIds ?? [],
+            (int) $grant->rowSeatsMin,
+            (int) $grant->rowSeatsMax,
+        ) === 0;
     }
 
     /**

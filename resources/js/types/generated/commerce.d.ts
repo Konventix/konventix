@@ -89,6 +89,8 @@ declare namespace Konventix {
                 readonly fulfillmentProblem: string | null;
                 readonly fulfillmentProblemUrl: string | null;
                 readonly transferNotice: string | null;
+                readonly paymentMethodsProblem: string | null;
+                readonly defaultChoice: string | null;
             };
             export type CartLineData = {
                 readonly id: string;
@@ -114,6 +116,7 @@ declare namespace Konventix {
             };
             export type CommerceBrandSettingsData = {
                 readonly reversalRepaymentDays: number;
+                readonly defaultPaymentMethod: undefined | string | null;
             };
             export type ConnectBankTransferData = {
                 readonly brandId: string;

@@ -25,6 +25,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `SeatSummaryData.noFreePlaces` is the different case: "Meine
  * Registrierung" has no live poll to derive from, so it keeps the
  * server-computed answer from `HasFreePlaceForClaim`.
+ *
+ * A row ticket's ticket (ADR-0090, design §7.1) carries its row's label and
+ * plan, so the page opens on the row, and `mayPick`: only the ticket's holder
+ * picks in a row (D-RES-12), so the buyer opening another holder's ticket
+ * reads why instead of a picker.
  */
 #[TypeScript]
 final class SeatPickerData extends Data
@@ -56,5 +61,14 @@ final class SeatPickerData extends Data
 
         /** How many places this page may select: 1 per admission, the claim's quantity otherwise. */
         public readonly ?int $maxPlaces = null,
+
+        /** A row ticket's row label (ADR-0090), null for a single ticket. */
+        public readonly ?string $rowLabel = null,
+
+        /** The plan the row lies on: the tab the page opens. */
+        public readonly ?string $rowPlanId = null,
+
+        /** Whether the viewer may pick on this page — false for a row ticket the viewer does not hold. */
+        public readonly bool $mayPick = true,
     ) {}
 }

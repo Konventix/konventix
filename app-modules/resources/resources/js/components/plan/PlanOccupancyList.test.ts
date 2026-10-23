@@ -28,6 +28,7 @@ const berta: OccupancyPlace = {
             status: 'checked_in',
         },
     ],
+    seatRow: null,
 };
 
 function mountList(overlay?: SeatOverlay) {

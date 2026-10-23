@@ -108,6 +108,9 @@ declare namespace Konventix {
                 readonly checkInCount: number;
                 readonly deletable: boolean;
                 readonly handsOverPickups: boolean;
+                readonly stationId: string | null;
+                readonly station: Konventix.Admission.Data.StationData | null;
+                readonly pickupHint: Konventix.Admission.Enums.CheckpointPickupHint | null;
             };
             export type ClaimLandingData = {
                 readonly linkId: string;
@@ -231,6 +234,14 @@ declare namespace Konventix {
             export type SaveCheckpointData = {
                 readonly name: string;
                 readonly handsOverPickups: boolean | null;
+                readonly stationId: string | null;
+            };
+            export type StationData = {
+                readonly id: string;
+                readonly name: string;
+                readonly type: string;
+                readonly typeLabel: string;
+                readonly onPlan: boolean;
             };
             export type TicketDetailData = {
                 readonly admissionId: string;
@@ -297,9 +308,11 @@ declare namespace Konventix {
                 readonly registrationId: string | null;
             };
             export type TicketSeatData = {
-                readonly bookingId: string;
+                readonly bookingId: string | null;
                 readonly placeRef: string | null;
-                readonly placeLabel: string;
+                readonly placeLabel: string | null;
+                readonly rowLabel: string | null;
+                readonly wording: string;
             };
             export type TurnoutCardData = {
                 readonly events: Konventix.Admission.Data.TurnoutEventData[];
@@ -338,6 +351,8 @@ declare namespace Konventix {
                 | 'wrong_event';
             export type CheckInResult = 'accepted' | 'rejected';
             export type CheckpointKind = 'door' | 'console';
+            export type CheckpointPickupHint =
+                'station_without_switch' | 'switch_without_station';
             export type HubAccessEndReason =
                 'day_ended' | 'concluded' | 'cancelled' | 'revoked';
             export type Permission =
@@ -350,6 +365,12 @@ declare namespace Konventix {
                 | 'admission.check-in-attendees';
             export type ReentryPolicy =
                 'once_only' | 'once_per_day' | 'unlimited';
+            export type StationType =
+                | 'checkin'
+                | 'infopoint'
+                | 'tournament_desk'
+                | 'coffee_bar'
+                | 'pickup';
         }
     }
 }

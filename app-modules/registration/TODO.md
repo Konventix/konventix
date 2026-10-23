@@ -6,6 +6,53 @@
 
 ## Next
 
+- [x] **Payment methods per ticket type, 0.35.0** (#616; ADR-0091, design
+      `docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3):
+      `payment_methods` and `default_payment_method` on the type, the
+      derived `settlement` (`[invoice]` → `invoice`), the migration, the
+      editor's method picker over `PaymentMethodCatalogue`
+      (`RegistrationTypePaymentCard`), `terms_days` shown whenever invoice is
+      enabled, the two trailing fields on `RegistrationSettlementRequested`
+      on every request path. The quick-create dialog offers *free / paid /
+      external* too; a paid type starts with every method and is narrowed on
+      the editor.
+- [x] `settlement_deferred_via = invoice` for an invoice chosen at checkout
+      (#619, ADR-0091 point 2): `OrderSettlementDeferred`/
+      `OrderLineSettlementDeferred` with `provider = invoice` and no account
+      take the existing deferred path — recorded, announced, the type's gate
+      deciding the confirmation (on `on_payment` with the booked payment).
+
+- [ ] **Row tickets, 0.35.0** (decision log Round 12: D-REG-27 … D-REG-30,
+      ADR-0090, design `docs/superpowers/specs/2026-10-22-row-tickets-design.md`
+      §5). Done in #611 (SPEC "Row tickets", "As built"): `GrantData::$rowSeatsMin/$rowSeatsMax` and the
+      payload keys, the row grant guards (size range, admissions, pick mode,
+      one row per registration, any settlement but `external`, with or
+      without approval; bank transfer, the entrance and invoice allowed),
+      `registrations.quota_units` read by every consume and release path,
+      `Platform\Seating\SeatUnitLedger` bound here, no waitlist for a row
+      type, `ReduceRegistrationQuantity` and `AmendRegistration` refusing a row
+      registration, ticket-stats in seats, the console's "1 row · 6 people ·
+      10 seats" (the public attendee count stays as it is). Done in #612
+      (SPEC "As built (#612)"): `SubmitRegistration` calling
+      `RowSeating::holdRow()` before the quota with the clock only for an
+      `instant` type without approval, `quota_units` from the held row, a
+      quota refusal of a row type as the `quantity` form error, the
+      controller's "try again" on a deadlock, the sold-out state of the form
+      and the block (`fittingRows()`), the bank-transfer path tested end to
+      end (row kept while pending, released with its units by
+      `cancelled_unpaid`), and the demo row ticket "Clan row" on the LAN
+      events. An invoice chosen at checkout on an `instant` row type (#619)
+      confirms the row without a clock on the awaiting event, as a transfer
+      does; the pending list (#614) reads approval and deferral from
+      Resources' claim. Done in #614:
+      `RegistrationAwaitingDeferredSettlement` gains the trailing `dueOn`,
+      kept in `registrations.settlement_deferred_due_on` beside
+      `settlement_deferred_via` (a new start replaces it, `CancelRegistration`
+      clears it) so an announcement made on approval still carries the
+      bank transfer's day. Left: a payer who switches provider after the first
+      announcement changes Registration's record, not the event (it is emitted
+      once), so the pending list keeps the first provider and day.
+
 - [x] `ticket-stats` static-page block (0.34.0, F2a, #601; D-REG-25,
       D-REG-26). `Blocks\TicketStatsBlock` (viewer-independent, limited at
       the selected types' sale boundaries, editor options through

@@ -46,6 +46,12 @@ import PlaceCombobox from './PlaceCombobox.vue';
  * claim cannot have (another category, taken since the plan was drawn) or a
  * claim with a place on every row leaves the rows as they were and says why,
  * above them, instead of ignoring the tap.
+ *
+ * `rowMode` (a row ticket, ADR-0090 design §7.4): one row per ticket and no
+ * extra seats; the places offered are the row's own, and a ticket moves only
+ * onto a place no other ticket of the row is given in the same save. The
+ * backend unbinds instead of releasing, so a cleared ticket's seat stays the
+ * row's and two tickets can trade places in one save.
  */
 type Claim = {
     id: string;
@@ -67,6 +73,8 @@ const props = defineProps<{
     canRelease: boolean;
     /** The place a tap on the plan chose, to put on the first free row. */
     prefillPlaceId?: string | null;
+    /** A row ticket: its tickets only, its row's places only. */
+    rowMode?: boolean;
 }>();
 const open = defineModel<boolean>('open', { default: false });
 
@@ -177,17 +185,21 @@ async function load(claim: Claim): Promise<void> {
             }));
         places.value = [...own, ...body.places];
 
-        rows.value = buildRows(claim, current.value).map((row) => ({
-            ...row,
-            label:
-                row.kind === 'ticket'
-                    ? (row.holderName ?? trans('Ticket without holder'))
-                    : row.kind === 'extra'
-                      ? trans('Extra seat :number', {
-                            number: String(row.number),
-                        })
-                      : trans('Seat :number', { number: String(row.number) }),
-        }));
+        rows.value = buildRows(claim, current.value, props.rowMode).map(
+            (row) => ({
+                ...row,
+                label:
+                    row.kind === 'ticket'
+                        ? (row.holderName ?? trans('Ticket without holder'))
+                        : row.kind === 'extra'
+                          ? trans('Extra seat :number', {
+                                number: String(row.number),
+                            })
+                          : trans('Seat :number', {
+                                number: String(row.number),
+                            }),
+            }),
+        );
 
         prefill();
     } catch {
@@ -228,7 +240,9 @@ function submit(): void {
     <Dialog v-model:open="open">
         <DialogContent class="sm:max-w-xl">
             <DialogHeader>
-                <DialogTitle>{{ $t('Assign seats') }}</DialogTitle>
+                <DialogTitle>{{
+                    props.rowMode ? $t('Seats in the row') : $t('Assign seats')
+                }}</DialogTitle>
                 <DialogDescription>
                     {{ props.claim?.registrantName ?? '' }}
                 </DialogDescription>

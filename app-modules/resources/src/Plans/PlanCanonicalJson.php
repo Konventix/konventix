@@ -9,8 +9,8 @@ use Konventix\Resources\Data\PlanDocumentData;
 
 /**
  * The export form of a plan document (design §6.4): keys sorted at every
- * level, elements ordered by id, whole floats written as integers, pretty
- * printed with one trailing newline. Two exports of the same plan are
+ * level, elements and rows ordered by id, whole floats written as integers,
+ * pretty printed with one trailing newline. Two exports of the same plan are
  * byte-identical, so a committed example document diffs cleanly and a
  * re-import of an export changes nothing.
  */
@@ -49,19 +49,31 @@ final class PlanCanonicalJson
         /** @var array<string, mixed> $normalized */
         $normalized = self::normalize($document);
 
-        if (isset($normalized['elements']) && is_array($normalized['elements'])) {
-            $elements = array_values($normalized['elements']);
-            usort(
-                $elements,
-                fn (mixed $a, mixed $b): int => strcmp(
-                    (string) (is_array($a) ? ($a['id'] ?? '') : ''),
-                    (string) (is_array($b) ? ($b['id'] ?? '') : ''),
-                ),
-            );
-            $normalized['elements'] = $elements;
+        foreach (['elements', 'seatRows'] as $key) {
+            if (isset($normalized[$key]) && is_array($normalized[$key])) {
+                $normalized[$key] = self::orderedById($normalized[$key]);
+            }
         }
 
         return $normalized;
+    }
+
+    /**
+     * @param  array<mixed>  $entries
+     * @return list<mixed>
+     */
+    private static function orderedById(array $entries): array
+    {
+        $entries = array_values($entries);
+        usort(
+            $entries,
+            fn (mixed $a, mixed $b): int => strcmp(
+                (string) (is_array($a) ? ($a['id'] ?? '') : ''),
+                (string) (is_array($b) ? ($b['id'] ?? '') : ''),
+            ),
+        );
+
+        return $entries;
     }
 
     private static function normalize(mixed $value): mixed

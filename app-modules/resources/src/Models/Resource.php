@@ -24,7 +24,9 @@ use Konventix\Resources\Database\Factories\ResourceFactory;
  * the element id in the plan document: `plan_id`, `ref`, `zone_id`,
  * `group_id`, `accessible`, `blocked` and `neighbors` are the projection
  * `SavePlan` maintains, and `is_published` of a plan-placed resource is
- * derived from the plan. Plan-less resources (booths, devices) keep
+ * derived from the plan. So are `seat_row_id` and `seat_row_position`: the
+ * row the place is in (ADR-0090) and its 1-based position there, in the
+ * natural order of the refs. Plan-less resources (booths, devices) keep
  * `plan_id` null and the manual flag.
  *
  * Soft-deleted: a removed place keeps its booking history. The default
@@ -48,6 +50,8 @@ use Konventix\Resources\Database\Factories\ResourceFactory;
  * @property bool $blocked
  * @property list<string>|null $neighbors
  * @property string|null $origin_id
+ * @property string|null $seat_row_id
+ * @property int|null $seat_row_position
  * @property Carbon|null $deleted_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -73,6 +77,8 @@ class Resource extends Model
         'blocked',
         'neighbors',
         'origin_id',
+        'seat_row_id',
+        'seat_row_position',
     ];
 
     /**
@@ -137,6 +143,7 @@ class Resource extends Model
             'accessible' => 'boolean',
             'blocked' => 'boolean',
             'neighbors' => 'array',
+            'seat_row_position' => 'integer',
         ];
     }
 

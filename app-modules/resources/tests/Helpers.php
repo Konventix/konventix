@@ -13,7 +13,9 @@ use Konventix\Competition\Events\EntrantUpdated;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventSeatNamesPolicyChanged;
 use Konventix\Event\Events\VenueAssigned;
+use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\ActorContext;
@@ -24,12 +26,16 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Seating\RowHoldRequest;
+use Konventix\Platform\Seating\RowHoldResult;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Resources\Actions\ConfirmResourceBooking;
+use Konventix\Resources\Actions\ConfirmRowClaim;
 use Konventix\Resources\Actions\HoldResourceBooking;
+use Konventix\Resources\Actions\HoldRowForRegistration;
 use Konventix\Resources\Actions\SavePlan;
 use Konventix\Resources\Data\PlanConflictResolutionData;
 use Konventix\Resources\Data\PlanDocumentData;
@@ -52,6 +58,7 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\ResourceType;
+use Konventix\Resources\Models\SeatRow;
 use Prometheus\CollectorRegistry;
 use Prometheus\RenderTextFormat;
 use Spatie\Permission\PermissionRegistrar;
@@ -1343,4 +1350,318 @@ function seatingEntrantAnnounced(string $brandId, array $ids, array $members, st
         state: $state,
         at: $at ?? now()->toIso8601String(),
     ));
+}
+
+/**
+ * A seat row entry of a plan document (ADR-0090, D-RES-09). The id is a
+ * fresh ULID unless the test names one. Appended by #610.
+ *
+ * @return array{id: string, label: string, groupsOnly: bool}
+ */
+function seatingRawRow(string $label, bool $groupsOnly = false, ?string $id = null): array
+{
+    return ['id' => $id ?? (string) Str::ulid(), 'label' => $label, 'groupsOnly' => $groupsOnly];
+}
+
+/**
+ * A plan document with rows. `seatingDocument()` takes elements only; the
+ * places of a row carry `seatRowId` themselves. Appended by #610.
+ *
+ * @param  list<array<string, mixed>>  $elements
+ * @param  list<array{id: string, label: string, groupsOnly: bool}>  $rows
+ */
+function seatingRowDocument(array $elements, array $rows): PlanDocumentData
+{
+    return PlanDocumentData::from([...seatingRawDocument($elements), 'seatRows' => array_values($rows)]);
+}
+
+/**
+ * Saves `$count` places A-01… in one row, plus the row, and returns the
+ * pieces a row test needs: the plan's places by ref, the row entry and the
+ * document. Appended by #610.
+ *
+ * @return array{document: PlanDocumentData, places: list<array<string, mixed>>, row: array{id: string, label: string, groupsOnly: bool}}
+ */
+function seatingSaveRow(Plan $plan, string $resourceTypeId, int $count = 3, string $label = 'Row 1', bool $groupsOnly = false, string $prefix = 'A'): array
+{
+    $row = seatingRawRow($label, $groupsOnly);
+    $places = [];
+
+    for ($i = 1; $i <= $count; $i++) {
+        $places[] = seatingPlace($resourceTypeId, sprintf('%s-%02d', $prefix, $i), ['x' => ($i - 1) * 1000, 'seatRowId' => $row['id']]);
+    }
+
+    $document = seatingRowDocument($places, [$row]);
+    seatingSave($plan, $document);
+
+    return ['document' => $document, 'places' => $places, 'row' => $row];
+}
+
+/**
+ * A claim that holds a row, the way #612 will make one: the factory row, in
+ * the given state. Appended by #610.
+ */
+function seatingRowClaim(string $eventId, string $seatRowId, ClaimState $state = ClaimState::Placed): ResourceClaim
+{
+    return ResourceClaim::factory()->forEvent($eventId)->forRow($seatRowId)->create(['state' => $state]);
+}
+
+/**
+ * A row of `$seats` places on `$plan`, written the way `SavePlan`'s
+ * projection leaves it: the `resource_seat_rows` row and its places with
+ * `seat_row_id` and their position. Appended by #612.
+ *
+ * @return array{row: SeatRow, places: list<resource>}
+ */
+function seatingRowOfPlaces(Plan $plan, ResourceType $type, int $seats, string $label, bool $groupsOnly = false, ?string $prefix = null): array
+{
+    $row = SeatRow::factory()->forPlan($plan)->create(['label' => $label, 'groups_only' => $groupsOnly, 'seat_count' => $seats]);
+    $prefix ??= 'R'.Str::upper(Str::random(3));
+    $places = [];
+
+    for ($i = 1; $i <= $seats; $i++) {
+        $places[] = seatingPlaceRow($plan, $type, sprintf('%s-%02d', $prefix, $i), ['seat_row_id' => $row->id, 'seat_row_position' => $i]);
+    }
+
+    return ['row' => $row, 'places' => $places];
+}
+
+/**
+ * What a row ticket's submission asks for (ADR-0090). Appended by #612.
+ *
+ * @param  list<string>  $categoryIds
+ */
+function seatingRowHoldRequest(string $brandId, string $eventId, array $categoryIds, int $min = 6, int $max = 10, bool $clocked = true, bool $awaitingApproval = false, ?string $registrationId = null): RowHoldRequest
+{
+    return new RowHoldRequest(
+        brandId: $brandId,
+        eventId: $eventId,
+        registrationId: $registrationId ?? (string) Str::ulid(),
+        registrantUserId: (string) Str::ulid(),
+        resourceTypeIds: $categoryIds,
+        minSeats: $min,
+        maxSeats: $max,
+        clocked: $clocked,
+        awaitingApproval: $awaitingApproval,
+    );
+}
+
+/** The checkout's row hold, through the real Action. Appended by #612. */
+function seatingHoldRow(RowHoldRequest $request): ?RowHoldResult
+{
+    return app(HoldRowForRegistration::class)->handle($request);
+}
+
+/**
+ * A row grant (ADR-0090, #611) in the payload shape of `RegistrationConfirmed`.
+ * Appended by #612.
+ *
+ * @param  list<string>  $resourceTypeIds
+ * @return array<string, mixed>
+ */
+function seatingRowGrantPayload(array $resourceTypeIds, int $min = 6, int $max = 10): array
+{
+    return [
+        'kind' => 'seating',
+        'role' => 'row',
+        'quantity' => 1,
+        'resource_type_id' => null,
+        'resource_type_ids' => $resourceTypeIds,
+        'seating_mode' => 'pick',
+        'row_seats_min' => $min,
+        'row_seats_max' => $max,
+    ];
+}
+
+/**
+ * The occupying bookings of a claim, in id order. Appended by #612.
+ *
+ * @return Collection<int, ResourceBooking>
+ */
+function seatingClaimBookings(string $claimId): Collection
+{
+    return ResourceBooking::withoutBrandScope()
+        ->where('claim_id', $claimId)
+        ->whereIn('state', BookingState::occupyingValues())
+        ->orderBy('id')
+        ->get();
+}
+
+// --- the row display (#615) ---------------------------------------------------------
+
+/**
+ * A listed event with a published plan of `$places` places in one row, the
+ * way `SavePlan`'s projection leaves it.
+ *
+ * @return array{eventId: string, plan: Plan, places: list<BookableResource>, type: ResourceType, row: SeatRow, window: ResourceEventWindow}
+ */
+function rowDisplayScene(Brand $brand, int $places = 4, string $label = 'Reihe 3', bool $groupsOnly = false): array
+{
+    $scene = seatplanBlockScene($brand, places: $places);
+    $row = SeatRow::factory()->forPlan($scene['plan'])->create(['label' => $label, 'seat_count' => $places, 'groups_only' => $groupsOnly]);
+
+    foreach ($scene['places'] as $index => $place) {
+        $place->forceFill(['seat_row_id' => $row->id, 'seat_row_position' => $index + 1])->save();
+    }
+
+    return [...$scene, 'row' => $row, 'window' => seatingWindow($scene['eventId'], $brand->getKey())];
+}
+
+/**
+ * A row ticket's claim holding every place of the row, unpicked.
+ *
+ * @return array{claim: ResourceClaim, registrationId: string, registrantId: string, bookings: list<ResourceBooking>}
+ */
+function rowDisplayTake(array $scene, ?string $groupName = null, BookingState $state = BookingState::Confirmed, ?string $registrantId = null): array
+{
+    $registrationId = (string) Str::ulid();
+    $registrantId ??= (string) Str::ulid();
+    $claim = ResourceClaim::factory()
+        ->forEvent($scene['eventId'])
+        ->forRegistration($registrationId)
+        ->forRegistrant($registrantId)
+        ->forResourceTypes($scene['type']->id)
+        ->forRow($scene['row']->id, 2, 10, $groupName)
+        ->create(['state' => ClaimState::Placed, 'quantity' => count($scene['places'])]);
+
+    $bookings = [];
+
+    foreach ($scene['places'] as $place) {
+        $bookings[] = seatingBooking($place, $scene['window'], $registrationId, $claim, $state);
+    }
+
+    return ['claim' => $claim, 'registrationId' => $registrationId, 'registrantId' => $registrantId, 'bookings' => $bookings];
+}
+
+/** The holder of a ticket of the row ticket picks the place of booking `$index`. */
+function rowDisplayPick(array $take, int $index, ?string $holderId): void
+{
+    $admission = seatingAdmission($take['registrationId'], $take['claim']->event_id, holderUserId: $holderId, buyerUserId: $take['registrantId']);
+    $take['bookings'][$index]->forceFill(['admission_id' => $admission->getKey()])->save();
+}
+
+/** A person who opted in to being named and told Resources so (ADR-0089). */
+function rowDisplayPerson(string $handle, string $name = 'Berta Beispiel', bool $shares = true): User
+{
+    $user = User::factory()->create([
+        'name' => $name,
+        'email' => $handle.'@private-mail.example',
+        'username' => $handle,
+        'show_seat_publicly' => $shares,
+    ]);
+
+    event(new UserProfileUpdated(
+        userId: (string) $user->getKey(),
+        email: $user->email,
+        displayName: $user->name,
+        username: $handle,
+        tagline: null,
+        statusEmoji: null,
+        socialLinks: [],
+        visibility: 'internal',
+        listedInAttendees: false,
+        locale: null,
+        updatedAt: now()->toIso8601String(),
+        showSeatPublicly: $shares,
+    ));
+
+    return $user;
+}
+
+function rowDisplayNames(array $scene, Brand $brand, bool $on): void
+{
+    event(new EventSeatNamesPolicyChanged(eventId: $scene['eventId'], brandId: $brand->getKey(), seatNamesPublic: $on));
+}
+
+/** @return array<string, mixed> */
+function rowDisplayOccupancy(object $test, array $scene): array
+{
+    return $test->getJson('/seatplans/'.$scene['eventId'].'/'.$scene['plan']->id.'/occupancy')->assertOk()->json();
+}
+
+/** @return list<string> */
+function rowDisplayIds(array $scene): array
+{
+    return array_map(fn ($place): string => (string) $place->getKey(), $scene['places']);
+}
+
+/**
+ * A confirmed row ticket (ADR-0090): a row of `$seats` places A-01… on a
+ * published plan of a fresh event, held by the checkout's real Action without
+ * a clock and confirmed by the real `ConfirmRowClaim`, plus `$people` tickets
+ * in Resources' read model, each with a holder of its own (none when
+ * `$handedOut` is false). Every place is the claim's, unbound — nobody has
+ * picked yet. Appended by #613.
+ *
+ * @return array{eventId: string, window: ResourceEventWindow, type: ResourceType, plan: Plan, row: SeatRow, places: list<resource>, claim: ResourceClaim, registrationId: string, buyerId: string, admissions: list<ResourceAdmission>}
+ */
+function seatingRowTicket(Brand $brand, int $seats = 4, int $people = 3, int $min = 2, int $max = 10, bool $confirm = true, bool $handedOut = true, ?string $buyerId = null): array
+{
+    $eventId = (string) Str::ulid();
+    $window = seatingWindow($eventId, $brand->id);
+    $type = seatingCategory($eventId);
+    $plan = seatingPlan($eventId, ['published_at' => now()]);
+    ['row' => $row, 'places' => $places] = seatingRowOfPlaces($plan, $type, $seats, 'Reihe 1', prefix: 'A');
+    $buyerId ??= (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    $held = seatingHoldRow(new RowHoldRequest(
+        brandId: $brand->id,
+        eventId: $eventId,
+        registrationId: $registrationId,
+        registrantUserId: $buyerId,
+        resourceTypeIds: [$type->id],
+        minSeats: $min,
+        maxSeats: $max,
+        clocked: false,
+        awaitingApproval: false,
+    ));
+
+    if ($held === null) {
+        throw new RuntimeException('The row ticket scene found no row.');
+    }
+
+    if ($confirm) {
+        app(ConfirmRowClaim::class)->handle($registrationId, $eventId, $brand->id, $buyerId, [seatingRowGrantPayload([$type->id], $min, $max)]);
+    }
+
+    $admissions = [];
+
+    if ($confirm) {
+        for ($i = 0; $i < $people; $i++) {
+            $admissions[] = seatingAdmission($registrationId, $eventId, $handedOut ? (string) Str::ulid() : null, $buyerId);
+        }
+    }
+
+    return [
+        'eventId' => $eventId,
+        'window' => $window,
+        'type' => $type,
+        'plan' => $plan,
+        'row' => $row,
+        'places' => $places,
+        'claim' => ResourceClaim::withoutBrandScope()->findOrFail($held->claimId),
+        'registrationId' => $registrationId,
+        'buyerId' => $buyerId,
+        'admissions' => $admissions,
+    ];
+}
+
+/**
+ * Which ticket each place of a row claim is bound to, by ref — null for an
+ * unpicked place. Appended by #613.
+ *
+ * @return array<string, string|null>
+ */
+function seatingRowBindings(string $claimId): array
+{
+    $bindings = [];
+
+    foreach (seatingClaimBookings($claimId) as $booking) {
+        $bindings[(string) Resource::withoutBrandScope()->whereKey($booking->resource_id)->value('ref')] = $booking->admission_id;
+    }
+
+    ksort($bindings, SORT_NATURAL);
+
+    return $bindings;
 }

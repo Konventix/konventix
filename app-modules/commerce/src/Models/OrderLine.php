@@ -40,6 +40,13 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * Actions move it (`MarkLinePrepared`, `HandOverLines`); every other line
  * keeps `null`.
  *
+ * `payment_methods`, `default_payment_method` and `terms_days` (ADR-0091
+ * point 5) are the registration type's choice as its cart line held it,
+ * copied by `PlaceOrderFromCart`, so the pay pages of an existing order can
+ * offer what the checkout offered (#618). A direct order — an invoice-only
+ * type's, whose route is its invoice (ADR-0080 point 2, ADR-0081 point 1) —
+ * and every product or deposit line carry none: null is no narrowing.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $order_id
@@ -56,6 +63,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property numeric-string $line_tax
  * @property numeric-string $line_gross
  * @property array<string, mixed>|null $binding_context
+ * @property list<string>|null $payment_methods the type's payment methods from the cart line (ADR-0091), null for no narrowing
+ * @property string|null $default_payment_method the type's pre-selected method (ADR-0091), null for none
+ * @property int|null $terms_days the type's payment terms in days (ADR-0091), null where no type said
  * @property int $stock_released units an operator put back into stock on cancel/refund (#190)
  * @property FulfillmentStatus|null $fulfillment_status
  * @property int $handed_over_quantity
@@ -100,6 +110,11 @@ class OrderLine extends Model
      */
     protected $attributes = [
         'binding_context' => null,
+        // ADR-0091: copied from the cart line at checkout; null — no
+        // narrowing — on every other line.
+        'payment_methods' => null,
+        'default_payment_method' => null,
+        'terms_days' => null,
         'stock_released' => 0,
         // ADR-0079: undiscounted unless a coupon says otherwise — and
         // readable straight after a create that never named it (strict
@@ -127,6 +142,9 @@ class OrderLine extends Model
         'line_tax',
         'line_gross',
         'binding_context',
+        'payment_methods',
+        'default_payment_method',
+        'terms_days',
     ];
 
     /**
@@ -138,6 +156,17 @@ class OrderLine extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    /**
+     * The payment methods this line allows (ADR-0091 point 4), or null for
+     * no narrowing: every account the brand offers, and not invoice.
+     *
+     * @return list<string>|null
+     */
+    public function allowedPaymentMethods(): ?array
+    {
+        return $this->payment_methods === [] ? null : $this->payment_methods;
     }
 
     /**
@@ -175,6 +204,9 @@ class OrderLine extends Model
             // carries it; Compliance is the only module that knows what any
             // of its keys mean.
             'binding_context' => 'array',
+            // ADR-0091: the type's methods as the cart line held them.
+            'payment_methods' => 'array',
+            'terms_days' => 'integer',
         ];
     }
 

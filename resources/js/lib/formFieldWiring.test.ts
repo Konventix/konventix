@@ -138,7 +138,7 @@ const FIELD_WIRED_FILES: Record<string, number> = {
     '/app-modules/registration/resources/js/components/EntryConditionCheckbox.vue': 1,
     '/app-modules/compliance/resources/js/components/CheckoutConsent.vue': 1,
     '/app-modules/compliance/resources/js/components/RegistrationConsent.vue': 1,
-    '/app-modules/commerce/resources/js/components/CartBillingFields.vue': 4,
+    '/app-modules/commerce/resources/js/components/CartBillingFields.vue': 6,
     '/app-modules/commerce/resources/js/components/CartCoupons.vue': 1,
     '/app-modules/commerce/resources/js/pages/cart/Show.vue': 3,
     '/app-modules/commerce/resources/js/pages/cart/Confirm.vue': 1,
@@ -182,6 +182,7 @@ const VISIT_FOCUS_FILES: Record<string, number> = {
     '/app-modules/commerce/resources/js/components/CartCoupons.vue': 1,
     '/app-modules/commerce/resources/js/pages/cart/Confirm.vue': 1,
     '/app-modules/commerce/resources/js/pages/pay/Confirm.vue': 1,
+    '/app-modules/commerce/resources/js/pages/pay/Order.vue': 1,
     '/app-modules/commerce/resources/js/pages/shop/Show.vue': 1,
     '/resources/js/pages/settings/Profile.vue': 2,
     '/resources/js/components/PasskeyList.vue': 1,
@@ -191,13 +192,14 @@ describe('form errors reach the field (#180)', () => {
     const files = Object.entries(FIELD_WIRED_FILES);
 
     /**
-     * The purchase path in full (plan 2026-09-25): 72 tags in 28 files —
-     * 51 in 18 pages plus 21 in 10 components (the profile's disclosure
-     * consents moved into `ProfileDisclosureFields`, F2c).
+     * The purchase path in full (plan 2026-09-25): 74 tags in 28 files —
+     * 51 in 18 pages plus 23 in 10 components (the profile's disclosure
+     * consents moved into `ProfileDisclosureFields`, F2c; the invoice's
+     * organization and VAT ID in `CartBillingFields`, #619).
      */
     it('covers the whole purchase path', () => {
         expect(files).toHaveLength(28);
-        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(72);
+        expect(files.reduce((sum, [, count]) => sum + count, 0)).toBe(74);
     });
 
     it('finds every listed file with its InputError count', () => {

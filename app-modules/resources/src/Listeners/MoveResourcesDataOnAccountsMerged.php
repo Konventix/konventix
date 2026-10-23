@@ -10,6 +10,7 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceCompetitionEntrant;
+use Konventix\Resources\Models\ResourceRowReminder;
 use Konventix\Resources\Support\PublicSeatNames;
 
 /**
@@ -27,6 +28,11 @@ use Konventix\Resources\Support\PublicSeatNames;
  * too: Competition moves its own memberships on the same event and
  * announces nothing, so the merged-away id is replaced in every member list
  * here — once, if both accounts were on the same roster.
+ *
+ * The row-seat reminders' receipts (#614, `resource_row_reminders`) follow the
+ * person too, so a reminder the closed account already got is not sent to the
+ * survivor again; where both accounts hold the receipt of the same claim and
+ * stage (the unique key), the closed account's is dropped.
  *
  * And the public seat plan's names (ADR-0089): the places now belong to the
  * surviving account, whose consent alone decides whether they are named, so
@@ -56,6 +62,8 @@ final class MoveResourcesDataOnAccountsMerged
             ->where('holder_id', $from)
             ->update(['holder_id' => $to]));
 
+        $report->record(self::MODULE, 'Row seat reminders', $this->moveReminderReceipts($from, $to));
+
         $entries = ResourceCompetitionEntrant::withoutBrandScope()->whereJsonContains('member_user_ids', $from)->get();
 
         foreach ($entries as $entrant) {
@@ -68,5 +76,32 @@ final class MoveResourcesDataOnAccountsMerged
         }
 
         $report->record(self::MODULE, 'Tournament rosters (seat plan)', $entries->count());
+    }
+
+    /**
+     * @return int how many receipts moved to the surviving account
+     */
+    private function moveReminderReceipts(string $from, string $to): int
+    {
+        $moved = 0;
+
+        foreach (ResourceRowReminder::withoutBrandScope()->where('user_id', $from)->get() as $receipt) {
+            $survivorHasIt = ResourceRowReminder::withoutBrandScope()
+                ->where('claim_id', $receipt->claim_id)
+                ->where('stage', $receipt->stage)
+                ->where('user_id', $to)
+                ->exists();
+
+            if ($survivorHasIt) {
+                $receipt->delete();
+
+                continue;
+            }
+
+            $receipt->forceFill(['user_id' => $to])->save();
+            $moved++;
+        }
+
+        return $moved;
     }
 }

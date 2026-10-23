@@ -289,6 +289,7 @@ defineExpose({
                         : undefined
                 "
                 @close="selectedPlaceId = null"
+                @saved="live.refresh()"
             >
                 <template v-if="$slots['place-actions']" #actions>
                     <slot

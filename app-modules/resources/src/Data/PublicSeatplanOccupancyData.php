@@ -23,6 +23,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * belongs to — a place that changes hands loses the name in the same few
  * seconds. `namesEnabled` is the event's switch alone, so the page can say
  * that names are shown when none has been given yet.
+ *
+ * A place a row ticket holds is `blocked` here, whoever holds it, and
+ * `rowBlocks` says which blocked places are one row ticket's (ADR-0090,
+ * D-RES-14) — with the buyer's group name only while the event's switch is on,
+ * like the handles. The names may then also sit on blocked places: the picked
+ * seats of such a row, and never an unpicked one.
  */
 #[TypeScript]
 final class PublicSeatplanOccupancyData extends Data
@@ -30,6 +36,7 @@ final class PublicSeatplanOccupancyData extends Data
     /**
      * @param  array<string, PublicPlaceState>  $places
      * @param  array<string, PublicSeatNameData>  $names
+     * @param  list<PublicRowBlockData>  $rowBlocks
      */
     public function __construct(
         public readonly string $eventId,
@@ -43,5 +50,9 @@ final class PublicSeatplanOccupancyData extends Data
         /** @var array<string, PublicSeatNameData> */
         #[DataCollectionOf(PublicSeatNameData::class)]
         public readonly array $names = [],
+
+        /** @var list<PublicRowBlockData> */
+        #[DataCollectionOf(PublicRowBlockData::class)]
+        public readonly array $rowBlocks = [],
     ) {}
 }

@@ -206,7 +206,7 @@ async function copyInviteLink(): Promise<void> {
                     <Armchair class="size-4" aria-hidden="true" />
                     {{
                         $t('Seat :seat', {
-                            seat: props.admission.seat.placeLabel,
+                            seat: props.admission.seat.wording,
                         })
                     }}
                 </span>

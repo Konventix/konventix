@@ -13,7 +13,11 @@ let counter = 0;
 const newId = (): string => `S${String(++counter).padStart(25, '0')}`;
 
 function emptyDocument(): PlanDocument {
-    return { schema: 'konventix.plan/v1', elements: [] } as PlanDocument;
+    return {
+        schema: 'konventix.plan/v1',
+        elements: [],
+        seatRows: [],
+    } as PlanDocument;
 }
 
 describe('stationAt', () => {
@@ -67,6 +71,7 @@ describe('the station tool', () => {
         const store = createPlanStore({
             schema: 'konventix.plan/v1',
             elements: [newElement('group', 'g1', { label: 'A' })],
+            seatRows: [],
         } as PlanDocument);
         const actions = usePlanEditorActions(store, [], () => undefined);
 

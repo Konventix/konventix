@@ -532,8 +532,14 @@ class SeedDemoDataCommand extends Command
 
         // F5b (D-COM-25): a LAN sells drinks to collect at the event, and
         // that needs the event's one pickup point on its published plan.
+        // #612 (ADR-0090): and a row of seats on it for the demo row ticket,
+        // which takes it at its checkout in the registrations below.
+        $rowSeatType = null;
+
         if ($archetype === EventArchetype::Lan) {
             $this->inBrand($brand, fn () => $this->resources->seedPickupPoint($plan));
+            $rowSeatType = $catalogue[$archetype->floorPlanResourceTypeName()];
+            $this->inBrand($brand, fn () => $this->resources->seedClanRow($plan, $rowSeatType));
         }
 
         $confirmed = $this->inBrand($brand, fn (): Collection => $this->registrations->handle(
@@ -543,6 +549,7 @@ class SeedDemoDataCommand extends Command
             $boothType,
             $admin,
             $archetype,
+            $rowSeatType,
         ));
 
         $this->inBrand($brand, fn () => $this->commerce->handle($brand, $event, $members, $registrationsPerEvent));

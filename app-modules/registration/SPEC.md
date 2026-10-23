@@ -265,9 +265,9 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `RegistrationSubmitted` | A registration form is accepted and persisted | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `settlement`, `confirmation_gate`, `submitted_at` |
 | `RegistrationApproved` | A reviewer approves a registration on an `approval: required` type | `registration_id`, `approved_by_user_id`, `approved_at` |
 | `RegistrationRejected` | A reviewer rejects it | `registration_id`, `rejected_by_user_id`, `reason_code`, `rejected_at` |
-| `RegistrationConfirmed` | The type's `confirmation_gate` has been passed — the one event that materializes entitlements | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `confirmed_at`, `grants` (list of `{kind, role, quantity, resource_type_id, resource_type_ids, seating_mode}` scalars; `resource_type_ids` and `seating_mode` are set on `kind: seating` only). `quantity` is the grant's own multiplicity **times the registration's quantity** — multiplied here and nowhere else. Trailing, optional: `entry_condition_keys` (ADR-0066) and `registration_type_name` (#329, the type's name at confirmation, for Admission's attendee list; null from an emitter that predates it) |
-| `RegistrationAwaitingDeferredSettlement` (ADR-0071) | The payer chose to settle later (bank transfer or at the entrance) and approval no longer stands in the way; the registration stays unconfirmed with `payment_status = pending`. Emitted once — on the first deferral, or on approval of a registration already deferred. Resources consumes it like `RegistrationConfirmed`; Admission deliberately does not | `registration_id`, `brand_id`, `event_id`, `registration_type_id`, `registrant_user_id`, `provider`, `grants` (same shape and multiplication as `RegistrationConfirmed`), `awaiting_since` |
-| `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030. The initial request is one line at the registration's own `quantity` and the type's **per-unit** net, so the cart and the order both multiply; an amendment sends the delta's own lines), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218) |
+| `RegistrationConfirmed` | The type's `confirmation_gate` has been passed — the one event that materializes entitlements | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `confirmed_at`, `grants` (list of `{kind, role, quantity, resource_type_id, resource_type_ids, seating_mode, row_seats_min, row_seats_max}` scalars; `resource_type_ids` and `seating_mode` are set on `kind: seating` only, the trailing `row_seats_min`/`row_seats_max` on a row grant only — null everywhere else, #611). `quantity` is the grant's own multiplicity **times the registration's quantity** — multiplied here and nowhere else. Trailing, optional: `entry_condition_keys` (ADR-0066) and `registration_type_name` (#329, the type's name at confirmation, for Admission's attendee list; null from an emitter that predates it) |
+| `RegistrationAwaitingDeferredSettlement` (ADR-0071) | The payer chose to settle later (bank transfer or at the entrance) and approval no longer stands in the way; the registration stays unconfirmed with `payment_status = pending`. Emitted once — on the first deferral, or on approval of a registration already deferred. Resources consumes it like `RegistrationConfirmed`; Admission deliberately does not | `registration_id`, `brand_id`, `event_id`, `registration_type_id`, `registrant_user_id`, `provider`, `grants` (same shape and multiplication as `RegistrationConfirmed`), `awaiting_since`, and the trailing optional `due_on` (the bank transfer's calendar day as Commerce announced it, null at the entrance — row tickets' pending list shows it, #614) |
+| `RegistrationSettlementRequested` | A registration on a `settlement` of `instant` or `invoice` needs an order. **Gate-dependent emission:** `on_payment` types emit at submission (paying must precede confirming), all other gates emit at confirmation — the two points partition, no double emission. A priced amendment emits a third time, keyed on itself. `external` never emits: money moves off-platform, and door payment is a Commerce POS concern (ADR-0018) | `registration_id`, `registration_type_id`, `event_id`, `brand_id`, `settlement`, `billing_party` (scalars incl. address, `country_code`, `vat_id`), `lines` (list of `{label, quantity, unit_amount_net, tax_class}` — the declared tax *class*, never a rate: Commerce resolves the rate and treatment, ADR-0017/ADR-0030. The initial request is one line at the registration's own `quantity` and the type's **per-unit** net, so the cart and the order both multiply; an amendment sends the delta's own lines), `price_display` (`net` / `gross`), `terms_days`, `requested_at`, `request_key` (the ULID of whatever requested settlement — the registration for the initial request, the amendment for a delta; Commerce's order idempotency key, ADR-0036), `saleStartsAt`/`saleEndsAt` (nullable ISO-8601 instants. Null means *not window-bound*: the window travels only with a fresh registration, never with a waitlist conversion, a post-approval confirmation or a priced amendment, #218), `paymentMethods`/`defaultPaymentMethod` (the type's payment methods and pre-selected one, taken off the type at every request; null list = *no narrowing*, which an empty list always travels as — ADR-0091, #616) |
 | `RegistrationAmended` | Grants are added to an already-confirmed registration (ADR-0036). Always emitted; the money side is separate and conditional, so a free amendment — crew that comes with an exhibitor's package — emits only this | `registration_id`, `amendment_id`, `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `grants` (**only the added** grants, same scalar shape as `RegistrationConfirmed`), `amended_at` |
 | `RegistrationCancelled` | The contractual act is cancelled by organizer or registrant | `registration_id`, `cancelled_by_user_id`, `reason_code`, `cancelled_at` |
 | `RegistrationQuantityReduced` | An operator took units off a **confirmed** registration (D-REG-15) — the subtractive counterpart of `RegistrationAmended`, and the only partial cancellation there is | `registration_id`, `reduction_id` (the idempotency key downstream modules key on), `registration_type_id`, `event_id`, `brand_id`, `registrant_user_id`, `removed_units`, `previous_quantity`, `new_quantity`, `removed_grants` (**only what is taken away**, same scalar shape as `RegistrationConfirmed.grants` and already multiplied by `removed_units`), `reason_code`, `reduced_by_user_id`, `reduced_at`. **Consumer ordering is part of the contract:** Admission's listener is synchronous and throws when fewer than `removed_units` admissions are free, Commerce's is queued `afterCommit` — so a refused revocation rolls the whole reduction back and refunds nothing |
@@ -291,7 +291,7 @@ maintains from them.
 |---|---|---|
 | `OrderPaid` | Commerce | The decisive input for `confirmation_gate: on_payment` on a **direct** order (`settles_type` other than `cart`) — set payment status to paid and, only if the gate says so, confirm the registration (ADR-0006). Approval stays a precondition: on an `approval: required` type whose payment lands before review, the payment is recorded but confirmation waits for `ApproveRegistration`. A `settles_type: 'cart'` order no longer confirms from this event alone — see `OrderLineSettled` |
 | `OrderLineSettled` (ADR-0047 point 4, Task 11) | Commerce | The counterpart of `OrderPaid` for a cart checkout, whose order settles a mix of products and registrations that `OrderPaid` alone cannot tell apart: a `kind: 'registration'` line runs the same `RecordOrderPaidForRegistration` `OrderPaid` does, keyed by the line's own `ref_id`; a `kind: 'product'` line is Commerce's own business and is ignored |
-| `OrderSettlementDeferred`, `OrderLineSettlementDeferred` (ADR-0071) | Commerce | Records `settlement_deferred_via` (`bank_transfer` \| `on_site`) and clears `cart_hold_expires_at`; `status` and `payment_status` stay. A direct order through the order-level event, a cart order's `registration` lines through the per-line twin. Announces `RegistrationAwaitingDeferredSettlement` once, for a not-yet-confirmed registration whose approval is satisfied. `OrderPaid` still confirms; `CancelRegistration` clears the field |
+| `OrderSettlementDeferred`, `OrderLineSettlementDeferred` (ADR-0071) | Commerce | Records `settlement_deferred_via` (`bank_transfer` \| `on_site`) and, beside it, `settlement_deferred_due_on` (the event's `dueOn`, so an announcement made on approval still carries the day; a new start replaces it, #614), and clears `cart_hold_expires_at`; `status` and `payment_status` stay. A direct order through the order-level event, a cart order's `registration` lines through the per-line twin. Announces `RegistrationAwaitingDeferredSettlement` once, for a not-yet-confirmed registration whose approval is satisfied. `OrderPaid` still confirms; `CancelRegistration` clears both fields |
 | `PaymentReceived`, `InvoiceOverdue` (proposed) | Commerce | Keep the payment status of invoice-settled registrations current without touching their confirmation status |
 | `PaymentReversed`, `OrderLineReversed` (ADR-0057 point 5) | Commerce | Settled money left again — a Rücklastschrift, a lost dispute, an external refund. `payment_status` goes back to `pending` and `RegistrationPaymentStatusChanged` says so, while `status` stays `confirmed` and the quota stays held: ADR-0005's two independent fields exist for exactly this, and a bank error two days before the event does not throw a confirmed person out. The per-line event is a cart order's, exactly as `OrderLineSettled` is to `OrderPaid`. Registration never reads a reversal row |
 | `OrderCancelled`, `OrderLineCancelled`, `OrderRefunded` (ADR-0057 point 5) | Commerce | The order no longer stands at all, so the contractual act ends too: `OrderCancelled` with reason `reversal_unpaid` (the repayment deadline passed and Commerce's sweep cancelled) cancels through `CancelRegistration` with reason `payment_reversed`, and `OrderRefunded` with `whole: true` does the same with reason `order_refunded` — the gap ADR-0037 left open. `OrderLineCancelled` is the per-line counterpart for a cart order, whose own `OrderCancelled` cannot say which lines it undid, exactly as `OrderLineSettled` is to `OrderPaid`. `CancelRegistrationOnOrderLineCancelled` now maps two reasons — `reversal_unpaid` to `payment_reversed` and `order_refunded` (a cart order's whole refund) to `order_refunded` — the same codes the order-level listener writes, so the audit column does not depend on which kind of order paid. Either way the quota is released and the waitlist promotes. Any other cancellation reason — except `payment_window_expired` and `registration_cancelled`, which the next row governs — a `product` line, and a partial refund leave the registration standing |
@@ -433,6 +433,144 @@ listeners, navigation, and its GDPR exporter through
 
 Registration is also the module a brand configures first: types and quotas must
 exist before Admission, Commerce, or Resources have anything to work on.
+
+## Row tickets (0.35.0 — ADR-0090)
+
+Decision log Round 12 (D-REG-27 … D-REG-31), design
+`docs/superpowers/specs/2026-10-22-row-tickets-design.md` §5, slices #611
+and #612. #611 built the grant and its guards, the seat units with their
+ledger, the indivisibility, the waitlist refusal and the figures; #612 the row
+taken at submission (`RowSeating::holdRow()`), the sold-out state of the form
+and the block and the deadlock answer.
+
+- **The row grant** (D-REG-27, D-REG-29). A `seating` grant with
+  `rowSeatsMin`/`rowSeatsMax` (trailing `row_seats_min`/`row_seats_max` in
+  `RegistrationConfirmed`'s and `RegistrationAmended`'s grants) beside N
+  admission grants: one whole row of that size for N people. Allowed only with
+  `rowSeatsMin` at least the type's admissions, `seatingMode: pick`, one row
+  per registration (`max_quantity_per_registration` null) and any settlement
+  but `external`, with or without approval. A pending application, invoice,
+  bank transfer or payment at the entrance keeps the row with no clock; rejection,
+  withdrawal or an operator's hand cancellation of the unpaid order
+  (`cancelled_unpaid`, ADR-0071) cancels the registration and releases the row
+  and its units; frozen with the other
+  grants once the type has sold.
+- **Seat units** (D-REG-28). `registrations.quota_units` (null means
+  `quantity`) is what a registration holds on every quota of its type and what
+  every release path gives back. A row submission asks Resources for a row
+  through `Platform\Seating\RowSeating::holdRow()` inside its transaction —
+  none is the sold-out refusal, and a row type never waitlists — and consumes
+  the row's seat count last (#454). Registration binds
+  `Platform\Seating\SeatUnitLedger`, which moves a registration's units to a
+  new seat count (a row switch, a re-taken row), refusing a growth a quota
+  cannot take, idempotent per change. A row ticket's capacity figures count
+  its seats (the ticket-stats block sums `quota_units`), its people figures its
+  admissions — the console says "1 row · 6 people · 10 seats". The public
+  attendee count stays ADR-0064's (registrants).
+- **Indivisible** (D-REG-30). `ReduceRegistrationQuantity` and
+  `AmendRegistration` refuse a row registration; it is cancelled whole.
+- **As built (#611).** The guards (`GuardsSeatingGrants::guardRowGrant()`)
+  refuse at the field the organiser fixes — `grants.N.rowSeatsMin`,
+  `grants.N.rowSeatsMax`, `grants.N.seatingMode`, `grants.N.quantity`,
+  `maxQuantityPerRegistration`, `settlement` — and also refuse a row grant
+  without any admission grant (`grants`) and row bounds on a grant that is not
+  `seating`; an amendment never adds a row grant. `Registration::quotaUnits()`
+  is the one reader of the units, and `SubmitRegistration` already consumes
+  them. The ledger (`Actions\AdjustRegistrationSeatUnits`, dispatched as
+  `registration:seat-units` by `Seating\RegistrationSeatUnitLedger`) locks the
+  registration, then the quotas in id order; growth is one conditional UPDATE
+  per quota inside its own savepoint, shrinking releases one unit per
+  `QuotaReleased` (one waitlist offer each, as `ReduceRegistrationQuantity`),
+  a cancelled or rejected registration is `not_holding`, and the receipt
+  (`registration_seat_unit_receipts`, keyed on the `changeId`) is read under
+  the registration's lock. A row reduction or amendment throws
+  `RowTicketIndivisibleException` (`row_ticket_indivisible`); `JoinWaitlist`
+  answers a row type with the `quantity` error "No row for this ticket is free
+  any more". The console's figures are `RowTicketFiguresData` (`rows`,
+  `people` = admissions per row, `seats`) on the event desk's stats rows and
+  the dashboard's tickets card.
+- **As built (#612).** `SubmitRegistration` asks `RowSeating::holdRow()`
+  right after the registration row exists, before `RegistrationSubmitted`, the
+  coupon reservation, the settlement request and the confirmation: the
+  request carries the grant's categories and range, `clocked` for an
+  `instant` type without approval (the hold expires after
+  `resources.row_hold_minutes` unless the payment comes) and
+  `awaitingApproval` for a type with `approval: required` (no clock); an
+  invoice type holds without a clock too. Null is the `quantity` form error
+  "No row for this ticket is free any more" and the whole submission rolls
+  back; the answer's seat count is stored as `quota_units` and consumed on
+  every quota last, as before. A quota with less left than the grant's
+  smallest row refuses the same way before any row is locked, and a refusal
+  of the final consumption ("only N left" or exhausted) is turned into the
+  same error — a row type never sees the waitlist. A free or `on_submit` type
+  confirms in the submission, so the row is confirmed there too; payment
+  (`BookPayment`, the PSP webhook) and the deferral
+  (`RegistrationAwaitingDeferredSettlement`, bank transfer or the entrance)
+  confirm it in Resources; rejection, withdrawal, the cart line's end and an
+  operator's `cancelled_unpaid` release it with `quota_units`, all through the
+  existing paths. A deadlock or serialisation failure while the row is taken
+  aborts the submission: `RegistrationController::store()` answers a row type
+  with the `quantity` error "The row could not be reserved — please try
+  again" (no retry in place — the synchronous listeners already ran); any
+  other type rethrows. `RegistrationFormData::$rowSoldOut` (recomputed per
+  request like `maxQuantity`) and the ticket-stats snapshot's `rowSoldOut`
+  ask `RowSeating::fittingRows()`: a row type with no completely empty
+  fitting row reads sold out on the form (`Register.vue`, submit disabled) and
+  in the block, whatever its quota still counts.
+
+## Payment methods per ticket type (0.35.0 — ADR-0091)
+
+Decision log Round 12 (D-REG-32, D-COM-36 … D-COM-39), design
+`docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3. The type's
+list, its default, the derived settlement and the payload are built (#616),
+and so is the invoice chosen at checkout (#619).
+
+- `registration_types.payment_methods` (keys of
+  `Platform\Pricing\PaymentMethodKeys`: Commerce's connectable providers
+  plus `invoice`, kept in that order; **empty = every account the brand
+  offers, not invoice**) and `default_payment_method` (null leaves it to the
+  brand, #617), validated by `RegistrationTypeData` (each key once, from the
+  vocabulary) and `GuardsTypeConfiguration` (the default is one of the list;
+  with an empty list one of the accounts, never invoice). A type nobody pays
+  through the platform (`free`, `external`) stores neither. Not frozen:
+  `UpdateRegistrationType` accepts a new list or default on a sold type, and
+  the change reaches the requests after it, never a line already in a cart.
+- **The settlement axis** in the editor reads *free / paid / external*
+  (`RegistrationTypePaymentCard`); "paid" shows the method picker (an
+  unconnected method can be ticked and says so), the default and, while
+  invoice is ticked, `terms_days`, and is sent as `instant`. `settlement` is
+  derived on save (`RegistrationTypeData::storedSettlement()`): a paid list
+  of exactly `[invoice]` stores `invoice` — today's invoice type, unchanged:
+  billing party on the form, direct order, Rechnung with `terms_days`,
+  dunning — and any other paid list stores `instant`. A caller that names a
+  settlement and no list (seeders, the import, the token API, older forms)
+  keeps its meaning: `invoice` alone is `[invoice]`
+  (`RegistrationSettlement::paymentMethodsOf()`). Once a type has sold, a
+  list that would move it between invoice only and a cart type is refused on
+  `paymentMethods`, as the settlement change it is. The migration gave every
+  `invoice` type `["invoice"]` and every other type `[]`.
+- The options come from `Platform\Pricing\PaymentMethodCatalogue` (Commerce
+  binds it; the default lists the bare keys), through
+  `Lookups\RegistrationTypeEditorOptions::paymentMethods()`; Registration
+  reads no Commerce table.
+- `RegistrationSettlementRequested` carries trailing `paymentMethods` and
+  `defaultPaymentMethod`, set by `RequestSettlement` from
+  `RegistrationType::allowedPaymentMethods()` at every request (submission,
+  confirmation, waitlist conversion, amendment, "Pay now"); an empty list
+  travels as null.
+- An invoice chosen at checkout (#619) reaches Registration as a deferred
+  settlement: `OrderSettlementDeferred` / `OrderLineSettlementDeferred` with
+  `provider = invoice` and a null `settlement_account_id` (which nothing here
+  reads) go through `RecordDeferredSettlementForRegistration` as a transfer
+  does — `settlement_deferred_via = invoice`, the cart hold cleared,
+  `RegistrationAwaitingDeferredSettlement` announced once approval no longer
+  stands in the way — and the type's gate decides when the registration
+  confirms: `on_payment` with the booked payment (`OrderPaid` /
+  `OrderLineSettled`), `on_submit` and `on_approval` as before. A row
+  ticket's row, held on the clock at submission for an `instant` type, is
+  confirmed without one on the awaiting event (ADR-0090) and released only
+  by a person's cancellation. An invoice-only type keeps its direct order
+  and its billing party on the form, unchanged.
 
 ## Open questions
 

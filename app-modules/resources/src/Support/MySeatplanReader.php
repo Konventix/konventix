@@ -13,6 +13,7 @@ use Konventix\Resources\Models\Plan;
 // PHP's `resource` pseudo-type (see tests/Helpers.php).
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Queries\MyEventSeatClaimsQuery;
 use Konventix\Resources\Queries\MyEventSeatTicketsQuery;
 
@@ -24,6 +25,13 @@ use Konventix\Resources\Queries\MyEventSeatTicketsQuery;
  * `MyEventSeatTicketsQuery`, both `Capability::Authenticated` with the row
  * rule in the builder) — a stranger's booking is never in the answer, and a
  * person with no ticket for the event gets an empty list and no link.
+ *
+ * **A row ticket (ADR-0090, D-RES-14).** The seats of a group's row are not all
+ * "the viewer's seat": `placeIds` stays the places bound to a ticket of theirs
+ * (an unpicked place of the row is the row's), and `rowPlaceIds` is the whole
+ * row of the row ticket they bought or hold a ticket of, so the plan can outline
+ * it. A stranger's row is never in the answer — it is found through the viewer's
+ * own claims and tickets only.
  *
  * The link is the per-ticket picker of the first ticket they may seat, else
  * the registration-level picker of a claim the read model has no ticket for
@@ -62,23 +70,37 @@ final class MySeatplanReader
         $claimIds = $claims->modelKeys();
         $ticketIds = $tickets->modelKeys();
 
+        // The viewer's row tickets: the claims they are registrant of and the
+        // claims of the registrations they hold or manage a ticket of.
+        $registrationIds = $tickets->pluck('registration_id')->filter()->unique()->values()->all();
+        $rowClaimIds = ResourceClaim::query()
+            ->whereNotNull('row_seats_min')
+            ->where(function (Builder $mine) use ($claimIds, $registrationIds): void {
+                $mine->whereIn('id', $claimIds)->orWhereIn('registration_id', $registrationIds);
+            })
+            ->pluck('id')
+            ->all();
+
         $booked = ResourceBooking::query()
             ->whereIn('state', BookingState::occupyingValues())
-            ->where(function (Builder $mine) use ($claimIds, $ticketIds): void {
-                $mine->whereIn('claim_id', $claimIds)->orWhereIn('admission_id', $ticketIds);
+            ->where(function (Builder $mine) use ($claimIds, $ticketIds, $rowClaimIds): void {
+                // A row ticket's claim is not "mine" place by place: only its
+                // bound seats are, through the ticket.
+                $mine->where(function (Builder $claim) use ($claimIds, $rowClaimIds): void {
+                    $claim->whereIn('claim_id', $claimIds)->whereNotIn('claim_id', $rowClaimIds);
+                })->orWhereIn('admission_id', $ticketIds);
             })
             ->pluck('resource_id')
             ->all();
 
-        // Only places of this plan: a seat on another floor is that block's.
-        $onPlan = $booked === [] ? [] : BookableResource::query()
-            ->where('plan_id', $plan->id)
-            ->whereIn('id', $booked)
-            ->pluck('id')
-            ->map(strval(...))
-            ->sort()
+        $rowBooked = $rowClaimIds === [] ? [] : ResourceBooking::query()
+            ->whereIn('state', BookingState::occupyingValues())
+            ->whereIn('claim_id', $rowClaimIds)
+            ->pluck('resource_id')
             ->all();
-        $placeIds = array_values($onPlan);
+
+        $placeIds = $this->placesOnPlan($plan, $booked);
+        $rowPlaceIds = $this->placesOnPlan($plan, $rowBooked);
 
         $ticket = $tickets->first();
         $claim = $claims->first();
@@ -89,6 +111,27 @@ final class MySeatplanReader
             default => null,
         };
 
-        return new MySeatplanData(placeIds: $placeIds, pickerUrl: $pickerUrl);
+        return new MySeatplanData(placeIds: $placeIds, pickerUrl: $pickerUrl, rowPlaceIds: $rowPlaceIds);
+    }
+
+    /**
+     * Only places of this plan: a seat on another floor is that block's.
+     *
+     * @param  array<array-key, mixed>  $resourceIds  resource ids, as the bookings carry them
+     * @return list<string>
+     */
+    private function placesOnPlan(Plan $plan, array $resourceIds): array
+    {
+        if ($resourceIds === []) {
+            return [];
+        }
+
+        return array_values(BookableResource::query()
+            ->where('plan_id', $plan->id)
+            ->whereIn('id', $resourceIds)
+            ->pluck('id')
+            ->map(strval(...))
+            ->sort()
+            ->all());
     }
 }

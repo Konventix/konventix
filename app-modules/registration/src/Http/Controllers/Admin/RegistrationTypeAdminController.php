@@ -181,6 +181,9 @@ class RegistrationTypeAdminController
             // D-REG-21: the sibling types this one may point at instead.
             'alternativeTypes' => $options->alternativeTypes($type),
             'options' => $this->axisOptions(),
+            // ADR-0091 point 5: what the payment-method picker offers, with
+            // whether the brand has connected each one.
+            'paymentMethods' => $options->paymentMethods($type),
             'registrations' => $registrations,
             // Terms freeze once anyone has registered under them — the form
             // disables what `UpdateRegistrationType` would refuse anyway.
@@ -248,6 +251,10 @@ class RegistrationTypeAdminController
             'visibility' => array_column(RegistrationVisibility::cases(), 'value'),
             'approval' => array_column(RegistrationApproval::cases(), 'value'),
             'settlement' => array_column(RegistrationSettlement::cases(), 'value'),
+            // ADR-0091 point 2: the editor's settlement axis. "Paid" carries
+            // the payment methods and is stored as `instant` or `invoice`
+            // (`RegistrationTypeData::storedSettlement()`).
+            'settlementAxis' => ['free', 'paid', 'external'],
             'confirmationGate' => array_column(ConfirmationGate::cases(), 'value'),
             'grantKind' => array_column(GrantKind::cases(), 'value'),
             'taxClass' => array_column(TaxClass::cases(), 'value'),

@@ -40,7 +40,7 @@ use Konventix\Resources\Models\ResourceClaim;
  * rollback then undoes. `AfterCommit` restores the brand and the
  * actor that are ambient now around the deferred dispatch (R13).
  *
- * @phpstan-type Grant array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids?: list<string>|null, seating_mode?: string|null}
+ * @phpstan-type Grant array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids?: list<string>|null, seating_mode?: string|null, row_seats_min?: int|null, row_seats_max?: int|null}
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
  * its own; the listeners, commands and other system code dispatch it as their
@@ -74,6 +74,13 @@ final class CreateSeatClaims implements AuthorizesRows, AuthorizingAction
 
                 $resourceTypeIds = $grant['resource_type_ids'] ?? null;
                 $seatingMode = $grant['seating_mode'] ?? null;
+
+                // A row grant's claim is `ConfirmRowClaim`'s, created at the
+                // checkout's row hold (ADR-0090, design §6.2): a plain claim
+                // here would let a row ticket pick one single seat.
+                if (($grant['row_seats_min'] ?? null) !== null) {
+                    continue;
+                }
 
                 if ($resourceTypeIds === null || $resourceTypeIds === [] || $seatingMode === null) {
                     // A payload older than the seating contract, or one the

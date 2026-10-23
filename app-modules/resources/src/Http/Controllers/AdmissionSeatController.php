@@ -30,12 +30,12 @@ use Konventix\Resources\Support\SeatPickerReader;
  */
 final class AdmissionSeatController
 {
-    public function show(string $admission, ActionDispatcher $dispatcher, SeatPickerReader $reader): Response
+    public function show(Request $request, string $admission, ActionDispatcher $dispatcher, SeatPickerReader $reader): Response
     {
         $row = $dispatcher->query(MyAdmissionSeatQuery::class, $admission)->firstOrFail();
         $claim = $reader->claimOfAdmission($row);
 
-        return Inertia::render('seating/Pick', $reader->pickerData($claim, $row)->toArray());
+        return Inertia::render('seating/Pick', $reader->pickerData($claim, $row, (string) $request->user()?->getAuthIdentifier())->toArray());
     }
 
     public function store(Request $request, string $admission, ActionDispatcher $dispatcher, SeatPickerReader $reader): RedirectResponse
@@ -84,6 +84,6 @@ final class AdmissionSeatController
     {
         $row = $dispatcher->query(MyAdmissionSeatQuery::class, $admission)->firstOrFail();
 
-        return response()->json($reader->availability($reader->claimOfAdmission($row)));
+        return response()->json($reader->availability($reader->claimOfAdmission($row), $row));
     }
 }

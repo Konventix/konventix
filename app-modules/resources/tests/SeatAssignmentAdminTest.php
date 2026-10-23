@@ -352,6 +352,7 @@ it('swaps the seats of a fully seated claim through the endpoint', function (): 
         ],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
+    // Keyed by place, compared without the rows' order (no ORDER BY): the swap, not the read order, is what is pinned.
     expect(ResourceBooking::withoutBrandScope()->where('claim_id', $claim->id)->whereIn('state', BookingState::occupyingValues())->pluck('admission_id', 'resource_id')->all())
-        ->toBe([$plan['places'][1]->id => $t1->id, $plan['places'][0]->id => $t2->id]);
+        ->toEqual([$plan['places'][1]->id => $t1->id, $plan['places'][0]->id => $t2->id]);
 });

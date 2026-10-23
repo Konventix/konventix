@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { Pencil, Plus, Trash2 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { RowActions } from '@/components/ui/row-actions';
 import {
     Table,
@@ -33,10 +34,16 @@ import {
     store,
     update,
 } from '@/routes/admin/events/entrance/checkpoints';
+import { plan } from '@/routes/admin/events/seating';
+import {
+    stationChoices,
+    stationGone,
+} from '../../../components/entrance/checkpointStations';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 
 type Tabs = Konventix.Admission.Data.EntranceTabsData;
 type Row = Konventix.Admission.Data.CheckpointRowData;
+type Station = Konventix.Admission.Data.StationData;
 
 /**
  * Einlass → Checkpoints (entrance PWA design §4.3): the event's doors. Add,
@@ -44,8 +51,19 @@ type Row = Konventix.Admission.Data.CheckpointRowData;
  * dialog serves add and rename; a delete is a confirmation. No unsaved-changes
  * guard: both live in short dialogs. A door can be a pickup point (ADR-0087
  * point 6): its devices then hand over pre-ordered goods, online only.
+ *
+ * A door may also name the station of the event's plan it stands at (D-ADM-09):
+ * a select of the stations on the plan now, a column with the station and a
+ * link to the plan view turned to it, and "no longer on the plan" once the
+ * station has left (the binding stays). The station never switches the pickup
+ * point on by itself (ADR-0087 point 10): where the two disagree the row says
+ * so, and the first case has a one-click fix.
  */
-const props = defineProps<{ tabs: Tabs; checkpoints: Row[] }>();
+const props = defineProps<{
+    tabs: Tabs;
+    checkpoints: Row[];
+    stations: Station[];
+}>();
 
 const editing = ref<{ id: string | null } | null>(null);
 
@@ -54,8 +72,57 @@ const pickupField = useFormField('handsOverPickups', {
     scope: 'checkpoint',
     hint: true,
 });
-const form = useForm({ name: '', handsOverPickups: false });
+const stationField = useFormField('stationId', {
+    scope: 'checkpoint',
+    hint: true,
+});
+const form = useForm<{
+    name: string;
+    handsOverPickups: boolean;
+    stationId: string | null;
+}>({ name: '', handsOverPickups: false, stationId: null });
 const deleteForm = useForm({});
+const hintForm = useForm({});
+
+/** What the select offers for the door being edited (the plan's stations, plus its own if gone). */
+const stationOptions = computed<Station[]>(() =>
+    stationChoices(
+        props.stations,
+        props.checkpoints.find((row) => row.id === editing.value?.id)?.station,
+    ),
+);
+
+const stationsMissing = computed(() => props.stations.length === 0);
+
+function optionLabel(station: Station): string {
+    return station.onPlan
+        ? `${station.name} · ${station.typeLabel}`
+        : trans(':name · :type (no longer on the plan)', {
+              name: station.name,
+              type: station.typeLabel,
+          });
+}
+
+/** The plan view, turned to the station (D-RES-03). */
+function planUrl(station: Station): string {
+    return plan(
+        { event: props.tabs.eventId },
+        { query: { station: station.id } },
+    ).url;
+}
+
+/** One click on the hint: the same door, its devices now hand over (I-CK1). */
+function handOverPickups(row: Row): void {
+    hintForm
+        .transform(() => ({
+            name: row.name,
+            handsOverPickups: true,
+            stationId: row.stationId,
+        }))
+        .put(update({ event: props.tabs.eventId, checkpoint: row.id }).url, {
+            preserveScroll: true,
+        });
+}
 
 function openAdd(): void {
     form.reset();
@@ -67,6 +134,7 @@ function openRename(row: Row): void {
     form.clearErrors();
     form.name = row.name;
     form.handsOverPickups = row.handsOverPickups;
+    form.stationId = row.stationId;
     editing.value = { id: row.id };
 }
 
@@ -163,6 +231,7 @@ function checkpointActions(row: Row): RowAction[] {
             <TableHeader>
                 <TableRow>
                     <TableHead>{{ $t('Name') }}</TableHead>
+                    <TableHead>{{ $t('Station') }}</TableHead>
                     <TableHead align="right">{{ $t('Devices') }}</TableHead>
                     <TableHead align="right">{{ $t('Check-ins') }}</TableHead>
                     <TableHead align="right">
@@ -183,6 +252,73 @@ function checkpointActions(row: Row): RowAction[] {
                                 {{ $t('Pickup point') }}
                             </Badge>
                         </span>
+                        <p
+                            v-if="row.pickupHint === 'station_without_switch'"
+                            class="mt-1 flex flex-wrap items-center gap-2 text-sm font-normal text-text-muted"
+                            data-test="hint-station-without-switch"
+                        >
+                            {{
+                                $t(
+                                    'This checkpoint is at a pickup station, but its devices cannot hand over pickups.',
+                                )
+                            }}
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                :disabled="hintForm.processing"
+                                data-test="hint-hand-over"
+                                @click="handOverPickups(row)"
+                            >
+                                {{ $t('Hand over pickups here') }}
+                            </Button>
+                        </p>
+                        <p
+                            v-else-if="
+                                row.pickupHint === 'switch_without_station'
+                            "
+                            class="mt-1 text-sm font-normal text-text-muted"
+                            data-test="hint-switch-without-station"
+                        >
+                            {{
+                                $t(
+                                    'Its devices hand over pickups, but this checkpoint is not at a pickup station of the plan.',
+                                )
+                            }}
+                        </p>
+                    </TableCell>
+                    <TableCell data-test="station-cell">
+                        <span
+                            v-if="row.stationId === null"
+                            class="text-text-muted"
+                        >
+                            {{ $t('No station') }}
+                        </span>
+                        <span
+                            v-else-if="stationGone(row)"
+                            class="text-text-muted"
+                            data-test="station-gone"
+                        >
+                            <template v-if="row.station">
+                                {{ row.station.name }} ·
+                            </template>
+                            {{ $t('No longer on the plan') }}
+                        </span>
+                        <span v-else-if="row.station" class="grid">
+                            <span>
+                                {{ row.station.name }}
+                                <span class="text-text-muted">
+                                    · {{ row.station.typeLabel }}
+                                </span>
+                            </span>
+                            <Link
+                                :href="planUrl(row.station)"
+                                class="w-fit text-sm underline underline-offset-4 hover:text-accent"
+                                data-test="station-link"
+                            >
+                                {{ $t('Show on plan') }}
+                            </Link>
+                        </span>
                     </TableCell>
                     <TableCell align="right">
                         <TableNumber :value="row.deviceCount" />
@@ -202,6 +338,9 @@ function checkpointActions(row: Row): RowAction[] {
 
         <InputError
             :message="(deleteForm.errors as Record<string, string>).checkpoint"
+        />
+        <InputError
+            :message="(hintForm.errors as Record<string, string>).stationId"
         />
 
         <!-- Add / rename -->
@@ -239,6 +378,47 @@ function checkpointActions(row: Row): RowAction[] {
                         <InputError
                             :id="nameField.errorId"
                             :message="form.errors.name"
+                        />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label :for="stationField.id">{{
+                            $t('Station')
+                        }}</Label>
+                        <NativeSelect
+                            v-bind="
+                                stationField.inputAttrs(form.errors.stationId)
+                            "
+                            v-model="form.stationId"
+                            data-test="station-select"
+                        >
+                            <option :value="null">
+                                {{ $t('No station') }}
+                            </option>
+                            <option
+                                v-for="station in stationOptions"
+                                :key="station.id"
+                                :value="station.id"
+                            >
+                                {{ optionLabel(station) }}
+                            </option>
+                        </NativeSelect>
+                        <p
+                            :id="stationField.hintId"
+                            class="text-sm text-text-muted"
+                        >
+                            {{
+                                stationsMissing
+                                    ? $t(
+                                          'The published plan of this event has no station yet. Draw one in the plan editor.',
+                                      )
+                                    : $t(
+                                          'Where on the plan this checkpoint stands. It is shown here and on the devices, and does not change what they may do.',
+                                      )
+                            }}
+                        </p>
+                        <InputError
+                            :id="stationField.errorId"
+                            :message="form.errors.stationId"
                         />
                     </div>
                     <div class="flex items-start gap-3">

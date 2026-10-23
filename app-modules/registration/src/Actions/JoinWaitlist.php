@@ -6,6 +6,7 @@ namespace Konventix\Registration\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -34,6 +35,11 @@ use Konventix\Registration\Models\WaitlistEntry;
  * object and splitting it is the "three loose columns" that ADR rejected;
  * `RequestSettlement` explains why the tax class belongs in the pin and why
  * pinning it freezes no law.
+ *
+ * **A row ticket type never queues** (#611, ADR-0090): the queue promises
+ * one unit, a row ticket a whole empty row of its seats. The refusal is the
+ * sold-out form error on `quantity`, so the controller's waitlist fallback
+ * lands back on the form instead of on a queue.
  *
  * Re-joining does **not** re-snapshot: the existing entry is returned
  * untouched, so the queue position and its price are the same promise, made
@@ -66,6 +72,15 @@ final class JoinWaitlist implements AuthorizesRows, AuthorizingAction
         string $registrantUserId,
         SubmitRegistrationData $data,
     ): WaitlistEntry {
+        // D-REG-12's queue promises one unit, a row ticket needs a whole
+        // empty row (#611, ADR-0090): a sold-out row ticket is sold out, and
+        // the form says so where the buyer chose the quantity.
+        if ($registrationType->isRowTicket()) {
+            throw ValidationException::withMessages([
+                'quantity' => __('No row for this ticket is free any more.'),
+            ]);
+        }
+
         return DB::transaction(function () use ($registrationType, $registrantUserId, $data): WaitlistEntry {
             $existing = WaitlistEntry::query()
                 ->where('registration_type_id', $registrationType->id)

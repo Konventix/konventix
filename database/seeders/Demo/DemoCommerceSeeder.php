@@ -25,6 +25,7 @@ use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Models\BookkeepingSettings;
+use Konventix\Commerce\Models\CommerceBrandSettings;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
@@ -76,7 +77,9 @@ final class DemoCommerceSeeder
     /**
      * Bank transfer connected, a PSP left disconnected. The disconnected row
      * is the point: the settlement-accounts screen exists to connect and
-     * disconnect, and a screen with only happy rows shows neither.
+     * disconnect, and a screen with only happy rows shows neither. The
+     * brand's default payment method (ADR-0091) is the transfer, the one
+     * method this brand offers — the brand card shows a setting that matches.
      *
      * Scoped by the brand in context, like every other brand-owned write here
      * (ADR-0010) — no brand argument to get wrong.
@@ -95,6 +98,10 @@ final class DemoCommerceSeeder
             ->provider(SettlementAccount::PROVIDER_STRIPE)
             ->disconnected()
             ->create(['label' => 'Stripe (was connected in 2025)']);
+
+        CommerceBrandSettings::factory()->create([
+            'default_payment_method' => SettlementAccount::PROVIDER_BANK_TRANSFER,
+        ]);
     }
 
     /**
