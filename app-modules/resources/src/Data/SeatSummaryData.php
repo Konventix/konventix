@@ -33,6 +33,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * same way it already builds `placeRefs`; the explicit "category full"
  * state (`noFreePlacesMessage()`) names them without a new read on the
  * frontend.
+ *
+ * `eventClosed` (D-RES-15, ADR-0092): the event is concluded, archived or
+ * cancelled, so the section lists the places and offers no way to choose or
+ * change one — it says the event is over instead.
  */
 #[TypeScript]
 final class SeatSummaryData extends Data
@@ -63,6 +67,8 @@ final class SeatSummaryData extends Data
         public readonly ?string $operatorChangedAt = null,
         /** A row ticket's row card (ADR-0090, design §7.4); null for a single ticket. */
         public readonly ?SeatSummaryRowData $row = null,
+        /** The event is closed (concluded, archived, cancelled): no seat can be chosen or changed here any more. */
+        public readonly bool $eventClosed = false,
     ) {}
 
     /**
@@ -72,7 +78,7 @@ final class SeatSummaryData extends Data
      * @param  list<AdmissionSeatRowData>  $admissions
      * @param  list<string>  $categoryNames
      */
-    public static function ofClaim(ResourceClaim $claim, array $placeRefs, bool $noFreePlaces, array $admissions = [], array $categoryNames = [], ?SeatSummaryRowData $row = null): self
+    public static function ofClaim(ResourceClaim $claim, array $placeRefs, bool $noFreePlaces, array $admissions = [], array $categoryNames = [], ?SeatSummaryRowData $row = null, bool $eventClosed = false): self
     {
         return new self(
             registrationId: $claim->registration_id,
@@ -85,6 +91,7 @@ final class SeatSummaryData extends Data
             categoryNames: $categoryNames,
             operatorChangedAt: $claim->operator_changed_at?->toIso8601String(),
             row: $row,
+            eventClosed: $eventClosed,
         );
     }
 }

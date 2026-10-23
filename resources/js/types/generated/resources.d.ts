@@ -498,6 +498,7 @@ declare namespace Konventix {
                 readonly rowLabel: string | null;
                 readonly rowPlanId: string | null;
                 readonly mayPick: boolean;
+                readonly eventClosed: boolean;
             };
             export type SeatRowData = {
                 readonly id: string;
@@ -523,6 +524,7 @@ declare namespace Konventix {
                 readonly categoryNames: string[];
                 readonly operatorChangedAt: string | null;
                 readonly row: Konventix.Resources.Data.SeatSummaryRowData | null;
+                readonly eventClosed: boolean;
             };
             export type SeatSummaryRowData = {
                 readonly label: string | null;
@@ -577,6 +579,7 @@ declare namespace Konventix {
                 readonly placeLabel: string | null;
                 readonly seatingMode: string;
                 readonly noFreePlaces: boolean;
+                readonly eventClosed: boolean;
             };
             export type UnpickedRowHolderData = {
                 readonly admissionId: string;

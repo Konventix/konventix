@@ -65,6 +65,16 @@ export function assignedByOrganiserMessage(): string {
 }
 
 /**
+ * The note on every participant surface of a closed event (D-RES-15, ADR-0092):
+ * the picker, the ticket page and "Meine Registrierung" say it in the same
+ * words the server's refusal (`ClosedEventSeats::message()`) uses, so a buyer
+ * who somehow posts anyway reads the same sentence.
+ */
+export function eventClosedMessage(): string {
+    return trans('This event is over, so its seats can no longer change.');
+}
+
+/**
  * Where an upright `<text>` or glyph goes when the plan is turned (D-RES-02:
  * labels stay horizontal, they are never turned or mirrored with the plan).
  * The

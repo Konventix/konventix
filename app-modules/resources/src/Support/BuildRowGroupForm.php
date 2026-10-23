@@ -16,7 +16,8 @@ use Konventix\Resources\Queries\MySeatClaimQuery;
  * The group-name field on "Meine Registrierung" (slot `registration.mine.show`,
  * ADR-0090, D-RES-14): present only for a row ticket the signed-in person is the
  * registrant of — `MySeatClaimQuery` is the whole decision, as for the seat
- * summary — and editable until the event starts.
+ * summary — and editable until the event starts, and not at all once it is
+ * closed (D-RES-15, ADR-0092).
  */
 final class BuildRowGroupForm
 {
@@ -43,7 +44,7 @@ final class BuildRowGroupForm
             registrationId: $claim->registration_id,
             groupName: $claim->group_name,
             rowLabel: is_string($label) ? $label : null,
-            canEdit: $window === null || ! $window->hasStarted(),
+            canEdit: $window === null || (! $window->hasStarted() && ! $window->isClosed()),
             maxLength: SetRowGroupName::MAX_LENGTH,
         );
     }

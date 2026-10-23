@@ -654,5 +654,8 @@
     "Bank transfer not paid yet": "Überweisung noch nicht bezahlt",
     "Bank transfer not paid yet, due :date": "Überweisung noch nicht bezahlt, fällig am :date",
     "Bank transfer overdue since :date": "Überweisung überfällig seit :date",
-    "Payment at the entrance not made yet": "Zahlung am Einlass noch offen"
+    "Payment at the entrance not made yet": "Zahlung am Einlass noch offen",
+    "The seat plan of the event. Your own seats are marked. Nothing can be changed any more.": "Der Sitzplan der Veranstaltung. Deine eigenen Plätze sind markiert. Es lässt sich nichts mehr ändern.",
+    "This event is over, so its seats can no longer change.": "Die Veranstaltung ist vorbei, deshalb lassen sich ihre Plätze nicht mehr ändern.",
+    "This event is over, so the group name can no longer change.": "Die Veranstaltung ist vorbei, deshalb lässt sich der Gruppenname nicht mehr ändern."
 }

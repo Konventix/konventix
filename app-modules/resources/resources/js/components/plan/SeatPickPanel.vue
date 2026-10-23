@@ -22,23 +22,33 @@ import SelectionHints from './SelectionHints.vue';
  * it before the pointer-only image; the list is off by default (it doubled
  * the page for every sighted visitor) and revealing it moves focus into
  * the section so the next Tab lands on its first place.
+ *
+ * `readonly` (a closed event, D-RES-15, ADR-0092) keeps the legend and the
+ * scene but nothing that chooses: no Accessibility list, no selection hints,
+ * no save form, and the scene itself shows each place as the state map says
+ * (the viewer's own seats marked) without answering a tap.
  */
 type Plan = Konventix.Resources.Data.PlanViewData;
 type Category = Konventix.Resources.Data.CategoryData;
 type Claim = Konventix.Resources.Data.SeatClaimData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
 
-defineProps<{
-    plan: Plan;
-    categories: Category[];
-    claim: Claim;
-    availability: Record<string, PlaceState>;
-    selected: string[];
-    announcement: string;
-    hint: string | null;
-    registrationId: string;
-    admissionId: string | null;
-}>();
+withDefaults(
+    defineProps<{
+        plan: Plan;
+        categories: Category[];
+        claim: Claim;
+        availability: Record<string, PlaceState>;
+        selected: string[];
+        announcement: string;
+        hint: string | null;
+        registrationId: string;
+        admissionId: string | null;
+        /** Show only: the event is closed, nothing can be chosen. */
+        readonly?: boolean;
+    }>(),
+    { readonly: false },
+);
 
 defineEmits<{
     toggle: [placeId: string];
@@ -66,6 +76,7 @@ async function toggleList(): Promise<void> {
                 :claim-resource-type-ids="claim.resourceTypeIds"
             />
             <Button
+                v-if="!readonly"
                 type="button"
                 variant="outline"
                 :aria-pressed="showList"
@@ -83,13 +94,26 @@ async function toggleList(): Promise<void> {
             :claim="claim"
             :availability="availability"
             :selected-ids="selected"
+            :readonly="readonly"
+            :description="
+                readonly
+                    ? $t(
+                          'The seat plan of the event. Your own seats are marked. Nothing can be changed any more.',
+                      )
+                    : null
+            "
             @toggle="$emit('toggle', $event)"
             @hint="$emit('hint', $event)"
         />
 
-        <SelectionHints :announcement="announcement" :hint="hint" />
+        <SelectionHints
+            v-if="!readonly"
+            :announcement="announcement"
+            :hint="hint"
+        />
 
         <SeatPickForm
+            v-if="!readonly"
             :registration-id="registrationId"
             :admission-id="admissionId"
             :selected="selected"
@@ -97,7 +121,7 @@ async function toggleList(): Promise<void> {
         />
 
         <section
-            v-if="showList"
+            v-if="showList && !readonly"
             id="plan-list"
             ref="listRef"
             tabindex="-1"

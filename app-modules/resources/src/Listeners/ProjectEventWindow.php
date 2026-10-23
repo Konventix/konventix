@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventConcluded;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
@@ -62,6 +63,15 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * `EventRescheduled`, #614) and whether it was cancelled (`cancelled_at`, off
  * `EventCancelled`): the row-seat reminders are due at 09:00 on the event's own
  * clock and not sent for a cancelled event.
+ *
+ * `concluded_at` (off `EventConcluded`), `archived_at` and `cancelled_at` are
+ * the three facts that close an event for self-service seat changes
+ * (`ResourceEventWindow::isClosed()`, D-RES-15, ADR-0092, #622). Each is an
+ * idempotent write that only *names* a window that exists, so `event:replay-details
+ * --with-state` — which re-announces the schedule first and then exactly the
+ * one lifecycle event of the event's current state — rebuilds all three, and an
+ * event that was archived without a window ever hearing of its conclusion
+ * closes on `EventArchived` alone.
  *
  * Deliberately **not** short-circuited on the Pennant gate, unlike claim
  * fulfilment: a brand that switches Resources on mid-event must find the
@@ -165,6 +175,24 @@ final class ProjectEventWindow
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
             ->update(['cancelled_at' => $this->instant($event->cancelledAt, 'UTC')]);
+    }
+
+    /**
+     * The event has ended (D-RES-15, ADR-0092): from now on a buyer or holder
+     * changes no seat. The first value stays — `whereNull` — so a replay, which
+     * carries the stored instant, or a second delivery moves nothing. A window
+     * that is not there is not created: without times there is no interval to
+     * give it, and the replay that creates it announces the schedule first.
+     * Unlike the public listing's facts, a closing changes nothing the public
+     * plan shows, so no cache scope is bumped.
+     */
+    public function handleConcluded(EventConcluded $event): void
+    {
+        ResourceEventWindow::withoutBrandScope()
+            ->where('brand_id', $event->brandId)
+            ->where('event_id', $event->eventId)
+            ->whereNull('concluded_at')
+            ->update(['concluded_at' => $this->instant($event->concludedAt, 'UTC')]);
     }
 
     public function handleSeatNamesPolicyChanged(EventSeatNamesPolicyChanged $event): void
