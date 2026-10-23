@@ -156,3 +156,126 @@ describe('SeatSummarySlot row card', () => {
         expect(lines[2]).toContain('Hand it out; its holder picks the seat');
     });
 });
+
+/**
+ * D-RES-15, ADR-0092: on a closed event (concluded, archived, cancelled) the
+ * section keeps the list of places and says the event is over — no link into
+ * a picker, no "Change row", no "Its holder picks the seat".
+ */
+describe('SeatSummarySlot closed event', () => {
+    const message = 'This event is over, so its seats can no longer change.';
+
+    function closed(overrides: Record<string, unknown> = {}) {
+        return summary({
+            operatorChangedAt: null,
+            eventClosed: true,
+            ...overrides,
+        });
+    }
+
+    it('says the event is over and offers no way to change a registration-level seat', () => {
+        const wrapper = mount(SeatSummarySlot, {
+            props: { summary: closed() as never },
+            global,
+        });
+
+        expect(wrapper.get('[data-test="event-closed"]').text()).toBe(message);
+        expect(wrapper.text()).toContain('A-1');
+        expect(wrapper.text()).not.toContain('Change your seat');
+        expect(wrapper.find('a').exists()).toBe(false);
+    });
+
+    it('offers no "Choose your seat" to a registration that never picked', () => {
+        const wrapper = mount(SeatSummarySlot, {
+            props: {
+                summary: closed({
+                    claimState: 'unplaced',
+                    placeRefs: [],
+                }) as never,
+            },
+            global,
+        });
+
+        expect(wrapper.find('[data-test="event-closed"]').exists()).toBe(true);
+        expect(wrapper.text()).toContain('No place chosen yet.');
+        expect(wrapper.text()).not.toContain('Choose your seat');
+        expect(wrapper.find('a').exists()).toBe(false);
+    });
+
+    it('lists the tickets with their places but no "Change seat" or "Choose seat"', () => {
+        const wrapper = mount(SeatSummarySlot, {
+            props: {
+                summary: closed({
+                    admissions: [
+                        {
+                            admissionId: 'a1',
+                            number: 1,
+                            placeRef: 'A-2',
+                            isHeld: true,
+                            heldByViewer: true,
+                        },
+                        {
+                            admissionId: 'a2',
+                            number: 2,
+                            placeRef: null,
+                            isHeld: true,
+                            heldByViewer: false,
+                        },
+                    ],
+                }) as never,
+            },
+            global,
+        });
+
+        expect(wrapper.text()).toContain('Ticket 1');
+        expect(wrapper.text()).toContain('A-2');
+        expect(wrapper.text()).not.toContain('Change seat');
+        expect(wrapper.text()).not.toContain('Choose seat');
+        expect(wrapper.find('a').exists()).toBe(false);
+    });
+
+    it('takes "Change row" and the holder hints off a row ticket', () => {
+        const wrapper = mount(SeatSummarySlot, {
+            props: {
+                summary: closed({
+                    quantity: 4,
+                    admissions: [
+                        {
+                            admissionId: 'a2',
+                            number: 1,
+                            placeRef: null,
+                            isHeld: true,
+                            heldByViewer: false,
+                        },
+                    ],
+                    row: {
+                        label: 'Reihe 3',
+                        seatCount: 4,
+                        people: 1,
+                        picked: 0,
+                        groupName: null,
+                        mayChange: false,
+                    },
+                }) as never,
+            },
+            global,
+        });
+
+        expect(wrapper.get('[data-test="row-card"]').text()).toContain(
+            'Reihe 3',
+        );
+        expect(wrapper.text()).not.toContain('Change row');
+        expect(wrapper.text()).not.toContain('Its holder picks the seat');
+        expect(wrapper.find('a').exists()).toBe(false);
+    });
+
+    it('says nothing about a closed event while it is open', () => {
+        const wrapper = mount(SeatSummarySlot, {
+            props: { summary: closed({ eventClosed: false }) as never },
+            global,
+        });
+
+        expect(wrapper.find('[data-test="event-closed"]').exists()).toBe(false);
+        expect(wrapper.text()).toContain('Change your seat');
+    });
+});

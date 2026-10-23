@@ -24,6 +24,10 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * from Event's contract events (the public seat-plan block owes the listing
  * rule `/shop` owes, because a brand page is addressed by no event).
  *
+ * `concluded_at`, `archived_at` and `cancelled_at` together say whether the
+ * event is closed ({@see self::isClosed()}): from then on a buyer or holder
+ * changes no seat (D-RES-15, ADR-0092).
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $event_id
@@ -37,6 +41,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property bool $seat_names_public
  * @property string|null $timezone the IANA zone of the event's wall clock (ADR-0027, #614)
  * @property Carbon|null $cancelled_at
+ * @property Carbon|null $concluded_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -81,6 +86,22 @@ class ResourceEventWindow extends Model
         return ! ($now ?? now())->lessThan($this->starts_at);
     }
 
+    /**
+     * Whether the event's lifecycle has closed it: concluded, archived or
+     * cancelled (D-RES-15, ADR-0092). The state is the trigger, never the end
+     * date or how the event arrived — an imported past event comes in
+     * `concluded`, an imported upcoming one stays open until it concludes. An
+     * event never reopens, so any one of the three is enough, and archiving
+     * alone (a replay re-announces only the current state) closes as well as
+     * concluding first does.
+     */
+    public function isClosed(): bool
+    {
+        return $this->concluded_at !== null
+            || $this->archived_at !== null
+            || $this->cancelled_at !== null;
+    }
+
     public static function forEvent(string $brandId, string $eventId): ?self
     {
         return self::withoutBrandScope()
@@ -101,6 +122,7 @@ class ResourceEventWindow extends Model
             'archived_at' => 'datetime',
             'seat_names_public' => 'boolean',
             'cancelled_at' => 'datetime',
+            'concluded_at' => 'datetime',
         ];
     }
 }

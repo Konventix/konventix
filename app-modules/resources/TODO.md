@@ -99,6 +99,29 @@
           event's switch; a row's label is deliberately not public. If
           operators want it, it is a new decision, not a flag here.
 
+- [x] **The seats of a closed event are locked for self-service, 0.35.1**
+      (#622, decision log Round 13 D-RES-15, ADR-0092). Done (SPEC "A closed
+      event's seats are locked for self-service"): `concluded_at` on the window
+      (`ProjectEventWindow::handleConcluded`, the first value stays;
+      `ResourceEventWindow::isClosed()` = concluded or archived or cancelled),
+      the refusal `Support\ClosedEventSeats` in the buyer's and holder's Actions
+      (`AssignPlacesToRegistration`, `AssignPlaceToAdmission`, `MoveRowClaim`,
+      `SetRowGroupName`; `registrant` mode only), the read-only picker
+      (`SeatPickerData::$eventClosed`, `SeatPickPanel`'s `readonly`), the row
+      switch's refusal, the slots on "Meine Registrierung" and the ticket page,
+      the viewer's own picker link on the public plan; organiser and system
+      paths untouched (tested on a closed event). Follow-ups:
+  - [ ] After the deploy run `event:replay-details --with-state` once
+        (`docs/operations.md`); the migration already closes what the state
+        says, the replay restates it from the contract.
+  - [ ] The public seat plan of a *concluded* (not archived) event is still
+        served and listed like an open one. That is deliberate (the plan is
+        unchanged by D-RES-15); whether a concluded event should leave the
+        listing is a separate decision.
+  - [ ] `HoldRowForRegistration` and `ConfirmRowClaim` do not ask whether the
+        event is closed: whether a closed event still sells is Registration's
+        rule, not a seat change by a participant.
+
 - [x] Stations as plan elements (#567, ADR-0086, D-RES-01): `ElementKind::Station`
       with `StationType` (checkin, infopoint, tournament_desk, coffee_bar,
       pickup) and `PlanElementData.stationType`/`active` — additive to

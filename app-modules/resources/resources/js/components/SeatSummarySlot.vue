@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { Armchair, Rows3 } from '@lucide/vue';
+import { computed } from 'vue';
 import AdmissionSeatController from '@/actions/Konventix/Resources/Http/Controllers/AdmissionSeatController';
 import SeatPickController from '@/actions/Konventix/Resources/Http/Controllers/SeatPickController';
 import { formatDate } from '@/lib/datetime';
 import {
     assignedByOrganiserMessage,
     categoryFullTitle,
+    eventClosedMessage,
     noFreePlacesMessage,
 } from './plan/labels';
 import { rowTicketFigures, rowTicketPicks } from './seating/rowTickets';
@@ -43,12 +45,18 @@ import { rowTicketFigures, rowTicketPicks } from './seating/rowTickets';
  * for a row ticket) while the buyer may switch. Its tickets are listed below
  * as usual, but a seat in the row is picked by the ticket's holder alone
  * (D-RES-12): the buyer gets "Choose seat" only for a ticket they hold.
+ *
+ * A closed event (`summary.eventClosed`, D-RES-15, ADR-0092) keeps the list of
+ * places but offers no link into a picker and no "Change row": the section
+ * says the event is over instead. The server refuses the posts all the same.
  */
 type Summary = Konventix.Resources.Data.SeatSummaryData;
 
 const props = defineProps<{
     summary: Summary | null;
 }>();
+
+const closed = computed(() => props.summary?.eventClosed === true);
 </script>
 
 <template>
@@ -66,6 +74,15 @@ const props = defineProps<{
                       : $t('Seats')
             }}
         </h2>
+
+        <p
+            v-if="closed"
+            role="status"
+            class="text-sm text-text-muted"
+            data-test="event-closed"
+        >
+            {{ eventClosedMessage() }}
+        </p>
 
         <div
             v-if="props.summary.row"
@@ -171,7 +188,7 @@ const props = defineProps<{
                 </span>
                 <span class="flex-1" />
                 <span
-                    v-if="props.summary.row && !row.heldByViewer"
+                    v-if="!closed && props.summary.row && !row.heldByViewer"
                     class="text-sm text-text-muted"
                 >
                     {{
@@ -181,7 +198,9 @@ const props = defineProps<{
                     }}
                 </span>
                 <Link
-                    v-else-if="props.summary.seatingMode !== 'assign'"
+                    v-else-if="
+                        !closed && props.summary.seatingMode !== 'assign'
+                    "
                     :href="
                         AdmissionSeatController.show.url({
                             admission: row.admissionId,
@@ -214,7 +233,7 @@ const props = defineProps<{
                 </ul>
                 <span class="flex-1" />
                 <Link
-                    v-if="props.summary.seatingMode !== 'assign'"
+                    v-if="!closed && props.summary.seatingMode !== 'assign'"
                     :href="
                         SeatPickController.show(props.summary.registrationId)
                     "
@@ -253,7 +272,7 @@ const props = defineProps<{
                 </p>
                 <span class="flex-1" />
                 <Link
-                    v-if="props.summary.seatingMode !== 'assign'"
+                    v-if="!closed && props.summary.seatingMode !== 'assign'"
                     :href="
                         SeatPickController.show(props.summary.registrationId)
                     "

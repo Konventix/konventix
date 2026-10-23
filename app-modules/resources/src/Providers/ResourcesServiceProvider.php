@@ -29,6 +29,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventConcluded;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
@@ -532,6 +533,11 @@ class ResourcesServiceProvider extends ModuleServiceProvider
 
         // A cancelled event is not reminded about (#614).
         Event::listen(EventCancelled::class, [ProjectEventWindow::class, 'handleCancelled']);
+
+        // A concluded, archived or cancelled event is closed: no buyer or
+        // holder changes a seat any more (D-RES-15, ADR-0092). Ungated like
+        // the window: the fact must be there when the brand switches Resources on.
+        Event::listen(EventConcluded::class, [ProjectEventWindow::class, 'handleConcluded']);
 
         // Names on the public seat plan (ADR-0089): the event's switch, the
         // person's opt-in and handle, and their erasure — all ungated read

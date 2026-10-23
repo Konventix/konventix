@@ -92,10 +92,11 @@ final class SeatPickerReader
         $row = $claim->isRowClaim() && $claim->seat_row_id !== null
             ? SeatRow::query()->withTrashed()->find($claim->seat_row_id)
             : null;
+        $window = ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id);
 
         return new SeatPickerData(
             registrationId: $claim->registration_id,
-            claim: SeatClaimData::fromModel($claim, ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id), $categoryNames),
+            claim: SeatClaimData::fromModel($claim, $window, $categoryNames),
             categories: $categories,
             plans: $plans,
             availability: $this->availability->handle($claim, $admission),
@@ -106,14 +107,16 @@ final class SeatPickerReader
             rowPlanId: $row?->plan_id,
             mayPick: ! $claim->isRowClaim()
                 || ($admission !== null && $admission->holder_user_id !== null && $admission->holder_user_id === $viewerUserId),
+            eventClosed: $window?->isClosed() ?? false,
         );
     }
 
     /**
      * The buyer's "Change row" (ADR-0090 point 6, design §7.4): the row the
      * ticket holds, the empty rows of the size range it may switch to, and
-     * why not when it may not — before confirmation (no tickets yet) and from
-     * the event's start. `MoveRowClaim` re-checks all of it.
+     * why not when it may not — before confirmation (no tickets yet), from
+     * the event's start and once the event is closed (D-RES-15, ADR-0092).
+     * `MoveRowClaim` re-checks all of it.
      */
     public function rowSwitchData(ResourceClaim $claim): RowSwitchData
     {
@@ -124,6 +127,7 @@ final class SeatPickerReader
             ->count();
 
         $refusalKey = match (true) {
+            $window?->isClosed() === true => 'This event is over, so its seats can no longer change.',
             $people === 0 => 'You can change the row once your registration is confirmed.',
             $window === null || ! now()->lt($window->starts_at) => 'The event has started; the row can no longer be changed here. Please ask the organiser.',
             default => null,
