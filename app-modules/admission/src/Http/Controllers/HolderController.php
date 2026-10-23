@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Konventix\Admission\Actions\AssignHolder;
 use Konventix\Admission\Actions\UnassignHolder;
 use Konventix\Admission\Exceptions\AdmissionLockedException;
+use Konventix\Admission\Exceptions\EventClosedException;
 use Konventix\Admission\Exceptions\HolderChangeRefusedException;
 use Konventix\Admission\Queries\ManagedAdmissionQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -22,7 +23,8 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  * else bought — the holder's own included — answers 404 (ADR-0015 R4,
  * addendum §5 #2). The Actions decide everything else and their refusals
  * come back as a form error the ticket manager shows under the row — a
- * locked ticket's (ADR-0085) naming what holds it.
+ * locked ticket's (ADR-0085) naming what holds it, and an event that is over
+ * (D-ADM-10, ADR-0092) saying so.
  *
  * `store()` passes the manager's own id and nothing else (§12 point 4):
  * the request carries no holder, so a manager cannot name a third person
@@ -37,7 +39,7 @@ final class HolderController
 
         try {
             $dispatcher->dispatch(AssignHolder::class, $managed, $userId, AssignHolder::ACTOR_MANAGER, $userId);
-        } catch (HolderChangeRefusedException|AdmissionLockedException $exception) {
+        } catch (HolderChangeRefusedException|AdmissionLockedException|EventClosedException $exception) {
             throw ValidationException::withMessages(['holder' => $exception->getMessage()]);
         }
 
@@ -53,7 +55,7 @@ final class HolderController
 
         try {
             $dispatcher->dispatch(UnassignHolder::class, $managed, UnassignHolder::ACTOR_MANAGER, $userId, UnassignHolder::REASON_MANAGER);
-        } catch (HolderChangeRefusedException|AdmissionLockedException $exception) {
+        } catch (HolderChangeRefusedException|AdmissionLockedException|EventClosedException $exception) {
             throw ValidationException::withMessages(['holder' => $exception->getMessage()]);
         }
 

@@ -14,6 +14,7 @@ use Konventix\Admission\Actions\RevokeClaimLink;
 use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Data\InviteData;
 use Konventix\Admission\Exceptions\AdmissionLockedException;
+use Konventix\Admission\Exceptions\EventClosedException;
 use Konventix\Admission\Queries\LiveClaimLinkQuery;
 use Konventix\Admission\Queries\ManagedAdmissionQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -26,9 +27,10 @@ use RuntimeException;
  * minted for the manager to copy — the ticket manager rebuilds its URL on
  * every render (`ClaimLinkUrl::urlFor()`), so nothing has to
  * travel back through the session. `destroy()` withdraws whatever live
- * link the admission has. The admission is found through
- * `ManagedAdmissionQuery` first: somebody else's ticket answers 404
- * (ADR-0015 R4, addendum §5 #2).
+ * link the admission has — also once the event is over, where it is
+ * harmless and lets the buyer tidy up (D-ADM-10, ADR-0092). The admission
+ * is found through `ManagedAdmissionQuery` first: somebody else's ticket
+ * answers 404 (ADR-0015 R4, addendum §5 #2).
  */
 final class InviteController
 {
@@ -44,8 +46,9 @@ final class InviteController
             // 404 / 403 are answers, not a form error (ADR-0015 step 2):
             // `ModelNotFoundException` is a `RuntimeException` too.
             throw $e;
-        } catch (AdmissionLockedException $exception) {
-            // ADR-0085: the manager may know what holds their own ticket.
+        } catch (AdmissionLockedException|EventClosedException $exception) {
+            // ADR-0085: the manager may know what holds their own ticket;
+            // D-ADM-10 (ADR-0092): and that the event is over.
             throw ValidationException::withMessages(['email' => $exception->getMessage()]);
         } catch (RuntimeException) {
             // `IssueAdmissionClaimLink` refuses a held or revoked admission

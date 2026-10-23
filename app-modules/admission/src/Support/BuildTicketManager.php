@@ -19,8 +19,9 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 /**
  * The ticket manager's rows for one registration (#292 §4.4), built for
  * the `registration.mine.show` slot. A fixed handful of queries for the
- * whole panel — admissions, people, live links, accepted check-ins, seats
- * and the ticket locks (ADR-0085) — never one per row:
+ * whole panel — admissions, people, live links, accepted check-ins, seats,
+ * the ticket locks (ADR-0085) and whether the event is over (D-ADM-10,
+ * ADR-0092) — never one per row:
  * `Model::shouldBeStrict()` is on and an N+1 here would be one per ticket
  * of a group booking.
  *
@@ -79,6 +80,9 @@ final class BuildTicketManager
 
         $locks = AdmissionLocks::dataFor($admissions->first()->brand_id, array_values(array_map('strval', $ids)));
 
+        // One registration is one event: the closing is asked once, not per row.
+        $eventClosed = EventClosing::isClosed($admissions->first()->brand_id, $admissions->first()->event_id);
+
         $rows = $admissions->map(function (Admission $admission) use ($people, $links, $checkedIn, $seats, $locks, $viewerUserId): ManagedAdmissionData {
             /** @var AdmissionClaimLink|null $link */
             $link = $links->get($admission->id);
@@ -105,6 +109,7 @@ final class BuildTicketManager
             registrationId: $registrationId,
             ticketCount: count($rows),
             holdsOne: $admissions->contains(fn (Admission $admission): bool => $admission->holder_user_id === $viewerUserId),
+            eventClosed: $eventClosed,
             admissions: $rows,
         );
     }

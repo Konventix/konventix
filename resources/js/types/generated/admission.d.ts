@@ -282,6 +282,7 @@ declare namespace Konventix {
                 readonly registrationId: string;
                 readonly ticketCount: number;
                 readonly holdsOne: boolean;
+                readonly eventClosed: boolean;
                 readonly admissions: Konventix.Admission.Data.ManagedAdmissionData[];
             };
             export type TicketPageData = {

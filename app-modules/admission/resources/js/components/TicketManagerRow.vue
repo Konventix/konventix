@@ -2,6 +2,7 @@
 import { Link, router } from '@inertiajs/vue3';
 import {
     Armchair,
+    CalendarX,
     Check,
     Copy,
     Lock,
@@ -32,7 +33,12 @@ import InviteForm from './InviteForm.vue';
  *   order) → a *Locked* badge, what holds it in that module's own words,
  *   and every holder change disabled and described by that line. The
  *   server refuses them anyway (`AdmissionLockedException`); the row only
- *   says so before anybody tries. Withdrawing an invitation stays.
+ *   says so before anybody tries. Withdrawing an invitation stays;
+ * - the event is over (D-ADM-10, ADR-0092: concluded, archived or cancelled)
+ *   → an *Event is over* badge and its sentence, no *This one is mine*, no
+ *   *Invite*, no *Take back* and no invite link to copy. The server refuses
+ *   them anyway (`EventClosedException`). The seat is shown, never offered
+ *   for change from here; withdrawing a standing invitation stays, harmless.
  *
  * *Ticket* is offered on every row: the manager may open any ticket of
  * their registration. "This one is mine" is a primary action only while
@@ -51,6 +57,7 @@ type Row = Konventix.Admission.Data.ManagedAdmissionData;
 const props = defineProps<{
     admission: Row;
     managerHoldsOne: boolean;
+    eventClosed: boolean;
     error?: string;
 }>();
 
@@ -58,6 +65,7 @@ const inviting = ref(false);
 
 const locked = computed(() => props.admission.locks.length > 0);
 const lockNoteId = computed(() => `ticket-lock-${props.admission.id}`);
+const closedNoteId = computed(() => `ticket-closed-${props.admission.id}`);
 const copied = ref(false);
 const busy = ref(false);
 
@@ -183,6 +191,13 @@ async function copyInviteLink(): Promise<void> {
                         <Lock class="size-3" aria-hidden="true" />
                         {{ $t('Ticket locked') }}
                     </span>
+                    <span
+                        v-if="props.eventClosed"
+                        class="inline-flex items-center gap-1 rounded-controls-pill edge-controls-flat bg-subtle px-2 py-0.5 text-xs font-medium text-text shadow-controls-flat"
+                    >
+                        <CalendarX class="size-3" aria-hidden="true" />
+                        {{ $t('Event is over') }}
+                    </span>
                 </span>
                 <span
                     v-if="locked"
@@ -200,6 +215,17 @@ async function copyInviteLink(): Promise<void> {
                     }}</span>
                 </span>
                 <span
+                    v-if="props.eventClosed"
+                    :id="closedNoteId"
+                    class="text-sm text-text-muted"
+                >
+                    {{
+                        $t(
+                            'This event is over, so its tickets can no longer change hands.',
+                        )
+                    }}
+                </span>
+                <span
                     v-if="props.admission.seat"
                     class="flex items-center gap-1 text-sm text-text-muted"
                 >
@@ -211,7 +237,7 @@ async function copyInviteLink(): Promise<void> {
                     }}
                 </span>
                 <span
-                    v-else-if="props.admission.invite"
+                    v-else-if="props.admission.invite && !props.eventClosed"
                     class="text-sm text-text-muted"
                 >
                     {{ inviteNote }}
@@ -231,9 +257,28 @@ async function copyInviteLink(): Promise<void> {
                     {{ $t('Ticket') }}
                 </Link>
 
-                <template
+                <Button
                     v-if="
-                        !props.admission.holderUserId && !props.admission.invite
+                        props.eventClosed &&
+                        !props.admission.holderUserId &&
+                        props.admission.invite
+                    "
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    :disabled="busy"
+                    :aria-describedby="closedNoteId"
+                    @click="withdrawInvite"
+                >
+                    <X class="size-4" aria-hidden="true" />
+                    {{ $t('Withdraw') }}
+                </Button>
+
+                <template
+                    v-else-if="
+                        !props.eventClosed &&
+                        !props.admission.holderUserId &&
+                        !props.admission.invite
                     "
                 >
                     <Button
@@ -261,7 +306,9 @@ async function copyInviteLink(): Promise<void> {
 
                 <template
                     v-else-if="
-                        !props.admission.holderUserId && props.admission.invite
+                        !props.eventClosed &&
+                        !props.admission.holderUserId &&
+                        props.admission.invite
                     "
                 >
                     <Button
@@ -292,7 +339,7 @@ async function copyInviteLink(): Promise<void> {
                 </template>
 
                 <Button
-                    v-else-if="!props.admission.checkedIn"
+                    v-else-if="!props.eventClosed && !props.admission.checkedIn"
                     type="button"
                     size="sm"
                     variant="ghost"
@@ -309,6 +356,7 @@ async function copyInviteLink(): Promise<void> {
              clipboard is available. -->
         <label
             v-if="
+                !props.eventClosed &&
                 props.admission.invite &&
                 !props.admission.invite.intendedEmail &&
                 !props.admission.holderUserId
@@ -333,6 +381,7 @@ async function copyInviteLink(): Promise<void> {
             v-if="
                 inviting &&
                 !locked &&
+                !props.eventClosed &&
                 !props.admission.holderUserId &&
                 !props.admission.invite
             "

@@ -11,9 +11,11 @@ use Inertia\Response;
 use Konventix\Admission\Actions\ClaimAdmission;
 use Konventix\Admission\Exceptions\AdmissionLockedException;
 use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
+use Konventix\Admission\Exceptions\EventClosedException;
 use Konventix\Admission\Queries\ClaimLinkQuery;
 use Konventix\Admission\Queries\HeldAdmissionsQuery;
 use Konventix\Admission\Support\BuildClaimLanding;
+use Konventix\Admission\Support\EventClosing;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
@@ -30,9 +32,10 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  * cannot disagree — but the Action re-checks the row anyway, since a link can
  * be revoked or claimed long before its signature lapses.
  *
- * Every failure surfaces as one 410 — a locked ticket's (ADR-0085) too. Distinguishing "already claimed" from
- * "not your address" would tell whoever holds a forwarded link something
- * about the other people on the booking. That is also why the link is read
+ * Every failure surfaces as one 410 — a locked ticket's (ADR-0085) and that
+ * of an event which is over (D-ADM-10, ADR-0092) too. Distinguishing
+ * "already claimed" from "not your address" would tell whoever holds a
+ * forwarded link something about the other people on the booking. That is also why the link is read
  * through `ClaimLinkQuery`, which is not an own-row read (ADR-0015 step 2):
  * the claimant holds nothing yet.
  */
@@ -55,6 +58,10 @@ final class ClaimController
 
         abort_if($admission->holder_user_id !== null, 410, __('This claim link is no longer usable.'));
 
+        // D-ADM-10, ADR-0092: a link opened after the event is over is dead
+        // like an expired one.
+        abort_if(EventClosing::isClosed($admission->brand_id, $admission->event_id), 410, __('This claim link is no longer usable.'));
+
         $alreadyHolderOfAnother = $dispatcher->query(HeldAdmissionsQuery::class)
             ->where('event_id', $admission->event_id)
             ->exists();
@@ -76,7 +83,7 @@ final class ClaimController
                 claimantUserId: (string) $user->getKey(),
                 claimantEmail: $user->email,
             );
-        } catch (ClaimLinkNotClaimableException|AdmissionLockedException) {
+        } catch (ClaimLinkNotClaimableException|AdmissionLockedException|EventClosedException) {
             abort(410, __('This claim link is no longer usable.'));
         }
 
