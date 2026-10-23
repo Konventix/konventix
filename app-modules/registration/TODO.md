@@ -6,6 +6,12 @@
 
 ## Next
 
+- [x] **Capacity for the event hero, 0.35.1** (#623, D-EVT-16):
+      `Stats\RegistrationEventCapacity` binds Platform's `Sales\EventCapacity`
+      from the `ticket-stats` block's event-wide row (same `PublicTicketStats`
+      snapshot, `listedPublicly()` only, null without a ceiling), so the
+      `event-hero` block's capacity bar and `ticket-stats` always agree.
+      `tests/EventCapacityTest.php`.
 - [x] **Payment methods per ticket type, 0.35.0** (#616; ADR-0091, design
       `docs/superpowers/specs/2026-10-22-payment-methods-design.md` §3):
       `payment_methods` and `default_payment_method` on the type, the

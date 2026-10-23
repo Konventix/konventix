@@ -53,6 +53,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Sales\EventCapacity;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
@@ -119,6 +120,7 @@ use Konventix\Registration\Queries\RegistrationsQuery;
 use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
 use Konventix\Registration\Queries\TicketAvailabilityQuery;
 use Konventix\Registration\Seating\RegistrationSeatUnitLedger;
+use Konventix\Registration\Stats\RegistrationEventCapacity;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 
@@ -189,6 +191,11 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // Platform's `Seating\SeatUnitLedger` (#611, ADR-0090): a row claim
         // that changes size moves the registration's quota units here.
         $this->app->bind(SeatUnitLedger::class, RegistrationSeatUnitLedger::class);
+
+        // Platform's `Sales\EventCapacity` (D-EVT-16, #623): the seats taken
+        // of an event, from the `ticket-stats` block's event-wide figures,
+        // for the `event-hero` block's capacity bar.
+        $this->app->bind(EventCapacity::class, RegistrationEventCapacity::class);
     }
 
     /**

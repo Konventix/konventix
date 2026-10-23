@@ -12,6 +12,7 @@ use Konventix\Platform\Blocks\HasBlockEditor;
 use Konventix\Platform\Blocks\ResolvesBlockProps;
 use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Sales\EventCapacity;
 
 /**
  * Event's own static-page block: a hero section built from a specific
@@ -25,6 +26,17 @@ use Konventix\Platform\Media\MediaLibrary;
  *
  * Viewer-independent (D-PLT-15): the schedule and venue are the event's,
  * the same for everyone.
+ *
+ * With the "Show capacity" switch on (D-EVT-16, #623) it also carries the
+ * share of seats taken, asked of Platform's `Sales\EventCapacity` (Registration
+ * binds it: the `ticket-stats` block's event-wide sum, so both blocks agree;
+ * unbound it answers null and the hero draws no bar). With the switch off
+ * nothing is asked at all. The figure is as old as the ticket-stats snapshot
+ * (30 s) plus the composition and guest-page caches (`platform.page_cache.ttl`,
+ * 60 s each by default) — seconds to a few minutes, like that block. It does
+ * not implement `LimitsCacheTtl`: that interface shortens the page for a
+ * moment the block *knows* it flips at (a sale opening), and a capacity has
+ * no such moment.
  */
 final class EventHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, ViewerIndependent
 {
@@ -67,7 +79,21 @@ final class EventHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockPr
             ? null
             : app(MediaLibrary::class)->referenceFor((string) $event->banner_media_id, absolute: false);
 
-        return EventHeroResolvedData::forEvent($event, $banner)->toArray();
+        return EventHeroResolvedData::forEvent($event, $banner, $this->capacityPercent($payload, $event))->toArray();
+    }
+
+    /**
+     * Whole percent of seats taken, or null: the switch is off, the event is
+     * not found, or Registration has no figures for it (no ceiling, not
+     * listed publicly, no types, or no Registration at all).
+     */
+    private function capacityPercent(EventHeroBlockData $payload, ?Event $event): ?int
+    {
+        if (! $payload->showCapacity || $event === null) {
+            return null;
+        }
+
+        return app(EventCapacity::class)->forEvent((string) $event->brand_id, (string) $event->getKey())?->percentTaken();
     }
 
     public function label(): string
@@ -85,6 +111,6 @@ final class EventHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockPr
      */
     public function defaultData(): array
     {
-        return ['eventId' => ''];
+        return ['eventId' => '', 'showCapacity' => false];
     }
 }

@@ -6,6 +6,10 @@
 
 ## Next
 
+- [x] **Event capacity, 0.35.1** (#623, D-EVT-16): the contract
+      `Sales\EventCapacity` with `EventCapacityFigures` and the fail-closed
+      default `NoEventCapacity` (null for every event), bound by Registration
+      (`RegistrationEventCapacity`) for the `event-hero` block's capacity bar.
 - [x] **Row tickets, 0.35.0** (ADR-0090, design
       `docs/superpowers/specs/2026-10-22-row-tickets-design.md`): the
       contracts `Seating\RowSeating` (bound by Resources, #612 — done:
