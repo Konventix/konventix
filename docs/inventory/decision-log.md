@@ -549,6 +549,31 @@ ADR numbers reserved for this round: **ADR-0090** row tickets book a whole row
 | D-COM-38 | Mixed carts | **The intersection of every line's allowed methods**, after the existing narrowings (products only → no `on_site`; D-COM-35). Default: the type default the lines agree on among the offered methods: a line without one (a product, a type that left it to the brand) is neutral, the default most lines name wins, a tie goes to the brand default when it is among the tied, else to offer order (operator, 2026-10-23), else the brand default if still offered, else the first offered. **An empty intersection is refused with a hint** naming the items to pay separately; one order per checkout, one account per order. | 0.35.0, #618, ADR-0091 |
 | D-COM-39 | Where the type's choice lives in Commerce | **Commerce never reads `RegistrationType`**: the allowed list and the type default travel as scalars on `RegistrationSettlementRequested` (like the sales window) and are stored on the cart line; policy bindings on `settlement_provider` × `registration_type` keep their meaning. | 0.35.0, #616, ADR-0091 |
 
+## Round 13 — tickets of a closed event (2026-10-23, operator)
+
+Reported on 2026-10-23: a buyer could still take back, hand out or re-seat
+tickets of past and imported events. On staging all six events are Eventula
+imports; SX26 to SX30 are `concluded`, SX31 is imported and upcoming
+(`published`, 23 imported tickets, none with a holder). On dev some past events
+are still `published` (sx310, SXTest). Nothing in the code asked an event's end
+or state before a holder or seat change. The operator answered three things:
+the lock **follows the event's lifecycle** ("a way to lock the tickets would be
+enough, or to conclude the past events") and uses no clock rule and no import
+rule; it **covers holders and seats**; and **organisers may still correct**.
+Ships in **0.35.1**. **ADR-0092** records both halves and amends ADR-0085: this
+lock is computed from the event's state, not stored as a row on the ticket.
+
+A second topic joined the round the same day (operator, 2026-10-23): a
+**capacity bar on the event hero** (D-EVT-16). It is unrelated to the lock and
+ships in 0.35.1 as its own slice. **ADR-0093** is reserved for it, should the
+new Platform contract it needs call for an ADR.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-ADM-10 | Holders on a closed event | **Self-service is locked once the event is concluded, archived or cancelled.** The trigger is the lifecycle state, not the end date or the import marker. An imported past event arrives `concluded` and is locked; an imported upcoming event (SX31) stays open until it concludes; a past event that is still `published` is locked by concluding it in the console. The buyer can no longer assign (themselves or someone else), take back or invite, and a claim link opened after closing is refused like an expired one (410). The ticket manager shows "Event is over" in place of those actions. **Organisers may correct:** operator holder changes stay allowed (`ACTOR_OPERATOR` with its permission), and so do system actors. Withdrawing the buyer's own open invitation stays allowed (harmless). | 0.35.1, #621, ADR-0092 |
+| D-RES-15 | Seats on a closed event | **The same rule for seats.** Once the event is concluded, archived or cancelled, a buyer or holder cannot pick or change a seat, pick or unbind a seat in a row, or switch rows. The seat picker shows the plan read-only with "Event is over". The organiser's seat tools stay allowed: reserve, place, release, move a row, swap. So do system paths: a release on cancellation or refund, expiring holds. | 0.35.1, the seats slice, ADR-0092 |
+| D-EVT-16 | Capacity bar on the event hero | **The `event-hero` block gets a switch "Show capacity"**, off for every existing block (a missing key reads false) and off for a new one. When it is on, the hero shows a percentage bar of **seats taken** against the event's capacity. The figures are the `ticket-stats` block's event-wide sum (`PublicTicketStats`: sold in seats, D-REG-28, against the total), so both blocks always agree. Event reads them through a Platform contract that Registration binds (ADR-0004, the `RowSeating` pattern), and gets null without Registration. No bar when the event has no ceiling, is not publicly listed (`listedPublicly`), or has no types. Rounded down and capped at 100 %, so "100 %" means sold out. | 0.35.1, the hero slice |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

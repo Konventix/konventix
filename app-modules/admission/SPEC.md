@@ -143,7 +143,10 @@ reading either.
   ticket's event band;
   Admission may not read Event's models directly (ADR-0004), so this exists
   even though Registration keeps a similarly-shaped copy for its own mail
-  path — two read models, not two owners.
+  path — two read models, not two owners. Since 0.35.1 it also holds
+  `closed_at`, the instant Admission first heard the event close
+  (`EventConcluded`, `EventArchived` or `EventCancelled`, the first one kept)
+  — see **A closed event's tickets** below.
 - **`Models\RegistrationSummary`** (`admission_registration_summaries`) —
   this module's own read model of a registration's type id, type name and
   status, one row per registration (attendee-list design §3, §4.4, #329).
@@ -456,6 +459,37 @@ reading either.
   it is released by hand with `admission:release-locks {admission}`
   (`--origin`, `--reference`, `--dry-run`), which announces `released`
   (point 10, `docs/operations.md`).
+- **A closed event's tickets** (`Support\EventClosing`, D-ADM-10,
+  ADR-0092) — once the event is concluded, archived or cancelled, the buyer
+  and a claimant can no longer change who holds a ticket. The trigger is the
+  lifecycle state, not the end date and not the import marker: an imported
+  past event arrives `concluded` and is locked at once, an imported upcoming
+  one stays open until it concludes, and a past event that is still
+  `published` is locked by concluding it in the console. The fact is
+  `admission_event_summaries.closed_at`, stamped by `ProjectEventSummary`
+  (`handleConcluded`, `handleArchived`, `handleCancelled`) with the closing
+  event's own instant; the first stamp is kept, a later closing or a replay
+  moves nothing, and the row is created when the event was never heard.
+  `AssignHolder` and `UnassignHolder` refuse `ACTOR_MANAGER`,
+  `IssueAdmissionClaimLink` and `ClaimAdmission` refuse everyone, all with
+  `EventClosedException` ("This event is over, so its tickets can no longer
+  change hands."), asked inside the transaction right after the admission row
+  is locked and before the ADR-0085 guard. **Organisers may correct**: the
+  desk (`ACTOR_OPERATOR`, with `admission.assign-holder` or
+  `admission.reassign-holder`) still names and takes back, and nothing that
+  ends or moves a ticket on its own (cancellation, refund, crew release,
+  account merge, a seat release) goes through this guard. The ticket
+  manager's controllers answer the exception with the form error; a claim
+  link opened after closing — the landing page and the redemption — is the
+  same 410 as an expired one. Withdrawing a standing invitation stays
+  allowed (harmless). `TicketManagerData.eventClosed` tells the rows: no
+  *This one is mine*, *Invite*, *Take back* or link to copy, an *Event is
+  over* badge and the sentence in their place; the seat is shown, and the
+  seat picker is Resources' (D-RES-15). **Rollout:** rows that predate the
+  column have no `closed_at`, so run `event:replay-details --with-state` once
+  after the migration (it fires the current lifecycle event of each event and
+  only that one, so an archived event closes through `EventArchived` alone);
+  until then those events stay open. A repeat is harmless.
 
 ## Does not own
 
@@ -528,6 +562,7 @@ maintains from them.
 | `AdmissionRevoked` (own) | Admission | `ReleaseLocksOnAdmissionRevoked`, synchronous: every revocation path releases the revoked admission's ticket locks in its own commit and announces `AdmissionUnlocked` (`revoked`) |
 | `ResourceBookingConfirmed`, `ResourceBookingReleased`, `ResourceBookingStanding` | Resources | `ProjectAdmissionSeat` (#292 §5): maintain `Models\AdmissionSeat` (`admission_seats`) — the place bound to an admission, for the ticket page and the ticket PDF — from a *confirmed* booking that names an `admissionId`, deleted again when that booking is released; a booking naming a registration only goes to `admission_registration_seats` (#103). Since #615 both store the event's trailing `seatRowId`/`seatRowLabel`. A hold never reaches a ticket; a booking naming no admission is nobody's seat here |
 | `StationChanged` (ADR-0086, D-ADM-09) | Resources | `ProjectEventStation` keeps `Models\EventStation` (`admission_event_stations`), the station read model a door's `station_id` is shown and checked against. One upsert keyed by the station id alone (the row's primary key), `brand_id` from the payload, a rival insert absorbed in a savepoint, a removed station kept with `removed` set; ungated. Backfilled by `resources:replay-stations` |
+| `EventConcluded`, `EventArchived`, `EventCancelled` | Event | `ProjectEventSummary::handleConcluded()` / `handleArchived()` / `handleCancelled()` (D-ADM-10, ADR-0092): stamp `admission_event_summaries.closed_at` with the event's own instant, keep the first stamp, create the row when it is missing. Synchronous, so the very next holder change is refused. Backfilled by `event:replay-details --with-state` (the current lifecycle state only) |
 | `EventConcluded`, `EventCancelled` | Event | `EndHubAccessOnEventClosed` (D-HUB-01, design §4.2): a closed event has nobody inside it any more, so every `EventPresence` row of it loses `hub_access` — `concluded` or `cancelled` by which door it left through — and one `ParticipantHubAccessEnded` fires per row. Queued after commit, like the presence projection: both events fire inside the admin's transaction and a big event's sweep is thousands of rows |
 
 ## Capabilities

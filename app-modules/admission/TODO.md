@@ -6,6 +6,33 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] **Tickets of a closed event are locked for self-service, 0.35.1**
+      (#621, D-ADM-10, ADR-0092; the seats half is D-RES-15 in Resources):
+      `admission_event_summaries.closed_at`, stamped by
+      `Listeners\ProjectEventSummary` from `EventConcluded`, `EventArchived`
+      and `EventCancelled` (first stamp kept, row created when missing);
+      `Support\EventClosing` and `EventClosedException`, asked in
+      `AssignHolder` and `UnassignHolder` (for `ACTOR_MANAGER` only),
+      `IssueAdmissionClaimLink` and `ClaimAdmission`, inside the transaction
+      after the admission row lock and before the ADR-0085 guard; the desk
+      (`ACTOR_OPERATOR`) still corrects; the claim landing page and
+      redemption answer 410; `TicketManagerData.eventClosed` and the row's
+      *Event is over* note (no claim, invite, take-back or link to copy;
+      withdrawing an invitation stays).
+      **Rollout:** after the deploy run
+      `php artisan event:replay-details --with-state` once so events that
+      were already concluded, archived or cancelled close (idempotent, safe
+      to repeat); until it has run they stay open. An event still `published`
+      long after its end is closed by concluding it in the console, never by
+      the clock.
+  - [ ] Follow-up, not started: an event still `published` long after its
+        end is closed in two console steps, *Start event* (published →
+        running) and then *Conclude event* (`ConcludeEvent` is legal from
+        `running` only). A one-step "conclude a past event" in Event's console
+        would spare the detour; it is Event's to decide.
+  - [ ] Follow-up, not started: the ticket page (`TicketPageData`) does not
+        say the event is over; only the ticket manager does.
+
 - [x] **Checkpoints on plan stations, 0.35.0** (#620, D-ADM-09, design
       `docs/superpowers/specs/2026-10-22-checkpoint-stations-design.md`):
       `admission_event_stations` (row id = station id) from `StationChanged`

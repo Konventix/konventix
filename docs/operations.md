@@ -694,8 +694,19 @@ Two commands, safe to re-run, neither one specific to a single event:
   current day set, which fills Admission's `entrance_event_profiles.days`
   and Agenda's `agenda_event_summaries.days` for events that predate those
   read models; and it takes `--with-state`, which re-emits each event's
-  current lifecycle event — the extra step Agenda's programme needs, and
-  nothing the two ticket summaries here care about. See **Programme**.
+  current lifecycle event — the extra step Agenda's programme needs. See
+  **Programme**.
+  Since 0.35.1 (D-ADM-10, ADR-0092) it is also the rollout step of Admission's
+  `admission_event_summaries.closed_at`: the stamp that locks a ticket's
+  holder changes for the buyer once the event is concluded, archived or
+  cancelled. Run `event:replay-details --with-state` once after the deploy
+  that brings the column (staging and production: the `kubectl exec` form of
+  this file) — until it has run, events that were already over stay open for
+  self-service. The run announces only the state an event is in now, and
+  Admission's handlers keep the first stamp, so archived alone closes and a
+  repeat moves nothing. An event that is only `published` is not closed by
+  the replay, however long ago it ended: conclude it in the console (start,
+  then conclude).
   The run also fills Competition's `competition_event_summaries` — the
   slug and name the public tournament pages resolve by (`EventDetailsUpdated`)
   and the lifecycle state that decides whether they are public at all (only
