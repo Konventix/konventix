@@ -6,11 +6,13 @@
  * no DOM, so the rules are pinned by vitest.
  */
 import { trans } from 'laravel-vue-i18n';
+import { stateText } from './eligibility';
 import { placeLabel } from './labels';
 
 type PlanView = Konventix.Resources.Data.PlanViewData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
 type PublicPlaceState = Konventix.Resources.Enums.PublicPlaceState;
+type Category = Konventix.Resources.Data.CategoryData;
 type SeatName = Konventix.Resources.Data.PublicSeatNameData;
 type RowBlock = Konventix.Resources.Data.PublicRowBlockData;
 
@@ -330,4 +332,116 @@ export function shownSeatNames(
     }
 
     return shown;
+}
+
+/**
+ * What the seat card says of one place (D-RES-16, ADR-0093), assembled from the
+ * very answers the plan is drawn from — the plan, the occupancy, the names, the
+ * row blocks and the viewer's own places — and from nothing else, so the card
+ * can never know more than the tooltip and the list already do.
+ *
+ * - `stateText` is the place's state in words: Free, Taken, Unavailable, Yours,
+ *   or "Blocked by row ticket" for a place of a booked row.
+ * - `handle` is there only when the occupancy names the place, which the server
+ *   does only when the event allows names **and** the person agreed (ADR-0089);
+ *   otherwise a taken place is just "Taken". `guestProfileUrl` is the link the
+ *   shared answer carries (a guest's); a signed-in viewer's own comes from
+ *   `seatCardProfileUrl()`.
+ * - `rowTicket` is present for a place a row ticket blocks: the row's label
+ *   (public for a booked row, D-RES-17) and the buyer's group name (only under
+ *   the event's switch, D-RES-14). Either may be null.
+ *
+ * `null` for a place the plan does not draw (the occupancy and the plan are
+ * cached apart, and a newer plan may have dropped it): the card closes.
+ */
+export type SeatCard = {
+    placeId: string;
+    label: string;
+    category: string | null;
+    state: 'free' | 'taken' | 'unavailable' | 'mine';
+    stateText: string;
+    handle: string | null;
+    guestProfileUrl: string | null;
+    rowTicket: { rowLabel: string | null; groupName: string | null } | null;
+};
+
+export function seatCardOf(
+    plan: PlanView,
+    categories: Category[],
+    occupancy: Record<string, PublicPlaceState>,
+    names: Record<string, SeatName>,
+    rowBlocks: RowBlock[],
+    ownPlaceIds: string[],
+    placeId: string,
+): SeatCard | null {
+    const element = plan.document.elements.find(
+        (candidate) => candidate.kind === 'place' && candidate.id === placeId,
+    );
+
+    if (element === undefined) {
+        return null;
+    }
+
+    const own = ownPlaceIds.includes(placeId);
+    const block = rowBlockedPlaces(rowBlocks).get(placeId);
+    const inRowBlock = block !== undefined && occupancy[placeId] === 'blocked';
+    const state = own
+        ? 'mine'
+        : occupancy[placeId] === 'free'
+          ? 'free'
+          : occupancy[placeId] === 'occupied'
+            ? 'taken'
+            : 'unavailable';
+    const name = isNameable(occupancy[placeId], block !== undefined)
+        ? names[placeId]
+        : undefined;
+    const category =
+        element.resourceTypeId === null
+            ? undefined
+            : categories.find(
+                  (candidate) => candidate.id === element.resourceTypeId,
+              );
+
+    return {
+        placeId,
+        label: placeLabel(element),
+        category: category?.name ?? null,
+        state,
+        stateText:
+            inRowBlock && state !== 'mine'
+                ? trans('Blocked by row ticket')
+                : stateText(state),
+        handle: name?.username ?? null,
+        guestProfileUrl: name?.profileUrl ?? null,
+        rowTicket: inRowBlock
+            ? {
+                  rowLabel: block.rowLabel ?? null,
+                  groupName: block.groupName ?? null,
+              }
+            : null,
+    };
+}
+
+/**
+ * The profile address the card links the handle to (D-RES-18). A guest has the
+ * shared answer's link, which is the guest's. A signed-in viewer has a rule of
+ * their own — more profiles open to a member than to a guest (ADR-0052) — that
+ * the server resolves for them: its answer replaces the guest link, `null`
+ * included. Until that answer has arrived, or if it never does, the guest link
+ * stands: whatever a guest may open, a viewer may open too.
+ */
+export function seatCardProfileUrl(
+    card: Pick<SeatCard, 'handle' | 'guestProfileUrl'>,
+    viewerLinks: Record<string, string | null>,
+    signedIn: boolean,
+): string | null {
+    if (card.handle === null) {
+        return null;
+    }
+
+    if (signedIn && card.handle in viewerLinks) {
+        return viewerLinks[card.handle];
+    }
+
+    return card.guestProfileUrl;
 }

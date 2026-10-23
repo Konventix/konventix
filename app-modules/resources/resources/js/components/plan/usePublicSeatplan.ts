@@ -17,10 +17,19 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
  * without a highlight, never without the plan. `urls` answers null for a block
  * that resolved to nothing (an unknown, unpublished or unlisted plan): it
  * fetches nothing then.
+ *
+ * A fourth fetch is on demand and for a signed-in viewer only (D-RES-18,
+ * ADR-0093): when the seat card opens on a place with a handle,
+ * `requestProfileLinks()` asks which of the handles on the card this viewer may
+ * open a profile of. The occupancy's own links are a guest's; a member may open
+ * more, and the server resolves it per viewer. The answers are kept until the
+ * next occupancy replaces the names (a profile can change audience in the
+ * meantime); a failure leaves the guest link standing, and may be asked again.
  */
 type PublicSeatplan = Konventix.Resources.Data.PublicSeatplanData;
 type Occupancy = Konventix.Resources.Data.PublicSeatplanOccupancyData;
 type Mine = Konventix.Resources.Data.MySeatplanData;
+type ProfileLinks = Konventix.Resources.Data.PublicSeatProfileLinksData;
 type SeatNames = Occupancy['names'];
 type RowBlocks = Occupancy['rowBlocks'];
 
@@ -30,6 +39,8 @@ export type SeatplanUrls = {
     plan: string;
     occupancy: string;
     mine: string;
+    /** Absent on a block cached before the seat card: the card then keeps the guest link. */
+    profileLinks?: string | null;
 };
 
 type Answer<T> = { status: number; data: T | null };
@@ -71,10 +82,13 @@ export function usePublicSeatplan(
     /** The whole row of the viewer's own row ticket, to outline it (ADR-0090). */
     ownRowPlaceIds: Ref<string[]>;
     pickerUrl: Ref<string | null>;
+    /** The signed-in viewer's own profile addresses by handle, as far as they were asked for (D-RES-18). */
+    profileLinks: Ref<Record<string, string | null>>;
     loadedAt: Ref<Date | null>;
     refreshing: Ref<boolean>;
     load: () => Promise<void>;
     refresh: () => Promise<void>;
+    requestProfileLinks: (handles: string[]) => Promise<void>;
 } {
     const status = ref<SeatplanStatus>('loading');
     const plan = shallowRef<PublicSeatplan | null>(null);
@@ -85,9 +99,14 @@ export function usePublicSeatplan(
     const ownPlaceIds = ref<string[]>([]);
     const ownRowPlaceIds = ref<string[]>([]);
     const pickerUrl = ref<string | null>(null);
+    const profileLinks = shallowRef<Record<string, string | null>>({});
     const loadedAt = ref<Date | null>(null);
     const refreshing = ref(false);
     let controller: AbortController | null = null;
+    const linksController = new AbortController();
+    /** Handles already asked for since the names were last replaced; bumped with them. */
+    const askedLinks = new Set<string>();
+    let linksEpoch = 0;
 
     function fresh(): AbortSignal {
         controller?.abort();
@@ -139,6 +158,65 @@ export function usePublicSeatplan(
         namesEnabled.value = answer.namesEnabled === true;
         names.value = answer.namesEnabled === true ? (answer.names ?? {}) : {};
         rowBlocks.value = answer.rowBlocks ?? [];
+        // The viewer's links belong to the names they were asked for.
+        linksEpoch += 1;
+        askedLinks.clear();
+        profileLinks.value = {};
+    }
+
+    /**
+     * Which of these handles the signed-in viewer may open a profile of. Asks
+     * once per handle per occupancy; a guest, a block without the address and
+     * a handle already known ask nothing. Every failure is "keep the guest
+     * link" and frees the handle to be asked again.
+     */
+    async function requestProfileLinks(handles: string[]): Promise<void> {
+        const known = urls();
+
+        if (!signedIn() || known === null || !known.profileLinks) {
+            return;
+        }
+
+        const wanted = [...new Set(handles)].filter(
+            (handle) => handle !== '' && !askedLinks.has(handle),
+        );
+
+        if (wanted.length === 0) {
+            return;
+        }
+
+        const epoch = linksEpoch;
+        wanted.forEach((handle) => askedLinks.add(handle));
+
+        try {
+            const query = wanted
+                .map((handle) => `handles[]=${encodeURIComponent(handle)}`)
+                .join('&');
+            const answer = await getJson<ProfileLinks>(
+                `${known.profileLinks}?${query}`,
+                linksController.signal,
+            );
+
+            // The names were replaced while we waited: this answer is about the old ones.
+            if (epoch !== linksEpoch) {
+                return;
+            }
+
+            if (answer.data === null) {
+                wanted.forEach((handle) => askedLinks.delete(handle));
+
+                return;
+            }
+
+            profileLinks.value = {
+                ...profileLinks.value,
+                ...answer.data.links,
+            };
+        } catch {
+            if (epoch === linksEpoch) {
+                wanted.forEach((handle) => askedLinks.delete(handle));
+            }
+        }
     }
 
     async function load(): Promise<void> {
@@ -222,7 +300,10 @@ export function usePublicSeatplan(
     }
 
     onMounted(load);
-    onBeforeUnmount(() => controller?.abort());
+    onBeforeUnmount(() => {
+        controller?.abort();
+        linksController.abort();
+    });
 
     return {
         status,
@@ -234,9 +315,11 @@ export function usePublicSeatplan(
         ownPlaceIds,
         ownRowPlaceIds,
         pickerUrl,
+        profileLinks,
         loadedAt,
         refreshing,
         load,
         refresh,
+        requestProfileLinks,
     };
 }

@@ -311,12 +311,17 @@ describe('PublicSeatplanBlock', () => {
             expect.stringContaining('A-1'),
             expect.stringContaining('A-2'),
         ]);
-        // A list of text, not of controls.
+        // A list of text whose one control per place is its label, which opens
+        // the place's card (D-RES-16): nothing else in it is a button.
+        const controls = wrapper.findAll(
+            '#' + button!.attributes('aria-controls') + ' button',
+        );
+        expect(controls).toHaveLength(2);
         expect(
-            wrapper.findAll(
-                '#' + button!.attributes('aria-controls') + ' button',
+            controls.every((control) =>
+                control.attributes().hasOwnProperty('data-list-place-inspect'),
             ),
-        ).toHaveLength(0);
+        ).toBe(true);
     });
 
     it('says "Blocked by row ticket" on the places a row ticket holds, with the group name only when the answer carries it (ADR-0090)', async () => {
