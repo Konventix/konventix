@@ -138,6 +138,8 @@ use Konventix\Platform\Realtime\OperatorReverbApp;
 use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Sales\EventCapacity;
+use Konventix\Platform\Sales\NoEventCapacity;
 use Konventix\Platform\Seating\NoRowSeating;
 use Konventix\Platform\Seating\NoSeatUnitLedger;
 use Konventix\Platform\Seating\RowSeating;
@@ -485,6 +487,13 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // provider. Fails closed — a row ticket is sold out, never sold
         // without a row.
         $this->app->singletonIf(RowSeating::class, NoRowSeating::class);
+
+        // "How full is this event?" starts as "nobody can say" (D-EVT-16,
+        // #623): Registration binds the real answer in its own provider, the
+        // `ticket-stats` block's event-wide sum. Fails closed — the event
+        // hero draws no capacity bar without it; `singletonIf` for the
+        // reason above.
+        $this->app->singletonIf(EventCapacity::class, NoEventCapacity::class);
 
         // "Which sponsor may another module show?" starts out as "none"
         // (competition sponsors and prizes design D-CSP-04): Sponsoring binds

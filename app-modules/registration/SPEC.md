@@ -233,6 +233,15 @@ is entitled to what*; other modules materialize those entitlements.
   heading, every figure printed as text beside a decorative bar, colour never
   the only carrier of a state, design tokens only, the sale start through the
   shared date helpers in the reader's zone.
+  *The same figures elsewhere* (D-EVT-16, #623): `Stats\RegistrationEventCapacity`
+  binds Platform's `Sales\EventCapacity` for the `event-hero` block's capacity
+  bar. It is this block's default row — `mode` event, no type filter, exact
+  numbers — over the same `PublicTicketStats` snapshot, so the hero's
+  percentage (seats sold against the total, rounded down, capped at 100) and
+  this block's "sold of total" are one calculation. It owes the same listing
+  rule (`EventSummary::scopeListedPublicly()`) and answers null — no bar — for
+  an event that is not listed, has no registration types, or has no ceiling (a
+  type on no quota, or a total of zero).
 - **Who is registered for an event, for Messaging** — answers Messaging's
   `Contracts\RegisteredAudience` (`Audience\ConfirmedRegistrantsAudience`,
   #102): every account with a confirmed registration for the event on that

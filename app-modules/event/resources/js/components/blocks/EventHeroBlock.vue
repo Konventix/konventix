@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3';
 import { computed, useId } from 'vue';
 import { formatEventRange } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
+import EventCapacityBar from '../EventCapacityBar.vue';
 
 /**
  * Props are resolved server-side by
@@ -20,6 +21,11 @@ import { show as showEvent } from '@/routes/event';
  * With a banner the hero is the ticket band's picture (`TicketEventBand`):
  * the image underneath, the fixed dark scrim over it, the text on top in
  * `on-scrim` — readable in either theme. Without one it is the plain card.
+ *
+ * `capacityPercent` (D-EVT-16) is set only when the block's "Show capacity"
+ * switch is on and Registration has figures: then the hero ends with the
+ * seats-taken bar, in either variant. Null (the default, and every block that
+ * predates the switch) draws none.
  */
 const props = defineProps<{
     found: boolean;
@@ -31,6 +37,7 @@ const props = defineProps<{
     slug: string | null;
     bannerUrl?: string | null;
     bannerAlt?: string | null;
+    capacityPercent?: number | null;
 }>();
 
 const whenLabel = computed(() =>
@@ -87,6 +94,11 @@ const linkAttributes = computed(() =>
                     <dd class="mt-1 text-sm">{{ venueCity }}</dd>
                 </div>
             </dl>
+            <EventCapacityBar
+                v-if="capacityPercent != null"
+                :percent="capacityPercent"
+                over-banner
+            />
         </div>
     </component>
     <component
@@ -115,5 +127,9 @@ const linkAttributes = computed(() =>
                 <dd class="mt-1 text-sm text-text">{{ venueCity }}</dd>
             </div>
         </dl>
+        <EventCapacityBar
+            v-if="capacityPercent != null"
+            :percent="capacityPercent"
+        />
     </component>
 </template>

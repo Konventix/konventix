@@ -82,6 +82,28 @@ models (lessons-from-lancore #1); this one imports none.
 - **The event's own descriptive metadata** used by other modules for display:
   name, dates, timezone, venue city. Modules keep this as read models built from
   Event's events rather than querying Event tables.
+- **The `event-hero` block's capacity bar** (D-EVT-16, #623). The block's
+  stored payload (`Data\Blocks\EventHeroBlockData`) is the event's ULID and
+  `showCapacity`, the "Show capacity" switch: off for a new block and for every
+  block that predates it — a missing key reads false through the Data default,
+  so no data migration exists and an old payload validates and saves as false.
+  With the switch on, `Data\Blocks\EventHeroResolvedData.capacityPercent` is
+  the share of seats taken, `floor(taken * 100 / total)` capped at 100 (so
+  "100 %" means sold out), and the hero draws a bar with the label "73% of
+  seats taken" (`components/EventCapacityBar.vue`: a `progressbar` named by its
+  visible label, design tokens only, over the banner and without it). Event
+  owns the switch and the drawing, not the numbers — capacity stays
+  Registration's (see below): the block asks Platform's
+  `Sales\EventCapacity::forEvent(brandId, eventId)`, which Registration binds
+  with the `ticket-stats` block's event-wide figures (so the hero and that
+  block always agree) and which answers null without Registration. It asks
+  only when the switch is on; null — no ceiling, an event that is not publicly
+  listed, no registration types, no Registration — draws no bar. The block
+  stays `ViewerIndependent` and does not implement `LimitsCacheTtl`: the figure
+  is as old as the ticket-stats snapshot (30 s) plus the composition cache and
+  the guest page cache (`platform.page_cache.ttl`, 60 s each by default), the
+  same seconds-to-a-few-minutes as the ticket-stats block, and a capacity has
+  no moment at which it flips.
 - **The public calendar download** — `GET /events/{event:slug}/calendar.ics`
   (public, unauthenticated, 404 for an event that is not publicly visible,
   matching the landing page). The RFC 5545 encoding itself is Platform's
@@ -115,7 +137,9 @@ models (lessons-from-lancore #1); this one imports none.
 
 The recurring temptation is capacity. "How many people fit" looks like an event
 attribute and is not: quota is a standalone Registration entity, physical space
-is a Resources concern, and the two answer different questions.
+is a Resources concern, and the two answer different questions. The event hero's
+capacity bar (D-EVT-16) shows a figure of Registration's and keeps none: it is
+asked through Platform's `Sales\EventCapacity` contract at render time.
 
 ## Public contract (events)
 

@@ -45,5 +45,31 @@ const id = useId();
                 {{ $t('No events on this brand yet.') }}
             </p>
         </div>
+
+        <div class="grid gap-1">
+            <label class="flex items-center gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    :checked="props.modelValue.showCapacity === true"
+                    :aria-describedby="`${id}-capacity-hint`"
+                    data-test="show-capacity"
+                    @change="
+                        set(
+                            'showCapacity',
+                            ($event.target as HTMLInputElement).checked,
+                        )
+                    "
+                />
+                {{ $t('Show capacity bar') }}
+            </label>
+            <p :id="`${id}-capacity-hint`" class="text-sm text-text-muted">
+                {{
+                    $t(
+                        'Shows the share of seats taken as a bar. Seats are counted like in the Ticket sales block. Nothing is shown for an event without a seat limit or one that is not publicly listed.',
+                    )
+                }}
+            </p>
+            <InputError :message="props.errors.showCapacity" />
+        </div>
     </div>
 </template>

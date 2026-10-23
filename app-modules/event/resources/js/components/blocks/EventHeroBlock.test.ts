@@ -33,7 +33,16 @@ function mountHero(overrides: Record<string, unknown> = {}) {
             slug: null,
             ...overrides,
         },
-        global: { mocks: { $t: (key: string) => key } },
+        global: {
+            mocks: {
+                $t: (key: string, values: Record<string, string> = {}) =>
+                    Object.entries(values).reduce(
+                        (text, [name, replacement]) =>
+                            text.replace(`:${name}`, replacement),
+                        key,
+                    ),
+            },
+        },
     });
 }
 
@@ -88,5 +97,94 @@ describe('EventHeroBlock', () => {
 
     it('renders nothing for an event that was not found', () => {
         expect(mountHero({ found: false }).text()).toBe('');
+    });
+
+    describe('capacity bar (D-EVT-16)', () => {
+        const bar = (wrapper: ReturnType<typeof mountHero>) =>
+            wrapper.find('[role="progressbar"]');
+
+        it('draws no bar for a block without the switch', () => {
+            expect(bar(mountHero()).exists()).toBe(false);
+            expect(bar(mountHero({ capacityPercent: null })).exists()).toBe(
+                false,
+            );
+            expect(mountHero().text()).not.toContain('seats taken');
+        });
+
+        it('draws an accessible bar named by its visible label', () => {
+            const wrapper = mountHero({ capacityPercent: 73 });
+            const progress = bar(wrapper);
+            const label = wrapper.find(
+                '[data-test="event-hero-capacity-label"]',
+            );
+
+            expect(progress.exists()).toBe(true);
+            expect(progress.attributes('aria-valuenow')).toBe('73');
+            expect(progress.attributes('aria-valuemin')).toBe('0');
+            expect(progress.attributes('aria-valuemax')).toBe('100');
+            expect(label.text()).toBe('73% of seats taken');
+            expect(progress.attributes('aria-labelledby')).toBe(
+                label.attributes('id'),
+            );
+            // The drawing is decoration: the label carries the number.
+            expect(progress.find('svg').attributes('aria-hidden')).toBe('true');
+            expect(
+                wrapper
+                    .find('[data-test="event-hero-capacity-fill"]')
+                    .attributes('width'),
+            ).toBe('73');
+        });
+
+        it('shows an empty and a full bar at the ends of the scale', () => {
+            const empty = mountHero({ capacityPercent: 0 });
+            const full = mountHero({ capacityPercent: 100 });
+
+            expect(bar(empty).attributes('aria-valuenow')).toBe('0');
+            expect(
+                empty
+                    .find('[data-test="event-hero-capacity-fill"]')
+                    .attributes('width'),
+            ).toBe('0');
+            expect(bar(full).attributes('aria-valuenow')).toBe('100');
+            expect(full.text()).toContain('100% of seats taken');
+        });
+
+        it('keeps the value on the scale whatever arrives', () => {
+            expect(
+                bar(mountHero({ capacityPercent: 140 })).attributes(
+                    'aria-valuenow',
+                ),
+            ).toBe('100');
+            expect(
+                bar(mountHero({ capacityPercent: -4 })).attributes(
+                    'aria-valuenow',
+                ),
+            ).toBe('0');
+        });
+
+        it('draws on the scrim over a banner and on the card without one', () => {
+            const plain = mountHero({ capacityPercent: 40 });
+            const banner = mountHero({
+                capacityPercent: 40,
+                bannerUrl: '/media/hall.jpg',
+                bannerAlt: 'The hall',
+            });
+            const fill = (wrapper: ReturnType<typeof mountHero>) =>
+                wrapper
+                    .find('[data-test="event-hero-capacity-fill"]')
+                    .classes();
+
+            expect(bar(plain).exists()).toBe(true);
+            expect(bar(banner).exists()).toBe(true);
+            expect(fill(plain)).toContain('fill-chart-1');
+            expect(fill(banner)).toContain('fill-on-scrim');
+            expect(fill(banner)).not.toContain('fill-chart-1');
+        });
+
+        it('draws no bar for an event that was not found', () => {
+            expect(
+                bar(mountHero({ found: false, capacityPercent: 50 })).exists(),
+            ).toBe(false);
+        });
     });
 });

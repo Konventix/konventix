@@ -379,6 +379,16 @@ those modules contain (ADR-0003, lessons-from-lancore #3).
   count, hold deadline) or null, a deadlock left uncaught for the caller
   (`NoRowSeating` by default has no rows; Resources binds
   `ResourcesRowSeating`).
+  `Sales\EventCapacity` (D-EVT-16, #623) is the `event-hero` block's way to
+  show how full an event is without importing Registration:
+  `forEvent(brandId, eventId)` answers `EventCapacityFigures` (`taken`,
+  `total`, scalars; `percentTaken()` is the whole percent rounded down and
+  capped at 100) or null — no ceiling, not listed publicly, no registration
+  types (`NoEventCapacity` by default knows no event; Registration binds
+  `RegistrationEventCapacity`, the `ticket-stats` block's event-wide row).
+  Small enough to need no ADR of its own: it is `RowSeating`'s pattern
+  (ADR-0004, Platform owns the contract and a fail-closed default,
+  `singletonIf`).
   `Users\UserDirectory::idsForEmails()` matches e-mail addresses to accounts
   (Identity implements it).
 - **The sponsor contracts** (0.23.4, competition sponsors and prizes design D-CSP-04, D-CSP-08) — `Sponsors\SponsorDisplay` (Sponsoring binds it; `NoSponsorDisplay` is the default: nothing to show) and `Sponsors\SponsorUsage`, which adds up the `SponsorUsageCounter`s modules tag with `SponsorUsage::TAG` (Competition's prizes), so Sponsoring's delete guard never reads another module's table.
