@@ -250,7 +250,7 @@ final class DemoResourcesSeeder
 
         $captain = $claim === null ? null : User::query()->find($claim->registrant_user_id);
 
-        if ($claim === null || $captain === null || $captain->username === null) {
+        if ($claim === null || $captain === null) {
             return;
         }
 
