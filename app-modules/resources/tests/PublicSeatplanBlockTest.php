@@ -72,7 +72,7 @@ it('is viewer-independent and offered only where the module is on', function ():
         ->and($registry->editable())->toHaveKey('public-seatplan');
 });
 
-it('resolves a published plan of a listed event to its name and three addresses', function (): void {
+it('resolves a published plan of a listed event to its name and four addresses', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('resources', $brand);
     $scene = seatplanBlockScene($brand);
@@ -92,6 +92,7 @@ it('resolves a published plan of a listed event to its name and three addresses'
         'planUrl' => '/seatplans/'.$route,
         'occupancyUrl' => '/seatplans/'.$route.'/occupancy',
         'mineUrl' => '/my/seatplans/'.$route,
+        'profileLinksUrl' => '/my/seatplans/'.$route.'/profile-links',
     ]);
 });
 

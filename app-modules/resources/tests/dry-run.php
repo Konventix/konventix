@@ -17,14 +17,16 @@ return [
         'admin.seating.bookings.options' => 'JSON options of the move dialog for one booking, not a screen; covered by SeatAssignmentAdminTest',
         'admin.seating.claims.row-targets' => 'JSON rows of the row ticket move dialog for one claim, not a screen; covered by RowTicketScreensTest',
 
-        // The public seat plan block's three JSON answers (D-RES-07), fetched
-        // by the block after it has loaded, never navigated to. The block is
-        // walked through the demo's `/pages/seating`; the answers (public
-        // subset, no identity, caching, scoping, the viewer's own seats) are
-        // PublicSeatplanEndpointTest and MySeatplanEndpointTest.
+        // The public seat plan block's four JSON answers (D-RES-07, D-RES-18),
+        // fetched by the block after it has loaded, never navigated to. The
+        // block is walked through the demo's `/pages/seating`; the answers
+        // (public subset, no identity, caching, scoping, the viewer's own
+        // seats, the seat card's profile links) are PublicSeatplanEndpointTest,
+        // MySeatplanEndpointTest and PublicSeatProfileLinksTest.
         'resources.public-seatplan.plan' => 'JSON answer of the public seat plan block, not a screen; covered by PublicSeatplanEndpointTest',
         'resources.public-seatplan.occupancy' => 'JSON answer of the public seat plan block, not a screen; covered by PublicSeatplanEndpointTest',
         'resources.public-seatplan.mine' => 'JSON answer of the public seat plan block, not a screen; covered by MySeatplanEndpointTest',
+        'resources.public-seatplan.profile-links' => 'JSON answer of the public seat plan block\'s seat card, not a screen; covered by PublicSeatProfileLinksTest',
     ],
     'redirectAllowed' => [
         // The "Plan view" navigation entry (F3b): with an event selected in the

@@ -18,6 +18,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\AdmissionSeatController;
 use Konventix\Resources\Http\Controllers\MySeatplanController;
+use Konventix\Resources\Http\Controllers\PublicSeatProfileLinksController;
 use Konventix\Resources\Http\Controllers\RowGroupNameController;
 use Konventix\Resources\Http\Controllers\RowSwitchController;
 use Konventix\Resources\Http\Controllers\SeatAvailabilityController;
@@ -68,4 +69,12 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('/my/seatplans/{event}/{plan}', [MySeatplanController::class, 'show'])
         ->whereUlid(['event', 'plan'])
         ->name('resources.public-seatplan.mine');
+
+    // The seat card's per-viewer half (D-RES-18, ADR-0093): which of the
+    // handles on the card this viewer may open a profile of. Private and
+    // throttled; answers only for handles the plan's cached occupancy names.
+    Route::get('/my/seatplans/{event}/{plan}/profile-links', [PublicSeatProfileLinksController::class, 'show'])
+        ->whereUlid(['event', 'plan'])
+        ->middleware('throttle:seatplan-profile-links')
+        ->name('resources.public-seatplan.profile-links');
 });

@@ -285,10 +285,14 @@ declare namespace Konventix {
             export type PublicRowBlockData = {
                 readonly placeIds: string[];
                 readonly groupName: string | null;
+                readonly rowLabel: string | null;
             };
             export type PublicSeatNameData = {
                 readonly username: string;
                 readonly profileUrl: string | null;
+            };
+            export type PublicSeatProfileLinksData = {
+                readonly links: Record<string, string | null>;
             };
             export type PublicSeatplanBlockData = {
                 readonly eventId: string;
@@ -336,6 +340,7 @@ declare namespace Konventix {
                 readonly planUrl: string | null;
                 readonly occupancyUrl: string | null;
                 readonly mineUrl: string | null;
+                readonly profileLinksUrl: string | null;
             };
             export type RegistrationSeatCardData = {
                 readonly registrantName: string | null;
