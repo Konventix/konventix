@@ -8,6 +8,15 @@
 
 (nothing outstanding — Slice 3 closed this section; see Done)
 
+- [x] **Capacity bar on the event hero, 0.35.1** (#623, D-EVT-16):
+      `EventHeroBlockData.showCapacity` (default false, so an old payload
+      needs no migration), `EventHeroResolvedData.capacityPercent` (floor,
+      capped at 100) from Platform's `Sales\EventCapacity`, asked only with
+      the switch on; `components/EventCapacityBar.vue` (progressbar with a
+      visible label, over the banner and without it), the editor checkbox,
+      vitest for both, `tests/EventHeroCapacityTest.php`. Registration binds
+      the contract (`RegistrationEventCapacity`). Follow-up if operators ask:
+      a "sold out" wording at 100 %, or the same bar on the landing page.
 - [x] Event times reach the browser as ISO 8601 instants plus the zone (#569,
       ADR-0088): `EventLandingData`/`PublicEventSummaryData`, the hero block,
       the console list and dashboard and the token API; the pages word them

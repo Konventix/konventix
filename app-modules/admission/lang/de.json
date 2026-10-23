@@ -469,5 +469,7 @@
     "The published plan of this event has no station yet. Draw one in the plan editor.": "Der veröffentlichte Plan dieser Veranstaltung hat noch keine Station. Zeichne eine im Planeditor.",
     "This checkpoint is at a pickup station, but its devices cannot hand over pickups.": "Dieser Kontrollpunkt liegt an einer Abholstation, aber seine Geräte dürfen keine Abholungen übergeben.",
     "Tournament desk": "Turnierleitung",
-    "Where on the plan this checkpoint stands. It is shown here and on the devices, and does not change what they may do.": "Wo im Plan dieser Kontrollpunkt steht. Das wird hier und auf den Geräten angezeigt und ändert nicht, was die Geräte dürfen."
+    "Where on the plan this checkpoint stands. It is shown here and on the devices, and does not change what they may do.": "Wo im Plan dieser Kontrollpunkt steht. Das wird hier und auf den Geräten angezeigt und ändert nicht, was die Geräte dürfen.",
+    "Event is over": "Veranstaltung vorbei",
+    "This event is over, so its tickets can no longer change hands.": "Die Veranstaltung ist vorbei, deshalb können ihre Tickets nicht mehr weitergegeben werden."
 }

@@ -27,6 +27,10 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * the re-entry policy the door needs offline (ADR-0033) — a different
  * concern, not extended for this.
  *
+ * `closed_at` is the instant the event first closed (`EventConcluded`,
+ * `EventArchived` or `EventCancelled`, whichever came first): the one fact
+ * `Support\EventClosing` reads to refuse self-service holder changes.
+ *
  * No factory: rows exist only through `Listeners\ProjectEventSummary`, so a
  * test emits `EventCreated`/`EventRescheduled`/`VenueAssigned` rather than
  * inventing an event.
@@ -43,6 +47,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $venue_id
  * @property string|null $banner_media_id
  * @property string|null $ticket_image_media_id
+ * @property Carbon|null $closed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -63,7 +68,18 @@ class EventSummary extends Model
         return [
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'closed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether Admission has heard the event close (D-ADM-10, ADR-0092): it
+     * was concluded, archived or cancelled. The lifecycle state decides,
+     * never the end date.
+     */
+    public function isClosed(): bool
+    {
+        return $this->closed_at !== null;
     }
 
     /**

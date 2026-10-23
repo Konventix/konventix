@@ -14,6 +14,7 @@ use Konventix\Resources\Enums\BookingState;
 // it (the same trap fixed in tests/Helpers.php).
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceBooking;
+use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 
 /**
@@ -23,6 +24,10 @@ use Konventix\Resources\Queries\MyAdmissionSeatQuery;
  * decision, and `null` means the slot renders nothing (also with nobody signed
  * in). Reads nothing of Admission's tables: the admission comes from this
  * module's own read model.
+ *
+ * On a closed event (D-RES-15, ADR-0092) the slot still shows the place but
+ * `eventClosed` takes its buttons away; the "category full" hint is not needed
+ * either, since nobody can choose any more.
  */
 final class BuildTicketSeat
 {
@@ -54,12 +59,14 @@ final class BuildTicketSeat
 
         /** @var BookableResource|null $place */
         $place = $placeId === null ? null : BookableResource::query()->whereKey($placeId)->first();
+        $closed = ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id)?->isClosed() ?? false;
 
         return new TicketSeatActionData(
             admissionId: $admission->id,
             placeLabel: $place === null ? null : ($place->ref ?? $place->label),
             seatingMode: $claim->seating_mode->value,
-            noFreePlaces: $placeId === null && ! $this->freePlace->handle($claim),
+            noFreePlaces: ! $closed && $placeId === null && ! $this->freePlace->handle($claim),
+            eventClosed: $closed,
         );
     }
 }

@@ -62,7 +62,11 @@ final class BuildSeatSummary
             ->values()
             ->all());
 
-        $noFreePlaces = ! $this->freePlace->handle($claim);
+        $window = ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id);
+        $closed = $window?->isClosed() ?? false;
+
+        // A closed event offers no choosing, so there is no "category full" to explain.
+        $noFreePlaces = ! $closed && ! $this->freePlace->handle($claim);
 
         // #282, 2026-09-24: the names behind the claim's `resourceTypeIds`,
         // so the explicit "category full" state can name them without the
@@ -100,14 +104,15 @@ final class BuildSeatSummary
             heldByViewer: $viewerId !== null && $admission->holder_user_id === (string) $viewerId,
         ))->all());
 
-        return SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows, $categoryNames, $this->rowCard($claim, $admissions->count(), $bound->count()));
+        return SeatSummaryData::ofClaim($claim, $refs, $noFreePlaces, $rows, $categoryNames, $this->rowCard($claim, $window, $admissions->count(), $bound->count()), $closed);
     }
 
     /**
      * A row ticket's row card (ADR-0090, design §7.4): the buyer may change
-     * the row once the tickets exist and until the event starts.
+     * the row once the tickets exist and until the event starts — and never on
+     * a closed event (D-RES-15, ADR-0092).
      */
-    private function rowCard(ResourceClaim $claim, int $people, int $picked): ?SeatSummaryRowData
+    private function rowCard(ResourceClaim $claim, ?ResourceEventWindow $window, int $people, int $picked): ?SeatSummaryRowData
     {
         if (! $claim->isRowClaim()) {
             return null;
@@ -116,7 +121,6 @@ final class BuildSeatSummary
         $row = $claim->seat_row_id === null || $claim->state !== ClaimState::Placed
             ? null
             : SeatRow::query()->withTrashed()->find($claim->seat_row_id);
-        $window = ResourceEventWindow::forEvent($claim->brand_id, $claim->event_id);
 
         return new SeatSummaryRowData(
             label: $row?->label,
@@ -124,7 +128,7 @@ final class BuildSeatSummary
             people: $people,
             picked: $picked,
             groupName: $claim->group_name,
-            mayChange: $people > 0 && $window !== null && now()->lt($window->starts_at),
+            mayChange: $people > 0 && $window !== null && ! $window->isClosed() && now()->lt($window->starts_at),
         );
     }
 }

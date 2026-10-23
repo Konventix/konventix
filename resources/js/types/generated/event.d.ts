@@ -123,6 +123,7 @@ declare namespace Konventix {
                 };
                 export type EventHeroBlockData = {
                     readonly eventId: string;
+                    readonly showCapacity: boolean;
                 };
                 export type EventHeroResolvedData = {
                     readonly found: boolean;
@@ -134,6 +135,7 @@ declare namespace Konventix {
                     readonly slug: string | null;
                     readonly bannerUrl: string | null;
                     readonly bannerAlt: string | null;
+                    readonly capacityPercent: number | null;
                 };
             }
         }

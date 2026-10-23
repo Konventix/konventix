@@ -15,6 +15,7 @@ use Konventix\Admission\Exceptions\HolderChangeRefusedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Support\AdmissionLocks;
+use Konventix\Admission\Support\EventClosing;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -36,6 +37,10 @@ use Konventix\Platform\Authorization\Capability;
  * `admission_locks`): `AdmissionLockedException` names what holds it. A
  * cancellation or refund is never refused this way — it revokes the
  * admission, which releases the lock (`ReleaseLocksOfRevokedAdmission`).
+ *
+ * The buyer's take-back is refused once the event is over (D-ADM-10,
+ * ADR-0092): `EventClosedException`. The organiser at the desk
+ * (`ACTOR_OPERATOR`) still takes a ticket back there.
  *
  * ADR-0015 step 2 (R8): `Capability::Authenticated`; `authorize()` holds
  * the rule `Concerns\GuardsHolderActor` carried — the buyer, or a person
@@ -79,12 +84,18 @@ final class UnassignHolder implements AuthorizesRows, AuthorizingAction
             throw new AuthorizationException($refusal);
         }
 
-        return DB::transaction(function () use ($admission, $actorUserId, $reasonCode): Admission {
+        return DB::transaction(function () use ($admission, $actorType, $actorUserId, $reasonCode): Admission {
             /** @var Admission $locked */
             $locked = Admission::withoutBrandScope()
                 ->whereKey($admission->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // D-ADM-10, ADR-0092: self-service ends with the event. The
+            // organiser's correction (`ACTOR_OPERATOR`) does not.
+            if ($actorType === self::ACTOR_MANAGER) {
+                EventClosing::refuseSelfService($locked);
+            }
 
             // ADR-0085: another module's record rests on this ticket staying
             // with its holder. Asked under the row lock `LockAdmission` takes.

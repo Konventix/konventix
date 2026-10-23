@@ -35,7 +35,8 @@ use Konventix\Resources\Queries\MyEventSeatTicketsQuery;
  *
  * The link is the per-ticket picker of the first ticket they may seat, else
  * the registration-level picker of a claim the read model has no ticket for
- * (the same fallback `SPEC.md` names for that picker). It lives in `Support`
+ * (the same fallback `SPEC.md` names for that picker); none once the event is
+ * closed (D-RES-15, ADR-0092), when nobody may seat anything any more. It lives in `Support`
  * for the reason {@see SeatPickerReader} does: it carries no capability of
  * its own, the two Queries it dispatches are the whole decision.
  */
@@ -105,7 +106,10 @@ final class MySeatplanReader
         $ticket = $tickets->first();
         $claim = $claims->first();
 
+        // The address of a picker the viewer may use: a closed event has none
+        // (D-RES-15, ADR-0092), so the block offers no "change my seat" link.
         $pickerUrl = match (true) {
+            ClosedEventSeats::isClosed($plan->brand_id, $plan->event_id) => null,
             $ticket !== null => route('resources.admission-seat.show', ['admission' => $ticket->id], absolute: false),
             $claim !== null => route('resources.seating.pick', ['registration' => $claim->registration_id], absolute: false),
             default => null,

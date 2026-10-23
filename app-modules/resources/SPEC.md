@@ -124,7 +124,10 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   `EventCreated`/`EventDetailsUpdated`. A window never told its visibility
   reads as not listed. And, since ADR-0089, whether the organizer lets people
   who opted in be *named* on the plan — `seat_names_public`, off by default,
-  from `EventSeatNamesPolicyChanged`.
+  from `EventSeatNamesPolicyChanged`. And, since 0.35.1 (D-RES-15, ADR-0092),
+  whether the event is **closed** for self-service seat changes —
+  `concluded_at` (from `EventConcluded`), `archived_at` and `cancelled_at`;
+  `ResourceEventWindow::isClosed()` is true when any of the three is set.
 - **Seat people read model** (F2c, D-RES-08, ADR-0089) — who may be named on
   the public seat plan, without reading Identity (ADR-0004):
   `resource_seat_people`, keyed by the account's own ULID (accounts are
@@ -246,9 +249,10 @@ Not part of the cross-module contract; other modules must not listen to them.
 | `RegistrationQuantityReduced` (D-REG-15) | Registration | `ReduceSeatClaimOnRegistrationQuantityReduced`, **ungated** for the same reason: `resource_claims.quantity` drops by the `seating` grants' own quantity (already multiplied by the removed units), and whatever the claim now occupies above that cap is released through `ReleaseResourceBooking` with reason `registration_quantity_reduced` — unattended bookings first, newest first inside each group, so a place bound to a ticket stays and the seats picked earliest are kept. Never the whole claim: the quantity is floored at one, because a reduction always leaves a unit standing and an entitlement of zero would leave the picker with nothing to offer. Idempotent per `resource_claim_reduction_receipts.(claim_id, reduction_id)` — a decrement is not a state a replay converges on |
 | `RegistrationRejected` | Registration | `ReleaseBookingsOnRegistrationRejected`, ungated, reason `registration_rejected` |
 | `EventCreated`, `EventRescheduled`, `EventDetailsUpdated` | Event | `ProjectEventWindow`, ungated: upsert of `resource_event_windows` by `(brand_id, event_id)` with timezone-aware instants (ADR-0027), name and slug, and on a reschedule moves the event's occupying bookings from the old to the new window (#28); `event:replay-details` backfills existing events. The visibility they carry is projected too (a payload without one leaves it alone) and bumps the event's `seating:{event}` cache scope |
-| `EventCancelled` (#614) | Event | `ProjectEventWindow::handleCancelled`, ungated: `resource_event_windows.cancelled_at`, so a cancelled event is not reminded about. `EventCreated` and `EventRescheduled` also project the event's IANA `timezone` (the reminders are due at 09:00 in it); the migration copied both once from `events`, `event:replay-details --with-state` rebuilds them |
+| `EventCancelled` (#614) | Event | `ProjectEventWindow::handleCancelled`, ungated: `resource_event_windows.cancelled_at`, so a cancelled event is not reminded about — and, since 0.35.1, closed for self-service seat changes (D-RES-15). `EventCreated` and `EventRescheduled` also project the event's IANA `timezone` (the reminders are due at 09:00 in it); the migration copied both once from `events`, `event:replay-details --with-state` rebuilds them |
+| `EventConcluded` (D-RES-15, ADR-0092, #622) | Event | `ProjectEventWindow::handleConcluded`, ungated: `resource_event_windows.concluded_at`, the instant the payload names; the first value stays, so a replay or a second delivery moves nothing. It only updates a window that exists (a window needs times, which only the schedule carries) and bumps no cache scope: nothing the public plan shows changes. With `archived_at` and `cancelled_at` it closes the event for buyers and holders (see "A closed event's seats are locked for self-service"). The migration copied the fact once from `events`; `event:replay-details --with-state` rebuilds it |
 | `RegistrationApproved`, `RegistrationAwaitingDeferredSettlement`, `RegistrationConfirmed` (#614) | Registration | `ProjectRowClaimAwaiting`, ungated read-model upkeep after the fulfilment listeners, writing through `SetRowClaimAwaiting` as `resources:claim-fulfilment`: the claim's `awaiting`, `awaiting_since` and `settlement_due_on` — an application ends with its approval, an unpaid deferral is named (`bank_transfer` with the day `dueOn` carries, `on_site` without), the confirmation clears all. It only shows an open payment and releases nothing (ADR-0071 point 7) |
-| `EventAnnounced`, `EventPublished`, `EventArchived` (D-RES-07) | Event | `ProjectEventWindow`, ungated: `public_since` (the first time the event left `Draft`; nothing clears it, because `UnpublishEvent` returns an event to `Announced`) and `archived_at` on the window, each bumping the event's `seating:{event}` cache scope after commit. A window the event has none for is left alone — only `EventCreated` makes one |
+| `EventAnnounced`, `EventPublished`, `EventArchived` (D-RES-07) | Event | `ProjectEventWindow`, ungated: `public_since` (the first time the event left `Draft`; nothing clears it, because `UnpublishEvent` returns an event to `Announced`) and `archived_at` on the window, each bumping the event's `seating:{event}` cache scope after commit. A window the event has none for is left alone — only `EventCreated` makes one. `archived_at` also closes the event (D-RES-15): an event archived without this module ever hearing `EventConcluded` — which is what a replay of an archived event emits — is closed all the same |
 | `EventSeatNamesPolicyChanged` (ADR-0089 §2) | Event | `ProjectEventWindow::handleSeatNamesPolicyChanged`, ungated: `resource_event_windows.seat_names_public` — the complete current value, so a replay converges; at creation and on every change; `event:replay-details` restates it. It only updates a window that exists, and bumps the event's `seating:{event}` cache scope after commit, which is how a switch turned off takes the names out of the cached occupancy on the next read |
 | `UserProfileUpdated` (ADR-0089 §1) | Identity | `ProjectSeatPerson`, ungated: `resource_seat_people` — handle and `show_seat_publicly`. No row is created for a person who has not opted in; a tombstone is never revived. When what a plan would print changes (the person agrees, withdraws, or renames while agreeing) the `seating:{event}` scope of every event they hold a place in is bumped after commit (`PublicSeatNames::forgetEventsOf()`: found through `resource_admissions.holder_user_id` and `resource_claims.registrant_user_id`); a save that changes nothing visible bumps nothing. `identity:replay-profiles` restates it |
 | `UserAnonymized` (ADR-0089 §4) | Identity | `ForgetAnonymizedSeatPerson`, ungated: `PublicSeatNames::forget()` — the same tombstone and bump the GDPR handler writes, so an anonymization that reaches Resources by event alone (or after the handler) removes the name too, and a later replay cannot bring it back |
@@ -1309,6 +1313,62 @@ below; this section says what the module is with all of them.
   document's `seatRows` and `seatRowId`: both pages draw the rows, and a row
   label is what the buyer is meant to see.
 
+### A closed event's seats are locked for self-service (D-RES-15, ADR-0092, #622)
+
+- **What closes an event.** The lifecycle, nothing else: `concluded`,
+  `archived` or `cancelled` (`ResourceEventWindow::isClosed()`). Not the end
+  date — a past event that is still `published` is closed by concluding it in
+  the console — and not how the event arrived: an imported past event arrives
+  `concluded`, an imported upcoming one stays open until it concludes. An event
+  never reopens, so any one of the three facts is enough, and the *current*
+  state alone must close: `event:replay-details --with-state` re-announces only
+  the one lifecycle event of the state an event is in now, so an archived event
+  closes on `EventArchived` without a conclusion ever being replayed.
+- **The lock is computed, not stored.** There is no `locked` flag on a claim or
+  a booking; every guard asks the window at the moment of the change
+  (`Support\ClosedEventSeats`), inside the Action's own transaction after the
+  claim's row lock. The sentence is one — "This event is over, so its seats can
+  no longer change." (de: "Die Veranstaltung ist vorbei, deshalb lassen sich
+  ihre Plätze nicht mehr ändern.") — and is what the picker's field shows.
+- **Refused: the buyer and the holder** (the Actions' `registrant` mode):
+  `AssignPlacesToRegistration` (pick or change a seat at registration level),
+  `AssignPlaceToAdmission` (pick, change or give up a ticket's seat, inside a
+  row too: the holder's pick, move and unbind), `MoveRowClaim` (the buyer's
+  switch of the row, on `seatRowId`) and `SetRowGroupName` (the buyer's group
+  name, on `groupName`, with "This event is over, so the group name can no
+  longer change."). The refusal wins over every other rule of the Action
+  except a released claim; nothing is written, nothing is dispatched.
+- **Passing: the organiser and the system.** `operator` mode — the console's
+  `PlaceClaimForOperator`, `ReservePlaceForOperator`, `ReleaseSeatForOperator`,
+  `TransferResourceBooking`, `SwapRowSeats`, `MoveRowClaim` and
+  `SetRowGroupName` as an organiser, `resources:assign-place` — never asks the
+  window, because that is how a closed event is corrected ("organisers may
+  correct"). So do the system paths that give places back: the releases on a
+  cancelled, rejected or reduced registration, `ReleaseBookingOnAdmissionRevoked`
+  (an unbind inside a row) and the hold sweep. `ConfirmRowClaim` and
+  `HoldRowForRegistration` are the sale's and are not a seat change by a
+  participant; whether an event still sells is Registration's rule.
+- **The participant's pages.** `SeatPickerData::$eventClosed` makes
+  `seating/Pick` show the plan read-only under the sentence (the viewer's own
+  seats marked `mine`, no selection, no list, no save form, no availability
+  poll; `SeatPickPanel`'s `readonly` drives the scene's read-only mode). The
+  row switch (`RowSwitchData`) refuses with the same sentence (`mayChange`
+  false, no targets). `SeatSummaryData::$eventClosed` and
+  `TicketSeatActionData::$eventClosed` take "Choose / Change / Give up seat"
+  and "Change row" off "Meine Registrierung" and the ticket page and print the
+  sentence; the "category full" note is not computed for a closed event.
+  `RowGroupFormData::$canEdit` is false. The viewer's own answer on the public
+  seat plan (`MySeatplanData::$pickerUrl`) is null, so the block offers no link.
+  **The public plan itself is unchanged**: a concluded event is not an
+  archived one, and the listing rule stays Event's `archived_at`.
+- **Rollout.** The migration adds `resource_event_windows.concluded_at` and
+  copies, once and read-only from `events` (the precedent of #614 and D-RES-07),
+  the closing of every event that is `concluded`, `archived` or `cancelled` by
+  state — the stored instant, else `updated_at`, the fallback the replay takes
+  too — so a deploy locks them without a manual step. After the deploy run
+  `event:replay-details --with-state` once (`docs/operations.md`): it restates
+  the same facts from the contract and is idempotent against them.
+
 ## Settled questions
 
 - Capacity greater than one: per type, `unit` or `quantity` mode (ADR-0034).
@@ -1352,3 +1412,8 @@ below; this section says what the module is with all of them.
   handle and nothing else, a profile link only for a guest-openable profile;
   built into the cached occupancy so a name never outlives its seat, and every
   change of either consent bumps `seating:{event}`.
+- The seats of a closed event (D-RES-15, ADR-0092): the lock follows the
+  event's lifecycle — concluded, archived or cancelled — and uses no clock
+  rule and no import rule; it covers the buyer's and the holder's own paths
+  (pick, change, give up, row switch, group name) and nothing an organiser or
+  the system does; it is computed from the window, never stored.

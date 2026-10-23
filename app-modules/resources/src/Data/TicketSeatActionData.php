@@ -22,5 +22,6 @@ final class TicketSeatActionData extends Data
         public readonly ?string $placeLabel,
         public readonly string $seatingMode,
         public readonly bool $noFreePlaces,
+        public readonly bool $eventClosed = false,
     ) {}
 }

@@ -83,6 +83,7 @@ const holderError = computed(
                 :key="admission.id"
                 :admission="admission"
                 :manager-holds-one="props.manager.holdsOne"
+                :event-closed="props.manager.eventClosed"
                 :error="holderError"
             />
         </ul>

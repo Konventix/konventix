@@ -14,6 +14,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * registration granted with the actions its state allows. Absent entirely
  * — null on the slot's props, `SeatSummaryData`'s idiom — when the
  * registration granted no admissions or every one has been revoked.
+ *
+ * `eventClosed` (D-ADM-10, ADR-0092) is set once the event of the
+ * registration was concluded, archived or cancelled: the rows then offer no
+ * holder change and say the event is over. The server refuses them anyway.
  */
 #[TypeScript]
 final class TicketManagerData extends Data
@@ -31,6 +35,7 @@ final class TicketManagerData extends Data
         public readonly string $registrationId,
         public readonly int $ticketCount,
         public readonly bool $holdsOne,
+        public readonly bool $eventClosed,
         /** @var array<int, ManagedAdmissionData> */
         #[DataCollectionOf(ManagedAdmissionData::class)]
         public readonly array $admissions,

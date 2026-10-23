@@ -28,6 +28,7 @@ use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Support\ClosedEventSeats;
 use Konventix\Resources\Support\EligiblePlaces;
 use Konventix\Resources\Support\PlaceRef;
 use Konventix\Resources\Support\SeatRace;
@@ -60,6 +61,12 @@ use Konventix\Resources\Support\SeatRace;
  * **or** the admission's holder in `registrant` mode, a holder of
  * `resources.book-on-behalf` in `operator` mode, any system actor. Last write
  * wins by construction.
+ *
+ * **A closed event is locked** (D-RES-15, ADR-0092, #622): in `registrant`
+ * mode — the buyer's and the holder's pick, change or giving up, in a row too —
+ * an event that is concluded, archived or cancelled refuses with
+ * `ClosedEventSeats::message()`. `operator` mode (`PlaceClaimForOperator`,
+ * `TransferResourceBooking`) and the system actor pass.
  *
  * **A row ticket's claim** (ADR-0090, design §7.1, D-RES-12) picks inside its
  * row and nowhere else, and never frees a place of it. In `registrant` mode
@@ -169,6 +176,13 @@ final class AssignPlaceToAdmission implements AuthorizesRows, AuthorizingAction
 
             if ($locked->state === ClaimState::Released) {
                 throw $this->refuse(__('This registration no longer holds a seat claim.'));
+            }
+
+            // A closed event's seats are locked for the buyer and the holder:
+            // picking, changing and giving a seat up alike, in a row too
+            // (D-RES-15, ADR-0092). The organiser's mode and the system pass.
+            if ($actorType === self::ACTOR_REGISTRANT) {
+                ClosedEventSeats::refuse($locked->brand_id, $locked->event_id, 'placeIds');
             }
 
             if ($locked->seating_mode === SeatingMode::Assign && $actorType !== self::ACTOR_OPERATOR) {

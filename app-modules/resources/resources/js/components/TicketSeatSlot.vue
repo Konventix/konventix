@@ -4,7 +4,11 @@ import { Armchair, X } from '@lucide/vue';
 import { ref } from 'vue';
 import AdmissionSeatController from '@/actions/Konventix/Resources/Http/Controllers/AdmissionSeatController';
 import { Button } from '@/components/ui/button';
-import { assignedByOrganiserMessage, noFreePlacesMessage } from './plan/labels';
+import {
+    assignedByOrganiserMessage,
+    eventClosedMessage,
+    noFreePlacesMessage,
+} from './plan/labels';
 
 /**
  * Resources' contribution to Admission's ticket page (#292 §6.4),
@@ -19,6 +23,9 @@ import { assignedByOrganiserMessage, noFreePlacesMessage } from './plan/labels';
  * 2026-09-24: `noFreePlacesMessage()` now takes `categoryNames`, but
  * `TicketSeatActionData` carries none — out of this task's scope — so this
  * surface renders the nameless variant of the sentence).
+ *
+ * A closed event (`seat.eventClosed`, D-RES-15, ADR-0092) takes the buttons away:
+ * nobody chooses, changes or gives up a seat any more, and the slot says why.
  */
 type Seat = Konventix.Resources.Data.TicketSeatActionData;
 
@@ -49,7 +56,15 @@ function giveUp(): void {
 <template>
     <div v-if="props.seat" class="flex flex-wrap items-center gap-2">
         <p
-            v-if="props.seat.seatingMode === 'assign'"
+            v-if="props.seat.eventClosed"
+            role="status"
+            class="text-sm text-text-muted"
+            data-test="event-closed"
+        >
+            {{ eventClosedMessage() }}
+        </p>
+        <p
+            v-else-if="props.seat.seatingMode === 'assign'"
             role="status"
             class="text-sm text-text-muted"
         >

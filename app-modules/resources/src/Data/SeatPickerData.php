@@ -30,6 +30,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * plan, so the page opens on the row, and `mayPick`: only the ticket's holder
  * picks in a row (D-RES-12), so the buyer opening another holder's ticket
  * reads why instead of a picker.
+ *
+ * `eventClosed` (D-RES-15, ADR-0092): the event is concluded, archived or
+ * cancelled, so nobody picks or changes a seat here any more. The page shows
+ * the plan read-only under an "event is over" note, with no way to save, and
+ * the availability poll stops. The Action refuses a post all the same.
  */
 #[TypeScript]
 final class SeatPickerData extends Data
@@ -70,5 +75,8 @@ final class SeatPickerData extends Data
 
         /** Whether the viewer may pick on this page — false for a row ticket the viewer does not hold. */
         public readonly bool $mayPick = true,
+
+        /** The event is closed (concluded, archived, cancelled): the plan is shown read-only (D-RES-15). */
+        public readonly bool $eventClosed = false,
     ) {}
 }

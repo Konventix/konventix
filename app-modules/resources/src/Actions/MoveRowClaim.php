@@ -36,6 +36,7 @@ use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Models\SeatRow;
+use Konventix\Resources\Support\ClosedEventSeats;
 use Konventix\Resources\Support\FittingSeatRows;
 use Konventix\Resources\Support\RowMoveOutcome;
 use Konventix\Resources\Support\SeatRace;
@@ -86,6 +87,11 @@ use Throwable;
  * A refusal is recorded once the attempt has ended (`AfterSettlement`).
  *
  * A row still on its checkout clock is not moved: nobody has confirmed it.
+ *
+ * **A closed event is the organiser's alone** (D-RES-15, ADR-0092, #622): the
+ * buyer's switch on an event that is concluded, archived or cancelled is
+ * refused with `ClosedEventSeats::message()`, whatever the clock says; the
+ * organiser's move passes.
  *
  * Authority is `authorize()` (R16): the claim's registrant in `registrant`
  * mode, a holder of `resources.book-on-behalf` inside the console scope in
@@ -333,6 +339,12 @@ final class MoveRowClaim implements AuthorizesRows, AuthorizingAction
     {
         if (! $claim->isRowClaim() || $claim->state === ClaimState::Released) {
             throw $this->refuse(__('This registration holds no row ticket any more.'));
+        }
+
+        // A closed event's row is the organiser's alone (D-RES-15, ADR-0092):
+        // the buyer's switch is refused, the organiser's move passes.
+        if ($actorType === self::ACTOR_REGISTRANT) {
+            ClosedEventSeats::refuse($claim->brand_id, $claim->event_id, 'seatRowId');
         }
 
         if ($row->brand_id !== $claim->brand_id || $row->event_id !== $claim->event_id) {

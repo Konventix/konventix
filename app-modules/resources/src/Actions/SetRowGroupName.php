@@ -18,6 +18,7 @@ use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
+use Konventix\Resources\Support\ClosedEventSeats;
 use Konventix\Resources\Support\SeatRace;
 
 /**
@@ -31,7 +32,8 @@ use Konventix\Resources\Support\SeatRace;
  * later follow-up).
  *
  * Who: the claim's registrant, **until the event starts** (the event window's
- * start — after it only the organisers change it), or an organiser with
+ * start — after it only the organisers change it) **and while it is not closed**
+ * (concluded, archived or cancelled: D-RES-15, ADR-0092), or an organiser with
  * `resources.book-on-behalf` at any time, to change or to clear a name they
  * find unfit. The same authority as a seat pick (`AssignPlacesToRegistration`,
  * R16): a system actor passes, a person must be the one the change is
@@ -116,8 +118,16 @@ final class SetRowGroupName implements AuthorizesRows, AuthorizingAction
                 throw $this->refuse(__('This registration no longer holds a seat claim.'));
             }
 
-            if ($actorType === self::ACTOR_REGISTRANT && $this->hasStarted($locked)) {
-                throw $this->refuse(__('The event has started: only the organisers can change the group name now.'));
+            if ($actorType === self::ACTOR_REGISTRANT) {
+                // A closed event (D-RES-15, ADR-0092) is over whatever its start
+                // says — a cancelled or concluded one may never have started.
+                if (ClosedEventSeats::isClosed($locked->brand_id, $locked->event_id)) {
+                    throw $this->refuse(__('This event is over, so the group name can no longer change.'));
+                }
+
+                if ($this->hasStarted($locked)) {
+                    throw $this->refuse(__('The event has started: only the organisers can change the group name now.'));
+                }
             }
 
             if ($locked->group_name !== $value) {

@@ -74,6 +74,7 @@ use Konventix\Admission\Queries\HeldAdmissionsQuery;
 use Konventix\Admission\Queries\TurnoutQuery;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Event\Events\EventCreated;
@@ -379,6 +380,14 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         Event::listen(VenueAssigned::class, [ProjectEventSummary::class, 'handleVenueAssigned']);
         Event::listen(VenueUpdated::class, [ProjectEventSummary::class, 'handleVenueUpdated']);
         Event::listen(VenueUnassigned::class, [ProjectEventSummary::class, 'handleVenueUnassigned']);
+
+        // D-ADM-10, ADR-0092: the event's closing, from whichever of the
+        // three ends it first. Synchronous: a holder change in the very
+        // request after the conclusion must already be refused.
+        // `event:replay-details --with-state` is the backfill.
+        Event::listen(EventConcluded::class, [ProjectEventSummary::class, 'handleConcluded']);
+        Event::listen(EventArchived::class, [ProjectEventSummary::class, 'handleArchived']);
+        Event::listen(EventCancelled::class, [ProjectEventSummary::class, 'handleCancelled']);
 
         // The attendee list's ticket type and the registration's status
         // (#329, attendee-list design §3, §4.4). The standing announcement is

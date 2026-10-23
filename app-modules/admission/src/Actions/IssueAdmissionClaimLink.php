@@ -11,6 +11,7 @@ use Konventix\Admission\Events\ClaimLinkIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Support\AdmissionLocks;
+use Konventix\Admission\Support\EventClosing;
 use Konventix\Admission\Tokens\ClaimLinkUrl;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
@@ -34,7 +35,9 @@ use RuntimeException;
  * which is the behaviour someone re-sending a link expects.
  *
  * A locked admission (ADR-0085) is refused with `AdmissionLockedException`
- * before a link exists.
+ * before a link exists, and so is one of an event that is over (D-ADM-10,
+ * ADR-0092): `EventClosedException`. Only the buyer and the demo seeder issue
+ * a link, so unlike the holder Actions this one has no operator path to spare.
  *
  * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`, and only the
  * admission's buyer may issue (a system actor too — the demo seeder).
@@ -69,6 +72,11 @@ final class IssueAdmissionClaimLink implements AuthorizesRows, AuthorizingAction
             // the link before the admission — locking the admission first
             // here would invite a deadlock with a claim of the old link.
             AdmissionLocks::refuseHolderChange($admission);
+
+            // D-ADM-10, ADR-0092: nobody is invited to a ticket of an event
+            // that is over. Read without the row lock for the same reason,
+            // and because a closing is one-way.
+            EventClosing::refuseSelfService($admission);
 
             $this->guardClaimable($admission);
 

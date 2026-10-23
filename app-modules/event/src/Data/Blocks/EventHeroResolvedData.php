@@ -25,6 +25,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `bannerUrl`/`bannerAlt` are the event's banner (#292), resolved through the
  * media library like the landing page does: null when the event has none or
  * the picture was deleted, and the hero stays a plain card then.
+ *
+ * `capacityPercent` (D-EVT-16, #623) is the share of seats taken as a whole
+ * percent, rounded down and capped at 100 (so 100 means sold out): set only
+ * when the block's "Show capacity" switch is on and Registration has figures
+ * for the event, null otherwise — and the hero draws no bar then.
  */
 #[TypeScript]
 final class EventHeroResolvedData extends Data
@@ -39,6 +44,7 @@ final class EventHeroResolvedData extends Data
         public readonly ?string $slug,
         public readonly ?string $bannerUrl = null,
         public readonly ?string $bannerAlt = null,
+        public readonly ?int $capacityPercent = null,
     ) {}
 
     /**
@@ -50,7 +56,7 @@ final class EventHeroResolvedData extends Data
     /**
      * @param  array{url: string, altText: string|null}|null  $banner
      */
-    public static function forEvent(?Event $event, ?array $banner = null): self
+    public static function forEvent(?Event $event, ?array $banner = null, ?int $capacityPercent = null): self
     {
         if ($event === null) {
             return new self(
@@ -74,6 +80,7 @@ final class EventHeroResolvedData extends Data
             slug: $event->isVisibleOnLanding() ? $event->slug : null,
             bannerUrl: $banner['url'] ?? null,
             bannerAlt: $banner['altText'] ?? null,
+            capacityPercent: $capacityPercent,
         );
     }
 }

@@ -18,6 +18,7 @@ import {
 import {
     assignedByOrganiserMessage,
     categoryFullTitle,
+    eventClosedMessage,
     noFreePlacesMessage,
     placeLabel,
     selectionAnnouncement,
@@ -51,6 +52,10 @@ import { useAvailabilityPoll } from '../../components/plan/useAvailabilityPoll';
  * Accessibility toggle. Task 17b of the same round: the heading names the
  * event (`claim.eventName`, projected from Event's contract events) and
  * links it to the landing page when a slug is known.
+ *
+ * A closed event (`eventClosed`, D-RES-15, ADR-0092) shows the same plan
+ * read-only under "This event is over…": no selection, no save, no list, no
+ * poll. The Action refuses a post from a bypassed page all the same.
  */
 // A bare `type Props = Konventix.Resources.Data.SeatPickerData;` fails the
 // SFC compiler's macro type resolver ("Unresolvable type reference"); every
@@ -70,6 +75,8 @@ type Props = {
     rowLabel?: string | null;
     rowPlanId?: string | null;
     mayPick?: boolean;
+    /** The event is concluded, archived or cancelled: the plan is shown read-only. */
+    eventClosed?: boolean;
 };
 
 const props = defineProps<Props>();
@@ -97,8 +104,12 @@ const pickerClaim = computed(() => ({
 const assignedByOrganiser = computed(
     () => props.claim.seatingMode === 'assign',
 );
+/** D-RES-15: the event is over; the plan stays on show, nothing can be chosen. */
+const closed = computed(() => props.eventClosed === true);
 const pageTitle = computed(() =>
-    assignedByOrganiser.value ? trans('Your seat') : trans('Choose your seat'),
+    assignedByOrganiser.value || closed.value
+        ? trans('Your seat')
+        : trans('Choose your seat'),
 );
 /**
  * A row ticket's ticket (ADR-0090 §7.1, D-RES-12): the seat is picked inside
@@ -110,21 +121,25 @@ const mayPick = computed(() => props.mayPick !== false);
 const pageDescription = computed(() =>
     assignedByOrganiser.value
         ? assignedByOrganiserMessage()
-        : inRow.value
+        : closed.value
           ? trans(
-                "Pick your seat in :row. The other seats of the row are your group's.",
-                { row: props.rowLabel ?? '' },
+                'The seat plan of the event. Your own seats are marked. Nothing can be changed any more.',
             )
-          : maxPlaces.value === 1
-            ? perTicket.value
-                ? trans('Pick the place this ticket sits on.')
-                : trans(
-                      'Pick one place from the categories your registration includes.',
-                  )
-            : trans(
-                  'Pick up to :count places from the categories your registration includes.',
-                  { count: String(maxPlaces.value) },
-              ),
+          : inRow.value
+            ? trans(
+                  "Pick your seat in :row. The other seats of the row are your group's.",
+                  { row: props.rowLabel ?? '' },
+              )
+            : maxPlaces.value === 1
+              ? perTicket.value
+                  ? trans('Pick the place this ticket sits on.')
+                  : trans(
+                        'Pick one place from the categories your registration includes.',
+                    )
+              : trans(
+                    'Pick up to :count places from the categories your registration includes.',
+                    { count: String(maxPlaces.value) },
+                ),
 );
 
 const activePlanId = ref(
@@ -144,7 +159,7 @@ const { availability } = useAvailabilityPoll(
                   admission: props.admissionId,
               })
             : SeatAvailabilityController.show.url(props.registrationId),
-    !assignedByOrganiser.value && mayPick.value,
+    !assignedByOrganiser.value && mayPick.value && !closed.value,
 );
 const selected = ref<string[]>([...props.currentPlaceIds]);
 const hint = ref<string | null>(null);
@@ -188,6 +203,7 @@ const placeElements = computed(() =>
 
 const soldOut = computed(
     () =>
+        !closed.value &&
         props.plans.length > 0 &&
         props.claim.state === 'unplaced' &&
         !categoriesHaveFreePlace(
@@ -293,7 +309,7 @@ watch(availability, (places) => {
         </p>
 
         <p
-            v-else-if="!mayPick"
+            v-else-if="!mayPick && !closed"
             role="status"
             class="rounded-surfaces-inset edge-surfaces border-border bg-surface-raised p-4 text-sm text-text-muted shadow-surfaces-flat"
             data-test="row-holder-only"
@@ -306,6 +322,15 @@ watch(availability, (places) => {
         </p>
 
         <template v-else>
+            <p
+                v-if="closed"
+                role="status"
+                class="rounded-surfaces-inset edge-surfaces border-border bg-surface-raised p-4 text-sm text-text-muted shadow-surfaces-flat"
+                data-test="event-closed"
+            >
+                {{ eventClosedMessage() }}
+            </p>
+
             <!-- Exactly one of these two banners: `soldOut` requires a published plan. -->
             <p
                 v-if="props.plans.length === 0"
@@ -355,6 +380,7 @@ watch(availability, (places) => {
                         :hint="hint"
                         :registration-id="props.registrationId"
                         :admission-id="props.admissionId ?? null"
+                        :readonly="closed"
                         @toggle="onToggle"
                         @hint="onHint"
                     />

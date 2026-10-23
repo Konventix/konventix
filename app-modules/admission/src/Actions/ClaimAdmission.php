@@ -12,6 +12,7 @@ use Konventix\Admission\Exceptions\ClaimLinkNotClaimableException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Support\AdmissionLocks;
+use Konventix\Admission\Support\EventClosing;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -35,8 +36,10 @@ use Konventix\Platform\Authorization\Capability;
  * The row, and therefore the admission's existence, predates the person who
  * ends up holding it (ADR-0032).
  *
- * A locked admission (ADR-0085) throws `AdmissionLockedException`, which
- * `ClaimController` answers with the same 410 as every other refusal.
+ * A locked admission (ADR-0085) throws `AdmissionLockedException`, and one of
+ * an event that is over (D-ADM-10, ADR-0092) `EventClosedException`; both are
+ * answered by `ClaimController` with the same 410 as every other refusal. A
+ * claim is always the claimant's own act, so it has no operator path to spare.
  *
  * ADR-0015 step 2 (addendum §3.2): `Capability::Authenticated`, and a person
  * claims only for themselves (`$claimantUserId` is the actor). The link's
@@ -89,6 +92,10 @@ final class ClaimAdmission implements AuthorizesRows, AuthorizingAction
                 ->whereKey($link->admission_id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // D-ADM-10, ADR-0092: a link opened after the event is over is
+            // dead like an expired one.
+            EventClosing::refuseSelfService($admission);
 
             // ADR-0085: a locked ticket changes no hands, claim link or not.
             AdmissionLocks::refuseHolderChange($admission);

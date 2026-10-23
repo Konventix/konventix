@@ -396,6 +396,35 @@ a seat and the overdue transfers with the claims, and warns within seven days of
 the start. Gauges: `resource_row_holders_unpicked`, `resource_row_tickets_pending`
 (by reason) and `resource_row_tickets_overdue`.
 
+### Seats of a closed event are locked for self-service (0.35.1, D-RES-15, ADR-0092, #622)
+
+Once an event is **concluded, archived or cancelled**, a buyer or holder can no
+longer pick, change or give up a seat, switch rows or rename the group; the
+seat picker shows the plan read-only with "This event is over…". The trigger is
+the event's lifecycle state, not its end date: a past event that is still
+`published` stays open until someone concludes it in the console. The
+organiser's seat tools (place, reserve, release, move a row, swap) and the
+system paths (the release on a cancellation or refund, expiring holds) keep
+working on a closed event, which is how it is corrected.
+
+The lock reads `resource_event_windows`: `concluded_at` (new in 0.35.1, from
+`EventConcluded`), `archived_at` and `cancelled_at`. **After the deploy** the
+migration has already copied the closing of every event that is concluded,
+archived or cancelled by state (the stored instant, else `updated_at`); run the
+replay once to restate it from the contract, safe to repeat:
+
+```
+vendor/bin/sail artisan event:replay-details --with-state
+kubectl --context rancher -n konventix exec <web pod> -- php artisan event:replay-details --with-state
+```
+
+Check an event with `select concluded_at, archived_at, cancelled_at from
+resource_event_windows where event_id = '…'`: any one of the three set means
+closed. An imported upcoming event (e.g. SX31) stays open until it is
+concluded; there is no clock rule, so to lock a past event that is still
+`published`, start it and then conclude it in the console (an event concludes
+only from running; cancelling or archiving also closes it).
+
 ## Handing a participant their ticket
 
 A ticket is self-service: the buyer downloads every admission their
@@ -694,8 +723,19 @@ Two commands, safe to re-run, neither one specific to a single event:
   current day set, which fills Admission's `entrance_event_profiles.days`
   and Agenda's `agenda_event_summaries.days` for events that predate those
   read models; and it takes `--with-state`, which re-emits each event's
-  current lifecycle event — the extra step Agenda's programme needs, and
-  nothing the two ticket summaries here care about. See **Programme**.
+  current lifecycle event — the extra step Agenda's programme needs. See
+  **Programme**.
+  Since 0.35.1 (D-ADM-10, ADR-0092) it is also the rollout step of Admission's
+  `admission_event_summaries.closed_at`: the stamp that locks a ticket's
+  holder changes for the buyer once the event is concluded, archived or
+  cancelled. Run `event:replay-details --with-state` once after the deploy
+  that brings the column (staging and production: the `kubectl exec` form of
+  this file) — until it has run, events that were already over stay open for
+  self-service. The run announces only the state an event is in now, and
+  Admission's handlers keep the first stamp, so archived alone closes and a
+  repeat moves nothing. An event that is only `published` is not closed by
+  the replay, however long ago it ended: conclude it in the console (start,
+  then conclude).
   The run also fills Competition's `competition_event_summaries` — the
   slug and name the public tournament pages resolve by (`EventDetailsUpdated`)
   and the lifecycle state that decides whether they are public at all (only
