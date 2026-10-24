@@ -134,11 +134,29 @@ async function resend(): Promise<void> {
                         <dt class="text-text-muted">{{ $t('Attempts') }}</dt>
                         <dd>{{ message.attempts }}</dd>
                         <dt class="text-text-muted">{{ $t('Queued') }}</dt>
-                        <dd>{{ formatDateTime(message.queuedAt) || '—' }}</dd>
+                        <dd>
+                            <time :datetime="message.queuedAt">{{
+                                formatDateTime(message.queuedAt)
+                            }}</time>
+                        </dd>
                         <dt class="text-text-muted">{{ $t('Sent') }}</dt>
-                        <dd>{{ formatDateTime(message.sentAt) || '—' }}</dd>
+                        <dd>
+                            <time
+                                v-if="message.sentAt"
+                                :datetime="message.sentAt"
+                                >{{ formatDateTime(message.sentAt) }}</time
+                            >
+                            <template v-else>—</template>
+                        </dd>
                         <dt class="text-text-muted">{{ $t('Failed') }}</dt>
-                        <dd>{{ formatDateTime(message.failedAt) || '—' }}</dd>
+                        <dd>
+                            <time
+                                v-if="message.failedAt"
+                                :datetime="message.failedAt"
+                                >{{ formatDateTime(message.failedAt) }}</time
+                            >
+                            <template v-else>—</template>
+                        </dd>
                         <dt class="text-text-muted">{{ $t('Provider id') }}</dt>
                         <dd class="font-mono text-xs">
                             {{ message.providerMessageId ?? '—' }}
@@ -289,7 +307,9 @@ async function resend(): Promise<void> {
                             :href="showMessage(entry.id).url"
                             class="underline-offset-4 hover:underline"
                         >
-                            {{ formatDateTime(entry.queuedAt) || entry.id }}
+                            <time :datetime="entry.queuedAt">{{
+                                formatDateTime(entry.queuedAt)
+                            }}</time>
                         </a>
                         <Badge :variant="statusVariant(entry.status)">{{
                             messageStatusLabel(entry.status)
