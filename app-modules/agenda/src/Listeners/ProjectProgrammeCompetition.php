@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Agenda\Listeners;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Konventix\Agenda\Enums\CompetitionBlockState;
 use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
@@ -15,6 +17,7 @@ use Konventix\Competition\Events\CompetitionEndProjected;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Events\CompetitionUnpublished;
+use LogicException;
 
 /**
  * Keeps `agenda_competitions`, Agenda's read model of the event's publicly
@@ -42,7 +45,14 @@ use Konventix\Competition\Events\CompetitionUnpublished;
  * old programme, since that programme no longer lists the competition.
  *
  * Every handler is idempotent — a replayed lifecycle event or a second run
- * of `competition:announce-competitions` leaves the same row.
+ * of `competition:announce-competitions` leaves the same row. The row is
+ * found by `competition_id` alone, the column the table is unique on: a
+ * competition announced again under another brand id (a replay, a fixture,
+ * the backfill) finds its row and takes the payload's brand, rather than
+ * missing it and inserting a second row the unique index refuses (#605, the
+ * shape of #589). A writer that inserts between the read and the write is
+ * met by the unique violation, in a savepoint, and the row it left is
+ * updated instead.
  *
  * Deliberately **not** short-circuited on the Pennant gate, the reasoning
  * `ProjectEventSummary` gives: a brand that switches Agenda on after its
@@ -90,7 +100,7 @@ final class ProjectProgrammeCompetition
      */
     public function handleRescheduled(CompetitionRescheduled $event): void
     {
-        $row = $this->find($event->brandId, $event->competitionId);
+        $row = $this->find($event->competitionId);
 
         if ($row === null) {
             return;
@@ -119,13 +129,13 @@ final class ProjectProgrammeCompetition
      */
     public function handleDetailsChanged(CompetitionDetailsChanged $event): void
     {
-        $row = $this->find($event->brandId, $event->competitionId);
+        $row = $this->find($event->competitionId);
 
         // Before the early return: an unpublished competition has no row, yet
         // its old programme's selection must go with the move, or the editor
         // shows it as withdrawn for good once it is republished.
         if ($event->previousEventId !== null && $event->previousEventId !== $event->eventId) {
-            $this->forgetSelection($event->brandId, $event->competitionId, $event->previousEventId);
+            $this->forgetSelection($event->competitionId, $event->previousEventId);
         }
 
         if ($row === null) {
@@ -147,7 +157,7 @@ final class ProjectProgrammeCompetition
      */
     public function handleCancelled(CompetitionCancelled $event): void
     {
-        $row = $this->find($event->brandId, $event->competitionId);
+        $row = $this->find($event->competitionId);
 
         if ($row === null) {
             return;
@@ -163,7 +173,7 @@ final class ProjectProgrammeCompetition
      */
     public function handleUnpublished(CompetitionUnpublished $event): void
     {
-        $this->find($event->brandId, $event->competitionId)?->delete();
+        $this->find($event->competitionId)?->delete();
     }
 
     /**
@@ -182,7 +192,7 @@ final class ProjectProgrammeCompetition
      */
     public function handleEndProjected(CompetitionEndProjected $event): void
     {
-        $row = $this->find($event->brandId, $event->competitionId);
+        $row = $this->find($event->competitionId);
 
         if ($row === null) {
             return;
@@ -206,7 +216,7 @@ final class ProjectProgrammeCompetition
     public function handleAnnounced(CompetitionAnnounced $event): void
     {
         if (! $event->announced) {
-            $this->find($event->brandId, $event->competitionId)?->delete();
+            $this->find($event->competitionId)?->delete();
 
             return;
         }
@@ -222,10 +232,15 @@ final class ProjectProgrammeCompetition
         );
     }
 
-    private function find(string $brandId, string $competitionId): ?ProgrammeCompetition
+    /**
+     * By `competition_id` alone: that is the table's unique key, a ULID minted
+     * by Competition, so one competition has one row whatever brand a payload
+     * names. Adding the brand to the lookup made a row filed under another
+     * brand invisible to it (#605).
+     */
+    private function find(string $competitionId): ?ProgrammeCompetition
     {
         return ProgrammeCompetition::withoutBrandScope()
-            ->where('brand_id', $brandId)
             ->where('competition_id', $competitionId)
             ->first();
     }
@@ -234,6 +249,12 @@ final class ProjectProgrammeCompetition
      * Keyed on `competition_id`, so a replay rewrites the same row. Every
      * field is written, `null` included: the payload is the whole truth
      * about the block, and a start Competition has cleared must clear here.
+     * The payload's brand is the writer's say and wins over the brand the row
+     * was filed under.
+     *
+     * A writer that inserts the row between the read and the write meets the
+     * unique index; the violation is caught in a savepoint (so a surrounding
+     * transaction survives it) and the row the rival left is updated instead.
      */
     private function upsert(
         string $brandId,
@@ -244,19 +265,28 @@ final class ProjectProgrammeCompetition
         ?string $startsAt,
         CompetitionBlockState $state,
     ): void {
-        $row = $this->find($brandId, $competitionId)
-            ?? new ProgrammeCompetition(['competition_id' => $competitionId]);
-
-        $previousEventId = $row->exists ? $row->event_id : null;
-
-        $row->forceFill([
+        $attributes = [
+            'competition_id' => $competitionId,
             'brand_id' => $brandId,
             'event_id' => $eventId,
             'name' => $name,
             'slug' => $slug,
             'starts_at' => self::instant($startsAt),
             'state' => $state,
-        ])->save();
+        ];
+
+        $row = $this->find($competitionId) ?? new ProgrammeCompetition;
+        $previousEventId = $row->exists ? $row->event_id : null;
+
+        try {
+            DB::transaction(static fn (): bool => $row->forceFill($attributes)->save());
+        } catch (UniqueConstraintViolationException) {
+            $row = $this->find($competitionId)
+                ?? throw new LogicException("Programme competition [{$competitionId}] vanished after a unique violation.");
+            $previousEventId = $row->event_id;
+
+            $row->forceFill($attributes)->save();
+        }
 
         // A move the lifecycle never told us about (made before #332, or its
         // event lost) reaches the row through the backfill: the old event's
@@ -264,14 +294,18 @@ final class ProjectProgrammeCompetition
         // that programme's editor keeps showing it as "Unpublished in
         // Competition" long after the repair (#337 M2).
         if ($previousEventId !== null && $previousEventId !== $eventId) {
-            $this->forgetSelection($brandId, $competitionId, $previousEventId);
+            $this->forgetSelection($competitionId, $previousEventId);
         }
     }
 
-    private function forgetSelection(string $brandId, string $competitionId, string $eventId): void
+    /**
+     * By the selection's unique key, `(event_id, competition_id)`: the
+     * organizer's entry in `$eventId`'s programme goes whichever brand it was
+     * filed under (the same reasoning as `find()`).
+     */
+    private function forgetSelection(string $competitionId, string $eventId): void
     {
         CompetitionEntry::withoutBrandScope()
-            ->where('brand_id', $brandId)
             ->where('competition_id', $competitionId)
             ->where('event_id', $eventId)
             ->delete();
