@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Competition\Actions\CallToPlay;
 use Konventix\Competition\Data\EntrantNoticeData;
@@ -10,6 +11,7 @@ use Konventix\Competition\Exceptions\BoardWriteRefusedException;
 use Konventix\Competition\Models\PlayCall;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Messaging\Templates\TemplateRenderer;
 
@@ -53,6 +55,28 @@ function callTestRecipients(ArrayObject $sent): array
         fn (SendMessageRequest $request): ?string => $request->recipientId,
         array_filter($sent->getArrayCopy(), fn (SendMessageRequest $request): bool => $request->templateKey === 'competition.call-to-play'),
     ));
+}
+
+/**
+ * Messaging "off" (#365): it is a kernel module and has no switch of its own,
+ * so "off" is what a caller can actually meet: a send that fails, or a
+ * `SendMessage` the container cannot hand out at all.
+ */
+function callTestMessagingUnavailable(string $how): void
+{
+    if ($how === 'send fails') {
+        app()->instance(SendMessage::class, new class
+        {
+            public function handle(SendMessageRequest $request): never
+            {
+                throw new RuntimeException('Messaging cannot send.');
+            }
+        });
+
+        return;
+    }
+
+    app()->bind(SendMessage::class, static fn (): never => throw new RuntimeException('Messaging is not available.'));
 }
 
 function callTestStage(): array
@@ -120,6 +144,38 @@ it('sends nothing with Competition off for the brand', function (): void {
 
     expect(callTestRecipients($sent))->toBe([]);
 });
+
+/*
+ * Board design §7.4, §8.5, acceptance of #365: "does nothing with Messaging
+ * off". `NotifiesRosterMembers` resolves `SendMessage` per recipient inside
+ * the same `try` that catches a failed send, so neither a bounced send nor a
+ * missing service reaches the desk as an error or rolls the call back: the
+ * notice is logged as not sent, once per person, and nothing is delivered.
+ */
+it('sends nothing and does not fail while Messaging is unavailable (#365)', function (string $how): void {
+    Log::spy();
+    callTestMessagingUnavailable($how);
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    [$stage, $members] = callTestStage();
+
+    $addressed = null;
+
+    expect(function () use ($stage, &$addressed): void {
+        $addressed = app(CallToPlay::class)->handle($stage, '|1', null);
+    })->not->toThrow(Throwable::class);
+
+    expect($addressed)->toBeInt()
+        ->and(MessageRecord::withoutBrandScope()->where('template_key', 'competition.call-to-play')->count())->toBe(0);
+
+    // One warning per person who should have been told, none of them fatal.
+    Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context): bool => $message === 'A competition roster notice could not be sent.'
+            && $context['template'] === 'competition.call-to-play'
+            && in_array($context['user_id'], array_values($members), true)
+            && $context['brand_id'] === $brand->getKey())
+        ->times(count($members));
+})->with(['send fails', 'service cannot be resolved']);
 
 it('answers the console route with ManageSchedule only', function (): void {
     callTestRecorder();
