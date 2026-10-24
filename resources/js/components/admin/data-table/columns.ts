@@ -166,11 +166,16 @@ export const col = {
                           ? formatDate(raw)
                           : formatDateTime(raw);
 
-                return h(
-                    'span',
-                    { class: 'whitespace-nowrap tabular-nums text-text-muted' },
-                    text,
-                );
+                const attributes = {
+                    class: 'whitespace-nowrap tabular-nums text-text-muted',
+                };
+
+                // The machine-readable instant rides along (`<time
+                // datetime>`, #217) so a screen reader or a copy-paste gets
+                // the unambiguous value; the text is the reader's own zone.
+                return raw === null || raw === ''
+                    ? h('span', attributes, text)
+                    : h('time', { ...attributes, datetime: raw }, text);
             },
         };
     },

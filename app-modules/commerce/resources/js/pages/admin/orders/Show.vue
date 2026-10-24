@@ -197,6 +197,11 @@ function paymentVariant(
         : 'secondary';
 }
 
+/** The instant the "When" column shows: when money arrived, else when the attempt failed. */
+function paymentInstant(payment: Props['payments'][number]): string | null {
+    return payment.receivedAt ?? payment.failedAt;
+}
+
 const bookOpen = ref(false);
 
 /**
@@ -1089,11 +1094,14 @@ const refundOpen = ref(false);
                                 {{ payment.externalId ?? '—' }}
                             </TableCell>
                             <TableCell class="text-text-muted">
-                                {{
-                                    formatDateTime(
-                                        payment.receivedAt ?? payment.failedAt,
-                                    ) || '—'
-                                }}
+                                <time
+                                    v-if="paymentInstant(payment)"
+                                    :datetime="paymentInstant(payment)!"
+                                    >{{
+                                        formatDateTime(paymentInstant(payment))
+                                    }}</time
+                                >
+                                <template v-else>—</template>
                             </TableCell>
                         </TableRow>
                     </TableBody>
@@ -1204,12 +1212,18 @@ const refundOpen = ref(false);
                                 }}
                             </TableCell>
                             <TableCell class="text-text-muted">
-                                {{
-                                    formatDateTime(
+                                <time
+                                    :datetime="
                                         reversal.finalizedAt ??
-                                            reversal.occurredAt,
-                                    )
-                                }}
+                                        reversal.occurredAt
+                                    "
+                                    >{{
+                                        formatDateTime(
+                                            reversal.finalizedAt ??
+                                                reversal.occurredAt,
+                                        )
+                                    }}</time
+                                >
                             </TableCell>
                         </TableRow>
                     </TableBody>
