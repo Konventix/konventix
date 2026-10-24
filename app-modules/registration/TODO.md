@@ -6,14 +6,21 @@
 
 ## Next
 
+- [x] **The ticket-stats picker leaves out types that occupy nothing, 0.35.4**
+      (#626, D-REG-34): `TicketStatsBlock::editorContext()` offers only
+      types with `occupiesCapacity()`, the limit counting offered types; the
+      editor copes with a stored selection of a type that is not offered
+      (placeholder says the block shows nothing, the next tick drops the
+      orphaned ids, "Clear" stays). Tests in `TicketStatsBlockTest` and the
+      editor's vitest files. A stored block is not migrated.
 - [x] **A ticket type that occupies nothing, 0.35.3** (#625, D-REG-33):
       `RegistrationType::occupiesCapacity()` (an admission or a seating
       grant); `PublicTicketStats` leaves a type without either out of the
       snapshot, so its missing quota no longer takes the ceiling away from the
       event sum (prod SX31's "test" type hid the hero's capacity bar), its
       sold units are not counted, and a selection of only such types shows
-      nothing. Tests in `TicketStatsBlockTest` and `EventCapacityTest`. Left:
-      the block editor still lists such a type in its picker.
+      nothing. Tests in `TicketStatsBlockTest` and `EventCapacityTest`. The
+      block editor's picker followed in 0.35.4 (#626, D-REG-34).
 - [x] **Capacity for the event hero, 0.35.1** (#623, D-EVT-16):
       `Stats\RegistrationEventCapacity` binds Platform's `Sales\EventCapacity`
       from the `ticket-stats` block's event-wide row (same `PublicTicketStats`
