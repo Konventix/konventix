@@ -63,9 +63,18 @@ models (lessons-from-lancore #1); this one imports none.
   `Event::isVisibleOnLanding()`), and 404s otherwise — a venue an operator
   keeps for next year stays a console record. The page links back from each
   event landing page's venue list, where the venue also wears its primary
-  picture. "Open in maps" is a plain OpenStreetMap link from the entrance's
-  coordinates, falling back to the building's; there is no embedded map and no
-  map dependency.
+  picture. "Open in maps" (D-EVT-18) is a choice of plain links to the
+  entrance's coordinates, falling back to the building's, and the same for each
+  parking spot and loading zone that has a pair of coordinates. `Data\MapLinksData`
+  builds the URLs on the server (OpenStreetMap, Google Maps, Apple Maps and a
+  `geo:` URI, a name as label where the target takes one); the page picks the
+  main link by device, which the browser tells it after mount: the system app
+  picker through `geo:` on Android, Apple Maps on iOS, OpenStreetMap in a new
+  tab on a desktop. Without JavaScript it stays OpenStreetMap. An "Open with …"
+  menu (a native `<details>`) lists OpenStreetMap, Google Maps and Apple Maps
+  on every device. Nothing is embedded, fetched or preloaded, so no map
+  provider receives a request until the person picks one; there is no map
+  dependency.
 - **The event's days**, including **when a day ends for the people inside it**
   (`event_days.day_ends_at`, D-HUB-01): a nullable `HH:MM` string, null meaning
   00:00 of the following day, so a LAN day that runs until 03:00 keeps the

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import { ExternalLink, MapPin } from '@lucide/vue';
+import { MapPin } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { formatTime } from '@/lib/datetime';
+import MapLinks from '../../components/MapLinks.vue';
 import VenueCarousel from '../../components/VenueCarousel.vue';
 import { weekdays } from '../../lib/venueForm';
 
@@ -12,11 +13,17 @@ import { weekdays } from '../../lib/venueForm';
  * the operator filled it in — a venue with nothing but an address is an
  * address, not a page of empty headings.
  *
- * "Open in maps" is a plain OpenStreetMap link built by the controller, not
- * an embedded map: no third-party frame on a public page, and nothing to
- * consent to.
+ * "Open in maps" is a set of plain links built by the controller and chosen
+ * from by `MapLinks` (D-EVT-18), not an embedded map: no third-party frame on
+ * a public page, and nothing to consent to.
  */
-type Place = { label: string; address: string | null; mapsUrl: string | null };
+type MapLinksData = Konventix.Event.Data.MapLinksData;
+
+type Place = {
+    label: string;
+    address: string | null;
+    mapLinks: MapLinksData | null;
+};
 
 type Props = {
     venue: {
@@ -30,7 +37,7 @@ type Props = {
         accessNotes: string | null;
         publicTransport: string | null;
         seatPlanReference: string | null;
-        mapsUrl: string | null;
+        mapLinks: MapLinksData | null;
     };
     images: { url: string; alt: string | null }[];
     openingTimes: { dayOfWeek: number; opensAt: string; closesAt: string }[];
@@ -88,17 +95,10 @@ const placeLists = computed(() =>
                     {{ props.venue.countryCode }}
                 </span>
             </p>
-            <a
-                v-if="props.venue.mapsUrl"
-                :href="props.venue.mapsUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="flex w-fit items-center gap-1 text-sm text-accent hover:underline"
-            >
-                {{ $t('Open in maps') }}
-                <ExternalLink class="size-3.5" aria-hidden="true" />
-                <span class="sr-only">{{ $t('(opens in a new tab)') }}</span>
-            </a>
+            <MapLinks
+                v-if="props.venue.mapLinks"
+                :links="props.venue.mapLinks"
+            />
         </header>
 
         <section
@@ -155,23 +155,11 @@ const placeLists = computed(() =>
                     <span v-if="place.address" class="text-sm text-text-muted">
                         {{ place.address }}
                     </span>
-                    <a
-                        v-if="place.mapsUrl"
-                        :href="place.mapsUrl"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="flex w-fit items-center gap-1 text-sm text-accent hover:underline"
-                    >
-                        {{ $t('Open in maps') }}
-                        <ExternalLink class="size-3.5" aria-hidden="true" />
-                        <span class="sr-only">
-                            {{
-                                $t('for :place (opens in a new tab)', {
-                                    place: place.label,
-                                })
-                            }}
-                        </span>
-                    </a>
+                    <MapLinks
+                        v-if="place.mapLinks"
+                        :links="place.mapLinks"
+                        :place-name="place.label"
+                    />
                 </li>
             </ul>
         </section>
