@@ -171,13 +171,20 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     /**
      * The two default roles of design §11 (D-CMP-23, ADR-0045, #135).
      *
-     * **Tournament Admin** holds all nine capabilities. **Tournament Desk**
-     * runs a tournament on the day: it sees the competitions, checks teams
-     * in, draws and times the matches, and records results. It does not
-     * correct a recorded result or change a roster, because those are the two
-     * operations with a blast radius. A correction cascades through the
-     * bracket (§8.5), and a roster change moves people between sides. Both
-     * stay with the admin.
+     * **Tournament Admin** holds eight of the nine capabilities and lists
+     * them explicitly (D-CMP-51): everything except `CorrectResults`, which
+     * stays with Brand Admin and with any role an operator grants it to. A
+     * correction cascades through the bracket (§8.5) and standings derive
+     * from it, so it is the one operation the default admin does not get.
+     * **Tournament Desk** runs a tournament on the day: it sees the
+     * competitions, checks teams in, draws and times the matches, and records
+     * results. It does not correct a recorded result or change a roster,
+     * because those are the two operations with a blast radius; roster
+     * changes stay with the admin.
+     *
+     * `permissions:sync` narrows a Tournament Admin that still equals the
+     * shipped default and leaves one an operator saved through the role
+     * editor (`customized_at`) as it is (ADR-0045).
      *
      * Everything a participant does (enter, join, report, confirm, check in
      * during the window) is not a capability at all. It follows from
@@ -188,7 +195,18 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     public function defaultRoles(): array
     {
         return [
-            DefaultRole::of('competition.tournament-admin', 'Tournament Admin', ...Permission::cases()),
+            DefaultRole::of(
+                'competition.tournament-admin',
+                'Tournament Admin',
+                Permission::ViewCompetitions,
+                Permission::ManageDisciplines,
+                Permission::ManageCompetitions,
+                Permission::ManageEntrants,
+                Permission::CheckInEntrants,
+                Permission::ManageSchedule,
+                Permission::RecordResults,
+                Permission::ViewEntrantContacts,
+            ),
             DefaultRole::of(
                 'competition.tournament-desk',
                 'Tournament Desk',

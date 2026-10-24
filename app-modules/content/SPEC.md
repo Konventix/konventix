@@ -108,6 +108,15 @@ taxonomy, posting comments, moderating comments, and reacting to comments (no
 capability: any signed-in reader who is not the author). Content never
 references another module's `Permission` enum.
 
+One default role (ADR-0045), always present: **Content Editor** holds
+`ViewEntries` and `ManageEntries`, listed explicitly, and not
+`PublishEntries` (D-CNT-10, #135). Publishing stays with Brand Admin, which
+holds every brand-grantable capability, and with any role an operator grants it
+to. `permissions:sync` narrows a Content Editor that still equals the shipped
+default and leaves one an operator saved through the role editor
+(`customized_at`) exactly as it is, so a brand whose editors should publish
+keeps that by saving the role once.
+
 **Authorization is ADR-0015 throughout (spec 2026-10-05 Part D).** Every write
 is an `AuthorizingAction` (with a row rule: the console scope; the scheduled
 publish accepts system actors only) reached through `ActionDispatcher`; every
