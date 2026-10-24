@@ -50,7 +50,18 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  * covers *every* type of the group (the event capacity) replaces the narrower
  * ones. Several such quotas are conjunctive — a registration consumes a unit
  * in each — so the tightest decides. A group with a type that draws on no
- * quota at all has no ceiling: total and available are null.
+ * quota at all has no ceiling: total and available are null — but only a
+ * type that takes a place at the event can take it away (D-REG-33).
+ *
+ * A type whose grants hold neither an admission nor a seating grant (none at
+ * all, or resource claims only) occupies nothing, so the snapshot leaves it
+ * out entirely: it is no row of a per-type block, its sold units are in no
+ * sum, and its lack of a quota does not turn the event's ceiling into null.
+ * A selection of such types alone is an empty selection (`rows()` answers
+ * nothing, the block reads `notFound`). A type that grants an admission or a
+ * seat and draws on no quota still means "no ceiling". The quotas' own
+ * figures are unchanged: a quota's total still counts the registrations of
+ * every type that draws on it.
  *
  * The aggregates are cached per event, once for all blocks and selections
  * (the snapshot), as plain arrays for 30 seconds in the event's scope. A
@@ -99,7 +110,9 @@ final class PublicTicketStats
      * `$perType` lists each selected type as a row of its own (named);
      * otherwise the selection is one row, the event sum. An empty selection
      * is every type of the event. With `$withNumbers` false the rows carry
-     * their state and nothing else.
+     * their state and nothing else. The snapshot holds only the types that
+     * occupy capacity (D-REG-33), so a selection of types that do not is as
+     * empty as one of types that do not exist: no rows.
      *
      * @param  Snapshot  $snapshot
      * @param  list<string>  $typeIds
@@ -132,10 +145,15 @@ final class PublicTicketStats
      */
     private function compute(string $brandId, string $eventId): array
     {
+        // A type that grants neither an admission nor a seat occupies nothing
+        // and is not in the snapshot at all (D-REG-33): no row of its own, no
+        // sold units, no missing quota to take the ceiling away from the rest.
         $types = RegistrationType::query()
             ->where('event_id', $eventId)
             ->orderBy('name')
-            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end', 'grants']);
+            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end', 'grants'])
+            ->filter(static fn (RegistrationType $type): bool => $type->occupiesCapacity())
+            ->values();
 
         if ($types->isEmpty()) {
             return ['types' => [], 'quotas' => []];

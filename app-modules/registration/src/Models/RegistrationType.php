@@ -170,6 +170,24 @@ class RegistrationType extends Model
     }
 
     /**
+     * Whether a unit of this type takes a place at the event at all
+     * (D-REG-33): its grants hold an admission or a seating grant. A type
+     * that grants neither — nothing, or only resource claims — occupies
+     * nothing, and the capacity figures (`Stats\PublicTicketStats`) leave it
+     * out.
+     */
+    public function occupiesCapacity(): bool
+    {
+        foreach ($this->grants as $grant) {
+            if ($grant->kind === GrantKind::Admission || $grant->kind === GrantKind::Seating) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * The admissions one unit of this type grants — the people of a row
      * ticket ("1 row · 6 people · 10 seats", D-REG-28), and the floor of its
      * row size.
