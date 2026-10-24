@@ -40,6 +40,15 @@
 
 ## Done
 
+- [x] The default "Content Editor" no longer holds `content.publish-entries`
+      (D-CNT-10, #135, 0.35.5): `ContentServiceProvider::defaultRoles()` lists
+      `ViewEntries` and `ManageEntries` instead of spreading
+      `Permission::cases()`, so the role matches the authoring/publishing
+      split the console already enforces. `permissions:sync` narrows an
+      untouched editor and leaves a saved one alone (`ContentEditorRoleTest`).
+      A brand that wants its editors to publish saves the role once, or grants
+      Brand Admin.
+
 - [x] `PublishScheduledEntries` was scheduled nowhere, so a future-dated entry
       never went live by itself. Found while converting Content to ADR-0015;
       fixed in 0.21.0: `content:publish-scheduled` runs every minute as

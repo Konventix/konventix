@@ -80,13 +80,23 @@ describe('capabilities and roles (§11)', function (): void {
             ->and($synced)->toContain('competition.view-entrant-contacts');
     });
 
-    it('ships Tournament Admin with all nine and Tournament Desk with the day-of four', function (): void {
+    it('ships Tournament Admin with eight of the nine and Tournament Desk with the day-of four', function (): void {
         $roles = (new CompetitionServiceProvider(app()))->defaultRoles();
 
         expect($roles)->toHaveCount(2)
             ->and($roles[0]->key)->toBe('competition.tournament-admin')
             ->and($roles[0]->name)->toBe('Tournament Admin')
-            ->and($roles[0]->permissions)->toBe(array_column(Permission::cases(), 'value'))
+            // D-CMP-51: everything except the correction, listed explicitly.
+            ->and($roles[0]->permissions)->toBe([
+                'competition.view-competitions',
+                'competition.manage-disciplines',
+                'competition.manage-competitions',
+                'competition.manage-entrants',
+                'competition.check-in-entrants',
+                'competition.manage-schedule',
+                'competition.record-results',
+                'competition.view-entrant-contacts',
+            ])
             ->and($roles[1]->key)->toBe('competition.tournament-desk')
             ->and($roles[1]->name)->toBe('Tournament Desk')
             // §11's table, in the order the provider lists them.
@@ -117,7 +127,6 @@ describe('capabilities and roles (§11)', function (): void {
         // Sorted by name, because the relation reads without an ORDER BY.
         expect(activationTestGrants(activationTestRole($brand, 'competition.tournament-admin')))->toBe([
             'competition.check-in-entrants',
-            'competition.correct-results',
             'competition.manage-competitions',
             'competition.manage-disciplines',
             'competition.manage-entrants',
