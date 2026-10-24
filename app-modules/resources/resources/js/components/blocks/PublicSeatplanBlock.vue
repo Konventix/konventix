@@ -2,7 +2,7 @@
 import { Link, usePage } from '@inertiajs/vue3';
 import { RefreshCw } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import { computed, nextTick, ref, useId } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { formatTime } from '@/lib/datetime';
 import PlanListView from '../plan/PlanListView.vue';
@@ -20,6 +20,7 @@ import {
     seatNameWords,
     shownPlan,
     shownSeatNames,
+    viewerSeatNames,
 } from '../plan/publicSeatplan';
 import PublicSeatplanLegend from '../plan/PublicSeatplanLegend.vue';
 import SeatPlanScene from '../plan/SeatPlanScene.vue';
@@ -75,7 +76,11 @@ import { usePublicSeatplan } from '../plan/usePublicSeatplan';
  * nothing of its own, so it can show no more than the tooltip and the list do.
  * A guest's link is the shared answer's; for a signed-in viewer the block asks
  * `profileLinksUrl` once per handle for the links *that viewer* may follow
- * (D-RES-18) and shows the guest link until the answer arrives.
+ * (D-RES-18) and shows the guest link until the answer arrives. The list
+ * view's handles follow the same rule (D-RES-19): while the list is open the
+ * block asks for every handle on it, in chunks the endpoint takes, and again
+ * when a refresh replaces the names. A guest asks nothing, and a failure leaves
+ * the guest links.
  *
  * The props are `Konventix.Resources.Data.PublicSeatplanResolvedData`,
  * spelled out because the SFC compiler cannot expand a global namespace
@@ -242,12 +247,6 @@ const cardProfileUrl = computed(() =>
 
 function inspect(placeId: string, anchor: InspectAnchor | null): void {
     selected.value = { placeId, anchor };
-
-    const handle = seatplan.names.value[placeId]?.username;
-
-    if (handle !== undefined) {
-        void seatplan.requestProfileLinks([handle]);
-    }
 }
 
 function closeCard(): void {
@@ -256,6 +255,41 @@ function closeCard(): void {
 
 const showList = ref(false);
 const listRef = ref<HTMLElement | null>(null);
+
+/** The list's handles, each with the link this viewer may follow (D-RES-19). */
+const listNames = computed(() =>
+    viewerSeatNames(
+        seatNames.value,
+        seatplan.profileLinks.value,
+        signedIn.value,
+    ),
+);
+
+/**
+ * The handles this viewer's links are wanted for: the open card's first (it
+ * leads the first chunk), then every handle of the open list.
+ * `requestProfileLinks()` asks nothing for a guest and nothing twice, and this
+ * runs again when a new occupancy replaces the names (D-RES-18, D-RES-19).
+ */
+const wantedProfileHandles = computed(() => {
+    const handles = new Set<string>();
+
+    if (card.value?.handle) {
+        handles.add(card.value.handle);
+    }
+
+    if (showList.value) {
+        Object.values(seatNames.value).forEach((name) =>
+            handles.add(name.username),
+        );
+    }
+
+    return [...handles];
+});
+
+watch(wantedProfileHandles, (handles) => {
+    void seatplan.requestProfileLinks(handles);
+});
 
 async function toggleList(): Promise<void> {
     showList.value = !showList.value;
@@ -432,7 +466,7 @@ async function toggleList(): Promise<void> {
                     :plan="plan"
                     :categories="categories"
                     :availability="availability"
-                    :names="seatNames"
+                    :names="listNames"
                     :state-texts="rowStateTexts"
                     inspectable
                     @inspect="inspect"

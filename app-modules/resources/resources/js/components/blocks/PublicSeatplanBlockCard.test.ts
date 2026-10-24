@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { category, hall } from '../plan/__fixtures__/orientationPlan';
+import { category, element, hall } from '../plan/__fixtures__/orientationPlan';
 
 /**
  * The public seat plan's seat card (D-RES-16, D-RES-18, ADR-0093) through the
@@ -436,6 +436,286 @@ describe("the seat card: the signed-in viewer's link (D-RES-18)", () => {
         await openWithEnter(wrapper, 'a2');
 
         expect(calls.some((url) => url.includes('profile-links'))).toBe(false);
+    });
+});
+
+describe("the list: the signed-in viewer's links (D-RES-19)", () => {
+    const named = () => {
+        replies[urls.occupancyUrl] = occupancy({
+            places: { a1: 'occupied', a2: 'occupied' },
+            namesEnabled: true,
+            names: {
+                a1: { username: 'berta', profileUrl: null },
+                a2: { username: 'carl', profileUrl: '/u/carl' },
+            },
+        });
+    };
+    const profileCalls = () =>
+        calls.filter((url) => url.includes('profile-links'));
+    const showList = async (
+        wrapper: Awaited<ReturnType<typeof mountBlock>>,
+    ) => {
+        await wrapper
+            .findAll('button')
+            .find((button) => /list/.test(button.text()))!
+            .trigger('click');
+        await flushPromises();
+    };
+    const listLink = (
+        wrapper: Awaited<ReturnType<typeof mountBlock>>,
+        placeId: string,
+    ) =>
+        wrapper
+            .find(`[data-list-place-id="${placeId}"] [data-list-place-name] a`)
+            .element.getAttribute('href');
+    const hasListLink = (
+        wrapper: Awaited<ReturnType<typeof mountBlock>>,
+        placeId: string,
+    ) =>
+        wrapper
+            .find(`[data-list-place-id="${placeId}"] [data-list-place-name] a`)
+            .exists();
+
+    it('asks once for the handles on the list when it opens, and links what the endpoint says', async () => {
+        page.props.auth.user = { id: 'u1' };
+        named();
+        replies[urls.profileLinksUrl] = {
+            status: 200,
+            body: { links: { berta: '/u/berta', carl: null } },
+        };
+        const wrapper = await mountBlock();
+
+        expect(profileCalls()).toEqual([]);
+
+        await showList(wrapper);
+
+        expect(profileCalls()).toEqual([
+            `${urls.profileLinksUrl}?handles[]=berta&handles[]=carl`,
+        ]);
+        // berta had no guest link and now has one; carl's guest link is taken away.
+        expect(listLink(wrapper, 'a1')).toBe('/u/berta');
+        expect(hasListLink(wrapper, 'a2')).toBe(false);
+        expect(
+            wrapper
+                .get('[data-list-place-id="a2"] [data-list-place-name]')
+                .text(),
+        ).toBe('@carl');
+
+        // Closing and opening the list again asks nothing new.
+        await showList(wrapper);
+        await showList(wrapper);
+        expect(profileCalls()).toHaveLength(1);
+    });
+
+    it("asks a guest nothing and leaves the shared answer's links on the list", async () => {
+        named();
+        const wrapper = await mountBlock();
+
+        await showList(wrapper);
+
+        expect(profileCalls()).toEqual([]);
+        expect(hasListLink(wrapper, 'a1')).toBe(false);
+        expect(listLink(wrapper, 'a2')).toBe('/u/carl');
+    });
+
+    it('keeps the guest links on the list when the endpoint fails, and asks again when the list is opened again', async () => {
+        page.props.auth.user = { id: 'u1' };
+        named();
+        replies[urls.profileLinksUrl] = { status: 429 };
+        const wrapper = await mountBlock();
+
+        await showList(wrapper);
+
+        expect(profileCalls()).toHaveLength(1);
+        expect(hasListLink(wrapper, 'a1')).toBe(false);
+        expect(listLink(wrapper, 'a2')).toBe('/u/carl');
+
+        replies[urls.profileLinksUrl] = {
+            status: 200,
+            body: { links: { berta: '/u/berta', carl: '/u/carl' } },
+        };
+        await showList(wrapper);
+        await showList(wrapper);
+
+        expect(profileCalls()).toHaveLength(2);
+        expect(listLink(wrapper, 'a1')).toBe('/u/berta');
+    });
+
+    it('asks nothing of a block cached before the endpoint had an address', async () => {
+        page.props.auth.user = { id: 'u1' };
+        named();
+        const wrapper = mount(PublicSeatplanBlock, {
+            props: { ...props, profileLinksUrl: undefined },
+            attachTo: document.body,
+            global: { mocks: { $t: (key: string) => key } },
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+
+        await showList(wrapper);
+
+        expect(profileCalls()).toEqual([]);
+        expect(listLink(wrapper, 'a2')).toBe('/u/carl');
+    });
+
+    it('asks nothing for the places nobody is named on', async () => {
+        page.props.auth.user = { id: 'u1' };
+        replies[urls.occupancyUrl] = occupancy({
+            places: { a1: 'occupied', a2: 'free' },
+            namesEnabled: true,
+            names: {},
+        });
+        const wrapper = await mountBlock();
+
+        await showList(wrapper);
+
+        expect(profileCalls()).toEqual([]);
+    });
+
+    it('asks again when a refresh replaces the names, and drops a link the new answer takes away', async () => {
+        page.props.auth.user = { id: 'u1' };
+        named();
+        replies[urls.profileLinksUrl] = {
+            status: 200,
+            body: { links: { berta: '/u/berta', carl: '/u/carl' } },
+        };
+        const wrapper = await mountBlock();
+        await showList(wrapper);
+
+        expect(listLink(wrapper, 'a1')).toBe('/u/berta');
+
+        // Berta's profile has changed audience; carl is gone from the plan.
+        replies[urls.occupancyUrl] = occupancy({
+            places: { a1: 'occupied', a2: 'free' },
+            namesEnabled: true,
+            names: { a1: { username: 'berta', profileUrl: null } },
+        });
+        replies[urls.profileLinksUrl] = {
+            status: 200,
+            body: { links: { berta: null } },
+        };
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Refresh')!
+            .trigger('click');
+        await flushPromises();
+
+        expect(profileCalls().map((url) => url.split('?')[1])).toEqual([
+            'handles[]=berta&handles[]=carl',
+            'handles[]=berta',
+        ]);
+        expect(hasListLink(wrapper, 'a1')).toBe(false);
+    });
+
+    it('asks for a long list in calls of at most 25 handles', async () => {
+        page.props.auth.user = { id: 'u1' };
+        const places = Array.from({ length: 60 }, (_, i) => `p${i}`);
+        replies[urls.planUrl] = {
+            status: 200,
+            body: {
+                eventId: 'e1',
+                plan: {
+                    ...hall,
+                    document: {
+                        ...hall.document,
+                        elements: [
+                            ...hall.document.elements,
+                            ...places.map((id, i) =>
+                                element({
+                                    id,
+                                    kind: 'place',
+                                    parentId: 'row',
+                                    ref: `P-${i}`,
+                                    label: `P-${i}`,
+                                    resourceTypeId: category.id,
+                                }),
+                            ),
+                        ],
+                    },
+                },
+                categories: [category],
+            },
+        };
+        replies[urls.occupancyUrl] = occupancy({
+            places: Object.fromEntries(places.map((id) => [id, 'occupied'])),
+            namesEnabled: true,
+            names: Object.fromEntries(
+                places.map((id, i) => [
+                    id,
+                    { username: `user${i}`, profileUrl: null },
+                ]),
+            ),
+        });
+        replies[urls.profileLinksUrl] = () => ({
+            status: 200,
+            body: { links: {} },
+        });
+        const wrapper = await mountBlock();
+
+        await showList(wrapper);
+
+        const asked = profileCalls().map(
+            (url) => url.split('?')[1].split('&').length,
+        );
+
+        expect(asked).toEqual([25, 25, 10]);
+        expect(
+            new Set(
+                profileCalls()
+                    .join('&')
+                    .match(/user\d+/g),
+            ).size,
+        ).toBe(60);
+    });
+
+    it('puts the open card’s handle first and asks for it once, however it was opened', async () => {
+        page.props.auth.user = { id: 'u1' };
+        named();
+        replies[urls.profileLinksUrl] = {
+            status: 200,
+            body: { links: { berta: '/u/berta', carl: '/u/carl' } },
+        };
+        const wrapper = await mountBlock();
+
+        await openWithEnter(wrapper, 'a2');
+        await showList(wrapper);
+
+        // The card's handle was asked for when it opened; the list adds the others.
+        expect(profileCalls().map((url) => url.split('?')[1])).toEqual([
+            'handles[]=carl',
+            'handles[]=berta',
+        ]);
+        expect(listLink(wrapper, 'a1')).toBe('/u/berta');
+    });
+
+    it('asks again for the card’s handle after a refresh, with the list closed', async () => {
+        page.props.auth.user = { id: 'u1' };
+        named();
+        replies[urls.profileLinksUrl] = {
+            status: 200,
+            body: { links: { berta: '/u/berta' } },
+        };
+        const wrapper = await mountBlock();
+        await openWithEnter(wrapper, 'a1');
+
+        expect(
+            card()
+                ?.querySelector('[data-seat-card-profile]')
+                ?.getAttribute('href'),
+        ).toBe('/u/berta');
+
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Refresh')!
+            .trigger('click');
+        await flushPromises();
+
+        expect(profileCalls()).toHaveLength(2);
+        expect(
+            card()
+                ?.querySelector('[data-seat-card-profile]')
+                ?.getAttribute('href'),
+        ).toBe('/u/berta');
     });
 });
 

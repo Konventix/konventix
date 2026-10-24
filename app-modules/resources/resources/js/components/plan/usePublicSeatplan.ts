@@ -19,12 +19,15 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
  * fetches nothing then.
  *
  * A fourth fetch is on demand and for a signed-in viewer only (D-RES-18,
- * ADR-0093): when the seat card opens on a place with a handle,
- * `requestProfileLinks()` asks which of the handles on the card this viewer may
- * open a profile of. The occupancy's own links are a guest's; a member may open
- * more, and the server resolves it per viewer. The answers are kept until the
- * next occupancy replaces the names (a profile can change audience in the
- * meantime); a failure leaves the guest link standing, and may be asked again.
+ * D-RES-19, ADR-0093): `requestProfileLinks()` asks which of the handles the
+ * seat card or the list view shows this viewer may open a profile of. The
+ * occupancy's own links are a guest's; a member may open more, and the server
+ * resolves it per viewer. The endpoint takes at most 25 handles a call, so a
+ * long list is asked for in chunks of that size, one after the other. The
+ * answers are kept until the next occupancy replaces the names (a profile can
+ * change audience in the meantime); a failure leaves the guest link standing,
+ * ends the chain (a refusal such as 429 is not answered with more requests) and
+ * frees the handles it did not get an answer for, to be asked again.
  */
 type PublicSeatplan = Konventix.Resources.Data.PublicSeatplanData;
 type Occupancy = Konventix.Resources.Data.PublicSeatplanOccupancyData;
@@ -32,6 +35,9 @@ type Mine = Konventix.Resources.Data.MySeatplanData;
 type ProfileLinks = Konventix.Resources.Data.PublicSeatProfileLinksData;
 type SeatNames = Occupancy['names'];
 type RowBlocks = Occupancy['rowBlocks'];
+
+/** What the endpoint takes in one call: `PublicSeatProfileLinksRequestData::MAX_HANDLES`. */
+export const PROFILE_LINKS_CHUNK = 25;
 
 export type SeatplanStatus = 'loading' | 'ready' | 'unavailable' | 'error';
 
@@ -166,9 +172,10 @@ export function usePublicSeatplan(
 
     /**
      * Which of these handles the signed-in viewer may open a profile of. Asks
-     * once per handle per occupancy; a guest, a block without the address and
-     * a handle already known ask nothing. Every failure is "keep the guest
-     * link" and frees the handle to be asked again.
+     * once per handle per occupancy, in chunks the endpoint accepts; a guest, a
+     * block without the address and a handle already known ask nothing. Every
+     * failure is "keep the guest link": the handles that got no answer are freed
+     * to be asked again, and the chunks after a failed one are not tried.
      */
     async function requestProfileLinks(handles: string[]): Promise<void> {
         const known = urls();
@@ -188,13 +195,10 @@ export function usePublicSeatplan(
         const epoch = linksEpoch;
         wanted.forEach((handle) => askedLinks.add(handle));
 
-        try {
-            const query = wanted
-                .map((handle) => `handles[]=${encodeURIComponent(handle)}`)
-                .join('&');
-            const answer = await getJson<ProfileLinks>(
-                `${known.profileLinks}?${query}`,
-                linksController.signal,
+        for (let from = 0; from < wanted.length; from += PROFILE_LINKS_CHUNK) {
+            const asked = await askProfileLinks(
+                known.profileLinks,
+                wanted.slice(from, from + PROFILE_LINKS_CHUNK),
             );
 
             // The names were replaced while we waited: this answer is about the old ones.
@@ -202,20 +206,35 @@ export function usePublicSeatplan(
                 return;
             }
 
-            if (answer.data === null) {
-                wanted.forEach((handle) => askedLinks.delete(handle));
+            if (asked === null) {
+                wanted
+                    .slice(from)
+                    .forEach((handle) => askedLinks.delete(handle));
 
                 return;
             }
 
-            profileLinks.value = {
-                ...profileLinks.value,
-                ...answer.data.links,
-            };
+            profileLinks.value = { ...profileLinks.value, ...asked };
+        }
+    }
+
+    /** One chunk's answer; null on any refusal or failure. */
+    async function askProfileLinks(
+        url: string,
+        chunk: string[],
+    ): Promise<ProfileLinks['links'] | null> {
+        try {
+            const query = chunk
+                .map((handle) => `handles[]=${encodeURIComponent(handle)}`)
+                .join('&');
+            const answer = await getJson<ProfileLinks>(
+                `${url}?${query}`,
+                linksController.signal,
+            );
+
+            return answer.data?.links ?? null;
         } catch {
-            if (epoch === linksEpoch) {
-                wanted.forEach((handle) => askedLinks.delete(handle));
-            }
+            return null;
         }
     }
 
