@@ -615,6 +615,27 @@ operator decided that such a type is not part of the capacity. Ships in
 |---|---|---|---|
 | D-REG-33 | A ticket type that occupies nothing | **A ticket type whose grants hold neither an admission nor a seating grant occupies nothing.** The capacity figures leave it out entirely: neither its sold units nor its lack of a quota count, in every group, with or without a type selection. That covers the event hero's bar and the `ticket-stats` block, which share the figures (`PublicTicketStats`), so they still always agree. Everything else in D-REG-25 and D-REG-26 is unchanged; in particular a type that does grant an admission or a seat and draws on no quota still means "no ceiling". A `ticket-stats` block whose selected types are all of this kind shows nothing, like an empty selection. | 0.35.3, #625 |
 
+## Round 16 — follow-ups from 0.35.x (2026-10-24, operator)
+
+Four loose ends from the 0.35.1 to 0.35.3 releases, bundled into patch
+**0.35.4** (operator, 2026-10-24: "it can go into a patch release"). The list
+view of the public seat plan still links a handle as a guest would, although the
+seat card resolves the link per viewer (D-RES-18). A past event that is still
+`published` can only be locked (D-ADM-10, ADR-0092) by concluding it, and
+`ConcludeEvent` accepted `running` only, so the console made the operator
+"Start" an event that was over first. The ticket-stats editor's type picker
+still offers the types D-REG-33 leaves out of the figures, which then never
+show. And #605: the Agenda projection of a competition looks its row up by more
+columns than its unique index covers and fails on a re-announcement. Each is one
+slice with its module's `SPEC.md` and `TODO.md`; no ADR is needed.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-RES-19 | Profile links in the public seat plan's list view | **The list view links handles per viewer, like the seat card (D-RES-18).** It uses the same authenticated `profile-links` endpoint, asked once for the handles on the visible list (≤ 25 per call, batched), never for guests. On failure the guest links stay. | 0.35.4, #627 |
+| D-EVT-17 | Concluding an event that is over | **"Conclude" is legal from `published` and `announced` too, once the event's end has passed** (wall clock in the event's zone, ADR-0027), not only from `running`. It goes in one step, without a separate Start, and emits the same `EventConcluded` as today. That closes the event for self-service (ADR-0092). Before the end, `published`/`announced` still cannot conclude. The console's lifecycle actions offer "Conclude" for such an event. | 0.35.4, #628 |
+| D-REG-34 | Grantless types in the ticket-stats editor | **The `ticket-stats` block's type picker no longer offers types that grant neither an admission nor a seat** (`RegistrationType::occupiesCapacity()`, D-REG-33), because they never show. A stored block that already selects only such types keeps rendering nothing, as today. | 0.35.4, #626 |
+| D-AGD-10 | Agenda projection lookup (#605) | **`ProjectProgrammeCompetition` finds its row by the unique key `competition_id` alone** and overwrites brand and facts from the event. A concurrent insert is caught as a unique violation in a savepoint and turned into an update. Same shape as `ProjectEventSchedule` (!166). Check the other projections for the same flaw and list them. Fix only Agenda's here; for other modules, say "noted" in the MR. | 0.35.4, #605 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

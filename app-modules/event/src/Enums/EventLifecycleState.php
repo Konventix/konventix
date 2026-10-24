@@ -11,8 +11,9 @@ namespace Konventix\Event\Enums;
  * states it may legally start from. `Cancelled` is a first-class transition
  * with a reason code, not a soft delete.
  *
- * `Announced` and `Running` are part of the catalogue per SPEC.md but have no
- * dedicated transition Action yet — see TODO.md follow-ups.
+ * `Announced` is reached by `AnnounceEvent` and `Running` by `StartEvent`;
+ * `ConcludeEvent` leaves `Running`, and — once the event's end has passed —
+ * `Published` and `Announced` too (D-EVT-17).
  */
 enum EventLifecycleState: string
 {

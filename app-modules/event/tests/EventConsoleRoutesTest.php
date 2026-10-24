@@ -160,6 +160,39 @@ it('offers only the lifecycle transitions the user may run, and never a reschedu
         ->assertInertia(fn (AssertableInertia $page) => $page->where('transitions', fn ($list): bool => collect($list)->all() === ['archive']));
 });
 
+it('offers Conclude for a published or announced event whose end has passed, and concludes it in one step (D-EVT-17)', function (): void {
+    [$operator, $publisher] = eventsAdminOperator(['platform.access-admin', 'event.view-events', 'event.publish-event']);
+    $this->withBrand(Brand::factory()->for($operator)->create());
+    $over = ['starts_at' => '2020-05-01 10:00:00', 'ends_at' => '2020-05-02 18:00:00', 'timezone' => 'Europe/Berlin'];
+    $ahead = ['starts_at' => '2099-05-01 10:00:00', 'ends_at' => '2099-05-02 18:00:00', 'timezone' => 'Europe/Berlin'];
+    $publishedOver = Event::factory()->published()->create($over);
+    $announcedOver = Event::factory()->announced()->create($over);
+    $publishedAhead = Event::factory()->published()->create($ahead);
+    $announcedAhead = Event::factory()->announced()->create($ahead);
+
+    $transitions = fn (Event $event): array => $this->actingAs($publisher)
+        ->get(EVENT_ROUTES_HOST."/admin/events/{$event->id}")
+        ->assertOk()
+        ->viewData('page')['props']['transitions'];
+
+    expect($transitions($publishedOver))->toBe(['start', 'conclude', 'unpublish'])
+        ->and($transitions($announcedOver))->toBe(['publish', 'conclude'])
+        ->and($transitions($publishedAhead))->toBe(['start', 'unpublish'])
+        ->and($transitions($announcedAhead))->toBe(['publish']);
+
+    $this->actingAs($publisher)
+        ->post(EVENT_ROUTES_HOST."/admin/events/{$publishedOver->id}/conclude")
+        ->assertRedirect();
+    $this->actingAs($publisher)
+        ->post(EVENT_ROUTES_HOST."/admin/events/{$announcedOver->id}/conclude")
+        ->assertRedirect();
+
+    expect($publishedOver->refresh()->state)->toBe(EventLifecycleState::Concluded)
+        ->and($announcedOver->refresh()->state)->toBe(EventLifecycleState::Concluded)
+        ->and($transitions($publishedOver))->toBe([])
+        ->and($publishedAhead->refresh()->state)->toBe(EventLifecycleState::Published);
+});
+
 it('saves the hub layout for a holder of update-event and refuses a viewer', function (): void {
     [$operator, $editor] = eventsAdminOperator(['platform.access-admin', 'event.update-event']);
     $this->withBrand(Brand::factory()->for($operator)->create());

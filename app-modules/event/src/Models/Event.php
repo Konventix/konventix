@@ -157,6 +157,18 @@ class Event extends Model
         return $this->wallClockToInstant('ends_at');
     }
 
+    /**
+     * Whether the organizer's promised end has passed: the wall-clock end,
+     * read in this event's zone (ADR-0027), is not after now. The same
+     * boundary `Dashboard\EventsTimeline` uses (an event whose end is still
+     * ahead has not ended), and what `ConcludeEvent` asks of a `Published` or
+     * `Announced` event (D-EVT-17).
+     */
+    public function hasEnded(): bool
+    {
+        return $this->endsAtInstant()->lessThanOrEqualTo(now());
+    }
+
     private function wallClockToInstant(string $attribute): Carbon
     {
         /** @var Carbon $wallClock */
