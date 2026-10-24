@@ -59,11 +59,17 @@ use Symfony\Component\HttpFoundation\Response;
  * per address is `ip_cap × client_cap` new tickets an hour (200 × 5 =
  * 1,000 by default).
  *
+ * The network the ceiling counts is the IPv4 address, or the /64 of an
+ * IPv6 address — a subscriber is handed a whole /64, so counting each
+ * address would give one household practically unlimited counters — and
+ * its counter is keyed with an HMAC on `app.key`, not a bare hash
+ * ({@see NetworkKey}, #367).
+ *
  * Once a cap is spent the refusal says so (#221): a 429 carrying
  * `Retry-After` in seconds until that counter's own window resets, and a
  * message naming the wait and whether the browser or the network ran out,
  * rendered by `resources/views/errors/429.blade.php`. The address the
- * network ceiling counts is `$request->ip()`, which believes
+ * network ceiling counts is that of `$request->ip()`, which believes
  * `X-Forwarded-For` only from a proxy in `TRUSTED_PROXIES` (#178): a
  * spoofer is capped at the ceiling of whatever address the proxy list
  * lets it claim. With the redirect loop closed (#221) a cookie-less walk
@@ -103,24 +109,31 @@ final class IssueWaitingRoomTicket
         // a browser that brought no valid cookie AND for a remembered
         // browser's first ticket of each hour: the cookie has no issue time
         // and no server-side record, so without that charge a stock of
-        // cookies minted ahead would bypass the ceiling. Asked before the
-        // browser is counted, so a network refusal leaves the browser's
-        // window unopened and the next try is charged again. A client id is
-        // minted only here, after the ceiling let the request through —
-        // never in cases 1 and 2, which charge nothing.
+        // cookies minted ahead would bypass the ceiling. The browser's
+        // counter is first asked to count only inside a window that is
+        // already running — one atomic step, so a window that lapses
+        // between the question and the count cannot be re-opened uncharged
+        // (#367) — and only a closed window is charged to the network, and
+        // then opened. A network refusal leaves the browser's window
+        // unopened and the next try is charged again. A client id is minted
+        // only here, after the ceiling let the request through — never in
+        // cases 1 and 2, which charge nothing.
         $rawClient = $request->cookie(ClientCookie::NAME);
         $clientId = ClientCookie::parse($brandId, is_string($rawClient) ? $rawClient : null);
         $issuedClientId = null;
+        $attempts = $clientId === null ? 0 : $this->store->incrementOpenClientAttempts($brandId, $clientId);
 
-        if ($clientId === null || ! $this->store->clientWindowIsOpen($brandId, $clientId)) {
+        if ($attempts === 0) {
             $this->chargeNetwork($brandId, $request);
+
+            if ($clientId === null) {
+                $clientId = $issuedClientId = (string) Str::ulid();
+            }
+
+            $attempts = $this->store->incrementClientAttempts($brandId, $clientId);
         }
 
-        if ($clientId === null) {
-            $clientId = $issuedClientId = (string) Str::ulid();
-        }
-
-        if ($this->store->incrementClientAttempts($brandId, $clientId) > $this->configuredCap('commerce.waiting_room.client_cap', self::DEFAULT_CLIENT_CAP)) {
+        if ($attempts > $this->configuredCap('commerce.waiting_room.client_cap', self::DEFAULT_CLIENT_CAP)) {
             $this->refuse($brandId, 'client', $this->store->clientWindowResetsIn($brandId, $clientId));
         }
 
@@ -131,17 +144,19 @@ final class IssueWaitingRoomTicket
     }
 
     /**
-     * One slot of the network ceiling for this request's address, or the
-     * `ip` refusal once the ceiling is spent. Concurrent first tickets of
-     * one browser may each be charged here; that errs towards the network,
-     * which is the safe side.
+     * One slot of the network ceiling for this request's network, or the
+     * `ip` refusal once the ceiling is spent. The network is the IPv4
+     * address or the IPv6 /64, and is counted under a keyed hash of it
+     * ({@see NetworkKey}). Concurrent first tickets of one browser may each
+     * be charged here; that errs towards the network, which is the safe
+     * side.
      */
     private function chargeNetwork(string $brandId, Request $request): void
     {
-        $ipHash = hash('sha256', $request->ip() ?? '');
+        $networkKey = NetworkKey::of($brandId, $request->ip());
 
-        if ($this->store->incrementIpAttempts($brandId, $ipHash) > $this->configuredCap('commerce.waiting_room.ip_cap', self::DEFAULT_IP_CAP)) {
-            $this->refuse($brandId, 'ip', $this->store->ipWindowResetsIn($brandId, $ipHash));
+        if ($this->store->incrementIpAttempts($brandId, $networkKey) > $this->configuredCap('commerce.waiting_room.ip_cap', self::DEFAULT_IP_CAP)) {
+            $this->refuse($brandId, 'ip', $this->store->ipWindowResetsIn($brandId, $networkKey));
         }
     }
 

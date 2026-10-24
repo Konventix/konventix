@@ -684,21 +684,33 @@ BaFin/ZAG licensing.
   the same ticket instead of queueing twice), `waiting-room:{brand}:client
   :{clientId}` (a counter, 1h TTL: new tickets per browser, capped at
   `commerce.waiting_room.client_cap`, default 5) and `waiting-room:{brand}
-  :ip:{sha256(ip)}` (a counter, 1h TTL: the network ceiling
+  :ip:{network key}` (a counter, 1h TTL: the network ceiling
   `commerce.waiting_room.ip_cap`, default 200, charged for cookie-less
   arrivals and each browser's first ticket of the hour — the raw IP is
-  never stored).
+  never stored). The network is the IPv4 address, or the /64 of an IPv6
+  address (a subscriber is handed a whole /64, so every address of one
+  line shares a counter; an IPv4-mapped IPv6 address is the IPv4 address
+  it wraps), and the network key is `hash_hmac('sha256', 'network:'.brandId
+  .':'.bucket, config('app.key'))` (`NetworkKey`, #367): its own HMAC
+  domain, so a key can neither be recomputed from an address without the
+  app key nor linked across brands. Counter keys of the unsalted
+  SHA-256 era simply expire within the hour; a deploy resets the hourly
+  network counters once.
   Both caps count per brand in a fixed one-hour window from the first
   arrival; zero or non-numeric falls back to the default. Every browser
-  window is opened by a network charge (`clientWindowIsOpen()` is asked
-  first, so a network refusal leaves it unopened), hence the effective
-  bound per address is `ip_cap × client_cap` new tickets an hour (200 × 5
-  = 1,000 by default). Each counter's seed-with-TTL and `INCR` run in one
-  MULTI/EXEC, so no counter is ever left without its deadline. The
-  `EXISTS` read behind `clientWindowIsOpen()` runs outside that MULTI, so
-  at the exact moment a browser window expires one ticket can re-seed it
-  uncharged to the network; accepted for a sanity ceiling (follow-up
-  #367). The browser cookie (`ClientCookie`) is `wr_client`,
+  window is opened by a network charge (`incrementOpenClientAttempts()` is
+  asked first and opens nothing, so a network refusal leaves it unopened),
+  hence the effective bound per network (an IPv4 address or an IPv6 /64)
+  is `ip_cap × client_cap` new tickets an hour (200 × 5 = 1,000 by
+  default). Each counter's seed-with-TTL and `INCR` run in one
+  MULTI/EXEC, so no counter is ever left without its deadline. A browser
+  already inside a running window is counted by
+  `incrementOpenClientAttempts()`, a one-key Lua script ("`INCR` only if
+  the key exists, else 0"): the question "is the window running?" and the
+  count are one atomic step, so a window that lapses between them cannot be
+  re-seeded uncharged to the network (#367). Only an answer of 0 sends the
+  request on to charge the network and open the window with
+  `incrementClientAttempts()`. The browser cookie (`ClientCookie`) is `wr_client`,
   `httpOnly`, `sameSite: lax`, one year: a random ULID signed as
   `id.hash_hmac('sha256', 'client:'.brandId.':'.id, config('app.key'))`,
   its own HMAC domain bound to the brand, so neither a ticket cookie, a
