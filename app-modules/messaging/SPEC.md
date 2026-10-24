@@ -184,12 +184,27 @@ they are not authorizing Actions; the console and participant operations stay in
   full-width row between the header and the body, and prints nothing
   without one. It is decoration — the text part never mentions it, and a
   held or resent copy, rebuilt from the log, goes without.
+  **Strict clients** (#629, D-MSG-12): the layout wears plain `#rrggbb`
+  only. The theme's tokens are CSS Color 4 strings (`hsl(0 0% 9%)`) that
+  Outlook's Word engine and several webmail sanitizers drop — and a header
+  that loses its background turns white under white text — so
+  `Mail\MailColor::hex()` converts what the theme validator lets into
+  storage (hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`, commas or spaces, a `deg`
+  hue unit; alpha ignored) and the resolver hands the layout the result. The
+  header pair is all or nothing: if either colour does not parse, both fall
+  back to the catalogue's accent pair (and a warning is logged). Each
+  coloured box repeats its background as a `bgcolor` attribute for engines
+  that ignore the style. The layout is light-only: `color-scheme` and
+  `supported-color-schemes` are `light` metas, there is no `<style>` block,
+  and a client's automatic dark mode is asked to leave it alone. Links in
+  the body copy that carry no `style` of their own get `#1d4ed8`, underlined
+  (`MailLayout`; the text part is derived from the unstyled body).
   The identity is a read model (`Data\BrandMailIdentityData`) resolved
   fresh per send from the envelope's own `brandId` by
   `Branding\BrandMailIdentityResolver` — never a singleton holding a brand
   (Octane): logo and alt text from Platform's `BrandIdentityResolver`,
-  accent colour from `Brand::theme_tokens['accent']`/`['on-accent']` with
-  the theme catalogue's defaults as fallback, the legal line from
+  accent colour from the brand's default theme (`accent`/`on-accent`, D-THM-10),
+  as `#rrggbb`, with the theme catalogue's defaults as fallback, the legal line from
   `OperatorSettings::sellerForBrand()` (a brand with no operator degrades to
   the brand name rather than failing the send), and the imprint/privacy
   links from Platform's `Footer\FooterLinks` service — a plain read service,
