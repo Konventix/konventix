@@ -136,6 +136,64 @@ it('gives no figures for an event without a ceiling — a type that draws on no 
     expect(app(EventCapacity::class)->forEvent((string) $brand->getKey(), $summary->event_id))->toBeNull();
 });
 
+it('gives figures for an event whose only quota-less type grants neither an admission nor a seat — SX31 on prod', function (): void {
+    $brand = $this->withBrand();
+    $summary = eventCapacitySummary();
+    // The seat quota "Sitzplätze" is drawn on by every type that sells a seat; one type also by a row cap quota.
+    $seats = Quota::factory()->withCapacity(120)->consumed(44)->create();
+    $early = RegistrationType::factory()->forEvent($summary->event_id)->create(['name' => 'Early']);
+    $regular = RegistrationType::factory()->forEvent($summary->event_id)->create(['name' => 'Regular']);
+    $rowType = RegistrationType::factory()->forEvent($summary->event_id)->create(['name' => 'Row']);
+    $seats->registrationTypes()->attach([$early->id, $regular->id, $rowType->id]);
+    $rowCap = Quota::factory()->withCapacity(50)->consumed(4)->create();
+    $rowCap->registrationTypes()->attach($rowType->id);
+    Registration::factory()->forType($early)->count(30)->confirmed()->create();
+    Registration::factory()->forType($regular)->count(10)->confirmed()->create();
+    Registration::factory()->forType($rowType)->count(4)->confirmed()->create();
+    // Invite-only, sale ended, 1 EUR net, `grants: []`, on no quota, with one approved registration (the type cannot be deleted).
+    $test = RegistrationType::factory()->forEvent($summary->event_id)->inviteOnly()->create([
+        'name' => 'test',
+        'grants' => [],
+        'sales_end' => Carbon::now()->subWeek(),
+    ]);
+    Registration::factory()->forType($test)->approved()->create();
+
+    $figures = app(EventCapacity::class)->forEvent((string) $brand->getKey(), $summary->event_id);
+    $statsRow = (new TicketStatsBlock)->resolve([
+        'eventId' => $summary->event_id,
+        'mode' => 'event',
+        'registrationTypeIds' => [],
+        'display' => 'numbers',
+        'fewLeftThreshold' => 10,
+        'label' => null,
+    ])['rows'][0];
+
+    // 44 of the 120 seats: the test type's registration is no seat, and its missing quota is no missing ceiling.
+    expect($figures)->not->toBeNull()
+        ->and($figures->taken)->toBe($statsRow['sold'])->toBe(44)
+        ->and($figures->total)->toBe($statsRow['total'])->toBe(120)
+        ->and($figures->percentTaken())->toBe(36);
+});
+
+it('gives no figures for an event whose types all take no place', function (): void {
+    $brand = $this->withBrand();
+    $summary = eventCapacitySummary();
+    $test = RegistrationType::factory()->forEvent($summary->event_id)->create(['name' => 'test', 'grants' => []]);
+    Registration::factory()->forType($test)->approved()->create();
+
+    expect(app(EventCapacity::class)->forEvent((string) $brand->getKey(), $summary->event_id))->toBeNull();
+});
+
+it('still gives no figures when a type that grants an admission draws on no quota, next to a grantless one', function (): void {
+    $brand = $this->withBrand();
+    $summary = eventCapacitySummary();
+    eventCapacityType($summary, capacity: 50, consumed: 5, sold: 5);
+    eventCapacityType($summary, capacity: null, consumed: 0, sold: 2);
+    RegistrationType::factory()->forEvent($summary->event_id)->create(['name' => 'test', 'grants' => []]);
+
+    expect(app(EventCapacity::class)->forEvent((string) $brand->getKey(), $summary->event_id))->toBeNull();
+});
+
 it('gives no figures when the quotas can sell nothing at all', function (): void {
     $brand = $this->withBrand();
     $summary = eventCapacitySummary();

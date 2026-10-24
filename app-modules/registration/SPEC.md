@@ -185,8 +185,9 @@ is entitled to what*; other modules materialize those entitlements.
   row a `TicketStatsRowData` (`name`, `state`, `salesStart`, `sold`, `total`,
   `available`). The block answers `found: false` for an unknown, cross-brand,
   draft, unlisted or archived event (`EventSummary::scopeListedPublicly()`,
-  as `tickets-for-event`) and when its selection resolves to no type — a draft
-  event's sales never reach a public page.
+  as `tickets-for-event`) and when its selection resolves to no type (one that
+  occupies nothing is none, D-REG-33) — a draft event's sales never reach a
+  public page.
   *The figures* are `Stats\PublicTicketStats`' — SQL aggregates, not
   `EventRegistrationStats`, which loads every row into PHP for the console.
   **Sold** is `SUM(quantity)` of the active registrations (`Submitted`,
@@ -205,12 +206,19 @@ is entitled to what*; other modules materialize those entitlements.
   — and the totals and availabilities of what remains are added. Sold is the
   group's active registrations, each once. A group with a type on no quota has
   no ceiling: `total` and `available` are null, the row prints "N sold" and no
-  bar. `state` is `before-sale` (no type of the group is on sale and a start
-  lies ahead; `salesStart` is the earliest), else `sold-out` (a ceiling and
-  nothing available — even after the window closed), else `after-sale` (no
-  type is on sale), else `few-left`, else `on-sale`. In `status` display the
-  rows carry the state and nothing else: `sold`, `total` and `available` are
-  null in the props, not merely hidden by the component.
+  bar. **A type that occupies nothing is not in a group at all** (D-REG-33):
+  one whose grants hold neither an admission nor a seating grant — none, or
+  resource claims only — leaves the snapshot, so it is no row of a `types`
+  block, its sold units are in no sum, its sale window does not move a state,
+  and its lack of a quota does not take the ceiling away from the rest of the
+  event. A type that grants an admission or a seat and draws on no quota still
+  gives no ceiling. A selection of only such types is an empty selection: the
+  block answers `found: false`. `state` is `before-sale` (no type of the
+  group is on sale and a start lies ahead; `salesStart` is the earliest), else
+  `sold-out` (a ceiling and nothing available — even after the window closed),
+  else `after-sale` (no type is on sale), else `few-left`, else `on-sale`. In
+  `status` display the rows carry the state and nothing else: `sold`, `total`
+  and `available` are null in the props, not merely hidden by the component.
   *Caching*: `ViewerIndependent` (the same for everyone) and `LimitsCacheTtl`
   at the next sale start or end of the selected types, so the composition
   cache and the guest page cache flip "starts on…" to "on sale" on time
@@ -241,7 +249,10 @@ is entitled to what*; other modules materialize those entitlements.
   this block's "sold of total" are one calculation. It owes the same listing
   rule (`EventSummary::scopeListedPublicly()`) and answers null — no bar — for
   an event that is not listed, has no registration types, or has no ceiling (a
-  type on no quota, or a total of zero).
+  type that grants an admission or a seat and is on no quota, or a total of
+  zero). A type that occupies nothing is left out of these figures exactly
+  as of the block's (D-REG-33, #625): the bar shows on an event whose only
+  quota-less type grants neither.
 - **Who is registered for an event, for Messaging** — answers Messaging's
   `Contracts\RegisteredAudience` (`Audience\ConfirmedRegistrantsAudience`,
   #102): every account with a confirmed registration for the event on that

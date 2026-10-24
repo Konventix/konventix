@@ -598,6 +598,23 @@ amends ADR-0089 (the profile link is no longer only the guest's) and ADR-0090
 | D-RES-17 | Row labels on the public plan | **A booked row's label is public** (amends ADR-0090's "rows are the console's" for booked rows only). The public occupancy's `rowBlocks` gain the row label (`rowLabel`), whatever the event's switch says: it names a row of the hall, not a person. Rows that are not booked stay invisible, so the public plan document still carries no `seatRows`/`seatRowId`. | 0.35.2, #624, ADR-0093 |
 | D-RES-18 | The profile link per viewer | **The link follows the profile's own visibility for the viewer** (ADR-0052: public / brand members / same event; a moderated-hidden profile never). This is the attendee list's rule (`OpenableProfiles::among($ids, $viewer, …)`). The shared cached occupancy keeps its guest links. For a signed-in viewer, opening the card asks a small authenticated endpoint (`GET /my/seatplans/{event}/{plan}/profile-links`, `private, no-store`, throttled per account, as the precedent `resources.public-seatplan.mine`) for that viewer's links to the handles on the card. Guests never call it. It answers only for handles that are already public on that plan's occupancy, so it reveals no one the public payload does not already name. | 0.35.2, #624, ADR-0093 |
 
+## Round 15 — a ticket type that occupies nothing (2026-10-24, operator)
+
+Found on prod on 2026-10-24: the event hero's capacity bar (D-EVT-16) does not
+show on SX31, and the `ticket-stats` block in event mode cannot show a total.
+SX31 has a type "test": invite-only, sale ended, 1 EUR net, `grants: []`
+(neither an admission nor a seat), one `approved` registration and no quota. Under
+D-REG-26 a type that draws on no quota gives its group no ceiling, so the event
+sum read `{"sold":44,"total":null,"available":null}` although the other 15
+types all draw on the seat quota "Sitzplätze". The type cannot be deleted
+(`DeleteUnusedRegistrationType` refuses any type with registrations). The
+operator decided that such a type is not part of the capacity. Ships in
+**0.35.3** as one slice (#625).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-REG-33 | A ticket type that occupies nothing | **A ticket type whose grants hold neither an admission nor a seating grant occupies nothing.** The capacity figures leave it out entirely: neither its sold units nor its lack of a quota count, in every group, with or without a type selection. That covers the event hero's bar and the `ticket-stats` block, which share the figures (`PublicTicketStats`), so they still always agree. Everything else in D-REG-25 and D-REG-26 is unchanged; in particular a type that does grant an admission or a seat and draws on no quota still means "no ceiling". A `ticket-stats` block whose selected types are all of this kind shows nothing, like an empty selection. | 0.35.3, #625 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

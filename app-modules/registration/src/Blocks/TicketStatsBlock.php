@@ -104,8 +104,9 @@ final class TicketStatsBlock implements BlockType, HasBlockEditor, LimitsCacheTt
         );
 
         // A `types` block whose types are gone (or never existed), or an event
-        // without any: nothing to show, and a block that says nothing is
-        // better than one that says "0 of 0".
+        // without any, or types that grant neither an admission nor a seat
+        // and so are not in the snapshot (D-REG-33): nothing to show, and a
+        // block that says nothing is better than one that says "0 of 0".
         if ($rows === []) {
             return TicketStatsResolvedData::notFound()->toArray();
         }
