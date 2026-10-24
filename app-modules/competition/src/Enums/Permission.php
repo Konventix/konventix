@@ -10,7 +10,9 @@ namespace Konventix\Competition\Enums;
  * `CorrectResults` is deliberately separate from `RecordResults`: D-CMP-11
  * settles that handler results record directly and advance the bracket, while
  * the desk holds a *correction* capability. Merging them would give every
- * automated reporter the power to rewrite history.
+ * automated reporter the power to rewrite history. The default Tournament
+ * Admin does not hold it either (D-CMP-51): Brand Admin and the roles an
+ * operator grants it to do.
  */
 enum Permission: string
 {

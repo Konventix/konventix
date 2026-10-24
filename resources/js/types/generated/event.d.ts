@@ -26,6 +26,12 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly visible: boolean;
             };
+            export type MapLinksData = {
+                readonly openStreetMapUrl: string;
+                readonly googleMapsUrl: string;
+                readonly appleMapsUrl: string;
+                readonly geoUri: string;
+            };
             export type NextEventCardData = {
                 readonly events: Konventix.Event.Data.NextEventData[];
             };

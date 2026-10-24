@@ -160,7 +160,7 @@ it('forgets one brand entirely on the real Redis store and leaves the others alo
         expect($store->forgetBrand($brandId))->toBe(7)
             ->and($store->depth($brandId))->toBe(0)
             ->and($store->ticketForUser($brandId, 'user-1'))->toBeNull()
-            ->and($store->clientWindowIsOpen($brandId, $clientId))->toBeFalse()
+            ->and($store->incrementOpenClientAttempts($brandId, $clientId))->toBe(0)
             ->and($store->incrementIpAttempts($brandId, $ipHash))->toBe(1)
             ->and($store->lastAdmissionAt($brandId))->toBeNull()
             ->and($store->positionOf($otherBrandId, $kept))->toBe(1);
@@ -204,5 +204,41 @@ it('answers rank, depth, admission and url from one Lua call on the real Redis s
         expect($store->snapshot($brandId, null)->depth)->toBe(1);
     } finally {
         redisWaitingRoomCleanup($keys);
+    }
+});
+
+it('counts a browser only inside a running window on the real Redis store, and never re-opens a lapsed one (#367)', function (): void {
+    if (! redisWaitingRoomReachable()) {
+        $this->markTestSkipped('waiting-room Redis unreachable');
+    }
+
+    $brandId = 'test-'.Str::ulid();
+    $store = new RedisWaitingRoomStore;
+    $clientId = (string) Str::ulid();
+    $key = "waiting-room:{$brandId}:client:{$clientId}";
+    $redis = Redis::connection(config('commerce.waiting_room.connection'));
+
+    try {
+        // No window yet: the answer is 0 and nothing is created, so the
+        // caller can charge the network before it opens the window.
+        expect($store->incrementOpenClientAttempts($brandId, $clientId))->toBe(0)
+            ->and((int) $redis->exists($key))->toBe(0);
+
+        // Opened by the plain increment, the window counts on from there and
+        // keeps the deadline it was seeded with.
+        expect($store->incrementClientAttempts($brandId, $clientId))->toBe(1)
+            ->and($store->incrementOpenClientAttempts($brandId, $clientId))->toBe(2)
+            ->and($store->incrementOpenClientAttempts($brandId, $clientId))->toBe(3)
+            ->and((int) $redis->ttl($key))->toBeGreaterThan(0)->toBeLessThanOrEqual(3600);
+
+        // The window lapses (the key expires): between a caller's question
+        // and its count there is no step left in which the count could
+        // re-seed it — the answer is 0 again and the key stays gone.
+        $redis->del($key);
+
+        expect($store->incrementOpenClientAttempts($brandId, $clientId))->toBe(0)
+            ->and((int) $redis->exists($key))->toBe(0);
+    } finally {
+        redisWaitingRoomCleanup([$key]);
     }
 });

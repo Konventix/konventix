@@ -51,12 +51,26 @@ class ContentServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * **Content Editor** writes and edits entries; it does not publish them
+     * (D-CNT-10, #135). Authoring and publishing are separate capabilities
+     * (see `Permission`), and the console already gates the publish
+     * transitions on their own, so the default set lists `ViewEntries` and
+     * `ManageEntries` explicitly instead of spreading `Permission::cases()`,
+     * which would hand a case added later to every editor unasked.
+     * `PublishEntries` stays with Brand Admin (everything) and with any role
+     * an operator grants it to.
+     *
+     * `permissions:sync` narrows a Content Editor that still equals the shipped
+     * default and leaves one an operator saved through the role editor
+     * (`customized_at`) exactly as it is (ADR-0045), so a brand that wants its
+     * editors to publish keeps that by saving the role once.
+     *
      * @return list<DefaultRole>
      */
     public function defaultRoles(): array
     {
         return [
-            DefaultRole::of('content.editor', 'Content Editor', ...Permission::cases()),
+            DefaultRole::of('content.editor', 'Content Editor', Permission::ViewEntries, Permission::ManageEntries),
         ];
     }
 

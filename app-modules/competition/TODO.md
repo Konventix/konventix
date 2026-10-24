@@ -469,6 +469,21 @@ Found on the way and not built. Each one is still true as of #302.
 
 ## Done
 
+- [x] **The default "Tournament Admin" no longer corrects results** (0.35.5,
+      D-CMP-51, #135): `CompetitionServiceProvider::defaultRoles()` lists the
+      admin's eight capabilities explicitly, without `CorrectResults`; the
+      correction stays with Brand Admin and with roles an operator grants it
+      to (the Tournament Desk already lacked it). `permissions:sync` narrows
+      an untouched admin and leaves a saved one alone
+      (`TournamentAdminRoleTest`). A brand whose tournament leads should
+      correct saves the role once with the capability.
+- [x] **Call to play with Messaging unavailable** (#365): `CallToPlayTest`
+      pins that a send that fails, or a `SendMessage` the container cannot
+      resolve, neither throws nor delivers anything and logs one warning per
+      person (`NotifiesRosterMembers` swallows it). The call itself is still
+      recorded and its 15-minute window still starts, because the notices run
+      after the commit and the Action never learns whether they arrived.
+
 - [x] **Handles, not real names, on the participant pages** (0.34.0, D-CMP-50,
       #598, ADR-0065), `SPEC.md` "Personal data": the competition page, the
       team page and *Meine Turniere* print `@username` (a profile link where

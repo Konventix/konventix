@@ -636,6 +636,28 @@ slice with its module's `SPEC.md` and `TODO.md`; no ADR is needed.
 | D-REG-34 | Grantless types in the ticket-stats editor | **The `ticket-stats` block's type picker no longer offers types that grant neither an admission nor a seat** (`RegistrationType::occupiesCapacity()`, D-REG-33), because they never show. A stored block that already selects only such types keeps rendering nothing, as today. | 0.35.4, #626 |
 | D-AGD-10 | Agenda projection lookup (#605) | **`ProjectProgrammeCompetition` finds its row by the unique key `competition_id` alone** and overwrites brand and facts from the event. A concurrent insert is caught as a unique violation in a savepoint and turned into an update. Same shape as `ProjectEventSchedule` (!166). Check the other projections for the same flaw and list them. Fix only Agenda's here; for other modules, say "noted" in the MR. | 0.35.4, #605 |
 
+## Round 17 — small fixes from the backlog triage (2026-10-24, operator)
+
+The backlog triage of 2026-10-24 found five open items that are small and
+already specified. The operator: "Small ones as 0.35.5". Two of them needed a
+choice and have rows below: the two default roles that are broader than the
+module's own separation of duties (#135), and the map links for places (#463).
+#217 (instants in Data classes), #365 (the missing "Messaging off" test of the
+call to play) and #367 (the waiting-room counter key) are fixes of what their
+issues already decided and need no row.
+
+D-CNT-10 and D-CMP-51 amend D-CMP-23, which split Competition's default roles
+and closed #135 for that module only: Tournament Admin still held all nine
+capabilities then. `permissions:sync` already leaves a role alone once an
+operator saved it (`customized_at`, ADR-0045), so neither row needs a new
+sync mechanism, only a test that shows the rule.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CNT-10 | Default role "Content Editor" | **The default set is listed explicitly and no longer holds `content.publish-entries`.** Publishing stays with Brand Admin (all permissions) and any role an operator grants it to. `permissions:sync` updates the role only where it still equals the shipped default; a role an operator edited is left alone, and the slice must show this with a test. | 0.35.5, #135 |
+| D-CMP-51 | Default role "Tournament Admin" | **The same for `competition.correct-results`.** Result correction stays with Brand Admin and with roles an operator grants it to; the Tournament Desk role already lacks it. Same `permissions:sync` rule and test. | 0.35.5, #135 |
+| D-EVT-18 | Map links for places | **"Open on map" offers a choice.** It covers the venue, the entrance, parking and loading zones, everything that uses `mapsUrl()` today. <br>• **Main link:** on Android a `geo:` URI with the place name as label (the system app picker); on iOS an Apple Maps link; on desktop OpenStreetMap in a new tab. The device is told by the client. Without JavaScript the link stays OpenStreetMap. <br>• **Small menu "Open with …":** OpenStreetMap, Google Maps and Apple Maps, shown everywhere. <br>• **Privacy:** no third party gets a request until the person picks it, and the page loads nothing from Google or Apple. | 0.35.5, #463 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

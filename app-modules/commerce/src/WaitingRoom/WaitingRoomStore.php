@@ -96,34 +96,40 @@ interface WaitingRoomStore
     public function forget(string $brandId, string $ticketId): void;
 
     /**
-     * Records one more new-ticket attempt from this IP (hashed — the
-     * caller never passes a raw address) and returns the count so far in
-     * the current window. Since #133 this is the network ceiling, charged
-     * for cookie-less arrivals and each browser's first ticket of the hour
-     * ({@see ClientCookie});
-     * the ceiling itself is `IssueWaitingRoomTicket`'s call, not this
-     * store's; it only counts.
+     * Records one more new-ticket attempt from this network and returns the
+     * count so far in the current window. The network arrives as its
+     * {@see NetworkKey} — a keyed hash of the IPv4 address or the IPv6
+     * /64; the caller never passes a raw address. Since #133 this is the
+     * network ceiling, charged for cookie-less arrivals and each browser's
+     * first ticket of the hour ({@see ClientCookie}); the ceiling itself is
+     * `IssueWaitingRoomTicket`'s call, not this store's; it only counts.
      */
-    public function incrementIpAttempts(string $brandId, string $ipHash): int;
+    public function incrementIpAttempts(string $brandId, string $networkKey): int;
 
     /**
-     * How many seconds are left before this IP's attempt counter resets —
+     * How many seconds are left before this network's attempt counter resets —
      * what the refusal's `Retry-After` header and its page both need in
      * order to say when to come back (#221). Falls back to the full window
      * when the counter carries no readable deadline, and never answers
      * less than a second, so a caller can put the number in a header
      * unchecked.
      */
-    public function ipWindowResetsIn(string $brandId, string $ipHash): int;
+    public function ipWindowResetsIn(string $brandId, string $networkKey): int;
 
     /**
-     * True while this browser's attempt counter has a running window —
-     * i.e. some ticket of this hour has already been charged to it. The
-     * caller charges the network for a browser's first ticket of each
-     * window, and asks this before counting so a refusal by the network
-     * leaves the window unopened.
+     * Records one more new-ticket attempt from this browser only while its
+     * counter has a running window — i.e. some ticket of this hour has
+     * already been charged to it — and returns the count so far; returns 0
+     * and changes nothing when the window is not running. The check and
+     * the count are one atomic step: asked apart, a window that lapsed in
+     * between was re-opened by the count without the network ever being
+     * charged for it (#367). The caller charges the network for a
+     * browser's first ticket of each window, which is what a 0 means, and
+     * opens the window with {@see incrementClientAttempts()} only after the
+     * network let it through, so a refusal by the network leaves the window
+     * unopened.
      */
-    public function clientWindowIsOpen(string $brandId, string $clientId): bool;
+    public function incrementOpenClientAttempts(string $brandId, string $clientId): int;
 
     /**
      * Records one more new-ticket attempt from this browser (the random id

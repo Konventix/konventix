@@ -55,19 +55,66 @@ it('renders a venue reached through a published event, pictures primary first', 
             ->where('venue.name', 'Congress Centrum')
             ->where('venue.description', 'A hall by the water.')
             ->where('venue.seatPlanReference', 'Hall A, rows 1–24')
-            ->where('venue.mapsUrl', fn (?string $url): bool => is_string($url)
-                && str_contains($url, 'openstreetmap.org')
-                && str_contains($url, '53.5511'))
+            // The entrance's pin, labelled with the venue's name where the
+            // target takes a label (D-EVT-18).
+            ->where('venue.mapLinks.openStreetMapUrl', 'https://www.openstreetmap.org/?mlat=53.5511&mlon=9.9937#map=18/53.5511/9.9937')
+            ->where('venue.mapLinks.geoUri', 'geo:53.5511,9.9937?q=53.5511,9.9937(Congress%20Centrum)')
+            ->where('venue.mapLinks.googleMapsUrl', 'https://www.google.com/maps/search/?api=1&query=53.5511%2C9.9937')
+            ->where('venue.mapLinks.appleMapsUrl', 'https://maps.apple.com/?ll=53.5511,9.9937&q=Congress%20Centrum')
             ->count('images', 2)
             // The primary comes first, whatever order the list is in.
             ->where('images.0.alt', 'The hall')
             ->where('images.1.alt', 'The foyer')
             ->count('openingTimes', 1)
             ->where('parkingSpots.0.label', 'Lot A')
-            ->where('parkingSpots.0.mapsUrl', fn (?string $url): bool => is_string($url))
+            ->where('parkingSpots.0.mapLinks.geoUri', 'geo:53.55,9.99?q=53.55,9.99(Lot%20A)')
             // A place without coordinates gets no link rather than a pin
             // in the Gulf of Guinea.
-            ->where('loadingZones.0.mapsUrl', null));
+            ->where('loadingZones.0.mapLinks', null));
+});
+
+it('points the main pin at the building until somebody has pinned the entrance', function (): void {
+    $this->withBrand();
+
+    $venue = Venue::factory()->create([
+        'name' => 'Messehalle',
+        'slug' => 'messehalle',
+        'latitude' => 52.52,
+        'longitude' => 13.405,
+        'entry_latitude' => null,
+        'entry_longitude' => null,
+    ]);
+
+    venueLandingPublished($venue);
+
+    $this->get('/venues/messehalle')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('venue.mapLinks.geoUri', 'geo:52.52,13.405?q=52.52,13.405(Messehalle)'));
+
+    // With the door pinned, the door wins.
+    $venue->update(['entry_latitude' => 52.5201, 'entry_longitude' => 13.4052]);
+
+    $this->get('/venues/messehalle')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('venue.mapLinks.geoUri', 'geo:52.5201,13.4052?q=52.5201,13.4052(Messehalle)'));
+});
+
+it('labels a parking spot with its own name, not the venue\'s', function (): void {
+    $this->withBrand();
+
+    $venue = Venue::factory()->create([
+        'slug' => 'lot-venue',
+        'parking_spots' => [new VenuePlaceData(label: 'Lot "A" (north)', latitude: 53.55, longitude: 9.99)],
+    ]);
+
+    venueLandingPublished($venue);
+
+    $this->get('/venues/lot-venue')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('parkingSpots.0.mapLinks.geoUri', 'geo:53.55,9.99?q=53.55,9.99(Lot%20%22A%22%20%28north%29)'));
 });
 
 it('sends nothing for the attributes nobody filled in', function (): void {
@@ -87,7 +134,7 @@ it('sends nothing for the attributes nobody filled in', function (): void {
             ->where('venue.description', null)
             ->where('venue.publicTransport', null)
             ->where('venue.seatPlanReference', null)
-            ->where('venue.mapsUrl', null)
+            ->where('venue.mapLinks', null)
             ->count('images', 0)
             ->count('openingTimes', 0)
             ->count('parkingSpots', 0)

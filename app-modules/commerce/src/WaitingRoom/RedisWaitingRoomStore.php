@@ -16,7 +16,8 @@ use RuntimeException;
  * `microtime(true)`, so `ZPOPMIN` always pops arrival order); one hash per
  * ticket holding what a holding page (Task 13) needs to show; one string
  * per signed-in user so a second visit finds the same ticket; one counter
- * per brand+IP-hash for the network ceiling, and one per brand+browser
+ * per brand+network key (an HMAC of the IPv4 address or IPv6 /64,
+ * {@see NetworkKey}) for the network ceiling, and one per brand+browser
  * (`waiting-room:{brand}:client:{clientId}`, the id in the `wr_client`
  * cookie) for the per-browser cap (#133), both living one hour.
  *
@@ -191,26 +192,56 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         $redis->zrem($this->queueKey($brandId), $ticketId);
     }
 
-    public function incrementIpAttempts(string $brandId, string $ipHash): int
+    public function incrementIpAttempts(string $brandId, string $networkKey): int
     {
-        return $this->incrementWithin($this->ipKey($brandId, $ipHash), self::IP_TTL_SECONDS);
+        return $this->incrementWithin($this->ipKey($brandId, $networkKey), self::IP_TTL_SECONDS);
     }
 
-    public function ipWindowResetsIn(string $brandId, string $ipHash): int
+    public function ipWindowResetsIn(string $brandId, string $networkKey): int
     {
         // phpredis answers -1 for a key with no expiry and -2 for one that
         // is already gone; both mean "no deadline to read", and the honest
         // answer then is the whole window rather than zero.
-        $ttl = (int) $this->connection()->ttl($this->ipKey($brandId, $ipHash));
+        $ttl = (int) $this->connection()->ttl($this->ipKey($brandId, $networkKey));
 
         return $ttl > 0 ? $ttl : self::IP_TTL_SECONDS;
     }
 
-    public function clientWindowIsOpen(string $brandId, string $clientId): bool
+    /**
+     * `INCR` only if the key exists, else 0, in one script. The key exists
+     * exactly while its window runs — it is created with its deadline in
+     * one transaction ({@see incrementWithin()}) — and `INCR` leaves that
+     * deadline alone. An `EXISTS` and an `INCR` sent apart left a gap in
+     * which the key could lapse: the `INCR` then re-seeded the window
+     * without the caller having charged the network for it (#367).
+     */
+    private const INCREMENT_IF_OPEN_SCRIPT = <<<'LUA'
+        if redis.call('EXISTS', KEYS[1]) == 1 then
+            return redis.call('INCR', KEYS[1])
+        end
+        return 0
+        LUA;
+
+    public function incrementOpenClientAttempts(string $brandId, string $clientId): int
     {
-        // The key exists exactly while its window runs: it is created
-        // with its deadline in one transaction (incrementWithin()).
-        return (int) $this->connection()->exists($this->clientKey($brandId, $clientId)) > 0;
+        $connection = $this->connection();
+
+        // Laravel's phpredis wrapper takes (script, key count, ...keys, ...args).
+        if (! $connection instanceof PhpRedisConnection) {
+            throw new RuntimeException('The waiting-room store needs the phpredis client (REDIS_CLIENT=phpredis).');
+        }
+
+        $result = $connection->eval(self::INCREMENT_IF_OPEN_SCRIPT, 1, $this->clientKey($brandId, $clientId));
+
+        // Anything but an integer is a failed script. Read as 0 it would
+        // charge the network for a window that may be running; read as a
+        // count it would wave the request past the cap. It fails loudly,
+        // like a failed INCR in incrementWithin().
+        if (! is_int($result)) {
+            throw new RuntimeException("Waiting-room counter for client {$clientId} could not be incremented.");
+        }
+
+        return $result;
     }
 
     public function incrementClientAttempts(string $brandId, string $clientId): int
@@ -335,9 +366,9 @@ final class RedisWaitingRoomStore implements WaitingRoomStore
         return "waiting-room:{$brandId}:user:{$userId}";
     }
 
-    private function ipKey(string $brandId, string $ipHash): string
+    private function ipKey(string $brandId, string $networkKey): string
     {
-        return "waiting-room:{$brandId}:ip:{$ipHash}";
+        return "waiting-room:{$brandId}:ip:{$networkKey}";
     }
 
     private function clientKey(string $brandId, string $clientId): string
