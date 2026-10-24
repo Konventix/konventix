@@ -6,12 +6,14 @@ namespace Konventix\Messaging\Branding;
 
 use Illuminate\Support\Facades\Log;
 use Konventix\Messaging\Data\BrandMailIdentityData;
+use Konventix\Messaging\Mail\MailColor;
 use Konventix\Platform\Branding\BrandIdentityResolver;
 use Konventix\Platform\Footer\FooterLinks;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\OperatorSettings;
 use Konventix\Platform\Theming\BrandDefaultTheme;
 use Konventix\Platform\Theming\ContrastRatio;
+use Konventix\Platform\Theming\TokenCatalog;
 use RuntimeException;
 
 /**
@@ -50,18 +52,51 @@ final class BrandMailIdentityResolver
         $identity = $this->identity->forBrand($brand);
         $tokens = $this->defaultTheme->lightTokens($brandId);
         $legal = $this->footerLinks->legalLinksFor($brandId);
+        ['accent' => $accent, 'onAccent' => $onAccent] = $this->headerColours($brandId, $tokens['accent'], $tokens['on-accent']);
 
         return new BrandMailIdentityData(
             brandId: $brandId,
             brandName: $identity->name,
-            logoUrl: self::logoForHeader($identity->logoUrl, $identity->logoDarkUrl, $tokens['accent']),
+            logoUrl: self::logoForHeader($identity->logoUrl, $identity->logoDarkUrl, $accent),
             logoAlt: $identity->logoAlt ?? $identity->name,
-            accentColor: $tokens['accent'],
-            accentTextColor: $tokens['on-accent'],
+            accentColor: $accent,
+            accentTextColor: $onAccent,
             sellerLine: $this->sellerLine($brandId, $identity->name),
             imprintUrl: $legal['imprintUrl'],
             privacyUrl: $legal['privacyUrl'],
         );
+    }
+
+    /**
+     * The header's background and text colour as `#rrggbb` (#629): the
+     * theme's tokens are CSS Color 4 strings a mail client may not read, and
+     * a header that loses its background turns white under its own white
+     * text. The two are a pair — one that does not parse takes the other
+     * with it back to the catalogue's defaults, never half a pair.
+     *
+     * @return array{accent: string, onAccent: string}
+     */
+    private function headerColours(string $brandId, string $accent, string $onAccent): array
+    {
+        $hexAccent = MailColor::hex($accent);
+        $hexOnAccent = MailColor::hex($onAccent);
+
+        if ($hexAccent !== null && $hexOnAccent !== null) {
+            return ['accent' => $hexAccent, 'onAccent' => $hexOnAccent];
+        }
+
+        Log::warning('Mail identity: the brand theme has an accent colour a mail cannot wear, using the catalogue defaults.', [
+            'brand_id' => $brandId,
+            'accent' => $accent,
+            'on_accent' => $onAccent,
+        ]);
+
+        $defaults = TokenCatalog::lightDefaults();
+
+        return [
+            'accent' => MailColor::hexOr($defaults['accent'], '#171717'),
+            'onAccent' => MailColor::hexOr($defaults['on-accent'], '#fafafa'),
+        ];
     }
 
     /**
@@ -71,7 +106,9 @@ final class BrandMailIdentityResolver
      * on a dark accent the dark-mode logo is the one that shows, on a light
      * accent the normal one. Whichever variant is missing falls back to the
      * other; an accent that does not parse counts as light, which is what
-     * every mail rendered before this choice existed.
+     * every mail rendered before this choice existed. `for()` hands in the
+     * header's own `#rrggbb` (#629), so the choice follows the colour the
+     * header really shows, whatever shape the theme stored it in.
      */
     public static function logoForHeader(?string $logoUrl, ?string $logoDarkUrl, string $accent): ?string
     {

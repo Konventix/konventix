@@ -658,6 +658,21 @@ sync mechanism, only a test that shows the rule.
 | D-CMP-51 | Default role "Tournament Admin" | **The same for `competition.correct-results`.** Result correction stays with Brand Admin and with roles an operator grants it to; the Tournament Desk role already lacks it. Same `permissions:sync` rule and test. | 0.35.5, #135 |
 | D-EVT-18 | Map links for places | **"Open on map" offers a choice.** It covers the venue, the entrance, parking and loading zones, everything that uses `mapsUrl()` today. <br>• **Main link:** on Android a `geo:` URI with the place name as label (the system app picker); on iOS an Apple Maps link; on desktop OpenStreetMap in a new tab. The device is told by the client. Without JavaScript the link stays OpenStreetMap. <br>• **Small menu "Open with …":** OpenStreetMap, Google Maps and Apple Maps, shown everywhere. <br>• **Privacy:** no third party gets a request until the person picks it, and the page loads nothing from Google or Apple. | 0.35.5, #463 |
 
+## Round 18 — mail in strict clients (2026-10-24, operator report)
+
+A user reported that Konventix mail looks broken in Proton Mail (relayed by the
+operator, no screenshot). The branded layout filled the header with the theme's
+accent, a CSS Color 4 string such as `hsl(0 0% 9%)` that Outlook's Word engine
+and several webmail sanitizers do not read; a header that loses its background
+turns white, and for a dark accent the white logo variant then sits on white.
+The fix converts the colours and gives old engines their fallbacks (#629). The
+one choice in it, the mail's relation to a client's dark mode, has a row; no ADR
+is needed, ADR-0048 point 4 stands.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-MSG-12 | Colours and scheme of a mail | **A mail wears plain `#rrggbb` and is light-only.** The header's accent and text colour are converted from the theme's tokens by `MailColor`; if either does not parse, both fall back to the catalogue pair. Every coloured box repeats its background as `bgcolor`. The layout declares `color-scheme: light` (meta only, no `<style>` block), so a client's automatic dark mode leaves the brand's colours alone; a dark variant of the mail is not built. Links in the body copy that carry no style of their own are `#1d4ed8`, underlined (6.7:1 on the white body cell), not the brand accent, which may be pale. | 0.35.6, #629 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the
