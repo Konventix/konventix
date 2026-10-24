@@ -29,7 +29,7 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
     /** @var array<string, array<string, string>> brandId => [userId => ticketId] */
     private array $userTickets = [];
 
-    /** @var array<string, array<string, array{count: int, resetAt: int}>> brandId => [ipHash => state] */
+    /** @var array<string, array<string, array{count: int, resetAt: int}>> brandId => [networkKey => state] */
     private array $ipAttempts = [];
 
     /** @var array<string, array<string, array{count: int, resetAt: int}>> brandId => [clientId => state] */
@@ -145,21 +145,25 @@ final class ArrayWaitingRoomStore implements WaitingRoomStore
         unset($this->queues[$brandId][$ticketId], $this->tickets[$brandId][$ticketId]);
     }
 
-    public function incrementIpAttempts(string $brandId, string $ipHash): int
+    public function incrementIpAttempts(string $brandId, string $networkKey): int
     {
-        return $this->increment($this->ipAttempts, $brandId, $ipHash);
+        return $this->increment($this->ipAttempts, $brandId, $networkKey);
     }
 
-    public function ipWindowResetsIn(string $brandId, string $ipHash): int
+    public function ipWindowResetsIn(string $brandId, string $networkKey): int
     {
-        return $this->resetsIn($this->ipAttempts, $brandId, $ipHash);
+        return $this->resetsIn($this->ipAttempts, $brandId, $networkKey);
     }
 
-    public function clientWindowIsOpen(string $brandId, string $clientId): bool
+    public function incrementOpenClientAttempts(string $brandId, string $clientId): int
     {
         $state = $this->clientAttempts[$brandId][$clientId] ?? null;
 
-        return $state !== null && $state['resetAt'] > CarbonImmutable::now()->getTimestamp();
+        if ($state === null || $state['resetAt'] <= CarbonImmutable::now()->getTimestamp()) {
+            return 0;
+        }
+
+        return $this->increment($this->clientAttempts, $brandId, $clientId);
     }
 
     public function incrementClientAttempts(string $brandId, string $clientId): int

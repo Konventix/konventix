@@ -14,6 +14,7 @@ use Konventix\Commerce\Jobs\AdmitWaitingRoomBatch;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
 use Konventix\Commerce\WaitingRoom\ClientCookie;
+use Konventix\Commerce\WaitingRoom\NetworkKey;
 use Konventix\Commerce\WaitingRoom\TicketCookie;
 use Konventix\Commerce\WaitingRoom\TicketHandoff;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
@@ -664,6 +665,73 @@ it('believes X-Forwarded-For from a trusted proxy, one counter per forwarded add
     $this->get('/shop', ['X-Forwarded-For' => '198.51.100.1'])->assertRedirectContains('/waiting-room');
     $this->get('/shop', ['X-Forwarded-For' => '198.51.100.2'])->assertRedirectContains('/waiting-room');
     $this->get('/shop', ['X-Forwarded-For' => '198.51.100.3'])->assertRedirectContains('/waiting-room');
+});
+
+it('counts an IPv6 network as its /64, so the addresses of one line share the ceiling (#367)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:waiting-room', $brand);
+    TrustProxies::at('127.0.0.1');
+    config(['commerce.waiting_room.ip_cap' => 2]);
+
+    // Three different addresses of 2001:db8:1:2::/64 are one network: 1, 2,
+    // then 3 > 2 — where per address each would have a counter of its own.
+    $this->get('/shop', ['X-Forwarded-For' => '2001:db8:1:2::1'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '2001:db8:1:2:aaaa:bbbb:cccc:dddd'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '2001:db8:1:2:ffff:ffff:ffff:ffff'])->assertStatus(429)->assertSee('for your network');
+
+    // The next /64 is another network with a counter of its own.
+    $this->get('/shop', ['X-Forwarded-For' => '2001:db8:1:3::1'])->assertRedirectContains('/waiting-room');
+});
+
+it('counts an IPv4-mapped IPv6 address as the IPv4 address it wraps (#367)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:waiting-room', $brand);
+    TrustProxies::at('127.0.0.1');
+    config(['commerce.waiting_room.ip_cap' => 1]);
+
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.9'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '::ffff:198.51.100.9'])->assertStatus(429)->assertSee('for your network');
+
+    // Its neighbour in the same /24 is a network of its own: IPv4 is
+    // counted per address, as before.
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.10'])->assertRedirectContains('/waiting-room');
+});
+
+it('keeps the network counter under a keyed hash, never under a bare SHA-256 of the address (#367)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateFeature('commerce:waiting-room', $brand);
+    TrustProxies::at('127.0.0.1');
+
+    $this->get('/shop', ['X-Forwarded-For' => '198.51.100.9'])->assertRedirectContains('/waiting-room');
+    $this->get('/shop', ['X-Forwarded-For' => '2001:db8:1:2::1'])->assertRedirectContains('/waiting-room');
+
+    // The test store keeps its counters in an array; read the keys it was
+    // asked to count under.
+    $counters = (fn (): array => $this->ipAttempts)->call(app(WaitingRoomStore::class));
+    $brandId = $brand->getKey();
+
+    expect(array_keys($counters[$brandId]))->toEqualCanonicalizing([
+        hash_hmac('sha256', "network:{$brandId}:198.51.100.9", (string) config('app.key')),
+        hash_hmac('sha256', "network:{$brandId}:20010db800010002/64", (string) config('app.key')),
+    ])->and(array_keys($counters[$brandId]))->not->toContain(hash('sha256', '198.51.100.9'))
+        ->and(array_keys($counters[$brandId]))->toContain(NetworkKey::of($brandId, '198.51.100.9'));
+});
+
+it('counts a browser only inside a running window, and opens none by itself (#367)', function (): void {
+    $brand = $this->withBrand();
+    $store = app(WaitingRoomStore::class);
+    $clientId = (string) Str::ulid();
+
+    // No window: 0, and nothing opened — the next plain count is the first.
+    expect($store->incrementOpenClientAttempts($brand->getKey(), $clientId))->toBe(0)
+        ->and($store->incrementClientAttempts($brand->getKey(), $clientId))->toBe(1)
+        ->and($store->incrementOpenClientAttempts($brand->getKey(), $clientId))->toBe(2);
+
+    // The window lapses: 0 again, and again nothing is opened.
+    $this->travel(3601)->seconds();
+
+    expect($store->incrementOpenClientAttempts($brand->getKey(), $clientId))->toBe(0)
+        ->and($store->incrementClientAttempts($brand->getKey(), $clientId))->toBe(1);
 });
 
 it('reads the seconds left in the per-IP window from the store', function (): void {

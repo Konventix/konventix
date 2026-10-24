@@ -2227,7 +2227,9 @@ against the counter, not a rolling one.
 
 Cookie-less arrivals (a first visit, cleared cookies, curl, a crawler) and
 each browser's first ticket of the hour are also charged to their network
-address, with a ceiling of 200 new tickets an hour (`WAITING_ROOM_IP_CAP`).
+address (an IPv6 visitor by the /64 their line is handed, so all the
+addresses of one line count as one), with a ceiling of 200 new tickets an
+hour (`WAITING_ROOM_IP_CAP`).
 The second charge is what stops a stock of cookies minted ahead from
 bypassing the ceiling: the cookie carries no issue time, so its age buys
 nothing. That ceiling is what a LAN party behind one NAT address shares:
@@ -2235,7 +2237,10 @@ each person spends one slot of it per hour, and the rest of their hour's
 tickets are charged to their browser alone. Size it at about twice the
 attendees behind the NAT (phones and PCs, private windows). Every browser
 hour is opened by a network charge, so the largest number of new tickets one
-address can take in an hour is 200 × 5 = 1,000.
+network can take in an hour is 200 × 5 = 1,000. The counters are keyed with
+an HMAC on `APP_KEY`, so a counter key in a Redis dump or a log does not
+give the address away. Rotating `APP_KEY` starts the hourly network counters
+over, like a deploy of 0.35.5 does once.
 
 **Sale-day tuning.** Set either value in the HelmOp's `extraEnv` (a
 name/value list the chart merges into every role), wait for the Fleet poll,

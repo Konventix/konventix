@@ -6,6 +6,17 @@
 
 ## Next (Phase 1 PoC — no payment; keep Commerce dormant and prove the boundary)
 
+- [x] **The waiting room's network ceiling counts an IPv6 /64 and keys with
+      the app key** (#367, 0.35.5): `WaitingRoom/NetworkKey` names the network
+      of a request — the IPv4 address as it was, the /64 of an IPv6 address
+      (an IPv4-mapped one is the IPv4 address it wraps) — and keys the
+      counter with `hash_hmac('sha256', 'network:'.brand.':'.bucket,
+      app.key)` instead of a bare SHA-256, as `ClientCookie` signs. The
+      hourly network counters start over once on the deploy (the old keys
+      expire within the hour). The `EXISTS`-outside-`MULTI` gap of the
+      browser window is closed: `WaitingRoomStore::clientWindowIsOpen()` is
+      replaced by `incrementOpenClientAttempts()`, "INCR only if the key
+      exists, else 0" as one Lua script on Redis.
 - [x] **Payment methods per ticket type, 0.35.0 — the line columns** (#616,
       ADR-0091 point 5): `payment_methods`, `default_payment_method` and
       `terms_days` on `cart_lines` (from `RegistrationSettlementRequested`,
