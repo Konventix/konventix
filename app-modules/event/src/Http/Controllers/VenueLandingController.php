@@ -6,6 +6,7 @@ namespace Konventix\Event\Http\Controllers;
 
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Event\Data\MapLinksData;
 use Konventix\Event\Data\OpeningPeriodData;
 use Konventix\Event\Data\VenuePlaceData;
 use Konventix\Event\Models\Venue;
@@ -43,11 +44,12 @@ final class VenueLandingController
                 'accessNotes' => $venue->access_notes,
                 'publicTransport' => $venue->public_transport,
                 'seatPlanReference' => $venue->seat_plan_reference,
-                // "Open in maps" is a plain OpenStreetMap link, no embed and
-                // no map dependency. The entrance is what a visitor wants to
-                // be sent to; the building's own coordinates stand in when
-                // nobody has pinned the door yet.
-                'mapsUrl' => $this->mapsUrl(
+                // "Open in maps" is a set of plain links the visitor chooses
+                // from (D-EVT-18), no embed and no map dependency. The entrance
+                // is what a visitor wants to be sent to; the building's own
+                // coordinates stand in when nobody has pinned the door yet.
+                'mapLinks' => MapLinksData::ofPlace(
+                    $venue->name,
                     $venue->entry_latitude ?? $venue->latitude,
                     $venue->entry_longitude ?? $venue->longitude,
                 ),
@@ -94,37 +96,14 @@ final class VenueLandingController
 
     /**
      * @param  array<int, VenuePlaceData>  $places
-     * @return list<array{label: string, address: string|null, mapsUrl: string|null}>
+     * @return list<array{label: string, address: string|null, mapLinks: MapLinksData|null}>
      */
     private function places(array $places): array
     {
         return array_values(array_map(fn (VenuePlaceData $place): array => [
             'label' => $place->label,
             'address' => $place->address,
-            'mapsUrl' => $this->mapsUrl(
-                $place->latitude === null ? null : (string) $place->latitude,
-                $place->longitude === null ? null : (string) $place->longitude,
-            ),
+            'mapLinks' => MapLinksData::ofPlace($place->label, $place->latitude, $place->longitude),
         ], $places));
-    }
-
-    /**
-     * OpenStreetMap's own marker URL. A pair is all or nothing: half a
-     * coordinate points at the Greenwich meridian or the equator, which is
-     * worse than no link.
-     */
-    private function mapsUrl(?string $latitude, ?string $longitude): ?string
-    {
-        if ($latitude === null || $longitude === null) {
-            return null;
-        }
-
-        return sprintf(
-            'https://www.openstreetmap.org/?mlat=%s&mlon=%s#map=18/%s/%s',
-            $latitude,
-            $longitude,
-            $latitude,
-            $longitude,
-        );
     }
 }

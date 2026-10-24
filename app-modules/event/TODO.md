@@ -18,6 +18,20 @@
       "no `StartEvent` Action yet" docblocks are gone. Follow-up if operators
       ask: conclude past events by the clock (a scheduler), which D-EVT-17
       does not do. `tests/EventLifecycleTest.php`, `tests/EventConsoleRoutesTest.php`.
+- [x] **"Open in maps" offers a choice of map app, 0.35.5** (#463, D-EVT-18):
+      `Data\MapLinksData::ofPlace()` builds the OpenStreetMap, Google Maps,
+      Apple Maps and `geo:` URLs from one pair of coordinates (seven decimals,
+      no exponent, the name percent-encoded as the label where the target
+      takes one) and gives null for half a pair or an off-globe value.
+      `VenueLandingController` sends it as `mapLinks` for the venue's
+      entrance and for every parking spot and loading zone;
+      `components/MapLinks.vue` draws the main link, chosen by
+      `lib/mapLinks.ts` from the device (`geo:` on Android, Apple Maps on
+      iOS, OpenStreetMap in a new tab otherwise and without JavaScript), and a
+      `<details>` "Open with …" menu with the three web targets. de/en strings,
+      vitest for the choice and the component, `MapLinksDataTest` and
+      `VenueLandingRouteTest` for the URLs.
+
 - [x] **Capacity bar on the event hero, 0.35.1** (#623, D-EVT-16):
       `EventHeroBlockData.showCapacity` (default false, so an old payload
       needs no migration), `EventHeroResolvedData.capacityPercent` (floor,
