@@ -22,6 +22,14 @@ use Konventix\Messaging\Templates\RenderedMessage;
 final class MailLayout
 {
     /**
+     * What a link in the body copy wears when its template gave it nothing
+     * (#629). Without it the colour is the client's own: blue in one, the
+     * recoloured near-white of an automatic dark mode in the next. This one
+     * clears 4.5:1 on the layout's white body cell (6.7:1).
+     */
+    private const string BODY_LINK_STYLE = 'color:#1d4ed8; text-decoration:underline;';
+
+    /**
      * @return array{html: string, text: string}
      */
     public static function wrap(
@@ -35,7 +43,7 @@ final class MailLayout
 
         $html = View::make('messaging::layouts.branded', [
             'subject' => $rendered->subject,
-            'body' => $rendered->body,
+            'body' => self::styleBodyLinks($rendered->body),
             'identity' => $identity,
             'preferencesUrl' => $preferencesUrl,
             // The hero row (#292): a picture the sender named, or nothing.
@@ -52,6 +60,23 @@ final class MailLayout
             'html' => $html,
             'text' => self::text($rendered->subject, $plainBody, $identity, $preferencesUrl),
         ];
+    }
+
+    /**
+     * Every `<a>` without a `style` of its own gets `BODY_LINK_STYLE`. A
+     * template author who styled a link keeps their colour — the layout
+     * fills a gap, it does not overrule. Only the HTML part is touched; the
+     * text part is derived from the unstyled body.
+     */
+    private static function styleBodyLinks(string $html): string
+    {
+        return preg_replace_callback(
+            '/<a(?=[\s>])([^>]*)>/i',
+            static fn (array $match): string => preg_match('/\sstyle\s*=/i', $match[1]) === 1
+                ? $match[0]
+                : '<a'.$match[1].' style="'.self::BODY_LINK_STYLE.'">',
+            $html,
+        ) ?? $html;
     }
 
     private static function text(string $subject, string $plainBody, BrandMailIdentityData $identity, ?string $preferencesUrl): string

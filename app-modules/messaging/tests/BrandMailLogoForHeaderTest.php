@@ -15,6 +15,8 @@ it('picks the logo variant that reads on the header colour', function (string $a
     expect(BrandMailIdentityResolver::logoForHeader($light, $dark, $accent))->toBe($expected);
 })->with([
     'dark accent takes the dark logo' => ['hsl(0 0% 9%)', 'light.png', 'dark.png', 'dark.png'],
+    'dark hex accent takes the dark logo (what the resolver hands in, #629)' => ['#171717', 'light.png', 'dark.png', 'dark.png'],
+    'light hex accent takes the normal logo' => ['#fafafa', 'light.png', 'dark.png', 'light.png'],
     'light accent takes the normal logo' => ['#fde047', 'light.png', 'dark.png', 'light.png'],
     'dark accent without a dark logo falls back' => ['#111827', 'light.png', null, 'light.png'],
     'light accent without a normal logo falls back' => ['rgb(250, 250, 250)', null, 'dark.png', 'dark.png'],
@@ -37,7 +39,7 @@ it('renders the dark-mode logo in a mail of a brand with a dark accent', functio
 
     $media = app(MediaLibrary::class);
 
-    expect($identity->accentColor)->toBe('hsl(0 0% 9%)')
+    expect($identity->accentColor)->toBe('#171717')
         ->and($media->urlFor($dark->getKey()))->not->toBe($media->urlFor($light->getKey()))
         ->and($identity->logoUrl)->toBe($media->urlFor($dark->getKey()));
 });

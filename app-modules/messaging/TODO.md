@@ -217,6 +217,17 @@
       `@laravel/echo-vue` and a stubbed `fetch`; `InAppInboxTest` pins the
       admin-host feed as 200, unread 0, empty list.
 
+- [x] Mail in strict clients (#629, D-MSG-12): the branded layout wears
+      `#rrggbb` instead of the theme's `hsl(0 0% 9%)` (`Mail\MailColor`,
+      resolved in `BrandMailIdentityResolver`, catalogue pair as the
+      fallback), repeats backgrounds as `bgcolor`, declares itself
+      `color-scheme: light` and colours the body copy's links. Reported from
+      Proton Mail; Proton itself was not available to look at, so a screenshot
+      after the release is the remaining check. Follow-up: the order tables
+      in Commerce's templates are bare `<table>`s — Outlook's Word engine does
+      not inherit the cell's font into a nested table; styling them belongs
+      with the next pass over those templates.
+
 - [x] Hero picture row in the branded layout (#292): `SendMessageRequest`
       and `SendMessageData` carry `heroImageUrl`/`heroImageAlt`, the layout
       prints the row between header and body. Not logged, so
