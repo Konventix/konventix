@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event as EventFacade;
 use Konventix\Event\Actions\ArchiveEvent;
 use Konventix\Event\Actions\CancelEvent;
@@ -14,6 +15,7 @@ use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
@@ -161,10 +163,138 @@ it('concludes a running event and emits EventConcluded', function (): void {
     );
 });
 
-it('refuses to conclude a published event that has not started running', function (): void {
-    $event = Event::factory()->published()->create();
+/**
+ * "Now" for the D-EVT-17 tests: fixed, so "over" and "not over yet" never
+ * depend on the day the suite runs. Each test travels here itself.
+ */
+function eventLifecycleNow(): CarbonImmutable
+{
+    return CarbonImmutable::parse('2026-10-24 12:00:00', 'UTC');
+}
 
-    (new ConcludeEvent)->handle($event);
+/**
+ * An event that ended on 2026-10-20 (Berlin wall clock), i.e. before
+ * `eventLifecycleNow()`; `$attributes` override that.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function eventLifecycleEnded(string $state, array $attributes = []): Event
+{
+    return Event::factory()->{$state}()->create([
+        'starts_at' => '2026-10-19 10:00:00',
+        'ends_at' => '2026-10-20 18:00:00',
+        'timezone' => 'Europe/Berlin',
+        ...$attributes,
+    ]);
+}
+
+it('concludes a published event whose end has passed in one step, without starting it', function (): void {
+    $this->travelTo(eventLifecycleNow());
+    EventFacade::fake([
+        EventStarted::class,
+        EventConcluded::class,
+    ]);
+
+    $event = eventLifecycleEnded('published');
+
+    $concluded = (new ConcludeEvent)->handle($event);
+
+    expect($concluded->state)->toBe(EventLifecycleState::Concluded)
+        ->and($concluded->concluded_at)->not->toBeNull();
+
+    EventFacade::assertDispatchedTimes(EventConcluded::class, 1);
+    EventFacade::assertDispatched(
+        EventConcluded::class,
+        fn (EventConcluded $e): bool => $e->eventId === $event->id
+            && $e->brandId === $event->brand_id
+            && $e->concludedAt === $concluded->concluded_at->toIso8601String(),
+    );
+    EventFacade::assertNotDispatched(EventStarted::class);
+});
+
+it('concludes an announced event whose end has passed', function (): void {
+    $this->travelTo(eventLifecycleNow());
+    EventFacade::fake([EventConcluded::class]);
+
+    $concluded = (new ConcludeEvent)->handle(eventLifecycleEnded('announced'));
+
+    expect($concluded->state)->toBe(EventLifecycleState::Concluded)
+        ->and($concluded->concluded_at)->not->toBeNull();
+
+    EventFacade::assertDispatchedTimes(EventConcluded::class, 1);
+});
+
+it('refuses to conclude a published or announced event before its end', function (string $state): void {
+    $this->travelTo(eventLifecycleNow());
+    EventFacade::fake([EventConcluded::class]);
+
+    $event = eventLifecycleEnded($state, [
+        'starts_at' => '2026-10-24 10:00:00',
+        'ends_at' => '2026-10-24 18:00:00',
+    ]);
+
+    expect(fn () => (new ConcludeEvent)->handle($event))
+        ->toThrow(IllegalEventStateTransitionException::class, 'before its end');
+
+    expect($event->refresh()->state)->toBe(EventLifecycleState::from($state))
+        ->and($event->concluded_at)->toBeNull();
+
+    EventFacade::assertNotDispatched(EventConcluded::class);
+})->with(['published', 'announced']);
+
+it('reads the end as a wall clock in the event\'s own zone', function (): void {
+    // Now is 2026-10-24 12:00 UTC. A wall-clock end of 20:00 that day is
+    // 18:00 UTC in Berlin (still ahead) but 07:00 UTC in Auckland (behind).
+    $this->travelTo(eventLifecycleNow());
+    $berlin = eventLifecycleEnded('published', [
+        'starts_at' => '2026-10-24 10:00:00',
+        'ends_at' => '2026-10-24 20:00:00',
+        'timezone' => 'Europe/Berlin',
+    ]);
+    $auckland = eventLifecycleEnded('published', [
+        'starts_at' => '2026-10-24 10:00:00',
+        'ends_at' => '2026-10-24 20:00:00',
+        'timezone' => 'Pacific/Auckland',
+    ]);
+
+    expect(fn () => (new ConcludeEvent)->handle($berlin))->toThrow(IllegalEventStateTransitionException::class)
+        ->and((new ConcludeEvent)->handle($auckland)->state)->toBe(EventLifecycleState::Concluded);
+});
+
+it('treats the very moment of the end as over', function (): void {
+    $this->travelTo(eventLifecycleNow());
+    // 14:00 in Berlin (CEST, UTC+2) is 12:00 UTC: exactly "now".
+    $event = eventLifecycleEnded('published', [
+        'starts_at' => '2026-10-24 10:00:00',
+        'ends_at' => '2026-10-24 14:00:00',
+        'timezone' => 'Europe/Berlin',
+    ]);
+
+    expect($event->hasEnded())->toBeTrue()
+        ->and((new ConcludeEvent)->handle($event)->state)->toBe(EventLifecycleState::Concluded);
+});
+
+it('refuses to conclude a concluded, archived or cancelled event even after its end', function (string $state): void {
+    $this->travelTo(eventLifecycleNow());
+    EventFacade::fake([EventConcluded::class]);
+
+    $event = eventLifecycleEnded($state);
+
+    expect(fn () => (new ConcludeEvent)->handle($event))
+        ->toThrow(IllegalEventStateTransitionException::class);
+
+    EventFacade::assertNotDispatched(EventConcluded::class);
+})->with(['concluded', 'archived', 'cancelled']);
+
+it('refuses to conclude a draft event even after its end', function (): void {
+    $this->travelTo(eventLifecycleNow());
+    $draft = Event::factory()->create([
+        'starts_at' => '2026-10-19 10:00:00',
+        'ends_at' => '2026-10-20 18:00:00',
+        'timezone' => 'Europe/Berlin',
+    ]);
+
+    (new ConcludeEvent)->handle($draft);
 })->throws(IllegalEventStateTransitionException::class);
 
 it('archives a concluded event and emits EventArchived', function (): void {

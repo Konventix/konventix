@@ -18,11 +18,14 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
  * Marks that an event has ended (SPEC.md "Event lifecycle"). This is what
- * starts retention clocks in Compliance.
+ * starts retention clocks in Compliance and closes the event for ticket
+ * self-service (ADR-0092).
  *
- * Legal from `Running` only. There is no `StartEvent` Action yet to move an
- * event into `Running` — see TODO.md follow-ups. Controllers never write
- * `state` or `concluded_at` directly.
+ * Legal from `Running`, and — D-EVT-17 — from `Published` and `Announced` once
+ * the event's end has passed (wall clock in the event's zone, ADR-0027), in
+ * one step and without a `StartEvent` in between: an event that is over need
+ * not be "started" first. Before the end those two states still refuse.
+ * Controllers never write `state` or `concluded_at` directly.
  */
 final class ConcludeEvent implements AuthorizesRows, AuthorizingAction
 {
@@ -44,6 +47,16 @@ final class ConcludeEvent implements AuthorizesRows, AuthorizingAction
      */
     private const array LEGAL_FROM_STATES = [
         EventLifecycleState::Running,
+    ];
+
+    /**
+     * Legal only once `Event::hasEnded()` (D-EVT-17).
+     *
+     * @var list<EventLifecycleState>
+     */
+    private const array LEGAL_FROM_STATES_ONCE_ENDED = [
+        EventLifecycleState::Published,
+        EventLifecycleState::Announced,
     ];
 
     public function handle(Event $event): Event
@@ -68,8 +81,16 @@ final class ConcludeEvent implements AuthorizesRows, AuthorizingAction
 
     private function guardTransition(Event $event): void
     {
-        if (! in_array($event->state, self::LEGAL_FROM_STATES, true)) {
+        if (in_array($event->state, self::LEGAL_FROM_STATES, true)) {
+            return;
+        }
+
+        if (! in_array($event->state, self::LEGAL_FROM_STATES_ONCE_ENDED, true)) {
             throw IllegalEventStateTransitionException::forTransition($event, EventLifecycleState::Concluded);
+        }
+
+        if (! $event->hasEnded()) {
+            throw IllegalEventStateTransitionException::beforeEnd($event, EventLifecycleState::Concluded);
         }
     }
 }

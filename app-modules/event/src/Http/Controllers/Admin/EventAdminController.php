@@ -327,10 +327,14 @@ class EventAdminController
      */
     private function legalTransitions(Event $event): array
     {
+        // D-EVT-17: an announced or published event whose end has passed can
+        // be concluded in one step; before its end it cannot.
+        $concludeOnceEnded = $event->hasEnded() ? ['conclude'] : [];
+
         return match ($event->state->value) {
             'draft' => ['announce', 'publish', 'cancel'],
-            'announced' => ['publish', 'cancel'],
-            'published' => ['start', 'unpublish', 'cancel'],
+            'announced' => ['publish', ...$concludeOnceEnded, 'cancel'],
+            'published' => ['start', ...$concludeOnceEnded, 'unpublish', 'cancel'],
             'running' => ['conclude', 'cancel'],
             'concluded' => ['archive'],
             default => [],
