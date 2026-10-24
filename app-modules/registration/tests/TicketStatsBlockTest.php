@@ -800,6 +800,31 @@ it('offers the editor the registration types of the brand\'s events that are not
         ->and(app(BlockEditorContexts::class)->optionsFor(null, BlockEditorSurface::FooterColumn, [$block]))->toBe([]);
 });
 
+it('does not offer the editor a type that grants neither an admission nor a seat, and offers one that grants either (D-REG-34)', function (): void {
+    $brand = $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend');
+    $seat = ticketStatsType($summary, 'Seat only', ['grants' => ticketStatsGrants('seat')]);
+    $exhibitor = ticketStatsType($summary, 'Exhibitor', ['grants' => ticketStatsGrants('admission and claim')]);
+    // The prod case (SX31): an invite-only "test" type with no grants at all, and a booth that only claims a resource.
+    ticketStatsType($summary, 'Test', ['grants' => ticketStatsGrants('none'), 'visibility' => RegistrationVisibility::InviteOnly]);
+    ticketStatsType($summary, 'Booth', ['grants' => ticketStatsGrants('claim')]);
+
+    $options = app(BlockEditorContexts::class)->optionsFor($brand, BlockEditorSurface::Page, [new TicketStatsBlock]);
+
+    expect(collect($options['ticket-stats']['types'])->pluck('id')->sort()->values()->all())
+        ->toBe(collect([$weekend->id, $seat->id, $exhibitor->id])->sort()->values()->all());
+});
+
+it('offers the editor nothing when every type of the brand\'s events takes no place', function (): void {
+    $brand = $this->withBrand();
+    $summary = ticketStatsSummary();
+    ticketStatsType($summary, 'Test', ['grants' => ticketStatsGrants('none')]);
+    ticketStatsType($summary, 'Booth', ['grants' => ticketStatsGrants('claim')]);
+
+    expect(app(BlockEditorContexts::class)->optionsFor($brand, BlockEditorSurface::Page, [new TicketStatsBlock]))->toBe([]);
+});
+
 it('validates the stored payload: a list of type ULIDs, a mode, a display and a threshold', function (): void {
     $this->withBrand();
     $validator = new class

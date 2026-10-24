@@ -8,6 +8,16 @@
 
 (nothing outstanding — Slice 3 closed this section; see Done)
 
+- [x] **Conclude an event that is over in one step, 0.35.4** (#628, D-EVT-17):
+      `ConcludeEvent` is legal from `Published` and `Announced` too once
+      `Event::hasEnded()` (wall-clock end in the event's zone, ADR-0027);
+      before the end it still refuses (`IllegalEventStateTransitionException::beforeEnd()`).
+      No `StartEvent` in between, the same `EventConcluded`, which closes
+      the event for self-service (ADR-0092). `EventAdminController` offers
+      "Conclude" for such an event; `StartEvent` is unchanged. The stale
+      "no `StartEvent` Action yet" docblocks are gone. Follow-up if operators
+      ask: conclude past events by the clock (a scheduler), which D-EVT-17
+      does not do. `tests/EventLifecycleTest.php`, `tests/EventConsoleRoutesTest.php`.
 - [x] **Capacity bar on the event hero, 0.35.1** (#623, D-EVT-16):
       `EventHeroBlockData.showCapacity` (default false, so an old payload
       needs no migration), `EventHeroResolvedData.capacityPercent` (floor,

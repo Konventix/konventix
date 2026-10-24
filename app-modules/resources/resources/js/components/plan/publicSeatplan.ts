@@ -423,13 +423,29 @@ export function seatCardOf(
 }
 
 /**
- * The profile address the card links the handle to (D-RES-18). A guest has the
- * shared answer's link, which is the guest's. A signed-in viewer has a rule of
- * their own — more profiles open to a member than to a guest (ADR-0052) — that
- * the server resolves for them: its answer replaces the guest link, `null`
- * included. Until that answer has arrived, or if it never does, the guest link
- * stands: whatever a guest may open, a viewer may open too.
+ * The profile address one handle is linked to for this viewer (D-RES-18,
+ * D-RES-19). A guest has the shared answer's link, which is the guest's. A
+ * signed-in viewer has a rule of their own — more profiles open to a member than
+ * to a guest (ADR-0052) — that the server resolves for them: its answer replaces
+ * the guest link, `null` included. Until that answer has arrived, or if it never
+ * does, the guest link stands: whatever a guest may open, a viewer may open too.
+ * The card and the list view share this rule.
  */
+function viewerProfileUrl(
+    handle: string,
+    guestProfileUrl: string | null,
+    viewerLinks: Record<string, string | null>,
+    signedIn: boolean,
+): string | null {
+    // Own keys only: a handle may be named like an inherited property.
+    if (signedIn && Object.hasOwn(viewerLinks, handle)) {
+        return viewerLinks[handle];
+    }
+
+    return guestProfileUrl;
+}
+
+/** The profile address the card links the handle to (D-RES-18). */
 export function seatCardProfileUrl(
     card: Pick<SeatCard, 'handle' | 'guestProfileUrl'>,
     viewerLinks: Record<string, string | null>,
@@ -439,9 +455,41 @@ export function seatCardProfileUrl(
         return null;
     }
 
-    if (signedIn && card.handle in viewerLinks) {
-        return viewerLinks[card.handle];
+    return viewerProfileUrl(
+        card.handle,
+        card.guestProfileUrl,
+        viewerLinks,
+        signedIn,
+    );
+}
+
+/**
+ * The names the list view prints, with each handle's link resolved for this
+ * viewer (D-RES-19) by the very rule of the card. Nothing is added: a handle
+ * the occupancy does not name stays unnamed, and for a guest — or before any
+ * answer has arrived — the names are returned as they are.
+ */
+export function viewerSeatNames(
+    names: Record<string, SeatName>,
+    viewerLinks: Record<string, string | null>,
+    signedIn: boolean,
+): Record<string, SeatName> {
+    if (!signedIn || Object.keys(viewerLinks).length === 0) {
+        return names;
     }
 
-    return card.guestProfileUrl;
+    return Object.fromEntries(
+        Object.entries(names).map(([placeId, name]) => [
+            placeId,
+            {
+                ...name,
+                profileUrl: viewerProfileUrl(
+                    name.username,
+                    name.profileUrl,
+                    viewerLinks,
+                    signedIn,
+                ),
+            },
+        ]),
+    );
 }

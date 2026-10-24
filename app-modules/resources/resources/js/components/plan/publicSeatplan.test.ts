@@ -11,6 +11,7 @@ import {
     seatNameWords,
     shownPlan,
     shownSeatNames,
+    viewerSeatNames,
 } from './publicSeatplan';
 
 /**
@@ -442,5 +443,82 @@ describe('seatCardProfileUrl (D-RES-18)', () => {
                 true,
             ),
         ).toBeNull();
+    });
+});
+
+describe('seatCardProfileUrl: handles named like inherited properties', () => {
+    it('reads only own answers, so a handle such as "constructor" keeps its guest link', () => {
+        expect(
+            seatCardProfileUrl(
+                { handle: 'constructor', guestProfileUrl: '/u/constructor' },
+                {},
+                true,
+            ),
+        ).toBe('/u/constructor');
+        expect(
+            seatCardProfileUrl(
+                { handle: 'constructor', guestProfileUrl: '/u/constructor' },
+                { constructor: null } as Record<string, string | null>,
+                true,
+            ),
+        ).toBeNull();
+    });
+});
+
+describe('viewerSeatNames (D-RES-19)', () => {
+    const names = {
+        a1: { username: 'berta', profileUrl: null },
+        a2: { username: 'carl', profileUrl: '/u/carl' },
+        b1: { username: 'dora', profileUrl: '/u/dora' },
+    };
+
+    it('hands a guest the names as they are, whatever links the viewer holds', () => {
+        expect(viewerSeatNames(names, { berta: '/u/berta' }, false)).toBe(
+            names,
+        );
+    });
+
+    it('hands a signed-in viewer the names as they are until an answer has arrived', () => {
+        expect(viewerSeatNames(names, {}, true)).toBe(names);
+    });
+
+    it("puts the viewer's link on a handle the guest could not open", () => {
+        expect(viewerSeatNames(names, { berta: '/u/berta' }, true).a1).toEqual({
+            username: 'berta',
+            profileUrl: '/u/berta',
+        });
+    });
+
+    it("takes a guest link away where the viewer's answer says null", () => {
+        expect(viewerSeatNames(names, { carl: null }, true).a2).toEqual({
+            username: 'carl',
+            profileUrl: null,
+        });
+    });
+
+    it('keeps the guest link of a handle the answer does not cover, and adds no one', () => {
+        const shown = viewerSeatNames(names, { berta: '/u/berta' }, true);
+
+        expect(shown.a2.profileUrl).toBe('/u/carl');
+        expect(shown.b1.profileUrl).toBe('/u/dora');
+        expect(Object.keys(shown)).toEqual(['a1', 'a2', 'b1']);
+        // The input is not touched: it is the block's cached names.
+        expect(names.a1.profileUrl).toBeNull();
+    });
+
+    it('answers the same link as the card does for the same handle', () => {
+        const links = { berta: '/u/berta', carl: null };
+
+        for (const [placeId, name] of Object.entries(names)) {
+            expect(
+                viewerSeatNames(names, links, true)[placeId].profileUrl,
+            ).toBe(
+                seatCardProfileUrl(
+                    { handle: name.username, guestProfileUrl: name.profileUrl },
+                    links,
+                    true,
+                ),
+            );
+        }
     });
 });

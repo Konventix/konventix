@@ -26,8 +26,9 @@ import type { InspectAnchor } from './usePlaceKeyboard';
  * screen reader and the tab order. The viewer's own place reads "Yours".
  *
  * `names` (ADR-0089) says who is on a place when that person agreed to be
- * named: their handle, a link to their profile where a visitor may open it.
- * Nothing else of them is ever here.
+ * named: their handle, a link to their profile where the viewer may open it —
+ * `profileUrl` is the host's to resolve (the public block puts the signed-in
+ * viewer's own links there, D-RES-19). Nothing else of them is ever here.
  *
  * `inspectable` (D-RES-16, ADR-0093) turns each place's label into a button that
  * emits `inspect` with the place and the button — the keyboard path to the public

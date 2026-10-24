@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Agenda\Data\CompetitionSelectionRowData;
 use Konventix\Agenda\Enums\CompetitionBlockState;
@@ -15,6 +16,7 @@ use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Events\CompetitionUnpublished;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\OperatorContext;
@@ -586,4 +588,150 @@ it('drops the old programme\'s selection when the backfill repairs a move nobody
         ->and(CompetitionEntry::withoutBrandScope()->find($moved->id))->toBeNull()
         ->and(CompetitionEntry::withoutBrandScope()->find($stays->id))->not->toBeNull()
         ->and(collect($oldRows)->where('withdrawn', true))->toHaveCount(0);
+});
+
+it('takes the same competition published twice, then announced again under another brand id, as one row and no violation (#605)', function (): void {
+    $brand = $this->withBrand();
+    $other = Brand::factory()->create();
+    $eventId = (string) Str::ulid();
+    $competitionId = (string) Str::ulid();
+
+    agendaPublishedCompetition($brand, $eventId, ['competitionId' => $competitionId]);
+    agendaPublishedCompetition($brand, $eventId, ['competitionId' => $competitionId]);
+
+    expect(ProgrammeCompetition::withoutBrandScope()->where('competition_id', $competitionId)->count())->toBe(1);
+
+    // A replay, a fixture or the backfill names another brand for the same
+    // competition: the unique key is the competition, so the row is found,
+    // the latest writer's brand and facts stand, and the id does not change.
+    $id = agendaProjectedCompetition($competitionId)?->id;
+
+    event(new CompetitionAnnounced(
+        competitionId: $competitionId,
+        eventId: $eventId,
+        brandId: $other->getKey(),
+        name: 'Rocket League 3v3',
+        slug: 'rocket-league-3v3',
+        status: 'published',
+        startsAt: '2026-11-21T11:00:00+01:00',
+        announced: true,
+    ));
+
+    $row = agendaProjectedCompetition($competitionId);
+
+    expect(ProgrammeCompetition::withoutBrandScope()->where('competition_id', $competitionId)->count())->toBe(1)
+        ->and($row?->id)->toBe($id)
+        ->and($row?->brand_id)->toBe($other->getKey())
+        ->and($row?->name)->toBe('Rocket League 3v3')
+        ->and($row?->slug)->toBe('rocket-league-3v3')
+        ->and($row?->starts_at?->utc()->toIso8601String())->toBe('2026-11-21T10:00:00+00:00');
+
+    // And again through the lifecycle event, back under the first brand.
+    agendaPublishedCompetition($brand, $eventId, ['competitionId' => $competitionId]);
+
+    expect(ProgrammeCompetition::withoutBrandScope()->where('competition_id', $competitionId)->count())->toBe(1)
+        ->and(agendaProjectedCompetition($competitionId)?->brand_id)->toBe($brand->getKey())
+        ->and(agendaProjectedCompetition($competitionId)?->name)->toBe('Rocket League 2v2');
+});
+
+it('finds the row by the competition alone for every other lifecycle event, whatever brand the payload names (#605)', function (): void {
+    $brand = $this->withBrand();
+    $other = Brand::factory()->create();
+    $eventId = (string) Str::ulid();
+    $competitionId = agendaPublishedCompetition($brand, $eventId);
+
+    event(new CompetitionRescheduled(
+        competitionId: $competitionId,
+        eventId: $eventId,
+        brandId: $other->getKey(),
+        previousStartsAt: '2026-11-20T14:00:00+01:00',
+        startsAt: '2026-11-20T18:00:00+01:00',
+        at: '2026-10-01T09:00:00+00:00',
+    ));
+
+    expect(agendaProjectedCompetition($competitionId)?->starts_at?->utc()->toIso8601String())->toBe('2026-11-20T17:00:00+00:00');
+
+    event(new CompetitionCancelled(
+        competitionId: $competitionId,
+        eventId: $eventId,
+        disciplineId: (string) Str::ulid(),
+        brandId: $other->getKey(),
+        status: 'cancelled',
+        at: '2026-10-02T09:00:00+00:00',
+    ));
+
+    expect(agendaProjectedCompetition($competitionId)?->state)->toBe(CompetitionBlockState::Cancelled);
+
+    event(new CompetitionUnpublished(
+        competitionId: $competitionId,
+        eventId: $eventId,
+        brandId: $other->getKey(),
+        unpublishedAt: '2026-10-03T09:00:00+00:00',
+    ));
+
+    // One row throughout, and now none: the unpublish found it too.
+    expect(agendaProjectedCompetition($competitionId))->toBeNull();
+});
+
+it('drops the old programme\'s selection when a move is repaired under another brand id (#605)', function (): void {
+    $brand = $this->withBrand();
+    $other = Brand::factory()->create();
+    $oldEvent = (string) Str::ulid();
+    $newEvent = (string) Str::ulid();
+    $competitionId = agendaPublishedCompetition($brand, $oldEvent);
+    $moved = CompetitionEntry::factory()->forEvent($oldEvent)->create(['competition_id' => $competitionId, 'position' => 1]);
+
+    event(new CompetitionAnnounced(
+        competitionId: $competitionId,
+        eventId: $newEvent,
+        brandId: $other->getKey(),
+        name: 'CS2 5v5',
+        slug: 'cs2-5v5',
+        status: 'published',
+        startsAt: null,
+        announced: true,
+    ));
+
+    expect(ProgrammeCompetition::withoutBrandScope()->where('competition_id', $competitionId)->count())->toBe(1)
+        ->and(agendaProjectedCompetition($competitionId)?->event_id)->toBe($newEvent)
+        // The selection was filed under the first brand; the payload names another.
+        ->and(CompetitionEntry::withoutBrandScope()->find($moved->id))->toBeNull();
+});
+
+it('survives a writer that inserts the row between the read and the write (#605)', function (): void {
+    $brand = $this->withBrand();
+    $other = Brand::factory()->create();
+    $eventId = (string) Str::ulid();
+    $competitionId = (string) Str::ulid();
+    $raced = false;
+
+    // After the projector has read "no row", a rival writer commits one,
+    // under another brand and an older name.
+    DB::listen(function ($query) use (&$raced, $other, $eventId, $competitionId): void {
+        if (! $raced && str_contains($query->sql, 'select') && str_contains($query->sql, 'agenda_competitions')) {
+            $raced = true;
+            DB::table('agenda_competitions')->insert([
+                'id' => (string) Str::ulid(),
+                'brand_id' => $other->getKey(),
+                'event_id' => $eventId,
+                'competition_id' => $competitionId,
+                'name' => 'Rival',
+                'slug' => 'rival',
+                'state' => 'published',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    });
+
+    agendaPublishedCompetition($brand, $eventId, ['competitionId' => $competitionId]);
+
+    $row = agendaProjectedCompetition($competitionId);
+
+    expect($raced)->toBeTrue()
+        ->and(ProgrammeCompetition::withoutBrandScope()->where('competition_id', $competitionId)->count())->toBe(1)
+        // The projector's facts landed on the row the rival left.
+        ->and($row?->brand_id)->toBe($brand->getKey())
+        ->and($row?->name)->toBe('Rocket League 2v2')
+        ->and($row?->slug)->toBe('rocket-league-2v2');
 });

@@ -44,8 +44,9 @@ use Spatie\LaravelData\Data;
  * shared rendering from outliving the next sale boundary, so "starts on…"
  * becomes "on sale" on time. There is no polling: the numbers are those of
  * the page's render, seconds to a few minutes old. The editor gets the
- * brand's registration types as options (`ProvidesEditorContext`) and draws
- * a placeholder, because no live preview exists.
+ * brand's registration types that grant an admission or a seat as options
+ * (`ProvidesEditorContext`, D-REG-34) and draws a placeholder, because no
+ * live preview exists.
  */
 final class TicketStatsBlock implements BlockType, HasBlockEditor, LimitsCacheTtl, ProvidesEditorContext, ResolvesBlockProps, ViewerIndependent
 {
@@ -136,6 +137,12 @@ final class TicketStatsBlock implements BlockType, HasBlockEditor, LimitsCacheTt
      * The registration types of the brand's events that are not archived,
      * for the editor's type picker; the picker groups them by event under
      * the event the composer's shared `events` list put in the block.
+     *
+     * A type that grants neither an admission nor a seat is not offered
+     * (D-REG-34): the figures leave it out (D-REG-33), so a block that named
+     * it would show nothing. The grants live in a JSON column, so the filter
+     * is `occupiesCapacity()`'s — the one `PublicTicketStats` applies — over
+     * a lazy read, and the limit counts the types that are offered.
      */
     public function editorContext(BlockEditorTarget $target): ?Data
     {
@@ -144,10 +151,14 @@ final class TicketStatsBlock implements BlockType, HasBlockEditor, LimitsCacheTt
         }
 
         $types = RegistrationType::query()
+            ->select(['id', 'event_id', 'name', 'visibility', 'grants'])
             ->whereIn('event_id', EventSummary::query()->whereNull('archived_at')->select('event_id'))
             ->orderBy('name')
-            ->limit(self::EDITOR_TYPE_LIMIT)
-            ->get(['id', 'event_id', 'name', 'visibility']);
+            ->orderBy('id')
+            ->lazy()
+            ->filter(static fn (RegistrationType $type): bool => $type->occupiesCapacity())
+            ->take(self::EDITOR_TYPE_LIMIT)
+            ->collect();
 
         if ($types->isEmpty()) {
             return null;

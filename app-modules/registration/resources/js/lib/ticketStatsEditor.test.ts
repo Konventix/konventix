@@ -103,6 +103,39 @@ describe('editorSummary', () => {
         ).toContain('Choose at least one registration type to list.');
     });
 
+    it('says the block shows nothing when the stored selection is only types the picker no longer offers (D-REG-34)', () => {
+        const offered = types.slice(0, 2);
+
+        // Event mode: not "one sum over every registration type", the page counts none of these.
+        expect(
+            editorSummary(
+                block({ registrationTypeIds: ['grantless'] }),
+                'Wintercon',
+                offered,
+            ),
+        ).toContain(
+            'The selected registration types are no longer offered, so this block shows nothing.',
+        );
+        // Types mode: the existing ask for a selection says it already.
+        expect(
+            editorSummary(
+                block({ mode: 'types', registrationTypeIds: ['grantless'] }),
+                'Wintercon',
+                offered,
+            ),
+        ).toContain('Choose at least one registration type to list.');
+    });
+
+    it('still counts the offered types of a selection that also holds a type that is gone', () => {
+        expect(
+            editorSummary(
+                block({ registrationTypeIds: ['a', 'grantless'] }),
+                'Wintercon',
+                types.slice(0, 2),
+            ),
+        ).toContain('as one sum over Early Bird.');
+    });
+
     it('names the threshold of a status-only block, or that it is never shown', () => {
         expect(
             editorSummary(

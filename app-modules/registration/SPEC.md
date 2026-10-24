@@ -237,7 +237,15 @@ is entitled to what*; other modules materialize those entitlements.
   `BlockEditorProps<Data, Options>`; the editor shows a placeholder with one
   sentence on what the block will show, because no live preview exists, and
   warns that a link- or invitation-only type listed in `types` mode is named
-  on the public page. *Accessibility*: a status region with a labelled
+  on the public page. **The picker does not offer a type that occupies
+  nothing** (D-REG-34, #626): one whose grants hold neither an admission nor
+  a seating grant never shows (D-REG-33), so `editorContext()` filters on
+  `RegistrationType::occupiesCapacity()` — the filter `PublicTicketStats`
+  applies — and the 2000-type limit counts the offered types. A stored block
+  that already selects only such types is not rewritten and keeps rendering
+  nothing; the editor ticks nothing for them, its placeholder says the block
+  shows nothing (not "one sum over every type"), the next tick drops the
+  orphaned ids, and "Clear" stays available while a selection is stored. *Accessibility*: a status region with a labelled
   heading, every figure printed as text beside a decorative bar, colour never
   the only carrier of a state, design tokens only, the sale start through the
   shared date helpers in the reader's zone.

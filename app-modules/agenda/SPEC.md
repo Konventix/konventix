@@ -142,6 +142,8 @@ public page already shows (design §8, amended 2026-09-23).
 
 **Propagated (0.21.0, #332):** `CompetitionDetailsChanged` updates the name, slug and event of an existing block. On an event move the organizer's selection in the old programme is deleted, not re-keyed; the new programme's organizer decides placement. The start still travels on `CompetitionRescheduled`.
 
+**One row per competition, found by `competition_id` alone (0.35.4, #605, Round 16).** `agenda_competitions` is unique on `competition_id`, a ULID Competition mints, so `ProjectProgrammeCompetition` finds its row by that column and nothing else, in every handler: a competition published or announced again under another brand id (a replay, a fixture, `competition:announce-competitions`) updates its row and takes the payload's brand and facts instead of inserting a second row the index refuses. The other lifecycle events find the row the same way, whatever brand they name, and the old programme's selection on an event move is deleted by its own unique key, `(event_id, competition_id)`. A writer that inserts between the read and the write meets the unique violation in a savepoint and the row it left is updated instead (the shape of `ProjectEventSchedule`, #589).
+
 **The backfill can race a live change.** `competition:announce-competitions`
 reads a chunk of competitions before it emits, so a publish, unpublish or
 reschedule landing in between can be overwritten by the stale

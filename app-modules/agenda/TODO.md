@@ -41,6 +41,17 @@ is waiting on anything here:
 
 ## Done
 
+- [x] **The competition projection finds its row by the unique key** (0.35.4,
+      #605, Round 16). `ProjectProgrammeCompetition` looked a block up by
+      `brand_id` and `competition_id`, but `agenda_competitions` is unique on
+      `competition_id` alone: a competition announced again under another
+      brand id inserted a second row and the listener failed on the index. It
+      now finds the row by `competition_id`, takes the payload's brand and
+      facts, deletes an old programme's selection by `(event_id,
+      competition_id)`, and meets a concurrent insert as a unique violation in
+      a savepoint. Pest: same competition twice and re-announced under another
+      brand, the lifecycle events under another brand, a repaired event move,
+      and a rival insert between the read and the write.
 - [x] **The board's Agenda coupling** (#364, competition board design §8.2,
       §8.3). A published item can carry a pause flag (`stop`/`slow`, both
       times required) that `Listeners\ProjectAgendaPause`, ungated on

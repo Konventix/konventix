@@ -132,13 +132,61 @@ describe('TicketStatsEditor', () => {
         expect(counted.text()).not.toContain('is named on the public page');
     });
 
-    it('says so when the event has no registration types, or the brand offered no options', () => {
+    it('says so when the event has no registration types that grant an admission or a seat, or the brand offered no options', () => {
         expect(mountEditor(value({ eventId: 'e3' })).text()).toContain(
-            'This event has no registration types yet.',
+            'This event has no registration types that grant an admission or a seat yet.',
         );
         expect(mountEditor(value(), null).text()).toContain(
-            'This event has no registration types yet.',
+            'This event has no registration types that grant an admission or a seat yet.',
         );
+    });
+
+    describe('a stored selection of a type the picker no longer offers (D-REG-34)', () => {
+        it('ticks nothing for it, says the block shows nothing, and drops it with the next tick', async () => {
+            const wrapper = mountEditor(
+                value({ registrationTypeIds: ['grantless'] }),
+            );
+            const boxes = wrapper.findAll('input[type="checkbox"]');
+
+            expect(boxes).toHaveLength(2);
+            expect(
+                boxes.every(
+                    (box) => !(box.element as HTMLInputElement).checked,
+                ),
+            ).toBe(true);
+            expect(
+                wrapper.get('[data-test="ticket-stats-placeholder"]').text(),
+            ).toContain(
+                'The selected registration types are no longer offered, so this block shows nothing.',
+            );
+
+            await boxes[0].setValue(true);
+
+            expect(wrapper.emitted('update:modelValue')?.[0][0]).toMatchObject({
+                registrationTypeIds: ['a'],
+            });
+        });
+
+        it('can still be cleared when the event offers no type at all', async () => {
+            const wrapper = mountEditor(
+                value({ eventId: 'e3', registrationTypeIds: ['grantless'] }),
+            );
+            const buttons = wrapper.findAll('button');
+
+            expect(buttons.map((button) => button.text())).toEqual(['Clear']);
+
+            await buttons[0].trigger('click');
+
+            expect(wrapper.emitted('update:modelValue')?.[0][0]).toMatchObject({
+                registrationTypeIds: [],
+            });
+        });
+
+        it('offers no buttons for an event with no types and no stored selection', () => {
+            expect(
+                mountEditor(value({ eventId: 'e3' })).findAll('button'),
+            ).toHaveLength(0);
+        });
     });
 
     it('asks for an event first', () => {

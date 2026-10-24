@@ -25,7 +25,15 @@ models (lessons-from-lancore #1); this one imports none.
   The legacy match ignores case; the canonical one does not.
 - **Event lifecycle** as explicit states with transitions modelled as Actions:
   draft, announced, published, running, concluded, archived — plus cancellation
-  as a first-class transition with a reason, not a soft delete.
+  as a first-class transition with a reason, not a soft delete. **Concluding
+  (D-EVT-17)** is legal from `running`, and from `published` or `announced`
+  once the event's end has passed (`Event::hasEnded()`: the wall-clock end read
+  in the event's zone, ADR-0027, is not after now). It goes in one step: no
+  `StartEvent`, no `EventStarted`, the same `EventConcluded`. Before the end,
+  `published` and `announced` cannot conclude (`IllegalEventStateTransitionException`);
+  `draft`, `concluded`, `archived` and `cancelled` never can. The console
+  dashboard offers "Conclude" for such an event, so a past event that was never
+  started needs no detour through "Start".
 - **Venue** as a sub-concept of Event: postal address, geo coordinates of the
   building *and* of its entrance, access and arrival notes, how to get there by
   public transport, opening times of the site, parking spots and loading zones
@@ -156,7 +164,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `EventStarted` | Published → Running — doors open, an explicit operator transition (never clock-derived) | `event_id`, `brand_id`, `started_at` | implemented |
 | `EventRescheduled` | Start, end or timezone changes | `event_id`, `brand_id`, `starts_at`, `ends_at`, `timezone` | implemented |
 | `EventCancelled` | The event will not take place | `event_id`, `brand_id`, `reason_code`, `cancelled_at` | implemented |
-| `EventConcluded` | The event has ended | `event_id`, `brand_id`, `concluded_at` | implemented |
+| `EventConcluded` | The event has ended: concluded from `running`, or from `published`/`announced` once its end has passed (D-EVT-17), in one step without `EventStarted`. Closes the event for ticket self-service (ADR-0092) | `event_id`, `brand_id`, `concluded_at` | implemented |
 | `EventArchived` | The event is closed for all operations | `event_id`, `brand_id`, `archived_at` | implemented |
 | `EventDaysChanged` | The event's day set changed (D-ADM-04). Always carries the COMPLETE current set — consumers replace, never patch | `event_id`, `brand_id`, `days` (list of `{day_id, date, sequence, label, day_ends_at}` — `day_ends_at` (`HH:MM`, nullable) joined the day entry additively for the live hub, D-HUB-01) | implemented |
 | `EventReentryPolicyChanged` | The re-entry knob changed, **and at creation** — a consumer that hears only about changes never learns the policy of an event that was right from the start. Exists because ADR-0033 needs the policy decidable at a door with no network, and Admission may not read this module's models (ADR-0004). Carries the complete current value, like `EventDaysChanged` | `event_id`, `brand_id`, `reentry_policy` | implemented |

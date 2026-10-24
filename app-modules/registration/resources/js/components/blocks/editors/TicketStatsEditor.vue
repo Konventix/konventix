@@ -166,7 +166,11 @@ function visibilityLabel(
                 }}
             </p>
             <p v-if="available.length === 0" class="text-sm text-text-muted">
-                {{ $t('This event has no registration types yet.') }}
+                {{
+                    $t(
+                        'This event has no registration types that grant an admission or a seat yet.',
+                    )
+                }}
             </p>
             <label
                 v-for="type in available"
@@ -192,8 +196,15 @@ function visibilityLabel(
                     >{{ visibilityLabel(type.visibility) }}</span
                 >
             </label>
-            <div v-if="available.length > 0" class="flex flex-wrap gap-2">
+            <div
+                v-if="
+                    available.length > 0 ||
+                    props.modelValue.registrationTypeIds.length > 0
+                "
+                class="flex flex-wrap gap-2"
+            >
                 <Button
+                    v-if="available.length > 0"
                     type="button"
                     variant="secondary"
                     size="sm"
