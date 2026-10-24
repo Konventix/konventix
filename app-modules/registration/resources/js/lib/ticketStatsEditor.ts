@@ -54,6 +54,12 @@ export function namesAHiddenType(
 
 /**
  * One sentence on what the block will show, for the editor's placeholder.
+ *
+ * A stored selection can name a type the picker no longer offers (a type
+ * that grants neither an admission nor a seat, D-REG-34, or one that is
+ * gone): the page counts none of those, so a selection that is only such
+ * types shows nothing — and the sentence says so instead of promising the
+ * sum over every type.
  */
 export function editorSummary(
     block: Block,
@@ -79,6 +85,10 @@ export function editorSummary(
                       'Tickets sold for :event, one line per registration type: :types.',
                       { event: eventName, types: names },
                   );
+    } else if (names === '' && block.registrationTypeIds.length > 0) {
+        scope = trans(
+            'The selected registration types are no longer offered, so this block shows nothing.',
+        );
     } else {
         scope =
             names === ''
