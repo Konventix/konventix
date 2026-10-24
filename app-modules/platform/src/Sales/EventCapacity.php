@@ -17,7 +17,9 @@ namespace Konventix\Platform\Sales;
  * `forEvent()` answers null when there is nothing honest to show: the event
  * is not listed publicly (`EventSummary::listedPublicly()`, a draft's sales
  * never reach a public page), it has no registration types, or it has no
- * ceiling (a type that draws on no quota, or a total of zero).
+ * ceiling (a type that grants an admission or a seat and draws on no quota, or
+ * a total of zero; a type that grants neither occupies nothing and is left out
+ * of the figures, D-REG-33).
  *
  * The default binding (`NoEventCapacity`) answers null for every event, so an
  * instance without Registration shows no bar — it fails closed.

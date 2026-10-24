@@ -21,8 +21,9 @@ use Konventix\Registration\Models\EventSummary;
  * Like the `ticket-stats` block it owes the listing rule `/shop` owes
  * (`EventSummary::scopeListedPublicly()`): a draft or an unlisted event's
  * sales never reach a public page. Null — no bar — when the event is not
- * listed, has no registration types, or has no ceiling (a type that draws on
- * no quota, or a total of zero).
+ * listed, has no registration types, or has no ceiling (a type that grants an
+ * admission or a seat and draws on no quota, or a total of zero). A type that
+ * grants neither occupies nothing and is not counted (D-REG-33).
  */
 final class RegistrationEventCapacity implements EventCapacity
 {

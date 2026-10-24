@@ -21,7 +21,10 @@ use Konventix\Platform\Enums\BlockEditorSurface;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Registration\Blocks\TicketStatsBlock;
+use Konventix\Registration\Data\GrantData;
+use Konventix\Registration\Enums\GrantKind;
 use Konventix\Registration\Enums\RegistrationVisibility;
+use Konventix\Registration\Enums\SeatingMode;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
@@ -107,6 +110,26 @@ function ticketStatsResolve(EventSummary $summary, array $data = []): array
         'label' => null,
         ...$data,
     ]);
+}
+
+/**
+ * The grants of a type, by what they hold (D-REG-33): `none` and `claim`
+ * grant neither an admission nor a seat, so the type occupies nothing.
+ *
+ * @return list<GrantData>
+ */
+function ticketStatsGrants(string $case): array
+{
+    return match ($case) {
+        'none' => [],
+        'claim' => [new GrantData(kind: GrantKind::ResourceClaim, role: 'booth', quantity: 1)],
+        'seat' => [new GrantData(kind: GrantKind::Seating, role: 'visitor', quantity: 1, resourceTypeIds: [(string) Str::ulid()], seatingMode: SeatingMode::Pick)],
+        'admission and claim' => [
+            new GrantData(kind: GrantKind::Admission, role: 'exhibitor', quantity: 2),
+            new GrantData(kind: GrantKind::ResourceClaim, role: 'booth', quantity: 1),
+        ],
+        default => throw new InvalidArgumentException($case),
+    };
 }
 
 /**
@@ -321,6 +344,110 @@ it('has no total and nothing left to count down when a selected type draws on no
     expect($sum)->toBe(['sold' => 5, 'total' => null, 'available' => null, 'state' => 'on-sale'])
         ->and($rows['Capped'])->toMatchArray(['total' => 5, 'available' => 4])
         ->and($rows['Open'])->toBe(['sold' => 4, 'total' => null, 'available' => null, 'state' => 'on-sale']);
+});
+
+it('leaves a type that grants neither an admission nor a seat out of the event sum — its missing quota takes no ceiling away', function (string $case): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend');
+    // The prod case (SX31): an invite-only "test" type whose sale ended, no grants, one approved registration, no quota.
+    $test = ticketStatsType($summary, 'Test', [
+        'grants' => ticketStatsGrants($case),
+        'visibility' => RegistrationVisibility::InviteOnly,
+        'sales_end' => Carbon::now()->subDay(),
+    ]);
+    ticketStatsSell($weekend, 5);
+    ticketStatsSell($test, 1, 'approved');
+    ticketStatsQuota(100, 5, [$weekend]);
+
+    $sum = ticketStatsFigures(ticketStatsResolve($summary))['event'];
+    $rows = ticketStatsFigures(ticketStatsResolve($summary, ['mode' => 'types', 'registrationTypeIds' => [$weekend->id, $test->id]]));
+
+    // The ceiling of the remaining types, and not the one sold unit of the grantless type.
+    expect($sum)->toBe(['sold' => 5, 'total' => 100, 'available' => 95, 'state' => 'on-sale'])
+        ->and(array_keys($rows))->toBe(['Weekend']);
+})->with([
+    'no grants at all' => ['none'],
+    'a resource claim only' => ['claim'],
+]);
+
+it('does not let a type that takes no place add its quota, its sale window or its state to the sum', function (): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend', ['sales_end' => Carbon::now()->subDay()]);
+    // On sale and drawing on a small quota of its own, but it occupies nothing.
+    $booth = ticketStatsType($summary, 'Booth', ['grants' => ticketStatsGrants('claim')]);
+    ticketStatsSell($weekend, 5);
+    ticketStatsSell($booth, 2);
+    ticketStatsQuota(100, 5, [$weekend]);
+    ticketStatsQuota(2, 2, [$booth]);
+
+    // 100, not 102; and the sale of the weekend is over: the open booth sale does not keep the sum "on sale".
+    expect(ticketStatsFigures(ticketStatsResolve($summary))['event'])
+        ->toBe(['sold' => 5, 'total' => 100, 'available' => 95, 'state' => 'after-sale']);
+});
+
+it('still has no ceiling when a type that grants an admission or a seat draws on no quota', function (string $case): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $capped = ticketStatsType($summary, 'Capped');
+    $open = ticketStatsType($summary, 'Open', ['grants' => ticketStatsGrants($case)]);
+    $test = ticketStatsType($summary, 'Test', ['grants' => ticketStatsGrants('none')]);
+    ticketStatsSell($capped, 2);
+    ticketStatsSell($open, 3);
+    ticketStatsSell($test, 4);
+    ticketStatsQuota(10, 2, [$capped]);
+
+    expect(ticketStatsFigures(ticketStatsResolve($summary))['event'])
+        ->toBe(['sold' => 5, 'total' => null, 'available' => null, 'state' => 'on-sale']);
+})->with([
+    'an admission' => ['admission and claim'],
+    'a seat without an admission' => ['seat'],
+]);
+
+it('shows nothing for a selection of only types that take no place, and leaves them out of a mixed one', function (): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend');
+    $test = ticketStatsType($summary, 'Test', ['grants' => ticketStatsGrants('none')]);
+    $booth = ticketStatsType($summary, 'Booth', ['grants' => ticketStatsGrants('claim')]);
+    ticketStatsSell($weekend, 3);
+    ticketStatsSell($test, 1);
+    ticketStatsQuota(20, 3, [$weekend]);
+
+    $notFound = ['found' => false, 'heading' => null, 'display' => 'numbers', 'rows' => []];
+
+    expect(ticketStatsResolve($summary, ['registrationTypeIds' => [$test->id, $booth->id]]))->toBe($notFound)
+        ->and(ticketStatsResolve($summary, ['mode' => 'types', 'registrationTypeIds' => [$test->id]]))->toBe($notFound)
+        ->and(ticketStatsResolve($summary, ['mode' => 'types', 'display' => 'status', 'registrationTypeIds' => [$test->id, $booth->id]]))->toBe($notFound)
+        ->and(ticketStatsFigures(ticketStatsResolve($summary, ['registrationTypeIds' => [$test->id, $weekend->id]]))['event'])
+        ->toBe(['sold' => 3, 'total' => 20, 'available' => 17, 'state' => 'on-sale']);
+});
+
+it('shows nothing for an event whose types all take no place', function (): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $test = ticketStatsType($summary, 'Test', ['grants' => ticketStatsGrants('none')]);
+    ticketStatsSell($test, 2);
+
+    expect(ticketStatsResolve($summary))->toBe(['found' => false, 'heading' => null, 'display' => 'numbers', 'rows' => []]);
+});
+
+it('counts a type again once it is granted an admission — the grants are read when the snapshot is computed', function (): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend');
+    $test = ticketStatsType($summary, 'Test', ['grants' => ticketStatsGrants('none')]);
+    ticketStatsSell($weekend, 5);
+    ticketStatsSell($test, 1);
+    ticketStatsQuota(100, 5, [$weekend]);
+
+    expect(ticketStatsFigures(ticketStatsResolve($summary))['event'])->toMatchArray(['sold' => 5, 'total' => 100]);
+
+    // A write to a type moves the event's cache scope (`InvalidateShopOffers`), so no TTL wait.
+    $test->update(['grants' => ticketStatsGrants('seat')]);
+
+    expect(ticketStatsFigures(ticketStatsResolve($summary))['event'])->toMatchArray(['sold' => 6, 'total' => null, 'available' => null]);
 });
 
 it('says sold out when nothing is left, and only a few left at or below the threshold', function (): void {
