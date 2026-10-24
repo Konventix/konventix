@@ -206,10 +206,15 @@
       /my/seatplans/{event}/{plan}/profile-links` (`PublicSeatProfileLinks`,
       throttled, answers only for handles the cached occupancy names).
       `PublicSeatProfileLinksTest`, `RowDisplayPublicTest`, vitest.
-      Follow-ups: the list view's handles keep the guest links (the card is
-      where a member's rule applies); the endpoint has no metric (a read behind
-      `auth` and a throttle); a card for the console's plan is not wanted (its
-      own panel stays).
+      Follow-ups: the endpoint has no metric (a read behind `auth` and a
+      throttle); a card for the console's plan is not wanted (its own panel
+      stays).
+- [x] The list view of the public seat plan links handles per viewer (0.35.4,
+      #627, D-RES-19): the block asks `profile-links` for the handles on the open
+      list in chunks of 25 (`usePublicSeatplan.requestProfileLinks()`), the
+      list shows the viewer's answer by the card's rule (`viewerSeatNames()`),
+      a refresh asks again (for the open card's handle too), a guest asks
+      nothing and a failure keeps the guest links. Vitest only; no server change.
 - [ ] Follow-ups of the public seat plan: the demo seeds the event's switch on
       and, since 0.35.2, one opted-in occupant (the clan's buyer, who holds a
       ticket of the row ticket and picked its first seat,

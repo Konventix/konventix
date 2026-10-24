@@ -991,6 +991,22 @@ unchanged.
   client (`usePublicSeatplan.requestProfileLinks()`) asks once per handle per
   occupancy, never as a guest, keeps the guest link on any failure and
   forgets the answers when the names are replaced.
+- *The same rule in the list view* (D-RES-19, 0.35.4). While the list is open the
+  block asks the same endpoint for every handle on it — the open card's handle
+  first — and `viewerSeatNames()` puts the viewer's answer on the list's names
+  by the rule the card uses (`seatCardProfileUrl()`: the answer replaces the
+  guest link, `null` included; no answer, the guest link). The endpoint takes 25
+  handles a call, so `requestProfileLinks()` asks in chunks of
+  `PROFILE_LINKS_CHUNK` (25), one after the other; a failed chunk (429 included)
+  ends the chain, keeps the guest links and frees its handles and the unasked
+  ones to be asked again when the list is opened again. A refresh that replaces
+  the names asks again for the list's handles and for the open card's, which the
+  card had not done before. No server change: the endpoint, its limit of 25 and
+  its throttle (60 calls a minute) are as D-RES-18 made them; a list of more than
+  1,500 named handles would meet the throttle and keep guest links for the rest.
+  Tests: vitest for `viewerSeatNames()`, `requestProfileLinks()`'s chunks and
+  failures (`usePublicSeatplan.test.ts`) and the list through the block
+  (`PublicSeatplanBlockCard.test.ts`).
 - Tests: `PublicSeatProfileLinksTest` (visibility matrix, omitted handles, switch
   off, consent withdrawn, ambiguity, validation, headers and no identity, query
   count, throttle), `RowDisplayPublicTest` (the label, one query), vitest for
@@ -1003,8 +1019,7 @@ per plan (the endpoints know no block; the switch is the event's), several
 plans in one block,
 choosing or booking a seat on the public page (the picker stays in the
 purchase flow), rotating the public plan, a card on the console's plan (its own
-panel stays), the profile links of the list view's handles per viewer (the list
-keeps the guest links; the card is where the viewer's rule applies).
+panel stays).
 
 ## Row tickets (planned for 0.35.0 — ADR-0090)
 
