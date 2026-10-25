@@ -115,7 +115,7 @@ const offered = computed(() => props.assignment?.state === 'offered');
                     :aria-describedby="describedBy"
                     @click="emit('release')"
                 >
-                    {{ $t('Release') }}
+                    {{ $t('Release from shift') }}
                 </Button>
             </template>
         </template>

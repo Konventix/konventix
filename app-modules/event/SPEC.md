@@ -34,6 +34,9 @@ models (lessons-from-lancore #1); this one imports none.
   `draft`, `concluded`, `archived` and `cancelled` never can. The console
   dashboard offers "Conclude" for such an event, so a past event that was never
   started needs no detour through "Start".
+  **Archiving** is legal from `concluded` and from `cancelled`, and the console
+  dashboard offers "Archive" for both: a called-off event is put away the same
+  way as one that took place.
 - **Venue** as a sub-concept of Event: postal address, geo coordinates of the
   building *and* of its entrance, access and arrival notes, how to get there by
   public transport, opening times of the site, parking spots and loading zones

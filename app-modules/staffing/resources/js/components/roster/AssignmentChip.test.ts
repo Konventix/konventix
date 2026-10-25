@@ -30,14 +30,14 @@ describe('AssignmentChip own chip (#371)', () => {
     it('lets a lead without claim-own-shifts release their own chip', () => {
         const wrapper = mountChip({ canGiveBack: false, canManage: true });
 
-        expect(wrapper.text()).toContain('Release');
+        expect(wrapper.text()).toContain('Release from shift');
     });
 
     it('offers a helper only the give-back on their own chip', () => {
         const wrapper = mountChip({ canGiveBack: true, canManage: false });
 
         expect(wrapper.text()).toContain('Give back');
-        expect(wrapper.text()).not.toContain('Release');
+        expect(wrapper.text()).not.toContain('Release from shift');
     });
 
     it('offers nothing when the viewer can neither give back nor manage', () => {
