@@ -29,10 +29,38 @@ namespace Database\Seeders\Demo\Showcase;
  *   events this run created; every write is guarded by "exists → skip",
  *   never an upsert over what an operator may have changed.
  * - Writes go through the production Actions, dispatched as
- *   `$context->as('<module>')` (the system actor `<module>:showcase-seed`);
- *   a factory only where no Action exists, said in a comment. The
- *   production image ships without Faker (ADR-0049 §1), and staging is
- *   seeded from it: a factory or `fake()` call fails there.
+ *   `$context->as('<module>')` (the system actor `<module>:showcase-seed`).
+ * - No factory and no Faker, not even where no Action exists: the
+ *   production image ships without `require-dev` (ADR-0049 §1), staging is
+ *   seeded from it, and a `::factory()` or `fake()` call fails there
+ *   part-way through a run. Where no Action exists, write the model the way
+ *   the module would (`new Model([...])->save()`), and say so in a comment.
+ *   `tests/Unit/ArchitectureTest.php` refuses a factory, `Factory::new()`,
+ *   `fake()` or `Faker\` anywhere under `Showcase/`.
+ * - The older demo seeders may be reused only through methods that reach
+ *   no factory either. The same test follows every call the showcase makes
+ *   into them, through their own methods and the demo seeders they are built
+ *   with. Factory-free today (2026-10-25), most of them shaped for the
+ *   archetype brands, so read one before reusing it:
+ *   `DemoUserSeeder::enrol()`, `::pendingCount()`; `DemoMediaSeeder::handle()`;
+ *   `DemoAdmissionSeeder::seedSigningKey()`;
+ *   `DemoCommerceSeeder::seedBookkeepingSettings()`, `::seedShop()`;
+ *   `DemoResourcesSeeder::seedPlan()`, `::seedPickupPoint()`,
+ *   `::seedClanRow()`, `::seedNamedClanSeat()`, `::seedFloorPlanBookings()`,
+ *   `::seedSeatClaims()`; `DemoPlatformSeeder::seedRoles()`,
+ *   `::retroNineties()`; `DemoEventSeeder::handle()`; `DemoFaqSeeder::handle()`;
+ *   `DemoGallerySeeder::handle()`; `DemoGameOpsSeeder::handle()`;
+ *   `DemoSponsoringSeeder::handle()`, `::selectFor()`, `::selectForCompetitions()`.
+ *   Never `DemoPlatformSeeder::seedFooter()`, `::seedThemeCatalogue()` or
+ *   `::seedFavorites()`: they are factory-free but operator-wide (D-DEMO-06),
+ *   and the test refuses them too. Factory-bound, so unusable:
+ *   `DemoUserSeeder::handle()`, `DemoRegistrationSeeder::handle()`,
+ *   `DemoCommerceSeeder::handle()`, `::seedSettlementAccounts()`,
+ *   `::seedPickupOrder()`, `DemoAdmissionSeeder::handle()`,
+ *   `DemoCompetitionSeeder::handle()`, `DemoComplianceSeeder::handle()`,
+ *   `DemoContentSeeder::handle()`, `DemoMessagingSeeder::handle()`,
+ *   `DemoResourcesSeeder::seedCatalogue()`, `DemoStaffingSeeder::handle()`,
+ *   `DemoStaticPageSeeder::handle()`, `DemoRushSeeder::handle()`.
  * - Only the demo brand, the showcase accounts (`@demo.konventix.invalid`)
  *   and rows owned by them. Never another brand, never an operator-wide
  *   setting (D-DEMO-06).
