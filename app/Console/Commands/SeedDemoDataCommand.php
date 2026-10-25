@@ -26,6 +26,11 @@ use Database\Seeders\Demo\DemoStaffingSeeder;
 use Database\Seeders\Demo\DemoStaticPageSeeder;
 use Database\Seeders\Demo\DemoUserSeeder;
 use Database\Seeders\Demo\EventArchetype;
+use Database\Seeders\Demo\Showcase\Persona;
+use Database\Seeders\Demo\Showcase\ShowcaseOptions;
+use Database\Seeders\Demo\Showcase\ShowcaseRefused;
+use Database\Seeders\Demo\Showcase\ShowcaseReport;
+use Database\Seeders\Demo\Showcase\ShowcaseSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
 use Illuminate\Queue\Events\JobProcessed;
@@ -43,11 +48,18 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Resources\Models\Plan;
 
 use function Laravel\Prompts\confirm;
+use function Laravel\Prompts\error;
 use function Laravel\Prompts\info;
 use function Laravel\Prompts\intro;
+use function Laravel\Prompts\note;
 use function Laravel\Prompts\outro;
 use function Laravel\Prompts\progress;
+
+use Laravel\Prompts\Prompt;
+
+use function Laravel\Prompts\table;
 use function Laravel\Prompts\text;
+use function Laravel\Prompts\warning;
 
 use Spatie\Permission\PermissionRegistrar;
 
@@ -83,6 +95,14 @@ use Spatie\Permission\PermissionRegistrar;
  *
  * Everything runs through the production Actions rather than writing rows,
  * so the demo data is the output of the same code paths a real event uses.
+ *
+ * `--showcase` seeds the showcase brand "Konventix Demo" instead (decision
+ * log Round 19, `Database\Seeders\Demo\Showcase\ShowcaseSeeder`): additive,
+ * idempotent and safe on a real instance such as staging. On its own it runs
+ * nothing of the above — no `db:seed`, no operator legal texts, theme
+ * catalogue, favorites or footer, no archetype brands, no backfills over
+ * every brand — and it refuses production outright. With `--default` it
+ * runs after the default set, for a local instance holding both.
  */
 class SeedDemoDataCommand extends Command
 {
@@ -91,7 +111,11 @@ class SeedDemoDataCommand extends Command
     protected $signature = 'konventix:seed
         {--default : Seed the default demo set without asking questions}
         {--fresh : Wipe and re-migrate the database first}
-        {--rush : Also seed the rush fixture (ADR-0047 point 6) — a brand, a capacity-capped ticket and 1,200 members for tests/Load/ticket-rush.js. Additive; skips the interactive archetype prompts on its own}';
+        {--rush : Also seed the rush fixture (ADR-0047 point 6) — a brand, a capacity-capped ticket and 1,200 members for tests/Load/ticket-rush.js. Additive; skips the interactive archetype prompts on its own}
+        {--showcase : Seed the showcase brand "Konventix Demo" (decision log Round 19). On its own it seeds nothing else and is safe on a real instance; with --default, both}
+        {--host='.ShowcaseOptions::DEFAULT_HOST.' : The showcase brand\'s primary host}
+        {--operator= : The ULID of the operator the showcase brand belongs to; needed only when there are several}
+        {--reset-persona-password : Give the seven showcase personas a new shared password}';
 
     protected $description = 'Seed demo data across every module — interactive unless --default';
 
@@ -143,6 +167,14 @@ class SeedDemoDataCommand extends Command
 
     public function handle(): int
     {
+        $refusal = $this->showcaseRefusal();
+
+        if ($refusal !== null) {
+            error($refusal);
+
+            return self::FAILURE;
+        }
+
         if (! $this->confirmToProceed()) {
             return self::FAILURE;
         }
@@ -151,6 +183,16 @@ class SeedDemoDataCommand extends Command
 
         $this->resolveSeeders();
         $this->keepBrandPinnedAcrossJobs();
+
+        if ($this->option('showcase') && ! $this->option('default')) {
+            // Only a local checkout serves media off the `public/storage`
+            // symlink; an image's filesystem is not the place to make one.
+            if (app()->environment('local')) {
+                $this->linkPublicStorage();
+            }
+
+            return $this->seedShowcase();
+        }
 
         if ($this->option('fresh') && ! $this->wipeDatabase()) {
             return self::FAILURE;
@@ -242,6 +284,12 @@ class SeedDemoDataCommand extends Command
         $this->brandContext->forget();
         app(PermissionRegistrar::class)->setPermissionsTeamId(null);
 
+        if ($this->option('showcase') && $this->seedShowcase() !== self::SUCCESS) {
+            return self::FAILURE;
+        }
+
+        $this->reclaimPromptOutput();
+
         outro(sprintf(
             'Done. Log in as admin@konventix.test / password on http://%s — brands: %s',
             Operator::query()->value('admin_host') ?? 'admin.localhost',
@@ -280,6 +328,125 @@ class SeedDemoDataCommand extends Command
         $this->messaging = app(DemoMessagingSeeder::class);
         $this->staticPages = app(DemoStaticPageSeeder::class);
         $this->brandContext = app(BrandContext::class);
+    }
+
+    /**
+     * Why `--showcase` may not run as asked, or null. Checked before
+     * `confirmToProceed()`, which would only prompt in production (D-DEMO-05:
+     * the showcase never runs there, whatever the answer), and before
+     * anything is written.
+     */
+    private function showcaseRefusal(): ?string
+    {
+        if (! $this->option('showcase')) {
+            return null;
+        }
+
+        if (app()->environment('production')) {
+            return 'konventix:seed --showcase refuses to run in production (D-DEMO-05). Seed staging or a local instance.';
+        }
+
+        if (! $this->option('default') && ($this->option('fresh') || $this->option('rush'))) {
+            return '--showcase runs on its own or together with --default; --fresh and --rush need --default.';
+        }
+
+        return null;
+    }
+
+    /**
+     * The showcase run (`ShowcaseSeeder`) with this command's `inBrand()`,
+     * so `keepBrandPinnedAcrossJobs()` re-pins the demo brand after every
+     * synchronous job exactly as it does for the archetype brands.
+     */
+    private function seedShowcase(): int
+    {
+        $this->reclaimPromptOutput();
+
+        info('Seeding the showcase brand…');
+
+        try {
+            $report = app(ShowcaseSeeder::class)->run(
+                new ShowcaseOptions(
+                    host: (string) $this->option('host'),
+                    operatorId: is_string($this->option('operator')) && $this->option('operator') !== '' ? $this->option('operator') : null,
+                    resetPersonaPassword: (bool) $this->option('reset-persona-password'),
+                ),
+                inBrand: $this->inBrand(...),
+                note: fn (string $line) => $this->line('  '.$line),
+            );
+        } catch (ShowcaseRefused $refused) {
+            error($refused->getMessage());
+
+            return self::FAILURE;
+        } finally {
+            $this->currentBrand = null;
+            $this->brandContext->forget();
+            app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+        }
+
+        $this->reclaimPromptOutput();
+        $this->printShowcaseReport($report);
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * Points Laravel Prompts back at this command's output. Prompts keeps
+     * its output in a static, and every command that runs sets it to its own:
+     * `DatabaseSeeder` calls `Artisan::call('permissions:sync')` without an
+     * output, so from then on every `info()`, `table()` and `outro()` of this
+     * run went into that call's discarded buffer — the showcase's persona
+     * password, shown only once, included.
+     */
+    private function reclaimPromptOutput(): void
+    {
+        Prompt::setOutput($this->output);
+    }
+
+    /**
+     * The end of a showcase run: the brand's address, its events with their
+     * stages, the persona logins and — once — their password.
+     */
+    private function printShowcaseReport(ShowcaseReport $report): void
+    {
+        if ($report->nothingToDo()) {
+            info('Nothing to do: the demo brand, its events, the personas and the members all exist.');
+        }
+
+        info("{$report->brand->name}: {$report->url}");
+
+        table(
+            ['Event', 'Slug', 'State', 'Starts', ''],
+            array_map(fn (Event $event): array => [
+                $event->name,
+                $event->slug,
+                $event->state->value,
+                $event->starts_at->format('d.m.Y H:i'),
+                in_array($event->slug, $report->createdEventSlugs, true) ? 'new' : (in_array($event->slug, $report->concludedEventSlugs, true) ? 'concluded now' : ''),
+            ], $report->events),
+        );
+
+        table(
+            ['Login', 'Name', 'Role', 'For'],
+            array_map(fn (Persona $persona): array => [
+                $persona->email(),
+                $persona->displayName(),
+                $persona->roleName() ?? '—',
+                $persona->purpose(),
+            ], Persona::cases()),
+        );
+
+        if ($report->personaPassword === null) {
+            note('The personas exist; their password is unchanged. --reset-persona-password issues a new one.');
+
+            return;
+        }
+
+        $who = count($report->passwordPersonas) === count(Persona::cases())
+            ? 'all seven personas'
+            : implode(', ', array_map(fn (Persona $persona): string => $persona->email(), $report->passwordPersonas));
+
+        warning("Persona password for {$who} (shown only now): {$report->personaPassword}");
     }
 
     /**

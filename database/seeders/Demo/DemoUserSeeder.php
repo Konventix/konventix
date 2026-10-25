@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders\Demo;
 
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Support\Collection;
 use Konventix\Identity\Actions\LockUserAccount;
@@ -98,11 +99,29 @@ final class DemoUserSeeder
     {
         $user = User::factory()->create();
 
+        $this->enrol($brand, $user, now()->subDays(random_int(0, 365)));
+
+        return $user;
+    }
+
+    /**
+     * Makes an account a member of the brand the way a real first visit
+     * does, and tells the read models about both: the membership row,
+     * Identity's `UserRegistered` and the membership's
+     * `BrandMembershipProfileUpdated`. Shared with the showcase seed
+     * (`Showcase\ShowcasePeopleSeeder`), which creates its accounts without a
+     * factory and enrols them through here.
+     *
+     * Idempotent: an existing membership is kept as it is, and the two
+     * announcements are upserts downstream.
+     */
+    public function enrol(Brand $brand, User $user, CarbonInterface $firstSeenAt): BrandMembership
+    {
         // Brand context is set: the scope constrains the lookup and the
         // BelongsToBrand hook stamps brand_id (ADR-0010).
         $membership = BrandMembership::query()->firstOrCreate(
             ['user_id' => $user->getKey()],
-            ['first_seen_at' => now()->subDays(random_int(0, 365))],
+            ['first_seen_at' => $firstSeenAt],
         );
 
         $this->announce($brand, $user);
@@ -123,7 +142,7 @@ final class DemoUserSeeder
             updatedAt: now()->toIso8601String(),
         ));
 
-        return $user;
+        return $membership;
     }
 
     /**
