@@ -1,0 +1,397 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-500 -500 34000 26000" width="2000" height="1529" font-family="sans-serif">
+<rect x="-500" y="-500" width="34000" height="26000" fill="#fff"/>
+<polygon points="1000,1000 33000,1000 33000,25000 1000,25000" fill="#eef3fb" stroke="#6b86b3" stroke-width="20"/>
+<text x="1200" y="1450" font-size="400" text-anchor="start" fill="#222">Demo-Halle</text>
+<polygon points="2000,9500 11000,9500 11000,16600 2000,16600" fill="#eef3fb" stroke="#6b86b3" stroke-width="20"/>
+<text x="2200" y="9950" font-size="400" text-anchor="start" fill="#222">Clan-Bereich</text>
+<polygon points="25500,1000 33000,1000 33000,12000 25500,12000" fill="#eef3fb" stroke="#6b86b3" stroke-width="20"/>
+<text x="25700" y="1450" font-size="400" text-anchor="start" fill="#222">Bar &amp; Lounge</text>
+<polygon points="8000,1000 18000,1000 18000,3500 8000,3500" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="13000" y="2333" font-size="250" text-anchor="middle" fill="#222">Bühne</text>
+<polygon points="3500,1600 6700,1600 6700,2400 3500,2400" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="5100" y="2083" font-size="250" text-anchor="middle" fill="#222">Technik</text>
+<polygon points="19300,1600 22500,1600 22500,2400 19300,2400" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="20900" y="2083" font-size="250" text-anchor="middle" fill="#222">Turnierleitung</text>
+<ellipse cx="13000" cy="8700" rx="300" ry="300" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="13000" y="8783" font-size="250" text-anchor="middle" fill="#222">saeule-1</text>
+<ellipse cx="13000" cy="17700" rx="300" ry="300" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="13000" y="17783" font-size="250" text-anchor="middle" fill="#222">saeule-2</text>
+<polygon points="27000,2200 31500,2200 31500,3000 27000,3000" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="29250" y="2683" font-size="250" text-anchor="middle" fill="#222">Kaffeebar</text>
+<polygon points="27000,7000 28600,7000 28600,7800 27000,7800" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="27800" y="7483" font-size="250" text-anchor="middle" fill="#222">Lounge</text>
+<polygon points="29900,7000 31500,7000 31500,7800 29900,7800" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="30700" y="7483" font-size="250" text-anchor="middle" fill="#222">Lounge</text>
+<polygon points="11500,23000 14500,23000 14500,23800 11500,23800" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="13000" y="23483" font-size="250" text-anchor="middle" fill="#222">Einlass</text>
+<polygon points="16500,23000 18500,23000 18500,23800 16500,23800" fill="#d9d4cc" stroke="#7a6f60" stroke-width="20"/>
+<text x="17500" y="23483" font-size="250" text-anchor="middle" fill="#222">Infopoint</text>
+<polygon points="3500,2400 6700,2400 6700,3200 3500,3200" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="2500,5500 10500,5500 10500,7100 2500,7100" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="2500,10000 10500,10000 10500,11600 2500,11600" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="2500,14500 10500,14500 10500,16100 2500,16100" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="2500,19000 10500,19000 10500,20600 2500,20600" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="15500,5500 23500,5500 23500,7100 15500,7100" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="15500,10000 23500,10000 23500,11600 15500,11600" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="15500,14500 23500,14500 23500,16100 15500,16100" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="15500,19000 23500,19000 23500,20600 15500,20600" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="26000,15500 31900,15500 31900,17100 26000,17100" fill="none" stroke="#999" stroke-width="20" stroke-dasharray="80 60"/>
+<polygon points="3500,2400 4300,2400 4300,3200 3500,3200" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3900" y="2860" font-size="180" text-anchor="middle" fill="#222">O-1</text>
+<polygon points="4300,2400 5100,2400 5100,3200 4300,3200" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4700" y="2860" font-size="180" text-anchor="middle" fill="#222">O-2</text>
+<polygon points="5100,2400 5900,2400 5900,3200 5100,3200" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5500" y="2860" font-size="180" text-anchor="middle" fill="#222">O-3</text>
+<polygon points="5900,2400 6700,2400 6700,3200 5900,3200" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6300" y="2860" font-size="180" text-anchor="middle" fill="#222">O-4</text>
+<polygon points="2500,5500 3300,5500 3300,6300 2500,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="5960" font-size="180" text-anchor="middle" fill="#222">A-01</text>
+<polygon points="3300,5500 4100,5500 4100,6300 3300,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="5960" font-size="180" text-anchor="middle" fill="#222">A-02</text>
+<polygon points="4100,5500 4900,5500 4900,6300 4100,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="5960" font-size="180" text-anchor="middle" fill="#222">A-03</text>
+<polygon points="4900,5500 5700,5500 5700,6300 4900,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="5960" font-size="180" text-anchor="middle" fill="#222">A-04</text>
+<polygon points="5700,5500 6500,5500 6500,6300 5700,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="5960" font-size="180" text-anchor="middle" fill="#222">A-05</text>
+<polygon points="6500,5500 7300,5500 7300,6300 6500,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="5960" font-size="180" text-anchor="middle" fill="#222">A-06</text>
+<polygon points="7300,5500 8100,5500 8100,6300 7300,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="5960" font-size="180" text-anchor="middle" fill="#222">A-07</text>
+<polygon points="8100,5500 8900,5500 8900,6300 8100,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="5960" font-size="180" text-anchor="middle" fill="#222">A-08</text>
+<polygon points="8900,5500 9700,5500 9700,6300 8900,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="5960" font-size="180" text-anchor="middle" fill="#222">A-09</text>
+<polygon points="9700,5500 10500,5500 10500,6300 9700,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="5960" font-size="180" text-anchor="middle" fill="#222">A-10</text>
+<polygon points="2500,6300 3300,6300 3300,7100 2500,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="6760" font-size="180" text-anchor="middle" fill="#222">A-11</text>
+<polygon points="3300,6300 4100,6300 4100,7100 3300,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="6760" font-size="180" text-anchor="middle" fill="#222">A-12</text>
+<polygon points="4100,6300 4900,6300 4900,7100 4100,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="6760" font-size="180" text-anchor="middle" fill="#222">A-13</text>
+<polygon points="4900,6300 5700,6300 5700,7100 4900,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="6760" font-size="180" text-anchor="middle" fill="#222">A-14</text>
+<polygon points="5700,6300 6500,6300 6500,7100 5700,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="6760" font-size="180" text-anchor="middle" fill="#222">A-15</text>
+<polygon points="6500,6300 7300,6300 7300,7100 6500,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="6760" font-size="180" text-anchor="middle" fill="#222">A-16</text>
+<polygon points="7300,6300 8100,6300 8100,7100 7300,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="6760" font-size="180" text-anchor="middle" fill="#222">A-17</text>
+<polygon points="8100,6300 8900,6300 8900,7100 8100,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="6760" font-size="180" text-anchor="middle" fill="#222">A-18</text>
+<polygon points="8900,6300 9700,6300 9700,7100 8900,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="6760" font-size="180" text-anchor="middle" fill="#222">A-19</text>
+<polygon points="9700,6300 10500,6300 10500,7100 9700,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="6760" font-size="180" text-anchor="middle" fill="#222">A-20</text>
+<polygon points="2500,10000 3300,10000 3300,10800 2500,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="10460" font-size="180" text-anchor="middle" fill="#222">B-01</text>
+<polygon points="3300,10000 4100,10000 4100,10800 3300,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="10460" font-size="180" text-anchor="middle" fill="#222">B-02</text>
+<polygon points="4100,10000 4900,10000 4900,10800 4100,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="10460" font-size="180" text-anchor="middle" fill="#222">B-03</text>
+<polygon points="4900,10000 5700,10000 5700,10800 4900,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="10460" font-size="180" text-anchor="middle" fill="#222">B-04</text>
+<polygon points="5700,10000 6500,10000 6500,10800 5700,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="10460" font-size="180" text-anchor="middle" fill="#222">B-05</text>
+<polygon points="6500,10000 7300,10000 7300,10800 6500,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="10460" font-size="180" text-anchor="middle" fill="#222">B-06</text>
+<polygon points="7300,10000 8100,10000 8100,10800 7300,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="10460" font-size="180" text-anchor="middle" fill="#222">B-07</text>
+<polygon points="8100,10000 8900,10000 8900,10800 8100,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="10460" font-size="180" text-anchor="middle" fill="#222">B-08</text>
+<polygon points="8900,10000 9700,10000 9700,10800 8900,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="10460" font-size="180" text-anchor="middle" fill="#222">B-09</text>
+<polygon points="9700,10000 10500,10000 10500,10800 9700,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="10460" font-size="180" text-anchor="middle" fill="#222">B-10</text>
+<polygon points="2500,10800 3300,10800 3300,11600 2500,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="11260" font-size="180" text-anchor="middle" fill="#222">B-11</text>
+<polygon points="3300,10800 4100,10800 4100,11600 3300,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="11260" font-size="180" text-anchor="middle" fill="#222">B-12</text>
+<polygon points="4100,10800 4900,10800 4900,11600 4100,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="11260" font-size="180" text-anchor="middle" fill="#222">B-13</text>
+<polygon points="4900,10800 5700,10800 5700,11600 4900,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="11260" font-size="180" text-anchor="middle" fill="#222">B-14</text>
+<polygon points="5700,10800 6500,10800 6500,11600 5700,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="11260" font-size="180" text-anchor="middle" fill="#222">B-15</text>
+<polygon points="6500,10800 7300,10800 7300,11600 6500,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="11260" font-size="180" text-anchor="middle" fill="#222">B-16</text>
+<polygon points="7300,10800 8100,10800 8100,11600 7300,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="11260" font-size="180" text-anchor="middle" fill="#222">B-17</text>
+<polygon points="8100,10800 8900,10800 8900,11600 8100,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="11260" font-size="180" text-anchor="middle" fill="#222">B-18</text>
+<polygon points="8900,10800 9700,10800 9700,11600 8900,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="11260" font-size="180" text-anchor="middle" fill="#222">B-19</text>
+<polygon points="9700,10800 10500,10800 10500,11600 9700,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="11260" font-size="180" text-anchor="middle" fill="#222">B-20</text>
+<polygon points="2500,14500 3300,14500 3300,15300 2500,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="14960" font-size="180" text-anchor="middle" fill="#222">C-01</text>
+<polygon points="3300,14500 4100,14500 4100,15300 3300,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="14960" font-size="180" text-anchor="middle" fill="#222">C-02</text>
+<polygon points="4100,14500 4900,14500 4900,15300 4100,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="14960" font-size="180" text-anchor="middle" fill="#222">C-03</text>
+<polygon points="4900,14500 5700,14500 5700,15300 4900,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="14960" font-size="180" text-anchor="middle" fill="#222">C-04</text>
+<polygon points="5700,14500 6500,14500 6500,15300 5700,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="14960" font-size="180" text-anchor="middle" fill="#222">C-05</text>
+<polygon points="6500,14500 7300,14500 7300,15300 6500,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="14960" font-size="180" text-anchor="middle" fill="#222">C-06</text>
+<polygon points="7300,14500 8100,14500 8100,15300 7300,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="14960" font-size="180" text-anchor="middle" fill="#222">C-07</text>
+<polygon points="8100,14500 8900,14500 8900,15300 8100,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="14960" font-size="180" text-anchor="middle" fill="#222">C-08</text>
+<polygon points="8900,14500 9700,14500 9700,15300 8900,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="14960" font-size="180" text-anchor="middle" fill="#222">C-09</text>
+<polygon points="9700,14500 10500,14500 10500,15300 9700,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="14960" font-size="180" text-anchor="middle" fill="#222">C-10</text>
+<polygon points="2500,15300 3300,15300 3300,16100 2500,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="15760" font-size="180" text-anchor="middle" fill="#222">C-11</text>
+<polygon points="3300,15300 4100,15300 4100,16100 3300,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="15760" font-size="180" text-anchor="middle" fill="#222">C-12</text>
+<polygon points="4100,15300 4900,15300 4900,16100 4100,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="15760" font-size="180" text-anchor="middle" fill="#222">C-13</text>
+<polygon points="4900,15300 5700,15300 5700,16100 4900,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="15760" font-size="180" text-anchor="middle" fill="#222">C-14</text>
+<polygon points="5700,15300 6500,15300 6500,16100 5700,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="15760" font-size="180" text-anchor="middle" fill="#222">C-15</text>
+<polygon points="6500,15300 7300,15300 7300,16100 6500,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="15760" font-size="180" text-anchor="middle" fill="#222">C-16</text>
+<polygon points="7300,15300 8100,15300 8100,16100 7300,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="15760" font-size="180" text-anchor="middle" fill="#222">C-17</text>
+<polygon points="8100,15300 8900,15300 8900,16100 8100,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="15760" font-size="180" text-anchor="middle" fill="#222">C-18</text>
+<polygon points="8900,15300 9700,15300 9700,16100 8900,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="15760" font-size="180" text-anchor="middle" fill="#222">C-19</text>
+<polygon points="9700,15300 10500,15300 10500,16100 9700,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="15760" font-size="180" text-anchor="middle" fill="#222">C-20</text>
+<polygon points="2500,19000 3300,19000 3300,19800 2500,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="19460" font-size="180" text-anchor="middle" fill="#222">D-01</text>
+<polygon points="3300,19000 4100,19000 4100,19800 3300,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="19460" font-size="180" text-anchor="middle" fill="#222">D-02</text>
+<polygon points="4100,19000 4900,19000 4900,19800 4100,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="19460" font-size="180" text-anchor="middle" fill="#222">D-03</text>
+<polygon points="4900,19000 5700,19000 5700,19800 4900,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="19460" font-size="180" text-anchor="middle" fill="#222">D-04</text>
+<polygon points="5700,19000 6500,19000 6500,19800 5700,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="19460" font-size="180" text-anchor="middle" fill="#222">D-05</text>
+<polygon points="6500,19000 7300,19000 7300,19800 6500,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="19460" font-size="180" text-anchor="middle" fill="#222">D-06</text>
+<polygon points="7300,19000 8100,19000 8100,19800 7300,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="19460" font-size="180" text-anchor="middle" fill="#222">D-07</text>
+<polygon points="8100,19000 8900,19000 8900,19800 8100,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="19460" font-size="180" text-anchor="middle" fill="#222">D-08</text>
+<polygon points="8900,19000 9700,19000 9700,19800 8900,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="19460" font-size="180" text-anchor="middle" fill="#222">D-09</text>
+<polygon points="9700,19000 10500,19000 10500,19800 9700,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="19460" font-size="180" text-anchor="middle" fill="#222">D-10</text>
+<polygon points="2500,19800 3300,19800 3300,20600 2500,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="2900" y="20260" font-size="180" text-anchor="middle" fill="#222">D-11</text>
+<polygon points="3300,19800 4100,19800 4100,20600 3300,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="3700" y="20260" font-size="180" text-anchor="middle" fill="#222">D-12</text>
+<polygon points="4100,19800 4900,19800 4900,20600 4100,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="4500" y="20260" font-size="180" text-anchor="middle" fill="#222">D-13</text>
+<polygon points="4900,19800 5700,19800 5700,20600 4900,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="5300" y="20260" font-size="180" text-anchor="middle" fill="#222">D-14</text>
+<polygon points="5700,19800 6500,19800 6500,20600 5700,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6100" y="20260" font-size="180" text-anchor="middle" fill="#222">D-15</text>
+<polygon points="6500,19800 7300,19800 7300,20600 6500,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="6900" y="20260" font-size="180" text-anchor="middle" fill="#222">D-16</text>
+<polygon points="7300,19800 8100,19800 8100,20600 7300,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="7700" y="20260" font-size="180" text-anchor="middle" fill="#222">D-17</text>
+<polygon points="8100,19800 8900,19800 8900,20600 8100,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="8500" y="20260" font-size="180" text-anchor="middle" fill="#222">D-18</text>
+<polygon points="8900,19800 9700,19800 9700,20600 8900,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="9300" y="20260" font-size="180" text-anchor="middle" fill="#222">D-19</text>
+<polygon points="9700,19800 10500,19800 10500,20600 9700,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="10100" y="20260" font-size="180" text-anchor="middle" fill="#222">D-20</text>
+<polygon points="15500,5500 16300,5500 16300,6300 15500,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="5960" font-size="180" text-anchor="middle" fill="#222">E-01</text>
+<polygon points="16300,5500 17100,5500 17100,6300 16300,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="5960" font-size="180" text-anchor="middle" fill="#222">E-02</text>
+<polygon points="17100,5500 17900,5500 17900,6300 17100,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="5960" font-size="180" text-anchor="middle" fill="#222">E-03</text>
+<polygon points="17900,5500 18700,5500 18700,6300 17900,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="5960" font-size="180" text-anchor="middle" fill="#222">E-04</text>
+<polygon points="18700,5500 19500,5500 19500,6300 18700,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="5960" font-size="180" text-anchor="middle" fill="#222">E-05</text>
+<polygon points="19500,5500 20300,5500 20300,6300 19500,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="5960" font-size="180" text-anchor="middle" fill="#222">E-06</text>
+<polygon points="20300,5500 21100,5500 21100,6300 20300,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="5960" font-size="180" text-anchor="middle" fill="#222">E-07</text>
+<polygon points="21100,5500 21900,5500 21900,6300 21100,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="5960" font-size="180" text-anchor="middle" fill="#222">E-08</text>
+<polygon points="21900,5500 22700,5500 22700,6300 21900,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="5960" font-size="180" text-anchor="middle" fill="#222">E-09</text>
+<polygon points="22700,5500 23500,5500 23500,6300 22700,6300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="5960" font-size="180" text-anchor="middle" fill="#222">E-10</text>
+<polygon points="15500,6300 16300,6300 16300,7100 15500,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="6760" font-size="180" text-anchor="middle" fill="#222">E-11</text>
+<polygon points="16300,6300 17100,6300 17100,7100 16300,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="6760" font-size="180" text-anchor="middle" fill="#222">E-12</text>
+<polygon points="17100,6300 17900,6300 17900,7100 17100,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="6760" font-size="180" text-anchor="middle" fill="#222">E-13</text>
+<polygon points="17900,6300 18700,6300 18700,7100 17900,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="6760" font-size="180" text-anchor="middle" fill="#222">E-14</text>
+<polygon points="18700,6300 19500,6300 19500,7100 18700,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="6760" font-size="180" text-anchor="middle" fill="#222">E-15</text>
+<polygon points="19500,6300 20300,6300 20300,7100 19500,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="6760" font-size="180" text-anchor="middle" fill="#222">E-16</text>
+<polygon points="20300,6300 21100,6300 21100,7100 20300,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="6760" font-size="180" text-anchor="middle" fill="#222">E-17</text>
+<polygon points="21100,6300 21900,6300 21900,7100 21100,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="6760" font-size="180" text-anchor="middle" fill="#222">E-18</text>
+<polygon points="21900,6300 22700,6300 22700,7100 21900,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="6760" font-size="180" text-anchor="middle" fill="#222">E-19</text>
+<polygon points="22700,6300 23500,6300 23500,7100 22700,7100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="6760" font-size="180" text-anchor="middle" fill="#222">E-20</text>
+<polygon points="15500,10000 16300,10000 16300,10800 15500,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="10460" font-size="180" text-anchor="middle" fill="#222">F-01</text>
+<polygon points="16300,10000 17100,10000 17100,10800 16300,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="10460" font-size="180" text-anchor="middle" fill="#222">F-02</text>
+<polygon points="17100,10000 17900,10000 17900,10800 17100,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="10460" font-size="180" text-anchor="middle" fill="#222">F-03</text>
+<polygon points="17900,10000 18700,10000 18700,10800 17900,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="10460" font-size="180" text-anchor="middle" fill="#222">F-04</text>
+<polygon points="18700,10000 19500,10000 19500,10800 18700,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="10460" font-size="180" text-anchor="middle" fill="#222">F-05</text>
+<polygon points="19500,10000 20300,10000 20300,10800 19500,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="10460" font-size="180" text-anchor="middle" fill="#222">F-06</text>
+<polygon points="20300,10000 21100,10000 21100,10800 20300,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="10460" font-size="180" text-anchor="middle" fill="#222">F-07</text>
+<polygon points="21100,10000 21900,10000 21900,10800 21100,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="10460" font-size="180" text-anchor="middle" fill="#222">F-08</text>
+<polygon points="21900,10000 22700,10000 22700,10800 21900,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="10460" font-size="180" text-anchor="middle" fill="#222">F-09</text>
+<polygon points="22700,10000 23500,10000 23500,10800 22700,10800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="10460" font-size="180" text-anchor="middle" fill="#222">F-10</text>
+<polygon points="15500,10800 16300,10800 16300,11600 15500,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="11260" font-size="180" text-anchor="middle" fill="#222">F-11</text>
+<polygon points="16300,10800 17100,10800 17100,11600 16300,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="11260" font-size="180" text-anchor="middle" fill="#222">F-12</text>
+<polygon points="17100,10800 17900,10800 17900,11600 17100,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="11260" font-size="180" text-anchor="middle" fill="#222">F-13</text>
+<polygon points="17900,10800 18700,10800 18700,11600 17900,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="11260" font-size="180" text-anchor="middle" fill="#222">F-14</text>
+<polygon points="18700,10800 19500,10800 19500,11600 18700,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="11260" font-size="180" text-anchor="middle" fill="#222">F-15</text>
+<polygon points="19500,10800 20300,10800 20300,11600 19500,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="11260" font-size="180" text-anchor="middle" fill="#222">F-16</text>
+<polygon points="20300,10800 21100,10800 21100,11600 20300,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="11260" font-size="180" text-anchor="middle" fill="#222">F-17</text>
+<polygon points="21100,10800 21900,10800 21900,11600 21100,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="11260" font-size="180" text-anchor="middle" fill="#222">F-18</text>
+<polygon points="21900,10800 22700,10800 22700,11600 21900,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="11260" font-size="180" text-anchor="middle" fill="#222">F-19</text>
+<polygon points="22700,10800 23500,10800 23500,11600 22700,11600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="11260" font-size="180" text-anchor="middle" fill="#222">F-20</text>
+<polygon points="15500,14500 16300,14500 16300,15300 15500,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="14960" font-size="180" text-anchor="middle" fill="#222">G-01</text>
+<polygon points="16300,14500 17100,14500 17100,15300 16300,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="14960" font-size="180" text-anchor="middle" fill="#222">G-02</text>
+<polygon points="17100,14500 17900,14500 17900,15300 17100,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="14960" font-size="180" text-anchor="middle" fill="#222">G-03</text>
+<polygon points="17900,14500 18700,14500 18700,15300 17900,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="14960" font-size="180" text-anchor="middle" fill="#222">G-04</text>
+<polygon points="18700,14500 19500,14500 19500,15300 18700,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="14960" font-size="180" text-anchor="middle" fill="#222">G-05</text>
+<polygon points="19500,14500 20300,14500 20300,15300 19500,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="14960" font-size="180" text-anchor="middle" fill="#222">G-06</text>
+<polygon points="20300,14500 21100,14500 21100,15300 20300,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="14960" font-size="180" text-anchor="middle" fill="#222">G-07</text>
+<polygon points="21100,14500 21900,14500 21900,15300 21100,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="14960" font-size="180" text-anchor="middle" fill="#222">G-08</text>
+<polygon points="21900,14500 22700,14500 22700,15300 21900,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="14960" font-size="180" text-anchor="middle" fill="#222">G-09</text>
+<polygon points="22700,14500 23500,14500 23500,15300 22700,15300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="14960" font-size="180" text-anchor="middle" fill="#222">G-10</text>
+<polygon points="15500,15300 16300,15300 16300,16100 15500,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="15760" font-size="180" text-anchor="middle" fill="#222">G-11</text>
+<polygon points="16300,15300 17100,15300 17100,16100 16300,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="15760" font-size="180" text-anchor="middle" fill="#222">G-12</text>
+<polygon points="17100,15300 17900,15300 17900,16100 17100,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="15760" font-size="180" text-anchor="middle" fill="#222">G-13</text>
+<polygon points="17900,15300 18700,15300 18700,16100 17900,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="15760" font-size="180" text-anchor="middle" fill="#222">G-14</text>
+<polygon points="18700,15300 19500,15300 19500,16100 18700,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="15760" font-size="180" text-anchor="middle" fill="#222">G-15</text>
+<polygon points="19500,15300 20300,15300 20300,16100 19500,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="15760" font-size="180" text-anchor="middle" fill="#222">G-16</text>
+<polygon points="20300,15300 21100,15300 21100,16100 20300,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="15760" font-size="180" text-anchor="middle" fill="#222">G-17</text>
+<polygon points="21100,15300 21900,15300 21900,16100 21100,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="15760" font-size="180" text-anchor="middle" fill="#222">G-18</text>
+<polygon points="21900,15300 22700,15300 22700,16100 21900,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="15760" font-size="180" text-anchor="middle" fill="#222">G-19</text>
+<polygon points="22700,15300 23500,15300 23500,16100 22700,16100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="15760" font-size="180" text-anchor="middle" fill="#222">G-20</text>
+<polygon points="15500,19000 16300,19000 16300,19800 15500,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="19460" font-size="180" text-anchor="middle" fill="#222">H-01</text>
+<polygon points="16300,19000 17100,19000 17100,19800 16300,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="19460" font-size="180" text-anchor="middle" fill="#222">H-02</text>
+<polygon points="17100,19000 17900,19000 17900,19800 17100,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="19460" font-size="180" text-anchor="middle" fill="#222">H-03</text>
+<polygon points="17900,19000 18700,19000 18700,19800 17900,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="19460" font-size="180" text-anchor="middle" fill="#222">H-04</text>
+<polygon points="18700,19000 19500,19000 19500,19800 18700,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="19460" font-size="180" text-anchor="middle" fill="#222">H-05</text>
+<polygon points="19500,19000 20300,19000 20300,19800 19500,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="19460" font-size="180" text-anchor="middle" fill="#222">H-06</text>
+<polygon points="20300,19000 21100,19000 21100,19800 20300,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="19460" font-size="180" text-anchor="middle" fill="#222">H-07</text>
+<polygon points="21100,19000 21900,19000 21900,19800 21100,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="19460" font-size="180" text-anchor="middle" fill="#222">H-08</text>
+<polygon points="21900,19000 22700,19000 22700,19800 21900,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="19460" font-size="180" text-anchor="middle" fill="#222">H-09</text>
+<polygon points="22700,19000 23500,19000 23500,19800 22700,19800" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="19460" font-size="180" text-anchor="middle" fill="#222">H-10</text>
+<polygon points="15500,19800 16300,19800 16300,20600 15500,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="15900" y="20260" font-size="180" text-anchor="middle" fill="#222">H-11</text>
+<polygon points="16300,19800 17100,19800 17100,20600 16300,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="16700" y="20260" font-size="180" text-anchor="middle" fill="#222">H-12</text>
+<polygon points="17100,19800 17900,19800 17900,20600 17100,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="17500" y="20260" font-size="180" text-anchor="middle" fill="#222">H-13</text>
+<polygon points="17900,19800 18700,19800 18700,20600 17900,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="18300" y="20260" font-size="180" text-anchor="middle" fill="#222">H-14</text>
+<polygon points="18700,19800 19500,19800 19500,20600 18700,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19100" y="20260" font-size="180" text-anchor="middle" fill="#222">H-15</text>
+<polygon points="19500,19800 20300,19800 20300,20600 19500,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="19900" y="20260" font-size="180" text-anchor="middle" fill="#222">H-16</text>
+<polygon points="20300,19800 21100,19800 21100,20600 20300,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="20700" y="20260" font-size="180" text-anchor="middle" fill="#222">H-17</text>
+<polygon points="21100,19800 21900,19800 21900,20600 21100,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="21500" y="20260" font-size="180" text-anchor="middle" fill="#222">H-18</text>
+<polygon points="21900,19800 22700,19800 22700,20600 21900,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="22300" y="20260" font-size="180" text-anchor="middle" fill="#222">H-19</text>
+<polygon points="22700,19800 23500,19800 23500,20600 22700,20600" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="23100" y="20260" font-size="180" text-anchor="middle" fill="#222">H-20</text>
+<polygon points="26000,15500 26900,15500 26900,16300 26000,16300" fill="#b8d4ee" stroke="#3b6b2f" stroke-width="20"/>
+<text x="26450" y="15960" font-size="180" text-anchor="middle" fill="#222">S-01</text>
+<polygon points="27000,15500 27900,15500 27900,16300 27000,16300" fill="#b8d4ee" stroke="#3b6b2f" stroke-width="20"/>
+<text x="27450" y="15960" font-size="180" text-anchor="middle" fill="#222">S-02</text>
+<polygon points="28000,15500 28900,15500 28900,16300 28000,16300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="28450" y="15960" font-size="180" text-anchor="middle" fill="#222">S-03</text>
+<polygon points="29000,15500 29900,15500 29900,16300 29000,16300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="29450" y="15960" font-size="180" text-anchor="middle" fill="#222">S-04</text>
+<polygon points="30000,15500 30900,15500 30900,16300 30000,16300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="30450" y="15960" font-size="180" text-anchor="middle" fill="#222">S-05</text>
+<polygon points="31000,15500 31900,15500 31900,16300 31000,16300" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="31450" y="15960" font-size="180" text-anchor="middle" fill="#222">S-06</text>
+<polygon points="26000,16300 26900,16300 26900,17100 26000,17100" fill="#b8d4ee" stroke="#3b6b2f" stroke-width="20"/>
+<text x="26450" y="16760" font-size="180" text-anchor="middle" fill="#222">S-07</text>
+<polygon points="27000,16300 27900,16300 27900,17100 27000,17100" fill="#b8d4ee" stroke="#3b6b2f" stroke-width="20"/>
+<text x="27450" y="16760" font-size="180" text-anchor="middle" fill="#222">S-08</text>
+<polygon points="28000,16300 28900,16300 28900,17100 28000,17100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="28450" y="16760" font-size="180" text-anchor="middle" fill="#222">S-09</text>
+<polygon points="29000,16300 29900,16300 29900,17100 29000,17100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="29450" y="16760" font-size="180" text-anchor="middle" fill="#222">S-10</text>
+<polygon points="30000,16300 30900,16300 30900,17100 30000,17100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="30450" y="16760" font-size="180" text-anchor="middle" fill="#222">S-11</text>
+<polygon points="31000,16300 31900,16300 31900,17100 31000,17100" fill="#cfe3c8" stroke="#3b6b2f" stroke-width="20"/>
+<text x="31450" y="16760" font-size="180" text-anchor="middle" fill="#222">S-12</text>
+<text x="28950" y="14900" font-size="300" text-anchor="middle" fill="#333">Einzelplätze</text>
+<text x="13000" y="24500" font-size="400" text-anchor="middle" fill="#333">Eingang</text>
+<text x="1700" y="13000" font-size="300" text-anchor="middle" fill="#333">Notausgang</text>
+<text x="32300" y="21000" font-size="300" text-anchor="middle" fill="#333">Notausgang</text>
+<text x="2500" y="24300" font-size="400" text-anchor="middle" fill="#333">WC</text>
+<text x="6500" y="24300" font-size="300" text-anchor="middle" fill="#333">Garderobe</text>
+</svg>

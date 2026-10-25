@@ -1,0 +1,78 @@
+{
+  "categories": {
+    "sitzplatz": "00000000000000000000000000"
+  },
+  "elements": [
+    {
+      "kind": "zone", "ref": "halle", "label": "Demo-Halle", "token": "chart-1",
+      "x": 1000, "y": 1000, "w": 32000, "h": 24000,
+      "category": "sitzplatz",
+      "children": [
+        { "kind": "fixture", "fixtureType": "stage", "ref": "buehne", "label": "Bühne", "token": "accent",
+          "x": 7000, "y": 0, "w": 10000, "h": 2500 },
+        { "kind": "fixture", "fixtureType": "table", "ref": "technik", "label": "Technik",
+          "x": 2500, "y": 600, "w": 3200, "h": 800 },
+        { "kind": "group", "ref": "orga-tisch", "label": "Orga-Tisch", "x": 2500, "y": 1400,
+          "layout": { "type": "linear", "count": 4, "spacing": 800 },
+          "labelSchema": { "place": "O-{n}" } },
+        { "kind": "fixture", "fixtureType": "table", "ref": "turnierleitung", "label": "Turnierleitung",
+          "x": 18300, "y": 600, "w": 3200, "h": 800 },
+
+        { "kind": "group", "ref": "block-a", "label": "A", "x": 1500, "y": 4500,
+          "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } },
+        {
+          "kind": "zone", "ref": "clan-bereich", "label": "Clan-Bereich", "token": "chart-4",
+          "x": 1000, "y": 8500, "w": 9000, "h": 7100,
+          "children": [
+            { "kind": "group", "ref": "block-b", "label": "B", "x": 500, "y": 500,
+              "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } },
+            { "kind": "group", "ref": "block-c", "label": "C", "x": 500, "y": 5000,
+              "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } }
+          ]
+        },
+        { "kind": "group", "ref": "block-d", "label": "D", "x": 1500, "y": 18000,
+          "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-e", "label": "E", "x": 14500, "y": 4500,
+          "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-f", "label": "F", "x": 14500, "y": 9000,
+          "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-g", "label": "G", "x": 14500, "y": 13500,
+          "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } },
+        { "kind": "group", "ref": "block-h", "label": "H", "x": 14500, "y": 18000,
+          "layout": { "type": "grid", "rows": 2, "cols": 10, "spacing": 800, "rowSpacing": 800 } },
+
+        { "kind": "fixture", "fixtureType": "pillar", "ref": "saeule-1", "x": 12000, "y": 7700, "radius": 300 },
+        { "kind": "fixture", "fixtureType": "pillar", "ref": "saeule-2", "x": 12000, "y": 16700, "radius": 300 },
+
+        {
+          "kind": "zone", "ref": "bar-lounge", "label": "Bar & Lounge", "token": "chart-2",
+          "x": 24500, "y": 0, "w": 7500, "h": 11000,
+          "children": [
+            { "kind": "fixture", "fixtureType": "counter", "ref": "kaffeebar", "label": "Kaffeebar", "token": "chart-2",
+              "x": 1500, "y": 1200, "w": 4500, "h": 800 },
+            { "kind": "fixture", "fixtureType": "table", "ref": "lounge-1", "label": "Lounge",
+              "x": 1500, "y": 6000, "w": 1600, "h": 800 },
+            { "kind": "fixture", "fixtureType": "table", "ref": "lounge-2", "label": "Lounge",
+              "x": 4400, "y": 6000, "w": 1600, "h": 800 }
+          ]
+        },
+
+        { "kind": "group", "ref": "block-s", "label": "S", "x": 25000, "y": 14500,
+          "layout": { "type": "grid", "rows": 2, "cols": 6, "spacing": 1000, "rowSpacing": 800 },
+          "place": { "w": 900, "h": 800 },
+          "accessible": ["S-01", "S-02", "S-07", "S-08"] },
+        { "kind": "annotation", "text": "Einzelplätze", "x": 27950, "y": 13900, "fontSizeMm": 300 },
+
+        { "kind": "fixture", "fixtureType": "table", "ref": "einlass", "label": "Einlass",
+          "x": 10500, "y": 22000, "w": 3000, "h": 800 },
+        { "kind": "fixture", "fixtureType": "table", "ref": "infopoint", "label": "Infopoint",
+          "x": 15500, "y": 22000, "w": 2000, "h": 800 },
+        { "kind": "annotation", "text": "Eingang", "x": 12000, "y": 23500, "fontSizeMm": 400 },
+        { "kind": "annotation", "text": "Notausgang", "x": 700, "y": 12000, "rotation": 270, "fontSizeMm": 300 },
+        { "kind": "annotation", "text": "Notausgang", "x": 31300, "y": 20000, "rotation": 90, "fontSizeMm": 300 },
+        { "kind": "annotation", "text": "WC", "x": 1500, "y": 23300, "fontSizeMm": 400 },
+        { "kind": "annotation", "text": "Garderobe", "x": 5500, "y": 23300, "fontSizeMm": 300 }
+      ]
+    }
+  ]
+}
