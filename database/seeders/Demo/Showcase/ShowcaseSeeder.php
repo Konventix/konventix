@@ -42,7 +42,9 @@ use Konventix\Platform\Models\Brand;
  *    clock for the phase. `Close` is not a slice phase: between `Live` and
  *    `Aftermath` the orchestrator concludes, archives and cancels, because
  *    closing locks tickets and seats and closes chat rooms (D-DEMO-02).
- * 5. `finish()` of every slice.
+ * 5. `finish()` of every slice, then one line with each slice's share of
+ *    the run in seconds (setUp, phases and finish together), so a run on
+ *    staging says where its time went.
  *
  * The queue runs `sync` for the run (staging caches its config and runs
  * Redis queues; a later phase reads projections a queued listener writes),
@@ -156,9 +158,10 @@ final class ShowcaseSeeder
     {
         /** @var list<ShowcaseSlice> $slices */
         $slices = array_map(fn (string $slice): ShowcaseSlice => app($slice), self::SLICES);
+        $seconds = array_fill(0, count($slices), 0.0);
 
-        foreach ($slices as $slice) {
-            $context->inBrand(fn () => $slice->setUp($context));
+        foreach ($slices as $index => $slice) {
+            $seconds[$index] += $this->timed(fn () => $context->inBrand(fn () => $slice->setUp($context)));
         }
 
         foreach (ShowcasePhase::cases() as $phase) {
@@ -175,18 +178,37 @@ final class ShowcaseSeeder
             $context->note(sprintf('Phase %s: %d event(s).', $phase->value, count($created)));
 
             foreach ($created as $event) {
-                foreach ($slices as $slice) {
-                    $context->inBrand(fn () => $context->clock()->at(
+                foreach ($slices as $index => $slice) {
+                    $seconds[$index] += $this->timed(fn () => $context->inBrand(fn () => $context->clock()->at(
                         $event->momentFor($phase),
                         fn () => $slice->seed($phase, $event, $context),
-                    ));
+                    )));
                 }
             }
         }
 
-        foreach ($slices as $slice) {
-            $context->inBrand(fn () => $slice->finish($context));
+        foreach ($slices as $index => $slice) {
+            $seconds[$index] += $this->timed(fn () => $context->inBrand(fn () => $slice->finish($context)));
         }
+
+        $context->note('Seconds per slice: '.implode(', ', array_map(
+            fn (string $class, float $spent): string => sprintf('%s %.1f', str_replace(['Showcase', 'Slice'], '', class_basename($class)), $spent),
+            self::SLICES,
+            $seconds,
+        )).'.');
+    }
+
+    /**
+     * How long `$callback` took, in seconds of wall time (the slices'
+     * share of a run, printed at its end).
+     */
+    private function timed(Closure $callback): float
+    {
+        $started = hrtime(true);
+
+        $callback();
+
+        return (hrtime(true) - $started) / 1e9;
     }
 
     /**
