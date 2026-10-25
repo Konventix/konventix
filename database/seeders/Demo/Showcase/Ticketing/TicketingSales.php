@@ -229,7 +229,9 @@ final class TicketingSales
             $this->paidSeat($context, $showcase, $seat, $buyer, $this->presaleMoment($now, $index), quantity: $index < 2 ? 1 : self::seatsFor($index, $max));
         }
 
-        $this->pendingSeat($context, $seat, $emil, null);
+        // Emil's transfer, ordered five days ago: still within its seven days,
+        // and older than his support request about it (Operations).
+        $this->pendingSeat($context, $seat, $emil, $now->subDays(5)->setTime(18, 20));
 
         if ($members->has(15)) {
             $this->pendingSeat($context, $seat, $members[15], null);
@@ -246,12 +248,14 @@ final class TicketingSales
         }
 
         if ($members->has(18)) {
+            // Paid twice for one order; the orga refunds it four days ago,
+            // when the support desk answers the buyer's request (Operations).
             $order = $this->paidSeat($context, $showcase, $seat, $members[18], $this->presaleMoment($now, 1));
-            $this->refund($context, $order, null, RefundReason::CustomerRequest, 'Doppelt gekauft, eine Bestellung erstattet.');
+            $this->refund($context, $order, $now->subDays(4)->addMinutes(30), RefundReason::CustomerRequest, 'Doppelt gekauft, eine Bestellung erstattet.');
         }
 
         $rest = $members->slice(19)->values();
-        $this->rows($context, $showcase, $rest->first(), TicketingNames::BEN_ROW_PRESALE);
+        $this->rows($context, $showcase, $rest->first(), TicketingNames::BEN_ROW_PRESALE, benFirst: true);
         $this->visits($context, $showcase, $rest->slice(1, 8)->values());
         $this->crew($context, $showcase, $rest->slice(9, 6)->values(), approve: 3, reject: 1);
         $this->sponsors($context, $showcase, $rest->slice(15, 2)->values());
@@ -279,11 +283,18 @@ final class TicketingSales
     }
 
     /**
-     * Two clans buy a row each, paid by transfer. Ben buys the second, and
-     * the orga moves it onto his row ("Reihe B1" / "Reihe C1") where the
-     * first fit gave him another, so the floor slice finds it by name.
+     * Two clans buy a row each, paid by transfer, and the orga moves Ben's
+     * onto his row ("Reihe B1" / "Reihe C1") where the first fit gave him
+     * another, so the floor slice finds it by name.
+     *
+     * The checkout offers the Clan-Bereich's rows first, "Reihe B1" before
+     * the others (`FittingSeatRows`, `Saalplan`), so whoever buys first gets
+     * it. At the Vorverkauf that is Ben (`$benFirst`): bought second, he
+     * would sit in "Reihe B2" with the other clan on "Reihe B1", and the
+     * move onto an occupied row is refused. At the live edition the other
+     * clan buys first and Ben's row is moved to the empty "Reihe C1".
      */
-    private function rows(ShowcaseContext $context, ShowcaseEvent $showcase, ?User $otherCaptain, string $bensRow): void
+    private function rows(ShowcaseContext $context, ShowcaseEvent $showcase, ?User $otherCaptain, string $bensRow, bool $benFirst = false): void
     {
         $row = RegistrationType::query()
             ->where('event_id', $showcase->event->getKey())
@@ -297,12 +308,20 @@ final class TicketingSales
         $first = $this->moment($showcase, 3, 10) ?? CarbonImmutable::now()->subDays(5)->setTime(19, 30);
         $second = $this->moment($showcase, 6, 10) ?? CarbonImmutable::now()->subDays(2)->setTime(21, 10);
 
-        if ($otherCaptain !== null) {
-            $this->paidSeat($context, $showcase, $row, $otherCaptain, $first, withAddress: true);
+        $ben = $context->persona(Persona::Ben);
+        [$bensMoment, $othersMoment] = $benFirst ? [$first, $second] : [$second, $first];
+
+        if ($benFirst) {
+            $this->paidSeat($context, $showcase, $row, $ben, $bensMoment, withAddress: true);
         }
 
-        $ben = $context->persona(Persona::Ben);
-        $this->paidSeat($context, $showcase, $row, $ben, $second, withAddress: true);
+        if ($otherCaptain !== null) {
+            $this->paidSeat($context, $showcase, $row, $otherCaptain, $othersMoment, withAddress: true);
+        }
+
+        if (! $benFirst) {
+            $this->paidSeat($context, $showcase, $row, $ben, $bensMoment, withAddress: true);
+        }
 
         $registration = Registration::query()
             ->where('registration_type_id', $row->getKey())
@@ -318,7 +337,7 @@ final class TicketingSales
         }
 
         if ($claim->seat_row_id !== $target->getKey()) {
-            $this->clock($context, $second->addHour(), fn () => $context->as('resources')->dispatch(MoveRowClaim::class, $claim, $target, MoveRowClaim::ACTOR_OPERATOR, null));
+            $this->clock($context, $bensMoment->addHour(), fn () => $context->as('resources')->dispatch(MoveRowClaim::class, $claim, $target, MoveRowClaim::ACTOR_OPERATOR, null));
         }
     }
 

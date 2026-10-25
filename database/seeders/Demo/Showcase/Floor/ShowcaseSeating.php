@@ -154,8 +154,9 @@ final class ShowcaseSeating
             ->get();
 
         if ($claims->isEmpty()) {
-            // Nothing is on sale on Ankündigung yet; anywhere else the claims are Ticketing's.
-            if ($event->stage !== ShowcaseStage::Announced) {
+            // Nothing is on sale on Ankündigung yet, and the Turniertag's
+            // tickets carry no seat; anywhere else the claims are Ticketing's.
+            if (! in_array($event->stage, [ShowcaseStage::Announced, ShowcaseStage::Cancelled], true)) {
                 $context->note("  Floor {$event->event->slug}: seat picks skipped, no seat claims (Ticketing) yet.");
             }
 

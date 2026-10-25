@@ -32,10 +32,10 @@ use Konventix\Support\Models\SupportRequest;
  *   lifted) and a mail opt-out in `setUp()`; a delivery log with every
  *   status, two real bounces and inbox notices for the personas (unread,
  *   read, archived) in `finish()`.
- * - Support ({@see OperationsSupport}): requests in every state and category,
- *   filed on the demo brand by showcase accounts and guests, with internal
- *   and external replies, an assignment, a known issue and an external
- *   reference. What happened at Demo-LAN Live is seeded with the live
+ * - Support ({@see OperationsSupport}): requests in every state but
+ *   `received` and in every category, filed on the demo brand by showcase
+ *   accounts and guests, with internal and external replies, an
+ *   assignment, a known issue and an external reference. What happened at Demo-LAN Live is seeded with the live
  *   edition (phase `Live`), the purchase trouble with Demo-LAN Vorverkauf,
  *   the duplicate-account request in `finish()`.
  * - Compliance ({@see OperationsCompliance}): brand policies with versions
@@ -63,9 +63,10 @@ use Konventix\Support\Models\SupportRequest;
  * Known side effects of a real report, kept because they are the module at
  * work: the operators' escalation stage 1 is told about each new request
  * (console bell and, on staging, Mailpit), `purchase_affected` requests count
- * towards `KonventixSupportPurchaseAffected`, and the one request left in
- * `received` makes `KonventixSupportUnseen` fire an hour later until
- * somebody opens it.
+ * towards `KonventixSupportPurchaseAffected`. No request is left in
+ * `received`: `KonventixSupportUnseen` (the oldest unseen request older
+ * than an hour) would fire on staging until somebody opened it, so every
+ * request is at least `seen`; a reader files their own to see `received`.
  */
 final class ShowcaseOperationsSlice implements ShowcaseSlice
 {

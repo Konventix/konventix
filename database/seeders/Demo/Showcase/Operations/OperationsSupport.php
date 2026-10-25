@@ -9,8 +9,14 @@ use Database\Seeders\Demo\Showcase\Persona;
 use Database\Seeders\Demo\Showcase\ShowcaseContext;
 use Database\Seeders\Demo\Showcase\ShowcaseEvent;
 use Illuminate\Support\Str;
+use Konventix\Admission\Models\Admission;
+use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Models\Order;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Environment\InstanceVersion;
+use Konventix\Resources\Enums\BookingState;
+use Konventix\Resources\Models\Resource;
+use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Support\Actions\AssignSupportRequest;
 use Konventix\Support\Actions\MarkKnownIssue;
 use Konventix\Support\Actions\MarkSupportRequestSeen;
@@ -30,10 +36,13 @@ use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
 
 /**
- * Support on the demo brand: requests in every state and in all five
- * categories, filed on the brand by showcase accounts (members) and by guests,
- * with internal notes and external replies, a reporter's answer, assignments,
- * a known issue and an external reference.
+ * Support on the demo brand: requests in every state but `received` (none
+ * is left unseen, so `KonventixSupportUnseen` stays quiet on staging) and in
+ * all five categories, filed on the brand by showcase accounts (members) and
+ * by guests, with internal notes and external replies, a reporter's answer,
+ * assignments, a known issue and an external reference. A request about the
+ * floor or a purchase names what the other slices really seeded: the
+ * reporter's own seat, the order that was refunded.
  *
  * Everything runs through Support's own Actions, the way the launcher and the
  * console drive them: `OpenSupportRequest` (with a hand-built context
@@ -92,9 +101,11 @@ final class OperationsSupport
         $this->reply($context, $request, $desk, $at(95), 'Hallo Anna, danke für den Hinweis und sorry für die Warterei! Scanner 2 hatte kurz keinen Empfang. Dein Check-in ist korrekt verbucht, es gibt keine Doppelbuchung. Viel Spaß weiter!');
         $this->transition($context, $request, SupportRequestState::Resolved, $desk, $at(100));
 
-        // 2. A seat problem that is still being worked on, with an external reference.
+        // 2. A seat problem that is still being worked on, with an external
+        // reference. The reporter names the seat the Floor slice gave them.
         $seatReporter = $this->member($context, 11);
-        $request = $this->open($context, [SupportCategory::Visibility, SupportCategory::Function], 'Mein Sitzplatz F-14 wird im Saalplan als „frei“ angezeigt, obwohl ich dort seit gestern sitze. Ich habe die Seite zweimal neu geladen, es bleibt dabei. Kann ich einfach sitzen bleiben oder muss ich den Platz neu wählen?', $seatReporter, null, true, $slug, '/events/'.$slug, 'event.show', $at(180), clientError: "TypeError: Cannot read properties of undefined (reading 'seatId')\n    at SeatPlan.vue:212:31");
+        $seat = $seatReporter === null ? null : $this->seatAt($event, $seatReporter);
+        $request = $this->open($context, [SupportCategory::Visibility, SupportCategory::Function], 'Mein Sitzplatz '.($seat ?? 'F-14').' wird im Saalplan als „frei“ angezeigt, obwohl ich dort seit gestern sitze. Ich habe die Seite zweimal neu geladen, es bleibt dabei. Kann ich einfach sitzen bleiben oder muss ich den Platz neu wählen?', $seatReporter, null, true, $slug, '/events/'.$slug, 'event.show', $at(180), clientError: "TypeError: Cannot read properties of undefined (reading 'seatId')\n    at SeatPlan.vue:212:31");
         $this->seen($context, $request, $desk, $at(200));
         $this->assign($context, $request, $desk, $at(202));
         $this->transition($context, $request, SupportRequestState::InProgress, $desk, $at(210));
@@ -107,8 +118,12 @@ final class OperationsSupport
         $request = $this->open($context, [SupportCategory::Function], 'Wir haben unser Match im CS2-Viertelfinale gewonnen, aber bei mir fehlt der Button „Ergebnis melden“. Als Team-Captain müsste ich das doch eintragen können?', $context->persona(Persona::David), null, true, $slug, '/my/tournaments', 'competition.my.tournaments', $ago(180));
         $this->seen($context, $request, $desk, $ago(150));
 
-        // 4. A guest on the phone: nobody has opened it yet (the one `received` request).
-        $this->open($context, [SupportCategory::Display], 'Auf dem Handy überdeckt die Kopfleiste den Countdown auf der Startseite. Man kann die Zeit bis zum nächsten Turnier nicht lesen.', null, 'gast-handy@demo.konventix.invalid', true, $slug, '/', 'home', $ago(35), mobile: true);
+        // 4. A guest on the phone: opened, nobody on it yet. Seen rather than
+        // left `received`: `KonventixSupportUnseen` (oldest unseen request
+        // older than an hour) would otherwise fire on staging until somebody
+        // opened it. Readers file their own request to see `received`.
+        $request = $this->open($context, [SupportCategory::Display], 'Auf dem Handy überdeckt die Kopfleiste den Countdown auf der Startseite. Man kann die Zeit bis zum nächsten Turnier nicht lesen.', null, 'gast-handy@demo.konventix.invalid', true, $slug, '/', 'home', $ago(35), mobile: true);
+        $this->seen($context, $request, $desk, $ago(20));
 
         // 5. A suggestion declined with an explanation.
         $request = $this->open($context, [SupportCategory::Suggestion], 'Könnte man an der Kaffeebar bargeldlos zahlen? Ich habe nie Münzen dabei und der Automat in der Halle nimmt nur Bargeld.', $this->member($context, 33), null, true, $slug, '/events/'.$slug, 'event.show', $at(240));
@@ -152,29 +167,32 @@ final class OperationsSupport
         $this->reply($context, $request, $desk, $now->subDays(3), 'Hallo Emil, wir haben deine Meldung gesehen. Die Bank hat uns den Kontoauszug noch nicht geliefert, deshalb ist die Zahlung noch nicht zugeordnet. Wir verbuchen sie von Hand, sobald er da ist, und melden uns dann bei dir.');
         $this->externalReference($context, $request, 'Buchhaltung: Kontoauszug KW 51', $now->subDays(3)->addMinutes(5));
 
-        // 2. Ben's row ticket: answered and closed.
-        $request = $this->open($context, [SupportCategory::Function], 'Bei meinem 10er-Reihenticket kann ich nur fünf Plätze zuweisen, der Rest zeigt „Einladung offen“. Wo finde ich die Einladungslinks für die anderen?', $context->persona(Persona::Ben), null, true, $slug, '/my/tickets', 'admission.tickets.mine', $now->subDays(9));
-        $this->seen($context, $request, $desk, $now->subDays(9)->addHours(1));
-        $this->reply($context, $request, $desk, $now->subDays(9)->addHours(2), 'Hallo Ben, bei einem Reihenticket bekommt jede Person einen eigenen Einladungslink. Du findest ihn in der Ticketansicht hinter „Einladung offen“ (Link kopieren). Sobald die Person ihn annimmt, steht ihr Name auf dem Platz.');
-        $this->transition($context, $request, SupportRequestState::Resolved, $desk, $now->subDays(8));
+        // 2. Ben's row ticket: answered and closed. He bought it five days
+        // ago (Ticketing), so he asks in the days after.
+        $request = $this->open($context, [SupportCategory::Function], 'Bei meinem 10er-Reihenticket kann ich nur fünf Plätze zuweisen, der Rest zeigt „Einladung offen“. Wo finde ich die Einladungslinks für die anderen?', $context->persona(Persona::Ben), null, true, $slug, '/my/tickets', 'admission.tickets.mine', $now->subDays(3));
+        $this->seen($context, $request, $desk, $now->subDays(3)->addHours(1));
+        $this->reply($context, $request, $desk, $now->subDays(3)->addHours(2), 'Hallo Ben, bei einem Reihenticket bekommt jede Person einen eigenen Einladungslink. Du findest ihn in der Ticketansicht hinter „Einladung offen“ (Link kopieren). Sobald die Person ihn annimmt, steht ihr Name auf dem Platz.');
+        $this->transition($context, $request, SupportRequestState::Resolved, $desk, $now->subDays(2));
 
         // 3. A guest without an address: the cart was empty. Seen, no receipt possible.
         $request = $this->open($context, [SupportCategory::PurchaseAffected], 'Der Warenkorb war leer, obwohl ich vorhin zwei Tickets hineingelegt hatte. Beim Bezahlen kam nur „Keine Artikel“.', null, null, false, $slug, '/cart', 'commerce.cart.show', $now->subDays(2), mobile: true);
         $this->seen($context, $request, $desk, $now->subDays(2)->addHours(3));
 
-        // 4. A double charge: resolved, then reopened when the refund did not arrive.
-        $request = $this->open($context, [SupportCategory::PurchaseAffected], 'Meine Karte wurde für dieselbe Bestellung zweimal belastet (zweimal 35,00 €). Bitte um Erstattung der zweiten Buchung.', $this->member($context, 71), null, true, $slug, '/my/orders', 'commerce.mine.index', $now->subDays(14));
-        $this->seen($context, $request, $desk, $now->subDays(14)->addHours(1));
-        $this->reply($context, $request, $desk, $now->subDays(13), 'Hallo, danke für den Hinweis. Wir haben die zweite Buchung gefunden und die Rückerstattung angestoßen. Sie sollte in den nächsten Tagen bei dir ankommen.');
-        $this->transition($context, $request, SupportRequestState::Resolved, $desk, $now->subDays(12));
+        // 4. Paid twice: resolved, then reopened when the refund did not
+        // arrive. The reporter is the buyer whose seat order the Ticketing
+        // slice refunded ("Doppelt gekauft"), so the refund is in the console.
+        $request = $this->open($context, [SupportCategory::PurchaseAffected], 'Ich habe für dieselbe Bestellung zweimal überwiesen (zweimal 35,00 €). Bitte erstattet mir die zweite Überweisung.', $this->refundedBuyer($event) ?? $this->member($context, 71), null, true, $slug, '/my/orders', 'commerce.mine.index', $now->subDays(5));
+        $this->seen($context, $request, $desk, $now->subDays(5)->addHours(1));
+        $this->reply($context, $request, $desk, $now->subDays(4), 'Hallo, danke für den Hinweis. Wir haben die zweite Überweisung gefunden und die Rückerstattung angestoßen. Sie sollte in den nächsten Tagen bei dir ankommen.');
+        $this->transition($context, $request, SupportRequestState::Resolved, $desk, $now->subDays(4)->addHour());
         $this->transition($context, $request, SupportRequestState::InProgress, $desk, $now->subDays(3));
         $this->assign($context, $request, $desk, $now->subDays(3)->addMinutes(2));
-        $this->note($context, $request, $desk, $now->subDays(3)->addMinutes(5), 'Wiedereröffnet: Die Rückbuchung ist laut Kunde nicht angekommen. Beim Zahlungsanbieter nach dem Status der Erstattung fragen.');
+        $this->note($context, $request, $desk, $now->subDays(3)->addMinutes(5), 'Wiedereröffnet: Die Rücküberweisung ist laut Kunde nicht angekommen. Bei der Bank nachfragen, ob sie ausgeführt wurde.');
 
         // 5. A guest with an address: a suggestion answered with a pointer.
         $request = $this->open($context, [SupportCategory::Suggestion], 'Gibt es einen Gruppenrabatt für Vereine oder Clans? Wir wären zu acht und würden gern zusammen sitzen.', null, 'verein-anfrage@demo.konventix.invalid', true, $slug, '/events/'.$slug, 'event.show', $now->subDays(7));
         $this->seen($context, $request, $desk, $now->subDays(7)->addHours(2));
-        $this->reply($context, $request, $desk, $now->subDays(7)->addHours(3), 'Hallo, für Gruppen gibt es das Reihenticket „10er Reihe“: zehn Plätze nebeneinander zum günstigeren Preis, ab sechs Personen. Du bekommst einen Einladungslink für jede Person.');
+        $this->reply($context, $request, $desk, $now->subDays(7)->addHours(3), 'Hallo, für Gruppen gibt es das Reihenticket „10er Reihe“: zehn Plätze nebeneinander, zehn Tickets auf einer Bestellung, zum günstigeren Preis. Du bekommst einen Einladungslink für jede Person.');
         $this->transition($context, $request, SupportRequestState::Resolved, $desk, $now->subDays(6));
     }
 
@@ -351,6 +369,36 @@ final class OperationsSupport
         $request->refresh();
 
         $context->clock()->at($at, fn (): mixed => $context->as('support')->dispatch($action, $request, ...$arguments));
+    }
+
+    /**
+     * The place `$person` sits on at the event, as the Floor slice seated
+     * them (a booking bound to a ticket they hold), or null.
+     */
+    private function seatAt(ShowcaseEvent $event, User $person): ?string
+    {
+        $tickets = Admission::query()
+            ->where('event_id', $event->event->getKey())
+            ->where('holder_user_id', $person->getKey())
+            ->pluck('id');
+        $placeId = ResourceBooking::query()
+            ->whereIn('admission_id', $tickets)
+            ->whereIn('state', BookingState::occupyingValues())
+            ->value('resource_id');
+
+        return $placeId === null ? null : Resource::query()->whereKey($placeId)->value('ref');
+    }
+
+    /** The buyer of the event's refunded order (the Ticketing slice's "Doppelt gekauft"), or null. */
+    private function refundedBuyer(ShowcaseEvent $event): ?User
+    {
+        $payer = Order::query()
+            ->where('event_id', $event->event->getKey())
+            ->where('status', OrderStatus::Refunded)
+            ->orderBy('created_at')
+            ->value('payer_user_id');
+
+        return is_string($payer) ? User::query()->whereKey($payer)->first() : null;
     }
 
     private function member(ShowcaseContext $context, int $number): ?User

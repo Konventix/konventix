@@ -19,6 +19,8 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Settlement\SettlementProviders;
+use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Models\CompetitionTeamMember;
 use Konventix\Identity\Models\User;
 use Konventix\Registration\Actions\CancelRegistration;
 use Konventix\Registration\Enums\RegistrationStatus;
@@ -83,6 +85,11 @@ final class TicketingLive
      * evening; the released place is offered to the first person on the
      * waiting list (D-REG-12, `PromoteOnQuotaReleased`) — for 48 hours from
      * the real now, so the offer is open when somebody looks.
+     *
+     * The visitor is one who plays in no tournament of the event: the
+     * competition slice's teams are entered by then (`Entries`), and a
+     * cancelled ticket takes its holder off the roster, which would leave a
+     * team of the live Rocket League field short of a player.
      */
     private function offerPlaceToWaitlist(ShowcaseEvent $showcase, ShowcaseContext $context): void
     {
@@ -92,9 +99,15 @@ final class TicketingLive
             return;
         }
 
+        $players = CompetitionTeamMember::query()
+            ->whereIn('competition_team_id', CompetitionTeam::query()->where('event_id', $showcase->event->getKey())->select('id'))
+            ->pluck('user_id')
+            ->all();
+
         $registration = Registration::query()
             ->where('registration_type_id', $visit->getKey())
             ->where('status', RegistrationStatus::Confirmed)
+            ->whereNotIn('registrant_user_id', $players)
             ->orderByDesc('submitted_at')
             ->first();
 

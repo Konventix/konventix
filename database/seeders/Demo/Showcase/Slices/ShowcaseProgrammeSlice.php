@@ -14,6 +14,8 @@ use Database\Seeders\Demo\Showcase\ShowcaseContext;
 use Database\Seeders\Demo\Showcase\ShowcaseEvent;
 use Database\Seeders\Demo\Showcase\ShowcasePhase;
 use Database\Seeders\Demo\Showcase\ShowcaseSlice;
+use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Models\Competition;
 
 /**
  * Slice 5 of the showcase (wave 2): **Content**, Platform's CMS (static
@@ -92,13 +94,23 @@ final class ShowcaseProgrammeSlice implements ShowcaseSlice
     public function finish(ShowcaseContext $context): void
     {
         foreach ($this->seeded as $event) {
-            if (! $this->agenda->selectCompetitions($context, $event)) {
+            // An event without a published competition has nothing to select
+            // (Planung, by STORY.md); one with them but no selection is a seam.
+            if (! $this->agenda->selectCompetitions($context, $event) && $this->hasPublishedCompetition($event)) {
                 $context->note("agenda: no competition selection for {$event->event->slug}, no announced competition in the programme's read model (Competition slice).");
             }
         }
 
         $this->pages->seed($context);
         $this->pages->followLiveEdition($context);
+    }
+
+    private function hasPublishedCompetition(ShowcaseEvent $event): bool
+    {
+        return Competition::query()
+            ->where('event_id', $event->event->getKey())
+            ->where('status', '!=', CompetitionStatus::Draft->value)
+            ->exists();
     }
 
     private function catalogue(ShowcaseContext $context, ShowcaseEvent $event): void

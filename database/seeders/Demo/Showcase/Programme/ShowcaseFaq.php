@@ -41,14 +41,14 @@ final class ShowcaseFaq
                 [
                     'slug' => 'welche-tickets-gibt-es',
                     'question' => 'Welche Tickets gibt es?',
-                    'answer' => "Bei der Demo-LAN gibt es fünf Ticketarten:\n\n- **Sitzplatz**: ein fester Platz in der Halle für das ganze Wochenende.\n- **10er Reihe**: eine ganze Reihe für Clans, mit mindestens sechs Personen.\n- **Besuch**: ein Tagesticket ohne Sitzplatz, kostenlos.\n- **Crew**: für Helferinnen und Helfer, wird von der Orga bestätigt.\n- **Sponsor**: nur mit Einladung, gegen Rechnung.\n\nWelche Arten gerade im Verkauf sind, siehst du auf der Seite der Veranstaltung.",
+                    'answer' => "Bei der Demo-LAN gibt es fünf Ticketarten:\n\n- **Sitzplatz**: ein fester Platz in der Halle für das ganze Wochenende.\n- **10er Reihe**: eine ganze Reihe mit zehn Plätzen für Clans, zehn Tickets auf einer Bestellung.\n- **Besuch**: ein Tagesticket ohne Sitzplatz, kostenlos.\n- **Crew**: für Helferinnen und Helfer, wird von der Orga bestätigt.\n- **Sponsor**: nur mit Einladung, gegen Rechnung.\n\nWelche Arten gerade im Verkauf sind, siehst du auf der Seite der Veranstaltung.",
                     'visibility' => 'public',
                     'published' => true,
                 ],
                 [
                     'slug' => 'was-ist-die-10er-reihe',
                     'question' => 'Was ist die 10er Reihe?',
-                    'answer' => "Die 10er Reihe ist ein Gruppenticket für **eine komplette Reihe mit zehn Plätzen**. Eine Person kauft, gibt der Reihe einen Namen und weist die Plätze den Mitspielenden zu. Wer noch keinen Namen hat, bekommt einen Einladungslink.\n\nGekauft wird ab sechs Personen. Die Reihe bleibt zusammen, auch wenn einzelne Plätze später anders vergeben werden.",
+                    'answer' => "Die 10er Reihe ist ein Gruppenticket für **eine komplette Reihe mit zehn Plätzen**. Eine Person kauft, gibt der Reihe einen Namen und weist die Plätze den Mitspielenden zu. Wer noch keinen Namen hat, bekommt einen Einladungslink.\n\nEine Reihe sind immer zehn Tickets, eine Mindestzahl an Personen gibt es nicht: Plätze, für die noch niemand feststeht, bleiben offen, bis du sie vergibst. Die Reihe bleibt zusammen, auch wenn einzelne Plätze später anders vergeben werden.",
                     'visibility' => 'public',
                     'published' => true,
                 ],

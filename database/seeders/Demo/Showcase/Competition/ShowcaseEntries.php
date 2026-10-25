@@ -211,13 +211,15 @@ final class ShowcaseEntries
     /**
      * The announced edition sells no tickets yet, so nobody passes the
      * ticket gate to say "interested" (D-CMP-40); this only finds someone
-     * where tickets exist after all.
+     * where tickets exist after all. Without them it stays quiet: the cup
+     * is announced, its interest comes with the sale (STORY.md's "a
+     * competition collecting interest" is the presale's Rocket League).
      */
     private function announced(ShowcaseEvent $event, ShowcaseContext $context, ShowcasePlayers $players): void
     {
         $cup = $this->competition($event, ShowcaseCompetitions::CS2_CUP_SLUG);
 
-        if ($cup !== null) {
+        if ($cup !== null && $players->poolSize() > 0) {
             $players->nextCompetition();
             $this->interest($event, $context, $cup, $players->take(3), ['Bin dabei, suche noch ein Team.', null, null]);
         }

@@ -94,7 +94,7 @@ final class ShowcaseNews
             'save-the-date-demo-lan-ankuendigung',
             'Save the Date: Die nächste Demo-LAN',
             'Der Termin steht und die Ticketarten sind schon zu sehen. Der Verkauf startet später.',
-            "Die Demo-LAN Ankündigung findet vom {$this->date($showcase->startsAt())} bis {$this->date($showcase->endsAt())} in der Demo-Halle in Stralsund statt.\n\nDie Ticketarten sind schon sichtbar, damit ihr planen könnt. Kaufen könnt ihr noch nichts: Der Vorverkauf startet, sobald der Sitzplan fertig ist.\n\nEin Turnier sammelt schon jetzt Interesse. Wenn ihr dabei sein wollt, tragt euch auf der Turnierseite ein.",
+            "Die Demo-LAN Ankündigung findet vom {$this->date($showcase->startsAt())} bis {$this->date($showcase->endsAt())} in der Demo-Halle in Stralsund statt.\n\nDie Ticketarten sind schon sichtbar, damit ihr planen könnt. Kaufen könnt ihr noch nichts: Der Vorverkauf startet, sobald der Sitzplan fertig ist.\n\nDer CS2 5on5 Cup steht schon fest. Interesse zeigen und Teams anmelden könnt ihr, sobald ihr ein Ticket habt; die Anmeldung öffnet acht Wochen vor der LAN.",
         );
     }
 
@@ -108,7 +108,7 @@ final class ShowcaseNews
             'vorverkauf-gestartet',
             'Vorverkauf gestartet: Sitzplätze, Besuch und die 10er Reihe',
             'Ab sofort gibt es Tickets für die Demo-LAN Vorverkauf. Early Bird ist vorbei, Sitzplatz und 10er Reihe sind im Verkauf.',
-            "Der Vorverkauf für die Demo-LAN Vorverkauf ({$this->date($showcase->startsAt())} bis {$this->date($showcase->endsAt())}) läuft.\n\nDas gibt es:\n- Sitzplatz für 35 Euro\n- 10er Reihe für 290 Euro: eine ganze Reihe für Clans ab sechs Personen\n- Besuch: kostenlos, ohne Sitzplatz\n\nDen Early-Bird-Preis gibt es nicht mehr. Wer nicht mit Karte zahlen möchte, überweist.\n\nFragen? Schreibt sie in die Kommentare oder schaut in die Hilfe.",
+            "Der Vorverkauf für die Demo-LAN Vorverkauf ({$this->date($showcase->startsAt())} bis {$this->date($showcase->endsAt())}) läuft.\n\nDas gibt es:\n- Sitzplatz für 35 Euro\n- 10er Reihe für 290 Euro: eine ganze Reihe mit zehn Plätzen für euren Clan\n- Besuch: kostenlos, ohne Sitzplatz\n\nDen Early-Bird-Preis gibt es nicht mehr. Wer nicht mit Karte zahlen möchte, überweist.\n\nFragen? Schreibt sie in die Kommentare oder schaut in die Hilfe.",
             commentsEnabled: true,
         );
 
@@ -164,7 +164,7 @@ final class ShowcaseNews
 
         $this->comments->post($context, $subject, $context->persona(Persona::Anna), 'Endlich! Ich nehme einen Sitzplatz, am liebsten wieder in Reihe B.');
         $question = $this->comments->post($context, $subject, $context->persona(Persona::Ben), 'Gilt die 10er Reihe auch, wenn wir nur sechs sind? Und können wir die restlichen Plätze später füllen?');
-        $this->comments->post($context, $subject, $editor, 'Ja, ab sechs Personen. Die übrigen Plätze weist du später zu oder lässt sie offen.', $question);
+        $this->comments->post($context, $subject, $editor, 'Ja. Die 10er Reihe sind immer zehn Tickets, eine Mindestzahl gibt es nicht. Die übrigen Plätze weist du später zu oder lässt sie offen.', $question);
         $this->comments->post($context, $subject, $context->persona(Persona::Ben), 'Perfekt, danke! Dann legen wir los.', $question);
 
         $this->comments->post($context, $subject, $context->persona(Persona::David), 'Gibt es wieder ein CS2-Turnier? Wir wollen ein Team anmelden.');
