@@ -26,7 +26,8 @@ use Konventix\Event\Models\Event;
  * The showcase's contract for the wave-2 slices (#631): the travelled clock,
  * the stage timeline, the phase windows, the slice registration and the
  * order and clocks the orchestrator calls a slice under. Only the last test
- * seeds, with a spy in place of the last slice.
+ * seeds, with a spy in place of the last slice and the other five stubbed:
+ * it pins the orchestration, not what the slices write.
  */
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
@@ -141,6 +142,8 @@ it('registers the six slices in their fixed order and runs every phase but Close
 
 it('calls every slice phase-major, under each event\'s clock, closing between Live and Aftermath', function () {
     $calls = new ArrayObject;
+
+    stubShowcaseSlicesForTest(array_slice(ShowcaseSeeder::SLICES, 0, -1));
 
     // In place of the last slice: records what it is called with, and runs
     // another command the way a slice may, which re-points Laravel Prompts.

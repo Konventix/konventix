@@ -12,6 +12,7 @@ use Database\Seeders\Demo\Showcase\ShowcaseClock;
 use Database\Seeders\Demo\Showcase\ShowcaseContext;
 use Database\Seeders\Demo\Showcase\ShowcaseEvent;
 use Database\Seeders\Demo\Showcase\ShowcasePeopleSeeder;
+use Database\Seeders\Demo\Showcase\ShowcaseSeeder;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
 use Database\Seeders\Demo\Showcase\Slices\ShowcaseProgrammeSlice;
 use Illuminate\Support\Collection;
@@ -76,12 +77,13 @@ use Konventix\Sponsoring\Models\Sponsor;
  *
  * The parts that read what another slice writes (Competition's announced
  * competitions and matches, Floor's published plan, the sponsors) are covered
- * by the last tests, which create those rows inside the test: on this branch
- * the other slices are still stubs, and the integration pass runs the
- * complete showcase after all six merged.
+ * by the last tests, which create those rows inside the test. The other five
+ * slices are stubbed, so those rows are the test's alone and the file pins
+ * Programme by itself; ShowcaseIntegrationTest runs the complete showcase.
  */
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
+    stubShowcaseSlicesForTest(array_values(array_diff(ShowcaseSeeder::SLICES, [ShowcaseProgrammeSlice::class])));
 
     seedShowcaseOncePerFileForTest($this, before: function (): void {
         app(DemoPlatformSeeder::class)->seedFooter(Operator::query()->orderBy('created_at')->firstOrFail());

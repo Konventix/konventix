@@ -9,7 +9,9 @@ use Database\Seeders\Demo\Showcase\Operations\OperationsMessaging;
 use Database\Seeders\Demo\Showcase\Operations\OperationsStaff;
 use Database\Seeders\Demo\Showcase\Persona;
 use Database\Seeders\Demo\Showcase\ShowcasePeopleSeeder;
+use Database\Seeders\Demo\Showcase\ShowcaseSeeder;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseOperationsSlice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -56,13 +58,15 @@ use Konventix\Support\Models\SupportRequestMessage;
  * holds (legal texts, a retention rule, an escalation stage and group) are put
  * in place before it and compared after it.
  *
- * The other five slices are still stubs on this branch, so what depends on
- * their rows (a registration behind a support request, a seat behind a
- * notice) is not asserted here; the integration pass runs the complete seed.
+ * The other five slices are stubbed, so the file pins Operations alone:
+ * what depends on their rows (a registration behind a support request, a
+ * seat behind a notice) is asserted in ShowcaseIntegrationTest, which runs
+ * the complete seed.
  */
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
     Storage::fake((string) config('filesystems.exports_disk', 'exports'));
+    stubShowcaseSlicesForTest(array_values(array_diff(ShowcaseSeeder::SLICES, [ShowcaseOperationsSlice::class])));
 
     seedShowcaseOncePerFileForTest($this, before: function (): void {
         $operator = Operator::query()->orderBy('created_at')->firstOrFail();
@@ -292,8 +296,9 @@ it('files requests on the demo brand in every state and every category, from mem
     expect($requests->count())->toBeGreaterThanOrEqual(12)
         // Filed on the demo brand, none on the console and none on another brand.
         ->and($requests->pluck('filed_on_brand_id')->unique()->all())->toBe([$brand->getKey()])
+        // Every state but `received` (none is left unseen, KonventixSupportUnseen).
         ->and($requests->pluck('state')->map(fn (SupportRequestState $state): string => $state->value)->unique()->sort()->values()->all())
-        ->toBe(collect(SupportRequestState::values())->sort()->values()->all())
+        ->toBe(collect(SupportRequestState::values())->reject(fn (string $state): bool => $state === SupportRequestState::Received->value)->sort()->values()->all())
         ->and($requests->flatMap(fn (SupportRequest $request): array => $request->categories)->unique()->sort()->values()->all())
         ->toBe(collect(SupportCategory::values())->sort()->values()->all());
 
@@ -374,7 +379,7 @@ it('answers requests with internal notes and external replies, assigns them and 
         ->and($known->sole()->external_reference)->not->toBeNull();
 });
 
-it('reopens a request the reporter says was not solved, and leaves exactly one request unopened', function () {
+it('reopens a request the reporter says was not solved, and leaves no request unopened', function () {
     $requests = SupportRequest::query()->get();
 
     // Resolved and reopened: seen once, no closure date any more.
@@ -385,8 +390,9 @@ it('reopens a request the reporter says was not solved, and leaves exactly one r
     expect($reopened)->not->toBeNull()
         ->and($reopened->closed_at)->toBeNull()
         ->and($reopened->seen_at)->not->toBeNull()
-        ->and($requests->where('state', SupportRequestState::Received))->toHaveCount(1)
-        ->and($requests->firstWhere('state', SupportRequestState::Received)->seen_at)->toBeNull();
+        // KonventixSupportUnseen would fire on staging for a request left unopened.
+        ->and($requests->where('state', SupportRequestState::Received))->toHaveCount(0)
+        ->and($requests->every(fn (SupportRequest $request): bool => $request->seen_at !== null))->toBeTrue();
 });
 
 it('publishes the brand policies with a superseded, a current and a draft version of the terms', function () {

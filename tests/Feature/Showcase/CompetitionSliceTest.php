@@ -15,6 +15,10 @@ use Database\Seeders\Demo\Showcase\ShowcasePhase;
 use Database\Seeders\Demo\Showcase\ShowcaseSlice;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
 use Database\Seeders\Demo\Showcase\Slices\ShowcaseAdmissionSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseFloorSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseOperationsSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseProgrammeSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseTicketingSlice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\Admission;
@@ -59,11 +63,14 @@ use Konventix\Sponsoring\Models\Sponsor;
  * hands out what those two will: tickets held in their owner's own name
  * (the competition gate, D-CMP-40), Ben's row with co-holders. The
  * stand-in calls the real slice first and only tops up an event where no
- * ticket is held yet, so once the real slices merge it adds nothing; the
- * integration pass covers the slices together.
+ * ticket is held yet. Floor, Ticketing, Programme and Operations are
+ * stubbed, so the stand-in's tickets are the ones the cups are played on
+ * and the file pins this slice alone; ShowcaseIntegrationTest runs the
+ * real slices together, on the tickets Ticketing sells.
  */
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
+    stubShowcaseSlicesForTest([ShowcaseFloorSlice::class, ShowcaseTicketingSlice::class, ShowcaseProgrammeSlice::class, ShowcaseOperationsSlice::class]);
 
     seedShowcaseOncePerFileForTest($this, before: function (): void {
         app()->instance(ShowcaseAdmissionSlice::class, competitionSliceTicketsStandInForTest(app()->build(ShowcaseAdmissionSlice::class)));

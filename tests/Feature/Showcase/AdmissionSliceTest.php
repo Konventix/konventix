@@ -13,7 +13,10 @@ use Database\Seeders\Demo\Showcase\ShowcaseEvent;
 use Database\Seeders\Demo\Showcase\ShowcasePhase;
 use Database\Seeders\Demo\Showcase\ShowcaseSlice;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseCompetitionSlice;
 use Database\Seeders\Demo\Showcase\Slices\ShowcaseFloorSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseOperationsSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseProgrammeSlice;
 use Database\Seeders\Demo\Showcase\Slices\ShowcaseTicketingSlice;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -65,10 +68,13 @@ use Konventix\Resources\Events\StationChanged;
  * Floor's stations ("Einlass", "Infopoint", "Abholung", … through Resources'
  * `StationChanged`) and crew badges (`IssueCrewAdmission`, what an accepted
  * shift issues), Ticketing's types "Sitzplatz", "Besuch" and "10er Reihe"
- * with their orders. The integration pass runs the real slices together.
+ * with their orders. Competition, Programme and Operations are stubbed, so
+ * the file pins Admission alone; ShowcaseIntegrationTest runs the real
+ * slices together.
  */
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
+    stubShowcaseSlicesForTest([ShowcaseCompetitionSlice::class, ShowcaseProgrammeSlice::class, ShowcaseOperationsSlice::class]);
 
     seedShowcaseOncePerFileForTest($this, before: function (): void {
         app()->instance(ShowcaseFloorSlice::class, admissionSliceFloorStandInForTest());

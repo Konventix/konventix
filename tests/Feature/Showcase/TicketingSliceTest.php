@@ -10,7 +10,10 @@ use Database\Seeders\Demo\Showcase\ShowcasePhase;
 use Database\Seeders\Demo\Showcase\ShowcaseSlice;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
 use Database\Seeders\Demo\Showcase\Slices\ShowcaseAdmissionSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseCompetitionSlice;
 use Database\Seeders\Demo\Showcase\Slices\ShowcaseFloorSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseOperationsSlice;
+use Database\Seeders\Demo\Showcase\Slices\ShowcaseProgrammeSlice;
 use Database\Seeders\Demo\Showcase\Ticketing\TicketingNames;
 use Database\Seeders\Demo\Showcase\Ticketing\TicketingSetUp;
 use Illuminate\Support\Facades\Storage;
@@ -74,11 +77,14 @@ use Laravel\Pennant\Feature;
  * "Sitzplatz" on every event with seats, and on the presale and the live
  * edition a published plan "Saalplan" with the rows "Reihe A1", "Reihe A2",
  * "Reihe B1", "Reihe C1" and the pickup station "Abholung"; the live
- * edition's single tickets held by their buyers. The integration pass runs
- * the real slices.
+ * edition's single tickets held by their buyers. The other three slices are
+ * stubbed and the invoice and credit-note PDFs faked, so the file pins
+ * Ticketing alone; ShowcaseIntegrationTest runs the real slices together.
  */
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
+    fakeShowcaseDocumentsForTest();
+    stubShowcaseSlicesForTest([ShowcaseCompetitionSlice::class, ShowcaseProgrammeSlice::class, ShowcaseOperationsSlice::class]);
 
     seedShowcaseOncePerFileForTest($this, before: function (): void {
         app()->instance(ShowcaseFloorSlice::class, ticketingFloorStandInForTest());
