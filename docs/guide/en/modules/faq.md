@@ -20,8 +20,8 @@ The operator grants roles, see
 
 ## Where to find it
 
-- Console: **Faq › Help/FAQ** (`/admin/faq`), visible only when the module is on
-  for the selected brand. The sidebar calls the group "Faq".
+- Console: **Help › Help/FAQ** (`/admin/faq`), visible only when the module is on
+  for the selected brand. The sidebar calls the group "Help".
 - Public: `/help`, page title **Help**. `/faq` and `/help/<category>` redirect to
   the help page.
 - There is no menu entry by itself. Add a link to `/help` under **Content ›
@@ -50,7 +50,7 @@ The operator grants roles, see
 
 **Publish a question**
 
-1. Open **Faq › Help/FAQ** and create a category with **New category**:
+1. Open **Help › Help/FAQ** and create a category with **New category**:
    **Title**, optionally **Description**, tick **Published**, **Save**.
 2. In the category click **New question**: **Question**, **Answer** (tabs
    **Write** and **Preview**), **Visible to**, **Published**, **Save**.
@@ -82,7 +82,7 @@ this works for categories (overview) and for questions (inside the category).
 - Sign in as **Anna Demo**. An additional question for members appears, tagged
   **Members only**. (Whoever set up the demo brand gives you the demo persons'
   login details.)
-- Console, **Faq › Help/FAQ**: there you also see the draft that visitors do not
+- Console, **Help › Help/FAQ**: there you also see the draft that visitors do not
   see (for categories in the column **Status**, for questions by the missing tick
   in the column **Published**). Publish it, or create a question of your own, and
   check `/help` afterwards.

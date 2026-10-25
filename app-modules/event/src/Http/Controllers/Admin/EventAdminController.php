@@ -336,7 +336,7 @@ class EventAdminController
             'announced' => ['publish', ...$concludeOnceEnded, 'cancel'],
             'published' => ['start', ...$concludeOnceEnded, 'unpublish', 'cancel'],
             'running' => ['conclude', 'cancel'],
-            'concluded' => ['archive'],
+            'concluded', 'cancelled' => ['archive'],
             default => [],
         };
     }

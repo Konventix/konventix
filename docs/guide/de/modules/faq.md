@@ -21,8 +21,8 @@ Rollen vergibt der Betreiber, siehe
 
 ## Wo du es findest
 
-- Konsole: **Faq › Hilfe/FAQ** (`/admin/faq`), sichtbar nur, wenn das Modul für
-  die gewählte Brand an ist. Die Gruppe heißt in der Seitenleiste „Faq“.
+- Konsole: **Hilfe › Hilfe/FAQ** (`/admin/faq`), sichtbar nur, wenn das Modul für
+  die gewählte Brand an ist. Die Gruppe heißt in der Seitenleiste „Hilfe“.
 - Öffentlich: `/help`, Seitentitel **Hilfe**. `/faq` und `/help/<kategorie>`
   leiten auf die Hilfeseite weiter.
 - Einen Menüpunkt gibt es nicht von selbst. Lege einen Link auf `/help` unter
@@ -52,7 +52,7 @@ Rollen vergibt der Betreiber, siehe
 
 **Eine Frage veröffentlichen**
 
-1. Öffne **Faq › Hilfe/FAQ** und lege mit **Neue Kategorie** eine Kategorie an:
+1. Öffne **Hilfe › Hilfe/FAQ** und lege mit **Neue Kategorie** eine Kategorie an:
    **Titel**, optional **Beschreibung**, **Veröffentlicht** ankreuzen,
    **Speichern**.
 2. Klicke in der Kategorie auf **Neue Frage**: **Frage**, **Antwort** (Reiter
@@ -87,7 +87,7 @@ der Medienbibliothek der Brand.
 - Melde dich als **Anna Demo** an. Es erscheint zusätzlich eine Frage nur für
   Mitglieder, gekennzeichnet mit **Nur Mitglieder**. (Die Zugangsdaten der
   Demo-Personen gibt dir, wer die Demo-Brand eingerichtet hat.)
-- Konsole, **Faq › Hilfe/FAQ**: Dort siehst du auch den Entwurf, den
+- Konsole, **Hilfe › Hilfe/FAQ**: Dort siehst du auch den Entwurf, den
   Besucher:innen nicht sehen (bei Kategorien in der Spalte **Status**, bei Fragen
   am fehlenden Haken in der Spalte **Veröffentlicht**). Veröffentliche ihn oder
   lege eine eigene Frage an und prüfe `/help` danach.

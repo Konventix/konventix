@@ -298,7 +298,7 @@ function submit(): void {
                     </div>
                     <div class="grid gap-2">
                         <Label :for="fields.startTime.id">{{
-                            $t('Start')
+                            $t('Start time')
                         }}</Label>
                         <Input
                             v-model="form.startTime"
@@ -314,7 +314,9 @@ function submit(): void {
                         />
                     </div>
                     <div class="grid gap-2">
-                        <Label :for="fields.endTime.id">{{ $t('End') }}</Label>
+                        <Label :for="fields.endTime.id">{{
+                            $t('End time')
+                        }}</Label>
                         <Input
                             v-model="form.endTime"
                             v-bind="fields.endTime.inputAttrs(errors.endsAt)"

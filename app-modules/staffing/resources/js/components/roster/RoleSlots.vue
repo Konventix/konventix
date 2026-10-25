@@ -118,7 +118,7 @@ async function onRelease(assignment: Assignment): Promise<void> {
                 name: nameOf(assignment),
             }),
             body: trans('Releasing revokes the crew badge for this shift.'),
-            confirmLabel: trans('Release'),
+            confirmLabel: trans('Release from shift'),
             cancelLabel: trans('Keep'),
             destructive: true,
         }))

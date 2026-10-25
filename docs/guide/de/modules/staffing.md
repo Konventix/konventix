@@ -24,9 +24,9 @@ Personalplanung ist für die Leute, die eine Veranstaltung betreiben statt besuc
 
 ## Typische Aufgaben
 
-1. **Dienstplan aufsetzen:** Öffne **Teams** und lege mit **Neues Team** ein Team an (Name, Bereich; **Anmeldungen brauchen die Bestätigung einer Teamleitung**, wenn Helfende nur anfragen sollen). Im Dienstplan legt **Neue Schicht** Team, Titel, Tag, Beginn, Ende und Rollen fest. Die Schicht bleibt Entwurf, bis du **Veröffentlichen** klickst.
+1. **Dienstplan aufsetzen:** Öffne **Teams** und lege mit **Neues Team** ein Team an (Name, Bereich; **Anmeldungen brauchen die Bestätigung einer Teamleitung**, wenn Helfende nur anfragen sollen). Im Dienstplan legt **Neue Schicht** Team, Titel, Tag, **Beginn**, **Ende** und Rollen fest. Die Schicht bleibt Entwurf, bis du **Veröffentlichen** klickst.
 2. **Schicht übernehmen:** Im Dienstplan zeigt **Meine** deine Schichten. Bei einem freien Platz (**Offen**) klickst du **Übernehmen**, bei einem Team mit Bestätigung **Anfrage**. Mit **Zurückgeben** (oder **Anfrage zurückziehen**) gibst du die Schicht wieder ab.
-3. **Lücken füllen:** Der Filter **Nur Lücken** zeigt, wo Leute fehlen. **Zuweisen** sucht Mitglieder der Brand nach Name, Handle oder E-Mail. Anfragen entscheidest du mit **Bestätigen** oder **Ablehnen**. Die Darstellung **Verlauf** zeigt die Schichten auf der Zeitachse; ziehst du eine Schicht, verschiebst du sie.
+3. **Lücken füllen:** Der Filter **Nur Lücken** zeigt, wo Leute fehlen. **Zuweisen** sucht Mitglieder der Brand nach Name, Handle oder E-Mail. Anfragen entscheidest du mit **Bestätigen** oder **Ablehnen**, und eine Person nimmst du mit **Austragen** wieder von der Schicht. Die Darstellung **Verlauf** zeigt die Schichten auf der Zeitachse; ziehst du eine Schicht, verschiebst du sie.
 
 ## Gut zu wissen
 

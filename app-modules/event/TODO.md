@@ -343,3 +343,8 @@
       `components/admin/VenueAddressFields.vue` and the three textareas into
       `components/admin/VenueTextArea.vue` only to keep `Edit.vue` under the
       ~300-line mark it had already passed.
+- [x] The dashboard offers "Archive" for a cancelled event too (0.36.0):
+      `EventAdminController::legalTransitions()` had `[]` for `cancelled`
+      although `ArchiveEvent` allows it, so a called-off event could never be
+      put away from the console. `EventConsoleRoutesTest` pins the list
+      against the Action for every state.
