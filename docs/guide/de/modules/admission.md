@@ -15,7 +15,7 @@ Einlass regelt, wer vor Ort sein darf. Aus jeder bestätigten Anmeldung entstehe
 
 - In der Übersicht einer Veranstaltung ([Veranstaltung](event.md)): **Einlass** mit den Reitern **Check-in**, **Kontrollpunkte**, **Einlassprüfungen**, **Geräte** und **Protokoll**, außerdem **Teilnehmende**.
 - Die Tür-App der Geräte läuft unter `/entrance` auf der Brand-Adresse.
-- Für Gäste: im Kontomenü **Meine Tickets** (`/my/tickets`); die Weitergabe läuft über die Anmeldung unter **Meine Anmeldungen**.
+- Für Gäste: im Kontomenü **Meine Tickets** (`/my/tickets`). Jedes Ticket hat eine Seite mit QR-Code und Sitzplatz, dazu **PDF herunterladen**; die Weitergabe läuft über die Anmeldung unter **Meine Anmeldungen**.
 
 ## Wichtige Begriffe
 

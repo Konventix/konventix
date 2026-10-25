@@ -15,7 +15,7 @@ Admission governs who may be on site. Every confirmed registration produces one 
 
 - On an event's dashboard ([Event](event.md)): **Entrance** with the tabs **Check-in**, **Checkpoints**, **Door checks**, **Devices** and **Log**, plus **Attendees**.
 - The devices' door app runs at `/entrance` on the brand address.
-- For guests: **My tickets** in the account menu (`/my/tickets`); handing a ticket on goes through the registration under **My registrations**.
+- For guests: **My tickets** in the account menu (`/my/tickets`). Every ticket has a page with QR code and seat, plus **Download PDF**; handing a ticket on goes through the registration under **My registrations**.
 
 ## Key terms
 
