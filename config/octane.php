@@ -277,9 +277,10 @@ return [
         // octane:reload, while fresh-process tests pass against the new code.
         // This is also the tree the watcher is closest to its limit on: one
         // measured run of edits confined here still cost four aborts, where
-        // edits under `app` cost none and the mixed run cost none. README's
-        // "The dev web server watches files" carries the numbers and says
-        // how to trade the watching away when that is not good enough.
+        // edits under `app` cost none and the mixed run cost none.
+        // docs/development.md, "The dev web server watches files" (and #195)
+        // carries the numbers and says how to trade the watching away when
+        // that is not good enough.
         'app-modules',
         // Named files, not the `bootstrap` directory: that also holds
         // `ssr/` (rewritten by every `npm run build:ssr`) and `cache/`.
