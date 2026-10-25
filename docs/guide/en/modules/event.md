@@ -45,7 +45,7 @@ At the start **Start**, afterwards **Conclude**, later **Archive**. The dashboar
 
 - A draft is not publicly reachable (except **Unlisted**). **Unpublish** leads to **Announced**, not back to Draft.
 - **Conclude** is offered for **Running**; an event that has already ended without ever being started can also be concluded from **Announced** or **Published** in one step.
-- Called-off events stay in the list with the **Called off** notice, and stay called off. Calling off neither ends sales nor refunds money: you maintain sales windows and orders yourself ([Registration](registration.md), [Commerce](commerce.md)).
+- Called-off events stay in the list with the **Called off** notice and do not become active again; **Archive** puts them away like a concluded event. Calling off neither ends sales nor refunds money: you maintain sales windows and orders yourself ([Registration](registration.md), [Commerce](commerce.md)).
 - Once an event is concluded, archived or called off, buyers can no longer hand over tickets or change seats; the team can still correct ([Admission](admission.md)).
 - Times are local time in the event's **Timezone**. Check-in only works on days listed under **Days**.
 - The **Event hero** shows the share of taken seats with **Show capacity bar**; without a seat limit, or for a non-public event, nothing appears.

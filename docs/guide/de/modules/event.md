@@ -45,7 +45,7 @@ Zum Beginn **Starten**, danach **Abschließen**, später **Archivieren**. Die Ü
 
 - Ein Entwurf ist öffentlich nicht erreichbar (außer **Nicht gelistet**). **Veröffentlichung zurücknehmen** führt zu **Angekündigt**, nicht zurück zum Entwurf.
 - **Abschließen** gibt es bei **Läuft**; eine schon beendete, nie gestartete Veranstaltung lässt sich auch aus **Angekündigt** oder **Veröffentlicht** in einem Schritt abschließen.
-- Abgesagte Veranstaltungen bleiben mit dem Hinweis **Abgesagt** in der Liste und bleiben abgesagt. Eine Absage beendet weder den Verkauf noch erstattet sie Geld: Verkaufsfenster und Bestellungen pflegst du selbst ([Anmeldung](registration.md), [Verkauf](commerce.md)).
+- Abgesagte Veranstaltungen bleiben mit dem Hinweis **Abgesagt** in der Liste und werden nicht wieder aktiv; mit **Archivieren** legst du sie wie eine abgeschlossene Veranstaltung ab. Eine Absage beendet weder den Verkauf noch erstattet sie Geld: Verkaufsfenster und Bestellungen pflegst du selbst ([Anmeldung](registration.md), [Verkauf](commerce.md)).
 - Ist eine Veranstaltung abgeschlossen, archiviert oder abgesagt, können Käufer:innen Tickets nicht mehr weitergeben und Plätze nicht mehr ändern; das Team kann weiter korrigieren ([Einlass](admission.md)).
 - Zeiten gelten als Ortszeit in der **Zeitzone** der Veranstaltung. Der Check-in funktioniert nur an Tagen, die unter **Tage** stehen.
 - Der **Veranstaltungs-Hero** zeigt mit **Auslastungsbalken anzeigen** den Anteil belegter Plätze; ohne Platzgrenze oder bei nicht öffentlicher Veranstaltung erscheint nichts.
