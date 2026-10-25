@@ -3,11 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Tests\SharedSeed;
 use Tests\TestCase;
 
@@ -70,6 +72,72 @@ function seedDemoDataOncePerFileForTest(TestCase $test, int $registrations = 12,
 function releaseLocalhostForTest(): void
 {
     BrandDomain::query()->where('host', 'localhost')->delete();
+}
+
+/**
+ * `konventix:seed --showcase` once per file (#585, `Tests\SharedSeed`): the
+ * file's first test seeds, every later test of the file starts from that
+ * seed. The showcase slice tests (0.36.0 wave 2) call it from their
+ * `beforeEach()`, after faking the media disk. `$before` runs once, right
+ * before that first seed, inside the same transaction: a fixture the seed
+ * must leave alone. The first run's console output is kept for
+ * `showcaseSeedOutputForTest()` (it holds the persona password).
+ */
+function seedShowcaseOncePerFileForTest(TestCase $test, ?Closure $before = null): void
+{
+    SharedSeed::once(
+        $test,
+        'konventix:seed --showcase',
+        [mediaDiskNameForTest(), (string) config('filesystems.invoices_disk', 'invoices')],
+        function () use ($before): void {
+            if ($before !== null) {
+                $before();
+            }
+
+            [$exitCode, $output] = runShowcaseSeedForTest();
+
+            if ($exitCode !== 0) {
+                throw new RuntimeException("konventix:seed --showcase failed:\n{$output}");
+            }
+
+            showcaseSeedOutputForTest($output);
+        },
+    );
+}
+
+/**
+ * One `konventix:seed --showcase` run, non-interactive like staging's. Into
+ * a buffer of its own rather than `Artisan::output()`, which answers the
+ * last call's buffer — a slice that runs another command would replace it.
+ *
+ * @param  array<string, mixed>  $options
+ * @return array{int, string} the exit code and the console output
+ */
+function runShowcaseSeedForTest(array $options = []): array
+{
+    $output = new BufferedOutput;
+    $exitCode = Artisan::call('konventix:seed', ['--showcase' => true, '--no-interaction' => true] + $options, $output);
+
+    return [$exitCode, $output->fetch()];
+}
+
+/**
+ * The console output of the showcase seed this file shares; `$output` sets it.
+ */
+function showcaseSeedOutputForTest(?string $output = null): string
+{
+    static $first = '';
+
+    if ($output !== null) {
+        $first = $output;
+    }
+
+    return $first;
+}
+
+function showcaseBrandForTest(): Brand
+{
+    return Brand::query()->where('slug', 'demo')->sole();
 }
 
 function seededDemoBrandForTest(): Brand

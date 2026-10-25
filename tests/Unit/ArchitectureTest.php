@@ -1577,3 +1577,246 @@ it('does not count a Permission case as checked for an enum file without a names
     expect(capabilitiesUnchecked($consumers, $enums)['unchecked'])->toBe(['loose.manage-entries'])
         ->and(permissionCasesNamed($consumers['scripts/bare.php'], $consumers['scripts/bare.php']))->toBe([]);
 });
+
+/*
+|--------------------------------------------------------------------------
+| The showcase seed runs from the production image
+|--------------------------------------------------------------------------
+|
+| `konventix:seed --showcase` (#631, decision log Round 19) seeds staging,
+| and staging runs the production image, which ships without `require-dev`
+| (ADR-0049 §1): no fakerphp, so no `fake()` and no model factory, whose
+| definitions all call it. A factory in the showcase would pass every test
+| here and fail on staging, part-way through a run. So the showcase code
+| under `database/seeders/Demo/Showcase/` (the slices included) may not name
+| one, and may call into the older demo seeders only where the method it
+| calls reaches none either: followed through the seeder's own methods and
+| through the demo seeders it is built with. Nor may it call the demo
+| seeders' operator-wide writers (D-DEMO-06).
+|
+*/
+
+/**
+ * A factory or Faker in code (comments stripped): the pattern that matched,
+ * or null.
+ */
+function showcaseFactoryUse(string $code): ?string
+{
+    foreach ([
+        '/::factory\s*\(/',
+        '/\bFactory::new\s*\(/',
+        '/\\\\Factories\\\\/',
+        '/(?<![\w>$:])fake\s*\(/',
+        '/\bFaker\\\\/i',
+        '/->faker\b/',
+    ] as $pattern) {
+        if (preg_match($pattern, $code) === 1) {
+            return $pattern;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * PHP source without its comments and docblocks, which may well mention
+ * `fake()` to say that it is not used.
+ */
+function showcaseCodeOnly(string $source): string
+{
+    $code = '';
+
+    foreach (token_get_all(str_starts_with(ltrim($source), '<?php') ? $source : "<?php\n".$source) as $token) {
+        if (is_array($token) && in_array($token[0], [T_COMMENT, T_DOC_COMMENT, T_OPEN_TAG], true)) {
+            continue;
+        }
+
+        $code .= is_array($token) ? $token[1] : $token;
+    }
+
+    return $code;
+}
+
+/**
+ * Why `$class::$method()` is not safe to call from the showcase, or null:
+ * the first factory or Faker use it reaches through its own class's methods
+ * and through the demo seeders its constructor takes.
+ *
+ * @param  array<string, true>  $seen
+ */
+function showcaseDemoMethodFactoryUse(string $class, string $method, array &$seen = []): ?string
+{
+    if (isset($seen["{$class}::{$method}"]) || ! method_exists($class, $method)) {
+        return null;
+    }
+
+    $seen["{$class}::{$method}"] = true;
+    $reflection = new ReflectionMethod($class, $method);
+    $lines = file((string) $reflection->getFileName()) ?: [];
+    $body = showcaseCodeOnly(implode('', array_slice($lines, $reflection->getStartLine() - 1, $reflection->getEndLine() - $reflection->getStartLine() + 1)));
+
+    $pattern = showcaseFactoryUse($body);
+
+    if ($pattern !== null) {
+        return "{$class}::{$method}() matches {$pattern}";
+    }
+
+    preg_match_all('/(?:\$this->|self::|static::)(\w+)\s*\(/', $body, $ownCalls);
+
+    foreach (array_unique($ownCalls[1]) as $callee) {
+        if (($found = showcaseDemoMethodFactoryUse($class, $callee, $seen)) !== null) {
+            return $found;
+        }
+    }
+
+    $collaborators = [];
+
+    foreach ((new ReflectionClass($class))->getConstructor()?->getParameters() ?? [] as $parameter) {
+        $type = $parameter->getType();
+
+        if ($type instanceof ReflectionNamedType && str_starts_with($type->getName(), 'Database\\Seeders\\Demo\\')) {
+            $collaborators[$parameter->getName()] = $type->getName();
+        }
+    }
+
+    preg_match_all('/\$this->(\w+)->(\w+)\s*\(/', $body, $collaboratorCalls, PREG_SET_ORDER);
+
+    foreach ($collaboratorCalls as [, $property, $callee]) {
+        if (isset($collaborators[$property]) && ($found = showcaseDemoMethodFactoryUse($collaborators[$property], $callee, $seen)) !== null) {
+            return $found;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * The calls one showcase file makes on the older demo seeders (any class of
+ * `Database\Seeders\Demo` outside `Showcase`): through a typed property or
+ * parameter, `app(X::class)->m()`, a variable assigned from `app(X::class)`,
+ * and static `X::m()`.
+ *
+ * @return list<array{string, string}> class => method pairs
+ */
+function showcaseDemoSeederCalls(string $source): array
+{
+    $code = showcaseCodeOnly($source);
+    preg_match_all('/^use\s+(Database\\\\Seeders\\\\Demo\\\\(\w+))\s*;/m', $code, $imports, PREG_SET_ORDER);
+
+    $classes = [];
+
+    foreach ($imports as [, $class, $short]) {
+        $classes[$short] = $class;
+    }
+
+    $calls = [];
+
+    foreach ($classes as $short => $class) {
+        $variables = [];
+        preg_match_all('/\b'.$short.'\s+\$(\w+)/', $code, $typed);
+        preg_match_all('/\$(\w+)\s*=\s*(?:app|resolve)\(\s*'.$short.'::class\s*\)/', $code, $resolved);
+        array_push($variables, ...$typed[1], ...$resolved[1]);
+
+        foreach (array_unique($variables) as $variable) {
+            preg_match_all('/\$(?:this->)?'.$variable.'->(\w+)\s*\(/', $code, $methods);
+
+            foreach ($methods[1] as $method) {
+                $calls[] = [$class, $method];
+            }
+        }
+
+        preg_match_all('/(?:app|resolve)\(\s*'.$short.'::class\s*\)->(\w+)\s*\(|\b'.$short.'::(?!class\b)(\w+)\s*\(/', $code, $direct, PREG_SET_ORDER);
+
+        foreach ($direct as $match) {
+            $calls[] = [$class, $match[1] !== '' ? $match[1] : $match[2]];
+        }
+    }
+
+    return array_values(array_unique($calls, SORT_REGULAR));
+}
+
+it('keeps the showcase seed free of factories and Faker', function (): void {
+    $sources = phpSources('database/seeders/Demo/Showcase');
+    $offenders = [];
+
+    foreach ($sources as $path => $source) {
+        $pattern = showcaseFactoryUse(showcaseCodeOnly($source));
+
+        if ($pattern !== null) {
+            $offenders[] = "{$path} matches {$pattern}";
+        }
+    }
+
+    expect($offenders)->toBe([])
+        // The foundation's fifteen files and the six slices: a scan of nothing passes forever.
+        ->and(count($sources))->toBeGreaterThanOrEqual(21)
+        ->and(array_filter(array_keys($sources), fn (string $path): bool => str_contains($path, '/Showcase/Slices/')))->toHaveCount(6);
+});
+
+it('lets the showcase call only demo seeder methods that reach no factory and write nothing operator-wide', function (): void {
+    // D-DEMO-06: the operator's footer, theme catalogue and console
+    // favorites are not the showcase's to write, factory or not.
+    $operatorWide = [
+        'Database\\Seeders\\Demo\\DemoPlatformSeeder::seedFooter',
+        'Database\\Seeders\\Demo\\DemoPlatformSeeder::seedThemeCatalogue',
+        'Database\\Seeders\\Demo\\DemoPlatformSeeder::seedFavorites',
+    ];
+    $offenders = [];
+    $calls = [];
+
+    foreach (phpSources('database/seeders/Demo/Showcase') as $path => $source) {
+        foreach (showcaseDemoSeederCalls($source) as [$class, $method]) {
+            $calls[] = "{$class}::{$method}";
+
+            if (in_array("{$class}::{$method}", $operatorWide, true)) {
+                $offenders[] = "{$path} calls {$class}::{$method}(), an operator-wide write (D-DEMO-06)";
+            } elseif (($found = showcaseDemoMethodFactoryUse($class, $method)) !== null) {
+                $offenders[] = "{$path} calls {$class}::{$method}(), which reaches a factory: {$found}";
+            }
+        }
+
+        foreach (['OperatorLegalTextsSeeder', 'DatabaseSeeder', "'db:seed'"] as $forbidden) {
+            if (str_contains(showcaseCodeOnly($source), $forbidden)) {
+                $offenders[] = "{$path} names {$forbidden}, which writes the dev baseline or operator-wide texts";
+            }
+        }
+    }
+
+    expect($offenders)->toBe([])
+        // The foundation's own two, so the call scan is known to see calls.
+        ->and($calls)->toContain('Database\\Seeders\\Demo\\DemoUserSeeder::enrol', 'Database\\Seeders\\Demo\\DemoMediaSeeder::handle');
+});
+
+it('follows a showcase call into the demo seeders it reaches', function (): void {
+    // The guard's own proof, on today's seeders: enrol() is factory-free,
+    // handle() creates its members by factory one private method down.
+    expect(showcaseDemoMethodFactoryUse('Database\\Seeders\\Demo\\DemoUserSeeder', 'enrol'))->toBeNull()
+        ->and(showcaseDemoMethodFactoryUse('Database\\Seeders\\Demo\\DemoUserSeeder', 'handle'))->toContain('DemoUserSeeder::seedMember() matches')
+        ->and(showcaseDemoMethodFactoryUse('Database\\Seeders\\Demo\\DemoComplianceSeeder', 'handle'))->toContain('matches')
+        ->and(showcaseFactoryUse(showcaseCodeOnly("<?php\n// fake() is not used here\n/** User::factory() */\n\$a = 1;\n")))->toBeNull()
+        ->and(showcaseFactoryUse('$x = fake()->name();'))->not->toBeNull()
+        ->and(showcaseFactoryUse('$x = User::factory()->create();'))->not->toBeNull()
+        ->and(showcaseFactoryUse('$this->fakeClock(); $queue->fake();'))->toBeNull()
+        ->and(showcaseDemoSeederCalls(<<<'PHP'
+            <?php
+            use Database\Seeders\Demo\DemoUserSeeder;
+            use Database\Seeders\Demo\DemoPlatformSeeder;
+            final class S
+            {
+                public function __construct(private readonly DemoUserSeeder $users) {}
+                public function run(): void
+                {
+                    $this->users->enrol($a, $b, $c);
+                    app(DemoPlatformSeeder::class)->seedFooter($operator);
+                    $retro = DemoPlatformSeeder::retroNineties();
+                    $platform = app(DemoPlatformSeeder::class);
+                    $platform->seedRoles($brand, $members);
+                }
+            }
+            PHP))->toBe([
+            ['Database\\Seeders\\Demo\\DemoUserSeeder', 'enrol'],
+            ['Database\\Seeders\\Demo\\DemoPlatformSeeder', 'seedRoles'],
+            ['Database\\Seeders\\Demo\\DemoPlatformSeeder', 'seedFooter'],
+            ['Database\\Seeders\\Demo\\DemoPlatformSeeder', 'retroNineties'],
+        ]);
+});
