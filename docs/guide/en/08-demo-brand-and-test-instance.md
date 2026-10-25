@@ -29,7 +29,7 @@ There are seven events. Their dates are relative to the day the demo data was se
 | **Demo-LAN Archiv** | archived | A small history: registrations, door history, a finished tournament, a members-only gallery, archived news | Compare the gallery as guest and as Anna; approve the waiting comment |
 | **Demo-LAN Ankündigung** | announced | A teaser post, ticket types visible but not on sale, a published seating plan; neither staffing nor tournament interest | Set a sales window and see what guests notice |
 | **Demo-LAN Planung** | draft, unlisted | Draft registration types, an unpublished copy of the seating plan, teams without shifts, a draft programme; visible in the console only | The safe practice ground: create registration types, publish the plan |
-| **Demo-Turniertag (abgesagt)** | called off | 12 paid orders, all but one refunded, a cancellation message to the registered people, a called-off tournament and called-off shifts, the venue **Demo-Turnhalle** | Follow the course of a cancellation |
+| **Demo-Turniertag (abgesagt)** | called off | 20 registrations and 12 paid orders, 11 of them refunded, one still paid; a cancellation message to the registered people, a called-off tournament and called-off shifts, the venue **Demo-Turnhalle** (the seating plan is nevertheless the published Saalplan of the Demo-Halle) | Follow the course of a cancellation |
 
 ## The personas
 
@@ -67,13 +67,13 @@ The exercises follow an event from preparation to the day itself. Each points to
 ## Good to know
 
 - **Nothing resets by itself.** What you change or delete stays that way. The operator can seed the demo data again; that adds and leaves what exists unchanged, it is no reset. On a production instance the command refuses to run.
-- **The running event is a real weekend.** **Demo-LAN Live** runs from yesterday 10:00 to tomorrow 18:00, counted from the seed. What is "now", such as Clara's shift, the programme or the waiting matches, is true only around that moment. When the event is over, seeding again (operator only) concludes it and adds a fresh **Demo-LAN Live** with a new date.
+- **The running event is a real weekend.** **Demo-LAN Live** runs from yesterday 10:00 to tomorrow 18:00, counted from the seed. What is "now", such as Clara's shift, the programme or the waiting matches, is true only around that moment. When the event is over, seeding again (operator only) concludes it and adds a fresh **Demo-LAN Live** with a new date. The old edition's competitions stay **Running** afterwards; their GameOps sessions are released.
 - **Not seeded** is what belongs to the whole operator: API tokens, escalation, login providers, the operator's mail settings and DATEV. The **Waiting room** is set up but switched off; the modules Newsletter and Extensibility are off on the demo brand.
 - **GameOps never reaches a real server.** There is no Spawnpoint or TMT2 connection, only three demo servers, one of them switched off. On the test instance the running session is flagged as without a sign of life after about ten minutes (it stays live), and the waiting one fails at its slot ([Game Ops](modules/game-ops.md)).
 - **Past events' shoutbox history disappears.** The messages of **Demo-LAN Rückblick** and **Demo-LAN Archiv** are deleted 30 days after the end, so they are empty soon after seeding.
 - **Mail and deadlines.** Mail to demo addresses is skipped. The waitlist offer at **Live** is valid for 48 hours from the seed.
 - **The instance hosts another brand,** the SXLAN test brand. Its data is not part of the exercises; check at the top of the console which brand you work on and leave it alone unless somebody tells you otherwise. As Operator Admin, operator settings, footer or roles affect it too.
-- **For developers:** `php artisan konventix:seed --showcase` creates the same brand locally on `demo.localhost` ([Development › Demo data](../../development.md#demo-data)).
+- **For developers:** `php artisan konventix:seed --showcase` creates the same brand locally on `demo.localhost` and takes about a minute and a half ([Development › Demo data](../../development.md#demo-data)).
 
 ## Further reading
 

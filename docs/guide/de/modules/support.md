@@ -96,8 +96,8 @@ Meldung geschlossen ist, verschwindet der Hinweis von selbst.
   Mitglied mit der Rolle **Support Desk** hat sie bearbeitet. Zu **Demo-LAN
   Live** gehören Meldungen vom Event (Check-in, Sitzplatz, Ergebnismeldung, ein
   Gast am Handy, ein abgelehnter Vorschlag), zu **Demo-LAN Vorverkauf**
-  Kaufprobleme (Überweisung, Reihenticket, Warenkorb als Gast, eine doppelte
-  Abbuchung, die wieder geöffnet wurde). Alle sind schon gesehen oder weiter
+  Kaufprobleme (Überweisung, Reihenticket, Warenkorb als Gast, eine doppelt überwiesene Zahlung zu einer erstatteten Bestellung, die wieder
+geöffnet wurde). Alle sind schon gesehen oder weiter
   bearbeitet; den Status **Eingegangen** siehst du bei einer eigenen Meldung.
 - Eine Meldung ist als **Bekanntes Problem** markiert (der Saalplan lädt auf
   älteren Handys langsam): Öffne **Feedback** und suche, solange sie offen ist,

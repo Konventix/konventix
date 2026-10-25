@@ -53,7 +53,7 @@ Beim Produkt die **Veranstaltung** wählen, unter **Übergabe** **Abholung bei d
 
 - **Verkauf › Bestellungen** bei **Demo-LAN Vorverkauf**: Bestellungen in jedem Zustand (bezahlt, storniert, erstattet, offen). Emils **Sitzplatz** wartet unter **Wartet auf Zahlung** auf seine Überweisung; sein **Early Bird** auf Rechnung ist überfällig und gemahnt. Eine überfällige Überweisung gehört einem Mitglied: Sie gilt als überfällig, wird aber nie gemahnt.
 - **Verkauf › Rabatte**: **Vorverkauf 10 %** (aktiv, Code `DEMO10`), **Sommerfest** (abgelaufen) und **Helferdank** (Einmalcodes, einer eingelöst).
-- Bei **Demo-LAN Live** gibt es einen Shop mit Getränken, Snacks und Merch, Abholbestellungen in jedem Zustand (**Abholungen**) und den Vor-Ort-Verkauf an der **Kasse**. Beim **Demo-Turniertag (abgesagt)** sind zwölf bezahlte Bestellungen bis auf eine erstattet.
+- Bei **Demo-LAN Live** gibt es einen Shop mit Getränken, Snacks und Merch, Abholbestellungen in jedem Zustand (**Abholungen**) und den Vor-Ort-Verkauf an der **Kasse**. Beim **Demo-Turniertag (abgesagt)** gibt es 20 Anmeldungen und zwölf bezahlte Bestellungen: elf sind erstattet, eine ist noch bezahlt.
 - Als Frieda kannst du mit einer Stripe-Testkarte kaufen: Die Test-Instanz arbeitet mit Stripe-Testschlüsseln ([Demo-Brand und Testumgebung](../08-demo-brand-und-testumgebung.md), [Zahlungen](../05-zahlungen.md)). Überweisung und Zahlung am Eingang stehen ebenfalls zur Wahl.
 - Der **Warteraum** der Brand ist eingerichtet, aber ausgeschaltet: Seine Karte liegt unter **Plattform › Brands › Konventix Demo** (nur Betreiber). Schalte ihn nur ein, wenn du ihn ausprobieren willst.
 

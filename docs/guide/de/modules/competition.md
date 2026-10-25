@@ -44,7 +44,7 @@ Wettbewerb ist das Turniermodul. Du legst fest, worin gespielt wird, öffnest di
 - **Demo-LAN Vorverkauf**: Die Voranmeldung zum **CS2 5on5 Cup** ist offen (nur mit Ticket), **David Demo** steht schon drin. **Rocket League 2on2** sammelt Interessierte (vormerken kann sich nur, wer ein Ticket hat), das **Zeitrennen** ist noch **Entwurf**. Es gibt Preise, einer ist von Hexatech gestiftet.
 - **Demo-LAN Live**: Der **CS2 5on5 Cup** ist zur Hälfte gespielt: ein Viertelfinale läuft auf **Demo-CS2 Server 1**, das Halbfinale ist für morgen angesetzt, und ein Spiel wartet auf die Ergebnismeldung von David, Captain von **Team David**, weil die Gegenseite schon gemeldet hat. **Rocket League 2on2** läuft als Gruppenphase mit einem Streitfall und einem Aufruf zum Spielen, dazu gibt es die Bestenliste **Zeitrennen** (sieben bestätigte Zeiten, zwei warten auf die Turnierleitung, ein Eintrag ohne Zeit). **Bens Clan** steht ebenfalls in den Teamlisten. Im **Turnierboard** siehst du zwei Nachtpausen und den **Aufruf zum Spielen**, auf dem Desk den Streitfall.
 - **Demo-LAN Rückblick** zeigt beendete Wettbewerbe mit Platzierungen neben der Preisliste (die Preise sind nur eine Anzeige), **Demo-LAN Archiv** ein beendetes Turnier, **Demo-Turniertag (abgesagt)** einen abgesagten Wettbewerb.
-- **Demo-LAN Ankündigung** hat einen Wettbewerb, dessen Anmeldung erst später öffnet; Interesse vormerken kann dort noch niemand, weil dafür ein Ticket nötig ist.
+- **Demo-LAN Ankündigung** hat den **CS2 5on5 Cup**, dessen Anmeldung acht Wochen vor der Veranstaltung öffnet; Interesse vormerken kann dort noch niemand, weil dafür ein Ticket nötig ist.
 
 ## Weiterlesen
 

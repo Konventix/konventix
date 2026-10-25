@@ -44,7 +44,7 @@ Competition is the tournament module. You decide what is played, open signup, dr
 - **Demo-LAN Vorverkauf**: pre-signup for the **CS2 5on5 Cup** is open (with a ticket only) and **David Demo** is already in. **Rocket League 2on2** is collecting interest (only someone with a ticket can register interest), the **Zeitrennen** is still a **Draft**. There are prizes, one is provided by Hexatech.
 - **Demo-LAN Live**: the **CS2 5on5 Cup** is half played: a quarter-final is running on **Demo-CS2 Server 1**, the semi-final is set for tomorrow, and one match waits for the result report of David, captain of **Team David**, because the other side has reported already. **Rocket League 2on2** runs as a group stage with a dispute and a call to play, and there is the leaderboard **Zeitrennen** (seven confirmed times, two waiting for the tournament desk, one entry without a time). **Bens Clan** is on the team lists too. In the **Competition board** look at two night pauses and the **Call to play**, and on the desk at the dispute.
 - **Demo-LAN Rückblick** shows finished competitions with standings next to the prize list (the prizes are display only), **Demo-LAN Archiv** a finished tournament, **Demo-Turniertag (abgesagt)** a called-off competition.
-- **Demo-LAN Ankündigung** has a competition whose signup opens later; nobody can register interest there yet, because that takes a ticket.
+- **Demo-LAN Ankündigung** has the **CS2 5on5 Cup**, whose signup opens eight weeks before the event; nobody can register interest there yet, because that takes a ticket.
 
 ## Further reading
 

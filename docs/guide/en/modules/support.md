@@ -92,7 +92,7 @@ away by itself.
   with the role **Support Desk** has worked on them. **Demo-LAN Live** has
   reports from the event (check-in, a seat, a result report, a guest on a phone,
   a declined suggestion), **Demo-LAN Vorverkauf** purchase trouble (a transfer,
-  a row ticket, a guest cart, a double charge that was reopened). All have been
+  a row ticket, a guest cart, a double bank transfer for a refunded order that was reopened). All have been
   seen or worked on already; you see the state **Received** on a report of your
   own.
 - One report is marked **Known issue** (the seat plan loads slowly on older

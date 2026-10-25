@@ -44,6 +44,7 @@ Resources manages everything an event has only a limited amount of and that some
 - On **Demo-LAN Vorverkauf** open the **Plan view** of the **Saalplan** (Demo-Halle, 32 × 24 m, 176 places): blocks A to H as rows (**Reihe A1** to **Reihe H2**, B and C form the **Clan-Bereich** for row tickets only), twelve single seats (four accessible), the **Orga-Tisch** with four places reserved for the organisation, a blocked island G, stage, tables, pillars and signs, and the stations Einlass, Infopoint, Turnierleitung, Kaffeebar and Abholung. Try **Viewpoint**, **Saved views** (four exist) and **Show on seats**. About 60 % of the single tickets have a seat picked already; accessible seats are taken too. In the editor (**Resources › Seating plans**) you see the "Orga-Tisch" reserved.
 - **Without a seat › Row tickets** shows **Ben Demo**'s row (**Reihe B1**) with its group name **Bens Clan** and tickets not handed out yet; at **Demo-LAN Live** his row is **Reihe C1**.
 - As **Anna Demo** you see under **My tickets** what the seat choice looks like. The **Sitzplan** menu entry of the demo brand shows the public plan of the presale.
+- **Demo-Turniertag (abgesagt)** carries the published Saalplan of the Demo-Halle too, although it took place in the Demo-Turnhalle and sells no seats.
 - **Demo-LAN Rückblick** is concluded: its seats are locked. **Demo-LAN Planung** has an unpublished copy of the plan, visible only in the console; it is good for practising **Check** and **Publish**.
 
 ## Further reading

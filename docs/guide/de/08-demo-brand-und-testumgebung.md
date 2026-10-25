@@ -29,7 +29,7 @@ Es gibt sieben Veranstaltungen. Ihre Daten liegen relativ zum Tag, an dem die De
 | **Demo-LAN Archiv** | archiviert | Kleine Historie: Anmeldungen, Einlass-Verlauf, ein beendetes Turnier, Galerie nur für Mitglieder, archivierte News | Die Galerie als Gast und als Anna vergleichen; den wartenden Kommentar freigeben |
 | **Demo-LAN Ankündigung** | angekündigt | Teaser-Beitrag, Ticketarten sichtbar, aber nicht im Verkauf, veröffentlichter Sitzplan; weder Personalplanung noch Turnier-Interesse | Ein Verkaufsfenster setzen und sehen, was Gäste davon bemerken |
 | **Demo-LAN Planung** | Entwurf, nicht gelistet | Entwurfs-Anmeldearten, unveröffentlichte Kopie des Sitzplans, Teams ohne Schichten, Entwurfs-Programm; nur in der Konsole sichtbar | Der sichere Übungsplatz: Anmeldearten anlegen, den Plan veröffentlichen |
-| **Demo-Turniertag (abgesagt)** | abgesagt | 12 bezahlte Bestellungen, alle bis auf eine erstattet, eine Absage-Mitteilung an die Angemeldeten, abgesagtes Turnier und abgesagte Schichten, Veranstaltungsort **Demo-Turnhalle** | Den Verlauf einer Absage nachverfolgen |
+| **Demo-Turniertag (abgesagt)** | abgesagt | 20 Anmeldungen und 12 bezahlte Bestellungen, 11 davon erstattet, eine noch bezahlt; eine Absage-Mitteilung an die Angemeldeten, abgesagtes Turnier und abgesagte Schichten, Veranstaltungsort **Demo-Turnhalle** (der Sitzplan ist trotzdem der veröffentlichte Saalplan der Demo-Halle) | Den Verlauf einer Absage nachverfolgen |
 
 ## Die Personas
 
@@ -67,13 +67,13 @@ Die Übungen folgen einer Veranstaltung von der Vorbereitung bis zum Veranstaltu
 ## Gut zu wissen
 
 - **Nichts setzt sich von selbst zurück.** Was du änderst oder löschst, bleibt so. Der Betreiber kann die Demo-Daten erneut einspielen; das ergänzt und lässt Vorhandenes unverändert, es ist kein Zurücksetzen. Auf einer Produktions-Instanz verweigert der Befehl seinen Dienst.
-- **Die laufende Veranstaltung ist ein echtes Wochenende.** **Demo-LAN Live** läuft von gestern 10:00 bis morgen 18:00, gerechnet vom Einspielen. Was „jetzt“ läuft, etwa Claras Schicht, das Programm oder die wartenden Matches, stimmt nur um diesen Zeitpunkt. Ist die Veranstaltung zu Ende, schließt ein erneutes Einspielen (nur Betreiber) sie ab und legt eine frische **Demo-LAN Live** mit neuem Datum an.
+- **Die laufende Veranstaltung ist ein echtes Wochenende.** **Demo-LAN Live** läuft von gestern 10:00 bis morgen 18:00, gerechnet vom Einspielen. Was „jetzt“ läuft, etwa Claras Schicht, das Programm oder die wartenden Matches, stimmt nur um diesen Zeitpunkt. Ist die Veranstaltung zu Ende, schließt ein erneutes Einspielen (nur Betreiber) sie ab und legt eine frische **Demo-LAN Live** mit neuem Datum an. Die Wettbewerbe der alten Ausgabe stehen danach weiter auf **Läuft**; ihre GameOps-Sessions sind freigegeben.
 - **Nicht eingespielt** ist, was dem ganzen Betreiber gehört: API-Tokens, Eskalation, Login-Anbieter, Mail-Einstellungen des Betreibers und DATEV. Der **Warteraum** ist eingerichtet, aber ausgeschaltet; die Module Newsletter und Erweiterungen sind auf der Demo-Brand aus.
 - **GameOps erreicht nie einen echten Server.** Es gibt keine Spawnpoint- oder TMT2-Verbindung, nur drei Demo-Server, einer davon ausgeschaltet. Auf der Test-Instanz wird die laufende Session nach etwa zehn Minuten als ohne Lebenszeichen markiert (sie bleibt live), und die wartende scheitert zu ihrem Termin ([Spielbetrieb](modules/game-ops.md)).
 - **Die Shoutbox vergangener Veranstaltungen verschwindet.** Die Nachrichten von **Demo-LAN Rückblick** und **Demo-LAN Archiv** werden 30 Tage nach dem Ende gelöscht, daher sind sie kurz nach dem Einspielen leer.
 - **Mails und Fristen.** Mails an Demo-Adressen werden übersprungen. Das Wartelisten-Angebot bei **Live** gilt 48 Stunden ab dem Einspielen.
 - **Die Instanz hat noch eine Brand,** die SXLAN-Test-Brand. Ihre Daten gehören nicht zur Übung; prüfe in der Konsole oben, auf welcher Brand du arbeitest, und lass sie in Ruhe, solange dir niemand etwas anderes sagt. Als Operator Admin änderst du mit Betreibereinstellungen, Fußzeile oder Rollen auch sie.
-- **Für Entwickler:innen:** `php artisan konventix:seed --showcase` legt dieselbe Brand lokal auf `demo.localhost` an ([Entwicklung › Demo-Daten](../../development.md#demo-data)).
+- **Für Entwickler:innen:** `php artisan konventix:seed --showcase` legt dieselbe Brand lokal auf `demo.localhost` an und braucht dafür rund anderthalb Minuten ([Entwicklung › Demo-Daten](../../development.md#demo-data)).
 
 ## Weiterlesen
 
