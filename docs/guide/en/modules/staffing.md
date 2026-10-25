@@ -24,9 +24,9 @@ Staffing is for the people who run an event rather than attend it: teams, shifts
 
 ## Everyday tasks
 
-1. **Set up the roster:** Open **Teams** and create a team with **New team** (name, area; **Sign-ups need a lead’s confirmation** if helpers should only request). In the roster **New shift** sets team, title, day, start, end and roles. The shift stays a draft until you **Publish** it.
+1. **Set up the roster:** Open **Teams** and create a team with **New team** (name, area; **Sign-ups need a lead’s confirmation** if helpers should only request). In the roster **New shift** sets team, title, day, **Start time**, **End time** and roles. The shift stays a draft until you **Publish** it.
 2. **Take a shift:** In the roster **Mine** shows your shifts. On a free slot (**Open**) click **Take this**, on a team with confirmation **Request**. **Give back** (or **Withdraw request**) hands the shift in again.
-3. **Fill gaps:** The **Gaps only** filter shows where people are missing. **Assign** searches the brand's members by name, handle or email. You decide requests with **Confirm** or **Decline**. The **Timeline** view puts the shifts on a time axis; dragging a shift moves it.
+3. **Fill gaps:** The **Gaps only** filter shows where people are missing. **Assign** searches the brand's members by name, handle or email. You decide requests with **Confirm** or **Decline**, and **Release from shift** takes a person off a shift again. The **Timeline** view puts the shifts on a time axis; dragging a shift moves it.
 
 ## Good to know
 
