@@ -208,8 +208,9 @@ final class OperationsCompliance
 
             // A person agrees after the text was published and after they
             // joined, spread over the first weeks so the curve is not a spike.
-            $joined = CarbonImmutable::instance($subject->created_at ?? $version->published_at);
-            $published = CarbonImmutable::instance($version->published_at);
+            $zone = (string) config('app.timezone', 'UTC');
+            $joined = CarbonImmutable::instance($subject->created_at ?? $version->published_at)->setTimezone($zone);
+            $published = CarbonImmutable::instance($version->published_at)->setTimezone($zone);
             $grantedAt = $joined->greaterThan($published)
                 ? $joined->addHour()
                 : $published->addDays(($index * (1 + $spread)) % 21)->addHours(($index * 7) % 23)->addMinutes(5 + $index % 55);

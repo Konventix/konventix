@@ -232,6 +232,12 @@ it('writes a delivery log that carries every status', function () {
         ->and($rows->every(fn (MessageRecord $row): bool => $row->payload !== [] && $row->channel === Channel::Mail))->toBeTrue()
         // The log is history: nothing a retention rule of a year would prune.
         ->and($rows->every(fn (MessageRecord $row): bool => $row->created_at->isAfter(now()->subYear())))->toBeTrue();
+
+    // The after-show mail of the concluded edition went out two days after its last day,
+    // as an instant (the event's zone is Berlin, the log's is the application's).
+    $concluded = Event::withoutBrandScope()->where('slug', ShowcaseStage::Concluded->slug(CarbonImmutable::now()))->sole();
+
+    expect($rows->contains(fn (MessageRecord $row): bool => $row->queued_at->equalTo(CarbonImmutable::instance($concluded->endsAtInstant())->addDays(2))))->toBeTrue();
 });
 
 it('records a hard and a soft bounce the way the collector does and marks the bounced member undeliverable', function () {

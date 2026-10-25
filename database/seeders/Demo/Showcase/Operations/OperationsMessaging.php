@@ -342,7 +342,7 @@ final class OperationsMessaging
         ]);
         $this->row($context, 'messaging.announcement', $members[10], MessageStatus::Held, $now->subMinutes(9), $announcement, topic: 'content.announcements', bulk: true, extra: [
             // The day's quota is spent: the next free window is tomorrow's.
-            'hold_until' => $now->setTimezone('UTC')->addDay()->startOfDay(),
+            'hold_until' => $now->setTimezone('UTC')->addDay()->startOfDay()->setTimezone($this->appTimezone()),
             'hold_reason' => 'mail_quota',
         ]);
 
@@ -379,7 +379,7 @@ final class OperationsMessaging
         ]);
 
         // The Rückblick's after-show mail, four months ago.
-        $this->row($context, 'messaging.announcement', $ben, MessageStatus::Sent, $concluded === null ? $now->subMonths(4) : CarbonImmutable::instance($concluded->endsAtInstant())->addDays(2), [
+        $this->row($context, 'messaging.announcement', $ben, MessageStatus::Sent, $concluded === null ? $now->subMonths(4) : CarbonImmutable::instance($concluded->endsAtInstant())->setTimezone($this->appTimezone())->addDays(2), [
             'title' => "Danke für {$concludedName}: Fotos und Ergebnisse sind online",
             'url' => "{$base}/news",
             'paragraphs' => [['Die Galerie ist freigeschaltet und die Turnierergebnisse stehen fest.']],
@@ -502,6 +502,7 @@ final class OperationsMessaging
         string $state,
     ): void {
         $messageId = (string) Str::ulid();
+        $at = $at->setTimezone($this->appTimezone());
 
         $context->clock()->at($at, function () use ($context, $recipient, $title, $body, $url, $topic, $at, $messageId): void {
             $record = new MessageRecord([
@@ -570,6 +571,7 @@ final class OperationsMessaging
         ?string $email = null,
         array $extra = [],
     ): MessageRecord {
+        $at = $at->setTimezone($this->appTimezone());
         $sample = $this->templates->has($templateKey) ? $this->templates->get($templateKey)->sample : [];
         $attempts = in_array($status, [MessageStatus::Sent, MessageStatus::Withheld], true) ? 1 : 0;
 
@@ -608,12 +610,22 @@ final class OperationsMessaging
         return $event === null ? $fallback : $event->name;
     }
 
+    /**
+     * Instants are handed to the models in the application's zone: an
+     * attribute carrying another zone is stored as its wall time and lands
+     * hours off.
+     */
+    private function appTimezone(): string
+    {
+        return (string) config('app.timezone', 'UTC');
+    }
+
     private function nextMorning(CarbonImmutable $now): CarbonImmutable
     {
         $local = $now->setTimezone('Europe/Berlin');
         $morning = $local->setTime(8, 0);
 
-        return ($local->greaterThanOrEqualTo($morning) ? $morning->addDay() : $morning)->setTimezone((string) config('app.timezone', 'UTC'));
+        return ($local->greaterThanOrEqualTo($morning) ? $morning->addDay() : $morning)->setTimezone($this->appTimezone());
     }
 
     private function host(ShowcaseContext $context): string
