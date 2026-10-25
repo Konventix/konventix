@@ -97,18 +97,26 @@ Gerät aktivieren** ein.
 
 ## Auf der Demo-Brand ausprobieren
 
-- **Nachrichten › Nachrichten**: Das Protokoll der Demo-Brand enthält Nachrichten
-  in jedem Status. Filtere nach **Status** und öffne je eine, um Grund, Versuche
-  und die Mail zu sehen.
-- **Nachrichtenvorlagen**: Eine Vorlage ist angepasst (die Sprache trägt den
-  Zusatz „angepasst“). Vergleiche **Standard** und **Deine Anpassung**, ändere
-  den Text in der **Vorschau** und setze ihn zurück.
-- **Sperrliste**: Sieh dir die gesperrten Adressen an.
+- **Nachrichten › Nachrichten**: Das Protokoll der Demo-Brand enthält
+  Nachrichten in jedem Status, auch zwei echte Bounces. Einer davon hat die
+  Adresse eines Mitglieds unzustellbar gemacht (**Identität › Benutzer:innen**,
+  Filter **Unzustellbar**). Mails an die Demo-Adressen stehen als
+  **Übersprungen** da, denn diese Adressen können nie Mail empfangen. Filtere
+  nach **Status** und öffne je eine Nachricht, um Grund, Versuche und die Mail
+  zu sehen.
+- **Nachrichtenvorlagen**: Drei Vorlagen sind angepasst (die Sprache trägt den
+  Zusatz „angepasst“): `registration.confirmed`, `support.request-received` und
+  `messaging.announcement`. Vergleiche **Standard** und **Deine Anpassung**,
+  ändere den Text in der **Vorschau** und setze ihn zurück.
+- **Sperrliste**: vier Einträge, eine harte, eine weiche und eine
+  Beschwerde-Sperre sowie eine bereits aufgehobene.
 - **Mail-Einstellungen**: Die Demo-Brand sendet über den Standardversand der
-  Anwendung; **Testmail an mich senden** schickt dir eine Probe.
+  Anwendung; **Testmail an mich senden** schickt dir eine Probe. Die
+  Mail-Einstellungen des Betreibers gehören nicht zur Demo.
 - Melde dich als **Anna Demo** an: In der Glocke liegen Hinweise im Postfach.
-  (Die Zugangsdaten der Demo-Personen gibt dir, wer die Demo-Brand
-  eingerichtet hat.)
+  Als **David Demo** siehst du in den **Benachrichtigungseinstellungen**, wie
+  jemand Mails abgeschaltet hat. (Die Zugangsdaten der Demo-Personen gibt dir,
+  wer die Demo-Brand eingerichtet hat.)
 
 ## Weiterlesen
 

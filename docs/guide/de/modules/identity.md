@@ -50,17 +50,17 @@ Identität kümmert sich um das Konto einer Person: Registrierung, Login mit Pas
 
 ## Auf der Demo-Brand ausprobieren
 
-Die Demo-Konten haben die Adresse `<name>@demo.konventix.invalid`; das gemeinsame Passwort wird beim ersten Einspielen der Demo-Daten einmal ausgegeben (frag, wer sie eingespielt hat). Die rund 150 Mitglieder `demo-member-NNN` sind nur zum Ansehen, ihr Passwort ist unbrauchbar.
+Die Demo-Konten haben die Adresse `<name>@demo.konventix.invalid` und den Benutzernamen `demo-<name>`; das gemeinsame Passwort wird beim ersten Einspielen der Demo-Daten einmal ausgegeben (frag, wer sie eingespielt hat). Mails an diese Adressen kommen nie an ([Demo-Brand und Testumgebung](../08-demo-brand-und-testumgebung.md)). Die 150 Mitglieder mit der Adresse `demo-member-NNN@demo.konventix.invalid` sind nur zum Ansehen, ihr Passwort ist unbrauchbar.
 
-- **Anna** — Teilnehmerin mit Sitzplatzticket (bei **Demo-LAN Live** eingecheckt), öffentliches Profil.
-- **Ben** — Clan-Captain mit einem Reihenticket.
+- **Anna** — Teilnehmerin mit Sitzplatz bei **Demo-LAN Live** (eingecheckt) und **Demo-LAN Vorverkauf**, öffentliches Profil.
+- **Ben** — Clan-Captain mit einer 10er Reihe bei beiden Veranstaltungen.
 - **Clara** — Helferin (Rolle **Helper**).
-- **David** — Spieler, Teamcaptain im laufenden Turnier.
-- **Emil** — Käufer mit offenen Überweisungen.
-- **Frieda** — frisches Konto ohne Tickets, privates Profil.
+- **David** — Spieler, Teamcaptain im laufenden Turnier bei **Demo-LAN Live**.
+- **Emil** — Käufer mit einer überfälligen Rechnung und einer offenen Überweisung.
+- **Frieda** — frisches Konto ohne Tickets; ihr Profil sehen nur Teilnehmende der Veranstaltung (**Nur Veranstaltung**).
 - **Hanna** — Einlass (Rolle **Entrance Staff**).
 
-Melde dich als Frieda und als Hanna an und vergleiche, was jede sieht. Wenn du **Operator Admin** bist, öffne **Identität › Benutzer:innen**: ein Konto ist gesperrt, und ein Kontopaar eignet sich zum Üben des Zusammenführens (erst **Zusammenführung prüfen**).
+Melde dich als Frieda und als Hanna an und vergleiche, was jede sieht. Wenn du **Operator Admin** bist, öffne **Identität › Benutzer:innen**: Ein Konto ist gesperrt, zwei Konten gelten als Dublette und eignen sich zum Üben des Zusammenführens (erst **Zusammenführung prüfen**), und bei einem dritten ist die Adresse unzustellbar (Filter **Unzustellbar**).
 
 ## Weiterlesen
 

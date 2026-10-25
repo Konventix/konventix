@@ -50,9 +50,10 @@ Auf der Seite der Richtlinie die Karte **Wo dieser Text gilt** öffnen und die V
 
 ## Auf der Demo-Brand ausprobieren
 
-- **Compliance › Richtlinien** der Demo-Brand: mehrere Richtlinien mit Versionen und Zustimmungen. Öffne eine und sieh dir die **Versionen** und **Wo dieser Text gilt** an.
+- **Compliance › Richtlinien** der Demo-Brand: **Teilnahmebedingungen** (die AGB der Brand, in drei Versionen: die erste abgelöst, die zweite gültig, die dritte ein Entwurf), **Datenschutzerklärung**, **Hausordnung** und **Foto- und Videoeinwilligung**. Hausordnung und Fotoeinwilligung sind an Veranstaltungen gebunden (**Wo dieser Text gilt**). Die Teilnahmebedingungen haben die Rechtsgrundlage „Vertrag“: Ein Widerruf ist dort nur ein Antrag, den der Betreiber genehmigt, und wer der gültigen Version noch nicht zugestimmt hat, sieht beim Anmelden die Seite **Bevor du weitermachst**. Die Texte sind Beispieltexte, keine Rechtsberatung.
+- Es gibt 105 Zustimmungen. Widerrufe liegen auf beiden Wegen vor: bei der Fotoeinwilligung sofort wirksam, bei den Teilnahmebedingungen als Antrag, einer offen und einer genehmigt.
 - Als Anna: **Einstellungen › Datenschutz** zeigt die Zustimmungen des Kontos mit Version und Datum.
-- Als **Operator Admin**: **Datenanfragen** enthält Anfragen in verschiedenen Zuständen, alle von Demo-Konten; öffne eine und sieh dir die Antworten der Module an. Unter **Aufbewahrung** stehen die Regeln.
+- Als **Operator Admin**: **Datenanfragen** enthält Annas Datenexport (erledigt), Emils Export (abgelehnt), Bens Export, eine Löschung und eine Berichtigung (alle noch offen); öffne eine und sieh dir die Antworten der Module an. Eine abgeschlossene Löschung gibt es bewusst nicht. Unter **Aufbewahrung** stehen die Regeln, auch eine ausgeschaltete.
 - Das Formular `/privacy/request` braucht kein Konto. Die Bestätigungsmail geht an die angegebene Adresse; nimm eine eigene, denn die Demo-Adressen empfangen nichts.
 
 ## Weiterlesen

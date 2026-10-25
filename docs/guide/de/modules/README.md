@@ -1,6 +1,6 @@
 # Module im Überblick
 
-Konventix besteht aus 21 Modulen. Jedes Modul hat hier eine kurze Einführung für Organisator:innen: wofür es da ist, wer damit arbeitet, wo du es findest, die wichtigsten Begriffe, zwei bis vier Alltagsaufgaben und was Leute gern stolpern lässt. Am Ende jeder Seite steht, was du auf der Demo-Brand **Konventix Demo** ausprobieren kannst. Dort gibt es je Phase eine Veranstaltung (vom Entwurf bis zum Archiv) und Demo-Konten für Gäste, Helfer:innen und Einlass; die Konten stehen unter [Identität](identity.md).
+Konventix besteht aus 21 Modulen. Jedes Modul hat hier eine kurze Einführung für Organisator:innen: wofür es da ist, wer damit arbeitet, wo du es findest, die wichtigsten Begriffe, zwei bis vier Alltagsaufgaben und was Leute gern stolpern lässt. Am Ende jeder Seite steht, was du auf der Demo-Brand **Konventix Demo** ausprobieren kannst. Dort gibt es je Phase eine Veranstaltung (vom Entwurf bis zum Archiv) und Demo-Konten für Gäste, Helfer:innen und Einlass. Zugang, Konten, Veranstaltungen und Übungen beschreibt [Demo-Brand und Testumgebung](../08-demo-brand-und-testumgebung.md).
 
 Die Gliederung folgt der [Modulübersicht](../../../architecture/module-map.md). Ob ein Modul immer aktiv ist oder pro Brand zugeschaltet wird, steht auf jeder Seite; geschaltet wird unter **Plattform › Brands** ([Eine Brand einrichten](../03-brand-einrichten.md#module)).
 

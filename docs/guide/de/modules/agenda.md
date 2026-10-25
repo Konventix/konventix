@@ -41,8 +41,9 @@ Agenda ist das veröffentlichte Programm einer Veranstaltung: was passiert wann 
 
 ## Auf der Demo-Brand ausprobieren
 
-- **Demo-LAN Vorverkauf**: Im Editor (Knopf **Programm**) siehst du Tracks, Orte sowie veröffentlichte und noch unveröffentlichte Programmpunkte. Probiere **Veröffentlichen** und **Absagen**.
-- **Demo-LAN Live**: Auf der Programmseite stehen Punkte, die gerade laufen oder gleich folgen; dieselben zeigt die Hub-Karte **Jetzt / Gleich**. Pausen aus dem Programm erscheinen im **Turnierboard**.
+- **Demo-LAN Vorverkauf**: Im Editor (Knopf **Programm**) siehst du die Tracks **Bühne**, **Turniere** und **Orga**, die Orte (Hauptbühne, Turnierbereich, Infopoint, Kaffeebar, Foyer, Haupthalle) und das dreitägige Programm: veröffentlichte und noch unveröffentlichte Punkte, einen abgesagten, einen Punkt „ab 10:00“ und einen „bis 09:00“, einen über Nacht und zwei, die Turniere unterbrechen (die Mittagspause ganz, die Pizza-Pause verlangsamt). Probiere **Veröffentlichen** und **Absagen**.
+- **Demo-LAN Live**: Auf der Programmseite stehen die Punkte, die gerade laufen oder gleich folgen; dieselben zeigt die Hub-Karte **Jetzt / Gleich**. Die Pausen aus dem Programm erscheinen im **Turnierboard**.
+- **Demo-LAN Rückblick** und **Demo-LAN Archiv** haben einen kurzen Verlauf mit einem abgesagten Punkt, **Demo-LAN Ankündigung** und **Demo-LAN Planung** nur Entwürfe, und der **Demo-Turniertag (abgesagt)** ein eintägiges Programm, das mit der Veranstaltung abgesagt wurde.
 - Die Wettbewerbe der Veranstaltung kannst du im Bereich **Wettbewerbe** des Editors ins Programm holen.
 
 ## Weiterlesen

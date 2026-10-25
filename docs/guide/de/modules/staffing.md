@@ -39,10 +39,10 @@ Personalplanung ist für die Leute, die eine Veranstaltung betreiben statt besuc
 
 ## Auf der Demo-Brand ausprobieren
 
-- Melde dich als **Clara Demo** (Rolle **Helper**) an und öffne **Personalplanung**. Bei **Demo-LAN Live** läuft eine Schicht von ihr gerade; bei **Demo-LAN Vorverkauf** hat sie Schichten übernommen und eine zurückgegeben.
-- Als Brand Admin siehst du bei **Demo-LAN Vorverkauf** freie, gefüllte und eine abgesagte Schicht. Probiere **Nur Lücken**, **Zuweisen** und die Darstellung **Verlauf**.
-- **Demo-LAN Rückblick** zeigt den Dienstplan nach der Veranstaltung, **Demo-LAN Planung** nur angelegte Teams.
-- Der Abschnitt **Unsere Crew** erscheint, sobald jemand aus der Crew die Auflistung im Profil anhakt. Hake sie als **Clara Demo** an und lade die Veranstaltungsseite neu.
+- Melde dich als **Clara Demo** (Rolle **Helper**) an und öffne **Personalplanung**. Bei **Demo-LAN Live** läuft zum Zeitpunkt des Einspielens eine Schicht von ihr am Infopoint; bei **Demo-LAN Vorverkauf** hat sie eine Schicht übernommen und eine zurückgegeben. Auch Hanna hat bei **Demo-LAN Live** eine angenommene Schicht im Team Einlass.
+- Als Brand Admin siehst du bei **Demo-LAN Vorverkauf** in den Teams **Einlass**, **Bar**, **Technik**, **Turnierleitung** und **Auf- und Abbau** freie, gefüllte, eine abgesagte und eine unveröffentlichte Schicht. Probiere **Nur Lücken**, **Zuweisen** und die Darstellung **Verlauf**.
+- **Demo-LAN Rückblick** zeigt den Dienstplan nach der Veranstaltung, **Demo-LAN Planung** nur angelegte Teams ohne Schichten; **Demo-LAN Ankündigung** hat noch keine Personalplanung.
+- Der Abschnitt **Unsere Crew** steht auf den Veranstaltungsseiten von Anfang an: Clara und rund zwei Drittel der Mitglieder haben die Auflistung im Profil angehakt. Nimm den Haken als **Clara Demo** heraus und lade die Veranstaltungsseite neu, um zu sehen, wie sie verschwindet.
 
 ## Weiterlesen
 

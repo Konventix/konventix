@@ -35,14 +35,16 @@ Wettbewerb ist das Turniermodul. Du legst fest, worin gespielt wird, öffnest di
 - Es gibt keine Warteliste: Ist das Feld voll, ist es voll. Nach dem Anmeldeschluss fügt nur noch die Turnierleitung Leute hinzu. Eine Person kann pro Wettbewerb nur in einem Team stehen.
 - Unter **Check-in** wählst du **Kein Check-in**, **Selbst-Check-in** oder **Am Desk**. Optional müssen alle im Team vorher durch den Einlass.
 - **Wer meldet** stellst du pro Wettbewerb ein (**Nur der Desk** oder **Die Teilnehmenden**); der Desk darf immer eintragen. Korrigieren braucht eine eigene Berechtigung und zieht Folgespiele nach sich.
+- Preise sind reine Anzeige: Konventix hält nicht fest, wer einen Preis bekommen hat.
 - **Schweizer System** ist wählbar, erzeugt aber nur die erste Runde; spätere Runden paart die Oberfläche noch nicht. Plane damit keinen echten Turniertag.
 - **Wettbewerb absagen** lässt die Seite online, als abgesagt markiert, und lässt sich nicht zurücknehmen.
 
 ## Auf der Demo-Brand ausprobieren
 
-- **Demo-LAN Vorverkauf**: Die Anmeldung zum CS2-Turnier ist offen, **David Demo** steht schon drin. Rocket League sammelt Interessierte, ein weiterer Wettbewerb ist noch **Entwurf**. Es gibt Preise, einer ist gesponsert.
-- **Demo-LAN Live**: Das CS2-Turnier steckt mitten im K.-o.-Baum, ein Spiel wartet auf Davids Ergebnismeldung. Dazu laufen Rocket League als Gruppenphase und eine Bestenliste. Schau im **Turnierboard** auf Pausen und **Aufruf zum Spielen** und auf dem Desk auf den Streitfall.
-- **Demo-LAN Rückblick** zeigt beendete Wettbewerbe mit Platzierungen und vergebenen Preisen, **Demo-Turniertag (abgesagt)** einen abgesagten Wettbewerb.
+- **Demo-LAN Vorverkauf**: Die Voranmeldung zum **CS2 5on5 Cup** ist offen (nur mit Ticket), **David Demo** steht schon drin. **Rocket League 2on2** sammelt Interessierte (vormerken kann sich nur, wer ein Ticket hat), das **Zeitrennen** ist noch **Entwurf**. Es gibt Preise, einer ist von Hexatech gestiftet.
+- **Demo-LAN Live**: Der **CS2 5on5 Cup** ist zur Hälfte gespielt: ein Viertelfinale läuft auf **Demo-CS2 Server 1**, das Halbfinale ist für morgen angesetzt, und ein Spiel wartet auf die Ergebnismeldung von David, Captain von **Team David**, weil die Gegenseite schon gemeldet hat. **Rocket League 2on2** läuft als Gruppenphase mit einem Streitfall und einem Aufruf zum Spielen, dazu gibt es die Bestenliste **Zeitrennen** (sieben bestätigte Zeiten, zwei warten auf die Turnierleitung, ein Eintrag ohne Zeit). **Bens Clan** steht ebenfalls in den Teamlisten. Im **Turnierboard** siehst du zwei Nachtpausen und den **Aufruf zum Spielen**, auf dem Desk den Streitfall.
+- **Demo-LAN Rückblick** zeigt beendete Wettbewerbe mit Platzierungen neben der Preisliste (die Preise sind nur eine Anzeige), **Demo-LAN Archiv** ein beendetes Turnier, **Demo-Turniertag (abgesagt)** einen abgesagten Wettbewerb.
+- **Demo-LAN Ankündigung** hat den **CS2 5on5 Cup**, dessen Anmeldung acht Wochen vor der Veranstaltung öffnet; Interesse vormerken kann dort noch niemand, weil dafür ein Ticket nötig ist.
 
 ## Weiterlesen
 

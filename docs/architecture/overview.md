@@ -42,16 +42,17 @@ Runtime separation is reserved for genuine offline requirements only
 Two-tier extensibility:
 - **First-party modules**: in-process, share the database, communicate via
   internal Laravel events.
-- **External apps**: out-of-process, via webhooks + OAuth (Extensibility
-  module, post-release).
+- **External apps**: out-of-process, through the token API of the Extensibility
+  module (ADR-0073): a versioned JSON interface under `/v1` used with tokens
+  that carry roles. Webhooks and OAuth apps remain post-release.
 
 ## Layering
 
 | Layer | Modules | Notes |
 |---|---|---|
-| Kernel | Platform, Identity, Event, Compliance, Messaging | Always active, not gateable |
+| Kernel | Platform, Identity, Event, Compliance, Messaging, Support | Always active, not gateable |
 | Core | Registration, Admission, Commerce, Content | Every brand needs them |
-| Modules | Staffing, Resources, Competition, GameOps, Agenda, Community, Sponsoring, Newsletter, Extensibility | Pennant-gated per brand |
+| Modules | Staffing, Resources, Competition, GameOps, Agenda, Community, Sponsoring, Gallery, FAQ, Newsletter, Extensibility | Pennant-gated per brand |
 
 ## Module anatomy (canonical layout)
 

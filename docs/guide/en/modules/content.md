@@ -19,8 +19,8 @@ The operator grants roles, see
 
 ## Where to find it
 
-- Console: **Content › Content** (`/admin/content`). The group **Content** also
-  holds pages, menu, footer and media of the [Platform](platform.md).
+- Console: **Content › Content** (`/admin/content`). The group **Content** also holds pages, menu and footer of the
+[Platform](platform.md); media live under **Platform › Media**.
 - On the brand: the menu entry **News** (`/news`), a post at `/news/<slug>`; for
   your own pages there is the block **Latest news**.
 - Urgent announcements show as a banner on every page (with **Dismiss
@@ -85,15 +85,21 @@ so for good.
 ## Try it on the demo brand
 
 - At **Demo-LAN Vorverkauf** open the **News**: "Vorverkauf gestartet" is
-  published, another post waits in the console with the state **Scheduled for
-  publication**.
-- **Demo-LAN Live** has an urgent announcement (banner and live hub). Look in the
-  console at how **Urgency** and **Notify** are set.
-- **Demo-LAN Rückblick** has a post written after the event, **Demo-LAN Archiv**
-  archived news, **Demo-LAN Ankündigung** a teaser, and the cancelled
-  **Demo-Turniertag** a cancellation message to the registered people.
-- Write a news post of your own, schedule it for two minutes from now and watch it
-  go live.
+  published, with a comment thread including an answer from the editors, a spam
+  comment that was removed and a reported one waiting under **Platform ›
+  Moderation**. Next to it are a post waiting in the console with the state
+  **Scheduled for publication**, one for **Logged-in users** only and one that
+  was published and then taken back (**Unpublished**).
+- **Demo-LAN Live** has a welcome post with comments and an urgent announcement
+  to the admitted (banner and live hub). Look in the console at how **Urgency**
+  and **Notify** are set.
+- **Demo-LAN Rückblick** has a post written after the event, with comments,
+  **Demo-LAN Archiv** three posts, two of them archived, **Demo-LAN
+  Ankündigung** a teaser and **Demo-LAN Planung** a draft nobody released. The
+  cancelled **Demo-Turniertag** has a cancellation message to the registered
+  people.
+- Write a news post of your own, schedule it for two minutes from now and watch
+  it go live.
 
 ## Further reading
 

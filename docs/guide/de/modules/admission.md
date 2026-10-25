@@ -57,10 +57,10 @@ In **Einlass** der Reiter **Check-in**: Ticket scannen oder per Name, E-Mail ode
 
 ## Auf der Demo-Brand ausprobieren
 
-- Öffne bei **Demo-LAN Live** (läuft) **Einlass**: rund 100 Anmeldungen, die meisten eingecheckt, einige noch draußen. **Kontrollpunkte** sind Stationen im Hallenplan zugeordnet; **Geräte** und eine **Einlassprüfung** sind angelegt. In **Teilnehmende** und im **Protokoll** siehst du die Scans. Anna ist eingecheckt.
-- Melde dich als Hanna an: sie sieht nur, was der Einlass braucht.
-- Bei **Demo-LAN Vorverkauf** hat Ben ein Reihenticket; unter **Meine Anmeldungen** sieht er die Tickets und offene Einladungen.
-- Bei **Demo-LAN Rückblick** (abgeschlossen) siehst du die Sperre: Tickets lassen sich nicht mehr weitergeben.
+- Öffne bei **Demo-LAN Live** (läuft) **Einlass**: 73 Anmeldungen mit 97 Tickets, rund 80 % davon eingelassen, die übrigen noch draußen. Die **Kontrollpunkte** (Haupteingang, Infopoint, Abholung, Crew-Eingang) sind Stationen im Hallenplan zugeordnet; die Tablets unter **Geräte** sind gekoppelt, eines ist widerrufen, und eine **Einlassprüfung** fragt beim ersten Einlass nach dem Armband. Im **Protokoll** und in **Teilnehmende** siehst du die Scans von gestern und heute, Auscheck-Vorgänge, einen rückgängig gemachten Scan, drei unlesbare Codes und Check-ins an der Konsole. Anna ist eingecheckt; ihr Ticket vom Vorverkauf wurde hier als Ticket einer anderen Veranstaltung abgewiesen.
+- Melde dich als Hanna an: Sie hat bei **Demo-LAN Live** eine angenommene Scanner-Schicht im Team Einlass, die Tablets sind auf ihren Namen gekoppelt, und sie sieht nur, was der Einlass braucht.
+- Bei **Demo-LAN Vorverkauf** hat Ben eine 10er Reihe; unter **Meine Anmeldungen** sieht er seine zehn Tickets: sechs sind benannt, zwei haben offene Einladungen (eine per Mail, eine per Link; sie laufen sieben Tage nach dem Einspielen ab), zwei sind noch ohne Namen. Im Verlauf siehst du eine Rücknahme und einen Inhaberwechsel. Hier fragt eine **Einlassprüfung** an jedem Eingang nach der Taschenkontrolle.
+- Bei **Demo-LAN Rückblick** (abgeschlossen) zeigt der Einlass einen abgewiesenen Wiedereinlass (Regel **Einmal pro Tag**), und du siehst die Sperre: Tickets lassen sich nicht mehr weitergeben. **Demo-LAN Archiv** hat ebenfalls einen Einlass-Verlauf.
 
 ## Weiterlesen
 

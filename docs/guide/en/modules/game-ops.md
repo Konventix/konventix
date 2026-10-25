@@ -41,9 +41,9 @@ Game Ops looks after the technology behind a match. For Counter-Strike 2 it can 
 
 ## Try it on the demo brand
 
-- The **Game catalogue** of the demo brand shows what a game with modes looks like; under **Game servers** there are servers of its own.
-- On **Demo-LAN Live** there are several sessions under **Game sessions**, tied to real matches: one is live on a server from the catalogue, one is waiting, one has failed and **Needs the desk**. Try **Retry** and **Attach manual server** there.
-- The demo brand deliberately has no reachable Spawnpoint or TMT2 connection, so nothing tries to lease real servers. You see the **GameOps connections** page only as an operator admin.
+- The **Game catalogue** of the demo brand holds Counter-Strike 2 with the mode competitive-5on5; under **Game servers** there are **Demo-CS2 Server 1**, **Demo-CS2 Server 2** and **Demo-CS2 Server 3 (Reserve)** (switched off). Rocket League and the time trial run as tournaments without automatic servers and are not in the game catalogue.
+- On **Demo-LAN Live** there are three sessions under **Game sessions**, tied to real matches: one is live on **Demo-CS2 Server 1**, one waits for its match tomorrow, one has failed and **Needs the desk**. Try **Retry** and **Attach manual server** there.
+- The demo brand deliberately has no Spawnpoint or TMT2 connection, so nothing tries to lease real servers. That is why on the test instance the running session is flagged as without a sign of life after about ten minutes (it stays live) and the waiting one fails as soon as its time comes. You see the **GameOps connections** page only as an operator admin.
 
 ## Further reading
 

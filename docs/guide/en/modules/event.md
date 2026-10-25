@@ -52,9 +52,9 @@ At the start **Start**, afterwards **Conclude**, later **Archive**. The dashboar
 
 ## Try it on the demo brand
 
-- Open **Event › Events**: every phase has its own event, from **Demo-LAN Planung** (draft, unlisted) via **Demo-LAN Ankündigung** and **Demo-LAN Vorverkauf** to **Demo-LAN Live** (running), **Demo-LAN Rückblick** (concluded), **Demo-LAN Archiv** and **Demo-Turniertag (abgesagt)**. Each description says what to look at there.
-- Open **Venues › Demo-Halle** (Stralsund): coordinates and access notes; on the public page **Open in maps** leads to the hall.
-- As Anna Demo ([Identity](identity.md)) you see the live hub during **Demo-LAN Live**; you set up its layout under the event's **Live hub**.
+- Open **Event › Events**: every phase has its own event, from **Demo-LAN Planung** (draft, unlisted) via **Demo-LAN Ankündigung** and **Demo-LAN Vorverkauf** to **Demo-LAN Live** (running; its name carries the date of the seed), **Demo-LAN Rückblick** (concluded), **Demo-LAN Archiv** and **Demo-Turniertag (abgesagt)**. Each description says what to look at there. At the called-off tournament day you see the note **Called off** and can **Archive** the event.
+- Open **Venues › Demo-Halle** (Stralsund): coordinates, access notes, parking spots, loading zones and opening times; on the public page **Open in maps** leads to the hall. The second venue is the **Demo-Turnhalle** (Greifswald) of the tournament day.
+- As Anna Demo ([Identity](identity.md)) you see the live hub during **Demo-LAN Live**; you set up its layout under the event's **Live hub**. At **Demo-LAN Rückblick** the **Re-entry policy** is **Once per day**.
 
 ## Further reading
 

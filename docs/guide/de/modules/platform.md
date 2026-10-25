@@ -54,9 +54,9 @@ Welche Seiten nur der Betreiber sieht, steht in [Rollen und Benutzer:innen](../0
 
 ## Auf der Demo-Brand ausprobieren
 
-- Öffne **Inhalte › Seiten** und die Seite `home`: Kopfbereich, Countdown und Ticketverkauf zu **Demo-LAN Vorverkauf**, dazu der **Veranstaltungs-Hero** mit Auslastungsbalken. Daneben liegen eine Über-uns-Seite, die Sitzplan-Seite (`public-seatplan`) und die Turnierseite.
-- **Inhalte › Menü** zeigt die Navigation: Start, Veranstaltungen, News, Turniere, Sitzplan, Galerie, Hilfe.
-- **Plattform › Brands › Konventix Demo**: Hostname, aktive Module und im **Design-Editor** die eigene Akzentfarbe; Logo, Favicon und Banner liegen unter **Medien**.
+- Öffne **Inhalte › Seiten**: Die Seite `home` (Titel **Konventix Demo**) enthält Kopfbereich, **Veranstaltungs-Hero** mit Auslastungsbalken, Countdown, Ticketverkauf und Tickets für **Demo-LAN Vorverkauf**, Karten, die neuesten News, die Turniere, die Sponsoren und einen Galerie-Slider mit den Bildern von **Demo-LAN Rückblick**. Daneben liegen **Über die Demo-Marke** (`about`), **Sitzplan** (`seating`, mit dem Block **Öffentlicher Sitzplan**) und **Turniere** (`tournaments`).
+- **Inhalte › Menü** zeigt die drei eigenen Einträge **Turniere**, **Sitzplan** und **Hilfe**. Davor stehen die Einträge der Module: Startseite, Veranstaltungen, News, Galerie und Shop.
+- **Plattform › Brands › Konventix Demo**: Hostname, aktive Module (alle außer Newsletter und Erweiterungen) und im **Design-Editor** die eigene Akzentfarbe; Logo, Favicon und Banner liegen unter **Medien**.
 - Melde dich als Anna Demo an ([Identität](identity.md)) und öffne `/live`, während **Demo-LAN Live** läuft.
 
 ## Weiterlesen

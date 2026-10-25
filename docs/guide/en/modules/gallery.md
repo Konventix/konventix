@@ -83,13 +83,18 @@ comments are kept.
 
 ## Try it on the demo brand
 
-- In the menu open **Gallery**, then the gallery of **Demo-LAN Rückblick** and an
-  image in it: caption, alt text and comments are filled in. On the event's own
-  page the section **Photos** shows it once it is assigned to that event and the
-  event is over.
-- **Demo-LAN Archiv** has a members-only gallery: as a guest you do not see it,
-  signed in as **Anna Demo** you do. (Whoever set up the demo brand gives you the
+- In the menu open **Gallery**, then the gallery **Impressionen: Demo-LAN
+  Rückblick**: six images with captions and alt texts (one lacks only the
+  caption), the cover is the final, and three images carry comments. Because it
+  is assigned to that event, the section **Photos** on the page of **Demo-LAN
+  Rückblick** shows it; on the home page it runs as a slider.
+- **Demo-LAN Archiv** has a members-only gallery (**Erinnerungen: Demo-LAN
+  Archiv**) whose comments become visible only after approval: as a guest you do
+  not see it, signed in as **Anna Demo** you do. One comment waits for approval
+  under **Platform › Moderation**. (Whoever set up the demo brand gives you the
   demo persons' login details.)
+- **Demo-LAN Live** has the gallery **Eindrücke von der Demo-LAN Live** as a
+  draft, visible to participants once you publish it.
 - Console, **Gallery › Galleries**: look at how captions, alt texts, cover and
   order are set in the Rückblick gallery. Then create a gallery of your own,
   upload two or three images, publish it and withdraw it again.

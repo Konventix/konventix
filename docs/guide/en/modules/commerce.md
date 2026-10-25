@@ -51,11 +51,11 @@ On the product choose the **Event**, set **Fulfillment** to **Pickup at the even
 
 ## Try it on the demo brand
 
-- **Commerce › Orders** for **Demo-LAN Vorverkauf**: paid, cancelled and refunded orders, Emil's bank transfer under **Awaiting settlement** and an overdue one with a dunning level.
-- **Commerce › Coupons**: one active, one expired and one already redeemed coupon.
-- **Demo-LAN Live** has a shop with drinks and snacks, pickup orders in every state (**Pickups**) and on-site sales at the **Cash desk**. At **Demo-Turniertag (abgesagt)** most refunds are done, one is still pending.
-- As Frieda you can buy with a Stripe test card, provided Stripe is connected in test mode ([Payments](../05-payments.md)).
-- The brand's **Waiting room** is set up: see its card on **Platform › Brands › Konventix Demo**.
+- **Commerce › Orders** for **Demo-LAN Vorverkauf**: orders in every state (paid, cancelled, refunded, open). Emil's **Sitzplatz** waits for his transfer under **Awaiting settlement**; his **Early Bird** on invoice is overdue and dunned. One overdue bank transfer belongs to a member: it counts as overdue but is never dunned.
+- **Commerce › Coupons**: **Vorverkauf 10 %** (active, code `DEMO10`), **Sommerfest** (expired) and **Helferdank** (single-use codes, one redeemed).
+- **Demo-LAN Live** has a shop with drinks, snacks and merch, pickup orders in every state (**Pickups**) and on-site sales at the **Cash desk**. At **Demo-Turniertag (abgesagt)** there are 20 registrations and twelve paid orders: eleven are refunded, one is still paid.
+- As Frieda you can buy with a Stripe test card: the test instance runs Stripe with test keys ([Demo brand and test instance](../08-demo-brand-and-test-instance.md), [Payments](../05-payments.md)). Bank transfer and paying at the entrance are on offer too.
+- The brand's **Waiting room** is set up but switched off: its card is under **Platform › Brands › Konventix Demo** (operator only). Switch it on only if you want to try it.
 
 ## Further reading
 

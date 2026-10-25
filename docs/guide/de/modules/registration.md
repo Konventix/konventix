@@ -51,10 +51,11 @@ Anmeldung regelt, wer sich unter welchen Bedingungen für eine Veranstaltung anm
 
 ## Auf der Demo-Brand ausprobieren
 
-- Öffne bei **Demo-LAN Vorverkauf** die **Anmeldearten**: **Early Bird** (Verkauf beendet), **Sitzplatz**, **10er Reihe** (Reihenticket), **Besuch** (kostenlos), **Crew** (mit Freigabe), **Sponsor** (nur auf Einladung, Rechnung) und **Late Bird** (Verkauf noch nicht gestartet). Die **Kontingente** heißen **Sitzplätze** und **10er Reihen**; eine **Teilnahmebedingung** verlangt eine Altersbestätigung.
-- Unter **Anmeldungen** findest du Anmeldungen zum Annehmen, besonders bei **Crew**.
-- Als Anna oder David siehst du unter **Meine Anmeldungen**, wie die Gästeseite aussieht; als Frieda kannst du selbst eine Anmeldung durchspielen.
-- Der **Veranstaltungs-Hero** der Startseite zeigt für **Demo-LAN Vorverkauf** den Auslastungsbalken.
+- Öffne bei **Demo-LAN Vorverkauf** die **Anmeldearten**: **Early Bird** (Verkauf beendet), **Sitzplatz**, **10er Reihe** (Reihenticket mit zehn Tickets), **Besuch** (kostenlos), **Crew** (mit Freigabe), **Sponsor** (nur auf Einladung, Rechnung) und **Late Bird** (Verkauf noch nicht gestartet). Jede Anmeldeart zieht aus einem **Kontingent**: **Sitzplätze**, **10er Reihen**, **Tagesbesuch**, **Crew**, **Sponsoren** oder **Turnierplätze**. Eine **Teilnahmebedingung** verlangt die Bestätigung des Mindestalters (16 Jahre).
+- Unter **Anmeldungen** liegen Crew-Anmeldungen, die auf deine Freigabe warten, daneben angenommene und eine abgelehnte.
+- Bei **Demo-LAN Live** ist das Kontingent **Tagesbesuch** ausverkauft; für die Warteliste liegt ein Angebot bereit, das 48 Stunden ab dem Einspielen gilt.
+- Als Anna oder David siehst du unter **Meine Anmeldungen**, wie die Gästeseite aussieht; als Frieda kannst du selbst eine Anmeldung durchspielen ([Demo-Brand und Testumgebung](../08-demo-brand-und-testumgebung.md)).
+- Der **Veranstaltungs-Hero** der Startseite zeigt für **Demo-LAN Vorverkauf** den Auslastungsbalken. Bei **Demo-LAN Ankündigung** sind die Anmeldearten zu sehen, aber noch nicht im Verkauf.
 
 ## Weiterlesen
 

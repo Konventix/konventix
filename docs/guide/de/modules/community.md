@@ -40,8 +40,9 @@ Community ist der Ort, an dem sich die Teilnehmenden einer Brand begegnen: Profi
 
 ## Auf der Demo-Brand ausprobieren
 
-- **Demo-LAN Live**: Öffne **Shoutbox** an der Veranstaltung. Du siehst Nachrichten und eine stummgeschaltete Person und kannst die Wall sperren. Die Chats der laufenden Turniere findest du im Tab **Chat** der Wettbewerbsseite und auf den Match-Seiten.
-- Profile mit Pinnwand-Beiträgen findest du unter `/u/demo-anna` und bei den anderen Demo-Personen; **Anna Demo** hat ihr Profil öffentlich gestellt.
+- **Demo-LAN Live**: Öffne **Shoutbox** an der Veranstaltung. Du siehst den Verlauf des Wochenendes, eine entfernte Zeile (Werbung, die die Moderation gelöscht hat) und eine bis zum Ende stummgeschaltete Person, und du kannst die Wall sperren. Die Chats der Turniere findest du im **Chat-Postfach** des Wettbewerbs und auf den Match-Seiten; zu einem Match von Davids Team gibt es einen kurzen Chat.
+- **Demo-LAN Rückblick** und **Demo-LAN Archiv** haben einen kurzen Shoutbox-Verlauf, schreibgeschützt. Er wird 30 Tage nach dem Ende gelöscht und ist daher nach einigen Wochen leer.
+- Profile mit Pinnwand-Beiträgen und Antworten findest du unter `/u/demo-anna`, `/u/demo-ben`, `/u/demo-clara` und `/u/demo-david` sowie bei einigen Mitgliedern; diese vier Demo-Konten haben ihr Profil öffentlich gestellt. Ein Profil ist gesperrt: **Community › Gesperrte Profile** zeigt es mit dem Grund, **Entsperren** hebt die Sperre auf.
 - Als **Anna Demo**, die bei **Demo-LAN Live** eingecheckt ist, kannst du in der Hub-Karte **Shoutbox** selbst schreiben.
 
 ## Weiterlesen

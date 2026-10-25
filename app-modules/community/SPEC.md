@@ -8,6 +8,12 @@
 > follows is provisional: the ownership boundary is the part worth trusting,
 > the rest is marked proposed or left as an open question.
 
+> **Not implemented: achievements (checked 2026-10-25).** Community has shipped
+> profiles with walls, event, competition and match rooms, the shoutbox, and
+> moderation. It has no achievement catalogue, no awards and no
+> `AchievementAwarded` event. Every mention of achievements below is design
+> intent that no code backs yet; the design is kept as written.
+
 ## Purpose
 
 Community owns the participant community that exists **between** events, not
@@ -61,9 +67,9 @@ of them.
   competition or match room as `RoomActivityPinged` (below), ids only.
 - **Presence** — the online/idle signal used in community surfaces. Ephemeral by
   nature.
-- **Achievements** — the per-brand catalog of achievements and the awards handed
-  to participants. The facts that trigger an award come from other modules'
-  events; the award record is Community's.
+- **Achievements** (*not implemented, 2026-10-25*) — the per-brand catalog of
+  achievements and the awards handed to participants. The facts that trigger an
+  award come from other modules' events; the award record is Community's.
 - **Community moderation** — mutes, bans, and message removals within the
   surfaces above.
 

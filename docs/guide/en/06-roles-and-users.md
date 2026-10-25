@@ -41,9 +41,9 @@ switched on, its roles are added.
 | Brand Admin | running the brand — everything a brand can be granted (not the operator pages) |
 | Moderator | moderating interactions, e.g. comments |
 | Registration Desk | handling registrations |
-| Shop Manager | products, orders, coupons |
+| Shop Manager | maintaining products and the waiting room, viewing orders (no coupons, payments or refunds) |
 | Entrance Staff, Entrance Desk | admission control |
-| Content Editor | pages, menu, footer |
+| Content Editor | writing news and announcements (not publishing; no pages, menu or footer) |
 | Programme Editor | the programme (agenda) |
 | Gallery Editor | galleries |
 | Tournament Admin, Tournament Desk | tournaments |
@@ -56,6 +56,10 @@ switched on, its roles are added.
 | Helper | the helpers themselves: see the roster, claim shifts |
 | Support Desk | support requests |
 | FAQ-Redaktion | maintaining the help pages (FAQ) |
+
+Whoever should create coupons, publish posts, or edit pages, menu and footer
+needs **Brand Admin** or a custom role with those permissions; **Shop Manager**
+and **Content Editor** do not cover them.
 
 New releases can add permissions to default roles; that happens on update
 automatically. Once you edit a default role yourself, it counts as

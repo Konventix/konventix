@@ -91,16 +91,25 @@ and store them with **Save preferences**; you switch push on per device with
 
 ## Try it on the demo brand
 
-- **Messaging › Messages**: the demo brand's log holds messages in every status.
-  Filter by **Status** and open one of each to see reason, attempts and the mail.
-- **Message templates**: one template is overridden (its language carries the
-  suffix "overridden"). Compare **Default** and **Your override**, change the text
-  in the **Preview** and reset it.
-- **Suppression list**: look at the suppressed addresses.
+- **Messaging › Messages**: the demo brand's log holds messages in every status,
+  two real bounces among them. One of them made a member's address undeliverable
+  (**Identity › Users**, filter **Undeliverable**). Mail to the demo addresses
+  shows as **Skipped**, because those addresses can never receive mail. Filter
+  by **Status** and open one message of each to see reason, attempts and the
+  mail.
+- **Message templates**: three templates are overridden (their language carries
+  the suffix "overridden"): `registration.confirmed`, `support.request-received`
+  and `messaging.announcement`. Compare **Default** and **Your override**,
+  change the text in the **Preview** and reset it.
+- **Suppression list**: four entries, a hard, a soft and a complaint suppression
+  and one that has been lifted already.
 - **Mail settings**: the demo brand sends through the application's default
-  transport; **Send test mail to me** sends you a trial.
-- Sign in as **Anna Demo**: the bell holds notices in the inbox. (Whoever set up
-  the demo brand gives you the demo persons' login details.)
+  transport; **Send test mail to me** sends you a trial. The operator's mail
+  settings are not part of the demo.
+- Sign in as **Anna Demo**: the bell holds notices in the inbox. As **David
+  Demo** you see in the **Notification settings** how someone has switched mail
+  off. (Whoever set up the demo brand gives you the demo persons' login
+  details.)
 
 ## Further reading
 

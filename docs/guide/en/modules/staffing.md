@@ -39,10 +39,10 @@ Staffing is for the people who run an event rather than attend it: teams, shifts
 
 ## Try it on the demo brand
 
-- Log in as **Clara Demo** (role **Helper**) and open **Staffing**. On **Demo-LAN Live** one of her shifts is running right now; on **Demo-LAN Vorverkauf** she has taken shifts and given one back.
-- As Brand Admin you see free, filled and one cancelled shift on **Demo-LAN Vorverkauf**. Try **Gaps only**, **Assign** and the **Timeline** view.
-- **Demo-LAN Rückblick** shows the roster after the event, **Demo-LAN Planung** only teams that were set up.
-- The **Crew** section appears as soon as someone from the crew ticks the listing in their profile. Tick it as **Clara Demo** and reload the event page.
+- Log in as **Clara Demo** (role **Helper**) and open **Staffing**. On **Demo-LAN Live** one of her shifts at the Infopoint is running at seed time; on **Demo-LAN Vorverkauf** she has taken a shift and given one back. Hanna too has an accepted shift in team Einlass at **Demo-LAN Live**.
+- As Brand Admin you see free, filled, one cancelled and one unpublished shift on **Demo-LAN Vorverkauf**, in the teams **Einlass**, **Bar**, **Technik**, **Turnierleitung** and **Auf- und Abbau**. Try **Gaps only**, **Assign** and the **Timeline** view.
+- **Demo-LAN Rückblick** shows the roster after the event, **Demo-LAN Planung** only teams without shifts; **Demo-LAN Ankündigung** has no staffing yet.
+- The **Crew** section is on the event pages from the start: Clara and about two thirds of the members ticked the listing in their profile. Untick it as **Clara Demo** and reload the event page to see it disappear.
 
 ## Further reading
 

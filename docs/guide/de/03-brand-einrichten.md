@@ -98,7 +98,9 @@ Unter **Inhalte** baust du die öffentliche Website der Brand:
 - **Fußzeile** — Links und Spalten am Seitenende. Die Version der Instanz
   (nur Haupt- und Nebenversion, z. B. „Version 0.34“) ist ein Block in der
   ersten Spalte; verschiebe, benenne oder lösche ihn wie jeden anderen Block.
-- **Medien** — Bilder und Dateien für Seiten und Beiträge.
+
+Bilder und Dateien für Seiten und Beiträge liegen nicht hier, sondern in der
+Gruppe **Plattform** unter **Medien**.
 
 > **Impressum und Datenschutz in Mails:** Konventix übernimmt Fußzeilen-Links,
 > deren Beschriftung „Impressum“/„Imprint“ bzw. „Datenschutz“/„Privacy“

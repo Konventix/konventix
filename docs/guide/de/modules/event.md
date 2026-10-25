@@ -52,9 +52,9 @@ Zum Beginn **Starten**, danach **Abschließen**, später **Archivieren**. Die Ü
 
 ## Auf der Demo-Brand ausprobieren
 
-- Öffne **Veranstaltung › Veranstaltungen**: Jede Phase hat eine eigene Veranstaltung, von **Demo-LAN Planung** (Entwurf, nicht gelistet) über **Demo-LAN Ankündigung** und **Demo-LAN Vorverkauf** bis **Demo-LAN Live** (läuft), **Demo-LAN Rückblick** (abgeschlossen), **Demo-LAN Archiv** und **Demo-Turniertag (abgesagt)**. Die Beschreibung sagt jeweils, was du dort ansehen sollst.
-- Öffne **Veranstaltungsorte › Demo-Halle** (Stralsund): Koordinaten und Hinweise zum Zugang; auf der öffentlichen Seite führt **In Karten öffnen** zur Halle.
-- Als Anna Demo ([Identität](identity.md)) siehst du den Live-Hub während **Demo-LAN Live**; seinen Aufbau stellst du unter **Live-Hub** der Veranstaltung ein.
+- Öffne **Veranstaltung › Veranstaltungen**: Jede Phase hat eine eigene Veranstaltung, von **Demo-LAN Planung** (Entwurf, nicht gelistet) über **Demo-LAN Ankündigung** und **Demo-LAN Vorverkauf** bis **Demo-LAN Live** (läuft; der Name trägt das Datum des Einspielens), **Demo-LAN Rückblick** (abgeschlossen), **Demo-LAN Archiv** und **Demo-Turniertag (abgesagt)**. Die Beschreibung sagt jeweils, was du dort ansehen sollst. Beim abgesagten Turniertag siehst du den Hinweis **Abgesagt** und kannst die Veranstaltung **Archivieren**.
+- Öffne **Veranstaltungsorte › Demo-Halle** (Stralsund): Koordinaten, Hinweise zum Zugang, Parkplätze, Ladezonen und Öffnungszeiten; auf der öffentlichen Seite führt **In Karten öffnen** zur Halle. Der zweite Ort ist die **Demo-Turnhalle** (Greifswald) des Turniertags.
+- Als Anna Demo ([Identität](identity.md)) siehst du den Live-Hub während **Demo-LAN Live**; seinen Aufbau stellst du unter **Live-Hub** der Veranstaltung ein. Bei **Demo-LAN Rückblick** steht der **Wiedereinlass** auf **Einmal pro Tag**.
 
 ## Weiterlesen
 

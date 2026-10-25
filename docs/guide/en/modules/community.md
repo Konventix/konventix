@@ -40,8 +40,9 @@ Community is where a brand's attendees meet: profile pages with a wall, the shou
 
 ## Try it on the demo brand
 
-- **Demo-LAN Live**: open **Shoutbox** on the event. You see messages and a muted person and can lock the wall. You find the running tournaments' chats in the **Chat** tab of the competition page and on the match pages.
-- You find profiles with wall posts at `/u/demo-anna` and for the other demo personas; **Anna Demo** has made her profile public.
+- **Demo-LAN Live**: open **Shoutbox** on the event. You see the weekend's history, a removed line (an advert the moderation deleted) and a person muted until the end, and you can lock the wall. You find the tournaments' chats in a competition's **Chat inbox** and on the match pages; there is a short chat on a match of David's team.
+- **Demo-LAN Rückblick** and **Demo-LAN Archiv** have a short shoutbox history, read-only. It is deleted 30 days after the end and so is empty after a few weeks.
+- You find profiles with wall posts and replies at `/u/demo-anna`, `/u/demo-ben`, `/u/demo-clara` and `/u/demo-david` and on some members; these four demo accounts have made their profile public. One profile is blocked: **Community › Blocked profiles** shows it with the reason, **Unblock** lifts the block.
 - As **Anna Demo**, who is checked in at **Demo-LAN Live**, you can write yourself in the **Shoutbox** hub card.
 
 ## Further reading
