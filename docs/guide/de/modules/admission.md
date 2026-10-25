@@ -1,0 +1,69 @@
+# Einlass (admission)
+
+Einlass regelt, wer vor Ort sein darf. Aus jeder bestätigten Anmeldung entstehen ein oder mehrere Tickets, eins pro Person: ein Zutrittsrecht mit Inhaber:in, Gültigkeit, QR-Code und Check-in-Verlauf. Das Modul kümmert sich um die Weitergabe der Tickets, den Check-in am Eingang, die Teilnehmendenliste und die Badges.
+
+**Immer aktiv** — gehört zum Grundbestand jeder Brand und lässt sich nicht abschalten (siehe [Eine Brand einrichten](../03-brand-einrichten.md#module)).
+
+## Wer damit arbeitet
+
+- **Einlass** (Entrance Desk): Teilnehmendenliste, Check-in von Hand, Kontrollpunkte, Geräte, Protokoll.
+- **Entrance Staff**: Protokoll einsehen, Badges drucken, Tickets zuweisen.
+- **Brand Admin**: alles davon.
+- **Käufer:innen** verwalten ihre Tickets und geben sie weiter, **Inhaber:innen** laden ihr Ticket herunter. Die Tür-App der Geräte braucht kein Benutzerkonto.
+
+## Wo du es findest
+
+- In der Übersicht einer Veranstaltung ([Veranstaltung](event.md)): **Einlass** mit den Reitern **Check-in**, **Kontrollpunkte**, **Einlassprüfungen**, **Geräte** und **Protokoll**, außerdem **Teilnehmende**.
+- Die Tür-App der Geräte läuft unter `/entrance` auf der Brand-Adresse.
+- Für Gäste: im Kontomenü **Meine Tickets** (`/my/tickets`); die Weitergabe läuft über die Anmeldung unter **Meine Anmeldungen**.
+
+## Wichtige Begriffe
+
+- **Ticket** — das Zutrittsrecht einer Person; Zustände unter anderem **Nicht zugewiesen** und **Entzogen**.
+- **Käufer:in** und **Inhaber:in** — wer gekauft hat und wer das Ticket hält. Käufer:innen verwalten die Tickets ihrer Anmeldung.
+- **Kontrollpunkt** — ein Eingang, an dem Geräte einchecken, optional einer **Station** im Hallenplan zugeordnet.
+- **Gerät** — ein Scanner oder Tablet, über einen Kopplungscode angemeldet.
+- **Einlassprüfung** — eine Frage an jeden Gast, z. B. „Armband ausgegeben“; eine verneinte Prüfung wird festgehalten, der Gast kommt trotzdem herein.
+- **Wiedereinlass** — die Regel der Veranstaltung, wie oft ein Ticket angenommen wird ([Veranstaltung](event.md)).
+
+## Typische Aufgaben
+
+**Ein Ticket weitergeben (Käufer:in)**
+
+1. **Meine Anmeldungen**, Anmeldung öffnen. Bei jedem Ticket: **Das ist meins**, oder **Einladen** per E-Mail (**Einladung senden**) beziehungsweise per **Link zum Kopieren erstellen**.
+2. Die eingeladene Person öffnet den Link und wählt **Dieses Ticket übernehmen**. **Zurückziehen** nimmt eine Einladung zurück, **Zurücknehmen** das Ticket selbst, solange der Einlass es nicht angenommen hat.
+
+**Den Eingang einrichten**
+
+Öffne in der Übersicht der Veranstaltung **Einlass**.
+
+1. Reiter **Kontrollpunkte**, **Kontrollpunkt hinzufügen**, bei Bedarf mit **Station**.
+2. Reiter **Geräte**, **Gerät hinzufügen**: **Bezeichnung**, **Kontrollpunkt**, **Gültig bis**, **Gerät anlegen**. Den Kopplungscode scannst du mit dem Tablet; er wird nur einmal gezeigt.
+3. Im Reiter **Einlassprüfungen** legst du Fragen für alle Gäste fest.
+
+**Von Hand einchecken**
+
+In **Einlass** der Reiter **Check-in**: Ticket scannen oder per Name, E-Mail oder Ticketnummer suchen. Dasselbe geht in der Liste **Teilnehmende** mit **Einchecken** und **Auschecken**; dort gibt es auch **Als CSV exportieren** und **Liste drucken**.
+
+## Gut zu wissen
+
+- Der Einlass fragt, ob ein Ticket gültig ist, nie, ob es bezahlt ist.
+- Check-in geht nur an Tagen, die in der Veranstaltung unter **Tage** stehen.
+- Ist die Veranstaltung abgeschlossen, archiviert oder abgesagt, können Käufer:innen Tickets nicht mehr zuweisen, einladen, zurücknehmen oder übernehmen und keinen Platz mehr ändern; sie sehen **Veranstaltung vorbei**. Das Team kann weiter korrigieren.
+- Ein Ticket kann gesperrt sein (**Ticket gesperrt**), etwa wegen einer Turnieranmeldung; solange lässt sich die Inhaberschaft nicht ändern.
+- **Widerrufen** sperrt ein Gerät sofort; noch nicht synchronisierte Scans gehen verloren.
+- Ein Kontrollpunkt lässt sich nur löschen, solange kein Gerät und kein Check-in dazugehört. Liegt er an einer Abholstation, kann er mit **Abholungen hier übergeben** Vorbestellungen aushändigen ([Verkauf](commerce.md)).
+- Hat ein Ticket kein Konto als Inhaber:in, öffnet sich der Live-Hub für niemanden.
+
+## Auf der Demo-Brand ausprobieren
+
+- Öffne bei **Demo-LAN Live** (läuft) **Einlass**: rund 100 Anmeldungen, die meisten eingecheckt, einige noch draußen. **Kontrollpunkte** sind Stationen im Hallenplan zugeordnet; **Geräte** und eine **Einlassprüfung** sind angelegt. In **Teilnehmende** und im **Protokoll** siehst du die Scans. Anna ist eingecheckt.
+- Melde dich als Hanna an: sie sieht nur, was der Einlass braucht.
+- Bei **Demo-LAN Vorverkauf** hat Ben ein Reihenticket; unter **Meine Anmeldungen** sieht er die Tickets und offene Einladungen.
+- Bei **Demo-LAN Rückblick** (abgeschlossen) siehst du die Sperre: Tickets lassen sich nicht mehr weitergeben.
+
+## Weiterlesen
+
+- [Anmeldung](registration.md), [Veranstaltung](event.md), [Ressourcen](resources.md) (Sitzplatz am Ticket)
+- [Rollen und Benutzer:innen](../06-rollen-und-benutzer.md)
+- Für Entwickler:innen: [`app-modules/admission/SPEC.md`](../../../../app-modules/admission/SPEC.md); zum „Warum“ [ADR-0085](../../../decisions/0085-ticket-lock-and-ticket-holding.md), [ADR-0092](../../../decisions/0092-tickets-of-a-closed-event-are-locked-for-self-service.md)
