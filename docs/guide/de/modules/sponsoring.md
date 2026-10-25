@@ -1,0 +1,52 @@
+# Sponsoring (sponsoring)
+
+Sponsoring verwaltet die Sponsoren einer Brand und zeigt sie dort, wo Besucher:innen und Teilnehmende hinschauen: auf der Veranstaltungsseite, im Live-Hub, bei Wettbewerben, als Geber von Preisen und in zwei Seitenblöcken. Das Geld hinter einer Sponsoring-Vereinbarung (Angebote, Rechnungen) gehört nicht dazu; das ist Sache des Verkaufs.
+
+**Pro Brand zuschaltbar** (Modul-Schalter, siehe [Eine Brand einrichten](../03-brand-einrichten.md#module)). Ist das Modul aus, zeigt nichts Sponsoren, auch kein Preis; die gespeicherten Daten bleiben erhalten.
+
+## Wer damit arbeitet
+
+- **Sponsor Manager** pflegt die Sponsoren und wählt sie für Veranstaltungen und Wettbewerbe aus. **Event Sponsors** darf nur auswählen, nicht pflegen. **Brand Admin** darf beides ([Rollen und Benutzer:innen](../06-rollen-und-benutzer.md)).
+- Wer Seiten bearbeitet, kann Sponsoren in die beiden Blöcke legen.
+- Besucher:innen sehen die Logos und können die Website des Sponsors öffnen.
+
+## Wo du es findest
+
+- Konsole: **Sponsoring › Sponsoren**. An einer Veranstaltung öffnet der Knopf **Sponsoren** ihre Auswahl, am Wettbewerb der Link **Sponsoren** mit Anzahl.
+- Öffentlich: Abschnitt **Sponsoren** auf der Veranstaltungsseite, Hub-Karte **Sponsoren**, auf Turnierseiten „Gesponsert von“, „Präsentiert von“ und bei Preisen „Gestiftet von“.
+- Seiten-Editor (**Inhalte › Seiten**): die Blöcke **Sponsoren** und **Sponsor-Hero**.
+
+## Wichtige Begriffe
+
+- **Sponsor**: Name, Website, Logo in hell und optional dunkel, Beschreibung und der Schalter **Aktiv**. Sponsoren gehören der Brand.
+- **Auswahl**: die geordnete Liste der Sponsoren einer Veranstaltung oder eines Wettbewerbs. Jede Veranstaltung wählt aus der Liste der Brand.
+- **Sponsoren-Block**: eine geordnete Logoleiste mit **Überschrift (optional)** und **Logogröße** (**Klein** oder **Groß**).
+- **Sponsor-Hero**: ein einzelner Sponsor, groß vorgestellt, mit eigenem Text oder seiner Beschreibung.
+- **Gestiftet von**: ein Preis nennt seinen Sponsor.
+
+## Typische Aufgaben
+
+1. **Sponsor anlegen:** **Neuer Sponsor**, dann Name, Website und **Logo (heller Modus)** aus der Medienbibliothek der Brand (Querformat). Ein **Logo (dunkler Modus)** ist optional; ohne es gilt das helle in beiden Designs. Die **Vorschau** zeigt beide Hintergründe. **Speichern**.
+2. **Für eine Veranstaltung auswählen:** Öffne an der Veranstaltung **Sponsoren**, füge unter **Weitere Sponsoren dieser Brand** mit **Hinzufügen** hinzu, sortiere mit „nach oben“/„nach unten verschieben“ und **Speichern**. Bei einem Wettbewerb geht es gleich über **Sponsoren** im Editor.
+3. **Auf einer Seite zeigen:** Setze im Seiten-Editor den Block **Sponsoren** (Sponsoren wählen, **Logogröße**) oder **Sponsor-Hero** (**Vorgestellter Sponsor**, optional **Überschrift** und **Text**). Bei einem Preis nennst du den Sponsor unter **Gestiftet von**.
+
+## Gut zu wissen
+
+- Ein aktiver Sponsor wird gezeigt. Ein inaktiver bleibt verborgen, solange die Veranstaltung nicht beendet ist, und taucht danach wieder auf; so bleibt die Rückschau vollständig. Seitenblöcke zeigen nur aktive Sponsoren.
+- „Beendet“ heißt: das geplante Ende der Veranstaltung ist vorbei, nicht der Status.
+- Einen Sponsor löschst du erst, wenn keine Veranstaltung, kein Wettbewerb, kein Preis und kein Seitenblock ihn mehr nutzt. Deaktiviere ihn stattdessen.
+- Ein Logo muss ein Bild sein und breiter als hoch.
+- Ein abgesagter Wettbewerb zeigt seine Sponsoren auf seiner Seite weiter.
+
+## Auf der Demo-Brand ausprobieren
+
+- Unter **Sponsoring › Sponsoren** stehen vier Sponsoren, einer davon **Inaktiv**, alle mit Logo für hellen und dunklen Modus. Die **Vorschau** zeigt beide.
+- Bei **Demo-LAN Rückblick** (beendet) sind Sponsoren ausgewählt und auf der Veranstaltungsseite zu sehen. Wählst du den inaktiven Sponsor bei einer laufenden Veranstaltung aus, steht er mit dem Hinweis **Verborgen, solange die Veranstaltung nicht beendet ist** in der Auswahl und erscheint erst nach dem Ende.
+- Bei **Demo-LAN Vorverkauf** ist einer der Preise gesponsert: Öffne den Wettbewerb und schau unter **Preise** auf **Gestiftet von**.
+
+## Weiterlesen
+
+- [Wettbewerb (competition)](competition.md): Preise und Sponsoren am Wettbewerb
+- [Veranstaltung (event)](event.md): Veranstaltungsseite und Live-Hub
+- [Inhalte (content)](content.md): Seiten und Blöcke bearbeiten
+- Für Entwickler:innen: [`app-modules/sponsoring/SPEC.md`](../../../../app-modules/sponsoring/SPEC.md)
