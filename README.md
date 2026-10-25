@@ -107,6 +107,7 @@ the reasons in [docs/architecture/](docs/architecture/) and the ADRs.
 | --- | --- |
 | Guide for operators and admins | [docs/guide](docs/guide/README.md) (Deutsch, English) |
 | Module introductions | [Deutsch](docs/guide/de/modules/README.md) · [English](docs/guide/en/modules/README.md) |
+| Demo brand and test instance | [Deutsch](docs/guide/de/08-demo-brand-und-testumgebung.md) · [English](docs/guide/en/08-demo-brand-and-test-instance.md) |
 | Architecture | [overview](docs/architecture/overview.md), [module map](docs/architecture/module-map.md), [theming](docs/architecture/theming.md) |
 | Decisions | [ADRs](docs/decisions/), [decision log](docs/inventory/decision-log.md) |
 | Operations | [operations](docs/operations.md), [restore](docs/restore.md), [acceptance runbook](docs/runbook-acceptance.md) |
