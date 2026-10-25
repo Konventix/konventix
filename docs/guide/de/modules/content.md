@@ -1,0 +1,115 @@
+# News und Ankündigungen (content)
+
+Hier schreibt die Brand ihre Neuigkeiten: News für alle und Ankündigungen, die
+Menschen auch aktiv erreichen (in der App und per Mail). Ein Eintrag beginnt als
+Entwurf, wird sofort veröffentlicht oder für später geplant und lässt sich
+zurücknehmen oder archivieren.
+
+**Immer aktiv** (Kernmodul, kein Modul-Schalter).
+
+## Wer damit arbeitet
+
+- **Content Editor** schreibt und bearbeitet Einträge, veröffentlicht aber nicht.
+  **Brand Admin** darf zusätzlich veröffentlichen, planen, zurücknehmen und
+  archivieren, ebenso jede Rolle, der der Betreiber dieses Recht gibt.
+- **Moderator** prüft Kommentare. Gäste und Teilnehmende lesen; kommentieren geht
+  nur mit einem Konto.
+
+Rollen vergibt der Betreiber, siehe
+[Rollen und Benutzer:innen](../06-rollen-und-benutzer.md).
+
+## Wo du es findest
+
+- Konsole: **Inhalte › Inhalte** (`/admin/content`). Die Gruppe **Inhalte**
+  enthält auch Seiten, Menü, Fußzeile und Medien der [Plattform](platform.md).
+- Auf der Brand: der Menüpunkt **News** (`/news`), ein Beitrag unter
+  `/news/<Slug>`; für eigene Seiten gibt es den Block **Neueste News**.
+- Dringende Ankündigungen erscheinen als Banner auf jeder Seite (mit
+  **Ankündigung ausblenden**), die aktuellen im Live-Hub (`/live`) in der Karte
+  **Ankündigungen**.
+
+## Wichtige Begriffe
+
+- **Typ** — **News**, **Ankündigung** oder **Seite**. Die News-Liste zeigt keine
+  Einträge vom Typ Seite.
+- **Status** — **Entwurf**, **Veröffentlichung geplant**, **Veröffentlicht**,
+  **Nicht mehr veröffentlicht**, **Archiviert**.
+- **Sichtbarkeit** — **Alle** oder **Eingeloggte Nutzer:innen**. Wer nicht lesen
+  darf, bekommt eine „nicht gefunden“-Seite.
+- **Dringlichkeit** (Ankündigungen) — **Normal** oder **Dringend**. Dringend zeigt
+  das Banner und umgeht Sammelzeiträume und Ruhezeiten der Nachrichten.
+- **Benachrichtigen** (Ankündigungen) — wen die Mitteilung erreicht: **Alle
+  Mitglieder der Brand**, **Bestätigte Angemeldete der Veranstaltung** oder
+  **Ticketinhaber:innen der Veranstaltung**; unabhängig davon, wer die Seite lesen
+  darf. Die beiden letzten brauchen eine **Veranstaltungs-ID**; du findest sie in
+  der Adresse der Veranstaltung in der Konsole (`/admin/events/<ID>`).
+
+## Typische Aufgaben
+
+**Eine News veröffentlichen**
+
+1. Wähle **Inhalte › Inhalte › Neuer Eintrag**: **Brand**, **Typ**, **Titel**,
+   **Slug** (folgt dem Titel), **Anlegen**. Der Eintrag ist ein Entwurf.
+2. Schreibe **Vorschautext** und **Text** (reiner Text, Zeilenumbrüche bleiben,
+   keine Formatierung), setze bei Bedarf **Kommentare erlauben**, **Speichern**.
+3. Klicke in der Karte **Veröffentlichung** auf **Veröffentlichen**. Für später
+   trägst du erst bei **Veröffentlichen am (leer lassen für sofort)** einen
+   Zeitpunkt ein; der Knopf heißt dann **Veröffentlichung planen**. Binnen einer
+   Minute nach dem Zeitpunkt ist der Beitrag live.
+
+**Eine Ankündigung verschicken**
+
+1. Lege einen Eintrag vom Typ **Ankündigung** an und setze **Dringlichkeit** und
+   **Benachrichtigen**. Mit **Den ganzen Text per Mail senden** steht der Text in
+   der Mail, sonst nur Titel und Link.
+2. Speichere und schicke in der Karte **E-Mail** eine Probe: Adressen in das Feld
+   **Testempfänger:innen (eine Adresse pro Zeile, höchstens 10)**, dann **Test
+   senden**. Ein Test veröffentlicht nichts.
+3. **Veröffentlichen**. Bleibt **Benachrichtigen (in der App und per Mail)**
+   abgehakt, geht die Mitteilung raus; ohne Haken veröffentlichst du still. Die
+   Karte **E-Mail** zählt den Versand (**Gesendet**, **Eingereiht**,
+   **Zurückgehalten** …).
+
+**Zurücknehmen** — **Veröffentlichung zurücknehmen** nimmt den Eintrag von der
+Seite, **Archivieren** endgültig.
+
+## Gut zu wissen
+
+- Ein **Content Editor** sieht die Knöpfe zum Veröffentlichen, wird aber
+  abgewiesen.
+- Ändert ein veröffentlichter Eintrag seinen **Slug**, funktionieren bestehende
+  Links nicht mehr.
+- Ein geplanter Eintrag, den du zurücknimmst, geht nicht von selbst live; ein
+  archivierter kommt nicht zurück.
+- Bei vielen Empfänger:innen verteilt das Mail-Kontingent den Versand über
+  Stunden; die Karte **E-Mail** nennt, wann er voraussichtlich fertig ist. Siehe
+  [Nachrichten](messaging.md).
+- Kommentare schaltest du pro Eintrag ein; geprüft werden sie unter
+  **Plattform › Moderation** (Knopf **Moderationswarteschlange** am Eintrag).
+- Feste Seiten wie das Impressum gehören nach **Inhalte › Seiten**.
+
+## Auf der Demo-Brand ausprobieren
+
+- Öffne bei **Demo-LAN Vorverkauf** die **News**: „Vorverkauf gestartet“ ist
+  veröffentlicht, ein weiterer Beitrag wartet in der Konsole mit dem Status
+  **Veröffentlichung geplant**.
+- **Demo-LAN Live** hat eine dringende Ankündigung (Banner und Live-Hub). Sieh in
+  der Konsole, wie **Dringlichkeit** und **Benachrichtigen** gesetzt sind.
+- **Demo-LAN Rückblick** hat einen Beitrag nach der Veranstaltung, **Demo-LAN
+  Archiv** archivierte News, **Demo-LAN Ankündigung** einen Teaser und der
+  abgesagte **Demo-Turniertag** eine Absage-Mitteilung an die Angemeldeten.
+- Lege eine eigene News an, plane sie für in zwei Minuten und sieh zu, wie sie
+  live geht.
+
+## Weiterlesen
+
+- [Nachrichten (messaging)](messaging.md): wie eine Ankündigung zugestellt wird
+- [Veranstaltung (event)](event.md), [Anmeldung (registration)](registration.md)
+  und [Einlass (admission)](admission.md): woran ein Eintrag gebunden wird und
+  wer als „Bestätigte Angemeldete“ bzw. „Ticketinhaber:innen“ zählt
+- [Eine Brand einrichten](../03-brand-einrichten.md#fußzeile-seiten-und-menü):
+  Seiten, Menü, Fußzeile
+- Für Entwickler:innen:
+  [`app-modules/content/SPEC.md`](../../../../app-modules/content/SPEC.md); warum
+  ein Veröffentlichungsmodell mehrere Typen trägt:
+  [ADR-0023](../../../decisions/0023-content-entry-with-typed-side-tables.md)
