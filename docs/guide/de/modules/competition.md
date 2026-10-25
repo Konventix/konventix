@@ -1,0 +1,54 @@
+# Wettbewerb (competition)
+
+Wettbewerb ist das Turniermodul. Du legst fest, worin gespielt wird, öffnest die Anmeldung, losst den Turnierbaum aus, trägst Ergebnisse ein und zeigst Platzierungen und Preise öffentlich. Mitspielen kann, wer ein Ticket auf den eigenen Namen hat.
+
+**Pro Brand zuschaltbar** (Modul-Schalter, siehe [Eine Brand einrichten](../03-brand-einrichten.md#module)). Ist das Modul aus, gibt es keine Turniere, und die Spielserver-Automatik ([Spielbetrieb](game-ops.md)) tut ebenfalls nichts.
+
+## Wer damit arbeitet
+
+- **Tournament Admin** darf alles außer Ergebnisse nachträglich zu korrigieren; das bleibt **Brand Admin** (oder einer Rolle, der du es gibst). **Tournament Desk** checkt Teams ein, setzt Spiele an und trägt Ergebnisse ein ([Rollen und Benutzer:innen](../06-rollen-und-benutzer.md)).
+- Spielende melden Teams an, treten mit einem Einladungscode bei, checken ein und melden Ergebnisse. Gäste lesen die Turnierseiten.
+
+## Wo du es findest
+
+- Konsole: **Wettbewerb › Wettbewerbe**, **Wettbewerb › Turnierboard**, **Wettbewerb › Disziplinen**. Am Wettbewerb öffnet **Turnierleitung** den Desk. Die **Nachfrage-Übersicht** steht im Kopf der Liste, sobald eine Veranstaltung gewählt ist.
+- Öffentlich: die Turnierübersicht der Veranstaltung (`/events/<slug>/tournaments`) und eine Seite je Wettbewerb. Spielende finden ihre Teams unter **Meine Turniere**, erreichbar über die Karten im Live-Hub und die Links in den Mails.
+
+## Wichtige Begriffe
+
+- **Disziplin**: worin gespielt wird (Videospiel, Tabletop, Quiz, Jurywertung), mit **Teamgröße**, **Durchschnittliche Spielminuten** und **Unentschieden sind möglich** als Voreinstellung für jeden Wettbewerb darin.
+- **Wettbewerb**: ein Turnier einer Veranstaltung mit Anmeldefenster, Teilnahmelimit und Status.
+- **Runde** (im Editor teils **Stages**): hat einen **Modus**, etwa **K.-o.-System**, **Jeder gegen jeden**, **Gruppenphase** oder **Bestenliste**.
+- **Setzliste**: die Reihenfolge, nach der ausgelost wird.
+- **Streitfall**: zwei Teams melden Verschiedenes; die Turnierleitung entscheidet.
+
+## Typische Aufgaben
+
+1. **Wettbewerb aufsetzen:** Lege unter **Disziplinen** eine Disziplin an, dann **Neuer Wettbewerb** (Veranstaltung, Disziplin, **Anmeldung öffnet**, **Anmeldung schließt**, **Teilnahmelimit**, erste Runde). Er beginnt als **Entwurf**. In der Karte **Status** machst du ihn mit **Veröffentlichen** sichtbar; im eingestellten Fenster ist dann die Anmeldung offen. **Preise** (mit **Gestiftet von**) pflegst du im selben Editor.
+2. **Anmeldung betreuen und starten:** Auf dem Desk führt **Teilnehmende und Teams** zur Teamliste. Unvollständige Teams füllst du mit **Auffüllen** aus der Interessentenliste oder lehnst sie mit **Ablehnen** ab. Nach **Anmeldung schließen** (oder automatisch zum Anmeldeschluss) speicherst du die **Setzliste** mit **Reihenfolge speichern**, klickst **Turnierbaum erzeugen** und dann am Wettbewerb **Starten**. Der Start verlangt einen ausgelosten Baum und keine unvollständigen Teams.
+3. **Spieltag:** Auf dem Desk setzt du Spiele an (**Zeit setzen**, **Runde ansetzen**), startest sie und trägst Ergebnisse ein (**Eintragen**). Melden die Teams selbst, bestätigt die Gegenseite; bei Widerspruch entsteht ein Streitfall, den du mit Begründung entscheidest. **Beenden** macht die Platzierungen endgültig.
+4. **Zeitplan im Blick:** Das **Turnierboard** legt alle Wettbewerbe einer Veranstaltung auf eine Zeitachse, mit **Pausen** und dem **Aufruf zum Spielen**, der Spielende zu ihrem Match ruft.
+
+## Gut zu wissen
+
+- Solange jemand in einem Team angemeldet ist, ist sein Ticket gesperrt und lässt sich nicht umschreiben. Verliert die Person das Ticket, scheidet sie aus dem Team aus.
+- Es gibt keine Warteliste: Ist das Feld voll, ist es voll. Nach dem Anmeldeschluss fügt nur noch die Turnierleitung Leute hinzu. Eine Person kann pro Wettbewerb nur in einem Team stehen.
+- Unter **Check-in** wählst du **Kein Check-in**, **Selbst-Check-in** oder **Am Desk**. Optional müssen alle im Team vorher durch den Einlass.
+- **Wer meldet** stellst du pro Wettbewerb ein (**Nur der Desk** oder **Die Teilnehmenden**); der Desk darf immer eintragen. Korrigieren braucht eine eigene Berechtigung und zieht Folgespiele nach sich.
+- **Schweizer System** ist wählbar, erzeugt aber nur die erste Runde; spätere Runden paart die Oberfläche noch nicht. Plane damit keinen echten Turniertag.
+- **Wettbewerb absagen** lässt die Seite online, als abgesagt markiert, und lässt sich nicht zurücknehmen.
+
+## Auf der Demo-Brand ausprobieren
+
+- **Demo-LAN Vorverkauf**: Die Anmeldung zum CS2-Turnier ist offen, **David Demo** steht schon drin. Rocket League sammelt Interessierte, ein weiterer Wettbewerb ist noch **Entwurf**. Es gibt Preise, einer ist gesponsert.
+- **Demo-LAN Live**: Das CS2-Turnier steckt mitten im K.-o.-Baum, ein Spiel wartet auf Davids Ergebnismeldung. Dazu laufen Rocket League als Gruppenphase und eine Bestenliste. Schau im **Turnierboard** auf Pausen und **Aufruf zum Spielen** und auf dem Desk auf den Streitfall.
+- **Demo-LAN Rückblick** zeigt beendete Wettbewerbe mit Platzierungen und vergebenen Preisen, **Demo-Turniertag (abgesagt)** einen abgesagten Wettbewerb.
+
+## Weiterlesen
+
+- [Spielbetrieb (game-ops)](game-ops.md): Spielkatalog, Server und Sessions
+- [Agenda (agenda)](agenda.md): Turniere im Programm und Pausen
+- [Sponsoring (sponsoring)](sponsoring.md): Sponsoren bei Wettbewerb und Preisen
+- [Community (community)](community.md): Chat zu Wettbewerb und Match
+- Für Entwickler:innen: [`app-modules/competition/SPEC.md`](../../../../app-modules/competition/SPEC.md)
+- Warum so: [ADR-0024](../../../decisions/0024-competition-disciplines.md) (Disziplinen), [ADR-0085](../../../decisions/0085-ticket-lock-and-ticket-holding.md) (Ticket-Sperre)
