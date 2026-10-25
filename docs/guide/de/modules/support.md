@@ -87,13 +87,21 @@ Meldung geschlossen ist, verschwindet der Hinweis von selbst.
 ## Auf der Demo-Brand ausprobieren
 
 - Melde dich als **Anna Demo** an und öffne **Meine Support-Anfragen**: Anna hat
-  eine Meldung gestellt, samt Verlauf. (Die Zugangsdaten der Demo-Personen gibt
+  eine Meldung zu Problemen beim Check-in gestellt, sie ist erledigt, samt
+  Verlauf. Auch Ben (Reihenticket), David (Ergebnismeldung) und Emil
+  (Überweisung) haben je eine Meldung. (Die Zugangsdaten der Demo-Personen gibt
   dir, wer die Demo-Brand eingerichtet hat.)
-- Konsole, **Support › Support-Anfragen**: Meldungen in jedem Status und jeder
-  Kategorie, mit internen Notizen und Antworten. Zu **Demo-LAN Live** gehören
-  Meldungen vom Event, etwa Probleme beim Einlass oder mit dem Sitzplatz. Eine
-  Meldung ist als **Bekanntes Problem** markiert: Öffne **Feedback** und suche,
-  solange sie offen ist, den Hinweis **Das ist uns bekannt**.
+- Konsole, **Support › Support-Anfragen**: zwölf Meldungen in allen fünf
+  Kategorien, mit internen Notizen, Antworten und externen Referenzen; ein
+  Mitglied mit der Rolle **Support Desk** hat sie bearbeitet. Zu **Demo-LAN
+  Live** gehören Meldungen vom Event (Check-in, Sitzplatz, Ergebnismeldung, ein
+  Gast am Handy, ein abgelehnter Vorschlag), zu **Demo-LAN Vorverkauf**
+  Kaufprobleme (Überweisung, Reihenticket, Warenkorb als Gast, eine doppelte
+  Abbuchung, die wieder geöffnet wurde). Alle sind schon gesehen oder weiter
+  bearbeitet; den Status **Eingegangen** siehst du bei einer eigenen Meldung.
+- Eine Meldung ist als **Bekanntes Problem** markiert (der Saalplan lädt auf
+  älteren Handys langsam): Öffne **Feedback** und suche, solange sie offen ist,
+  den Hinweis **Das ist uns bekannt**.
 - Stelle selbst eine Meldung (nicht mit **Kauf betroffen**) und bearbeite sie in
   der Konsole.
 - **Eskalation** (wen die Instanz wann benachrichtigt) ist nicht eingerichtet;

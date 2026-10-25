@@ -89,13 +89,19 @@ wieder zum Entwurf; Bilder und Kommentare bleiben erhalten.
 
 ## Auf der Demo-Brand ausprobieren
 
-- Öffne im Menü **Galerie** die Galerie von **Demo-LAN Rückblick** und dort ein
-  Bild: Unterschrift, Alternativtext und Kommentare sind gepflegt. Auf der Seite
-  der Veranstaltung selbst zeigt der Abschnitt **Fotos** sie, sobald sie dieser
-  Veranstaltung zugeordnet ist und die Veranstaltung vorbei ist.
-- **Demo-LAN Archiv** hat eine Galerie nur für Mitglieder: Als Gast siehst du
-  sie nicht, angemeldet als **Anna Demo** schon. (Die Zugangsdaten der
-  Demo-Personen gibt dir, wer die Demo-Brand eingerichtet hat.)
+- Öffne im Menü **Galerie** die Galerie **Impressionen: Demo-LAN Rückblick**:
+  sechs Bilder mit Unterschriften und Alternativtexten (bei einem fehlt nur die
+  Unterschrift), das Titelbild ist das Finale, unter drei Bildern stehen
+  Kommentare. Weil sie dieser Veranstaltung zugeordnet ist, zeigt der Abschnitt
+  **Fotos** auf der Seite von **Demo-LAN Rückblick** sie; auf der Startseite
+  läuft sie als Slider.
+- **Demo-LAN Archiv** hat eine Galerie nur für Mitglieder (**Erinnerungen:
+  Demo-LAN Archiv**), deren Kommentare erst nach Freigabe sichtbar werden: Als
+  Gast siehst du sie nicht, angemeldet als **Anna Demo** schon. Ein Kommentar
+  wartet unter **Plattform › Moderation** auf die Freigabe. (Die Zugangsdaten
+  der Demo-Personen gibt dir, wer die Demo-Brand eingerichtet hat.)
+- **Demo-LAN Live** hat die Galerie **Eindrücke von der Demo-LAN Live** als
+  Entwurf, sichtbar für Teilnehmende, sobald du sie veröffentlichst.
 - Konsole, **Galerie › Galerien**: Sieh dir an, wie Unterschriften,
   Alternativtexte, Titelbild und Reihenfolge der Rückblick-Galerie gesetzt sind.
   Lege dann eine eigene Galerie an, lade zwei, drei Bilder hoch, veröffentliche

@@ -41,9 +41,9 @@ Spielbetrieb kümmert sich um die Technik hinter einem Match. Für Counter-Strik
 
 ## Auf der Demo-Brand ausprobieren
 
-- Der **Spielkatalog** der Demo-Brand zeigt, wie ein Spiel mit Modi aussieht; unter **Game-Server** stehen eigene Server.
-- Bei **Demo-LAN Live** gibt es unter **Game-Sessions** mehrere Sessions zu echten Matches: eine läuft live auf einem Server aus dem Katalog, eine wartet, eine ist fehlgeschlagen und **Braucht die Turnierleitung**. Probiere dort **Erneut versuchen** und **Manuellen Server anhängen**.
-- Die Demo-Brand hat bewusst keine erreichbare Spawnpoint- oder TMT2-Verbindung, damit nichts versucht, echte Server zu mieten. Die Seite **GameOps-Verbindungen** siehst du nur als Betreiber-Admin.
+- Der **Spielkatalog** der Demo-Brand enthält Counter-Strike 2 mit dem Modus competitive-5on5; unter **Game-Server** stehen **Demo-CS2 Server 1**, **Demo-CS2 Server 2** und **Demo-CS2 Server 3 (Reserve)** (ausgeschaltet). Rocket League und das Zeitrennen laufen als Turniere ohne automatische Server und kommen im Spielkatalog nicht vor.
+- Bei **Demo-LAN Live** gibt es unter **Game-Sessions** drei Sessions zu echten Matches: eine läuft live auf **Demo-CS2 Server 1**, eine wartet auf ihr Spiel morgen, eine ist fehlgeschlagen und **Braucht die Turnierleitung**. Probiere dort **Erneut versuchen** und **Manuellen Server anhängen**.
+- Die Demo-Brand hat bewusst keine Spawnpoint- oder TMT2-Verbindung, damit nichts versucht, echte Server zu mieten. Darum wird auf der Test-Instanz die laufende Session nach etwa zehn Minuten als ohne Lebenszeichen markiert (sie bleibt live), und die wartende scheitert, sobald ihr Termin kommt. Die Seite **GameOps-Verbindungen** siehst du nur als Betreiber-Admin.
 
 ## Weiterlesen
 

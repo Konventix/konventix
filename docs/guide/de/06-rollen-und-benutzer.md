@@ -42,9 +42,9 @@ Modul eingeschaltet, kommen seine Rollen dazu.
 | Brand Admin | Leitung der Brand — alles, was Brands zuweisbar ist (nicht die Betreiber-Seiten) |
 | Moderator | Moderation von Interaktionen, z. B. Kommentaren |
 | Registration Desk | Anmeldungen bearbeiten |
-| Shop Manager | Produkte, Bestellungen, Rabatte |
+| Shop Manager | Produkte und Warteraum pflegen, Bestellungen ansehen (keine Rabatte, Buchungen oder Erstattungen) |
 | Entrance Staff, Einlass (Entrance Desk) | Einlasskontrolle |
-| Content Editor | Seiten, Menü, Fußzeile |
+| Content Editor | News und Ankündigungen schreiben (nicht veröffentlichen; keine Seiten, kein Menü, keine Fußzeile) |
 | Programme Editor | Ablaufplan (Agenda) |
 | Gallery Editor | Galerien |
 | Tournament Admin, Tournament Desk | Turniere |
@@ -57,6 +57,10 @@ Modul eingeschaltet, kommen seine Rollen dazu.
 | Helper | die Helfenden selbst: Dienstplan sehen, Schichten übernehmen |
 | Support Desk | Support-Anfragen |
 | FAQ-Redaktion | Hilfe-Seiten (FAQ) pflegen |
+
+Wer Rabatte anlegen, Beiträge veröffentlichen oder Seiten, Menü und Fußzeile
+bearbeiten soll, braucht **Brand Admin** oder eine eigene Rolle mit diesen
+Berechtigungen; **Shop Manager** und **Content Editor** reichen dafür nicht.
 
 Neue Releases können Standardrollen um Berechtigungen erweitern; das passiert
 beim Update automatisch. Hast du eine Standardrolle selbst bearbeitet, gilt sie

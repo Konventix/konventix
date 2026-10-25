@@ -51,10 +51,11 @@ Open the registration; under **Entry conditions** you set **Verify**, **Refuse**
 
 ## Try it on the demo brand
 
-- Open the **Registration types** of **Demo-LAN Vorverkauf**: **Early Bird** (sale ended), **Sitzplatz**, **10er Reihe** (row ticket), **Besuch** (free), **Crew** (with approval), **Sponsor** (invite only, invoice) and **Late Bird** (sale not started yet). The **Quotas** are **Sitzplätze** and **10er Reihen**; one **Entry condition** asks for an age confirmation.
-- Under **Registrations** you find registrations to approve, especially for **Crew**.
-- As Anna or David, **My registrations** shows what the guest side looks like; as Frieda you can walk through a registration yourself.
-- The **Event hero** on the home page shows the capacity bar for **Demo-LAN Vorverkauf**.
+- Open the **Registration types** of **Demo-LAN Vorverkauf**: **Early Bird** (sale ended), **Sitzplatz**, **10er Reihe** (row ticket with ten tickets), **Besuch** (free), **Crew** (with approval), **Sponsor** (invite only, invoice) and **Late Bird** (sale not started yet). Each type draws on a **Quota**: **Sitzplätze**, **10er Reihen**, **Tagesbesuch**, **Crew**, **Sponsoren** or **Turnierplätze**. One **Entry condition** asks you to confirm the minimum age (16).
+- Under **Registrations** you find crew registrations waiting for your approval, next to approved ones and a refused one.
+- At **Demo-LAN Live** the quota **Tagesbesuch** is sold out; an offer is waiting on the waitlist and is valid for 48 hours from the seed.
+- As Anna or David, **My registrations** shows what the guest side looks like; as Frieda you can walk through a registration yourself ([Demo brand and test instance](../08-demo-brand-and-test-instance.md)).
+- The **Event hero** on the home page shows the capacity bar for **Demo-LAN Vorverkauf**. At **Demo-LAN Ankündigung** the registration types are visible but not yet on sale.
 
 ## Further reading
 

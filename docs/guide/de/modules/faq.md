@@ -82,15 +82,18 @@ der Medienbibliothek der Brand.
 
 ## Auf der Demo-Brand ausprobieren
 
-- Öffne **Hilfe** auf der Demo-Brand, ohne angemeldet zu sein: Kategorien,
-  veröffentlichte Fragen, die Suche.
+- Öffne **Hilfe** auf der Demo-Brand (Menüpunkt **Hilfe**), ohne angemeldet zu
+  sein: die Kategorien **Tickets und Anmeldung**, **Anreise und vor Ort** und
+  **Turniere**, die veröffentlichten Fragen, die Suche und eine Antwort mit
+  einem Bild.
 - Melde dich als **Anna Demo** an. Es erscheint zusätzlich eine Frage nur für
   Mitglieder, gekennzeichnet mit **Nur Mitglieder**. (Die Zugangsdaten der
   Demo-Personen gibt dir, wer die Demo-Brand eingerichtet hat.)
-- Konsole, **Hilfe › Hilfe/FAQ**: Dort siehst du auch den Entwurf, den
-  Besucher:innen nicht sehen (bei Kategorien in der Spalte **Status**, bei Fragen
-  am fehlenden Haken in der Spalte **Veröffentlicht**). Veröffentliche ihn oder
-  lege eine eigene Frage an und prüfe `/help` danach.
+- Konsole, **Hilfe › Hilfe/FAQ**: vier Kategorien mit zwölf Fragen. Dort siehst
+  du auch die Entwürfe, die Besucher:innen nicht sehen: die Kategorie **Hinweise
+  für die Crew** (Spalte **Status**) und eine Frage zu Gutscheinen (am fehlenden
+  Haken in der Spalte **Veröffentlicht**). Veröffentliche sie oder lege eine
+  eigene Frage an und prüfe `/help` danach.
 - Öffne den Knopf **Feedback**: Der Hinweis auf die Hilfe erscheint, weil die
   Demo-Brand Fragen hat.
 

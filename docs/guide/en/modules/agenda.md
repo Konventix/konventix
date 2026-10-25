@@ -41,8 +41,9 @@ Agenda is the published programme of an event: what happens when and where. The 
 
 ## Try it on the demo brand
 
-- **Demo-LAN Vorverkauf**: in the editor (**Programme** button) you see tracks, locations, and published and still unpublished items. Try **Publish** and **Call off**.
+- **Demo-LAN Vorverkauf**: in the editor (**Programme** button) you see the tracks **Bühne**, **Turniere** and **Orga**, the locations (Hauptbühne, Turnierbereich, Infopoint, Kaffeebar, Foyer, Haupthalle) and the three-day programme: published and still unpublished items, a called-off one, an item "from 10:00" and one "until 09:00", one running through the night and two that pause tournaments (the lunch break completely, the pizza break slowed down). Try **Publish** and **Call off**.
 - **Demo-LAN Live**: the programme page lists items that are running right now or follow soon; the **Now / Up next** hub card shows the same. Pauses from the programme appear in the **Competition board**.
+- **Demo-LAN Rückblick** and **Demo-LAN Archiv** have a short history with one called-off item, **Demo-LAN Ankündigung** and **Demo-LAN Planung** only drafts, and **Demo-Turniertag (abgesagt)** a one-day programme that was called off with the event.
 - You can pull the event's competitions into the programme in the **Competitions** section of the editor.
 
 ## Further reading

@@ -41,10 +41,10 @@ Ressourcen verwaltet alles, was eine Veranstaltung nur begrenzt oft hat und was 
 
 ## Auf der Demo-Brand ausprobieren
 
-- Öffne bei **Demo-LAN Vorverkauf** die **Planansicht**: Bereiche, einzelne Plätze, Reihen für Reihentickets, eine gesperrte Insel, barrierefreie Plätze und alle Stationen. Probiere **Blickpunkt**, **Gespeicherte Ansichten** und **Auf den Plätzen zeigen**. Im Editor (**Ressourcen › Sitzpläne**) ist der „Orga-Tisch“ für die Orga reserviert.
-- **Ohne Sitzplatz › Reihentickets** zeigt die Reihe von **Ben Demo** mit Gruppenname und noch nicht weitergegebenen Tickets.
-- Als **Anna Demo** siehst du unter **Meine Tickets**, wie die Platzwahl aussieht. Der Menüpunkt **Sitzplan** der Demo-Brand zeigt den öffentlichen Plan.
-- **Demo-LAN Rückblick** ist abgeschlossen: Dort sind die Plätze gesperrt. **Demo-LAN Planung** hat einen unveröffentlichten Plan, sichtbar nur in der Konsole.
+- Öffne bei **Demo-LAN Vorverkauf** die **Planansicht** des **Saalplans** (Demo-Halle, 32 × 24 m, 176 Plätze): die Blöcke A bis H als Reihen (**Reihe A1** bis **Reihe H2**, B und C bilden den **Clan-Bereich** nur für Reihentickets), zwölf einzelne Plätze (vier barrierefrei), den für die Orga reservierten **Orga-Tisch** mit vier Plätzen, eine gesperrte Insel G, Bühne, Tische, Säulen und Schilder sowie die Stationen Einlass, Infopoint, Turnierleitung, Kaffeebar und Abholung. Probiere **Blickpunkt**, **Gespeicherte Ansichten** (vier sind angelegt) und **Auf den Plätzen zeigen**. Rund 60 % der Einzeltickets haben schon einen Platz gewählt; auch barrierefreie Plätze sind belegt. Im Editor (**Ressourcen › Sitzpläne**) siehst du den „Orga-Tisch“ als reserviert.
+- **Ohne Sitzplatz › Reihentickets** zeigt die Reihe von **Ben Demo** (**Reihe B1**) mit dem Gruppennamen **Bens Clan** und den noch nicht weitergegebenen Tickets; bei **Demo-LAN Live** liegt seine Reihe auf **Reihe C1**.
+- Als **Anna Demo** siehst du unter **Meine Tickets**, wie die Platzwahl aussieht. Der Menüpunkt **Sitzplan** der Demo-Brand zeigt den öffentlichen Plan des Vorverkaufs.
+- **Demo-LAN Rückblick** ist abgeschlossen: Dort sind die Plätze gesperrt. **Demo-LAN Planung** hat eine unveröffentlichte Kopie des Plans, sichtbar nur in der Konsole; sie eignet sich zum Üben von **Prüfen** und **Veröffentlichen**.
 
 ## Weiterlesen
 

@@ -50,17 +50,17 @@ Identity takes care of a person's account: sign-up, login with password, passkey
 
 ## Try it on the demo brand
 
-The demo accounts use the address `<name>@demo.konventix.invalid`; the shared password is printed once when the demo data is first seeded (ask whoever seeded it). The roughly 150 members `demo-member-NNN` are for looking at only; their password is unusable.
+The demo accounts use the address `<name>@demo.konventix.invalid` and the user name `demo-<name>`; the shared password is printed once when the demo data is first seeded (ask whoever seeded it). Mail to these addresses never arrives ([Demo brand and test instance](../08-demo-brand-and-test-instance.md)). The 150 members with the address `demo-member-NNN@demo.konventix.invalid` are for looking at only; their password is unusable.
 
-- **Anna** — attendee with a seat ticket (checked in at **Demo-LAN Live**), public profile.
-- **Ben** — clan captain with a row ticket.
+- **Anna** — attendee with a seat at **Demo-LAN Live** (checked in) and **Demo-LAN Vorverkauf**, public profile.
+- **Ben** — clan captain with a row ticket at both events.
 - **Clara** — helper (role **Helper**).
-- **David** — player, team captain in the running tournament.
-- **Emil** — buyer with open bank transfers.
-- **Frieda** — fresh account without tickets, private profile.
+- **David** — player, team captain in the running tournament at **Demo-LAN Live**.
+- **Emil** — buyer with an overdue invoice and an open bank transfer.
+- **Frieda** — fresh account without tickets; only the event's attendees see her profile (**Event only**).
 - **Hanna** — entrance (role **Entrance Staff**).
 
-Sign in as Frieda and as Hanna and compare what each sees. If you are **Operator Admin**, open **Identity › Users**: one account is locked, and a pair of accounts is there to practise merging on (start with **Preview the merge**).
+Sign in as Frieda and as Hanna and compare what each sees. If you are **Operator Admin**, open **Identity › Users**: one account is locked, two accounts look like duplicates and are there to practise merging on (start with **Preview the merge**), and on a third the address is undeliverable (filter **Undeliverable**).
 
 ## Further reading
 

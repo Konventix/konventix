@@ -57,10 +57,10 @@ In **Entrance** the tab **Check-in**: scan a ticket or search by name, email or 
 
 ## Try it on the demo brand
 
-- At **Demo-LAN Live** (running) open **Entrance**: about 100 registrations, most checked in, some still outside. The **Checkpoints** are tied to stations on the hall plan; **Devices** and a **Door check** exist. In **Attendees** and the **Log** you see the scans. Anna is checked in.
-- Sign in as Hanna: she sees only what the door needs.
-- At **Demo-LAN Vorverkauf** Ben holds a row ticket; under **My registrations** he sees the tickets and open invitations.
-- At **Demo-LAN Rückblick** (concluded) you see the lock: tickets can no longer be handed on.
+- At **Demo-LAN Live** (running) open **Entrance**: 73 registrations with 97 tickets, about 80 % of them admitted, the rest still outside. The **Checkpoints** (Haupteingang, Infopoint, Abholung, Crew-Eingang) are tied to stations on the hall plan; the tablets under **Devices** are paired, one is revoked, and a **Door check** asks about the wristband at first entry. In **Log** and **Attendees** you see the scans of yesterday and today, check-outs, an undone scan, three unreadable codes and check-ins at the console. Anna is checked in; her Vorverkauf ticket was refused here as a ticket for another event.
+- Sign in as Hanna: at **Demo-LAN Live** she has an accepted scanner shift in team Einlass, the tablets are paired in her name, and she sees only what the door needs.
+- At **Demo-LAN Vorverkauf** Ben holds a row ticket; under **My registrations** he sees his ten tickets: six are named, two have open invitations (one by mail, one by link; they expire seven days after the seed), two have no name yet. The history shows a take-back and a change of holder. Here a **Door check** asks about the bag control at every entrance.
+- At **Demo-LAN Rückblick** (concluded) the door history shows a refused re-entry (rule **Once per day**), and you see the lock: tickets can no longer be handed on. **Demo-LAN Archiv** has a door history too.
 
 ## Further reading
 

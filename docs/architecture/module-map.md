@@ -1,6 +1,6 @@
 # Module Map
 
-Mapping from the predecessor's 29 domains to Konventix's 19 modules. The renames are
+Mapping from the predecessor's 29 domains to Konventix's 21 modules. The renames are
 not cosmetic — they force generic data models instead of relabeled LAN concepts.
 
 ## Kernel (always active)

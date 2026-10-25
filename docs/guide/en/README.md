@@ -1,7 +1,8 @@
 # Konventix guide for operators and admins
 
 This guide takes you from a freshly installed Konventix instance to a brand on
-which the first event can be created.
+which the first event can be created. For organisers there is also a short
+introduction to every module and a demo brand to practise on.
 
 1. [Core concepts](01-core-concepts.md) — operator, brand, event; admin console and brand sites
 2. [First start](02-first-start.md) — installation, first login, operator settings
@@ -10,6 +11,11 @@ which the first event can be created.
 5. [Payments](05-payments.md) — Stripe, other providers, bank transfer and on-site
 6. [Roles and users](06-roles-and-users.md) — who may do what
 7. [Legal texts and privacy](07-legal-texts-and-privacy.md) — policies, imprint, data requests
+8. [Demo brand and test instance](08-demo-brand-and-test-instance.md) — access, events, demo accounts and exercises on the test instance
+
+Each of the 21 modules also has a short introduction: what it is for, who works
+with it, where to find it and how the everyday tasks go. It starts at
+[Modules at a glance](modules/README.md).
 
 ## Checklist: ready for the first event
 

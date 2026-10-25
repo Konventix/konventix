@@ -54,9 +54,9 @@ Which pages only the operator sees is described in [Roles and users](../06-roles
 
 ## Try it on the demo brand
 
-- Open **Content › Pages** and the page `home`: hero, countdown and ticket sales for **Demo-LAN Vorverkauf**, plus the **Event hero** with its capacity bar. Next to it are an about page, the seating-plan page (`public-seatplan`) and the tournaments page.
-- **Content › Menu** shows the navigation: Start, Veranstaltungen, News, Turniere, Sitzplan, Galerie, Hilfe.
-- **Platform › Brands › Konventix Demo**: host name, active modules and, in the **Theme editor**, the brand's own accent colour; logo, favicon and banner live under **Media**.
+- Open **Content › Pages**: the page `home` (titled **Konventix Demo**) holds a hero, the **Event hero** with its capacity bar, a countdown, ticket sales and tickets for **Demo-LAN Vorverkauf**, cards, the latest news, the tournaments, the sponsors and a gallery slider with the pictures of **Demo-LAN Rückblick**. Next to it are **Über die Demo-Marke** (`about`), **Sitzplan** (`seating`, with the **Public seat plan** block) and **Turniere** (`tournaments`).
+- **Content › Menu** shows the brand's three own entries **Turniere**, **Sitzplan** and **Hilfe**. In front of them stand the entries the modules add: Home, Events, News, Gallery and Shop.
+- **Platform › Brands › Konventix Demo**: host name, active modules (all but Newsletter and Extensibility) and, in the **Theme editor**, the brand's own accent colour; logo, favicon and banner live under **Media**.
 - Sign in as Anna Demo ([Identity](identity.md)) and open `/live` while **Demo-LAN Live** is running.
 
 ## Further reading

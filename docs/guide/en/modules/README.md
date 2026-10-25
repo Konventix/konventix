@@ -1,6 +1,6 @@
 # Modules at a glance
 
-Konventix consists of 21 modules. Each module has a short introduction here for organisers: what it is for, who works with it, where to find it, the key terms, two to four everyday tasks and what people tend to trip over. At the end of every page you find what you can try on the demo brand **Konventix Demo**. It has one event per phase (from draft to archive) and demo accounts for guests, helpers and the entrance; the accounts are listed under [Identity](identity.md).
+Konventix consists of 21 modules. Each module has a short introduction here for organisers: what it is for, who works with it, where to find it, the key terms, two to four everyday tasks and what people tend to trip over. At the end of every page you find what you can try on the demo brand **Konventix Demo**. It has one event per phase (from draft to archive) and demo accounts for guests, helpers and the entrance. Access, accounts, events and exercises are described in [Demo brand and test instance](../08-demo-brand-and-test-instance.md).
 
 The grouping follows the [module map](../../../architecture/module-map.md). Whether a module is always on or switched on per brand is stated on every page; you switch modules under **Platform › Brands** ([Setting up a brand](../03-setting-up-a-brand.md#modules)).
 

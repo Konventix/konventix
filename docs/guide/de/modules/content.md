@@ -20,8 +20,8 @@ Rollen vergibt der Betreiber, siehe
 
 ## Wo du es findest
 
-- Konsole: **Inhalte › Inhalte** (`/admin/content`). Die Gruppe **Inhalte**
-  enthält auch Seiten, Menü, Fußzeile und Medien der [Plattform](platform.md).
+- Konsole: **Inhalte › Inhalte** (`/admin/content`). Die Gruppe **Inhalte** enthält auch Seiten, Menü und Fußzeile der
+[Plattform](platform.md); die Medien liegen unter **Plattform › Medien**.
 - Auf der Brand: der Menüpunkt **News** (`/news`), ein Beitrag unter
   `/news/<Slug>`; für eigene Seiten gibt es den Block **Neueste News**.
 - Dringende Ankündigungen erscheinen als Banner auf jeder Seite (mit
@@ -91,13 +91,20 @@ Seite, **Archivieren** endgültig.
 ## Auf der Demo-Brand ausprobieren
 
 - Öffne bei **Demo-LAN Vorverkauf** die **News**: „Vorverkauf gestartet“ ist
-  veröffentlicht, ein weiterer Beitrag wartet in der Konsole mit dem Status
-  **Veröffentlichung geplant**.
-- **Demo-LAN Live** hat eine dringende Ankündigung (Banner und Live-Hub). Sieh in
-  der Konsole, wie **Dringlichkeit** und **Benachrichtigen** gesetzt sind.
-- **Demo-LAN Rückblick** hat einen Beitrag nach der Veranstaltung, **Demo-LAN
-  Archiv** archivierte News, **Demo-LAN Ankündigung** einen Teaser und der
-  abgesagte **Demo-Turniertag** eine Absage-Mitteilung an die Angemeldeten.
+  veröffentlicht, mit einem Kommentarverlauf samt Antwort der Redaktion, einem
+  entfernten Spam-Kommentar und einem gemeldeten, der unter **Plattform ›
+  Moderation** wartet. Dazu kommen ein Beitrag, der mit dem Status
+  **Veröffentlichung geplant** in der Konsole wartet, einer nur für
+  **Eingeloggte Nutzer:innen** und einer, der veröffentlicht und wieder
+  zurückgenommen wurde (**Nicht mehr veröffentlicht**).
+- **Demo-LAN Live** hat einen Willkommensbeitrag mit Kommentaren und eine
+  dringende Ankündigung an die Eingelassenen (Banner und Live-Hub). Sieh in der
+  Konsole, wie **Dringlichkeit** und **Benachrichtigen** gesetzt sind.
+- **Demo-LAN Rückblick** hat einen Nachbericht mit Kommentaren, **Demo-LAN
+  Archiv** drei Beiträge, zwei davon archiviert, **Demo-LAN Ankündigung** einen
+  Teaser und **Demo-LAN Planung** einen Entwurf, den niemand freigegeben hat.
+  Der abgesagte **Demo-Turniertag** hat eine Absage-Mitteilung an die
+  Angemeldeten.
 - Lege eine eigene News an, plane sie für in zwei Minuten und sieh zu, wie sie
   live geht.
 

@@ -77,15 +77,18 @@ this works for categories (overview) and for questions (inside the category).
 
 ## Try it on the demo brand
 
-- Open **Help** on the demo brand without signing in: categories, published
-  questions, the search.
+- Open **Help** on the demo brand (menu entry **Hilfe**) without signing in: the
+  categories **Tickets und Anmeldung**, **Anreise und vor Ort** and
+  **Turniere**, the published questions, the search and an answer with a
+  picture.
 - Sign in as **Anna Demo**. An additional question for members appears, tagged
   **Members only**. (Whoever set up the demo brand gives you the demo persons'
   login details.)
-- Console, **Help › Help/FAQ**: there you also see the draft that visitors do not
-  see (for categories in the column **Status**, for questions by the missing tick
-  in the column **Published**). Publish it, or create a question of your own, and
-  check `/help` afterwards.
+- Console, **Help › Help/FAQ**: four categories with twelve questions. There you
+  also see the drafts that visitors do not see: the category **Hinweise für die
+  Crew** (column **Status**) and a question about coupons (by the missing tick
+  in the column **Published**). Publish them, or create a question of your own,
+  and check `/help` afterwards.
 - Open the **Feedback** button: the hint to the help appears because the demo
   brand has questions.
 

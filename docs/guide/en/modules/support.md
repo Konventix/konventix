@@ -84,17 +84,24 @@ away by itself.
 ## Try it on the demo brand
 
 - Sign in as **Anna Demo** and open **My support requests**: Anna has filed a
-  report, with its thread. (Whoever set up the demo brand gives you the demo
-  persons' login details.)
-- Console, **Support › Support requests**: reports in every state and category,
-  with internal notes and replies. **Demo-LAN Live** has reports from the event,
-  such as trouble at check-in or with a seat. One report is marked **Known
-  issue**: open **Feedback** and look, while it is open, for the notice **We know
-  about this**.
+  report about trouble at check-in, with its thread; it is resolved. Ben (row
+  ticket), David (result report) and Emil (transfer) have filed one each too.
+  (Whoever set up the demo brand gives you the demo persons' login details.)
+- Console, **Support › Support requests**: twelve reports in all five
+  categories, with internal notes, replies and external references; a member
+  with the role **Support Desk** has worked on them. **Demo-LAN Live** has
+  reports from the event (check-in, a seat, a result report, a guest on a phone,
+  a declined suggestion), **Demo-LAN Vorverkauf** purchase trouble (a transfer,
+  a row ticket, a guest cart, a double charge that was reopened). All have been
+  seen or worked on already; you see the state **Received** on a report of your
+  own.
+- One report is marked **Known issue** (the seat plan loads slowly on older
+  phones): open **Feedback** and look, while it is open, for the notice **We
+  know about this**.
 - File a report yourself (not with **Purchase affected**) and work on it in the
   console.
-- **Escalation** (whom the instance notifies, and when) is not set up; it applies
-  to the whole instance and sits with the operator.
+- **Escalation** (whom the instance notifies, and when) is not set up; it
+  applies to the whole instance and sits with the operator.
 
 ## Further reading
 

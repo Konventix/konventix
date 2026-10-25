@@ -35,14 +35,16 @@ Competition is the tournament module. You decide what is played, open signup, dr
 - There is no waiting list: when the field is full, it is full. After the signup deadline only the tournament desk adds people. A person can stand in only one team per competition.
 - Under **Check-in** you choose **No check-in**, **Self-service** or **At the desk**. Optionally everyone on the team must have been through the entrance first.
 - **Who reports** is set per competition (**The desk only** or **The participants**); the desk can always enter. Correcting needs its own permission and pulls follow-up matches along.
+- Prizes are display only: Konventix does not record who received a prize.
 - **Swiss** can be chosen but generates only the first round; the interface does not pair later rounds yet. Do not plan a real tournament day on it.
 - **Cancel competition** leaves the page online, marked as called off, and cannot be undone.
 
 ## Try it on the demo brand
 
-- **Demo-LAN Vorverkauf**: signup for the CS2 tournament is open and **David Demo** is already in. Rocket League is collecting interest, another competition is still a **Draft**. There are prizes, one is sponsored.
-- **Demo-LAN Live**: the CS2 tournament is in the middle of its bracket, one match waits for David's result report. Rocket League runs as a group stage and there is a leaderboard. In the **Competition board** look at pauses and the **Call to play**, and on the desk at the dispute.
-- **Demo-LAN Rückblick** shows finished competitions with standings and awarded prizes, **Demo-Turniertag (abgesagt)** a called-off competition.
+- **Demo-LAN Vorverkauf**: pre-signup for the **CS2 5on5 Cup** is open (with a ticket only) and **David Demo** is already in. **Rocket League 2on2** is collecting interest (only someone with a ticket can register interest), the **Zeitrennen** is still a **Draft**. There are prizes, one is provided by Hexatech.
+- **Demo-LAN Live**: the **CS2 5on5 Cup** is half played: a quarter-final is running on **Demo-CS2 Server 1**, the semi-final is set for tomorrow, and one match waits for the result report of David, captain of **Team David**, because the other side has reported already. **Rocket League 2on2** runs as a group stage with a dispute and a call to play, and there is the leaderboard **Zeitrennen** (seven confirmed times, two waiting for the tournament desk, one entry without a time). **Bens Clan** is on the team lists too. In the **Competition board** look at two night pauses and the **Call to play**, and on the desk at the dispute.
+- **Demo-LAN Rückblick** shows finished competitions with standings next to the prize list (the prizes are display only), **Demo-LAN Archiv** a finished tournament, **Demo-Turniertag (abgesagt)** a called-off competition.
+- **Demo-LAN Ankündigung** has a competition whose signup opens later; nobody can register interest there yet, because that takes a ticket.
 
 ## Further reading
 

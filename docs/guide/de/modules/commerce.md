@@ -51,11 +51,11 @@ Beim Produkt die **Veranstaltung** wählen, unter **Übergabe** **Abholung bei d
 
 ## Auf der Demo-Brand ausprobieren
 
-- **Verkauf › Bestellungen** bei **Demo-LAN Vorverkauf**: bezahlte, stornierte und erstattete Bestellungen, Emils Überweisung unter **Wartet auf Zahlung** und eine überfällige mit Mahnstufe.
-- **Verkauf › Rabatte**: ein aktiver, ein abgelaufener und ein bereits eingelöster Rabatt.
-- Bei **Demo-LAN Live** gibt es einen Shop mit Getränken und Snacks, Abholbestellungen in jedem Zustand (**Abholungen**) und den Vor-Ort-Verkauf an der **Kasse**. Beim **Demo-Turniertag (abgesagt)** sind die meisten Erstattungen erledigt, eine steht noch aus.
-- Als Frieda kannst du, sofern Stripe im Testmodus verbunden ist, mit einer Stripe-Testkarte kaufen ([Zahlungen](../05-zahlungen.md)).
-- Der **Warteraum** der Brand ist eingerichtet: siehe seine Karte unter **Plattform › Brands › Konventix Demo**.
+- **Verkauf › Bestellungen** bei **Demo-LAN Vorverkauf**: Bestellungen in jedem Zustand (bezahlt, storniert, erstattet, offen). Emils **Sitzplatz** wartet unter **Wartet auf Zahlung** auf seine Überweisung; sein **Early Bird** auf Rechnung ist überfällig und gemahnt. Eine überfällige Überweisung gehört einem Mitglied: Sie gilt als überfällig, wird aber nie gemahnt.
+- **Verkauf › Rabatte**: **Vorverkauf 10 %** (aktiv, Code `DEMO10`), **Sommerfest** (abgelaufen) und **Helferdank** (Einmalcodes, einer eingelöst).
+- Bei **Demo-LAN Live** gibt es einen Shop mit Getränken, Snacks und Merch, Abholbestellungen in jedem Zustand (**Abholungen**) und den Vor-Ort-Verkauf an der **Kasse**. Beim **Demo-Turniertag (abgesagt)** sind zwölf bezahlte Bestellungen bis auf eine erstattet.
+- Als Frieda kannst du mit einer Stripe-Testkarte kaufen: Die Test-Instanz arbeitet mit Stripe-Testschlüsseln ([Demo-Brand und Testumgebung](../08-demo-brand-und-testumgebung.md), [Zahlungen](../05-zahlungen.md)). Überweisung und Zahlung am Eingang stehen ebenfalls zur Wahl.
+- Der **Warteraum** der Brand ist eingerichtet, aber ausgeschaltet: Seine Karte liegt unter **Plattform › Brands › Konventix Demo** (nur Betreiber). Schalte ihn nur ein, wenn du ihn ausprobieren willst.
 
 ## Weiterlesen
 

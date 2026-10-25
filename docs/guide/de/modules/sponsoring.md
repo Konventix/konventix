@@ -40,9 +40,9 @@ Sponsoring verwaltet die Sponsoren einer Brand und zeigt sie dort, wo Besucher:i
 
 ## Auf der Demo-Brand ausprobieren
 
-- Unter **Sponsoring › Sponsoren** stehen vier Sponsoren, einer davon **Inaktiv**, alle mit Logo für hellen und dunklen Modus. Die **Vorschau** zeigt beide.
-- Bei **Demo-LAN Rückblick** (beendet) sind Sponsoren ausgewählt und auf der Veranstaltungsseite zu sehen. Wählst du den inaktiven Sponsor bei einer laufenden Veranstaltung aus, steht er mit dem Hinweis **Verborgen, solange die Veranstaltung nicht beendet ist** in der Auswahl und erscheint erst nach dem Ende.
-- Bei **Demo-LAN Vorverkauf** ist einer der Preise gesponsert: Öffne den Wettbewerb und schau unter **Preise** auf **Gestiftet von**.
+- Unter **Sponsoring › Sponsoren** stehen vier Sponsoren, **Hexatech**, **Northwind Energy**, **Byteforge** und **Pixelwerk**, das **Inaktiv** ist, alle mit Logo für hellen und dunklen Modus. Die **Vorschau** zeigt beide. Die Startseite zeigt sie im Block **Sponsoren**.
+- Bei **Demo-LAN Rückblick** (beendet) sind Sponsoren ausgewählt, auch der inaktive Pixelwerk: Weil die Veranstaltung vorbei ist, erscheint er auf der Veranstaltungsseite. Wählst du ihn bei einer laufenden Veranstaltung aus, steht er mit dem Hinweis **Verborgen, solange die Veranstaltung nicht beendet ist** in der Auswahl und erscheint erst nach dem Ende.
+- Bei **Demo-LAN Vorverkauf** ist einer der Preise von Hexatech gestiftet: Öffne den Wettbewerb und schau unter **Preise** auf **Gestiftet von**.
 
 ## Weiterlesen
 

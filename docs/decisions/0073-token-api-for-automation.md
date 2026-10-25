@@ -196,3 +196,21 @@ so the API owns it once:
 
 Related: ADR-0004, ADR-0009, ADR-0013, ADR-0015, ADR-0019, ADR-0029, #295,
 #376, #380.
+
+## Note (2026-10-25): the dry-run flag as implemented
+
+The dry run in decision 6 is built differently from what the decision text
+says; the text above is left as decided.
+
+- The flag is named `dryRun`, not `dry_run`. It is read from the request
+  input, so `?dryRun=true` in the query string works, and so does `dryRun` in
+  a JSON body.
+- Only routes that opted in accept it, not every write endpoint. A request
+  with `dryRun` on any other route is answered with a 400 problem,
+  `dry_run_unsupported`.
+- A dry run executes inside a transaction that is always rolled back (also
+  discarding `afterCommit` dispatches) and the response carries the header
+  `Konventix-Dry-Run: true`.
+
+The OpenAPI description at `/v1/openapi.json` lists the parameter on exactly
+the endpoints that accept it.

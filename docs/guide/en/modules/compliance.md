@@ -50,9 +50,10 @@ On the policy's page open the card **Where this applies** and choose the event, 
 
 ## Try it on the demo brand
 
-- **Compliance › Policies** of the demo brand: several policies with versions and agreements. Open one and look at the **Versions** and **Where this applies**.
+- **Compliance › Policies** of the demo brand: **Teilnahmebedingungen** (the brand's terms, in three versions: the first superseded, the second current, the third a draft), **Datenschutzerklärung**, **Hausordnung** and **Foto- und Videoeinwilligung**. The house rules and the photo consent are bound to events (**Where this applies**). The terms rest on the lawful basis "contract": a withdrawal there is only a request that the operator approves, and whoever has not agreed to the current version sees the page **Before you continue** when signing in. The texts are examples, not legal advice.
+- There are 105 agreements. Withdrawals exist on both paths: effective at once for the photo consent, as a request for the terms, one open and one approved.
 - As Anna: **Settings › Privacy** shows the account's agreements with version and date.
-- As **Operator Admin**: **Data requests** contains requests in different states, all from demo accounts; open one and look at the module responses. The rules are under **Retention**.
+- As **Operator Admin**: **Data requests** contains Anna's data export (fulfilled), Emil's export (refused), Ben's export, a deletion and a correction (all still open); open one and look at the module responses. A completed deletion is deliberately missing. The rules are under **Retention**, one of them switched off.
 - The form `/privacy/request` needs no account. The confirmation mail goes to the address you enter; use your own, because the demo addresses receive nothing.
 
 ## Further reading

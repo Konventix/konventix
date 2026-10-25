@@ -40,9 +40,9 @@ Sponsoring manages a brand's sponsors and shows them where visitors and attendee
 
 ## Try it on the demo brand
 
-- Under **Sponsoring › Sponsors** there are four sponsors, one of them **Inactive**, all with a logo for light and dark mode. The **Preview** shows both.
-- **Demo-LAN Rückblick** (concluded) has sponsors picked and visible on the event page. If you pick the inactive sponsor on a running event, it stays in the selection with the note **Hidden while the event has not ended** and appears only after the end.
-- On **Demo-LAN Vorverkauf** one of the prizes is sponsored: open the competition and look under **Prizes** at **Provided by**.
+- Under **Sponsoring › Sponsors** there are four sponsors, **Hexatech**, **Northwind Energy**, **Byteforge** and **Pixelwerk**, which is **Inactive**, all with a logo for light and dark mode. The **Preview** shows both. The home page shows them in the **Sponsors** block.
+- **Demo-LAN Rückblick** (concluded) has sponsors picked, the inactive Pixelwerk among them: because the event is over, it appears on the event page. If you pick it on a running event, it stays in the selection with the note **Hidden while the event has not ended** and appears only after the end.
+- On **Demo-LAN Vorverkauf** one of the prizes is provided by Hexatech: open the competition and look under **Prizes** at **Provided by**.
 
 ## Further reading
 

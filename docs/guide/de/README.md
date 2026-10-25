@@ -1,7 +1,9 @@
 # Konventix-Handbuch für Betreiber und Admins
 
 Dieses Handbuch führt dich von einer frisch installierten Konventix-Instanz
-bis zu einer Brand, auf der die erste Veranstaltung angelegt werden kann.
+bis zu einer Brand, auf der die erste Veranstaltung angelegt werden kann. Für
+Organisator:innen gibt es dazu eine kurze Einführung in jedes Modul und eine
+Demo-Brand zum Üben.
 
 1. [Grundbegriffe](01-grundbegriffe.md) — Betreiber, Brand, Veranstaltung; Admin-Konsole und Brand-Seiten
 2. [Erster Start](02-erster-start.md) — Installation, erste Anmeldung, Betreibereinstellungen
@@ -10,6 +12,11 @@ bis zu einer Brand, auf der die erste Veranstaltung angelegt werden kann.
 5. [Zahlungen](05-zahlungen.md) — Stripe, weitere Anbieter, Überweisung und Abendkasse
 6. [Rollen und Benutzer:innen](06-rollen-und-benutzer.md) — wer was darf
 7. [Rechtstexte und Datenschutz](07-rechtstexte-und-datenschutz.md) — Richtlinien, Impressum, Datenanfragen
+8. [Demo-Brand und Testumgebung](08-demo-brand-und-testumgebung.md) — Zugang, Veranstaltungen, Demo-Konten und Übungen auf der Test-Instanz
+
+Zu jedem der 21 Module gibt es außerdem eine kurze Einführung: wofür es da ist,
+wer damit arbeitet, wo du es findest und wie die Alltagsaufgaben gehen. Sie
+beginnt bei den [Modulen im Überblick](modules/README.md).
 
 ## Checkliste: bereit für die erste Veranstaltung
 
