@@ -463,8 +463,8 @@
       pay links if that changes.
 - [x] Local-dev webhooks (Stripe): `contrib/stripe-listen.sh` wraps
       `stripe listen --forward-to` against `POST /api/commerce/webhooks/stripe`,
-      restricted to the events the app handles (#69). See README, "Stripe
-      webhooks in local development".
+      restricted to the events the app handles (#69). See
+      `docs/development.md`, "Stripe webhooks".
 - [ ] Local-dev webhooks (Mollie/Unzer): webhook URLs are still built from
       `app.url`, which these providers cannot reach from a WSL dev stack —
       still needs an inbound tunnel (ngrok/cloudflared, neither installed on

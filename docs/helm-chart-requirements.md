@@ -671,7 +671,7 @@ looking at, and says whether each value is set, which mode the key is in
 (`sk_live_`/`sk_test_`) and its last four characters — never the values
 themselves. Local development creates no endpoint at all: `stripe listen`
 tunnels the same events outbound and prints its own signing secret, see
-[Stripe webhooks in local development](../README.md#stripe-webhooks-in-local-development).
+[Stripe webhooks in local development](development.md#stripe-webhooks).
 
 Brands do not hold Stripe keys. A brand's Stripe `SettlementAccount` row is
 the flag that says the brand sells through this account; every payment

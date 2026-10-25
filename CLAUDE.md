@@ -283,8 +283,8 @@ to what the change can have broken, and formatting is nobody's decision (#64):
   The dev web role is Octane with `--watch`, and the watch list in
   `config/octane.php` is deliberately seven short entries — FrankenPHP starts
   one watcher session per entry and its watcher crashes with `std::bad_alloc`
-  as they multiply and overlap (#195, README "The dev web server watches
-  files"). Nothing outside `app`, `app-modules`, `bootstrap/app.php`,
+  as they multiply and overlap (#195, `docs/development.md` "The dev web server
+  watches files"). Nothing outside `app`, `app-modules`, `bootstrap/app.php`,
   `bootstrap/providers.php`, `config`, `routes` and `.env` reloads a worker,
   so after any other change:
   `vendor/bin/sail artisan octane:reload`, or
