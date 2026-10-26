@@ -1,0 +1,269 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Seeders\Demo\Showcase\Competition;
+
+use Carbon\CarbonImmutable;
+use Database\Seeders\Demo\Showcase\ShowcaseContext;
+use Database\Seeders\Demo\Showcase\ShowcaseEvent;
+use Database\Seeders\Demo\Showcase\ShowcaseStage;
+use Konventix\Competition\Actions\CreateCompetition;
+use Konventix\Competition\Actions\PublishCompetition;
+use Konventix\Competition\Actions\SaveCompetitionPrizes;
+use Konventix\Competition\Data\CompetitionData;
+use Konventix\Competition\Data\CompetitionPrizeInput;
+use Konventix\Competition\Data\CompetitionPrizesInput;
+use Konventix\Competition\Data\LeaderboardSettings;
+use Konventix\Competition\Enums\CheckInMode;
+use Konventix\Competition\Enums\LeaderboardAggregate;
+use Konventix\Competition\Enums\LeaderboardDirection;
+use Konventix\Competition\Enums\ProofPolicy;
+use Konventix\Competition\Enums\ResultSubmissionMode;
+use Konventix\Competition\Enums\StageFormat;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\Discipline;
+
+/**
+ * The catalogue phase of the tournaments: which competitions each showcase
+ * event offers (STORY.md per event, interface table: **CS2 5on5 Cup**,
+ * **Rocket League 2on2**, **Zeitrennen**), created and published through
+ * Competition's Actions with their prizes, and the event's and each
+ * competition's sponsors.
+ *
+ * | Event       | CS2 5on5 Cup                    | Rocket League 2on2          | Zeitrennen            |
+ * |-------------|---------------------------------|-----------------------------|-----------------------|
+ * | Archiv      | –                               | single elimination, 4 teams | –                     |
+ * | Rückblick   | single elimination, 8 teams     | –                           | leaderboard           |
+ * | Live        | single elimination, desk check-in | group stage + playoffs    | leaderboard           |
+ * | Vorverkauf  | signup open (ticket-gated)      | signup opens in two weeks   | draft                 |
+ * | Ankündigung | signup opens eight weeks before | –                           | –                     |
+ * | Turniertag  | signup open, called off later   | –                           | –                     |
+ *
+ * The signup closes at the event's start where the event is still ahead,
+ * as the console form suggests; the live edition's closed on its first
+ * afternoon. One prize per list names a sponsor (Hexatech).
+ *
+ * Runs under the event's clock. The live edition's catalogue is moved to a
+ * month before its start (when it was published), so its history reads in
+ * order; every other event's moment is the orchestrator's.
+ */
+final class ShowcaseCompetitions
+{
+    public const string CS2_CUP = 'CS2 5on5 Cup';
+
+    public const string CS2_CUP_SLUG = 'cs2-5on5-cup';
+
+    public const string ROCKET_LEAGUE = 'Rocket League 2on2';
+
+    public const string ROCKET_LEAGUE_SLUG = 'rocket-league-2on2';
+
+    public const string TIME_TRIAL = 'Zeitrennen';
+
+    public const string TIME_TRIAL_SLUG = 'zeitrennen';
+
+    public function __construct(private readonly ShowcaseSponsors $sponsors) {}
+
+    public function catalogue(ShowcaseEvent $event, ShowcaseContext $context): void
+    {
+        $seed = function () use ($event, $context): void {
+            foreach ($this->plansFor($event) as $plan) {
+                $this->create($event, $context, $plan);
+            }
+
+            $this->sponsors->selectForEvent($context, $event->event, $event->stage);
+        };
+
+        // The live edition runs on the real clock; its catalogue reads as if
+        // it was set up when the event was published, a month before.
+        if ($event->stage === ShowcaseStage::Live) {
+            $context->clock()->at($event->startsAt()->subDays(30)->addHours(2), $seed);
+
+            return;
+        }
+
+        $seed();
+    }
+
+    /**
+     * @return list<ShowcaseCompetitionPlan>
+     */
+    private function plansFor(ShowcaseEvent $event): array
+    {
+        $now = CarbonImmutable::now();
+        $start = $event->startsAt();
+
+        return match ($event->stage) {
+            ShowcaseStage::Archived => [
+                $this->rocketLeague($now, $start, $start->addHours(3), StageFormat::SingleElimination, [], published: true, prizes: [
+                    ['1. Platz', 'Wanderpokal „Demo-Möwe“', 'Der Pokal wandert zum nächsten Sieger.', null],
+                ]),
+            ],
+            ShowcaseStage::Concluded => [
+                $this->cs2($now, $start, $start->addHours(4), maxEntrants: 8),
+                $this->timeTrial($now, $start->addHours(3), $start->addHours(4), published: true),
+            ],
+            ShowcaseStage::Live => [
+                $this->cs2($now, $start->addHours(5), $start->addHours(8), maxEntrants: 8),
+                $this->rocketLeague($now, $start->addHours(3), $start->addHours(4), StageFormat::GroupStage, ['group_size' => 4], published: true, prizes: [
+                    ['1. Platz', '2 × Controller', null, null],
+                    ['2. Platz', '2 × Kaffeebar-Flatrate', 'Für den Rest der LAN.', null],
+                ]),
+                $this->timeTrial($now, $start->addHours(2), $start->addHours(3), published: true),
+            ],
+            ShowcaseStage::Presale => [
+                $this->cs2($now, $start, $start->addHours(4), maxEntrants: 16),
+                $this->rocketLeague($now->addDays(14), $start, $start->addHours(3), StageFormat::SingleElimination, [], published: true, prizes: [
+                    ['1. Platz', '2 × Controller', null, null],
+                ]),
+                $this->timeTrial($start->subDays(7), $start->addHours(2), $start->addHours(3), published: false),
+            ],
+            ShowcaseStage::Announced => [
+                $this->cs2($start->subWeeks(8), $start, $start->addHours(4), maxEntrants: 16),
+            ],
+            ShowcaseStage::Cancelled => [
+                $this->cs2($now, $start, $start->addHours(2), maxEntrants: 8),
+            ],
+            ShowcaseStage::Planning => [],
+        };
+    }
+
+    private function cs2(CarbonImmutable $opens, CarbonImmutable $closes, CarbonImmutable $starts, int $maxEntrants): ShowcaseCompetitionPlan
+    {
+        return new ShowcaseCompetitionPlan(
+            name: self::CS2_CUP,
+            slug: self::CS2_CUP_SLUG,
+            discipline: ShowcaseGameCatalogue::CS2,
+            stageName: 'Playoffs',
+            format: StageFormat::SingleElimination->value,
+            settings: ['best_of' => 1],
+            checkInMode: CheckInMode::Desk,
+            maxEntrants: $maxEntrants,
+            signupOpensAt: $opens,
+            signupClosesAt: $closes,
+            startsAt: $starts,
+            published: true,
+            description: "Das Haupt-Turnier der Demo-LAN: Counter-Strike 2, fünf gegen fünf, K.-o.-System im Best of 1.\n\nMeldet euch als Team an. Wer noch keins hat, trägt sich als interessiert ein und findet hier Mitspielende.",
+            rules: "- Anmeldung mit vollständigem Team (5 Spielende), jede Person braucht ein Ticket auf den eigenen Namen.\n- Check-in an der Turnierleitung eine Stunde vor dem Start.\n- Map-Veto vor jedem Spiel, Ergebnisse meldet die Kapitänin oder der Kapitän.\n- Bei Streit entscheidet die Turnierleitung.",
+            prizes: [
+                ['1. Platz', '5 × Gaming-Headset', 'Gestiftet von Hexatech.', ShowcaseSponsors::HEXATECH],
+                ['2. Platz', '5 × Mauspad XL', null, null],
+                ['3. Platz', 'Eine Runde Mate für das ganze Team', null, null],
+            ],
+            sponsors: [ShowcaseSponsors::HEXATECH, ShowcaseSponsors::BYTEFORGE],
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings
+     * @param  list<array{string, string, string|null, string|null}>  $prizes
+     */
+    private function rocketLeague(CarbonImmutable $opens, CarbonImmutable $closes, CarbonImmutable $starts, StageFormat $format, array $settings, bool $published, array $prizes): ShowcaseCompetitionPlan
+    {
+        return new ShowcaseCompetitionPlan(
+            name: self::ROCKET_LEAGUE,
+            slug: self::ROCKET_LEAGUE_SLUG,
+            discipline: ShowcaseGameCatalogue::ROCKET_LEAGUE,
+            stageName: $format === StageFormat::GroupStage ? 'Gruppenphase' : 'Playoffs',
+            format: $format->value,
+            settings: ['best_of' => 1, ...$settings],
+            checkInMode: CheckInMode::None,
+            maxEntrants: 8,
+            signupOpensAt: $opens,
+            signupClosesAt: $closes,
+            startsAt: $starts,
+            published: $published,
+            description: 'Rocket League im Zweierteam: schnell, laut und ohne eigenen Server, gespielt wird an euren Plätzen.',
+            rules: "- Zweierteams, jede Person mit Ticket auf den eigenen Namen.\n- Fünf Minuten pro Spiel, bei Gleichstand Verlängerung.\n- Beide Teams melden das Ergebnis.",
+            prizes: $prizes,
+        );
+    }
+
+    private function timeTrial(CarbonImmutable $opens, CarbonImmutable $closes, CarbonImmutable $starts, bool $published): ShowcaseCompetitionPlan
+    {
+        return new ShowcaseCompetitionPlan(
+            name: self::TIME_TRIAL,
+            slug: self::TIME_TRIAL_SLUG,
+            discipline: ShowcaseGameCatalogue::TIME_TRIAL,
+            stageName: 'Bestenliste',
+            format: StageFormat::Leaderboard->value,
+            settings: (new LeaderboardSettings(
+                direction: LeaderboardDirection::Lower,
+                aggregate: LeaderboardAggregate::Best,
+                heats: null,
+                unit: 's',
+                decimals: 3,
+            ))->toStageSettings(),
+            checkInMode: CheckInMode::None,
+            maxEntrants: 16,
+            signupOpensAt: $opens,
+            signupClosesAt: $closes,
+            startsAt: $starts,
+            published: $published,
+            description: 'Eine Runde auf der Demo-Strecke, die schnellste Zeit zählt. Tragt eure Bestzeit selbst ein, die Turnierleitung bestätigt sie.',
+            rules: "- Einzelwertung, beliebig viele Versuche.\n- Gewertet wird die beste bestätigte Zeit.\n- Ein Screenshot der Zeit hilft der Turnierleitung.",
+            prizes: [['1. Platz', 'Ein Lenkrad für zu Hause', null, null]],
+            sponsors: [ShowcaseSponsors::NORTHWIND],
+        );
+    }
+
+    private function create(ShowcaseEvent $event, ShowcaseContext $context, ShowcaseCompetitionPlan $plan): void
+    {
+        if (Competition::query()->where('event_id', $event->event->getKey())->where('slug', $plan->slug)->exists()) {
+            return;
+        }
+
+        $disciplineId = Discipline::query()->where('slug', $plan->discipline)->value('id');
+
+        if ($disciplineId === null) {
+            $context->note("competition: {$plan->name} at {$event->event->slug} skipped, discipline {$plan->discipline} missing");
+
+            return;
+        }
+
+        $brandId = (string) $context->brand()->getKey();
+        $competition = $context->as('competition');
+
+        /** @var Competition $created */
+        $created = $competition->dispatch(CreateCompetition::class, $brandId, new CompetitionData(
+            eventId: (string) $event->event->getKey(),
+            disciplineId: (string) $disciplineId,
+            name: $plan->name,
+            slug: $plan->slug,
+            stageName: $plan->stageName,
+            stageFormat: $plan->format,
+            checkInMode: $plan->checkInMode,
+            checkInOpensMinutesBefore: 60,
+            requiresEventCheckIn: false,
+            resultSubmissionMode: ResultSubmissionMode::Participants,
+            proofPolicy: ProofPolicy::Optional,
+            description: $plan->description,
+            rules: $plan->rules,
+            maxEntrants: $plan->maxEntrants,
+            signupOpensAt: $plan->signupOpensAt->toIso8601String(),
+            signupClosesAt: $plan->signupClosesAt->toIso8601String(),
+            startsAt: $plan->startsAt->toIso8601String(),
+            stageSettings: $plan->settings,
+        ));
+
+        if ($plan->prizes !== []) {
+            $competition->dispatch(SaveCompetitionPrizes::class, $created, new CompetitionPrizesInput(prizes: array_map(
+                fn (array $prize): CompetitionPrizeInput => new CompetitionPrizeInput(
+                    placement: $prize[0],
+                    prize: $prize[1],
+                    description: $prize[2],
+                    sponsorId: $prize[3] === null ? null : $this->sponsors->id($prize[3]),
+                ),
+                $plan->prizes,
+            )));
+        }
+
+        if ($plan->published) {
+            $competition->dispatch(PublishCompetition::class, $created);
+        }
+
+        if ($plan->sponsors !== []) {
+            $this->sponsors->selectForCompetition($context, (string) $created->getKey(), $plan->sponsors);
+        }
+    }
+}

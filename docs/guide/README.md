@@ -9,10 +9,15 @@ für die Entwicklung (dafür `docs/architecture/` und `docs/decisions/`).
 | | Deutsch | English |
 | --- | --- | --- |
 | Start | [de/README.md](de/README.md) | [en/README.md](en/README.md) |
+| Module introductions | [de/modules/README.md](de/modules/README.md) | [en/modules/README.md](en/modules/README.md) |
+| Demo brand and test instance | [de/08-demo-brand-und-testumgebung.md](de/08-demo-brand-und-testumgebung.md) | [en/08-demo-brand-and-test-instance.md](en/08-demo-brand-and-test-instance.md) |
 
-**Scope of this first edition:** operators and admins, from a fresh install to
-a brand that is ready for its first event. Guides for event organizers
-(events, tickets, admission) follow.
+**Scope of this edition:** for operators and admins, the path from a fresh
+install to a brand that is ready for its first event (pages 1 to 7). For event
+organizers, a short introduction to each of the 21 modules (what it is for,
+who works with it, where to find it, everyday tasks), and a page on the demo
+brand on the test instance (page 8), where organizers practise with seeded data
+before their next event.
 
 ## Writing for this guide
 

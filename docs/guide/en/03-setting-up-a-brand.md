@@ -91,7 +91,9 @@ Under **Content** you build the brand's public site:
 - **Footer** — links and columns at the bottom of every page. The version of
   the instance (major and minor only, e.g. "Version 0.34") is a block in the
   first column; move it, reword it or delete it like any other block.
-- **Media** — images and files for pages and posts.
+
+Images and files for pages and posts do not live here but in the group
+**Platform** under **Media**.
 
 > **Imprint and privacy in mail:** Konventix copies footer links whose label
 > contains "Impressum"/"Imprint" or "Datenschutz"/"Privacy" into the footer of

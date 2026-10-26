@@ -673,6 +673,30 @@ is needed, ADR-0048 point 4 stands.
 |---|---|---|---|
 | D-MSG-12 | Colours and scheme of a mail | **A mail wears plain `#rrggbb` and is light-only.** The header's accent and text colour are converted from the theme's tokens by `MailColor`; if either does not parse, both fall back to the catalogue pair. Every coloured box repeats its background as `bgcolor`. The layout declares `color-scheme: light` (meta only, no `<style>` block), so a client's automatic dark mode leaves the brand's colours alone; a dark variant of the mail is not built. Links in the body copy that carry no style of their own are `#1d4ed8`, underlined (6.7:1 on the white body cell), not the brand accent, which may be pale. | 0.35.6, #629 |
 
+## Round 19 — showcase demo brand and module introductions (2026-10-25, operator)
+
+Orga members of a LAN-party association are to learn, test and practise
+Konventix on the **staging** instance before their next event, with the repo
+docs at hand; they get the Brand Admin role on a demo brand, some also Operator
+Admin. The demo seed could not serve them: `konventix:seed` always runs
+`db:seed` (the dev operator, the `dev` brand, `admin@konventix.test`) and seeds
+brands by slug over whatever it finds, which is not safe on a real instance.
+Release **0.36.0** adds a separate showcase brand, seeded by its own option,
+with one event per lifecycle stage and every module in use, and a short
+user-facing introduction per module that points at it. The foundation slice
+(#631) builds the command and the contract; module slices fill it in. No ADR is
+needed: the seed stays a development and staging tool (ADR-0049 point 4).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-DEMO-01 | Where the showcase lives | **A separate brand "Konventix Demo" (`demo`), seeded by `konventix:seed --showcase`.** Additive and safe on a real instance: it touches only the brand with the slug `demo` (created by it, or an existing one whose primary host is `--host`, otherwise it refuses), the accounts it creates, rows owned by that brand and per-subject rows of its own accounts. It never runs `db:seed`, never creates the dev operator, the `dev` brand or the dev logins, and never changes another brand. It takes the sole operator, or `--operator=<ulid>` when there are several, and refuses when there is none. On its own it seeds nothing else; with `--default` it runs after the default set. | 0.36.0, #631 |
+| D-DEMO-02 | Which events the brand shows | **One event per lifecycle stage:** archived, concluded, running ("Live"), published with sales open ("Vorverkauf"), announced, draft and unlisted ("Planung"), cancelled ("Turniertag"). Everything is seeded while the event is open; **the closing transitions run last** (conclude, archive, cancel), because closing locks tickets and seats and closes chat rooms. Past events are seeded under a travelled clock, so their timestamps read like history. | 0.36.0, #631 |
+| D-DEMO-03 | The live edition | **A realistic three-day event** (yesterday 10:00 to tomorrow 18:00), its slug carrying its start date. A re-run concludes a live edition whose end has passed and adds a fresh one when none covers today (operator 2026-10-25). | 0.36.0, #631 |
+| D-DEMO-04 | Who logs in | **Seven personas share one generated password,** printed once by the run that creates them; `--reset-persona-password` issues a new one. About 150 bulk demo accounts have no usable password. All demo addresses are `@demo.konventix.invalid` (operator 2026-10-25). | 0.36.0, #631 |
+| D-DEMO-05 | Where it runs | **Staging is seeded by the release owner after the dev review** (operator 2026-10-25). The command refuses to run in production, whatever is answered to a prompt. | 0.36.0, #631 |
+| D-DEMO-06 | Operator-wide settings | **The showcase never changes operator-wide settings:** footer, operator legal texts, theme catalogue, console favorites, operator mail and bounce settings, support escalation, API tokens, login providers, the operator's address and VAT. Operator-level features (API tokens, escalation, login providers) are documented in the module introductions, not seeded. | 0.36.0, #631 |
+| D-DOC-01 | Module introductions | **User-facing pages `docs/guide/{de,en}/modules/<module>.md`, mirrored one to one,** each ending with "Auf der Demo-Brand ausprobieren" / "Try it on the demo brand"; the README links them. | 0.36.0, #630 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

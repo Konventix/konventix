@@ -47,7 +47,7 @@ class FaqServiceProvider extends ModuleServiceProvider
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(
-            new NavigationItem(module: 'faq', label: 'Help/FAQ', url: '/admin/faq', icon: 'circle-question-mark', order: 28, query: FaqCategoriesQuery::class, area: NavigationItem::AREA_ADMIN),
+            new NavigationItem(module: 'faq', label: 'Help/FAQ', url: '/admin/faq', icon: 'circle-question-mark', order: 28, query: FaqCategoriesQuery::class, area: NavigationItem::AREA_ADMIN, group: 'help'),
         );
     }
 

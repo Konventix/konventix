@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Event\Actions\ArchiveEvent;
 use Konventix\Event\Enums\EventLifecycleState;
+use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventHubLayout;
 use Konventix\Event\Models\Venue;
@@ -38,6 +40,7 @@ function eventRoutesLifecycleCases(): array
         'conclude' => ['conclude', 'running', 'event.publish-event', EventLifecycleState::Concluded, []],
         'cancel' => ['cancel', 'published', 'event.cancel-event', EventLifecycleState::Cancelled, ['reason_code' => 'weather']],
         'archive' => ['archive', 'concluded', 'event.archive-event', EventLifecycleState::Archived, []],
+        'archive a called-off event' => ['archive', 'cancelled', 'event.archive-event', EventLifecycleState::Archived, []],
     ];
 }
 
@@ -268,3 +271,50 @@ it('saves nothing when the day list of an event save is invalid', function (): v
 
     expect($event->refresh()->name)->toBe($name);
 });
+
+it('offers Archive for a concluded or a cancelled event and nothing for an archived one', function (): void {
+    [$operator] = eventsAdminOperator(['platform.access-admin', 'event.view-events']);
+    $this->withBrand(Brand::factory()->for($operator)->create());
+    $concluded = Event::factory()->concluded()->create();
+    $cancelled = Event::factory()->cancelled()->create();
+    $archived = Event::factory()->archived()->create();
+    $archiver = eventRoutesUserWith($operator, ['platform.access-admin', 'event.view-events', 'event.archive-event']);
+    $viewer = eventRoutesUserWith($operator, ['platform.access-admin', 'event.view-events']);
+
+    $transitions = fn (User $user, Event $event): array => $this->actingAs($user)
+        ->get(EVENT_ROUTES_HOST."/admin/events/{$event->id}")
+        ->assertOk()
+        ->viewData('page')['props']['transitions'];
+
+    // ArchiveEvent is legal from both, so the dashboard offers it for both.
+    expect($transitions($archiver, $concluded))->toBe(['archive'])
+        ->and($transitions($archiver, $cancelled))->toBe(['archive'])
+        ->and($transitions($archiver, $archived))->toBe([])
+        // ... and only to a user who holds the capability.
+        ->and($transitions($viewer, $cancelled))->toBe([]);
+});
+
+it('offers Archive in exactly the states ArchiveEvent accepts', function (string $state): void {
+    [$operator] = eventsAdminOperator(['platform.access-admin', 'event.view-events']);
+    $this->withBrand(Brand::factory()->for($operator)->create());
+    $archiver = eventRoutesUserWith($operator, ['platform.access-admin', 'event.view-events', 'event.archive-event']);
+    $event = eventRoutesEvent($state);
+
+    $offered = $this->actingAs($archiver)
+        ->get(EVENT_ROUTES_HOST."/admin/events/{$event->id}")
+        ->assertOk()
+        ->viewData('page')['props']['transitions'];
+
+    try {
+        (new ArchiveEvent)->handle($event);
+        $accepted = true;
+    } catch (IllegalEventStateTransitionException) {
+        $accepted = false;
+    }
+
+    // The dashboard renders exactly this list as buttons: a state the Action
+    // accepts but the list leaves out is a button nobody can press (a
+    // cancelled event could not be archived from the console), and one the
+    // list offers but the Action refuses is a button that fails.
+    expect(in_array('archive', $offered, true))->toBe($accepted);
+})->with(['draft', 'announced', 'published', 'running', 'concluded', 'cancelled', 'archived']);
