@@ -87,12 +87,36 @@ second compose file and `SAIL_FILES=compose.extra.yaml`.
 | `konventix:seed --default` | three demo brands (a LAN party and two trade fairs) with events, people, tickets and every module's data, plus the dev operator and `admin@konventix.test` / `password` |
 | `konventix:seed --default --fresh` | the same on a wiped, re-migrated database |
 | `konventix:seed --showcase` | the showcase brand **Konventix Demo** (`--host=`, default `demo.localhost`): one event per lifecycle stage and log-in personas. Additive and safe on an instance with real data; refuses on production |
+| `konventix:seed --showcase --reset` | removes the showcase brand with everything that belongs to it, then seeds it again (D-DEMO-07); without a demo brand, the same as `--showcase` |
 | `konventix:seed --rush` | the load-test brand, see below |
 | `konventix:seed` | asks for the dimensions interactively |
 
 Everything is written through the production Actions, so demo data comes out of the same code
 paths a real event uses. Seed code lives in `database/seeders/Demo/`; the command is the
 composition root and the only place that may combine modules.
+
+The showcase refuses while a scheduler runs on the instance (D-DEMO-08): the seed writes its
+past events under a travelled clock, and a scheduler working on the real one closes their
+windows in the middle of the run. Locally, that is Sail's `scheduler` container (`composer dev`
+starts none): stop it for the run (`vendor/bin/sail stop scheduler`, afterwards
+`vendor/bin/sail up -d scheduler`), or pass `--ignore-scheduler` if you know why it is safe. On
+a cluster, pause the scheduler role for the run:
+
+```bash
+kubectl -n <namespace> scale deploy konventix-scheduler --replicas=0
+kubectl -n <namespace> exec deploy/konventix-web -c web -- php artisan konventix:seed --showcase --reset --host=demo.staging.sxlan.de
+kubectl -n <namespace> scale deploy konventix-scheduler --replicas=1
+```
+
+`--reset` starts the showcase over, for a demo brand the orga members have practised on or a
+run that stopped half way. It finds what belongs to the showcase from the schema
+(`database/seeders/Demo/Showcase/ShowcasePurge.php`): the `demo` brand and the accounts at
+`@demo.konventix.invalid`, then every row whose ULID columns reference one of them or a row
+found before, to a fixpoint. It deletes those rows in one transaction, the brand's media and
+the showcase accounts' export archives with them, and prints the rows per table. Accounts
+outside the showcase stay, but lose what they had on the demo brand; the summary names those
+who held a role there, so they can be given it again on the new brand. When a showcase row is
+shared with another brand or an operator setting, it stops and names the table instead.
 
 ## Stripe webhooks
 

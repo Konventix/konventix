@@ -18,5 +18,9 @@ final readonly class ShowcaseOptions
         public ?string $operatorId = null,
         /** Re-hash all seven personas with a new password (`--reset-persona-password`). */
         public bool $resetPersonaPassword = false,
+        /** Remove the showcase brand completely before seeding it (`--reset`, D-DEMO-07). */
+        public bool $reset = false,
+        /** Run although a scheduler is alive on the instance (`--ignore-scheduler`, D-DEMO-08). */
+        public bool $ignoreScheduler = false,
     ) {}
 }
