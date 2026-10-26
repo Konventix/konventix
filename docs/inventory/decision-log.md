@@ -686,6 +686,8 @@ with one event per lifecycle stage and every module in use, and a short
 user-facing introduction per module that points at it. The foundation slice
 (#631) builds the command and the contract; module slices fill it in. No ADR is
 needed: the seed stays a development and staging tool (ADR-0049 point 4).
+Release **0.36.1** adds `--reset` and the scheduler guard (D-DEMO-07, D-DEMO-08)
+after the first staging run stopped half way (#644).
 
 | ID | Decision | Chosen | Status |
 |---|---|---|---|
@@ -695,6 +697,8 @@ needed: the seed stays a development and staging tool (ADR-0049 point 4).
 | D-DEMO-04 | Who logs in | **Seven personas share one generated password,** printed once by the run that creates them; `--reset-persona-password` issues a new one. About 150 bulk demo accounts have no usable password. All demo addresses are `@demo.konventix.invalid` (operator 2026-10-25). | 0.36.0, #631 |
 | D-DEMO-05 | Where it runs | **Staging is seeded by the release owner after the dev review** (operator 2026-10-25). The command refuses to run in production, whatever is answered to a prompt. | 0.36.0, #631 |
 | D-DEMO-06 | Operator-wide settings | **The showcase never changes operator-wide settings:** footer, operator legal texts, theme catalogue, console favorites, operator mail and bounce settings, support escalation, API tokens, login providers, the operator's address and VAT. Operator-level features (API tokens, escalation, login providers) are documented in the module introductions, not seeded. | 0.36.0, #631 |
+| D-DEMO-07 | Starting the showcase over | **`konventix:seed --showcase --reset` removes the showcase brand completely and seeds it again** (operator 2026-10-26, after the half-finished staging run). It removes the `demo` brand, its events, the showcase accounts (`@demo.konventix.invalid`) and every row that references them, found from the schema rather than from per-module lists: every ULID column, Pennant's scope, the `*_id` half of polymorphic pairs, to a fixpoint, deleted in one transaction along the foreign keys. A row of the brand that names an account outside the showcase (an orga member's membership, role or test purchase) goes with the brand; the account stays, and the summary lists who held a role there so the operator can grant it again. It refuses, deleting nothing, when a showcase row is shared with another brand, another brand's event or an operator setting, and it never deletes an account outside the showcase. The brand's media go through `PurgeBrandMedia`, export archives with them; invoice and credit-note PDFs stay (ADR-0031). Without a demo brand it seeds like `--showcase`. | 0.36.1, #644 |
+| D-DEMO-08 | A live scheduler | **The showcase refuses while a scheduler runs on the instance** (operator 2026-10-26): the scheduler acts on the real clock while the seed works under its travelled one, and on staging it closed a competition signup mid-run. "Runs" is the heartbeat of `health:schedule-check-heartbeat` younger than three minutes. On a cluster the scheduler role is paused for the run (`kubectl -n <ns> scale deploy konventix-scheduler --replicas=0`, seed, `--replicas=1`); `--ignore-scheduler` skips the check where the operator knows it is safe (a local `composer dev`). | 0.36.1, #644 |
 | D-DOC-01 | Module introductions | **User-facing pages `docs/guide/{de,en}/modules/<module>.md`, mirrored one to one,** each ending with "Auf der Demo-Brand ausprobieren" / "Try it on the demo brand"; the README links them. | 0.36.0, #630 |
 
 ## Open

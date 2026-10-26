@@ -31,7 +31,12 @@ use Konventix\Platform\Models\Brand;
  *
  * A run, in order:
  *
- * 1. Refusals ({@see ShowcaseRefused}), before anything is written.
+ * 1. Refusals ({@see ShowcaseRefused}), before anything is written: the
+ *    production environment, a scheduler alive on the instance
+ *    ({@see ShowcaseSchedulerGuard}, D-DEMO-08), then the operator and the
+ *    brand's host. `--reset` runs {@see self::reset()} first, which removes
+ *    the brand and everything that belongs to it ({@see ShowcasePurge},
+ *    D-DEMO-07), so this run seeds it from scratch.
  * 2. The foundation: brand, theme, modules, media and marks, venues
  *    ({@see ShowcaseBrandSeeder}); personas and members
  *    ({@see ShowcasePeopleSeeder}); then the live edition's roll-over and the
@@ -73,7 +78,27 @@ final class ShowcaseSeeder
         private readonly ShowcaseBrandSeeder $brands,
         private readonly ShowcasePeopleSeeder $people,
         private readonly ShowcaseEventSeeder $events,
+        private readonly ShowcaseSchedulerGuard $scheduler,
+        private readonly ShowcasePurge $purge,
     ) {}
+
+    /**
+     * `--reset`: the same refusals as a run, then the showcase brand and
+     * everything that belongs to it removed ({@see ShowcasePurge}). Null
+     * when there is no demo brand yet; the run after it then seeds one as
+     * `--showcase` would.
+     *
+     * @throws ShowcaseRefused
+     */
+    public function reset(ShowcaseOptions $options): ?ShowcasePurgeResult
+    {
+        $this->refuse($options);
+
+        $operator = $this->brands->operator($options->operatorId);
+        $brand = $this->brands->existing($operator, mb_strtolower(trim($options->host)));
+
+        return $brand === null ? null : $this->purge->purge($brand);
+    }
 
     /**
      * @param  Closure(Brand, Closure): mixed  $inBrand  pins the brand (and its team id) around a closure and returns its result
@@ -83,9 +108,7 @@ final class ShowcaseSeeder
      */
     public function run(ShowcaseOptions $options, Closure $inBrand, Closure $note): ShowcaseReport
     {
-        if (app()->environment('production')) {
-            throw new ShowcaseRefused('The showcase seed refuses to run in production (D-DEMO-05).');
-        }
+        $this->refuse($options);
 
         $queue = config('queue.default');
         config(['queue.default' => 'sync']);
@@ -94,6 +117,23 @@ final class ShowcaseSeeder
             return $this->seed($options, $inBrand, $note);
         } finally {
             config(['queue.default' => $queue]);
+        }
+    }
+
+    /**
+     * The refusals that do not need the operator: production (D-DEMO-05) and
+     * a live scheduler (D-DEMO-08) unless `--ignore-scheduler`.
+     *
+     * @throws ShowcaseRefused
+     */
+    private function refuse(ShowcaseOptions $options): void
+    {
+        if (app()->environment('production')) {
+            throw new ShowcaseRefused('The showcase seed refuses to run in production (D-DEMO-05).');
+        }
+
+        if (! $options->ignoreScheduler) {
+            $this->scheduler->refuseWhileRunning();
         }
     }
 
