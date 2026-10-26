@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Event\Models\Event;
@@ -9,12 +10,15 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\Operator;
+use Symfony\Component\Console\Output\BufferedOutput;
 
 /*
- * Where `konventix:seed --showcase` refuses (#631, D-DEMO-01, D-DEMO-05):
- * before anything is written, with a message that says why. No shared seed:
- * every test sets up the one situation it refuses and checks that nothing of
- * the showcase was created.
+ * Where `konventix:seed --showcase` refuses (#631, D-DEMO-01, D-DEMO-05,
+ * D-DEMO-08), `--reset` included (D-DEMO-07): before anything is written or
+ * deleted, with a message that says why. No shared seed: every test sets up
+ * the one situation it refuses and checks that nothing of the showcase was
+ * created and nothing was removed. The refusal of shared rows needs the
+ * complete showcase and is ShowcaseResetTest's.
  */
 beforeEach(function (): void {
     Storage::fake(mediaDiskNameForTest());
@@ -40,7 +44,53 @@ it('refuses to run in production', function (array $options) {
 })->with([
     'on its own' => [[]],
     'with --default' => [['--default' => true]],
+    'with --reset' => [['--reset' => true]],
 ]);
+
+it('refuses while a scheduler is running', function (array $options) {
+    // The heartbeat the scheduler writes every minute, a minute ago.
+    $this->travel(-1)->minutes();
+    Artisan::call('health:schedule-check-heartbeat');
+    $this->travelBack();
+
+    [$exitCode, $output] = runShowcaseSeedForTest($options);
+
+    expect($exitCode)->toBe(1)
+        ->and($output)->toContain('A scheduler is running on this instance')
+        ->and($output)->toContain('scale deploy konventix-scheduler --replicas=0')
+        ->and($output)->toContain('--ignore-scheduler')
+        ->and(Brand::query()->where('slug', 'demo')->exists())->toBeFalse()
+        // With --default, before the default set is seeded.
+        ->and(User::query()->where('email', 'admin@konventix.test')->exists())->toBeFalse();
+
+    expectNoShowcaseSeededForTest();
+})->with([
+    'on its own' => [[]],
+    'with --reset' => [['--reset' => true]],
+    'with --default' => [['--default' => true]],
+]);
+
+it('refuses to reset a demo brand that answers on another host, and removes nothing', function () {
+    $other = Brand::factory()->withDomain('elsewhere.example')->create(['slug' => 'demo', 'name' => 'Somebody else']);
+
+    [$exitCode, $output] = runShowcaseSeedForTest(['--reset' => true]);
+
+    expect($exitCode)->toBe(1)
+        ->and($output)->toContain('already exists and answers on elsewhere.example, not on demo.localhost')
+        ->and($other->refresh()->name)->toBe('Somebody else')
+        ->and($other->domains()->value('host'))->toBe('elsewhere.example');
+
+    expectNoShowcaseSeededForTest();
+});
+
+it('refuses --reset and --ignore-scheduler without --showcase', function (string $option) {
+    $output = new BufferedOutput;
+    $exitCode = Artisan::call('konventix:seed', [$option => true, '--no-interaction' => true], $output);
+
+    expect($exitCode)->toBe(1)
+        ->and($output->fetch())->toContain('--reset and --ignore-scheduler belong to --showcase')
+        ->and(User::query()->where('email', 'admin@konventix.test')->exists())->toBeFalse();
+})->with(['--reset', '--ignore-scheduler']);
 
 it('refuses without an operator', function () {
     BrandDomain::query()->delete();

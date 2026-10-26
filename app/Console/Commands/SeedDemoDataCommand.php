@@ -28,8 +28,10 @@ use Database\Seeders\Demo\DemoUserSeeder;
 use Database\Seeders\Demo\EventArchetype;
 use Database\Seeders\Demo\Showcase\Persona;
 use Database\Seeders\Demo\Showcase\ShowcaseOptions;
+use Database\Seeders\Demo\Showcase\ShowcasePurgeResult;
 use Database\Seeders\Demo\Showcase\ShowcaseRefused;
 use Database\Seeders\Demo\Showcase\ShowcaseReport;
+use Database\Seeders\Demo\Showcase\ShowcaseSchedulerGuard;
 use Database\Seeders\Demo\Showcase\ShowcaseSeeder;
 use Illuminate\Console\Command;
 use Illuminate\Console\ConfirmableTrait;
@@ -103,6 +105,11 @@ use Spatie\Permission\PermissionRegistrar;
  * catalogue, favorites or footer, no archetype brands, no backfills over
  * every brand — and it refuses production outright. With `--default` it
  * runs after the default set, for a local instance holding both.
+ *
+ * `--showcase --reset` removes the showcase brand, its events, its accounts
+ * and everything that belongs to them first, then seeds it again (D-DEMO-07,
+ * `ShowcasePurge`). Both refuse while a scheduler is alive on the instance
+ * (D-DEMO-08, `ShowcaseSchedulerGuard`) unless `--ignore-scheduler`.
  */
 class SeedDemoDataCommand extends Command
 {
@@ -115,7 +122,9 @@ class SeedDemoDataCommand extends Command
         {--showcase : Seed the showcase brand "Konventix Demo" (decision log Round 19). On its own it seeds nothing else and is safe on a real instance; with --default, both}
         {--host='.ShowcaseOptions::DEFAULT_HOST.' : The showcase brand\'s primary host}
         {--operator= : The ULID of the operator the showcase brand belongs to; needed only when there are several}
-        {--reset-persona-password : Give the seven showcase personas a new shared password}';
+        {--reset-persona-password : Give the seven showcase personas a new shared password}
+        {--reset : With --showcase: first remove the showcase brand, its events, its accounts and everything that belongs to them, then seed it again (D-DEMO-07)}
+        {--ignore-scheduler : With --showcase: run although a scheduler is alive on this instance (D-DEMO-08)}';
 
     protected $description = 'Seed demo data across every module — interactive unless --default';
 
@@ -334,12 +343,15 @@ class SeedDemoDataCommand extends Command
      * Why `--showcase` may not run as asked, or null. Checked before
      * `confirmToProceed()`, which would only prompt in production (D-DEMO-05:
      * the showcase never runs there, whatever the answer), and before
-     * anything is written.
+     * anything is written — with `--default` too, so a live scheduler stops
+     * the run before the default set is seeded (D-DEMO-08).
      */
     private function showcaseRefusal(): ?string
     {
         if (! $this->option('showcase')) {
-            return null;
+            return $this->option('reset') || $this->option('ignore-scheduler')
+                ? '--reset and --ignore-scheduler belong to --showcase.'
+                : null;
         }
 
         if (app()->environment('production')) {
@@ -348,6 +360,14 @@ class SeedDemoDataCommand extends Command
 
         if (! $this->option('default') && ($this->option('fresh') || $this->option('rush'))) {
             return '--showcase runs on its own or together with --default; --fresh and --rush need --default.';
+        }
+
+        if (! $this->option('ignore-scheduler')) {
+            try {
+                app(ShowcaseSchedulerGuard::class)->refuseWhileRunning();
+            } catch (ShowcaseRefused $refused) {
+                return $refused->getMessage();
+            }
         }
 
         return null;
@@ -362,15 +382,26 @@ class SeedDemoDataCommand extends Command
     {
         $this->reclaimPromptOutput();
 
-        info('Seeding the showcase brand…');
+        $options = new ShowcaseOptions(
+            host: (string) $this->option('host'),
+            operatorId: is_string($this->option('operator')) && $this->option('operator') !== '' ? $this->option('operator') : null,
+            resetPersonaPassword: (bool) $this->option('reset-persona-password'),
+            reset: (bool) $this->option('reset'),
+            ignoreScheduler: (bool) $this->option('ignore-scheduler'),
+        );
+        $seeder = app(ShowcaseSeeder::class);
 
         try {
-            $report = app(ShowcaseSeeder::class)->run(
-                new ShowcaseOptions(
-                    host: (string) $this->option('host'),
-                    operatorId: is_string($this->option('operator')) && $this->option('operator') !== '' ? $this->option('operator') : null,
-                    resetPersonaPassword: (bool) $this->option('reset-persona-password'),
-                ),
+            if ($options->reset) {
+                info('Resetting the showcase brand…');
+
+                $this->printPurge($seeder->reset($options), $options);
+            }
+
+            info('Seeding the showcase brand…');
+
+            $report = $seeder->run(
+                $options,
                 inBrand: $this->inBrand(...),
                 note: fn (string $line) => $this->line('  '.$line),
             );
@@ -388,6 +419,44 @@ class SeedDemoDataCommand extends Command
         $this->printShowcaseReport($report);
 
         return self::SUCCESS;
+    }
+
+    /**
+     * What `--reset` removed: rows per table, accounts, files, and who
+     * outside the showcase held a role on the brand that is gone now.
+     */
+    private function printPurge(?ShowcasePurgeResult $purged, ShowcaseOptions $options): void
+    {
+        if ($purged === null) {
+            note("There is no demo brand on {$options->host} yet; nothing to remove.");
+
+            return;
+        }
+
+        table(['Table', 'Rows removed'], array_map(
+            fn (string $table, int $rows): array => [$table, number_format($rows)],
+            array_keys($purged->rows),
+            $purged->rows,
+        ));
+
+        info(sprintf(
+            'Removed the brand %s (%s): %s rows in %d tables, %d showcase accounts, %d files, in %.1f s.',
+            $purged->brandName,
+            $purged->brandId,
+            number_format($purged->totalRows()),
+            count($purged->rows),
+            $purged->accounts,
+            $purged->files,
+            $purged->seconds,
+        ));
+
+        if ($purged->keptDocuments > 0) {
+            note("{$purged->keptDocuments} invoice and credit-note PDFs stay on their disk, as for any deleted brand (ADR-0031).");
+        }
+
+        if ($purged->rolesLost !== []) {
+            warning('These accounts outside the showcase held roles on the removed brand; grant them again on the new one: '.implode(', ', $purged->rolesLost).'.');
+        }
     }
 
     /**
