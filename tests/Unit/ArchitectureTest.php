@@ -9,6 +9,18 @@ use Symfony\Component\Finder\Finder;
 | Module boundary enforcement
 |--------------------------------------------------------------------------
 |
+| Test-file baseline (#321): `adr-0004-test-baseline.json` lists the
+| cross-module imports test files already had when the guard started reading
+| them. In a normal MR it may only SHRINK (the stale-entry test enforces
+| removal once an import is gone); never add to it by hand. To regenerate it
+| mechanically from the current tree (sorted, stable, test files only, never
+| `src/`), run serially (not under --parallel):
+|
+|     ADR0004_BASELINE=write kvx test <slug> tests/Unit/ArchitectureTest.php
+|     (outside kvx: ADR0004_BASELINE=write vendor/bin/pest tests/Unit/ArchitectureTest.php)
+|
+| then commit the JSON. Run it without the variable afterwards to confirm green.
+|
 | ADR-0004 requires the build to fail on cross-module model imports. LanCore's
 | DDD boundaries existed on paper only — Competition imported 25 foreign models,
 | Shop 24, Event 21 — because nothing checked. This is the check.
@@ -95,11 +107,60 @@ function adr0004TestBaseline(): array
 {
     static $baseline = null;
 
+    // In regeneration mode the old baseline is ignored: the new one is built
+    // from the tree as it is now.
+    if (adr0004WriteMode()) {
+        return [];
+    }
+
     return $baseline ??= json_decode((string) file_get_contents(__DIR__.'/adr-0004-test-baseline.json'), true, 512, JSON_THROW_ON_ERROR);
 }
 
+function adr0004WriteMode(): bool
+{
+    return getenv('ADR0004_BASELINE') === 'write';
+}
+
+/**
+ * Called by every boundary guard exactly where it is about to report a
+ * violation. In regeneration mode a TEST-file violation is recorded (and
+ * swallowed) instead; `src/` violations are never recorded, so they still fail.
+ */
 function isBaselinedImport(string $path, string $import): bool
 {
+    if (adr0004WriteMode()) {
+        if (! str_contains($path, '/tests/')) {
+            return false;
+        }
+
+        static $recorded = [];
+        static $registered = false;
+
+        $recorded[$path][$import] = true;
+
+        if (! $registered) {
+            $registered = true;
+
+            register_shutdown_function(static function () use (&$recorded): void {
+                ksort($recorded);
+                $baseline = [];
+
+                foreach ($recorded as $recordedPath => $imports) {
+                    $names = array_keys($imports);
+                    sort($names);
+                    $baseline[$recordedPath] = $names;
+                }
+
+                file_put_contents(
+                    __DIR__.'/adr-0004-test-baseline.json',
+                    json_encode($baseline, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n",
+                );
+            });
+        }
+
+        return true;
+    }
+
     return in_array($import, adr0004TestBaseline()[$path] ?? [], true);
 }
 
