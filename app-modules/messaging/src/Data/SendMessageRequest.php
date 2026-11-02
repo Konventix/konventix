@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Data;
 
+use Konventix\Messaging\Enums\Channel;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\DataCollection;
 
@@ -30,6 +31,7 @@ final class SendMessageRequest extends Data
 {
     /**
      * @param  DataCollection<int, AttachmentData>|null  $attachments
+     * @param  list<Channel>|null  $onlyChannels
      */
     public function __construct(
         public readonly ?string $recipientId,
@@ -57,5 +59,10 @@ final class SendMessageRequest extends Data
         // Part of a fan-out (#354): the mail quota applies even when the
         // send is urgent, and only its bulk share of each window.
         public readonly bool $bulk = false,
+        // Narrows the topic's channels to these (#649 AP3): a notice type set
+        // to "in-app only" (D-NTF-05) keeps its topic and the recipient's
+        // preferences, and leaves out every other channel. Null: the topic
+        // decides alone.
+        public readonly ?array $onlyChannels = null,
     ) {}
 }

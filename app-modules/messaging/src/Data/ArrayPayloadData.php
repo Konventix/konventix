@@ -17,9 +17,14 @@ use Spatie\LaravelData\Data;
  * `SendMessage::log()` — only ever call `toArray()`, so this is a safe
  * stand-in for exactly that path. It survives queue serialisation (#564).
  *
+ * The second caller is a notice chain (#649 AP3, `Notices\NoticeStageRunner`):
+ * a later stage is sent from the notice row, which — like the delivery log —
+ * kept only the module's payload as an array; the runner adds the
+ * per-recipient `acknowledgeUrl` to it.
+ *
  * Never construct this for an original send: `SendMessageRequest::$payload`
  * exists so a module hands over its own typed Data class (ADR-0009); this
- * class is the resend seam's escape hatch, not a general substitute.
+ * class is the escape hatch of those two seams, not a general substitute.
  */
 final class ArrayPayloadData extends Data
 {
