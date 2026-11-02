@@ -2,15 +2,19 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Identity\Actions\MergeUserAccounts;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Models\Notice;
+use Konventix\Messaging\Models\NoticeStageRun;
 use Konventix\Messaging\Models\NotificationPreference;
 use Konventix\Messaging\Models\PushSubscription;
 use Konventix\Messaging\Models\Suppression;
+use Konventix\Messaging\Notices\NoticeDelivery;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -133,4 +137,40 @@ it('leaves the merge receipt to the closed address on the closed account, also o
     expect($receipt->refresh()->recipient_id)->toBe($closed)
         ->and($other->refresh()->recipient_id)->toBe($survivor)
         ->and($again->toArray())->toBe(['moved' => [], 'conflicts' => []]);
+});
+
+it('moves the notice chains: stage and group members, reached stages and acknowledgements (#649 AP3)', function (): void {
+    $this->withBrand();
+    $survivor = (string) Str::ulid();
+    $closed = (string) Str::ulid();
+    $operatorId = (string) Str::ulid();
+    $both = messagingChainStage($operatorId, 1, [$survivor, $closed]);
+    $only = messagingChainStage($operatorId, 2, [$closed]);
+    $group = messagingNoticeGroup($operatorId, 'Night', [$closed]);
+    $notice = Notice::query()->create([
+        'notice_type' => 'messaging-test.incident', 'operator_id' => $operatorId, 'brand_id' => null,
+        'subject_type' => 'messaging-test.thing', 'subject_id' => 'm', 'dedupe_key' => 'm',
+        'delivery_mode' => NoticeDelivery::Chain, 'payload' => [],
+        'acknowledged_at' => now(), 'acknowledged_by_user_id' => $closed,
+    ]);
+    $run = NoticeStageRun::query()->create([
+        'notice_id' => $notice->id, 'stage_position' => 1,
+        'notified_user_ids' => [$survivor, $closed], 'skipped_user_ids' => [$closed], 'reached_at' => now(),
+    ]);
+
+    $report = identityMergeDispatch($survivor, $closed);
+
+    expect(DB::table('messaging_chain_stage_members')->where('stage_id', $both->id)->pluck('user_id')->all())->toBe([$survivor])
+        ->and(DB::table('messaging_chain_stage_members')->where('stage_id', $only->id)->pluck('user_id')->all())->toBe([$survivor])
+        ->and(DB::table('messaging_notice_group_members')->where('group_id', $group->id)->pluck('user_id')->all())->toBe([$survivor])
+        ->and($run->refresh()->notified_user_ids)->toBe([$survivor])
+        ->and($run->skipped_user_ids)->toBe([$survivor])
+        ->and($notice->refresh()->acknowledged_by_user_id)->toBe($survivor)
+        ->and(collect(identityMergeLines($report, 'messaging'))->pluck('count', 'what')->all())->toBe([
+            'Notice chain stage memberships' => 2,
+            'Notice group memberships' => 1,
+            'Notice stages reached' => 1,
+            'Notice acknowledgements' => 1,
+        ])
+        ->and(identityMergeDispatch($survivor, $closed)->toArray())->toBe(['moved' => [], 'conflicts' => []]);
 });

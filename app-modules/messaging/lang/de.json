@@ -378,5 +378,9 @@
     "When nobody is on call, the stage counts as reached and the next stage follows at once.": "Ist niemand in Bereitschaft, gilt die Stufe als erreicht und die nächste Stufe folgt sofort.",
     "Whoever is on call": "Wer in Bereitschaft ist",
     "You can no longer acknowledge this notice.": "Du kannst diese Meldung nicht mehr quittieren.",
-    "Acknowledge: I am taking care of it": "Quittieren: Ich kümmere mich darum"
+    "Acknowledge: I am taking care of it": "Quittieren: Ich kümmere mich darum",
+    "Notice chain stage memberships": "Mitgliedschaften in Stufen von Benachrichtigungsketten",
+    "Notice group memberships": "Mitgliedschaften in Benachrichtigungsgruppen",
+    "Notice stages reached": "Erreichte Stufen von Meldungen",
+    "Notice acknowledgements": "Quittierte Meldungen"
 }
