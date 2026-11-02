@@ -9,17 +9,13 @@ use Symfony\Component\Finder\Finder;
 | Module boundary enforcement
 |--------------------------------------------------------------------------
 |
-| Test-file baseline (#321): `adr-0004-test-baseline.json` lists the
-| cross-module imports test files already had when the guard started reading
-| them. In a normal MR it may only SHRINK (the stale-entry test enforces
-| removal once an import is gone); never add to it by hand. To regenerate it
-| mechanically from the current tree (sorted, stable, test files only, never
-| `src/`), run serially (not under --parallel):
-|
-|     ADR0004_BASELINE=write kvx test <slug> tests/Unit/ArchitectureTest.php
-|     (outside kvx: ADR0004_BASELINE=write vendor/bin/pest tests/Unit/ArchitectureTest.php)
-|
-| then commit the JSON. Run it without the variable afterwards to confirm green.
+| Scope (#321, operator decision 2026-11-02): these import guards judge
+| `src/` and the other non-test module code. Tests are exempt BY DESIGN —
+| every module's `tests` directory and the root `tests` directory — because integration tests
+| build state through other modules' factories, models and enums. The module
+| of a file comes from its path, never from a declared namespace (Pest test
+| files declare none, which is how the guard once went blind); a dedicated test
+| below fails if any `src/` file is not scanned or not attributed to its module.
 |
 | ADR-0004 requires the build to fail on cross-module model imports. LanCore's
 | DDD boundaries existed on paper only — Competition imported 25 foreign models,
@@ -41,7 +37,7 @@ function projectPath(string $to = ''): string
 }
 
 /**
- * Every PHP file under app-modules/, with its declared namespace and imports.
+ * Every non-test PHP file under app-modules/, with its path-derived module and imports.
  *
  * @return array<int, array{path: string, module: string, imports: array<int, string>}>
  */
@@ -65,10 +61,15 @@ function moduleSourceFiles(): array
 
         $path = str_replace(projectPath().'/', '', $file->getRealPath());
 
+        // Explicit, deliberate exemption (#321, operator decision 2026-11-02):
+        // integration tests may import other modules' factories, models and
+        // enums to build state. This is a rule, not a blind spot.
+        if (str_contains($path, '/tests/')) {
+            continue;
+        }
+
         // The owning module comes from the PATH (`app-modules/<module>/...`),
-        // not from a declared namespace: Pest test files declare none, so the
-        // namespace-based scan skipped all of `tests/` (#321). The path is
-        // authoritative for every file, namespaced or not.
+        // not from a declared namespace, which not every file has (#321).
         $directory = explode('/', $path)[1];
         $module = str_replace(' ', '', ucwords(str_replace('-', ' ', $directory)));
 
@@ -82,86 +83,6 @@ function moduleSourceFiles(): array
     }
 
     return $files;
-}
-
-/**
- * Test files that already crossed a module boundary when the guard first read
- * them (#321), as `path => [imports]`.
- *
- * Until #321 the scanner keyed a file to its module through a declared
- * namespace, which Pest test files never have, so every file under
- * `app-modules/*\/tests/` was invisible. Reading them found 1051 imports across
- * 560 files. Integration tests legitimately arrange and assert across modules
- * (users, events, orders), so rewriting them in one go is not the point; the
- * point is that no NEW file and no NEW import slips through.
- *
- * The rule for tests: a test file follows the same rule as `src/`, except the
- * pairs in `adr-0004-test-baseline.json`. Never add to that file; remove an
- * entry when you fix it (the stale-entry test below forces that). Prefer
- * plain strings over a neighbour's enum, as AdmissionRevocationTest does, and
- * a factory over importing a model where one exists. `src/` has no baseline.
- *
- * @return array<string, array<int, string>>
- */
-function adr0004TestBaseline(): array
-{
-    static $baseline = null;
-
-    // In regeneration mode the old baseline is ignored: the new one is built
-    // from the tree as it is now.
-    if (adr0004WriteMode()) {
-        return [];
-    }
-
-    return $baseline ??= json_decode((string) file_get_contents(__DIR__.'/adr-0004-test-baseline.json'), true, 512, JSON_THROW_ON_ERROR);
-}
-
-function adr0004WriteMode(): bool
-{
-    return getenv('ADR0004_BASELINE') === 'write';
-}
-
-/**
- * Called by every boundary guard exactly where it is about to report a
- * violation. In regeneration mode a TEST-file violation is recorded (and
- * swallowed) instead; `src/` violations are never recorded, so they still fail.
- */
-function isBaselinedImport(string $path, string $import): bool
-{
-    if (adr0004WriteMode()) {
-        if (! str_contains($path, '/tests/')) {
-            return false;
-        }
-
-        static $recorded = [];
-        static $registered = false;
-
-        $recorded[$path][$import] = true;
-
-        if (! $registered) {
-            $registered = true;
-
-            register_shutdown_function(static function () use (&$recorded): void {
-                ksort($recorded);
-                $baseline = [];
-
-                foreach ($recorded as $recordedPath => $imports) {
-                    $names = array_keys($imports);
-                    sort($names);
-                    $baseline[$recordedPath] = $names;
-                }
-
-                file_put_contents(
-                    __DIR__.'/adr-0004-test-baseline.json',
-                    json_encode($baseline, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n",
-                );
-            });
-        }
-
-        return true;
-    }
-
-    return in_array($import, adr0004TestBaseline()[$path] ?? [], true);
 }
 
 it('never imports another module internals across a boundary', function (): void {
@@ -213,10 +134,6 @@ it('never imports another module internals across a boundary', function (): void
                 continue;
             }
 
-            if (isBaselinedImport($file['path'], $import)) {
-                continue;
-            }
-
             $violations[] = "{$file['path']} imports {$import}";
         }
     }
@@ -258,7 +175,7 @@ it('never imports another module Eloquent model, not even from Platform kernel c
                     || str_starts_with($import, 'Konventix\Platform\Models\Scopes\\')
                 );
 
-            if (($segments[2] ?? null) === 'Models' && ! $isPlatformPrimitive && ! isBaselinedImport($file['path'], $import)) {
+            if (($segments[2] ?? null) === 'Models' && ! $isPlatformPrimitive) {
                 $violations[] = "{$file['path']} imports the foreign model {$import}";
             }
         }
@@ -271,30 +188,36 @@ it('never imports another module Eloquent model, not even from Platform kernel c
     ]));
 });
 
-it('keeps the test baseline honest: every entry still exists and still crosses a boundary', function (): void {
-    $stale = [];
+it('scans every src file and attributes it to the module its path says (#321)', function (): void {
     $scanned = [];
 
     foreach (moduleSourceFiles() as $file) {
-        $scanned[$file['path']] = $file['imports'];
+        $scanned[$file['path']] = $file['module'];
     }
 
-    foreach (adr0004TestBaseline() as $path => $imports) {
-        foreach ($imports as $import) {
-            if (! in_array($import, $scanned[$path] ?? [], true)) {
-                $stale[] = "{$path} no longer imports {$import}";
-            }
+    $unscanned = [];
+    $misattributed = [];
+    $count = 0;
+
+    foreach (Finder::create()->files()->in(glob(projectPath('app-modules/*/src')) ?: [])->name('*.php') as $src) {
+        $count++;
+        $path = str_replace(projectPath().'/', '', $src->getRealPath());
+
+        if (! isset($scanned[$path])) {
+            $unscanned[] = $path;
+
+            continue;
+        }
+
+        // A declared namespace, where present, must agree with the path.
+        if (preg_match('/^namespace\s+Konventix\\\\([^\\\\;]+)/m', $src->getContents(), $namespace) === 1 && $namespace[1] !== $scanned[$path]) {
+            $misattributed[] = "{$path}: path says {$scanned[$path]}, namespace says {$namespace[1]}";
         }
     }
 
-    expect($stale)->toBe([], "Fixed a baselined import? Delete it from tests/Unit/adr-0004-test-baseline.json.\n".implode("\n", $stale))
-        ->and(moduleSourceFiles())->not->toBeEmpty();
-});
-
-it('scans test files, not just src (#321)', function (): void {
-    $scannedTests = array_filter(moduleSourceFiles(), fn (array $f): bool => str_contains($f['path'], '/tests/'));
-
-    expect(count($scannedTests))->toBeGreaterThan(300);
+    expect($unscanned)->toBe([], 'A src file the boundary guards never read.')
+        ->and($misattributed)->toBe([])
+        ->and($count)->toBeGreaterThan(900);
 });
 
 /*
@@ -1357,7 +1280,7 @@ it('keeps the gallery module to Platform and other modules\' events', function (
         foreach ($file['imports'] as $import) {
             $segments = explode('\\', $import);
 
-            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events' && ! isBaselinedImport($file['path'], $import)) {
+            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events') {
                 $violations[] = "{$file['path']} imports {$import}";
             }
         }
