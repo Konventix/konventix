@@ -82,14 +82,31 @@ final class RemoveMessage implements AuthorizesRows, AuthorizingAction
 
         $now = CarbonImmutable::now()->utc();
 
-        DB::transaction(function () use ($message, $byUserId, $reason, $now): void {
+        $removedNow = DB::transaction(function () use ($message, $byUserId, $reason, $now): bool {
+            // Read again under a row lock (#324): two moderators clicking at
+            // once both hold a copy that is not removed yet, and the second
+            // write would silently take over who removed the line and why.
+            $locked = Message::withoutBrandScope()->lockForUpdate()->find($message->id);
+
+            if ($locked === null || $locked->isRemoved()) {
+                $message->refresh();
+
+                return false;
+            }
+
             // All three together: no constraint ties them, so this is it.
             $message->forceFill([
                 'deleted_at' => $now,
                 'deleted_by_user_id' => $byUserId,
                 'deleted_reason' => $reason,
             ])->save();
+
+            return true;
         });
+
+        if (! $removedNow) {
+            return $message;
+        }
 
         // After the commit, and through `DB::afterCommit()` so that it is
         // still after the commit when a caller wraps this Action in a
