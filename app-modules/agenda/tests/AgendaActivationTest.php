@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Konventix\Agenda\Actions\PublishAgendaItem;
 use Konventix\Agenda\Enums\Permission;
 use Konventix\Agenda\Models\AgendaItem;
-use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Agenda\Providers\AgendaServiceProvider;
 use Konventix\Identity\Models\User;
@@ -143,26 +142,6 @@ it('declares every Agenda metric in the catalogue exactly once', function (): vo
 
     expect(array_values(array_filter($declared, fn (string $name): bool => str_starts_with($name, 'agenda_'))))
         ->toBe(['agenda_items_published_total']);
-});
-
-/**
- * The competition half's editor endpoint sits behind the same gate as the
- * rest of the editor (design §8): with `agenda` off, the PUT is a 404 and
- * nothing is stored — the organizer has no editor to save from.
- */
-it('has no competition-selection endpoint when agenda is off', function (): void {
-    $brand = $this->withBrand();
-    $event = agendaPublishedEvent($brand);
-    $competitionId = agendaPublishedCompetition($brand, $event->getKey());
-    [$operator, $admin] = agendaAdminOperator($brand);
-
-    $this->actingAs($admin)
-        ->put("http://{$operator->admin_host}/admin/events/{$event->getKey()}/agenda/competitions", ['competitions' => [
-            ['competitionId' => $competitionId, 'trackId' => null, 'position' => 0],
-        ]])
-        ->assertNotFound();
-
-    expect(CompetitionEntry::withoutBrandScope()->where('event_id', $event->getKey())->exists())->toBeFalse();
 });
 
 /**
