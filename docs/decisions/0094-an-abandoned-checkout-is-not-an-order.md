@@ -31,16 +31,18 @@ the one Support had before #464.
 ## Decision
 
 1. **`abandoned` is its own end state (D-CHK-01).** `OrderStatus::Abandoned`,
-   separate from `cancelled`. The grace sweep (`ExpireCarts`,
-   `ExpireRegistrationOrders`) sets it when the order is `pending`, has no
-   successful payment, no invoice and no payment booked by a person (ADR-0081),
-   and every payment attempt ended with an abandon reason (Stripe
-   `checkout_expired`, Mollie `expired`/`canceled`, Unzer `canceled`,
-   `superseded`) or there was none. A real failure (Stripe
+   separate from `cancelled`. The grace pass of `ExpireCarts` sets it when the
+   order is `pending`, has no successful payment, no invoice and no payment
+   booked by a person (ADR-0081), and every payment attempt ended with an
+   abandon reason (Stripe `checkout_expired`, Mollie `expired`/`canceled`,
+   Unzer `canceled`, `superseded`) or there was none. A real failure (Stripe
    `async_payment_failed`, Mollie `failed`) still ends as `cancelled`. The
    sweep keeps emitting `OrderCancelled` / `OrderLineCancelled`, now with the
    reason `checkout_abandoned`, so coupons, quota and registration release
-   exactly as before.
+   exactly as before. Legacy direct registration orders from before ADR-0080,
+   swept by `ExpireRegistrationOrders`, keep ending as `cancelled` with
+   `payment_window_expired`, because Registration releases the quota only for
+   that reason; switching them is a follow-up.
 
 2. **An abandon is not a failure (D-CHK-02).** The abandon reasons raise
    `PaymentAttemptAbandoned` instead of `PaymentFailed`: no buyer mail, no
