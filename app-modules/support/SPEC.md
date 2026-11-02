@@ -391,6 +391,8 @@ half needs a per-brand opt-in, it is a per-brand feature beside the module
 ## Escalation
 
 Design: `docs/superpowers/specs/2026-10-15-support-escalation-design.md`.
+Since 0.37.0 the stage machinery moves to Messaging with unchanged behaviour:
+see ADR-0095.
 A new report no longer tells everybody at once; it climbs a ladder until
 somebody reacts.
 

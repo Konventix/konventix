@@ -428,6 +428,13 @@ existed re-renders from its stored payload.
 | `messaging.digest` | `Actions\FlushHeldMessages`, run by the `messaging:flush-held` sweep, coalescing a recipient/channel's due holds into one send | The recipient whose held sends coalesced | — (meta; carries the coalesced topics' own subjects and links, not one of its own) |
 | `messaging.test-mail` | `Actions\SendTestMail`, the "Send test mail to me" button on the mail-settings edit page | The signed-in operator's own account email | — (never a domain event, gated `ManageSenderIdentity`) |
 
+## Notification chains and on-call (0.37.0 — ADR-0095)
+
+Messaging also owns notice types registered by modules, per-operator chains
+(stages, groups, clock with night pause, acknowledging), daily summaries and the
+on-call plan; the Support escalation moves here. Metric alerting stays outside.
+See ADR-0095 and decision log Round 20 (D-NTF).
+
 ## Activation
 
 Kernel module. Always active for every brand and not gateable: its provider sets
