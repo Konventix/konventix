@@ -94,6 +94,12 @@ class OrderAdminController
 
     private const string VIEW_AWAITING_SETTLEMENT = 'awaiting-settlement';
 
+    /**
+     * "Abgebrochene Checkouts" (D-CHK-05, #649): the orders that ended as an
+     * abandoned checkout, which every other view of the list leaves out.
+     */
+    private const string VIEW_ABANDONED = 'abandoned';
+
     public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window, UserDirectory $users): Response
     {
         $brandIds = $scope->brandIds();
@@ -131,7 +137,7 @@ class OrderAdminController
         // #359 adds the awaiting-settlement view: pending bank-transfer and
         // on-site orders, overdue first, narrowed by `provider`.
         ['view' => $view, 'provider' => $provider] = $this->resolveFilters($request, [
-            'view' => ['reversals', self::VIEW_AWAITING_SETTLEMENT],
+            'view' => ['reversals', self::VIEW_AWAITING_SETTLEMENT, self::VIEW_ABANDONED],
             'provider' => ProviderLabels::deferredProviders(),
         ]);
 
@@ -147,6 +153,12 @@ class OrderAdminController
         $event = $request->filled('event') ? $request->string('event')->toString() : null;
 
         $orders = $rows
+            // D-CHK-05 (#649): an abandoned checkout was never an order, so
+            // the list leaves it out unless its own view is asked for. The
+            // reversals view keeps it: money that arrived for one anyway is
+            // unapplied money an operator has to act on (ADR-0057 point 9).
+            ->when($view === self::VIEW_ABANDONED, fn ($query) => $query->where('orders.status', OrderStatus::Abandoned))
+            ->when($view === null, fn ($query) => $query->where('orders.status', '!=', OrderStatus::Abandoned))
             ->when($brand !== null, fn ($query) => $query->forBrand($brand))
             ->when($event !== null, fn ($query) => $query->where('orders.event_id', $event))
             ->when($view === 'reversals', fn ($query) => $query->where(
@@ -582,7 +594,7 @@ class OrderAdminController
         /** @var Order $model */
         $model = $dispatcher->query(OrdersToBookQuery::class, $scope->brandIds())->findOrFail($order);
 
-        $wasCancelled = $model->status === OrderStatus::Cancelled;
+        $wasCancelled = $model->status->isCalledOff();
 
         $receivedAt = $window->receivedAtOn($model->brand_id, $data->receivedOn);
 
@@ -916,7 +928,7 @@ class OrderAdminController
         // `RefundOrder`'s unapplied path (ADR-0057 point 9, #6), and the
         // toast has to be able to tell that apart from a real order refund —
         // the order was not refunded, money that was never applied to it was.
-        $unapplied = $model->status === OrderStatus::Cancelled;
+        $unapplied = $model->status->isCalledOff();
 
         try {
             $dispatcher->dispatch(

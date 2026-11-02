@@ -8,6 +8,8 @@ use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\OrderPaid;
+use Konventix\Commerce\Events\PaymentAttemptAbandoned;
+use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Models\Order;
@@ -192,7 +194,7 @@ it('settles via the account webhook when the fetched payment completed', functio
     Event::assertDispatched(OrderPaid::class, fn (OrderPaid $e): bool => $e->settlementMethod === 'unzer');
 });
 
-it('marks the payment failed when the fetched payment is canceled', function (): void {
+it('closes the payment as an abandoned attempt when the fetched payment is canceled', function (): void {
     [$account, $order, $fake] = unzerAdapterTestSetup();
 
     $redirect = app(UnzerSettlementAdapter::class)->startCheckout($account, $order, 'https://brand.test/return');
@@ -203,7 +205,11 @@ it('marks the payment failed when the fetched payment is canceled', function ():
     test()->post('/api/commerce/webhooks/unzer/'.$account->id, ['paymentId' => 's-pay-1'])
         ->assertOk();
 
-    expect(Payment::withoutBrandScope()->findOrFail($redirect->paymentId)->status)->toBe(PaymentStatus::Failed)
+    // D-CHK-02: the payer cancelling at the Paypage is an abandoned
+    // attempt, not a failed payment.
+    $payment = Payment::withoutBrandScope()->findOrFail($redirect->paymentId);
+    expect($payment->status)->toBe(PaymentStatus::Expired)
+        ->and($payment->failure_reason)->toBe('canceled')
         ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
 });
 
@@ -325,4 +331,39 @@ it('records an Unzer chargeback on a settled payment', function (): void {
     test()->post('/api/commerce/webhooks/unzer/'.$account->id, ['paymentId' => 's-pay-1'])->assertOk();
 
     expect(PaymentReversal::withoutBrandScope()->count())->toBe(1);
+});
+
+it('raises an abandoned attempt, never a failure, when the payer cancels at the Paypage (D-CHK-02)', function (): void {
+    [$account, $order, $fake] = unzerAdapterTestSetup();
+
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
+
+    $redirect = app(UnzerSettlementAdapter::class)->startCheckout($account, $order, 'https://brand.test/return');
+    $fake->fetchState = 'canceled';
+    $fake->fetchOrderId = $redirect->paymentId;
+
+    test()->post('/api/commerce/webhooks/unzer/'.$account->id, ['paymentId' => 's-pay-1'])->assertOk();
+
+    Event::assertDispatched(PaymentAttemptAbandoned::class, fn (PaymentAttemptAbandoned $e): bool => $e->paymentId === $redirect->paymentId
+        && $e->provider === SettlementAccount::PROVIDER_UNZER
+        && $e->reasonCode === 'canceled');
+    Event::assertNotDispatched(PaymentFailed::class);
+});
+
+it('settles a superseded Paypage the payer completed after all (D-CHK-02)', function (): void {
+    [$account, $order, $fake] = unzerAdapterTestSetup();
+    $adapter = app(UnzerSettlementAdapter::class);
+
+    $first = $adapter->startCheckout($account, $order, 'https://brand.test/return');
+    $adapter->startCheckout($account, $order, 'https://brand.test/return');
+
+    expect(Payment::withoutBrandScope()->findOrFail($first->paymentId)->status)->toBe(PaymentStatus::Superseded);
+
+    $fake->fetchState = 'completed';
+    $fake->fetchOrderId = $first->paymentId;
+
+    test()->post('/api/commerce/webhooks/unzer/'.$account->id, ['paymentId' => 's-pay-1'])->assertOk();
+
+    expect(Payment::withoutBrandScope()->findOrFail($first->paymentId)->status)->toBe(PaymentStatus::Succeeded)
+        ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
 });

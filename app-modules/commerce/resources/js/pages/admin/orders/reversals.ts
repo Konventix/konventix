@@ -51,7 +51,10 @@ export function canBookPayment(status: string): boolean {
     return (
         status === 'pending' ||
         status === 'payment_reversed' ||
-        status === 'cancelled'
+        status === 'cancelled' ||
+        // Called off like a cancelled order (D-CHK-01): money that arrives
+        // anyway is recorded, never applied.
+        status === 'abandoned'
     );
 }
 

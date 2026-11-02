@@ -10,6 +10,7 @@ use Konventix\Commerce\Events\CartExpired;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
@@ -19,6 +20,7 @@ use Konventix\Commerce\Metrics\CommerceMetrics;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Commerce\WaitingRoom\AdmitFromWaitingRoom;
 use Konventix\Commerce\WaitingRoom\ClientCookie;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
@@ -63,6 +65,28 @@ it('counts orders by outcome and paid cents by currency per brand slug', functio
         ->toContain('konventix_orders_total{brand="'.$brand->slug.'",outcome="paid"} 1')
         ->toContain('konventix_orders_total{brand="'.$brand->slug.'",outcome="cancelled"} 1')
         ->toContain('konventix_order_paid_amount_cents_total{brand="'.$brand->slug.'",currency="EUR"} 1190');
+});
+
+it('counts an abandoned checkout as abandoned, never as cancelled (D-CHK-05)', function (): void {
+    $brand = $this->withBrand();
+
+    event(new OrderCancelled('01ABANDONED', $brand->id, 'cart', '01CART', null, AbandonedCheckouts::REASON, null, now()->toIso8601String()));
+    event(new OrderCancelled('01CANCELLED', $brand->id, 'cart', '01CART2', null, 'payment_window_expired', null, now()->toIso8601String()));
+
+    expect(commerceMetricsRendered())
+        ->toContain('konventix_orders_total{brand="'.$brand->slug.'",outcome="abandoned"} 1')
+        ->toContain('konventix_orders_total{brand="'.$brand->slug.'",outcome="cancelled"} 1');
+});
+
+it('counts an abandoned payment attempt apart from a failed one (D-CHK-02)', function (): void {
+    $brand = $this->withBrand();
+
+    event(new PaymentAttemptAbandoned('01PAY', '01ORDER', $brand->id, 'stripe', 'checkout_expired', null, now()->toIso8601String(), '11.90', 'EUR', null));
+    event(new PaymentAttemptAbandoned('01PAY2', '01ORDER', $brand->id, 'stripe', 'superseded', null, now()->toIso8601String(), '11.90', 'EUR', null));
+
+    expect(commerceMetricsRendered())
+        ->toContain('konventix_payments_total{brand="'.$brand->slug.'",provider="stripe",outcome="abandoned"} 2')
+        ->not->toContain('outcome="failed"');
 });
 
 it('counts payments by provider and outcome', function (): void {

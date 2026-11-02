@@ -13,6 +13,7 @@ use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\MessageAlreadyLogged;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
@@ -33,6 +34,16 @@ use RuntimeException;
  * emit `async_payment_failed`, `checkout_expired`, `failed`, `canceled`,
  * `expired`. No adapter emits `card_declined`; `reasonSentence()` maps the
  * real values instead of the illustrative wording sketched during planning.
+ * Since 0.37.0 only the real failures among them reach this listener:
+ * `checkout_expired`, `expired` and `canceled` are an abandoned checkout and
+ * raise `PaymentAttemptAbandoned` instead, which mails nobody (D-CHK-02,
+ * D-CHK-03).
+ *
+ * **At most once per order (D-CHK-03).** A payer who retries and fails again
+ * is not told a second time; the first mail already holds the retry link and
+ * the deadline. The correlation key `order:{id}:payment-failed` is checked
+ * before sending (`MessageAlreadyLogged`), the guard the queued mail
+ * listeners use against a retried job.
  *
  * No payer (`payer_user_id` null) is logged and skipped, not an error: a
  * pre-ADR-0044 order or one an operator books manually may have none. A
@@ -78,6 +89,12 @@ final class SendPaymentFailedMailOnPaymentFailed
 
     private function send(PaymentFailed $event, Order $order): void
     {
+        $correlationKey = "order:{$order->id}:payment-failed";
+
+        if (app(MessageAlreadyLogged::class)->handle($event->brandId, $correlationKey, 'commerce.payment-failed')) {
+            return;
+        }
+
         // GitLab #5: `PayLink` owns the rule — a registration order's public
         // checkout, every other order's own `/pay/order/{order}` page.
         // Shared with the order confirmation so a payer is never sent to two
@@ -117,6 +134,7 @@ final class SendPaymentFailedMailOnPaymentFailed
                 payBy: $this->formatPayBy($order),
             ),
             brandId: $event->brandId,
+            correlationKey: $correlationKey,
         ));
     }
 

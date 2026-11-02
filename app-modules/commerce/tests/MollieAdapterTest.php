@@ -9,6 +9,7 @@ use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderRefunded;
+use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
@@ -199,7 +200,7 @@ it('marks failure and expiry from the fetched status', function (): void {
     $adapter = app(MollieSettlementAdapter::class);
     $account = SettlementAccount::withoutBrandScope()->firstOrFail();
 
-    Event::fake([PaymentFailed::class]);
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
 
     $failed = $adapter->startCheckout($account, $order, 'https://brand.test/return');
     $fake->fetchStatus = 'failed';
@@ -213,7 +214,12 @@ it('marks failure and expiry from the fetched status', function (): void {
 
     expect(Payment::withoutBrandScope()->findOrFail($expired->paymentId)->status)->toBe(PaymentStatus::Expired);
 
-    Event::assertDispatchedTimes(PaymentFailed::class, 2);
+    // D-CHK-02: only the real failure is a `PaymentFailed`; the expiry is
+    // an abandoned attempt.
+    Event::assertDispatchedTimes(PaymentFailed::class, 1);
+    Event::assertDispatched(PaymentFailed::class, fn (PaymentFailed $e): bool => $e->paymentId === $failed->paymentId && $e->reasonCode === 'failed');
+    Event::assertDispatchedTimes(PaymentAttemptAbandoned::class, 1);
+    Event::assertDispatched(PaymentAttemptAbandoned::class, fn (PaymentAttemptAbandoned $e): bool => $e->paymentId === $expired->paymentId && $e->reasonCode === 'expired');
 });
 
 it('acknowledges unknown payments without touching the API', function (): void {
@@ -377,4 +383,62 @@ it('ignores a Mollie refund that never reached the payer', function (): void {
         ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
 
     Event::assertNotDispatched(OrderRefunded::class);
+});
+
+it('closes a payment the payer cancelled at Mollie as an abandoned attempt, not a failure (D-CHK-02)', function (): void {
+    [$account, $order, $fake] = mollieAdapterTestSetup();
+
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
+
+    $redirect = app(MollieSettlementAdapter::class)->startCheckout($account, $order, 'https://brand.test/return');
+    $fake->fetchStatus = 'canceled';
+    test()->post('/api/commerce/webhooks/mollie/'.$redirect->paymentId)->assertOk();
+
+    $payment = Payment::withoutBrandScope()->findOrFail($redirect->paymentId);
+
+    expect($payment->status)->toBe(PaymentStatus::Expired)
+        ->and($payment->failure_reason)->toBe('canceled')
+        ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
+
+    Event::assertDispatched(PaymentAttemptAbandoned::class, fn (PaymentAttemptAbandoned $e): bool => $e->paymentId === $payment->id
+        && $e->provider === SettlementAccount::PROVIDER_MOLLIE
+        && $e->reasonCode === 'canceled');
+    Event::assertNotDispatched(PaymentFailed::class);
+});
+
+it('only marks a superseded Mollie payment, which a late payment still settles (D-CHK-02)', function (): void {
+    [$account, $order, $fake] = mollieAdapterTestSetup();
+    $adapter = app(MollieSettlementAdapter::class);
+
+    $first = $adapter->startCheckout($account, $order, 'https://brand.test/return');
+    $second = $adapter->startCheckout($account, $order, 'https://brand.test/return');
+
+    expect(Payment::withoutBrandScope()->findOrFail($first->paymentId)->status)->toBe(PaymentStatus::Superseded)
+        ->and(Payment::withoutBrandScope()->findOrFail($second->paymentId)->status)->toBe(PaymentStatus::Pending);
+
+    // The payer kept the first page open and paid it there: Mollie's
+    // notification for it settles the order like any other.
+    $fake->fetchStatus = 'paid';
+    test()->post('/api/commerce/webhooks/mollie/'.$first->paymentId)->assertOk();
+
+    expect(Payment::withoutBrandScope()->findOrFail($first->paymentId)->status)->toBe(PaymentStatus::Succeeded)
+        ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
+});
+
+it('keeps the expiry of a superseded Mollie payment silent', function (): void {
+    [$account, $order, $fake] = mollieAdapterTestSetup();
+    $adapter = app(MollieSettlementAdapter::class);
+
+    $first = $adapter->startCheckout($account, $order, 'https://brand.test/return');
+    $adapter->startCheckout($account, $order, 'https://brand.test/return');
+
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
+
+    $fake->fetchStatus = 'expired';
+    test()->post('/api/commerce/webhooks/mollie/'.$first->paymentId)->assertOk();
+
+    expect(Payment::withoutBrandScope()->findOrFail($first->paymentId)->status)->toBe(PaymentStatus::Superseded);
+
+    Event::assertNotDispatched(PaymentFailed::class);
+    Event::assertNotDispatched(PaymentAttemptAbandoned::class);
 });

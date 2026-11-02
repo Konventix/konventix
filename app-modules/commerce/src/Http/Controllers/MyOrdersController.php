@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers;
 
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Data\MyOrderData;
@@ -42,6 +43,8 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  */
 final class MyOrdersController
 {
+    private const string VIEW_ABANDONED = 'abandoned';
+
     public function __construct(
         private readonly PayLink $payLink,
         private readonly SettlementInstructions $instructions,
@@ -49,12 +52,26 @@ final class MyOrdersController
         private readonly PaymentWindow $paymentWindow,
     ) {}
 
-    public function index(ActionDispatcher $dispatcher): Response
+    public function index(Request $request, ActionDispatcher $dispatcher): Response
     {
+        // D-CHK-05 (#649): a checkout the payer abandoned is not an order of
+        // theirs, so the list leaves it out unless they ask for it
+        // (`?view=abandoned`); the order's own page still answers.
+        $showAbandoned = $request->string('view')->toString() === self::VIEW_ABANDONED;
+
         $orders = $dispatcher->query(MyOrdersQuery::class)
+            ->when(
+                $showAbandoned,
+                fn ($query) => $query->where('status', OrderStatus::Abandoned),
+                fn ($query) => $query->where('status', '!=', OrderStatus::Abandoned),
+            )
             ->with('lines')
             ->latest('created_at')
             ->get();
+
+        $abandonedCount = $showAbandoned
+            ? $orders->count()
+            : $dispatcher->query(MyOrdersQuery::class)->where('status', OrderStatus::Abandoned)->count();
 
         // One lookup for the page: the newest invoice per order.
         $invoices = $dispatcher->query(MyInvoicesQuery::class)
@@ -82,6 +99,8 @@ final class MyOrdersController
                     return MyOrderData::ofOrder($order, $invoices->get($order->getKey()), $orderCreditNotes)->toArray();
                 })
                 ->all(),
+            'showingAbandoned' => $showAbandoned,
+            'abandonedCount' => $abandonedCount,
         ]);
     }
 
@@ -115,8 +134,9 @@ final class MyOrdersController
             ->first();
 
         // #359: what settled a paid order, named for the buyer. A succeeded
-        // row on a cancelled order is unapplied money, not a settlement.
-        $settledPayment = $model->status === OrderStatus::Cancelled
+        // row on a cancelled (or abandoned, D-CHK-01) order is unapplied
+        // money, not a settlement.
+        $settledPayment = $model->status->isCalledOff()
             ? null
             : $dispatcher->query(MyOrderPaymentsQuery::class, $model)
                 ->where('status', PaymentStatus::Succeeded)

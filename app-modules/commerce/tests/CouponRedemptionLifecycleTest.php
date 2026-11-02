@@ -37,6 +37,7 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -223,6 +224,7 @@ it('releases the use when an order is called off without the operator keeping mo
         && $event->reason === $reason);
 })->with([
     'payment window lapsed' => [ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED, CouponRedemptionState::Reserved],
+    'checkout abandoned (D-CHK-01)' => [AbandonedCheckouts::REASON, CouponRedemptionState::Reserved],
     'registration ended before payment' => [WithdrawRegistrationPayable::REASON_REGISTRATION_CANCELLED, CouponRedemptionState::Reserved],
     'cancelled after a reversal' => [CancelOrderForUnpaidReversal::REASON_REVERSAL_UNPAID, CouponRedemptionState::Spent],
 ]);
@@ -399,7 +401,7 @@ it('keeps a paid-for use when a never-paid reason arrives later (R9)', function 
 
     expect($redemption->fresh()->state)->toBe(CouponRedemptionState::Spent);
     Event::assertNotDispatched(CouponRedemptionReleased::class);
-})->with([ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED, WithdrawRegistrationPayable::REASON_REGISTRATION_CANCELLED]);
+})->with([ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED, WithdrawRegistrationPayable::REASON_REGISTRATION_CANCELLED, AbandonedCheckouts::REASON]);
 
 it('releases once when the same cancellation or whole refund is replayed', function (): void {
     $brand = paidInvoiceBrand();

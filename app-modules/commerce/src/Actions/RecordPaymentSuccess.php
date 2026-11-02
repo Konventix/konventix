@@ -176,7 +176,9 @@ final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
      */
     private function announceUnapplied(Order $order, Payment $payment): void
     {
-        if ($order->status !== OrderStatus::Cancelled) {
+        // An abandoned checkout (D-CHK-01) was called off unpaid exactly as a
+        // cancelled order was: late money for it is unapplied money too.
+        if (! $order->status->isCalledOff()) {
             return;
         }
 

@@ -78,7 +78,11 @@ class MollieWebhookController
 
         $snapshot = $mollie->fetchPayment($row->external_id, $apiKey);
 
-        if ($row->status === PaymentStatus::Pending) {
+        // A superseded attempt (D-CHK-02) is only marked here, not closed at
+        // Mollie: a payer who kept its page open can still pay it, and that
+        // money settles exactly as for the current attempt. Its failure or
+        // expiry is silent — `RecordPaymentFailure` only moves `pending`.
+        if ($row->status->isOpenAtProvider()) {
             match ($snapshot->status) {
                 'paid' => $system->dispatch(RecordPaymentSuccess::class, $row),
                 'failed' => $system->dispatch(RecordPaymentFailure::class, $row, 'failed'),
@@ -101,11 +105,11 @@ class MollieWebhookController
     /**
      * A payment that failed or expired can never be reversed, and settling
      * it is over: those two answer 200 without an API call, as they always
-     * did.
+     * did. A superseded one (D-CHK-02) is still open at Mollie.
      */
     private function isLive(Payment $row): bool
     {
-        return $row->status === PaymentStatus::Pending
+        return $row->status->isOpenAtProvider()
             || $row->status === PaymentStatus::Succeeded
             || $row->status === PaymentStatus::Reversed;
     }

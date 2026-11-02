@@ -78,6 +78,8 @@ final class SettlementAdminTestFakeStripe implements StripeApi
             'payment_intent_status' => null,
         ];
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 final class SettlementAdminTestFakeUnzer implements UnzerApi

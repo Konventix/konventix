@@ -13,6 +13,7 @@ use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderRefunded;
+use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentReversed;
@@ -86,6 +87,8 @@ final class StripeWebhookTestFakeApi implements StripeApi
             'payment_intent_status' => 'succeeded',
         ];
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 function stripeWebhookTestPending(): array
@@ -225,7 +228,7 @@ it('settles on the async success that follows an unpaid completion', function ()
 it('marks the payment failed on async failure and leaves the order pending', function (): void {
     [$order, $payment] = stripeWebhookTestPending();
 
-    Event::fake([PaymentFailed::class]);
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
 
     stripeWebhookTestPost('checkout.session.async_payment_failed', [
         'id' => 'cs_test_abc', 'payment_status' => 'unpaid',
@@ -234,7 +237,9 @@ it('marks the payment failed on async failure and leaves the order pending', fun
     expect($payment->refresh()->status)->toBe(PaymentStatus::Failed)
         ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
 
-    Event::assertDispatched(PaymentFailed::class);
+    // D-CHK-02: a payer who tried and failed is a real failure.
+    Event::assertDispatched(PaymentFailed::class, fn (PaymentFailed $e): bool => $e->reasonCode === 'async_payment_failed');
+    Event::assertNotDispatched(PaymentAttemptAbandoned::class);
 });
 
 it('marks an expired session as expired', function (): void {
@@ -245,6 +250,41 @@ it('marks an expired session as expired', function (): void {
     ])->assertOk();
 
     expect($payment->refresh()->status)->toBe(PaymentStatus::Expired);
+});
+
+it('records an expired session as an abandoned attempt that mails and pages nobody (D-CHK-02)', function (): void {
+    [$order, $payment] = stripeWebhookTestPending();
+
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
+
+    stripeWebhookTestPost('checkout.session.expired', [
+        'id' => 'cs_test_abc', 'payment_status' => 'unpaid',
+    ])->assertOk();
+
+    expect($payment->refresh()->failure_reason)->toBe('checkout_expired')
+        ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
+
+    Event::assertDispatched(PaymentAttemptAbandoned::class, fn (PaymentAttemptAbandoned $e): bool => $e->paymentId === $payment->id
+        && $e->orderId === $order->id
+        && $e->provider === SettlementAccount::PROVIDER_STRIPE
+        && $e->reasonCode === 'checkout_expired');
+    Event::assertNotDispatched(PaymentFailed::class);
+});
+
+it('keeps the expiry of a superseded session silent (D-CHK-02)', function (): void {
+    [, $payment] = stripeWebhookTestPending();
+    $payment->forceFill(['status' => PaymentStatus::Superseded, 'failure_reason' => 'superseded', 'failed_at' => now()])->save();
+
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
+
+    stripeWebhookTestPost('checkout.session.expired', [
+        'id' => 'cs_test_abc', 'payment_status' => 'unpaid',
+    ])->assertOk();
+
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Superseded);
+
+    Event::assertNotDispatched(PaymentFailed::class);
+    Event::assertNotDispatched(PaymentAttemptAbandoned::class);
 });
 
 it('rejects a payload whose signature does not verify', function (): void {
@@ -917,6 +957,24 @@ it('records money that arrives after the reservation has expired', function (): 
         PaymentUnapplied::class,
         fn (PaymentUnapplied $e): bool => $e->orderId === $order->id && $e->amount === '119.00',
     );
+});
+
+it('records money that arrives for an abandoned checkout as unapplied (D-CHK-01)', function (): void {
+    [$order, $payment] = stripeWebhookTestPending();
+    $order->forceFill(['status' => OrderStatus::Abandoned, 'abandoned_at' => now()])->save();
+
+    Event::fake([OrderPaid::class, PaymentUnapplied::class]);
+
+    stripeWebhookTestPost('checkout.session.async_payment_succeeded', [
+        'id' => 'cs_test_abc', 'payment_status' => 'paid', 'payment_intent' => 'pi_test_1',
+    ])->assertOk();
+
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Succeeded)
+        ->and($order->refresh()->status)->toBe(OrderStatus::Abandoned)
+        ->and(Payment::withoutBrandScope()->unapplied()->pluck('id')->all())->toBe([$payment->id]);
+
+    Event::assertNotDispatched(OrderPaid::class);
+    Event::assertDispatched(PaymentUnapplied::class, fn (PaymentUnapplied $e): bool => $e->orderId === $order->id);
 });
 
 it('dates the deadline from the day the dispute was lost, not the day it opened', function (): void {

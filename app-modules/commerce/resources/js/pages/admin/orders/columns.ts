@@ -65,6 +65,7 @@ const statusVariants: Record<string, BadgeVariants['variant']> = {
     paid: 'secondary',
     cancelled: 'destructive',
     payment_reversed: 'destructive',
+    abandoned: 'outline',
 };
 
 const reversalVariants: Record<string, BadgeVariants['variant']> = {

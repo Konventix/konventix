@@ -197,4 +197,13 @@ final class SdkStripeApi implements StripeApi
             'payment_intent_status' => $intent instanceof PaymentIntent ? $intent->status : null,
         ];
     }
+
+    /**
+     * Not idempotency-keyed: expiring a session twice is refused by Stripe
+     * on the second call, which the caller logs and ignores.
+     */
+    public function expireCheckoutSession(string $sessionId): void
+    {
+        $this->client->checkout->sessions->expire($sessionId);
+    }
 }

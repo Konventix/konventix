@@ -13,6 +13,7 @@ use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapter;
+use Konventix\Commerce\Settlement\SupersededAttempts;
 use LogicException;
 use RuntimeException;
 use UnzerSDK\Exceptions\UnzerApiException;
@@ -60,6 +61,10 @@ final class UnzerSettlementAdapter implements ProvidesHostedCheckout, Settlement
         );
 
         $payment->forceFill(['external_id' => $paypage->id])->save();
+
+        // D-CHK-02 (#649): only once the new Paypage exists, so a refusal
+        // above leaves the older attempt as it was.
+        app(SupersededAttempts::class)->supersedeOlderThan($payment);
 
         return new CheckoutRedirect(paymentId: $payment->id, url: $paypage->redirectUrl);
     }

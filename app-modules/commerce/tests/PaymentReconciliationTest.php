@@ -15,6 +15,7 @@ use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderRefunded;
+use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Models\CreditNote;
@@ -312,14 +313,18 @@ it('fails a pending Stripe payment whose session expired', function (): void {
     $stripe->session = ['status' => 'expired', 'payment_status' => 'unpaid', 'payment_intent' => null, 'payment_intent_status' => null];
     app()->instance(StripeApi::class, $stripe);
 
-    Event::fake([PaymentFailed::class]);
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
 
     $this->artisan('commerce:reconcile-payments')->assertSuccessful();
 
     expect($payment->refresh()->status)->toBe(PaymentStatus::Expired)
         ->and($payment->failure_reason)->toBe('checkout_expired');
 
-    Event::assertDispatched(PaymentFailed::class);
+    // D-CHK-02: the same answer the webhook gives — an abandoned attempt,
+    // not a failed payment.
+    Event::assertDispatched(PaymentAttemptAbandoned::class, fn (PaymentAttemptAbandoned $e): bool => $e->paymentId === $payment->id
+        && $e->reasonCode === 'checkout_expired');
+    Event::assertNotDispatched(PaymentFailed::class);
 });
 
 /**
@@ -1098,7 +1103,7 @@ it('settles a pending Unzer payment whose Paypage was paid after the notificatio
         ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
 });
 
-it('fails a pending Unzer payment the payer cancelled at the Paypage (#191)', function (): void {
+it('closes a pending Unzer payment the payer cancelled at the Paypage as abandoned (#191, D-CHK-02)', function (): void {
     $this->withBrand();
 
     $account = SettlementAccount::factory()->create([
@@ -1127,9 +1132,11 @@ it('fails a pending Unzer payment the payer cancelled at the Paypage (#191)', fu
 
     $this->artisan('commerce:reconcile-payments --pending')->assertSuccessful();
 
-    // The order stays pending: a failed attempt settles nothing and a new
-    // checkout may follow (`RecordPaymentFailure`).
-    expect($payment->refresh()->status)->toBe(PaymentStatus::Failed)
+    // The order stays pending: a closed attempt settles nothing and a new
+    // checkout may follow (`RecordPaymentFailure`). Cancelled at the Paypage
+    // is an abandoned attempt (D-CHK-02), as the webhook records it.
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Expired)
+        ->and($payment->failure_reason)->toBe('canceled')
         ->and($order->refresh()->status)->toBe(OrderStatus::Pending)
         // D-0.8.2-4: the release valves of #231 count from here, not from
         // the day the order was placed (#249).
@@ -1172,4 +1179,100 @@ it('leaves a pending Unzer payment alone while Unzer holds no payment for it (#1
     expect($unzer->orderIdFetches)->toBe([$payment->id])
         ->and($payment->refresh()->status)->toBe(PaymentStatus::Pending)
         ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
+});
+
+it('closes a pending Mollie payment the payer cancelled as abandoned, the way the webhook does (D-CHK-02)', function (string $mollieStatus, PaymentStatus $stored, string $event): void {
+    test()->withBrand();
+
+    $account = SettlementAccount::factory()->create([
+        'provider' => SettlementAccount::PROVIDER_MOLLIE,
+        'provider_account_id' => null,
+        'credentials' => ['api_key' => 'live_recon_key'],
+    ]);
+
+    $order = Order::factory()->create(['status' => OrderStatus::Pending, 'total_gross' => '50.00', 'currency' => 'EUR']);
+    $payment = Payment::factory()->create([
+        'order_id' => $order->id,
+        'settlement_account_id' => $account->id,
+        'provider' => SettlementAccount::PROVIDER_MOLLIE,
+        'external_id' => 'tr_recon_'.$mollieStatus,
+        'amount' => '50.00',
+        'currency' => 'EUR',
+    ]);
+    reconciliationTestAge($payment, 30);
+
+    $mollie = new ReconciliationTestMollieApi;
+    $mollie->status = $mollieStatus;
+    app()->instance(MollieApi::class, $mollie);
+
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
+
+    $this->artisan('commerce:reconcile-payments --pending')->assertSuccessful();
+
+    expect($payment->refresh()->status)->toBe($stored)
+        ->and($payment->failure_reason)->toBe($mollieStatus);
+
+    Event::assertDispatched($event, fn (PaymentFailed|PaymentAttemptAbandoned $e): bool => $e->paymentId === $payment->id);
+    Event::assertNotDispatched($event === PaymentFailed::class ? PaymentAttemptAbandoned::class : PaymentFailed::class);
+})->with([
+    'cancelled: abandoned' => ['canceled', PaymentStatus::Expired, PaymentAttemptAbandoned::class],
+    'expired: abandoned' => ['expired', PaymentStatus::Expired, PaymentAttemptAbandoned::class],
+    'failed: a real failure' => ['failed', PaymentStatus::Failed, PaymentFailed::class],
+]);
+
+it('catches up on a lost expiry without paging the shop operators (D-CHK-02)', function (): void {
+    [, $payment] = reconciliationTestStripePending();
+    reconciliationTestOperator($payment->brand_id);
+
+    $stripe = new ReconciliationTestStripeApi;
+    $stripe->session = ['status' => 'expired', 'payment_status' => 'unpaid', 'payment_intent' => null, 'payment_intent_status' => null];
+    app()->instance(StripeApi::class, $stripe);
+
+    Queue::fake();
+
+    $this->artisan('commerce:reconcile-payments')
+        ->expectsOutputToContain('1 corrected')
+        ->assertSuccessful();
+
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Expired);
+
+    Queue::assertNotPushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice');
+});
+
+it('still asks about a superseded attempt and settles it when the provider says it was paid (D-CHK-02)', function (): void {
+    [$order, $payment] = reconciliationTestStripePending();
+    $payment->forceFill(['status' => PaymentStatus::Superseded, 'failure_reason' => 'superseded', 'failed_at' => now()])->save();
+
+    $stripe = new ReconciliationTestStripeApi;
+    $stripe->session = ['status' => 'complete', 'payment_status' => 'paid', 'payment_intent' => 'pi_recon_superseded', 'payment_intent_status' => 'succeeded'];
+    app()->instance(StripeApi::class, $stripe);
+
+    $this->artisan('commerce:reconcile-payments --pending')->assertSuccessful();
+
+    expect($stripe->sessionFetches)->toBe([$payment->external_id])
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Succeeded)
+        ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
+});
+
+it('resolves a vanished session of an abandoned checkout without a failure and without a notice (D-CHK-02)', function (): void {
+    [$order, $payment] = reconciliationTestStripePending();
+    $order->forceFill(['status' => OrderStatus::Abandoned, 'abandoned_at' => now()])->save();
+    reconciliationTestOperator($payment->brand_id);
+
+    $stripe = new ReconciliationTestStripeApi;
+    $stripe->sessionNotFound = true;
+    app()->instance(StripeApi::class, $stripe);
+
+    Event::fake([PaymentFailed::class, PaymentAttemptAbandoned::class]);
+    Queue::fake();
+
+    $this->artisan('commerce:reconcile-payments')
+        ->expectsOutputToContain('1 resolved (session vanished at provider)')
+        ->assertSuccessful();
+
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Expired);
+
+    Event::assertDispatched(PaymentAttemptAbandoned::class, fn (PaymentAttemptAbandoned $e): bool => $e->reasonCode === 'provider_session_not_found');
+    Event::assertNotDispatched(PaymentFailed::class);
+    Queue::assertNotPushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice');
 });

@@ -26,6 +26,8 @@ use Konventix\Commerce\Console\CancelUnpaidReversals;
 use Konventix\Commerce\Console\ExpireCartsCommand;
 use Konventix\Commerce\Console\ExpireRegistrationOrdersCommand;
 use Konventix\Commerce\Console\ProbeInvoiceNumbering;
+use Konventix\Commerce\Console\PurgeAbandonedCheckoutsCommand;
+use Konventix\Commerce\Console\ReclassifyAbandonedOrdersCommand;
 use Konventix\Commerce\Console\ReconcilePayments;
 use Konventix\Commerce\Console\RemindPickupOrdersCommand;
 use Konventix\Commerce\Console\ReportInvoiceRetention;
@@ -55,6 +57,7 @@ use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
+use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
@@ -625,6 +628,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // the payer, and the shop manager told about both a sold-out
         // variant and a payment that did not go through.
         Event::listen(OrderPlaced::class, SendOrderConfirmationOnOrderPlaced::class);
+        // D-CHK-02/-03 (#649): an abandoned attempt raises
+        // `PaymentAttemptAbandoned` instead, which no mail and no notice
+        // listens to — only the metrics below.
         Event::listen(PaymentFailed::class, SendPaymentFailedMailOnPaymentFailed::class);
         Event::listen(StockExhausted::class, NotifyOperatorsOnStockExhausted::class);
         Event::listen(PaymentFailed::class, NotifyOperatorsOnPaymentFailed::class);
@@ -649,7 +655,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // ADR-0059: Commerce's own metrics, from its own events.
         Event::listen([OrderPlaced::class, OrderPaid::class, OrderCancelled::class], RecordOrderMetrics::class);
         Event::listen([CouponRedeemed::class, CouponRedemptionReleased::class], RecordCouponMetrics::class);
-        Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
+        Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentAttemptAbandoned::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
         Event::listen([CartExpired::class, StockExhausted::class], RecordCartMetrics::class);
         Event::listen([OrderLinePrepared::class, OrderLineHandedOver::class], RecordPickupMetrics::class);
         Event::listen(PickupReminderSent::class, RecordPickupReminderMetrics::class);
@@ -858,7 +864,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // sweep that silently fails to register would look like "no invoices
         // are overdue" rather than like a bug.
         if ($this->app->runningInConsole()) {
-            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class, RemindPickupOrdersCommand::class]);
+            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class, RemindPickupOrdersCommand::class, PurgeAbandonedCheckoutsCommand::class, ReclassifyAbandonedOrdersCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -924,6 +930,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // default lock lives 24 hours). Overlap is harmless anyway — the
             // order's stamp is taken under its row lock.
             $schedule->command(RemindPickupOrdersCommand::class)->cron('11,26,41,56 * * * *')->withoutOverlapping(15);
+
+            // D-CHK-06 (#649): abandoned checkouts go after thirty days. Daily
+            // and at night, off the quarter-hour sweeps and the morning
+            // money jobs; the retention is days, so a once-a-day run is as
+            // exact as it needs to be.
+            $schedule->command(PurgeAbandonedCheckoutsCommand::class)->dailyAt('03:17')->withoutOverlapping();
         });
     }
 
@@ -2330,7 +2342,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $order = $cartOf['order'] ?? null;
 
-        return $order !== null && ! in_array($order->status, [OrderStatus::Pending, OrderStatus::Cancelled], true)
+        return $order !== null && $order->status !== OrderStatus::Pending && ! $order->status->isCalledOff()
             ? $order
             : null;
     }

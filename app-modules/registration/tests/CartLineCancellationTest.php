@@ -362,8 +362,11 @@ it('cancels a pending registration when Commerce\'s checkout-grace sweep cancels
 
     app(ExpireCarts::class)->handle();
 
+    // D-CHK-01 (#649): nobody paid and nothing failed, so Commerce ends the
+    // order as an abandoned checkout; the registration is released all the
+    // same.
     expect($registration->fresh()->status)->toBe(RegistrationStatus::Cancelled)
-        ->and($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($order->fresh()->status)->toBe(OrderStatus::Abandoned)
         ->and($quota->fresh()->consumed)->toBe(0);
 });
 

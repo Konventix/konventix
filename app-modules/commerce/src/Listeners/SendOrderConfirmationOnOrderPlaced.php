@@ -51,10 +51,31 @@ use Throwable;
  * Queued after commit (0.24.2 A4b): the checkout request no longer waits for
  * the order-confirmation log row; the order, the stock and the checked-out
  * cart are committed when the worker reads them.
+ *
+ * **No mail before a hosted payment (D-CHK-04, #649).** A cart sent to
+ * Stripe, Mollie or Unzer gets no confirmation at placement: the payer is on
+ * the provider's page that same second, and a mail saying "your reservation
+ * holds until …, pay now" for an order that is either paid a minute later
+ * (`commerce.invoice-paid` follows) or abandoned is noise either way —
+ * production sent one per click. What follows the payment stays exactly as
+ * it was. A €0 cart (`none`), the local development checkout (`null`) and
+ * every route a person settles keep their mails.
  */
 final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
 {
     use InteractsWithQueue;
+
+    /**
+     * The hosted PSPs whose checkout sends no confirmation at placement
+     * (D-CHK-04).
+     *
+     * @var list<string>
+     */
+    public const array HOSTED_PSP_PROVIDERS = [
+        SettlementAccount::PROVIDER_STRIPE,
+        SettlementAccount::PROVIDER_MOLLIE,
+        SettlementAccount::PROVIDER_UNZER,
+    ];
 
     public bool $afterCommit = true;
 
@@ -86,6 +107,11 @@ final class SendOrderConfirmationOnOrderPlaced implements ShouldQueue
         // gets its Rechnung mailed, as an invoice type's order does
         // (`SendInvoiceMail`): that is its confirmation.
         if (in_array($event->settlementProvider, [...SettlementAccount::DEFERRED_PROVIDERS, InvoiceRoute::KEY], true)) {
+            return;
+        }
+
+        // D-CHK-04: a hosted PSP checkout hears nothing before the payment.
+        if (in_array($event->settlementProvider, self::HOSTED_PSP_PROVIDERS, true)) {
             return;
         }
 

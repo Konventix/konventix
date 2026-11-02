@@ -40,7 +40,10 @@ function fulfillmentDisplayOrder(Brand $brand, User $buyer, ProductVariant $vari
 {
     $cart = app(OpenCart::class)->handle($brand->getKey(), $buyer->getKey());
     app(AddProductToCart::class)->handle($cart, $variant, 1);
-    $account = SettlementAccount::query()->where('provider', SettlementAccount::PROVIDER_STRIPE)->first() ?? cartCheckoutAccount();
+    // D-CHK-04: a hosted PSP checkout sends no confirmation at placement, so
+    // the order goes through the local development checkout, which still does.
+    $account = SettlementAccount::query()->where('provider', SettlementAccount::PROVIDER_NULL)->first()
+        ?? SettlementAccount::factory()->create(['provider' => SettlementAccount::PROVIDER_NULL]);
     app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($buyer));
 
     return Order::query()->where('payer_user_id', $buyer->getKey())->latest('created_at')->firstOrFail();

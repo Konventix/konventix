@@ -108,11 +108,15 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
             // A caller that hands the goods over against the money (the door
             // POS) must not take cash for an order that no longer yields
             // them: it asks for the refusal, decided here under the lock.
-            if ($locked->status === OrderStatus::Cancelled && ! $recordForCancelled) {
+            // An abandoned checkout (D-CHK-01) is called off exactly as a
+            // cancelled order is: money for it is recorded, never applied.
+            $calledOff = $locked->status->isCalledOff();
+
+            if ($calledOff && ! $recordForCancelled) {
                 throw new RuntimeException(__('The order was cancelled in the meantime. Do not take the money.'));
             }
 
-            if (! in_array($locked->status, [OrderStatus::Pending, OrderStatus::PaymentReversed, OrderStatus::Cancelled], true)) {
+            if (! $calledOff && ! in_array($locked->status, [OrderStatus::Pending, OrderStatus::PaymentReversed], true)) {
                 throw new RuntimeException($locked->status === OrderStatus::Paid
                     ? __('The order is already paid. Do not take the money again.')
                     : __('The order is :status; a payment cannot be booked against it.', ['status' => $locked->status->value]));
@@ -132,14 +136,14 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction
             // reference is a different transfer and is recorded, and so is an
             // identical one after the window: a payer who really sent the
             // same transfer twice (#449).
-            if ($locked->status === OrderStatus::Cancelled && $this->alreadyRecorded($locked, $reference)) {
+            if ($calledOff && $this->alreadyRecorded($locked, $reference)) {
                 throw new RuntimeException(__('A payment with the same amount and reference was already recorded for this order.'));
             }
 
             // A cancelled order's deferred rows were expired by the
             // cancellation, so it never finds one: the money is recorded
             // on a row of its own.
-            $payment = $locked->status === OrderStatus::Cancelled ? null : $locked->pendingPersonSettledPayment();
+            $payment = $calledOff ? null : $locked->pendingPersonSettledPayment();
 
             $booking = [
                 'method' => $method,

@@ -254,7 +254,9 @@ it('lets the cart confirmation step aside for a deferred start, and only then', 
     $payer = orderMailsRecipient($brand->id);
     $order = deferredInvoiceOrder(payer: $payer, settlesType: 'cart');
 
-    foreach (['bank_transfer', 'on_site', 'stripe'] as $provider) {
+    // `null` is the local development checkout: since D-CHK-04 a hosted PSP
+    // (`stripe`) sends no confirmation at placement either.
+    foreach (['bank_transfer', 'on_site', 'stripe', 'null'] as $provider) {
         event(new OrderPlaced(
             orderId: $order->id,
             brandId: $brand->id,

@@ -15,6 +15,7 @@ use Konventix\Commerce\Enums\CouponKind;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Enums\CouponTargetKind;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartCouponCode;
@@ -26,6 +27,7 @@ use Konventix\Commerce\Models\CouponTarget;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\OrderLineDiscount;
+use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -118,6 +120,25 @@ it('puts the code back on the cart when Pay now follows an expired checkout', fu
         ->where('cart.coupons.0.code', 'BACK10')
         ->where('cart.availableCoupons', [])
         ->where('cart.droppedCoupons', []));
+});
+
+it('puts the code back when Pay now follows an abandoned checkout (D-CHK-01)', function (): void {
+    $brand = payAgainCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    $typeId = (string) Str::ulid();
+    $code = payAgainCouponsCode('LEFT10', $typeId, owner: (string) $user->getKey());
+    $abandoned = payAgainCouponsExpired($brand, $user, [$code], reason: AbandonedCheckouts::REASON);
+    Order::withoutBrandScope()->where('payer_user_id', $user->getKey())->update([
+        'status' => OrderStatus::Abandoned->value,
+        'abandoned_at' => now(),
+    ]);
+
+    payAgainCouponsPlace($brand, $user, $abandoned['registrationId'], $typeId);
+
+    $cart = Cart::withoutBrandScope()->where('payer_user_id', $user->getKey())->sole();
+
+    expect(CartCouponCode::withoutBrandScope()->where('cart_id', $cart->getKey())->count())->toBe(1)
+        ->and(app(CartPricing::class)->price($cart)->appliedCodes)->toHaveCount(1);
 });
 
 it('puts the code back when the organiser cancelled the unpaid order', function (): void {

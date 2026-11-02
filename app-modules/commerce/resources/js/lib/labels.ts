@@ -19,6 +19,8 @@ export function orderStatusLabel(status: string): string {
         // Not a variant of "paid": was paid, and is owed again (ADR-0057
         // point 3).
         payment_reversed: trans('Payment reversed'),
+        // Never an order, only a payer on a payment page (D-CHK-01).
+        abandoned: trans('Checkout abandoned'),
     };
 
     return labels[status] ?? status;
@@ -31,6 +33,8 @@ export function paymentStatusLabel(status: string): string {
         failed: trans('Failed'),
         expired: trans('Expired'),
         reversed: trans('Reversed'),
+        // A newer attempt for the same order replaced it (D-CHK-02).
+        superseded: trans('Superseded'),
     };
 
     return labels[status] ?? status;

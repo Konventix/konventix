@@ -82,6 +82,8 @@ final class PaymentSystemPathsFakeStripe implements StripeApi
             'payment_intent_status' => 'succeeded',
         ];
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 /**

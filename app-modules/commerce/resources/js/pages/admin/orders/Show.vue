@@ -359,7 +359,7 @@ const refundOpen = ref(false);
             >
                 <Landmark class="size-4" />
                 {{
-                    order.status === 'cancelled'
+                    order.status === 'cancelled' || order.status === 'abandoned'
                         ? $t('Record received payment')
                         : $t('Book payment')
                 }}
