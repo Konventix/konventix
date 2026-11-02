@@ -17,6 +17,7 @@
         "types:check": "vue-tsc --noEmit",
         "test:js": "vitest run",
         "entrance:precache-check": "node contrib/check-entrance-precache.mjs",
+        "layout:manifest-check": "node contrib/check-layout-manifest.mjs",
         "observability:build": "node contrib/observability/src/build.mjs",
         "observability:check": "node contrib/observability/src/build.mjs --check"
     },
