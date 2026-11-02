@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Support;
 
+use Konventix\Admission\Data\TicketManagerData;
 use Konventix\Admission\Data\TicketPageData;
 use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Models\Admission;
@@ -40,6 +41,7 @@ final class BuildTicketPage
         private readonly MediaLibrary $media,
         private readonly SlotRegistry $slots,
         private readonly TicketSeats $seats,
+        private readonly BuildTicketManager $manager,
     ) {}
 
     /**
@@ -86,6 +88,7 @@ final class BuildTicketPage
             // ticket gets null, so the page cannot even name the bundle
             // route `TicketDownloadController::buyer()` would refuse them.
             registrationId: $isManager ? $admission->registration_id : null,
+            assign: $isManager ? $this->assignFor($admission, $viewerUserId) : null,
         ))->toArray() + [
             // Resources decides who may pick the seat (§6.3) and contributes
             // the button through this slot — Admission never asks its
@@ -98,6 +101,40 @@ final class BuildTicketPage
                 ])
                 ->all(),
         ];
+    }
+
+    /**
+     * The ticket manager's row for this one ticket, while nobody holds it
+     * (#650): the same row, endpoints
+     * and Actions as the registration page, so a buyer who landed here from
+     * "My tickets" can claim it or invite someone without hunting for the
+     * registration. Null for a ticket somebody holds (the holder and a
+     * manager of a handed-on ticket see no assign prompt) and for one without
+     * a registration (a staff ticket has no buyer to manage it).
+     *
+     * A closed event (D-ADM-10, ADR-0092) still gets the row: it carries
+     * `eventClosed` and the row then offers no action, only the status.
+     */
+    private function assignFor(Admission $admission, string $viewerUserId): ?TicketManagerData
+    {
+        if ($admission->holder_user_id !== null || $admission->registration_id === null) {
+            return null;
+        }
+
+        $manager = $this->manager->handle($admission->registration_id, $viewerUserId);
+        $row = collect($manager?->admissions)->first(fn ($candidate): bool => $candidate->id === $admission->id);
+
+        if ($manager === null || $row === null) {
+            return null;
+        }
+
+        return new TicketManagerData(
+            registrationId: $manager->registrationId,
+            ticketCount: 1,
+            holdsOne: $manager->holdsOne,
+            eventClosed: $manager->eventClosed,
+            admissions: [$row],
+        );
     }
 
     private function validRangeFor(Admission $admission): string

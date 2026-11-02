@@ -230,6 +230,7 @@ declare namespace Konventix {
                 readonly role: string;
                 readonly state: string;
                 readonly holderUsername: string | null;
+                readonly assignable: boolean;
             };
             export type SaveCheckpointData = {
                 readonly name: string;
@@ -307,6 +308,7 @@ declare namespace Konventix {
                 readonly doorCode: string;
                 readonly seat: Konventix.Admission.Data.TicketSeatData | null;
                 readonly registrationId: string | null;
+                readonly assign: Konventix.Admission.Data.TicketManagerData | null;
             };
             export type TicketSeatData = {
                 readonly bookingId: string | null;

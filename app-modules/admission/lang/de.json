@@ -37,7 +37,6 @@
     "Attendees · :event": "Teilnehmende · :event",
     "Back": "Zurück",
     "Badge": "Badge",
-    "Bought by you, held by somebody else or nobody yet. Assign them from the registration they belong to.": "Von dir gekauft, im Besitz einer anderen Person oder noch niemandem zugewiesen. Weise sie über die Anmeldung zu, zu der sie gehören.",
     "Buyer": "Käufer:in",
     "By": "Durch",
     "Cancel": "Abbrechen",
@@ -471,5 +470,9 @@
     "Tournament desk": "Turnierleitung",
     "Where on the plan this checkpoint stands. It is shown here and on the devices, and does not change what they may do.": "Wo im Plan dieser Kontrollpunkt steht. Das wird hier und auf den Geräten angezeigt und ändert nicht, was die Geräte dürfen.",
     "Event is over": "Veranstaltung vorbei",
-    "This event is over, so its tickets can no longer change hands.": "Die Veranstaltung ist vorbei, deshalb können ihre Tickets nicht mehr weitergegeben werden."
+    "This event is over, so its tickets can no longer change hands.": "Die Veranstaltung ist vorbei, deshalb können ihre Tickets nicht mehr weitergegeben werden.",
+    "Bought by you, held by somebody else or nobody yet. Assign them from here or from the registration they belong to.": "Von dir gekauft, im Besitz einer anderen Person oder noch niemandem zugewiesen. Weise sie hier oder über die Anmeldung zu, zu der sie gehören.",
+    "Assign": "Zuweisen",
+    "This ticket is not assigned to anyone yet": "Dieses Ticket ist noch niemandem zugewiesen",
+    "Claim it for yourself or invite the person it is for. Each ticket admits one person.": "Nimm es für dich selbst oder lade die Person ein, für die es gedacht ist. Jedes Ticket gilt für eine Person."
 }

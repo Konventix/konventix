@@ -51,5 +51,10 @@ final class TicketPageData extends Data
         public readonly ?TicketSeatData $seat,
         /** Set for the registration's buyer only (#316); null for a mere holder and for a staff ticket. */
         public readonly ?string $registrationId,
+        /**
+         * The manager's assign row (#650) while nobody holds the ticket, so the page can
+         * offer "This one is mine" / "Invite"; null for a holder, a held ticket or no registration.
+         */
+        public readonly ?TicketManagerData $assign = null,
     ) {}
 }

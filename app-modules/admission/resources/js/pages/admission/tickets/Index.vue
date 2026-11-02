@@ -14,7 +14,9 @@ import { show as showEvent } from '@/routes/event';
  * seat and the calendar file are too. The event name is its own link to
  * the event's page when the summary knows the slug, so a row carries two
  * links side by side rather than one nested in the other; a holder is a
- * handle (ADR-0065).
+ * handle (ADR-0065). A managed ticket nobody holds, of an event still
+ * open, carries an *Assign* action to its page (#650); once the event is
+ * over (ADR-0092) it shows its status only.
  */
 type Ticket = Konventix.Admission.Data.MyTicketData;
 
@@ -90,7 +92,7 @@ const props = defineProps<{
             <p class="text-sm text-text-muted">
                 {{
                     $t(
-                        'Bought by you, held by somebody else or nobody yet. Assign them from the registration they belong to.',
+                        'Bought by you, held by somebody else or nobody yet. Assign them from here or from the registration they belong to.',
                     )
                 }}
             </p>
@@ -135,6 +137,13 @@ const props = defineProps<{
                             class="size-4 shrink-0 text-text-muted"
                             aria-hidden="true"
                         />
+                    </Link>
+                    <Link
+                        v-if="ticket.assignable"
+                        :href="`${TicketPageController.show.url({ admission: ticket.id })}#assign`"
+                        class="inline-flex min-h-9 shrink-0 items-center rounded-controls edge-controls-flat bg-accent px-3 text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
+                    >
+                        {{ $t('Assign') }}
                     </Link>
                 </li>
             </ul>
