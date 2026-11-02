@@ -19,18 +19,22 @@ use Konventix\Competition\Actions\CloseSignup;
 use Konventix\Competition\Actions\CreatePause;
 use Konventix\Competition\Actions\FinishCompetition;
 use Konventix\Competition\Actions\GenerateBracket;
+use Konventix\Competition\Actions\RejectScoreEntry;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Actions\SeedStage;
 use Konventix\Competition\Actions\StartCompetition;
 use Konventix\Competition\Actions\SubmitScoreEntry;
 use Konventix\Competition\Actions\VerifyScoreEntry;
+use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Data\PauseData;
 use Konventix\Competition\Data\ScoreEntryData;
 use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\LeaderboardAggregate;
+use Konventix\Competition\Enums\LeaderboardDirection;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Enums\StageEntrySource;
@@ -77,6 +81,10 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  *   playoff stage takes the best four once the groups are done.
  * - **Zeitrennen**: seven times confirmed, two waiting for the desk (one of
  *   them over half an hour), one player without a time.
+ * - **Mario Kart Grand-Prix-Meisterschaft**: a four-heat leaderboard
+ *   qualifier (twelve go on to a final stage), cups one to three verified
+ *   for all 24, cup four half-way (verified, waiting, turned down, missing),
+ *   a tie for places 12 and 13. The qualifier stays open (#646).
  * - Two night pauses on the board ("slow", as nights at a LAN are).
  *
  * Times are wall clocks of the event (Europe/Berlin, ADR-0027) on its days;
@@ -91,6 +99,29 @@ final class ShowcasePlay
 
     /** @var list<float> lap times in seconds, the order the players drive */
     private const array LAP_TIMES = [61.284, 59.912, 63.007, 58.731, 60.455, 62.118, 64.902, 59.377, 65.240, 60.019];
+
+    /** How many people drive the live grand-prix championship. */
+    public const int MARIO_KART_FIELD = 24;
+
+    /**
+     * The grand-prix totals of the live championship, one row per driver in
+     * the order they entered, one value per cup (4 races x at most 15 points).
+     * Rows of three are drivers without a fourth cup: 4 (rows 14 to 17) are
+     * waiting for the desk, row 18 was turned down (see {@see self::MARIO_KART_PENDING}),
+     * the last five have not driven it yet. The sums are chosen so that the
+     * table ranks 12 and 13 on the same 147 (a tie at the cut-off).
+     *
+     * @var list<list<int>>
+     */
+    private const array MARIO_KART_CUPS = [
+        [50, 42, 47, 42], [48, 52, 47, 54], [39, 34, 41, 33], [39, 46, 39, 44], [52, 45, 49, 44], [38, 43, 38, 44],
+        [47, 41, 48, 41], [36, 42, 35, 40], [41, 34, 39, 33], [44, 49, 43, 50], [37, 32, 38, 31], [46, 53, 46, 50],
+        [47, 40, 45, 40], [31, 35, 30, 37], [51, 56, 51], [51, 46, 45], [41, 39, 44], [38, 43, 39], [46, 42, 41],
+        [38, 36, 41], [35, 39, 35], [38, 33, 32], [31, 30, 35], [28, 32, 28],
+    ];
+
+    /** The fourth cup of the drivers 14 to 18, entered but not counted (yet). */
+    private const array MARIO_KART_PENDING = [14 => 40, 15 => 38, 16 => 45, 17 => 35, 18 => 58];
 
     public function __construct(private readonly ShowcaseGameSessions $sessions) {}
 
@@ -153,6 +184,7 @@ final class ShowcasePlay
         $this->liveCup();
         $this->liveRocketLeague();
         $this->liveTimeTrial();
+        $this->liveMarioKart();
     }
 
     /**
@@ -323,6 +355,69 @@ final class ShowcasePlay
     }
 
     /**
+     * The grand-prix championship, mid-qualifier (#646): signups closed, the
+     * drivers checked in, the final added behind the qualifier (twelve go on).
+     * Cups one to three are in and verified for everybody; cup four is
+     * half-way: some verified, four waiting in the desk's inbox, one turned
+     * down, five still to come. The qualifier stays open so the desk can
+     * close it and move the best twelve on by hand.
+     */
+    private function liveMarioKart(): void
+    {
+        $championship = $this->competition(ShowcaseCompetitions::MARIO_KART_SLUG);
+
+        if ($championship === null || ! $this->hasField($championship)) {
+            return;
+        }
+
+        $now = CarbonImmutable::now();
+        $stage = $this->start($championship, $this->wall(0, 13, 0));
+
+        $this->at($this->wall(0, 13, 5), fn () => $this->competitionActions()->dispatch(AddStage::class, $championship->refresh(), new StageData(
+            name: 'Finale',
+            format: StageFormat::Leaderboard->value,
+            entrySource: StageEntrySource::PreviousStage,
+            advanceCount: 12,
+            settings: (new LeaderboardSettings(
+                direction: LeaderboardDirection::Higher,
+                aggregate: LeaderboardAggregate::Sum,
+                heats: 1,
+                unit: 'Punkte',
+                decimals: 0,
+            ))->toStageSettings(),
+        )));
+
+        foreach ($this->field($championship) as $index => $entrant) {
+            $cups = self::MARIO_KART_CUPS[$index] ?? null;
+
+            if ($cups === null) {
+                break;
+            }
+
+            foreach ($cups as $cup => $points) {
+                $submitted = $cup < 3
+                    ? $this->wall(0, 14 + 2 * $cup, 0)->addMinutes(3 * $index)
+                    : $now->subHours(3)->addMinutes(2 * $index);
+                $entry = $this->submit($stage, $entrant, $points, $submitted, heat: $cup + 1);
+
+                // Cup four: the first fourteen verified, the others wait.
+                if ($cup < 3 || $index < 14) {
+                    $this->verify($entry, $submitted->addMinutes(10));
+                }
+            }
+
+            if (isset(self::MARIO_KART_PENDING[$index])) {
+                $submitted = $index === 18 ? $now->subHours(2) : $now->subMinutes(55 - 12 * ($index - 14));
+                $entry = $this->submit($stage, $entrant, self::MARIO_KART_PENDING[$index], $submitted, heat: 4);
+
+                if ($index === 18) {
+                    $this->reject($entry, 'Das Foto zeigt den Ergebnisbildschirm von Cup 3, nicht von Cup 4.', $submitted->addMinutes(15));
+                }
+            }
+        }
+    }
+
+    /**
      * Two "slow" night pauses on the board (board design §4.2): the desk
      * expects fewer matches overnight. The agenda's own pauses are the
      * Programme slice's (agenda items flagged "pauses tournaments").
@@ -488,14 +583,14 @@ final class ShowcasePlay
         });
     }
 
-    private function submit(Stage $stage, Entrant $entrant, float $seconds, CarbonImmutable $at): ScoreEntry
+    private function submit(Stage $stage, Entrant $entrant, float $seconds, CarbonImmutable $at, ?int $heat = null): ScoreEntry
     {
         /** @var ScoreEntry */
         return $this->at($at, fn () => $this->competitionActions()->dispatch(
             SubmitScoreEntry::class,
             $stage->refresh(),
             $entrant,
-            new ScoreEntryData(value: $seconds),
+            new ScoreEntryData(value: $seconds, heat: $heat),
             $this->captainOf($entrant),
         ));
     }
@@ -509,6 +604,17 @@ final class ShowcasePlay
         }
 
         $this->at($at, fn () => $this->competitionActions()->dispatch(VerifyScoreEntry::class, $entry->refresh(), $desk));
+    }
+
+    private function reject(ScoreEntry $entry, string $note, CarbonImmutable $at): void
+    {
+        $desk = $this->deskId();
+
+        if ($desk === null) {
+            return;
+        }
+
+        $this->at($at, fn () => $this->competitionActions()->dispatch(RejectScoreEntry::class, $entry->refresh(), $desk, $note));
     }
 
     private function finish(Competition $competition, CarbonImmutable $at): void
