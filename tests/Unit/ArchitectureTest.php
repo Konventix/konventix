@@ -51,20 +51,56 @@ function moduleSourceFiles(): array
     foreach ($finder as $file) {
         $contents = $file->getContents();
 
-        if (preg_match('/^namespace\s+(Konventix\\\\[^;]+);/m', $contents, $namespace) !== 1) {
-            continue;
-        }
+        $path = str_replace(projectPath().'/', '', $file->getRealPath());
+
+        // The owning module comes from the PATH (`app-modules/<module>/...`),
+        // not from a declared namespace: Pest test files declare none, so the
+        // namespace-based scan skipped all of `tests/` (#321). The path is
+        // authoritative for every file, namespaced or not.
+        $directory = explode('/', $path)[1];
+        $module = str_replace(' ', '', ucwords(str_replace('-', ' ', $directory)));
 
         preg_match_all('/^use\s+(Konventix\\\\[^;\s]+)/m', $contents, $uses);
 
         $files[] = [
-            'path' => str_replace(projectPath().'/', '', $file->getRealPath()),
-            'module' => explode('\\', $namespace[1])[1],
+            'path' => $path,
+            'module' => $module,
             'imports' => $uses[1],
         ];
     }
 
     return $files;
+}
+
+/**
+ * Test files that already crossed a module boundary when the guard first read
+ * them (#321), as `path => [imports]`.
+ *
+ * Until #321 the scanner keyed a file to its module through a declared
+ * namespace, which Pest test files never have, so every file under
+ * `app-modules/*\/tests/` was invisible. Reading them found 1051 imports across
+ * 560 files. Integration tests legitimately arrange and assert across modules
+ * (users, events, orders), so rewriting them in one go is not the point; the
+ * point is that no NEW file and no NEW import slips through.
+ *
+ * The rule for tests: a test file follows the same rule as `src/`, except the
+ * pairs in `adr-0004-test-baseline.json`. Never add to that file; remove an
+ * entry when you fix it (the stale-entry test below forces that). Prefer
+ * plain strings over a neighbour's enum, as AdmissionRevocationTest does, and
+ * a factory over importing a model where one exists. `src/` has no baseline.
+ *
+ * @return array<string, array<int, string>>
+ */
+function adr0004TestBaseline(): array
+{
+    static $baseline = null;
+
+    return $baseline ??= json_decode((string) file_get_contents(__DIR__.'/adr-0004-test-baseline.json'), true, 512, JSON_THROW_ON_ERROR);
+}
+
+function isBaselinedImport(string $path, string $import): bool
+{
+    return in_array($import, adr0004TestBaseline()[$path] ?? [], true);
 }
 
 it('never imports another module internals across a boundary', function (): void {
@@ -116,6 +152,10 @@ it('never imports another module internals across a boundary', function (): void
                 continue;
             }
 
+            if (isBaselinedImport($file['path'], $import)) {
+                continue;
+            }
+
             $violations[] = "{$file['path']} imports {$import}";
         }
     }
@@ -157,7 +197,7 @@ it('never imports another module Eloquent model, not even from Platform kernel c
                     || str_starts_with($import, 'Konventix\Platform\Models\Scopes\\')
                 );
 
-            if (($segments[2] ?? null) === 'Models' && ! $isPlatformPrimitive) {
+            if (($segments[2] ?? null) === 'Models' && ! $isPlatformPrimitive && ! isBaselinedImport($file['path'], $import)) {
                 $violations[] = "{$file['path']} imports the foreign model {$import}";
             }
         }
@@ -168,6 +208,32 @@ it('never imports another module Eloquent model, not even from Platform kernel c
         '',
         ...$violations,
     ]));
+});
+
+it('keeps the test baseline honest: every entry still exists and still crosses a boundary', function (): void {
+    $stale = [];
+    $scanned = [];
+
+    foreach (moduleSourceFiles() as $file) {
+        $scanned[$file['path']] = $file['imports'];
+    }
+
+    foreach (adr0004TestBaseline() as $path => $imports) {
+        foreach ($imports as $import) {
+            if (! in_array($import, $scanned[$path] ?? [], true)) {
+                $stale[] = "{$path} no longer imports {$import}";
+            }
+        }
+    }
+
+    expect($stale)->toBe([], "Fixed a baselined import? Delete it from tests/Unit/adr-0004-test-baseline.json.\n".implode("\n", $stale))
+        ->and(moduleSourceFiles())->not->toBeEmpty();
+});
+
+it('scans test files, not just src (#321)', function (): void {
+    $scannedTests = array_filter(moduleSourceFiles(), fn (array $f): bool => str_contains($f['path'], '/tests/'));
+
+    expect(count($scannedTests))->toBeGreaterThan(300);
 });
 
 /*
@@ -1230,7 +1296,7 @@ it('keeps the gallery module to Platform and other modules\' events', function (
         foreach ($file['imports'] as $import) {
             $segments = explode('\\', $import);
 
-            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events') {
+            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events' && ! isBaselinedImport($file['path'], $import)) {
                 $violations[] = "{$file['path']} imports {$import}";
             }
         }
