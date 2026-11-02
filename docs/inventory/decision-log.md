@@ -708,7 +708,7 @@ one production instance (2026-10-14 to 2026-11-02) found 26 orders, 22 paid and
 4 cancelled, and all 4 cancellations were abandoned Stripe checkouts. They
 produced 119 urgent operator mails and 119 in-app notices to 17 people, plus
 buyer mails ("payment failed", "registration cancelled") for people who had
-only clicked a ticket type; one buyer was mailed about an order he had
+only clicked a ticket type; one buyer was mailed about an order they had
 replaced with a paid one two minutes later. It is the pattern Support had
 before #464 (68 mails to 17 admins on 2026-10-14), and Commerce fans out to
 every role holder at nine places for ten notice kinds (`OperationsNoticeKind`).

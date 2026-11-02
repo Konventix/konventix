@@ -91,7 +91,7 @@ and metric would need the same filter, and a real failure would stay
 indistinguishable from a lapse at the status level.
 
 **Suppress only the operator notices.** Rejected by the operator: the buyer's
-three mails are the same defect, and "cancelled" in his account is false.
+three mails are the same defect, and "cancelled" in their account is false.
 
 **Remind the buyer to finish.** Out of scope (legal review, UWG section 7).
 
