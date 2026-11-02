@@ -492,6 +492,28 @@ final class MessagingTestNoticeSubject implements NoticeSubject
 }
 
 /**
+ * A subject of the pretend module whose payload can never be built: the
+ * stage rolls back every time, which is what the tick's failure path needs.
+ */
+final class MessagingTestBrokenNoticeSubject implements NoticeSubject
+{
+    public function viewers(string $operatorId, ?string $brandId): array
+    {
+        return [];
+    }
+
+    public function hasReaction(NoticeSubjectRef $subject): bool
+    {
+        return false;
+    }
+
+    public function payload(NoticeSubjectRef $subject): ?Data
+    {
+        throw new RuntimeException('broken subject');
+    }
+}
+
+/**
  * A summary builder of the pretend module: says how many, and answers null
  * (nothing to report) when every entry's payload says `quiet`.
  */

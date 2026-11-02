@@ -9,10 +9,13 @@ use Konventix\Messaging\Contracts\NoticeSummary;
 
 /**
  * A kind of orga notice a module raises (D-NTF-02), declared at boot in the
- * module's ServiceProvider like a `Topic`:
+ * module's ServiceProvider like a `Topic`, in its `registerNoticeTypes()`
+ * hook, next to the `NoticeSubject` of the subject kind:
  *
  * ```php
- * $this->app->make(NoticeTypeRegistry::class)->register(new NoticeType(
+ * $types = $this->app->make(NoticeTypeRegistry::class);
+ * $types->registerSubject('commerce.order', OrderNoticeSubject::class);
+ * $types->register(new NoticeType(
  *     key: 'commerce.payment-failed',
  *     label: 'Payment failed',
  *     topicKey: 'commerce.operations',

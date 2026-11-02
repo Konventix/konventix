@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Messaging\Actions\AcknowledgeNotice;
@@ -145,6 +146,16 @@ describe('the signed link in the mail', function (): void {
 
         expect(json_decode((string) $mail->payload, true)['acknowledgeUrl'])
             ->toStartWith('http://admin.ack.test/notices/'.$this->notice->id.'/acknowledge/'.$this->deskA->id.'?');
+    });
+
+    it('prints the link in the mail itself, whatever the module\'s template says', function (): void {
+        $mails = collect(Mail::mailer()->getSymfonyTransport()->messages())
+            ->map(fn ($sent): string => (string) $sent->getOriginalMessage()->getHtmlBody());
+        $deskAMail = $mails->first(fn (string $html): bool => str_contains($html, '/acknowledge/'.$this->deskA->id.'?'));
+
+        expect($mails)->toHaveCount(2)
+            ->and($deskAMail)->not->toBeNull()
+            ->and($deskAMail)->toContain('Acknowledge: I am taking care of it');
     });
 
     it('shows the notice and the button without a session, and acknowledges nothing by opening', function (): void {

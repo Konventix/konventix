@@ -6,6 +6,7 @@ namespace Konventix\Messaging\Templates;
 
 use Illuminate\Support\Facades\Blade;
 use Konventix\Messaging\Data\SendMessageData;
+use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Models\TemplateOverride;
 use Konventix\Platform\Locales\Locales;
 
@@ -54,9 +55,32 @@ final class TemplateRenderer
 
         return app(Locales::class)->within($locale, fn (): RenderedMessage => new RenderedMessage(
             subject: Blade::render($subjectTemplate, $data),
-            body: Blade::render($bodyTemplate, $data),
+            body: $this->withAcknowledgeLink(Blade::render($bodyTemplate, $data), $data, $message->channel),
             locale: $locale,
         ));
+    }
+
+    /**
+     * A notice mail carries its signed acknowledgement link (#649 AP3,
+     * D-NTF-04) whatever template the module wrote: when the payload holds an
+     * `acknowledgeUrl` and the body does not print it already, a closing
+     * paragraph with the link is added. Mail only — the in-app row has its
+     * own button — and in the envelope's locale, since it runs inside
+     * `Locales::within()`.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function withAcknowledgeLink(string $body, array $data, string $channel): string
+    {
+        $url = $data['acknowledgeUrl'] ?? null;
+
+        if ($channel !== Channel::Mail->value || ! is_string($url) || $url === '' || str_contains($body, e($url))) {
+            return $body;
+        }
+
+        $label = __('Acknowledge: I am taking care of it');
+
+        return $body.sprintf("\n<p><a href=\"%s\">%s</a></p>", e($url), e(is_string($label) ? $label : 'Acknowledge'));
     }
 
     /**

@@ -39,6 +39,7 @@ it('shows each switched entry by its page Query, with the capability its permiss
     ['sponsoring', '/admin/sponsors', 'Konventix\Sponsoring\Queries\SponsorsQuery', 'sponsoring.manage-sponsors'],
     ['support', '/admin/support-requests', 'Konventix\Support\Queries\SupportRequestsQuery', 'support.view-requests'],
     ['support', '/admin/support/escalation', 'Konventix\Support\Queries\EscalationSettingsQuery', 'support.manage-escalation'],
+    ['messaging', '/admin/notifications/chains', 'Konventix\Messaging\Queries\NoticeChainSettingsQuery', 'messaging.manage-notice-chains'],
 ]);
 
 it('gates every console entry by a Query, a visibility rule, or nothing at all — never a permission string', function (): void {

@@ -377,5 +377,6 @@
     "This stage notifies nobody. Add a person, group, role or the on-call roster, or remove the stage.": "Diese Stufe benachrichtigt niemanden. Füge eine Person, Gruppe, Rolle oder die Bereitschaft hinzu oder entferne die Stufe.",
     "When nobody is on call, the stage counts as reached and the next stage follows at once.": "Ist niemand in Bereitschaft, gilt die Stufe als erreicht und die nächste Stufe folgt sofort.",
     "Whoever is on call": "Wer in Bereitschaft ist",
-    "You can no longer acknowledge this notice.": "Du kannst diese Meldung nicht mehr quittieren."
+    "You can no longer acknowledge this notice.": "Du kannst diese Meldung nicht mehr quittieren.",
+    "Acknowledge: I am taking care of it": "Quittieren: Ich kümmere mich darum"
 }

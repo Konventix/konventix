@@ -16,6 +16,11 @@ return [
         // `{message}` parameter to point at. `admin.messages.index` still
         // walks; only the detail screen needs a row.
         'admin.messages.show' => 'no message record after seeding — konventix:seed sends no mail',
+        // #649 AP3: reached only through the signed link of a notice mail, and
+        // the demo seed raises no notice to mail one for. Without a signature
+        // the route answers 403 before the screen this walk checks.
+        // `NoticeAcknowledgeTest` mints a link and walks both sides of it.
+        'messaging.notices.acknowledge.show' => 'needs a signed notice acknowledgement link',
     ],
     'redirectAllowed' => [
         // The template editor's edit screen needs a brand picked in the

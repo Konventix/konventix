@@ -25,6 +25,7 @@ use Konventix\Messaging\Models\PushSubscription;
 use Konventix\Messaging\Queries\InboxQuery;
 use Konventix\Messaging\Queries\MailSettingsQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
+use Konventix\Messaging\Queries\NoticeChainSettingsQuery;
 use Konventix\Messaging\Queries\NotificationPreferencesQuery;
 use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Messaging\Queries\TemplateOverridesQuery;
@@ -328,6 +329,7 @@ it('names a Query on each Messaging console entry instead of a permission', func
         'Messages' => MessageLogQuery::class,
         'Message templates' => TemplateOverridesQuery::class,
         'Suppression list' => SuppressionsQuery::class,
+        'Notification chains' => NoticeChainSettingsQuery::class,
     ]);
 });
 
