@@ -1,5 +1,7 @@
 # Support Escalation — design
 
+> **Superseded in part by ADR-0095 (2026-11-02, decision log Round 20, D-NTF-01).** The Support-only model is replaced: notification chains, stages, groups, the clock and the history move to Messaging and serve every module's operator notices. The rules D-ESC-01 … D-ESC-12 below stay valid and keep applying to Support's notices, now run by Messaging's chains. Alerting in VictoriaMetrics is not part of it; D-SUP-10 stays.
+
 Date: 2026-10-15 · Issue: #464 · Release: 0.25.0 · Modules: `app-modules/support` (stages, escalation, notices), `app-modules/platform` (`UserDirectory`, `PermissionHolders`, `AuditableEvent` via Compliance) · Builds on: the support design of 2026-09-21 (§7 notices, §9.2 triage holders), ADR-0004 (module boundaries), ADR-0015 (Actions/Queries), ADR-0063 (operator console without a brand) · Amended 2026-10-17: #494 (stage-1 timing), #495 (roles and groups)
 
 ## 1. Goal

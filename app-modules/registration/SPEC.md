@@ -600,6 +600,14 @@ and so is the invoice chosen at checkout (#619).
   by a person's cancellation. An invoice-only type keeps its direct order
   and its billing party on the form, unchanged.
 
+## Abandoned checkouts (0.37.0 — ADR-0094)
+
+No `registration.submitted` before an instant payment, no
+`registration.cancelled` for a never-paid registration the cart ended, those
+registrations hidden from the lists by default, and purged after 30 days
+(`RegistrationPurged`, which the projections answer). See ADR-0094 and decision
+log Round 20 (D-CHK-03 … D-CHK-06).
+
 ## Open questions
 
 1. ~~**Where the price lives.**~~ **Settled by ADR-0017:** `RegistrationType`

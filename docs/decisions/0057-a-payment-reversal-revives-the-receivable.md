@@ -1,7 +1,9 @@
 # ADR-0057: A payment reversal revives the receivable — the sale stands, the door does not ask
 
 **Status:** accepted (2026-09-07, decision for #166; it settles the
-"Rückbuchungen" criterion of #71 and the late-payment gap of #6)
+"Rückbuchungen" criterion of #71 and the late-payment gap of #6). Amended by ADR-0094 (2026-11-02): point 9's late
+success also reaches an order that ended `abandoned`, which is treated like
+`cancelled`.
 
 ## Context
 

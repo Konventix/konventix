@@ -1628,6 +1628,14 @@ ADR-0081 point 3.
   invoice never. `Platform\Pricing\PaymentMethodKeys::ACCOUNTS` is pinned
   equal to `SettlementProviders::CONNECTABLE`.
 
+## Abandoned checkouts (0.37.0 — ADR-0094)
+
+An unpaid cart order whose attempts only lapsed ends as `abandoned`, not
+`cancelled`; a lapse raises `PaymentAttemptAbandoned`, not `PaymentFailed`; no
+buyer mail, hidden from the lists by default, purged after 30 days. Operator
+notices of this module go through Messaging's chains: see ADR-0095. Details:
+ADR-0094 and decision log Round 20 (D-CHK, D-NTF).
+
 ## Activation
 
 **Core tier: always active.** Every brand needs Commerce and no Pennant feature
