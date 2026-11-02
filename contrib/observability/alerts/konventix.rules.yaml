@@ -288,11 +288,11 @@ groups:
         expr: |
           (time() - max by (source) (konventix_game_ops_webhook_last_received_timestamp_seconds{job="__RELEASE__", namespace="__NAMESPACE__", source="spawnpoint"})) > 1800
           and on ()
-          (sum(konventix_game_ops_sessions{job="__RELEASE__", namespace="__NAMESPACE__", state="live"}) > 0)
+          (sum(konventix_game_ops_sessions{job="__RELEASE__", namespace="__NAMESPACE__", state="live", provisioner="spawnpoint"}) > 0)
         for: 5m
         labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
         annotations:
-          summary: "No Spawnpoint webhook for 30 minutes while matches are live"
+          summary: "No Spawnpoint webhook for 30 minutes while matches are live on Spawnpoint servers"
           runbook: "docs/operations.md#konventixgameopsspawnpointsilent"
 
       - alert: KonventixGameOpsSessionsUnhealthy

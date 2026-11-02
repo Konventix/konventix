@@ -21,6 +21,7 @@ use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\StaticServer;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Models\Brand;
 
@@ -112,8 +113,14 @@ it('reports sessions by state and unhealthy sessions for every brand, zero inclu
     $brand = $this->withBrand();
     Brand::factory()->create(['slug' => 'no-gameops']);
 
-    MatchSession::factory()->count(2)->create(['state' => MatchSessionState::Live]);
-    MatchSession::factory()->create(['state' => MatchSessionState::Live, 'unhealthy_since' => now()->subMinutes(12)]);
+    $spawnpoint = MatchSession::factory()->count(2)->create(['state' => MatchSessionState::Live]);
+    $spawnpoint->each(fn (MatchSession $session) => Deployment::factory()->inUse()->create(['match_session_id' => $session->id]));
+    $manual = MatchSession::factory()->create(['state' => MatchSessionState::Live, 'unhealthy_since' => now()->subMinutes(12)]);
+    Deployment::factory()->manual()->create(['match_session_id' => $manual->id]);
+    // A catalogue server the desk attached, behind an earlier failed Spawnpoint attempt.
+    $static = MatchSession::factory()->create(['state' => MatchSessionState::Live]);
+    Deployment::factory()->create(['match_session_id' => $static->id, 'state' => DeploymentState::Failed]);
+    Deployment::factory()->manual()->create(['match_session_id' => $static->id, 'static_server_id' => StaticServer::factory()->create()->id]);
     MatchSession::factory()->create(['state' => MatchSessionState::Failed]);
     // Terminal sessions are not reported at all.
     MatchSession::factory()->create(['state' => MatchSessionState::Ended]);
@@ -121,10 +128,13 @@ it('reports sessions by state and unhealthy sessions for every brand, zero inclu
     $slug = BrandSlugs::of($brand->getKey());
 
     expect(gameOpsMetricsScrape($this))
-        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="live"} 3')
-        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="failed"} 1')
-        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="waiting"} 0')
-        ->toContain('konventix_game_ops_sessions{brand="no-gameops",state="live"} 0')
+        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="live",provisioner="spawnpoint"} 2')
+        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="live",provisioner="manual"} 1')
+        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="live",provisioner="static"} 1')
+        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="live",provisioner="none"} 0')
+        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="failed",provisioner="none"} 1')
+        ->toContain('konventix_game_ops_sessions{brand="'.$slug.'",state="waiting",provisioner="spawnpoint"} 0')
+        ->toContain('konventix_game_ops_sessions{brand="no-gameops",state="live",provisioner="spawnpoint"} 0')
         ->toContain('konventix_game_ops_sessions_unhealthy{brand="'.$slug.'"} 1')
         ->not->toContain('state="ended"');
 });

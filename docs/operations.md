@@ -3308,7 +3308,11 @@ the warning log line names the event id prefix, never the body.
 ### KonventixGameOpsSpawnpointSilent
 
 The instance Spawnpoint posts to has had no Spawnpoint webhook for 30
-minutes while matches are live. Webhooks come only when a lease changes
+minutes while matches are live **on Spawnpoint servers**. Matches on a
+static catalogue server or one the desk attached by hand never produce a
+Spawnpoint webhook, so they do not count (the `provisioner` label of
+`konventix_game_ops_sessions` is `spawnpoint`, `static`, `manual`, or `none`
+while no deployment holds a server). Webhooks come only when a lease changes
 phase, so one long final with nothing else going on can fire this —
 otherwise matches end and start often enough that half an hour of silence
 means delivery broke (Spawnpoint's webhook URL, the NetworkPolicy, the
