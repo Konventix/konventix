@@ -64,6 +64,7 @@ use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChange
 use Konventix\Admission\Listeners\ProjectRegistrationSummary;
 use Konventix\Admission\Listeners\ReleaseAdmissionLocksOnLockReleased;
 use Konventix\Admission\Listeners\ReleaseLocksOnAdmissionRevoked;
+use Konventix\Admission\Listeners\RemoveRegistrationProjectionsOnRegistrationPurged;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
 use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
@@ -112,6 +113,7 @@ use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationOwnershipAnnounced;
+use Konventix\Registration\Events\RegistrationPurged;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Resources\Events\ResourceBookingConfirmed;
@@ -394,6 +396,8 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         // the backfill, and only a projection may listen to it.
         Event::listen(RegistrationConfirmed::class, [ProjectRegistrationSummary::class, 'handleConfirmed']);
         Event::listen(RegistrationCancelled::class, [ProjectRegistrationSummary::class, 'handleCancelled']);
+        // D-CHK-06: summary and seat rows of a purged abandoned checkout.
+        Event::listen(RegistrationPurged::class, RemoveRegistrationProjectionsOnRegistrationPurged::class);
         Event::listen(RegistrationStandingAnnounced::class, [ProjectRegistrationSummary::class, 'handleStandingAnnounced']);
 
         // Which place each admission sits on (#292 §5), off Resources'

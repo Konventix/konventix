@@ -71,6 +71,7 @@ use Konventix\Competition\Hub\NextGamesCard;
 use Konventix\Competition\Hub\PrizesCard;
 use Konventix\Competition\Listeners\ClearMatchServer;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
+use Konventix\Competition\Listeners\ForgetEligibilityOnRegistrationPurged;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\MoveCompetitionDataOnAccountsMerged;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
@@ -148,6 +149,7 @@ use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
+use Konventix\Registration\Events\RegistrationPurged;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Registration\Events\RegistrationSubmitted;
@@ -521,6 +523,8 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // backfill, for registrations that never emitted their events.
         Event::listen(RegistrationCancelled::class, [ProjectEligibilityOnRegistrationEvents::class, 'handleCancelled']);
         Event::listen(RegistrationRejected::class, [ProjectEligibilityOnRegistrationEvents::class, 'handleRejected']);
+        // D-CHK-06: a purged abandoned checkout leaves no eligibility row.
+        Event::listen(RegistrationPurged::class, ForgetEligibilityOnRegistrationPurged::class);
         Event::listen(RegistrationStandingAnnounced::class, [ProjectEligibilityOnRegistrationEvents::class, 'handleStandingAnnounced']);
 
         // Names for every participant and public page (design §10). Not

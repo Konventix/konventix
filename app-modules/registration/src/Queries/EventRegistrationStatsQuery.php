@@ -19,6 +19,10 @@ use Konventix\Registration\Models\Registration;
  * card read, through `Stats\EventRegistrationStats`. Argument `[0]`: the
  * event ULID.
  *
+ * Abandoned checkouts are left out (D-CHK-05): a cart that lapsed unpaid
+ * is not a cancelled registration, so it must not inflate the "cancelled"
+ * count.
+ *
  * A person reads the registrations of the brands in their resolved console
  * scope; for an event of another brand, or no event at all, this Query
  * yields no registration rows, so the counts and "sold" figures that
@@ -41,7 +45,8 @@ final class EventRegistrationStatsQuery implements Query
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
         $eventId = $arguments[0] ?? '';
-        $query = Registration::withoutBrandScope()->where('registrations.event_id', is_string($eventId) ? $eventId : '');
+        $query = Registration::withoutBrandScope()->withoutAbandonedCheckout()
+            ->where('registrations.event_id', is_string($eventId) ? $eventId : '');
         $scope = app(ConsoleScope::class);
 
         if ($actor->type === ActorType::System || ! $scope->isResolved()) {

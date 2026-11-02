@@ -45,6 +45,7 @@ const props = defineProps<{
         brand: string | null;
         event: string | null;
         condition: string | null;
+        checkout: string | null;
     };
     statuses: string[];
     /** The four assertion states plus `none` — the worklist (D-REG-22). */
@@ -130,6 +131,14 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
                     : assertionStateLabel(state),
         })),
     },
+    // D-CHK-05: carts that lapsed unpaid are hidden by default; this shows
+    // only them.
+    {
+        name: 'checkout',
+        label: trans('Checkout'),
+        value: props.filters.checkout,
+        options: [{ value: 'abandoned', label: trans('Abandoned checkouts') }],
+    },
 ]);
 
 /**
@@ -182,6 +191,7 @@ const exportHref = computed(() =>
             brand: filters.brand,
             event: filters.event,
             condition: filters.condition,
+            checkout: filters.checkout,
         },
     }),
 );

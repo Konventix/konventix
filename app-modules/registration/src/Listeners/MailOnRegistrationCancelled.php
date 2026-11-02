@@ -25,6 +25,13 @@ use Konventix\Registration\Models\Registration;
  * `operator` otherwise. `wasPaid` tells the template whether to add the
  * refund sentence — read off `payment_status` as it stood at cancellation,
  * since `CancelRegistration` never touches that field itself.
+ *
+ * **A cart hold ending on a never-paid registration sends nothing
+ * (D-CHK-03).** The buyer clicked a ticket type and walked away, or swapped
+ * the type in the cart: it was never a purchase, and telling them their
+ * "registration was cancelled" (twice in one prod case, seconds before they
+ * bought) is noise. Operator and registrant cancellations keep their mail,
+ * and so does a paid registration — there is a refund sentence to deliver.
  */
 final class MailOnRegistrationCancelled
 {
@@ -44,11 +51,21 @@ final class MailOnRegistrationCancelled
             return;
         }
 
+        if ($this->endedUnpaidByCart($event, $registration)) {
+            return;
+        }
+
         $this->mailer->send($registration, 'registration.cancelled', new RegistrationMailData(
             ...$this->mailer->commonFields($registration),
             cancelReason: $this->cancelReasonCode($event, $registration),
             wasPaid: $registration->payment_status === PaymentStatus::Paid,
         ));
+    }
+
+    private function endedUnpaidByCart(RegistrationCancelled $event, Registration $registration): bool
+    {
+        return in_array($event->reasonCode, [CartHoldEnded::Expired->value, CartHoldEnded::Removed->value], true)
+            && $registration->payment_status !== PaymentStatus::Paid;
     }
 
     private function cancelReasonCode(RegistrationCancelled $event, Registration $registration): string

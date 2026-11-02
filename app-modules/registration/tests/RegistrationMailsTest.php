@@ -26,6 +26,7 @@ use Konventix\Registration\Enums\CartHoldEnded;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationSettlement;
+use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
 use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
@@ -216,7 +217,7 @@ it('sends registration.submitted with nextStep=approval for a type requiring app
     regMailsNotPushed('registration.confirmed');
 });
 
-it('sends registration.submitted with nextStep=pay for an instant on_payment type', function (): void {
+it('sends no registration.submitted for an instant on_payment type: payment confirms it (D-CHK-04)', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
@@ -226,9 +227,10 @@ it('sends registration.submitted with nextStep=pay for an instant on_payment typ
 
     app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsBilledSubmission());
 
-    $submitted = regMailsPushed('registration.submitted');
-    expect($submitted)->toHaveCount(1);
-    expect($submitted[0]->message->payload->toArray()['nextStep'])->toBe('pay');
+    // The buyer is sent to the checkout; "you still need to pay" before they
+    // have even seen it is the first of several mails to someone who may
+    // never pay, and `registration.confirmed` follows the payment.
+    regMailsNotPushed('registration.submitted');
 });
 
 it('sends registration.submitted with nextStep=invoice for an invoice-settled type that needs no approval', function (): void {
@@ -284,7 +286,10 @@ it('sends registration.rejected with the raw reasonCode as reason', function ():
         ->and($rejected[0]->message->payload->toArray()['reason'])->toBe('capacity');
 });
 
-it('sends registration.cancelled with cancelReason=cart_expired when a cart line dies', function (): void {
+it('sends no registration.cancelled when a cart line dies on a never-paid registration (D-CHK-03)', function (CartHoldEnded $reason): void {
+    // `cart_expired`: the buyer walked away. `cart_line_removed` (#220): they
+    // swapped the type in the cart, seconds before buying. Neither was ever a
+    // purchase, so neither is told their registration was cancelled.
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
@@ -293,20 +298,42 @@ it('sends registration.cancelled with cancelReason=cart_expired when a cart line
     $type = regMailsInstantOnPaymentType();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsBilledSubmission());
 
-    app(CancelPendingRegistrationForCart::class)->handle($brand->id, $registration->id, CartHoldEnded::Expired);
+    app(CancelPendingRegistrationForCart::class)->handle($brand->id, $registration->id, $reason);
+
+    expect($registration->fresh()->status)->toBe(RegistrationStatus::Cancelled)
+        ->and($registration->fresh()->reason_code)->toBe($reason->value);
+    regMailsNotPushed('registration.cancelled');
+})->with([
+    'cart_expired' => [CartHoldEnded::Expired],
+    'cart_line_removed' => [CartHoldEnded::Removed],
+]);
+
+it('still sends registration.cancelled with a cart reason when the registration was paid', function (CartHoldEnded $reason): void {
+    // The cart action refuses a paid registration, so this reaches the mail
+    // through `CancelRegistration` directly: the refund sentence must still go
+    // out, whatever the reason code says.
+    $brand = $this->withBrand();
+    $registrant = regMailsRecipient($brand->id);
+    Event::fake([RegistrationSettlementRequested::class]);
+    Queue::fake()->except(CallQueuedListener::class);
+
+    $type = regMailsInstantOnPaymentType();
+    $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsBilledSubmission());
+    $registration->forceFill(['payment_status' => PaymentStatus::Paid])->save();
+
+    app(CancelRegistration::class)->handle($registration, $registrant->id, $reason->value);
 
     $cancelled = regMailsPushed('registration.cancelled');
     expect($cancelled)->toHaveCount(1);
     $payload = $cancelled[0]->message->payload->toArray();
-    expect($payload['cancelReason'])->toBe('cart_expired')
-        ->and($payload['wasPaid'])->toBeFalse();
-});
+    expect($payload['cancelReason'])->toBe($reason->value)
+        ->and($payload['wasPaid'])->toBeTrue();
+})->with([
+    'cart_expired' => [CartHoldEnded::Expired],
+    'cart_line_removed' => [CartHoldEnded::Removed],
+]);
 
-it('sends registration.cancelled with cancelReason=cart_line_removed when the buyer removed the line (#220)', function (): void {
-    // The other trigger of the same path. It used to arrive as
-    // `cart_expired` however the line had died, so the buyer was told their
-    // reservation had expired about a line they had taken out of a cart
-    // that was still valid.
+it('still sends registration.cancelled to the buyer when an operator cancels an unpaid cart registration', function (): void {
     $brand = $this->withBrand();
     $registrant = regMailsRecipient($brand->id);
     Event::fake([RegistrationSettlementRequested::class]);
@@ -315,13 +342,11 @@ it('sends registration.cancelled with cancelReason=cart_line_removed when the bu
     $type = regMailsInstantOnPaymentType();
     $registration = app(SubmitRegistration::class)->handle($type, $registrant->id, regMailsBilledSubmission());
 
-    app(CancelPendingRegistrationForCart::class)->handle($brand->id, $registration->id, CartHoldEnded::Removed);
+    app(CancelRegistration::class)->handle($registration, (string) Str::ulid(), 'duplicate');
 
     $cancelled = regMailsPushed('registration.cancelled');
-    expect($cancelled)->toHaveCount(1);
-    $payload = $cancelled[0]->message->payload->toArray();
-    expect($payload['cancelReason'])->toBe('cart_line_removed')
-        ->and($payload['wasPaid'])->toBeFalse();
+    expect($cancelled)->toHaveCount(1)
+        ->and($cancelled[0]->message->payload->toArray()['cancelReason'])->toBe('operator');
 });
 
 it('sends registration.cancelled with cancelReason=registrant when the registrant cancels themselves', function (): void {

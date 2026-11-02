@@ -93,6 +93,7 @@ use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnRegistrationEnded;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnWaitlistOfferExpired;
+use Konventix\Commerce\Listeners\RemoveRegistrationEventOnRegistrationPurged;
 use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
 use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
@@ -197,6 +198,7 @@ use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
 use Konventix\Registration\Events\RegistrationCancelled;
+use Konventix\Registration\Events\RegistrationPurged;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
@@ -579,6 +581,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // The announce event is projection-only (backfill).
         Event::listen(RegistrationSubmitted::class, [ProjectRegistrationEvent::class, 'handleSubmitted']);
         Event::listen(RegistrationStandingAnnounced::class, [ProjectRegistrationEvent::class, 'handleStandingAnnounced']);
+        // D-CHK-06: the link of a purged abandoned checkout goes with it.
+        Event::listen(RegistrationPurged::class, RemoveRegistrationEventOnRegistrationPurged::class);
 
         // #360: the issued-admission read model the POS page polls after a
         // booking. The announce event is projection-only (backfill).
