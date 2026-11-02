@@ -110,9 +110,19 @@ class ProfileController
      */
     public function update(Request $request, ProfileUpdateData $data, ActionDispatcher $dispatcher): RedirectResponse
     {
-        $dispatcher->dispatch(UpdateOwnProfile::class, $request->user(), $data);
+        /** @var User $user */
+        $user = $request->user();
+        $previousEmail = (string) $user->email;
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
+        $dispatcher->dispatch(UpdateOwnProfile::class, $user, $data);
+
+        // A new address (not merely new letter case, #648) has a confirmation
+        // link on its way; say so instead of a bare "Profile updated.".
+        $addressChanged = mb_strtolower($previousEmail) !== mb_strtolower((string) $user->email);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $addressChanged
+            ? __('Profile updated. We sent a confirmation link to your new address.')
+            : __('Profile updated.')]);
 
         return to_route('profile.edit');
     }
