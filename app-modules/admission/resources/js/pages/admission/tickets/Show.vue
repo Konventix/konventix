@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
 import { ArrowLeft, CalendarPlus, ClipboardList, FileDown } from '@lucide/vue';
+import { computed } from 'vue';
 import MyTicketsController from '@/actions/Konventix/Admission/Http/Controllers/MyTicketsController';
 import TicketDownloadController from '@/actions/Konventix/Admission/Http/Controllers/TicketDownloadController';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { calendar } from '@/routes/event';
 import { show as showRegistration } from '@/routes/registration/mine';
-import TicketManagerRow from '../../../components/TicketManagerRow.vue';
 import TicketEventBand from '../../../components/TicketEventBand.vue';
 import TicketHolderBand from '../../../components/TicketHolderBand.vue';
+import TicketManagerRow from '../../../components/TicketManagerRow.vue';
 
 /**
  * One ticket, on screen (#292 §4.5): the event band with the banner, the
