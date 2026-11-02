@@ -152,6 +152,7 @@ use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\MediaOrigins;
 use Konventix\Platform\Storage\MediaStorageMigration;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
+use Konventix\Platform\Storage\ThemeFontStorageMigration;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\Theming\ThemeSelectionResolver;
 use Laravel\Octane\Events\RequestTerminated;
@@ -662,12 +663,14 @@ class PlatformServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The media library's files (ADR-0043). Platform owns the copier;
+     * The media library's files and the operator's font list (ADR-0043). Platform owns the copier;
      * each module describes and repoints its own records.
      */
     protected function registerStorageMigrations(): void
     {
-        $this->app->make(StorageMigrationRegistry::class)->register(new MediaStorageMigration);
+        $registry = $this->app->make(StorageMigrationRegistry::class);
+        $registry->register(new MediaStorageMigration);
+        $registry->register(new ThemeFontStorageMigration);
     }
 
     /**

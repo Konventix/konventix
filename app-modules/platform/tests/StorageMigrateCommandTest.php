@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\ThemeFont;
 
 /**
  * `storage:migrate` (ADR-0043): migration is a data operation, not a cutover.
@@ -130,4 +131,46 @@ it('refuses an unknown disk and a no-op move', function (): void {
         '--to' => 'media',
         '--no-interaction' => true,
     ])->assertFailed();
+});
+
+/**
+ * Theme fonts (0.37.0, #390): uploads that cannot be regenerated, each row
+ * naming its own disk. The font list is deployment-wide, so no brand is needed.
+ */
+it('moves theme fonts between disks and repoints their rows', function (): void {
+    Storage::fake('media');
+    Storage::fake('media_s3');
+
+    $font = ThemeFont::factory()->create(['disk' => 'media']);
+    $other = ThemeFont::factory()->create(['disk' => 'media_s3']);
+    Storage::disk('media')->put($font->path, 'woff2-bytes');
+
+    $this->artisan('storage:migrate', [
+        '--purpose' => 'theme-fonts',
+        '--from' => 'media',
+        '--to' => 'media_s3',
+        '--delete' => true,
+        '--no-interaction' => true,
+    ])->assertSuccessful();
+
+    expect($font->refresh()->disk)->toBe('media_s3')
+        ->and($other->refresh()->disk)->toBe('media_s3');
+    expect(Storage::disk('media_s3')->get($font->path))->toBe('woff2-bytes');
+    Storage::disk('media')->assertMissing($font->path);
+});
+
+it('leaves a theme font on its disk when the file is missing there', function (): void {
+    Storage::fake('media');
+    Storage::fake('media_s3');
+
+    $font = ThemeFont::factory()->create(['disk' => 'media']);
+
+    $this->artisan('storage:migrate', [
+        '--purpose' => 'theme-fonts',
+        '--from' => 'media',
+        '--to' => 'media_s3',
+        '--no-interaction' => true,
+    ])->assertFailed();
+
+    expect($font->refresh()->disk)->toBe('media');
 });

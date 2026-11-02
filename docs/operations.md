@@ -1634,8 +1634,12 @@ choose again. It is in the audit log as `platform.theme-choices.reset`.
   brand theme row wins on the way forward. Re-save the theme, or delete the
   brand theme row and re-run `themes:backfill`.
 - Fonts: a lost font file falls back silently to the platform font stack
-  (re-upload the font). `storage:migrate` and `storage:doctor` do not know
-  theme fonts — fonts stay on the disk recorded in their row.
+  (re-upload the font). `storage:migrate --purpose=theme-fonts --from=… --to=…`
+  moves the font files between disks and repoints the rows (same verified
+  copy, `--delete` and `--dry-run` as for media); new uploads follow
+  `MEDIA_DISK`. `storage:doctor` checks every font row: it fails when a
+  font's disk is no longer configured or its file is missing on the disk.
+  Theme stylesheets live in the database and are not part of either command.
 - S3 disks now carry a 5 s connect timeout, so a blackholed bucket endpoint
   fails fast instead of hanging the migrate Job.
 

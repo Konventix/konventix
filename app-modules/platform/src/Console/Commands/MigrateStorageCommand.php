@@ -40,7 +40,7 @@ use Throwable;
 class MigrateStorageCommand extends Command
 {
     protected $signature = 'storage:migrate
-        {--purpose= : What to move (media, invoices) — asked when omitted}
+        {--purpose= : What to move (media, invoices, theme-fonts) — asked when omitted}
         {--from= : Source disk}
         {--to= : Destination disk}
         {--delete : Delete each source file after its copy is verified}
@@ -136,7 +136,7 @@ class MigrateStorageCommand extends Command
 
         if (! $dryRun && $moved > 0 && $migration->configuredDisk() !== $to) {
             note(sprintf(
-                "New files still land on '%s'. Point %s_disk at '%s' to change that.",
+                "New files still land on '%s'. Point the disk setting for %s (see docs/operations.md) at '%s' to change that.",
                 $migration->configuredDisk(),
                 $migration->key(),
                 $to,

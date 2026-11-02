@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Konventix\Platform\Models\BrandStorageSetting;
+use Konventix\Platform\Storage\ChecksStoredFiles;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Throwable;
@@ -16,7 +17,7 @@ use Throwable;
  * Checks that storage is actually configured the way the deployment claims
  * (ADR-0043).
  *
- * Three things go wrong in practice, and each has a check here:
+ * Four things go wrong in practice, and each has a check here:
  *
  * 1. A disk cannot be written to or read back — credentials, endpoint,
  *    bucket name. Probed with a real write/read/size/delete round trip.
@@ -28,6 +29,10 @@ use Throwable;
  * 3. Records point at a disk that is no longer configured — the tail of a
  *    half-finished migration. Those files are unreadable, and only the
  *    owning module can count them.
+ *
+ * 4. A file is gone from a disk that still exists. Checked only for small
+ *    purposes that opt in ({@see ChecksStoredFiles}) — today the theme
+ *    fonts, which are uploads and fall back to the platform font silently.
  *
  * The `public/storage` symlink is checked too: without it a local media URL
  * does not 404, it 403s, because the request falls through to the signed
@@ -55,6 +60,7 @@ class StorageDoctorCommand extends Command
         }
 
         $this->checkRecordsPointAtConfiguredDisks($registry);
+        $this->checkFilesExist($registry);
 
         $this->newLine();
 
@@ -218,6 +224,24 @@ class StorageDoctorCommand extends Command
                     .'Re-add the disk definition, or migrate them with `storage:migrate`.',
                     $count,
                     $disk,
+                ));
+            }
+        }
+    }
+
+    private function checkFilesExist(StorageMigrationRegistry $registry): void
+    {
+        foreach ($registry->all() as $key => $migration) {
+            if (! $migration instanceof ChecksStoredFiles) {
+                continue;
+            }
+
+            foreach ($migration->recordsWithMissingFiles($this->disks) as $record) {
+                $this->reportFailure($key, sprintf(
+                    '%s (%s) is missing on its disk: %s — it cannot be served; re-upload it.',
+                    $record->label ?? $record->id,
+                    $record->id,
+                    implode(', ', $record->paths),
                 ));
             }
         }
