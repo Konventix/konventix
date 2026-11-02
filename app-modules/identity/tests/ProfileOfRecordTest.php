@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Enums\ProfileVisibility;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Platform\Models\Brand;
 
 /**
  * The `/settings/profile` form widened to the profile-of-record fields
@@ -170,4 +174,94 @@ it('explains the expected shape of a malformed social handle', function (): void
             'socialLinks.x' => 'X: the handle only, 1-15 letters, digits or _, without the @.',
             'socialLinks.website' => 'Website: a full address starting with http:// or https://.',
         ]);
+});
+
+/**
+ * #648: the account holder changing their own address gets the confirmation
+ * link on the new address, like the console path since #529.
+ */
+function profileVerifyLinks(): Collection
+{
+    return Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.verify-email',
+    );
+}
+
+it('mails one confirmation link to the new address on the brand host when the profile address changes', function (): void {
+    $this->withBrand(Brand::factory()->withDomain('sxlan.profile.test')->create());
+    $user = User::factory()->create(['email' => 'old@profile.test']);
+    Queue::fake();
+
+    $this->actingAs($user)
+        ->patch('http://sxlan.profile.test/settings/profile', validProfilePayload($user, ['email' => 'new@profile.test']))
+        ->assertRedirect();
+
+    $user->refresh();
+    expect($user->email)->toBe('new@profile.test')
+        ->and($user->email_verified_at)->toBeNull();
+
+    $links = profileVerifyLinks();
+    expect($links)->toHaveCount(1)
+        ->and($links->first()->message->recipientEmail)->toBe('new@profile.test')
+        ->and(parse_url($links->first()->message->payload->verifyUrl, PHP_URL_HOST))->toBe('sxlan.profile.test');
+});
+
+it('names the link in the toast after an address change and keeps the plain toast otherwise', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create(['email' => 'old@profile.test']);
+    Queue::fake();
+
+    $this->actingAs($user)
+        ->patch('/settings/profile', validProfilePayload($user, ['email' => 'new@profile.test']))
+        ->assertSessionHas('inertia.flash_data.toast.message', 'Profile updated. We sent a confirmation link to your new address.');
+
+    $this->actingAs($user->fresh())
+        ->patch('/settings/profile', validProfilePayload($user->fresh(), ['tagline' => 'Again']))
+        ->assertSessionHas('inertia.flash_data.toast.message', 'Profile updated.');
+});
+
+it('sends no link and keeps the verification when the profile is saved without an address change', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create();
+    Queue::fake();
+
+    $this->actingAs($user)
+        ->patch('/settings/profile', validProfilePayload($user))
+        ->assertRedirect();
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue()
+        ->and(profileVerifyLinks())->toHaveCount(0);
+});
+
+it('treats a change of letter case alone as the same address: stored, still verified, no link', function (): void {
+    $this->withBrand();
+    $user = User::factory()->create(['email' => 'soul@profile.test']);
+    Queue::fake();
+
+    $this->actingAs($user)
+        ->patch('/settings/profile', validProfilePayload($user, ['email' => 'Soul@profile.test']))
+        ->assertRedirect()
+        ->assertSessionHas('inertia.flash_data.toast.message', 'Profile updated.');
+
+    $user->refresh();
+    expect($user->email)->toBe('Soul@profile.test')
+        ->and($user->hasVerifiedEmail())->toBeTrue()
+        ->and(profileVerifyLinks())->toHaveCount(0);
+});
+
+it('lifts the undeliverable mark on a new address and sends exactly one link to it', function (): void {
+    $this->withBrand();
+    $user = User::factory()->undeliverable()->create(['email' => 'gone@profile.test']);
+    Queue::fake();
+
+    $this->actingAs($user)
+        ->patch('/settings/profile', validProfilePayload($user, ['email' => 'fresh@profile.test']))
+        ->assertRedirect();
+
+    expect($user->fresh()->isEmailUndeliverable())->toBeFalse();
+
+    $links = profileVerifyLinks();
+    expect($links)->toHaveCount(1)
+        ->and($links->first()->message->recipientEmail)->toBe('fresh@profile.test');
 });

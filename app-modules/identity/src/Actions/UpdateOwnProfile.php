@@ -24,6 +24,13 @@ use Konventix\Platform\Authorization\Capability;
  * models (contract event for read-model consumers, SPEC.md, ADR-0004,
  * carrying the current values so replays project idempotently), now after
  * the commit, under the actor who saved.
+ *
+ * A changed address also gets its confirmation link, sent after the commit
+ * like `UpdateUserAccount` does since #529 (#648): clearing the verification
+ * without mailing the new address left the person with a banner that read as
+ * if a link was already on its way. A change of letter case alone is the same
+ * address (U6 from #529, as in `User::booted()`), so it keeps the verification
+ * and sends nothing.
  */
 final class UpdateOwnProfile implements AuthorizesRows, AuthorizingAction
 {
@@ -41,7 +48,9 @@ final class UpdateOwnProfile implements AuthorizesRows, AuthorizingAction
 
     public function handle(User $user, ProfileUpdateData $data): User
     {
-        return DB::transaction(function () use ($user, $data): User {
+        $sendLink = false;
+
+        $user = DB::transaction(function () use ($user, $data, &$sendLink): User {
             $user->fill([
                 'name' => $data->name,
                 'email' => $data->email,
@@ -56,7 +65,10 @@ final class UpdateOwnProfile implements AuthorizesRows, AuthorizingAction
                 'locale' => $data->locale === '' ? null : $data->locale,
             ]);
 
-            if ($user->isDirty('email')) {
+            $sendLink = $user->isDirty('email')
+                && mb_strtolower((string) $user->email) !== mb_strtolower((string) $user->getOriginal('email'));
+
+            if ($sendLink) {
                 $user->email_verified_at = null;
             }
 
@@ -79,5 +91,11 @@ final class UpdateOwnProfile implements AuthorizesRows, AuthorizingAction
 
             return $user;
         });
+
+        if ($sendLink) {
+            $user->sendEmailVerificationNotification();
+        }
+
+        return $user;
     }
 }
