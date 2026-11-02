@@ -88,6 +88,7 @@ use Konventix\Competition\Listeners\RemoveLostTicketHolders;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
 use Konventix\Competition\Prizes\PrizeSponsorUsage;
+use Konventix\Competition\Proofs\ProofUploadReferences;
 use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
@@ -139,6 +140,7 @@ use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Media\UploadReferences;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -390,6 +392,11 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // guard. Not gated: a reference is a reference whatever the module
         // switch says.
         $this->app->tag([PrizeSponsorUsage::class], SponsorUsage::TAG);
+
+        // A proof is carried by a report or score entry column, not a
+        // `MediaUsage` row: Platform's unattached-upload sweep asks here
+        // before it deletes one (#426).
+        $this->app->tag([ProofUploadReferences::class], UploadReferences::TAG);
 
         // The room subjects' per-request answers (#116). Scoped for the same
         // reason: a singleton would answer one request's rooms in the next.

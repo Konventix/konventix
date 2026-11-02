@@ -1124,6 +1124,36 @@ so a typo stops the run instead of quietly backfilling nothing.
 not a backfill, and it invalidates whatever a reader has cached, so it is
 for a changed generator and nothing else.
 
+### Uploads nobody attached — `media:prune-unattached` (0.37.0, #426)
+
+A person can upload a protected file (a competition proof) and never attach
+it; until their erasure it used to live forever. The scheduler now runs
+`media:prune-unattached` daily at 03:40 (`withoutOverlapping(60)`), and it can
+be run by hand:
+
+```
+vendor/bin/sail artisan media:prune-unattached --dry-run
+vendor/bin/sail artisan media:prune-unattached [--days=7]
+```
+
+It deletes the database row and every stored file (original and variants) of
+a media item only when all of these hold: it is `protected` (public and
+library media are never touched), it is older than the grace period, it has
+no `MediaUsage` row from any module, and no module that keeps the media id in
+a column of its own reports it as carried (Competition's proofs, through the
+`konventix.upload-references` tag; a module whose check throws counts as "carried" and
+keeps the item). The grace period is `platform.media.unattached_upload_days`
+(env `UNATTACHED_UPLOAD_DAYS`, default 7); `--days` overrides it for one run
+and must be at least 1.
+
+`--dry-run` prints the counts a real run would produce and deletes nothing.
+Every run writes one log line (`Unattached uploads pruned.` or `... counted
+(dry run).`) with `candidates`, `deleted`, `referenced`, `failed`, `grace_days`
+and `dry_run`. It walks in chunks of 200, so a backlog is safe, and it is
+idempotent: a second run finds nothing. A file that could not be deleted
+makes the run exit with failure and logs a warning with the media id; the
+row is kept and the next run retries it.
+
 ## Live hub
 
 While an event runs, a participant who has been let in at the door gets a

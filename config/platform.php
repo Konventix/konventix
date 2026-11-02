@@ -44,4 +44,20 @@ return [
         'ttl' => (int) env('PAGE_CACHE_TTL', 60),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Unattached uploads
+    |--------------------------------------------------------------------------
+    |
+    | A protected upload with no MediaUsage row and no module row carrying
+    | it is deleted by `media:prune-unattached` (daily) once it is older than
+    | this many days (#426). An upload is stored before the row that will
+    | carry it, so the period must outlast any form a person leaves open.
+    |
+    */
+
+    'media' => [
+        'unattached_upload_days' => (int) env('UNATTACHED_UPLOAD_DAYS', 7),
+    ],
+
 ];
