@@ -10,6 +10,46 @@ import entrancePrecache from './resources/js/entrance/precache.json' with { type
 import entranceManifest from './resources/js/entrance/webmanifest.json' with { type: 'json' };
 
 export default defineConfig({
+    build: {
+        rolldownOptions: {
+            output: {
+                // Rolldown's automatic splitting gives every shared module its
+                // own chunk. The console's component library (reka-ui
+                // primitives, shadcn-style wrappers, icons) is thousands of
+                // tiny modules, and each page's `@vite` call preloaded the
+                // closure of all of them: 346 `modulepreload` tags and a
+                // 13 KB `Link` header per response (#460). Grouping them into
+                // a few chunks keeps the same bytes but a handful of requests.
+                // Not recursive: the entrance client shares helpers with the
+                // console, and pulling those into a group would drag the whole
+                // group into the door tablet's precache (the Vue runtime, the
+                // entrance client and the lazy QR decoder keep default
+                // splitting; precache.json matches them by name). The
+                // wayfinder route files stay ungrouped on purpose: one chunk
+                // of all of them costs every public page ~400 KB it does not
+                // use.
+                codeSplitting: {
+                    groups: [
+                        {
+                            name: 'vendor-reka',
+                            includeDependenciesRecursively: false,
+                            test: /node_modules\/(reka-ui|@floating-ui)\//,
+                        },
+                        {
+                            name: 'ui',
+                            includeDependenciesRecursively: false,
+                            test: /resources\/js\/components\/ui\//,
+                        },
+                        {
+                            name: 'vendor-icons',
+                            includeDependenciesRecursively: false,
+                            test: /node_modules\/@lucide\//,
+                        },
+                    ],
+                },
+            },
+        },
+    },
     plugins: [
         laravel({
             // The second entry is the offline entrance client (ADR-0002's one
@@ -21,6 +61,12 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/js/app.ts',
                 'resources/js/entrance/entrance-client.ts',
+                // The brand-facing shell is an entry so the manifest always
+                // keys it by source path: settings/Index.vue also imports it
+                // statically, and a module that is both lazy and shared
+                // otherwise ends up in an anonymous chunk that app.blade.php
+                // cannot name in `@vite` (#460).
+                'resources/js/layouts/AppTopbarLayout.vue',
             ],
             refresh: true,
             fonts: [

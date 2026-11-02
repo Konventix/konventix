@@ -59,6 +59,7 @@
             'resources/css/app.css',
             'resources/js/app.ts',
             \Konventix\Platform\Modules\InertiaPageChunk::path($page['component']),
+            ...\Konventix\Platform\Modules\InertiaPageChunk::layoutPaths($page['component']),
         ])))
 
         {{--

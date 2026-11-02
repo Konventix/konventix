@@ -3,10 +3,6 @@ import { createInertiaApp, http, router } from '@inertiajs/vue3';
 import { configureEcho } from '@laravel/echo-vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
-import AdminLayout from '@/layouts/AdminLayout.vue';
-import AppTopbarLayout from '@/layouts/AppTopbarLayout.vue';
-import AuthLayout from '@/layouts/AuthLayout.vue';
-import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { followThemeSelection } from '@/lib/brandTheme';
 import { configureDateTime } from '@/lib/datetime';
 import { brandNameOf, documentTitle } from '@/lib/documentTitle';
@@ -89,6 +85,53 @@ for (const [path, loader] of Object.entries(modulePages)) {
     pageLoaders.set(name, loader);
 }
 
+type LayoutKind = 'admin' | 'auth' | 'settings' | 'topbar';
+
+/**
+ * The shells are loaded on demand (#460). Imported statically they all ended
+ * up in the entry chunk, so every page — a public landing page included —
+ * preloaded the operator console's sidebar, its nav and its dialogs: 346
+ * `modulepreload` tags per page. Now a page pulls in only its own shell.
+ */
+const layoutLoaders: Record<LayoutKind, () => Promise<unknown[]>> = {
+    admin: async () => [(await import('@/layouts/AdminLayout.vue')).default],
+    auth: async () => [(await import('@/layouts/AuthLayout.vue')).default],
+    settings: async () => {
+        const [topbar, settings] = await Promise.all([
+            import('@/layouts/AppTopbarLayout.vue'),
+            import('@/layouts/settings/Layout.vue'),
+        ]);
+
+        return [topbar.default, settings.default];
+    },
+    topbar: async () => [
+        (await import('@/layouts/AppTopbarLayout.vue')).default,
+    ],
+};
+
+const loadedLayouts = new Map<LayoutKind, unknown[]>();
+
+function layoutKindFor(name: string): LayoutKind {
+    switch (true) {
+        case name.startsWith('admin/'):
+            return 'admin';
+        case name.startsWith('auth/'):
+            return 'auth';
+        case name.startsWith('settings/'):
+            return 'settings';
+        default:
+            return 'topbar';
+    }
+}
+
+async function loadLayout(name: string): Promise<void> {
+    const kind = layoutKindFor(name);
+
+    if (!loadedLayouts.has(kind)) {
+        loadedLayouts.set(kind, await layoutLoaders[kind]());
+    }
+}
+
 /**
  * Two shells, and a page belongs to exactly one of them: the operator
  * console keeps its sidebar (ADR-0029), every brand-facing page — landing
@@ -109,18 +152,14 @@ for (const [path, loader] of Object.entries(modulePages)) {
  * default, so opting out of the shell entirely is no longer expressible —
  * nothing needs it, since the bare-page cases are auth pages, which have a
  * shell of their own.
+ *
+ * `settings/` pages stack the topbar and the settings nav. `resolve()` has
+ * awaited `loadLayout` for this page by the time Inertia asks (#460).
  */
 function layoutFor(name: string) {
-    switch (true) {
-        case name.startsWith('admin/'):
-            return AdminLayout;
-        case name.startsWith('auth/'):
-            return AuthLayout;
-        case name.startsWith('settings/'):
-            return [AppTopbarLayout, SettingsLayout];
-        default:
-            return AppTopbarLayout;
-    }
+    const layouts = loadedLayouts.get(layoutKindFor(name)) ?? [];
+
+    return layouts.length === 1 ? layouts[0] : layouts;
 }
 
 /**
@@ -168,6 +207,7 @@ createInertiaApp({
         const [component, catalogsLoaded] = await Promise.all([
             loader(),
             loadCatalogs(localeChain),
+            loadLayout(name),
         ]);
 
         // A client-side visit may arrive in another language (ADR-0068 §4);

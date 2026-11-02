@@ -32,4 +32,26 @@ class InertiaPageChunk
 
         return ltrim(str_replace(base_path(), '', $matches[0]), '/');
     }
+
+    /**
+     * The shell chunks (#460) a page wears, mirror of `layoutKindFor` in
+     * resources/js/app.ts. The client loads them on demand after the page
+     * resolves; listing them in `@vite` as well lets the browser fetch them in
+     * parallel with the page chunk instead of one round trip behind it, while
+     * a page still preloads only its own shell rather than all four.
+     *
+     * @return list<string>
+     */
+    public static function layoutPaths(string $component): array
+    {
+        return match (true) {
+            str_starts_with($component, 'admin/') => ['resources/js/layouts/AdminLayout.vue'],
+            str_starts_with($component, 'auth/') => ['resources/js/layouts/AuthLayout.vue'],
+            str_starts_with($component, 'settings/') => [
+                'resources/js/layouts/AppTopbarLayout.vue',
+                'resources/js/layouts/settings/Layout.vue',
+            ],
+            default => ['resources/js/layouts/AppTopbarLayout.vue'],
+        };
+    }
 }
