@@ -249,3 +249,26 @@ it('keeps notifying the rest of a batch when one recipient fails with a non-runt
         ->and(couponNoticeChannels((string) $broken->getKey()))->toBe([])
         ->and(couponNoticeChannels((string) $fine->getKey()))->toBe(['in_app', 'mail']);
 });
+
+it('tells only the people a later batch gave a new code, when it also names somebody who already has one (#443)', function (): void {
+    $brand = $this->withBrand();
+    $coupon = couponNoticeCoupon($brand);
+    $erika = couponNoticeRecipient($brand);
+    $max = couponNoticeRecipient($brand);
+
+    IssuePersonalCouponCodesJob::dispatchSync((string) $coupon->getKey(), (string) $brand->getKey(), [(string) $erika->getKey()], true);
+    $erikasCode = CouponCode::withoutBrandScope()->where('coupon_id', $coupon->getKey())->sole()->code;
+
+    // Mixed batch: Erika already holds a code, Max is new.
+    IssuePersonalCouponCodesJob::dispatchSync((string) $coupon->getKey(), (string) $brand->getKey(), [(string) $erika->getKey(), (string) $max->getKey()], true);
+
+    $codes = CouponCode::withoutBrandScope()->where('coupon_id', $coupon->getKey())->get();
+
+    expect($codes)->toHaveCount(2)
+        ->and($codes->firstWhere('owner_user_id', $erika->getKey())->code)->toBe($erikasCode)
+        // One in-app and one mail row each: Erika is not told a second time.
+        ->and(couponNoticeChannels((string) $erika->getKey()))->toBe(['in_app', 'mail'])
+        ->and(couponNoticeChannels((string) $max->getKey()))->toBe(['in_app', 'mail'])
+        ->and(MessageRecord::withoutBrandScope()->where('recipient_id', $max->getKey())->where('template_key', CouponIssuedNotices::TEMPLATE)->first()->payload['code'])
+        ->toBe($codes->firstWhere('owner_user_id', $max->getKey())->code);
+});

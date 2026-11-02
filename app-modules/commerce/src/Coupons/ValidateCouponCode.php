@@ -80,14 +80,46 @@ final class ValidateCouponCode
     {
         $now = now();
 
-        return $this->codes($brandId)
+        $codes = $this->codes($brandId)
             ->where('coupon_codes.owner_user_id', $userId)
             ->whereNull('coupon_codes.disabled_at')
             ->whereIn('coupon_codes.coupon_id', $this->usableCouponIds($now))
             ->orderBy('coupon_codes.created_at')
             ->orderBy('coupon_codes.id')
-            ->get()
-            ->filter(fn (CouponCode $code): bool => ! $this->exhausted($code->coupon, $code) && ! $this->exhaustedFor($code->coupon, $userId))
+            ->get();
+
+        if ($codes->isEmpty()) {
+            return $codes;
+        }
+
+        // Three grouped counts for the whole list instead of up to three per
+        // code (the page lists every code a person holds). The same rule as
+        // `exhausted()` / `exhaustedFor()`, applied to a batch.
+        $couponIds = $codes->pluck('coupon_id')->unique()->values()->all();
+        $codeIds = $codes->modelKeys();
+
+        $byCoupon = $this->uses()->whereIn('coupon_redemptions.coupon_id', $couponIds)
+            ->groupBy('coupon_redemptions.coupon_id')
+            ->selectRaw('coupon_redemptions.coupon_id as group_id, count(*) as uses')
+            ->pluck('uses', 'group_id');
+        $byCode = $this->uses()->whereIn('coupon_redemptions.coupon_code_id', $codeIds)
+            ->groupBy('coupon_redemptions.coupon_code_id')
+            ->selectRaw('coupon_redemptions.coupon_code_id as group_id, count(*) as uses')
+            ->pluck('uses', 'group_id');
+        $byPerson = $this->uses()->whereIn('coupon_redemptions.coupon_id', $couponIds)
+            ->where('coupon_redemptions.payer_user_id', $userId)
+            ->groupBy('coupon_redemptions.coupon_id')
+            ->selectRaw('coupon_redemptions.coupon_id as group_id, count(*) as uses')
+            ->pluck('uses', 'group_id');
+
+        return $codes
+            ->filter(static function (CouponCode $code) use ($byCoupon, $byCode, $byPerson): bool {
+                $coupon = $code->coupon;
+
+                return ! ($coupon->max_uses !== null && (int) ($byCoupon[$coupon->id] ?? 0) >= $coupon->max_uses)
+                    && ! ($code->max_uses !== null && (int) ($byCode[$code->getKey()] ?? 0) >= $code->max_uses)
+                    && ! ($coupon->max_uses_per_person !== null && (int) ($byPerson[$coupon->id] ?? 0) >= $coupon->max_uses_per_person);
+            })
             ->values();
     }
 

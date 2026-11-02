@@ -22,10 +22,9 @@ use Konventix\Commerce\Actions\RestoreCartLine;
 use Konventix\Commerce\Cart\ProductPageUrls;
 use Konventix\Commerce\Coupons\CartPricing;
 use Konventix\Commerce\Coupons\CouponCheck;
+use Konventix\Commerce\Coupons\CouponOffers;
 use Konventix\Commerce\Coupons\PricedCart;
-use Konventix\Commerce\Coupons\ValidateCouponCode;
 use Konventix\Commerce\Data\AddToCartData;
-use Konventix\Commerce\Data\AvailableCouponData;
 use Konventix\Commerce\Data\CartCouponData;
 use Konventix\Commerce\Data\CartData;
 use Konventix\Commerce\Data\CartLineData;
@@ -94,7 +93,7 @@ final class CartController
         private readonly CheckoutConsentSlots $consentSlots,
         private readonly OfferedSettlementAccounts $offered,
         private readonly CartPricing $cartPricing,
-        private readonly ValidateCouponCode $coupons,
+        private readonly CouponOffers $offers,
         private readonly CartFulfillment $fulfillment,
         private readonly DescribeFulfillment $describeFulfillment,
         private readonly DefaultPaymentMethod $defaults,
@@ -196,12 +195,8 @@ final class CartController
         // D-CPN-08 / D-CPN-14: personal codes are offered, not applied; the
         // field itself shows only where typing a code could help.
         $appliedIds = $priced === null ? [] : array_map(static fn (CouponCode $code): string => (string) $code->getKey(), $priced->appliedCodes);
-        $available = $priced === null ? [] : array_values($this->coupons
-            ->availablePersonalCodes($brand->id, (string) $request->user()->getAuthIdentifier())
-            ->reject(static fn (CouponCode $code): bool => in_array((string) $code->getKey(), $appliedIds, true))
-            ->map(static fn (CouponCode $code): AvailableCouponData => AvailableCouponData::ofCode($code, $currency))
-            ->all());
-        $acceptsCodes = $priced !== null && ($available !== [] || $this->coupons->acceptsSharedCodes($brand->id));
+        $available = $priced === null ? [] : $this->offers->personalForCart($brand->id, (string) $request->user()->getAuthIdentifier(), $currency, $appliedIds);
+        $acceptsCodes = $priced !== null && ($available !== [] || $this->offers->brandHasShareableCodes($brand->id));
 
         $accounts = $this->offeredAccounts($brand->id, $cart, $lines, $variantsById);
         // #619: invoice beside the accounts, where every line lists it.
