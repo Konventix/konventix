@@ -13,17 +13,16 @@ use Konventix\Commerce\Actions\RecordPaymentFailure;
 use Konventix\Commerce\Actions\RecordPaymentReversal;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Actions\RecordProviderTransactionId;
-use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\SettlementInstructions;
@@ -32,13 +31,9 @@ use Konventix\Commerce\Settlement\Stripe\StripeReversalCatchUp;
 use Konventix\Commerce\Settlement\Stripe\StripeSessionNotFoundException;
 use Konventix\Commerce\Settlement\Stripe\StripeSettlementAdapter;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
-use Konventix\Platform\Permissions\PermissionHolders;
 use LogicException;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -517,6 +512,7 @@ final class ReconcilePayments extends Command
 
         $this->notifyOperators(
             $payment,
+            'vanished',
             sprintf('Zahlung durch Abgleich aufgelöst: Bestellung %s', $this->orderNumberShort($payment)),
             'Der Zahlungsanbieter kennt die Checkout-Session dieser Zahlung nicht mehr; die zugehörige Bestellung war '
             .'bereits storniert oder erstattet. Der regelmäßige Abgleich hat die Zahlung auf "expired" gesetzt.',
@@ -896,6 +892,7 @@ final class ReconcilePayments extends Command
 
         $this->notifyOperators(
             $payment,
+            'reversal:'.$reversal->id,
             sprintf('Rückbuchung durch Abgleich gefunden: Bestellung %s', $this->orderNumberShort($payment)),
             sprintf(
                 'Der Provider meldet eine Rückbuchung (%s), zu der keine Benachrichtigung eingegangen ist. Der regelmäßige Abgleich hat sie nachgetragen.',
@@ -936,6 +933,7 @@ final class ReconcilePayments extends Command
 
         $this->notifyOperators(
             $payment,
+            'corrected:'.$newState,
             sprintf('Zahlung durch Abgleich korrigiert: Bestellung %s', $this->orderNumberShort($payment)),
             sprintf(
                 'Der Provider meldet den Zustand "%s"; die Benachrichtigung ist nie eingegangen. Der regelmäßige Abgleich hat die Zahlung auf "%s" gesetzt.',
@@ -948,42 +946,28 @@ final class ReconcilePayments extends Command
     /**
      * ADR-0057 point 8's operator notice, composed the way
      * `NotifyOperatorsOnPaymentFailed` composes its own — same topic, same
-     * template, same absolute admin link. Written here rather than in a
-     * listener because a sweep is not an event: the fact worth telling an
-     * operator is that the *notification path* is lossy, which no domain
-     * event carries.
+     * template, same absolute admin link — and raised as
+     * `commerce.payment-reconciled` on Messaging's chains (D-NTF-09, #649
+     * AP5). Written here rather than in a listener because a sweep is not an
+     * event: the fact worth telling an operator is that the *notification
+     * path* is lossy, which no domain event carries.
+     *
+     * Dedupe key `payment-reconciled:{paymentId}:{what}` — `vanished`,
+     * `corrected:{state}` or `reversal:{reversalId}`: the hourly pass that
+     * finds the same correction again is no new notice, a different finding
+     * on the same payment is.
      */
-    private function notifyOperators(Payment $payment, string $title, string $detail): void
+    private function notifyOperators(Payment $payment, string $what, string $title, string $detail): void
     {
-        $sendMessage = app(SendMessage::class);
-        $holders = app(PermissionHolders::class)
-            ->userIdsWithPermission($payment->brand_id, Permission::ManageProducts->value);
-
-        $url = app(AdminUrl::class)->to($payment->brand_id, 'admin.orders.show', ['order' => $payment->order_id]);
-
-        foreach ($holders as $userId) {
-            try {
-                $sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: OperationsNoticeKind::PaymentReconciled,
-                        title: $title,
-                        detail: $detail,
-                        url: $url,
-                    ),
-                    brandId: $payment->brand_id,
-                    topicKey: 'commerce.operations',
-                    urgent: true,
-                ));
-            } catch (RuntimeException $exception) {
-                Log::warning('Reconciliation operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'payment_id' => $payment->id,
-                    'reason' => $exception->getMessage(),
-                ]);
-            }
-        }
+        app(OperationsNotices::class)->raiseNotice(
+            OperationsNoticeKind::PaymentReconciled,
+            $payment->brand_id,
+            $payment->id,
+            "{$payment->id}:{$what}",
+            $title,
+            $detail,
+            app(AdminUrl::class)->to($payment->brand_id, 'admin.orders.show', ['order' => $payment->order_id]),
+        );
     }
 
     private function orderNumberShort(Payment $payment): string

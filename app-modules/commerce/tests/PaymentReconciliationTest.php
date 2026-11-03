@@ -257,6 +257,12 @@ function reconciliationTestStripeSettled(): array
     return [$order, $payment];
 }
 
+/**
+ * The brand's shop manager and the operator's console admin. Returns the
+ * admin: since #649 AP5 a reconciliation notice is a `commerce.payment-reconciled`
+ * notice on Messaging's chains, whose stage 1 is the admins (D-NTF-06); the
+ * shop manager is stage 2, four hours later, and must not be paged at once.
+ */
 function reconciliationTestOperator(string $brandId): User
 {
     PermissionModel::query()->firstOrCreate(['name' => 'commerce.manage-products', 'guard_name' => 'web']);
@@ -283,7 +289,7 @@ function reconciliationTestOperator(string $brandId): User
         'brand_id' => $brandId,
     ]);
 
-    return $user;
+    return commerceNoticeAdmin($brandId);
 }
 
 it('settles a pending Stripe payment the webhook never reported', function (): void {
@@ -532,7 +538,7 @@ it('finds an Unzer chargeback on a settled payment through the stored transactio
         ->and($order->refresh()->status)->toBe(OrderStatus::PaymentReversed);
 });
 
-it('tells the shop operators that reconciliation, not the webhook, found the payment', function (): void {
+it('tells the operator admins through the chain that reconciliation, not the webhook, found the payment', function (): void {
     [, $payment] = reconciliationTestStripePending();
     $holder = reconciliationTestOperator($payment->brand_id);
 
@@ -553,6 +559,13 @@ it('tells the shop operators that reconciliation, not the webhook, found the pay
             && $job->message->recipientId === $holder->id
             && $payload['kind'] === 'payment-reconciled';
     });
+
+    $notice = commerceRaisedNotices('commerce.payment-reconciled')->sole();
+
+    expect(commerceNoticeRecipients())->toBe([$holder->id])
+        ->and($notice->subject_type)->toBe('commerce.payment')
+        ->and($notice->subject_id)->toBe($payment->id)
+        ->and($notice->dedupe_key)->toBe('payment-reconciled:'.$payment->id.':corrected:succeeded');
 });
 
 it('fails a pending Stripe payment whose asynchronous attempt was refused', function (): void {

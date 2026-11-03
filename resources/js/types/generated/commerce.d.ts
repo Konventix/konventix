@@ -824,7 +824,8 @@ declare namespace Konventix {
                 | 'unit-refund-failed'
                 | 'sweep-cancelled-unsettled'
                 | 'legacy-payment-reversal'
-                | 'deferred-order-placed';
+                | 'deferred-order-placed'
+                | 'checkout-abandoned';
             export type OrderStatus =
                 | 'pending'
                 | 'paid'

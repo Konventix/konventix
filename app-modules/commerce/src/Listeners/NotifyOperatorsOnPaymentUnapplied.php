@@ -4,18 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
-use Illuminate\Support\Facades\Log;
-use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
-use Konventix\Platform\Permissions\PermissionHolders;
-use RuntimeException;
 
 /**
  * ADR-0057 point 9 / #6: money arrived for an order the checkout-grace
@@ -24,7 +18,11 @@ use RuntimeException;
  * prefer to reinstate the registration while the quota allows, or to refund
  * through the payment's own account. This notice is what puts that decision
  * in front of a human, on the same `commerce.operations` topic every other
- * shop-operator notice uses.
+ * shop-operator notice uses — since 0.37.0 as `commerce.payment-unapplied` on
+ * Messaging's chains (D-NTF-09, #649 AP5), about the payment.
+ *
+ * Dedupe key `payment-unapplied:{paymentId}`: the money arrived once, so a
+ * redelivered event or a reconciliation that finds it again is no new notice.
  *
  * No payer mail: telling the payer "your money arrived and we did nothing
  * with it" before an operator has decided would be worse than saying
@@ -33,8 +31,7 @@ use RuntimeException;
 final class NotifyOperatorsOnPaymentUnapplied
 {
     public function __construct(
-        private readonly SendMessage $sendMessage,
-        private readonly PermissionHolders $permissionHolders,
+        private readonly OperationsNotices $notices,
         private readonly AdminUrl $adminUrl,
     ) {}
 
@@ -59,34 +56,6 @@ final class NotifyOperatorsOnPaymentUnapplied
 
         $url = $this->adminUrl->to($event->brandId, 'admin.orders.show', ['order' => $order->id]);
 
-        $holders = $this->permissionHolders->userIdsWithPermission($event->brandId, Permission::ManageProducts->value);
-
-        foreach ($holders as $userId) {
-            try {
-                $this->sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: OperationsNoticeKind::PaymentUnapplied,
-                        title: $title,
-                        detail: $detail,
-                        url: $url,
-                    ),
-                    brandId: $event->brandId,
-                    topicKey: 'commerce.operations',
-                    // Money nobody has applied is worth an immediate nudge:
-                    // the quota that would let the registration be
-                    // reinstated does not wait for a digest.
-                    urgent: true,
-                ));
-            } catch (RuntimeException $exception) {
-                Log::warning('Unapplied-payment operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'order_id' => $order->id,
-                    'payment_id' => $event->paymentId,
-                    'reason' => $exception->getMessage(),
-                ]);
-            }
-        }
+        $this->notices->raiseNotice(OperationsNoticeKind::PaymentUnapplied, $event->brandId, $event->paymentId, $event->paymentId, $title, $detail, $url);
     }
 }
