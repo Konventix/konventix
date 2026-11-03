@@ -32,12 +32,14 @@ final class MyTicketData extends Data
         public readonly string $state,
         /** Who holds it, for the "tickets you manage" list (#292); null while unassigned or until the projection knows the handle. */
         public readonly ?string $holderUsername = null,
+        /** Nobody holds it and its event is still open: the list offers "Assign" (#650). False once the event is over (ADR-0092). */
+        public readonly bool $assignable = false,
     ) {}
 
     /**
      * Named `of*` rather than `from*` (.ai/rules/data.md).
      */
-    public static function ofModel(Admission $admission, ?string $eventName, ?string $eventSlug = null, ?string $holderUsername = null): self
+    public static function ofModel(Admission $admission, ?string $eventName, ?string $eventSlug = null, ?string $holderUsername = null, bool $assignable = false): self
     {
         return new self(
             id: $admission->getKey(),
@@ -47,6 +49,7 @@ final class MyTicketData extends Data
             role: $admission->role,
             state: $admission->state->value,
             holderUsername: $holderUsername,
+            assignable: $assignable,
         );
     }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, usePage } from '@inertiajs/vue3';
 import { ArrowLeft, CalendarPlus, ClipboardList, FileDown } from '@lucide/vue';
+import { computed } from 'vue';
 import MyTicketsController from '@/actions/Konventix/Admission/Http/Controllers/MyTicketsController';
 import TicketDownloadController from '@/actions/Konventix/Admission/Http/Controllers/TicketDownloadController';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
@@ -8,6 +9,7 @@ import { calendar } from '@/routes/event';
 import { show as showRegistration } from '@/routes/registration/mine';
 import TicketEventBand from '../../../components/TicketEventBand.vue';
 import TicketHolderBand from '../../../components/TicketHolderBand.vue';
+import TicketManagerRow from '../../../components/TicketManagerRow.vue';
 
 /**
  * One ticket, on screen (#292 §4.5): the event band with the banner, the
@@ -21,6 +23,12 @@ import TicketHolderBand from '../../../components/TicketHolderBand.vue';
  *
  * The two file links are plain anchors, not Inertia `<Link>`s — they
  * stream a download, and an Inertia visit would expect a page back.
+ *
+ * A manager whose ticket nobody holds yet also gets the assign prompt (#650):
+ * the same row the registration page shows, with the same endpoints, so
+ * "This one is mine" and "Invite" are one click from "My tickets". `assign`
+ * is null for a holder and for a held ticket; once the event is over the row
+ * says so and offers nothing (ADR-0092).
  *
  * The manager also gets the way back to the registration the ticket came
  * from — `registration.mine.show` is the registrant's own page, so a
@@ -51,6 +59,7 @@ type Props = {
     doorCode: string;
     seat: Konventix.Admission.Data.TicketSeatData | null;
     registrationId: string | null;
+    assign: Konventix.Admission.Data.TicketManagerData | null;
     slots: {
         module: string;
         component: string;
@@ -59,6 +68,12 @@ type Props = {
 };
 
 const props = defineProps<Props>();
+
+const assignRow = computed(() => props.assign?.admissions[0] ?? null);
+const assignError = computed(
+    () =>
+        (usePage().props.errors as Record<string, string> | undefined)?.holder,
+);
 </script>
 
 <template>
@@ -140,5 +155,32 @@ const props = defineProps<Props>();
                 </template>
             </footer>
         </article>
+
+        <section
+            v-if="props.assign && assignRow"
+            id="assign"
+            class="mt-6 flex flex-col gap-3"
+            aria-labelledby="ticket-assign"
+        >
+            <h2 id="ticket-assign" class="text-lg font-medium">
+                {{ $t('This ticket is not assigned to anyone yet') }}
+            </h2>
+            <p v-if="!props.assign.eventClosed" class="text-sm text-text-muted">
+                {{
+                    $t(
+                        'Claim it for yourself or invite the person it is for. Each ticket admits one person.',
+                    )
+                }}
+            </p>
+            <ul class="flex flex-col gap-3">
+                <TicketManagerRow
+                    :admission="assignRow"
+                    :manager-holds-one="props.assign.holdsOne"
+                    :event-closed="props.assign.eventClosed"
+                    :error="assignError"
+                    hide-ticket-link
+                />
+            </ul>
+        </section>
     </div>
 </template>

@@ -31,6 +31,7 @@ Einlass regelt, wer vor Ort sein darf. Aus jeder bestätigten Anmeldung entstehe
 **Ein Ticket weitergeben (Käufer:in)**
 
 1. **Meine Anmeldungen**, Anmeldung öffnen. Bei jedem Ticket: **Das ist meins**, oder **Einladen** per E-Mail (**Einladung senden**) beziehungsweise per **Link zum Kopieren erstellen**.
+   Das geht auch über **Meine Tickets**: Unter **Tickets, die du verwaltest** öffnet **Zuweisen** das Ticket, und ein Ticket ohne Inhaber:in bietet dort direkt dieselben beiden Möglichkeiten. Ist die Veranstaltung vorbei, wird keine Aktion mehr angeboten.
 2. Die eingeladene Person öffnet den Link und wählt **Dieses Ticket übernehmen**. **Zurückziehen** nimmt eine Einladung zurück, **Zurücknehmen** das Ticket selbst, solange der Einlass es nicht angenommen hat.
 
 **Den Eingang einrichten**
