@@ -403,9 +403,9 @@ it('logs a warning and sends nothing when a failed payment has no payer', functi
         failedAt: now()->toIso8601String(),
     ));
 
-    // No permission holders are set up on this brand, so the operators'
-    // notice (which runs regardless of the payer) pushes nothing either —
-    // the assertion covers both listeners on `PaymentFailed`.
+    // Nobody holds a capability of the notice chain's stage 1 here, so the
+    // orga's notice (which is raised regardless of the payer) pushes nothing
+    // either — the assertion covers both listeners on `PaymentFailed`.
     Queue::assertNotPushed(SendQueuedMessage::class);
 
     Log::shouldHaveReceived('warning')
@@ -413,16 +413,18 @@ it('logs a warning and sends nothing when a failed payment has no payer', functi
             && $context['order_id'] === $order->id);
 });
 
-it('reaches exactly the permission holders with a stock-exhausted operations notice, with an absolute admin link', function (): void {
+it('raises one stock-exhausted notice that reaches the operator admins at once, not the shop managers, with an absolute admin link', function (): void {
     $operator = Operator::factory()->create(['admin_host' => 'admin.orders-mails.test']);
     $brand = $this->withBrand(Brand::factory()->for($operator)->create());
 
     $product = Product::factory()->create(['name' => 'Con Shirt']);
     $variant = ProductVariant::factory()->create(['product_id' => $product->id, 'label' => 'L']);
 
+    $admin = commerceNoticeAdmin($brand->id);
+    // Before 0.37.0 every holder of `commerce.manage-products` was paged at
+    // once; now the brand's shop managers are stage 2, after 240 minutes
+    // (D-NTF-06), and a holder of another capability never.
     $holder = orderMailsOperator($brand->id);
-    // Holds a different capability on the same brand — not a holder of
-    // `commerce.manage-products`, so must not receive the notice.
     orderMailsOperator($brand->id, ['commerce.view-orders'], 'Viewer');
 
     Queue::fake()->except(CallQueuedListener::class);
@@ -434,17 +436,23 @@ it('reaches exactly the permission holders with a stock-exhausted operations not
         exhaustedAt: now()->toIso8601String(),
     ));
 
+    $notice = commerceRaisedNotices('commerce.stock-exhausted')->sole();
+
+    expect($notice->subject_type)->toBe('commerce.product-variant')
+        ->and($notice->subject_id)->toBe($variant->id)
+        ->and($notice->dedupe_key)->toStartWith('stock-exhausted:'.$variant->id.':');
+
     // `commerce.operations`'s two default channels (mail, in-app) each
     // produce their own envelope (`SendMessage::channelsFor()`), so one
-    // holder yields two jobs here — both must be that holder's, none the
-    // non-holder's.
+    // admin yields two jobs here — both must be that admin's.
     $notices = Queue::pushed(
         SendQueuedMessage::class,
         fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice',
     );
 
     expect($notices)->toHaveCount(2)
-        ->and($notices->pluck('message.recipientId')->unique()->all())->toBe([$holder->id]);
+        ->and(commerceNoticeRecipients())->toBe([$admin->id])
+        ->and(commerceNoticeRecipients())->not->toContain($holder->id);
 
     $payload = $notices->first()->message->payload->toArray();
     $adminBase = app(OperatorSettings::class)->adminBaseUrlForBrand($brand->id);
@@ -457,8 +465,9 @@ it('reaches exactly the permission holders with a stock-exhausted operations not
         ->and($notices->first()->message->urgent)->toBeTrue();
 });
 
-it('reaches the permission holders with a payment-failed operations notice', function (): void {
+it('raises a payment-failed notice that reaches the operator admins', function (): void {
     $brand = $this->withBrand();
+    $admin = commerceNoticeAdmin($brand->id);
     $holder = orderMailsOperator($brand->id);
     Queue::fake()->except(CallQueuedListener::class);
 
@@ -473,11 +482,14 @@ it('reaches the permission holders with a payment-failed operations notice', fun
         failedAt: now()->toIso8601String(),
     ));
 
-    Queue::assertPushedOn('messaging', SendQueuedMessage::class, function (SendQueuedMessage $job) use ($order, $holder): bool {
+    expect(commerceNoticeRecipients())->toBe([$admin->id])
+        ->and(commerceNoticeRecipients())->not->toContain($holder->id);
+
+    Queue::assertPushedOn('messaging', SendQueuedMessage::class, function (SendQueuedMessage $job) use ($order, $admin): bool {
         $payload = $job->message->payload->toArray();
 
         return $job->message->templateKey === 'commerce.operations-notice'
-            && $job->message->recipientId === $holder->id
+            && $job->message->recipientId === $admin->id
             && $job->message->topicKey === 'commerce.operations'
             && $payload['kind'] === 'payment-failed'
             && str_contains($payload['title'], strtoupper(substr($order->id, -8)));
@@ -491,7 +503,7 @@ it('links the operations notice absolutely even when the operator has no admin h
     // host, which rejects the console path. `Operations\AdminUrl` falls
     // back to `config('app.url')` instead.
     $brand = $this->withBrand();
-    orderMailsOperator($brand->id);
+    commerceNoticeAdmin($brand->id);
     Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
@@ -519,7 +531,7 @@ it('links the operations notice absolutely even when the operator has no admin h
 
 it('honours an operator\'s own locale for the operations notice instead of hard-coding German', function (): void {
     $brand = $this->withBrand();
-    $holder = orderMailsOperator($brand->id, locale: 'en');
+    $holder = commerceNoticeAdmin($brand->id, 'en');
     Queue::fake()->except(CallQueuedListener::class);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
@@ -553,7 +565,7 @@ it('records an in-app inbox row for the operations notice', function (): void {
     $product = Product::factory()->create(['name' => 'Con Mug']);
     $variant = ProductVariant::factory()->create(['product_id' => $product->id, 'label' => null]);
 
-    $holder = orderMailsOperator($brand->id);
+    $holder = commerceNoticeAdmin($brand->id);
 
     event(new StockExhausted(
         variantId: $variant->id,
@@ -604,17 +616,21 @@ it('tells neither the payer nor the shop managers about an abandoned attempt (D-
         ->and(orderMailsQueued('commerce.operations-notice'))->toBeEmpty();
 })->with(['checkout_expired', 'expired', 'canceled']);
 
-it('still tells the payer and the shop managers about a real failure (D-CHK-02)', function (): void {
+it('still tells the payer and the orga about a real failure (D-CHK-02), the orga through the chain', function (): void {
     $brand = $this->withBrand();
     [, $payment, $payer, $holder] = orderMailsHostedAttempt($brand);
+    $admin = commerceNoticeAdmin($brand->id);
     Queue::fake()->except(CallQueuedListener::class);
 
     app(ActionDispatcher::class)->as(Actor::system('commerce:webhook-stripe'))
         ->dispatch(RecordPaymentFailure::class, $payment, 'async_payment_failed');
 
     expect(orderMailsQueued('commerce.payment-failed')->map(fn (SendQueuedMessage $job): string => $job->message->recipientId)->all())->toBe([$payer->id])
-        // Mail and in-app, both to the one shop manager.
-        ->and(orderMailsQueued('commerce.operations-notice')->map(fn (SendQueuedMessage $job): string => $job->message->recipientId)->unique()->values()->all())->toBe([$holder->id]);
+        // Mail and in-app, both to stage 1 (D-NTF-06); the shop manager is
+        // stage 2, four hours later.
+        ->and(orderMailsQueued('commerce.operations-notice')->map(fn (SendQueuedMessage $job): string => $job->message->recipientId)->unique()->values()->all())->toBe([$admin->id])
+        ->and(commerceRaisedNotices('commerce.payment-failed')->sole()->dedupe_key)->toBe('payment-failed:'.$payment->order_id)
+        ->and(orderMailsQueued('commerce.operations-notice')->map(fn (SendQueuedMessage $job): string => $job->message->recipientId)->all())->not->toContain($holder->id);
 });
 
 it('mails the payer about a real failure at most once per order (D-CHK-03)', function (): void {

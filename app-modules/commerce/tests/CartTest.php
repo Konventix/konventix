@@ -575,9 +575,10 @@ function cartSweepTestOpenHostedCheckout(HostedPaymentState $state, string $sess
 }
 
 /**
- * A shop operator of `$brandId` — the recipient of the sweep's operations
- * notice (#231's fourth criterion). Same shape as the reconciliation test's
- * own holder.
+ * A shop operator of `$brandId` and the operator's console admin. Returns the
+ * admin, who is stage 1 of the sweep's operations notice since #649 AP5
+ * (#231's fourth criterion, D-NTF-06). Same shape as the reconciliation
+ * test's own holder.
  */
 function cartSweepTestOperator(string $brandId): User
 {
@@ -605,7 +606,7 @@ function cartSweepTestOperator(string $brandId): User
         'brand_id' => $brandId,
     ]);
 
-    return $user;
+    return commerceNoticeAdmin($brandId);
 }
 
 it('books a checked-out cart\'s order instead of cancelling it when the PSP says the session was paid', function (): void {
@@ -713,6 +714,9 @@ it('cancels an order the PSP has never been able to answer for once the hold run
             && $job->message->templateKey === 'commerce.operations-notice'
             && $payload['kind'] === 'sweep-cancelled-unsettled';
     });
+
+    expect(commerceNoticeRecipients())->toBe([$holder->id])
+        ->and(commerceRaisedNotices('commerce.sweep-cancelled-unsettled')->sole()->dedupe_key)->toBe('sweep-cancelled-unsettled:'.$order->id);
 });
 
 it('holds an order the PSP says is still travelling far past the unreachable grace (#231)', function (): void {

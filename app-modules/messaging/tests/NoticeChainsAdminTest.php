@@ -13,6 +13,7 @@ use Konventix\Messaging\Actions\UpdateNoticeGroup;
 use Konventix\Messaging\Enums\Permission;
 use Konventix\Messaging\Models\NoticeGroup;
 use Konventix\Messaging\Notices\NoticeDelivery;
+use Konventix\Messaging\Notices\NoticeTypeRegistry;
 use Konventix\Messaging\Queries\NoticeChainSettingsQuery;
 use Konventix\Messaging\Queries\NoticeGroupsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -80,11 +81,18 @@ it('logs the refusal on the save and the member search', function (string $verb,
 ]);
 
 it('lists the types, picks the first and shows its default chain in words', function (): void {
+    // Every module's types are listed — Commerce registers its own (#649
+    // AP5) — so the pretend module's keep their label order among them, and
+    // the page opens on the first of all of them.
+    $types = app(NoticeTypeRegistry::class);
+    $first = (string) array_key_first($types->all());
+
     $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
         ->component('admin/notifications/chains/Index')
-        ->where('types', fn ($types): bool => collect($types)->pluck('key')->all() === ['messaging-test.plain-digest', 'messaging-test.digest', 'messaging-test.incident'])
-        ->where('type', 'messaging-test.plain-digest')
-        ->where('delivery', NoticeDelivery::DailySummary->value)
+        ->where('types', fn ($listed): bool => collect($listed)->pluck('key')->filter(fn (string $key): bool => str_starts_with($key, 'messaging-test.'))->values()->all() === ['messaging-test.plain-digest', 'messaging-test.digest', 'messaging-test.incident']
+            && collect($listed)->first()['key'] === $first)
+        ->where('type', $first)
+        ->where('delivery', $types->get($first)->defaultDelivery->value)
         ->where('stages', [])
         ->where('limits.maxStages', 10)
         ->where('limits.firstMinDelay', 0));

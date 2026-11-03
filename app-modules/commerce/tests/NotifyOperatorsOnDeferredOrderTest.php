@@ -16,9 +16,11 @@ use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 
 /**
- * #359: a new bank-transfer order tells the brand's shop operators once, on
- * the `commerce.operations` topic. Helpers are prefixed (Pest helpers are
- * process-global).
+ * #359: a new bank-transfer order is one `commerce.deferred-order-placed`
+ * notice on Messaging's chains (#649 AP5), on the `commerce.operations`
+ * topic: the operator's admins hear about it at once, the brand's shop
+ * operators only if nobody acknowledges it (D-NTF-06). Helpers are prefixed
+ * (Pest helpers are process-global).
  */
 function deferredNoticeOperator(string $brandId): User
 {
@@ -62,9 +64,12 @@ function deferredNoticeEvent(Order $order, string $provider, ?string $dueOn): Or
     );
 }
 
-it('tells the brand operators once about a new bank-transfer order', function (): void {
+it('raises one notice about a new bank-transfer order, which reaches the operator admins at once and not the shop operators', function (): void {
     $brand = $this->withBrand();
-    $operator = deferredNoticeOperator($brand->id);
+    // One payload for every stage, written in the brand's language.
+    $brand->forceFill(['locale' => 'de'])->save();
+    $shopOperator = deferredNoticeOperator($brand->id);
+    $admin = commerceNoticeAdmin($brand->id, 'de');
     Queue::fake();
 
     $order = Order::factory()->create(['settles_type' => 'cart']);
@@ -74,20 +79,28 @@ it('tells the brand operators once about a new bank-transfer order', function ()
     $listener->handle($event);
     $listener->handle($event);
 
+    $notice = commerceRaisedNotices('commerce.deferred-order-placed')->sole();
+
+    expect($notice->subject_type)->toBe('commerce.order')
+        ->and($notice->subject_id)->toBe($order->id)
+        ->and($notice->dedupe_key)->toBe('deferred-order-placed:'.$order->id);
+
     $jobs = Queue::pushed(
         SendQueuedMessage::class,
         fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice',
     );
 
-    // One notice is delivered on both channels (mail + in-app), once.
+    // One notice is delivered on both channels (mail + in-app), once, to
+    // stage 1 only.
     expect($jobs)->toHaveCount(2)
-        ->and($jobs->pluck('message.channel')->sort()->values()->all())->toBe(['in_app', 'mail']);
+        ->and($jobs->pluck('message.channel')->sort()->values()->all())->toBe(['in_app', 'mail'])
+        ->and(commerceNoticeRecipients())->toBe([$admin->id])
+        ->and(commerceNoticeRecipients())->not->toContain($shopOperator->id);
 
     $message = $jobs->first()->message;
     $payload = $message->payload->toArray();
 
-    expect($message->recipientId)->toBe($operator->id)
-        ->and($message->topicKey)->toBe('commerce.operations')
+    expect($message->topicKey)->toBe('commerce.operations')
         ->and($payload['kind'])->toBe('deferred-order-placed')
         ->and($payload['title'])->toContain(strtoupper(substr($order->id, -8)))
         ->and($payload['title'])->toContain('20.05.2031')
@@ -106,16 +119,12 @@ it('does not announce an on-site deferral', function (): void {
     Queue::assertNotPushed(SendQueuedMessage::class);
 });
 
-it('remembers the notice on the persistent store, so a cache flush cannot repeat it', function (): void {
-    // A store of its own, so a marker landing on the default store instead
-    // cannot pass for one on the persistent store (both are `array` in the suite).
-    config([
-        'cache.stores.deferred-notice-persistent-probe' => ['driver' => 'array'],
-        'cache.persistent_store' => 'deferred-notice-persistent-probe',
-    ]);
-
+it('keeps a redelivered event one notice even after a cache flush', function (): void {
+    // Before 0.37.0 an atomic key on the persistent cache store was the guard;
+    // the notice's dedupe key in Messaging's table is now, which no eviction
+    // or `cache:clear` touches.
     $brand = $this->withBrand();
-    deferredNoticeOperator($brand->id);
+    commerceNoticeAdmin($brand->id);
     Queue::fake();
 
     $order = Order::factory()->create(['settles_type' => 'cart']);
@@ -124,16 +133,13 @@ it('remembers the notice on the persistent store, so a cache flush cannot repeat
 
     $listener->handle($event);
 
-    expect(Cache::store('deferred-notice-persistent-probe')->has('commerce:deferred-order-notice:'.$order->id))->toBeTrue()
-        ->and(Cache::has('commerce:deferred-order-notice:'.$order->id))->toBeFalse();
-
-    // An eviction or `cache:clear` on the default store, then a redelivery.
     Cache::flush();
     $listener->handle($event);
 
     // Mail and in-app, once: the redelivery after the flush sent nothing.
-    expect(Queue::pushed(
-        SendQueuedMessage::class,
-        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice',
-    ))->toHaveCount(2);
+    expect(commerceRaisedNotices('commerce.deferred-order-placed'))->toHaveCount(1)
+        ->and(Queue::pushed(
+            SendQueuedMessage::class,
+            fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice',
+        ))->toHaveCount(2);
 });

@@ -4,25 +4,25 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
-use Illuminate\Support\Facades\Log;
-use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
-use Konventix\Platform\Permissions\PermissionHolders;
-use RuntimeException;
 
 /**
  * ADR-0057 point 8: the operator's half of every reversal, on the same
  * `commerce.operations` topic and through the same one template
- * `NotifyOperatorsOnPaymentFailed` uses.
+ * `NotifyOperatorsOnPaymentFailed` uses — since 0.37.0 raised as
+ * `commerce.dispute-opened` or `commerce.payment-reversed` on Messaging's
+ * chains (D-NTF-09, #649 AP5), about the payment the reversal is against.
+ *
+ * Dedupe key `<kind>:{reversalId}`: a provider redelivering the same
+ * notification is one notice, while the dispute that opened and the dispute
+ * that was later lost are two, because they are two kinds.
  *
  * `PaymentReversalRecorded` is module-internal and fires on *every* row and
  * every transition, so this listener is where the ADR's two notice kinds are
@@ -49,8 +49,7 @@ use RuntimeException;
 final class NotifyOperatorsOnPaymentReversalRecorded
 {
     public function __construct(
-        private readonly SendMessage $sendMessage,
-        private readonly PermissionHolders $permissionHolders,
+        private readonly OperationsNotices $notices,
         private readonly AdminUrl $adminUrl,
     ) {}
 
@@ -77,35 +76,7 @@ final class NotifyOperatorsOnPaymentReversalRecorded
         $detail = $title.'. '.$this->detailSentence($noticeKind, $event);
         $url = $this->adminUrl->to($event->brandId, 'admin.orders.show', ['order' => $order->id]);
 
-        $holders = $this->permissionHolders->userIdsWithPermission($event->brandId, Permission::ManageProducts->value);
-
-        foreach ($holders as $userId) {
-            try {
-                $this->sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: $noticeKind,
-                        title: $title,
-                        detail: $detail,
-                        url: $url,
-                    ),
-                    brandId: $event->brandId,
-                    topicKey: 'commerce.operations',
-                    // Money that left again is worth an immediate nudge, not
-                    // a 30-minute digest — the same reasoning
-                    // `NotifyOperatorsOnPaymentFailed` states.
-                    urgent: true,
-                ));
-            } catch (RuntimeException $exception) {
-                Log::warning('Payment-reversal operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'order_id' => $order->id,
-                    'reversal_id' => $event->reversalId,
-                    'reason' => $exception->getMessage(),
-                ]);
-            }
-        }
+        $this->notices->raiseNotice($noticeKind, $event->brandId, $event->paymentId, $event->reversalId, $title, $detail, $url);
     }
 
     private function noticeKindFor(PaymentReversalRecorded $event): ?OperationsNoticeKind

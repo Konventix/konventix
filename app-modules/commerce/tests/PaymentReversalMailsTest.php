@@ -49,6 +49,11 @@ function reversalMailsRecipient(string $brandId, ?string $locale = null): User
     return $user;
 }
 
+/**
+ * The brand's shop manager and the operator's console admin. Returns the
+ * admin: the operators' notices are chains since #649 AP5, whose stage 1 is
+ * the admins (D-NTF-06); the shop manager hears four hours later.
+ */
 function reversalMailsOperator(string $brandId): User
 {
     PermissionModel::query()->firstOrCreate(['name' => 'commerce.manage-products', 'guard_name' => 'web']);
@@ -65,7 +70,7 @@ function reversalMailsOperator(string $brandId): User
         'brand_id' => $brandId,
     ]);
 
-    return $user;
+    return commerceNoticeAdmin($brandId);
 }
 
 function reversalMailsEvent(Order $order, string $reasonCode = 'AM04', ?string $repayDueOn = null): PaymentReversed

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Enums;
 
+use Konventix\Commerce\Notices\OperationsNotices;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
@@ -12,6 +13,13 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * so nothing renders from this today; it exists for a future per-kind
  * treatment on the in-app inbox side, and so the generated TypeScript type
  * is a real union instead of `unknown`.
+ *
+ * Since 0.37.0 every kind is also a notice type of its own on Messaging's
+ * chains (D-NTF-09, ADR-0095, #649 AP5): `commerce.<value>`, registered by
+ * `CommerceServiceProvider::registerNoticeTypes()` from the methods below,
+ * raised through `Notices\OperationsNotices` — never by sending to the role
+ * holders directly. The operator chooses per type who hears about it and
+ * when; without a choice the default chain of D-NTF-06 applies.
  */
 #[TypeScript]
 enum OperationsNoticeKind: string
@@ -83,4 +91,64 @@ enum OperationsNoticeKind: string
      * that a person has to book. Informational; nothing is wrong.
      */
     case DeferredOrderPlaced = 'deferred-order-placed';
+
+    /**
+     * D-NTF-08 (#649): an order ended as an abandoned checkout
+     * (`Orders\AbandonedCheckouts`). Never a notice of its own by default:
+     * the type is delivered as a daily summary (`Notices\AbandonedCheckoutSummary`)
+     * that counts them, totals them and names the buyers who keep failing to
+     * finish a checkout. An operator may still switch it to a chain.
+     */
+    case CheckoutAbandoned = 'checkout-abandoned';
+
+    /**
+     * The Messaging notice type this kind is raised as (D-NTF-09).
+     */
+    public function noticeTypeKey(): string
+    {
+        return 'commerce.'.$this->value;
+    }
+
+    /**
+     * What the notice is about, as `Notices\CommerceNoticeSubject` answers
+     * for it: the order for whatever happened to an order as a whole, the
+     * payment for money a provider moved or corrected against one attempt,
+     * the variant for a sold-out stock. One page per subject and dedupe key.
+     */
+    public function subjectType(): string
+    {
+        return match ($this) {
+            self::StockExhausted => OperationsNotices::SUBJECT_VARIANT,
+            self::PaymentReconciled,
+            self::PaymentReversed,
+            self::DisputeOpened,
+            self::PaymentUnapplied,
+            self::LegacyPaymentReversal => OperationsNotices::SUBJECT_PAYMENT,
+            self::PaymentFailed,
+            self::UnitRefundFailed,
+            self::SweepCancelledUnsettled,
+            self::DeferredOrderPlaced,
+            self::CheckoutAbandoned => OperationsNotices::SUBJECT_ORDER,
+        };
+    }
+
+    /**
+     * The type's name on the chains page (translated there).
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::StockExhausted => 'Product sold out',
+            self::PaymentFailed => 'Payment failed',
+            self::PaymentReconciled => 'Payment corrected by reconciliation',
+            self::PaymentReversed => 'Payment reversed',
+            self::DisputeOpened => 'Dispute opened',
+            self::PaymentUnapplied => 'Payment without an open order',
+            self::UnitRefundFailed => 'Refund for removed units failed',
+            self::SweepCancelledUnsettled => 'Order cancelled without an answer from the provider',
+            self::LegacyPaymentReversal => 'Reversal of a legacy sale',
+            self::DeferredOrderPlaced => 'New prepayment order',
+            self::CheckoutAbandoned => 'Abandoned checkouts',
+        };
+    }
 }

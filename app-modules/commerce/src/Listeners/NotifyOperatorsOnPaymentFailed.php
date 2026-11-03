@@ -4,26 +4,26 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
-use Illuminate\Support\Facades\Log;
-use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
-use Konventix\Platform\Permissions\PermissionHolders;
-use RuntimeException;
 
 /**
  * ADR-0048 point 3: the operators' half of `PaymentFailed` —
- * `SendPaymentFailedMailOnPaymentFailed` tells the payer, this tells every
- * `commerce.manage-products` holder on the brand, on the same
- * `commerce.operations` topic `NotifyOperatorsOnStockExhausted` uses. Runs
+ * `SendPaymentFailedMailOnPaymentFailed` tells the payer, this raises
+ * `commerce.payment-failed` on Messaging's chains (D-NTF-09, #649 AP5), on the
+ * same `commerce.operations` topic and template as every Commerce notice. Runs
  * regardless of whether the payer mail sent: an order with no payer still
- * needs the shop manager's attention.
+ * needs the orga's attention. Who hears about it and when is the chain's
+ * question — by default the operator's admins at once and the brand's shop
+ * managers four hours later (D-NTF-06).
+ *
+ * Dedupe key `payment-failed:{orderId}`: one notice per order, so a second
+ * failed attempt on the same order — a payer retrying a declined card — does
+ * not page anybody again. An abandoned attempt never gets here (D-CHK-02).
  *
  * The admin order link is absolute through `Operations\AdminUrl` — see
  * `NotifyOperatorsOnStockExhausted`'s docblock for why that doorway and
@@ -32,8 +32,7 @@ use RuntimeException;
 final class NotifyOperatorsOnPaymentFailed
 {
     public function __construct(
-        private readonly SendMessage $sendMessage,
-        private readonly PermissionHolders $permissionHolders,
+        private readonly OperationsNotices $notices,
         private readonly AdminUrl $adminUrl,
     ) {}
 
@@ -50,35 +49,7 @@ final class NotifyOperatorsOnPaymentFailed
         $detail = $title.'. '.$this->reasonSentence($event->reasonCode);
         $url = $this->adminUrl->to($event->brandId, 'admin.orders.show', ['order' => $order->id]);
 
-        $holders = $this->permissionHolders->userIdsWithPermission($event->brandId, Permission::ManageProducts->value);
-
-        foreach ($holders as $userId) {
-            try {
-                $this->sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: OperationsNoticeKind::PaymentFailed,
-                        title: $title,
-                        detail: $detail,
-                        url: $url,
-                    ),
-                    brandId: $event->brandId,
-                    topicKey: 'commerce.operations',
-                    // See NotifyOperatorsOnStockExhausted's docblock: a
-                    // failed payment is worth an immediate nudge, not a
-                    // batched digest, even though the topic itself stays
-                    // digestable.
-                    urgent: true,
-                ));
-            } catch (RuntimeException $exception) {
-                Log::warning('Payment-failed operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'order_id' => $order->id,
-                    'reason' => $exception->getMessage(),
-                ]);
-            }
-        }
+        $this->notices->raiseNotice(OperationsNoticeKind::PaymentFailed, $event->brandId, $order->id, $order->id, $title, $detail, $url);
     }
 
     /**
