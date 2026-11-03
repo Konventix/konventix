@@ -19,6 +19,7 @@ use Konventix\Gallery\Events\GalleryImageProcessed;
 use Konventix\Gallery\Interactions\GalleryImageSubjectType;
 use Konventix\Gallery\Listeners\Metrics\RecordGalleryMetrics;
 use Konventix\Gallery\Listeners\ProjectEventSummary;
+use Konventix\Gallery\Media\GalleryUploadReferences;
 use Konventix\Gallery\Metrics\GalleryMetrics;
 use Konventix\Gallery\Queries\GalleriesQuery;
 use Konventix\Gallery\Queries\GalleryImagesQuery;
@@ -26,6 +27,7 @@ use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
+use Konventix\Platform\Media\UploadReferences;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -161,5 +163,8 @@ class GalleryServiceProvider extends ModuleServiceProvider
     protected function registerBindings(): void
     {
         $this->app->scoped(GalleryAccess::class);
+
+        // The unattached-upload sweep asks before it deletes (#426).
+        $this->app->tag([GalleryUploadReferences::class], UploadReferences::TAG);
     }
 }
