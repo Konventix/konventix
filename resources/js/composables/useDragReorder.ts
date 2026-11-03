@@ -71,23 +71,41 @@ export function useDragReorder<T>(options: DragReorderOptions<T>) {
     }
 
     function onHandleKeydown(index: number, event: KeyboardEvent): void {
-        const offset =
-            event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+        // Home/End jump to the ends so a long list needs one key, not one per row (#647).
+        const target =
+            event.key === 'ArrowUp'
+                ? index - 1
+                : event.key === 'ArrowDown'
+                  ? index + 1
+                  : event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? options.get().length - 1
+                      : null;
 
-        if (offset === 0) {
+        if (target === null) {
             return;
         }
 
         event.preventDefault();
+        moveTo(index, target);
+    }
 
-        if (moveLocally(index, index + offset)) {
-            options.onSettled?.();
+    /** Move one row to any position as a single settled gesture (menus, keys). */
+    function moveTo(from: number, to: number): boolean {
+        if (!moveLocally(from, to)) {
+            return false;
         }
+
+        options.onSettled?.();
+
+        return true;
     }
 
     return {
         draggingIndex,
         moveLocally,
+        moveTo,
         onDragStart,
         onDragEnter,
         onDrop,
