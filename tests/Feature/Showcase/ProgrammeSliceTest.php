@@ -422,7 +422,7 @@ it('tells the news of every stage', function () {
         ->and($entries['rueckblick-nachbericht']->event_id)->toBe($concluded->getKey());
 
     // Archiv: two posts archived, the recap stays.
-    expect($entries->filter(fn (ContentEntry $entry): bool => $entry->event_id === $event(ShowcaseStage::Archived))->map(fn (ContentEntry $entry): string => $entry->state->value)->sort()->all())
+    expect($entries->filter(fn (ContentEntry $entry): bool => $entry->event_id === $event(ShowcaseStage::Archived))->map(fn (ContentEntry $entry): string => $entry->state->value)->sortKeys()->all())
         ->toBe(['archiv-anmeldung-offen' => 'archived', 'archiv-ergebnisse-tag-eins' => 'archived', 'archiv-nachbericht' => 'published']);
 
     // Turniertag: the sign-up post and the cancellation to the registered.
