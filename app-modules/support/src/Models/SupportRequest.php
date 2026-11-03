@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Konventix\Support\Models;
 
 use Carbon\CarbonImmutable;
-use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -42,6 +41,11 @@ use Konventix\Support\Enums\SupportRequestState;
  * but never deletes the row: it is the operator's record of an incident,
  * and what is left says nothing about who reported it (§10.5).
  *
+ * The table's `escalation_stage` and `next_escalation_at` columns were the
+ * escalation's clock until 0.36 (#464). The escalation runs on Messaging's
+ * chains since #649 AP4 and the data migration moved the clocks there; the
+ * columns stay unmapped until 0.38.0 so a rollback to 0.36 finds them.
+ *
  * @property string $id
  * @property string|null $filed_on_brand_id
  * @property string|null $user_id
@@ -57,8 +61,6 @@ use Konventix\Support\Enums\SupportRequestState;
  * @property string|null $subject_id
  * @property SupportContextData $context
  * @property string|null $assigned_to_user_id
- * @property int $escalation_stage
- * @property CarbonImmutable|null $next_escalation_at
  * @property CarbonImmutable|null $seen_at
  * @property CarbonImmutable|null $resolved_at
  * @property CarbonImmutable|null $closed_at
@@ -87,8 +89,6 @@ class SupportRequest extends Model
         'subject_id',
         'context',
         'assigned_to_user_id',
-        'escalation_stage',
-        'next_escalation_at',
         'seen_at',
         'resolved_at',
         'closed_at',
@@ -107,8 +107,6 @@ class SupportRequest extends Model
             'contact_consent' => 'boolean',
             'is_known_issue' => 'boolean',
             'context' => SupportContextData::class,
-            'escalation_stage' => 'integer',
-            'next_escalation_at' => 'datetime',
             'seen_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
@@ -172,21 +170,13 @@ class SupportRequest extends Model
     }
 
     /**
-     * @return HasMany<SupportRequestEscalation, $this>
-     */
-    public function escalations(): HasMany
-    {
-        return $this->hasMany(SupportRequestEscalation::class);
-    }
-
-    /**
      * D-ESC-05: has anybody on the orga side reacted? Seen, assigned, moved
      * out of `received`, or an orga message. An orga message is one with an
      * author who is not the reporter - a guest's own messages carry no
      * author at all, an account's carry the account id.
      *
-     * Reads the row it is called on: callers that must be sure re-read it
-     * under the row lock first (`EscalateSupportRequest`).
+     * Reads the row it is called on, freshly loaded each time Messaging's
+     * chain asks (`RequestNoticeSubject`, under the notice's row lock).
      */
     public function hasReaction(): bool
     {
@@ -198,25 +188,6 @@ class SupportRequest extends Model
             ->whereNotNull('author_user_id')
             ->when($this->user_id !== null, fn (Builder $query) => $query->where('author_user_id', '<>', $this->user_id))
             ->exists();
-    }
-
-    /** A stage 1 with a delay or a night pause is armed but has not fired yet. */
-    public function awaitsFirstStage(): bool
-    {
-        return $this->escalation_stage === 0 && $this->next_escalation_at !== null;
-    }
-
-    /**
-     * Requests whose next stage is due. State is deliberately not filtered:
-     * the Action clears the clock of one that gained a reaction, which is
-     * what makes a clock that a failed write left behind heal itself.
-     *
-     * @param  Builder<SupportRequest>  $query
-     * @return Builder<SupportRequest>
-     */
-    public function scopeEscalationDue(Builder $query, CarbonInterface $now): Builder
-    {
-        return $query->whereNotNull('next_escalation_at')->where('next_escalation_at', '<=', $now);
     }
 
     /**

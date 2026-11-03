@@ -10,6 +10,8 @@ use Database\Seeders\Demo\Showcase\ShowcaseStage;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Messaging\Models\ChainStage;
+use Konventix\Messaging\Models\NoticeGroup;
 use Konventix\Admission\Actions\UnassignHolder;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\CheckpointKind;
@@ -60,8 +62,6 @@ use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Support\Enums\SupportRequestState;
-use Konventix\Support\Models\SupportEscalationGroup;
-use Konventix\Support\Models\SupportEscalationStage;
 use Konventix\Support\Models\SupportRequest;
 
 /*
@@ -89,8 +89,8 @@ beforeEach(function (): void {
         showcaseForeignFixtureForTest();
 
         $operator = Operator::query()->orderBy('created_at')->firstOrFail();
-        SupportEscalationStage::query()->create(['operator_id' => $operator->getKey(), 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
-        SupportEscalationGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
+        ChainStage::query()->create(['operator_id' => $operator->getKey(), 'notice_type' => 'support.request-opened', 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
+        NoticeGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
 
         showcaseForeignSnapshotForTest(showcaseTableSnapshotForTest());
     });

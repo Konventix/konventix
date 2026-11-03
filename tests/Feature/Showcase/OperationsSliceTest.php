@@ -15,6 +15,8 @@ use Database\Seeders\Demo\Showcase\Slices\ShowcaseOperationsSlice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Konventix\Messaging\Models\ChainStage;
+use Konventix\Messaging\Models\NoticeGroup;
 use Konventix\Compliance\Database\Seeders\OperatorLegalTextsSeeder;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
@@ -46,8 +48,6 @@ use Konventix\Platform\Models\Role;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
-use Konventix\Support\Models\SupportEscalationGroup;
-use Konventix\Support\Models\SupportEscalationStage;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
 
@@ -72,8 +72,8 @@ beforeEach(function (): void {
         $operator = Operator::query()->orderBy('created_at')->firstOrFail();
 
         app(OperatorLegalTextsSeeder::class)->run();
-        SupportEscalationStage::query()->create(['operator_id' => $operator->getKey(), 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
-        SupportEscalationGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
+        ChainStage::query()->create(['operator_id' => $operator->getKey(), 'notice_type' => 'support.request-opened', 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
+        NoticeGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
 
         operationsOperatorWideSnapshotForTest(operationsOperatorWideRowsForTest());
     });
@@ -93,7 +93,9 @@ function operationsOperatorWideRowsForTest(): array
 
     foreach ([
         'support_escalation_stages', 'support_escalation_stage_members', 'support_escalation_groups', 'support_escalation_group_members',
-        'support_escalation_stage_groups', 'support_escalation_stage_roles', 'messaging_operator_mail_settings', 'social_provider_settings',
+        'support_escalation_stage_groups', 'support_escalation_stage_roles', 'messaging_chain_stages', 'messaging_chain_stage_members',
+        'messaging_notice_groups', 'messaging_notice_group_members', 'messaging_chain_stage_groups', 'messaging_chain_stage_roles',
+        'messaging_operator_mail_settings', 'social_provider_settings',
         'console_oidc_settings', 'console_oidc_role_mappings', 'api_tokens', 'operators',
     ] as $table) {
         if (Schema::hasTable($table)) {
@@ -560,8 +562,8 @@ it('touches nothing that belongs to the operator', function () {
 
     expect($before)->not->toBeEmpty()
         ->and($before['policies:operator-wide'])->not->toBeEmpty()
-        ->and($before['support_escalation_stages'])->toHaveCount(1)
-        ->and($before['support_escalation_groups'])->toHaveCount(1);
+        ->and($before['messaging_chain_stages'])->toHaveCount(1)
+        ->and($before['messaging_notice_groups'])->toHaveCount(1);
 
     foreach ($before as $table => $rows) {
         expect($after[$table] ?? null)->toBe($rows, "{$table}: operator-wide rows changed");

@@ -2,25 +2,32 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Actions\AdvanceNotice;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Models\ChainStage;
+use Konventix\Messaging\Models\Notice;
+use Konventix\Messaging\Models\NoticeGroup;
+use Konventix\Messaging\Models\NoticeStageRun;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Support\Data\SupportContextData;
-use Konventix\Support\Models\SupportEscalationGroup;
-use Konventix\Support\Models\SupportEscalationStage;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Models\SupportRequestEscalation;
+use Konventix\Support\Notices\RequestNoticeSubject;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -210,68 +217,129 @@ function supportQueuedSends(string $templateKey): Collection
 }
 
 /**
- * A configured escalation stage with its members (#464). Stage 1 defaults
- * to immediate without a pause, later stages to 30 minutes with one.
+ * A configured escalation stage with its members (#464): since #649 AP4 a
+ * stage of the operator's chain for Support's notice type on Messaging's
+ * chains. Stage 1 defaults to immediate without a pause, later stages to 30
+ * minutes with one. Messaging's own helper writes the rows.
  *
  * @param  list<string>  $userIds
  * @param  list<string>  $groupIds
  * @param  list<string>  $roleKeys
  */
-function supportEscalationStage(string $operatorId, int $position, array $userIds, ?int $delay = null, ?bool $pause = null, array $groupIds = [], array $roleKeys = []): SupportEscalationStage
+function supportEscalationStage(string $operatorId, int $position, array $userIds, ?int $delay = null, ?bool $pause = null, array $groupIds = [], array $roleKeys = []): ChainStage
 {
-    $stage = SupportEscalationStage::factory()->create([
-        'operator_id' => $operatorId,
-        'position' => $position,
-        'delay_minutes' => $delay ?? ($position === 1 ? 0 : 30),
-        'pause_at_night' => $pause ?? $position !== 1,
-    ]);
-
-    foreach (array_values(array_unique($userIds)) as $userId) {
-        DB::table('support_escalation_stage_members')->insert(['stage_id' => $stage->getKey(), 'user_id' => $userId]);
-    }
-
-    foreach (array_values(array_unique($groupIds)) as $groupId) {
-        DB::table('support_escalation_stage_groups')->insert(['stage_id' => $stage->getKey(), 'group_id' => $groupId]);
-    }
-
-    foreach (array_values(array_unique($roleKeys)) as $roleKey) {
-        DB::table('support_escalation_stage_roles')->insert(['stage_id' => $stage->getKey(), 'role_key' => $roleKey]);
-    }
-
-    return $stage;
+    return messagingChainStage($operatorId, $position, $userIds, $delay, $pause, $groupIds, $roleKeys, type: RequestNoticeSubject::TYPE);
 }
 
 /**
- * An escalation group with its members (#495).
+ * An escalation group with its members (#495): a notice group on Messaging's
+ * chains since #649 AP4.
  *
  * @param  list<string>  $userIds
  */
-function supportEscalationGroup(string $operatorId, string $name, array $userIds = []): SupportEscalationGroup
+function supportEscalationGroup(string $operatorId, string $name, array $userIds = []): NoticeGroup
 {
-    $group = SupportEscalationGroup::factory()->create(['operator_id' => $operatorId, 'name' => $name]);
-
-    foreach (array_values(array_unique($userIds)) as $userId) {
-        DB::table('support_escalation_group_members')->insert(['group_id' => $group->getKey(), 'user_id' => $userId]);
-    }
-
-    return $group;
+    return messagingNoticeGroup($operatorId, $name, $userIds);
 }
 
 /**
- * The record of one stage having fired for a request.
+ * The request's notice on Messaging's chain (#649 AP4), if one was raised.
+ */
+function supportNotice(SupportRequest $request): ?Notice
+{
+    return Notice::query()
+        ->where('notice_type', RequestNoticeSubject::TYPE)
+        ->where('subject_type', RequestNoticeSubject::SUBJECT_TYPE)
+        ->where('subject_id', (string) $request->getKey())
+        ->first();
+}
+
+/**
+ * The reached stages of one request — or of every request — what
+ * `support_request_escalations` held before #649 AP4.
+ *
+ * @return Builder<NoticeStageRun>
+ */
+function supportStageRuns(?SupportRequest $request = null): Builder
+{
+    return NoticeStageRun::query()->whereHas('notice', fn (Builder $notice) => $notice
+        ->where('notice_type', RequestNoticeSubject::TYPE)
+        ->when($request !== null, fn (Builder $one) => $one->where('subject_id', (string) $request?->getKey())));
+}
+
+/** The highest stage the request's escalation reached; 0 before stage 1. */
+function supportEscalationReached(SupportRequest $request): int
+{
+    return supportNotice($request)->stage_reached ?? 0;
+}
+
+/** When the request's next stage is due; null when nothing is pending. */
+function supportEscalationClock(SupportRequest $request): ?CarbonImmutable
+{
+    return supportNotice($request)?->next_stage_at;
+}
+
+/**
+ * A request's notice in a given state, written directly — what a test that
+ * used to set `escalation_stage` / `next_escalation_at` on the request needs.
+ */
+function supportEscalationNotice(SupportRequest $request, int $stageReached = 0, ?CarbonImmutable $clock = null): Notice
+{
+    $existing = supportNotice($request);
+
+    if ($existing !== null) {
+        $existing->forceFill(['stage_reached' => $stageReached, 'next_stage_at' => $clock])->save();
+
+        return $existing;
+    }
+
+    $owner = $request->filed_on_brand_id === null ? null : Brand::query()->whereKey($request->filed_on_brand_id)->value('operator_id');
+
+    return Notice::query()->create([
+        'notice_type' => RequestNoticeSubject::TYPE,
+        'operator_id' => $owner ?? (string) Brand::query()->oldest('created_at')->value('operator_id'),
+        'brand_id' => $request->filed_on_brand_id,
+        'subject_type' => RequestNoticeSubject::SUBJECT_TYPE,
+        'subject_id' => (string) $request->getKey(),
+        'dedupe_key' => RequestNoticeSubject::dedupeKey((string) $request->getKey()),
+        'delivery_mode' => 'chain',
+        'stage_reached' => $stageReached,
+        'next_stage_at' => $clock,
+        'payload' => ['reference' => $request->reference()],
+    ]);
+}
+
+/**
+ * The record of one stage having fired for a request: a stage run of its
+ * notice (the notice is created when the request has none yet).
  *
  * @param  list<string>  $notified
  * @param  list<string>  $skipped
  */
-function supportEscalationRow(SupportRequest $request, int $position, array $notified, array $skipped = []): SupportRequestEscalation
+function supportEscalationRow(SupportRequest $request, int $position, array $notified, array $skipped = []): NoticeStageRun
 {
-    return SupportRequestEscalation::query()->create([
-        'support_request_id' => $request->getKey(),
+    $notice = supportNotice($request) ?? supportEscalationNotice($request);
+
+    return NoticeStageRun::query()->create([
+        'notice_id' => $notice->getKey(),
         'stage_position' => $position,
         'notified_user_ids' => $notified,
         'skipped_user_ids' => $skipped,
-        'escalated_at' => now(),
+        'reached_at' => now(),
     ]);
+}
+
+/**
+ * The next stage of the request's escalation, now — what
+ * `EscalateSupportRequest::handle($request, $n)` did before #649 AP4, as
+ * Messaging's tick does it for one notice. Null when nothing was due or
+ * allowed (or the request has no notice).
+ */
+function supportEscalationAdvance(SupportRequest $request): ?NoticeStageRun
+{
+    $notice = supportNotice($request);
+
+    return $notice === null ? null : app(AdvanceNotice::class)->handle($notice);
 }
 
 /**
@@ -380,4 +448,91 @@ function supportSignIn(Operator $operator, User $user, ?string $activeBrandId = 
     if ($activeBrandId !== null) {
         $scope->activate($activeBrandId);
     }
+}
+
+/*
+| The escalation's rollback copy (#649 AP4): 0.36's `support_escalation_*`
+| tables and `support_request_escalations` stay until 0.38.0 and are written
+| only by the data migration's source data, the account merge and the GDPR
+| erasure. These helpers write them as 0.36 did, with the query builder.
+*/
+
+/**
+ * A 0.36 escalation stage with its members, groups and roles; answers its id.
+ *
+ * @param  list<string>  $userIds
+ * @param  list<string>  $groupIds
+ * @param  list<string>  $roleKeys
+ */
+function supportLegacyStage(string $operatorId, int $position, array $userIds, int $delay = 0, bool $pause = false, array $groupIds = [], array $roleKeys = []): string
+{
+    $id = (string) Str::ulid();
+    DB::table('support_escalation_stages')->insert([
+        'id' => $id, 'operator_id' => $operatorId, 'position' => $position,
+        'delay_minutes' => $delay, 'pause_at_night' => $pause, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+
+    foreach ($userIds as $userId) {
+        DB::table('support_escalation_stage_members')->insert(['stage_id' => $id, 'user_id' => $userId]);
+    }
+
+    foreach ($groupIds as $groupId) {
+        DB::table('support_escalation_stage_groups')->insert(['stage_id' => $id, 'group_id' => $groupId]);
+    }
+
+    foreach ($roleKeys as $roleKey) {
+        DB::table('support_escalation_stage_roles')->insert(['stage_id' => $id, 'role_key' => $roleKey]);
+    }
+
+    return $id;
+}
+
+/**
+ * A 0.36 escalation group with its members; answers its id.
+ *
+ * @param  list<string>  $userIds
+ */
+function supportLegacyGroup(string $operatorId, string $name, array $userIds = []): string
+{
+    $id = (string) Str::ulid();
+    DB::table('support_escalation_groups')->insert(['id' => $id, 'operator_id' => $operatorId, 'name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+
+    foreach ($userIds as $userId) {
+        DB::table('support_escalation_group_members')->insert(['group_id' => $id, 'user_id' => $userId]);
+    }
+
+    return $id;
+}
+
+/**
+ * A 0.36 record of one stage having fired for a request; answers its id.
+ *
+ * @param  list<string>  $notified
+ * @param  list<string>  $skipped
+ */
+function supportLegacyEscalation(SupportRequest $request, int $position, array $notified, array $skipped = [], ?CarbonImmutable $at = null): string
+{
+    $id = (string) Str::ulid();
+    DB::table('support_request_escalations')->insert([
+        'id' => $id, 'support_request_id' => (string) $request->getKey(), 'stage_position' => $position,
+        'notified_user_ids' => json_encode($notified), 'skipped_user_ids' => json_encode($skipped),
+        'escalated_at' => $at ?? now(),
+    ]);
+
+    return $id;
+}
+
+/**
+ * The id lists of one 0.36 escalation row.
+ *
+ * @return array{notified: list<string>, skipped: list<string>}
+ */
+function supportLegacyEscalationLists(string $id): array
+{
+    $row = DB::table('support_request_escalations')->where('id', $id)->first();
+
+    return [
+        'notified' => json_decode((string) $row?->notified_user_ids, true),
+        'skipped' => json_decode((string) $row?->skipped_user_ids, true),
+    ];
 }

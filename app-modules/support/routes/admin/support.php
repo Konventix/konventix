@@ -3,10 +3,9 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
-use Konventix\Support\Http\Controllers\Admin\EscalationGroupAdminController;
-use Konventix\Support\Http\Controllers\Admin\EscalationSettingsAdminController;
 use Konventix\Support\Http\Controllers\Admin\SupportRequestAdminController;
 use Konventix\Support\Http\Controllers\SupportRequestController;
+use Konventix\Support\Notices\RequestNoticeSubject;
 
 /*
  * Routes owned by the Support module on the operator console.
@@ -62,22 +61,11 @@ Route::post('/support-requests/{supportRequest}/messages', [SupportRequestAdminC
     ->name('admin.support.requests.messages.store');
 
 /*
- * Escalation stages (#464): who is paged, in which order, after how long.
- * Operator-only (`support.manage-escalation`), authorized in the controller
- * like every other Support console route. The member search is the same
- * account search the role assignment uses, with operator reach. The groups
- * (#495) are saved one at a time, under the same permission.
+ * The escalation's old settings page (#464). Who is paged, in which order and
+ * after how long is set up on Messaging's chains page since #649 AP4
+ * (ADR-0095), with Support's notice type picked; a bookmark or an old link
+ * lands there. A temporary redirect, so 0.38.0 can drop it without browsers
+ * having cached it. The target authorizes (`messaging.manage-notice-chains`).
  */
-Route::get('/support/escalation', [EscalationSettingsAdminController::class, 'index'])
+Route::redirect('/support/escalation', '/admin/notifications/chains?type='.RequestNoticeSubject::TYPE)
     ->name('admin.support.escalation.index');
-Route::put('/support/escalation', [EscalationSettingsAdminController::class, 'update'])
-    ->name('admin.support.escalation.update');
-Route::get('/support/escalation/members', [EscalationSettingsAdminController::class, 'members'])
-    ->middleware('throttle:platform-user-search')
-    ->name('admin.support.escalation.members');
-Route::post('/support/escalation/groups', [EscalationGroupAdminController::class, 'store'])
-    ->name('admin.support.escalation.groups.store');
-Route::put('/support/escalation/groups/{escalationGroup}', [EscalationGroupAdminController::class, 'update'])
-    ->name('admin.support.escalation.groups.update');
-Route::delete('/support/escalation/groups/{escalationGroup}', [EscalationGroupAdminController::class, 'destroy'])
-    ->name('admin.support.escalation.groups.destroy');

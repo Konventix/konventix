@@ -17,6 +17,12 @@ use Konventix\Support\Listeners\Concerns\ResolvesConsoleFallbacks;
  * the operator id, `MaterializeOperatorAdminRole`). The inbox shows a brand's
  * requests to either. A console filing has no brand, so the console's own
  * gate answers (`platform.access-admin`) - a brand desk cannot read it.
+ *
+ * For a console filing the operator is the one the caller knows — the
+ * operator the request's notice was raised for (#483: the notice row stores
+ * it, so the tick in the scheduler never guesses) — or, failing that, the
+ * request's own operator context and then the oldest brand's operator
+ * (ADR-0001, `ResolvesConsoleFallbacks`).
  */
 final class RequestViewers
 {
@@ -30,19 +36,19 @@ final class RequestViewers
     /**
      * @return list<string>
      */
-    public function forBrand(?string $brandId): array
+    public function forBrand(?string $brandId, ?string $operatorId = null): array
     {
         if ($brandId === null) {
-            $operatorId = $this->consoleOperatorId();
+            $operatorId ??= $this->consoleOperatorId();
 
             return $operatorId === null ? [] : $this->triageHolders->forOperator($operatorId);
         }
 
         $ids = $this->holders->userIdsWithPermission($brandId, Permission::ViewRequests->value);
-        $operatorId = Brand::query()->whereKey($brandId)->value('operator_id');
+        $owner = Brand::query()->whereKey($brandId)->value('operator_id');
 
-        if (is_string($operatorId)) {
-            $ids = [...$ids, ...$this->holders->userIdsWithPermission($operatorId, Permission::ViewRequests->value)];
+        if (is_string($owner)) {
+            $ids = [...$ids, ...$this->holders->userIdsWithPermission($owner, Permission::ViewRequests->value)];
         }
 
         return array_values(array_unique($ids));
