@@ -241,6 +241,35 @@ declare namespace Konventix {
                 readonly createdAt: string;
                 readonly notice: Konventix.Messaging.Data.NoticeStateData | null;
             };
+            export type OnCallOverrideData = {
+                readonly id: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly member: Konventix.Messaging.Data.ChainMemberData | null;
+                readonly note: string | null;
+                readonly active: boolean;
+            };
+            export type OnCallOverrideInputData = {
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly userIds: string[];
+                readonly note: string | null;
+            };
+            export type OnCallPatternInputData = {
+                readonly slots: Konventix.Messaging.Data.OnCallSlotInputData[];
+            };
+            export type OnCallSlotData = {
+                readonly weekday: number;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly members: Konventix.Messaging.Data.ChainMemberData[];
+            };
+            export type OnCallSlotInputData = {
+                readonly weekday: number;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly userIds: string[];
+            };
             export type OperatorBounceMailboxData = {
                 readonly address: string | null;
                 readonly verp: boolean | null;

@@ -12,6 +12,8 @@ use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\Notice;
 use Konventix\Messaging\Models\NoticeStageRun;
 use Konventix\Messaging\Models\NotificationPreference;
+use Konventix\Messaging\Models\OnCallOverride;
+use Konventix\Messaging\Models\OnCallSlot;
 use Konventix\Messaging\Models\PushSubscription;
 use Konventix\Platform\Accounts\AccountMergeReport;
 
@@ -89,6 +91,61 @@ final class MoveMessagingDataOnAccountsMerged
         $report->record(self::MODULE, 'Notice group memberships', $this->moveMembers('messaging_notice_group_members', 'group_id', $from, $to));
         $report->record(self::MODULE, 'Notice stages reached', $this->moveStageRunLists($from, $to));
         $report->record(self::MODULE, 'Notice acknowledgements', Notice::query()->where('acknowledged_by_user_id', $from)->update(['acknowledged_by_user_id' => $to]));
+
+        $this->moveOnCallRoster($report, $from, $to);
+    }
+
+    /**
+     * #649 AP6: the on-call plan names people too. The closed account's slots
+     * and exceptions go to the survivor; where the survivor already holds the
+     * very same slot or the very same range, the closed account's row is
+     * redundant and dropped.
+     */
+    private function moveOnCallRoster(AccountMergeReport $report, string $from, string $to): void
+    {
+        $movedSlots = 0;
+
+        foreach (OnCallSlot::query()->where('user_id', $from)->get() as $slot) {
+            $twin = OnCallSlot::query()
+                ->where('operator_id', $slot->operator_id)
+                ->where('weekday', $slot->weekday)
+                ->where('starts_at_time', $slot->starts_at_time)
+                ->where('ends_at_time', $slot->ends_at_time)
+                ->where('user_id', $to)
+                ->exists();
+
+            if ($twin) {
+                $slot->delete();
+
+                continue;
+            }
+
+            $slot->forceFill(['user_id' => $to])->save();
+            $movedSlots++;
+        }
+
+        $movedOverrides = 0;
+
+        foreach (OnCallOverride::query()->where('user_id', $from)->get() as $override) {
+            $twin = OnCallOverride::query()
+                ->where('operator_id', $override->operator_id)
+                ->where('starts_at', $override->starts_at)
+                ->where('ends_at', $override->ends_at)
+                ->where('user_id', $to)
+                ->exists();
+
+            if ($twin) {
+                $override->delete();
+
+                continue;
+            }
+
+            $override->forceFill(['user_id' => $to])->save();
+            $movedOverrides++;
+        }
+
+        $report->record(self::MODULE, 'On-call slots', $movedSlots);
+        $report->record(self::MODULE, 'On-call exceptions', $movedOverrides);
     }
 
     /**
