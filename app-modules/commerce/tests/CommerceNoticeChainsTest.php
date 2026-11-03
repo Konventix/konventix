@@ -31,6 +31,7 @@ use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Notices\NoticeDelivery;
 use Konventix\Messaging\Notices\NoticeTypeRegistry;
+use Konventix\Messaging\Templates\TemplateRenderer;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
@@ -417,4 +418,26 @@ it('leaves no loop over role holders anywhere in Commerce (ADR-0095)', function 
     }
 
     expect($offenders)->toBe([]);
+});
+
+it('sends a chain stage notice in each recipient\'s own language', function (): void {
+    $brand = $this->withBrand();
+    $german = commerceNoticeAdmin($brand->id, 'de');
+    $english = commerceNoticeAdmin($brand->id, 'en');
+    Queue::fake()->except(CallQueuedListener::class);
+
+    $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
+    event(commerceChainsPaymentFailed($order));
+
+    $mails = Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice' && $job->message->channel === 'mail',
+    )->keyBy('message.recipientId');
+    $renderer = app(TemplateRenderer::class);
+
+    expect($mails[$german->id]->message->recipientLocale)->toBe('de')
+        ->and($renderer->render($mails[$german->id]->message)->body)->toContain('In der Konsole öffnen')
+        ->and($renderer->render($mails[$german->id]->message)->body)->toContain('Quittieren: Ich kümmere mich darum')
+        ->and($mails[$english->id]->message->recipientLocale)->toBe('en')
+        ->and($renderer->render($mails[$english->id]->message)->body)->toContain('Open in the console');
 });

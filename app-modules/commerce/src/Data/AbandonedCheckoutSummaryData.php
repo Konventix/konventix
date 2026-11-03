@@ -13,6 +13,10 @@ use Spatie\LaravelData\Data;
  * what they would have been worth (one formatted amount per currency, joined),
  * the buyers who abandoned repeatedly and bought nothing since, and the order
  * console's "abandoned checkouts" view.
+ *
+ * One payload goes to every recipient and each reads it in their own
+ * language, so the total is carried formatted for both (`totalDe`,
+ * `totalEn`), the way `PaymentReversedMailData` carries its reason.
  */
 final class AbandonedCheckoutSummaryData extends Data
 {
@@ -21,7 +25,8 @@ final class AbandonedCheckoutSummaryData extends Data
      */
     public function __construct(
         public readonly int $count,
-        public readonly string $total,
+        public readonly string $totalDe,
+        public readonly string $totalEn,
         #[DataCollectionOf(AbandonedCheckoutBuyerData::class)]
         public readonly array $repeatedBuyers,
         public readonly string $url,

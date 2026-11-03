@@ -935,7 +935,6 @@
     "Order cancelled without an answer from the provider": "Bestellung ohne Antwort des Anbieters storniert",
     "Reversal of a legacy sale": "Rückbuchung zu einem Altverkauf",
     "New prepayment order": "Neue Vorkasse-Bestellung",
-    "Unknown buyer": "Unbekannter Käufer",
     "Checkout abandoned: order :reference": "Checkout abgebrochen: Bestellung :reference",
     ":title. :amount, :count payment attempt.|:title. :amount, :count payment attempts.": ":title. :amount, :count Zahlversuch.|:title. :amount, :count Zahlversuche."
 }

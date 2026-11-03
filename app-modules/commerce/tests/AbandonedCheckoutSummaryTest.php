@@ -168,7 +168,7 @@ function abandonedSummaryMessages(?Channel $channel = null): Collection
 it('tells nobody about the four production patterns when they happen, and stage 1 once the next morning, naming exactly the one repeated buyer', function (): void {
     $this->travelTo(CarbonImmutable::parse('2026-11-01 18:00:00', 'UTC'));
     $brand = $this->withBrand();
-    $admin = commerceNoticeAdmin($brand->id);
+    $admin = commerceNoticeAdmin($brand->id, 'de');
     $manager = commerceNoticeBrandHolder($brand->id, ['commerce.manage-products'], 'Summary Shop Manager');
     $vgz = abandonedSummaryBuyer($brand, 'Vera Einmal');
     $f92 = abandonedSummaryBuyer($brand, 'Frank Wiederholt');
@@ -210,8 +210,8 @@ it('tells nobody about the four production patterns when they happen, and stage 
 
     expect(abandonedSummaryMessages()->pluck('message.recipientId')->unique()->values()->all())->toBe([$admin->id])
         ->and(abandonedSummaryMessages()->pluck('message.recipientId')->all())->not->toContain($manager->id)
+        ->and($mail->recipientLocale)->toBe('de')
         ->and($payload['count'])->toBe(4)
-        ->and($payload['total'])->toContain('238')
         ->and($payload['repeatedBuyers'])->toBe([
             ['name' => 'Frank Wiederholt', 'checkouts' => 2, 'attempts' => 5],
         ])
@@ -219,8 +219,10 @@ it('tells nobody about the four production patterns when they happen, and stage 
 
     $body = app(TemplateRenderer::class)->render($mail)->body;
 
-    expect($body)->toContain('Frank Wiederholt')
-        ->and($body)->toContain('2 abandoned checkouts, 5 payment attempts')
+    expect($body)->toContain('Hallo,')
+        ->and($body)->toContain('4 Checkouts abgebrochen, zusammen 238,00')
+        ->and($body)->toContain('Frank Wiederholt: 2 abgebrochene Checkouts, 5 Zahlversuche')
+        ->and($body)->toContain('Abgebrochene Checkouts in der Konsole ansehen')
         ->and($body)->toContain('/admin/orders?view=abandoned')
         ->and($body)->not->toContain('Rita Kauft')
         ->and($body)->not->toContain('Vera Einmal');
@@ -304,4 +306,39 @@ it('raises one entry per abandoned order and none for any other cancellation', f
         ->and($notice->payload['payerUserId'])->toBe($buyer->id)
         ->and($notice->payload['url'])->toEndWith('/admin/orders/'.$abandoned->id)
         ->and(Queue::pushed(SendQueuedMessage::class))->toHaveCount(0);
+});
+
+it('speaks each recipient\'s own language, with the total formatted for it', function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-02 10:00:00', 'UTC'));
+    $brand = $this->withBrand();
+    $german = commerceNoticeAdmin($brand->id, 'de');
+    $english = commerceNoticeAdmin($brand->id, 'en');
+    $buyer = abandonedSummaryBuyer($brand, 'Gerda Zweifach');
+    Queue::fake()->except(CallQueuedListener::class);
+
+    abandonedSummaryCheckout($buyer, CarbonImmutable::parse('2026-11-02 10:00:00', 'UTC'), 1, '1234.50');
+    abandonedSummaryCheckout($buyer, CarbonImmutable::parse('2026-11-02 11:00:00', 'UTC'), 1, '10.00');
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-02 15:00:00', 'UTC'));
+    app(ExpireCarts::class)->handle();
+
+    $this->travelTo(CarbonImmutable::parse('2026-11-03 08:00:00', 'UTC'));
+    $this->artisan('messaging:send-notice-summaries')->assertSuccessful();
+
+    $mails = abandonedSummaryMessages(Channel::Mail)->keyBy('message.recipientId');
+    $renderer = app(TemplateRenderer::class);
+
+    $toGerman = $mails[$german->id]->message;
+    $toEnglish = $mails[$english->id]->message;
+    $germanMail = $renderer->render($toGerman);
+    $englishMail = $renderer->render($toEnglish);
+
+    expect($toGerman->recipientLocale)->toBe('de')
+        ->and($germanMail->subject)->toBe('Abgebrochene Checkouts: 2 seit der letzten Zusammenfassung')
+        ->and($germanMail->body)->toContain('2 Checkouts abgebrochen, zusammen 1.244,50')
+        ->and($germanMail->body)->toContain('Gerda Zweifach: 2 abgebrochene Checkouts, 2 Zahlversuche')
+        ->and($toEnglish->recipientLocale)->toBe('en')
+        ->and($englishMail->subject)->toBe('Abandoned checkouts: 2 since the last summary')
+        ->and($englishMail->body)->toContain('2 checkouts were abandoned, worth €1,244.50 together')
+        ->and($englishMail->body)->toContain('Gerda Zweifach: 2 abandoned checkouts, 2 payment attempts');
 });

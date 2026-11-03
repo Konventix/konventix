@@ -2035,12 +2035,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
             bodies: [
                 'de' => <<<'BLADE'
                     <p>Hallo,</p>
-                    <p>seit der letzten Zusammenfassung wurden {{ $count }} Checkouts abgebrochen, zusammen {{ $total }}. Niemand wurde dazu einzeln benachrichtigt.</p>
+                    <p>seit der letzten Zusammenfassung wurden {{ $count }} Checkouts abgebrochen, zusammen {{ $totalDe }}. Niemand wurde dazu einzeln benachrichtigt.</p>
                     @if ($repeatedBuyers)
                     <p>Diese Käufer haben mehrfach abgebrochen und seitdem nichts gekauft:</p>
                     <ul>
                     @foreach ($repeatedBuyers as $buyer)
-                        <li>{{ $buyer['name'] }}: {{ $buyer['checkouts'] }} abgebrochene Checkouts, {{ $buyer['attempts'] }} Zahlversuche</li>
+                        <li>{{ $buyer['name'] ?? 'Unbekannter Käufer' }}: {{ $buyer['checkouts'] }} abgebrochene Checkouts, {{ $buyer['attempts'] }} Zahlversuche</li>
                     @endforeach
                     </ul>
                     @else
@@ -2050,12 +2050,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
                     BLADE,
                 'en' => <<<'BLADE'
                     <p>Hello,</p>
-                    <p>since the last summary {{ $count }} checkouts were abandoned, worth {{ $total }} together. Nobody was notified about them one by one.</p>
+                    <p>since the last summary {{ $count }} checkouts were abandoned, worth {{ $totalEn }} together. Nobody was notified about them one by one.</p>
                     @if ($repeatedBuyers)
                     <p>These buyers abandoned repeatedly and have bought nothing since:</p>
                     <ul>
                     @foreach ($repeatedBuyers as $buyer)
-                        <li>{{ $buyer['name'] }}: {{ $buyer['checkouts'] }} abandoned checkouts, {{ $buyer['attempts'] }} payment attempts</li>
+                        <li>{{ $buyer['name'] ?? 'Unknown buyer' }}: {{ $buyer['checkouts'] }} abandoned checkouts, {{ $buyer['attempts'] }} payment attempts</li>
                     @endforeach
                     </ul>
                     @else
@@ -2067,7 +2067,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             defaultLocale: 'en',
             sample: [
                 'count' => 4,
-                'total' => '476,00 €',
+                'totalDe' => '476,00 €',
+                'totalEn' => '€476.00',
                 'repeatedBuyers' => [
                     ['name' => 'Erika Mustermann', 'checkouts' => 2, 'attempts' => 5],
                 ],

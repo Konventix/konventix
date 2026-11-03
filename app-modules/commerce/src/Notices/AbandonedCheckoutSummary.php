@@ -14,7 +14,6 @@ use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Messaging\Contracts\NoticeSummary;
 use Konventix\Messaging\Notices\NoticeSummaryEntry;
 use Konventix\Messaging\Notices\NoticeSummaryInput;
-use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Users\UserDirectory;
 
@@ -28,7 +27,11 @@ use Konventix\Platform\Users\UserDirectory;
  * (D-CHK-02); what an orga may want to act on is the pattern:
  *
  * - **how many and how much** — the count and the orders' gross, one amount
- *   per currency, formatted in the brand's language;
+ *   per currency. Built once for every recipient, so the amounts come
+ *   formatted for each language the template speaks (`totalDe`, `totalEn`,
+ *   the `reasonDe`/`reasonEn` precedent of `commerce.payment-reversed`): the
+ *   payload never decides the reader's language, `SendMessage` does
+ *   (the account's own, else the brand's, ADR-0068 §5);
  * - **who keeps trying** — a buyer with at least `REPEATED_CHECKOUTS`
  *   abandoned checkouts or at least `REPEATED_ATTEMPTS` payment attempts in
  *   the window, *and no purchase since*: a paid order of theirs on the brand
@@ -38,7 +41,8 @@ use Konventix\Platform\Users\UserDirectory;
  *   and paid a fresh one two minutes later (production's 9R1RC1KP) has bought
  *   *before* the abandon is recorded, and is no one to worry about. Named the
  *   way the order console names a payer (`UserDirectory`, else the billing
- *   party), never stored on the notice;
+ *   party, else the template's own "unknown buyer"), never stored on the
+ *   notice;
  * - **where to look** — the order console's "abandoned checkouts" view
  *   (D-CHK-05).
  *
@@ -60,7 +64,6 @@ final class AbandonedCheckoutSummary implements NoticeSummary
     public function __construct(
         private readonly AdminUrl $adminUrl,
         private readonly UserDirectory $users,
-        private readonly LocaleResolver $localeResolver,
         private readonly Locales $locales,
     ) {}
 
@@ -86,19 +89,28 @@ final class AbandonedCheckoutSummary implements NoticeSummary
 
         ksort($totals);
 
-        $locale = $this->localeResolver->forUserId(null, $brandId);
-        $total = $this->locales->within($locale, fn (): string => implode(' + ', array_map(
+        return new AbandonedCheckoutSummaryData(
+            count: count($checkouts),
+            totalDe: $this->formatted($totals, 'de'),
+            totalEn: $this->formatted($totals, 'en'),
+            repeatedBuyers: $this->repeatedBuyers($brandId, $checkouts),
+            url: $this->adminUrl->to($brandId, 'admin.orders.index', ['view' => 'abandoned']),
+        );
+    }
+
+    /**
+     * The totals as one recipient language writes them (`238,00 €` /
+     * `€238.00`), joined with ` + ` when there is more than one currency.
+     *
+     * @param  array<string, numeric-string>  $totals
+     */
+    private function formatted(array $totals, string $locale): string
+    {
+        return $this->locales->within($locale, fn (): string => implode(' + ', array_map(
             fn (string $currency, string $amount): string => DocumentNumberFormat::money($amount, $currency),
             array_keys($totals),
             array_values($totals),
         )));
-
-        return new AbandonedCheckoutSummaryData(
-            count: count($checkouts),
-            total: $total,
-            repeatedBuyers: $this->repeatedBuyers($brandId, $checkouts),
-            url: $this->adminUrl->to($brandId, 'admin.orders.index', ['view' => 'abandoned']),
-        );
     }
 
     /**
@@ -196,7 +208,7 @@ final class AbandonedCheckoutSummary implements NoticeSummary
 
         foreach ($repeated as $payerUserId => $figures) {
             $buyers[] = new AbandonedCheckoutBuyerData(
-                name: $names[$payerUserId]['name'] ?? $figures['billingName'] ?? __('Unknown buyer'),
+                name: $names[$payerUserId]['name'] ?? $figures['billingName'],
                 checkouts: $figures['checkouts'],
                 attempts: $figures['attempts'],
             );

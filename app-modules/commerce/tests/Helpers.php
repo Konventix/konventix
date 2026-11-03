@@ -706,6 +706,11 @@ function pickupCodeActAs(Brand $brand, array $permissions = ['platform.access-ad
  * A console admin of the brand's operator (`platform.access-admin` on the
  * operator team): stage 1 of every Commerce notice, with a Messaging
  * recipient row so the stage can mail them.
+ *
+ * `$locale` is the account's own language (`users.locale`), which is what
+ * `SendMessage` renders a send in (`LocaleResolver::forUserId()`, ADR-0068
+ * §5); the recipient row's copy alone decides nothing. Without one the
+ * brand's language, then the operator's, then the app's speaks.
  */
 function commerceNoticeAdmin(string $brandId, ?string $locale = null): User
 {
@@ -717,6 +722,10 @@ function commerceNoticeAdmin(string $brandId, ?string $locale = null): User
     $role->givePermissionTo(['platform.access-admin']);
 
     $user = orderMailsRecipient($brandId, $locale);
+
+    if ($locale !== null) {
+        $user->forceFill(['locale' => $locale])->save();
+    }
 
     DB::table('model_has_roles')->insert([
         'role_id' => $role->id,
