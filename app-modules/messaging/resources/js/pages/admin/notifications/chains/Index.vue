@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { computed, reactive, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
@@ -14,6 +14,7 @@ import {
     index as chainsIndex,
     update as updateChain,
 } from '@/routes/admin/notifications/chains';
+import { index as onCallIndex } from '@/routes/admin/notifications/on-call';
 import ChainStageCard from '../../../../components/notices/ChainStageCard.vue';
 import type { MemberInfo } from '../../../../components/notices/ChainStageCard.vue';
 import {
@@ -199,7 +200,11 @@ function submit(): void {
                     'For each kind of notice: how it is delivered, and who is notified in which order and after how long.',
                 )
             "
-        />
+        >
+            <Button as-child variant="outline">
+                <Link :href="onCallIndex().url">{{ $t('On call') }}</Link>
+            </Button>
+        </AdminPageHeader>
 
         <Card v-if="props.types.length === 0">
             <CardContent class="pt-6 text-sm">

@@ -28,6 +28,8 @@ use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Models\ChainStage;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Models\NoticeGroup;
+use Konventix\Messaging\Models\OnCallOverride;
+use Konventix\Messaging\Models\OnCallSlot;
 use Konventix\Messaging\Notices\DefaultNoticeStage;
 use Konventix\Messaging\Notices\NoticeDelivery;
 use Konventix\Messaging\Notices\NoticeRequest;
@@ -796,4 +798,21 @@ function messagingNoticeTimezone(string $brandId, string $timezone): void
         'from_address' => $settings->from_address ?? 'notices@example.test',
         'timezone' => $timezone,
     ])->save();
+}
+
+/** A weekly slot of the operator (ISO weekday, wall-clock times). */
+function onCallStore(string $operatorId, int $weekday, string $start, string $end, string $userId): OnCallSlot
+{
+    return OnCallSlot::query()->create(['operator_id' => $operatorId, 'weekday' => $weekday, 'starts_at_time' => $start, 'ends_at_time' => $end, 'user_id' => $userId]);
+}
+
+function onCallOverride(string $operatorId, string $from, string $until, ?string $userId, ?string $note = null): OnCallOverride
+{
+    return OnCallOverride::query()->create([
+        'operator_id' => $operatorId,
+        'starts_at' => CarbonImmutable::parse($from, 'UTC'),
+        'ends_at' => CarbonImmutable::parse($until, 'UTC'),
+        'user_id' => $userId,
+        'note' => $note,
+    ]);
 }

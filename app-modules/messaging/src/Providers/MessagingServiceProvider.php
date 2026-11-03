@@ -50,11 +50,12 @@ use Konventix\Messaging\Listeners\SendDunningNotice;
 use Konventix\Messaging\Metrics\MessagingGauges;
 use Konventix\Messaging\Metrics\MessagingMetrics;
 use Konventix\Messaging\Notices\NoticeTypeRegistry;
-use Konventix\Messaging\Notices\NullOnCallRoster;
+use Konventix\Messaging\Notices\StoredOnCallRoster;
 use Konventix\Messaging\Queries\MailSettingsQuery;
 use Konventix\Messaging\Queries\MailsSentQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
 use Konventix\Messaging\Queries\NoticeChainSettingsQuery;
+use Konventix\Messaging\Queries\OnCallRosterQuery;
 use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Messaging\Queries\TemplateOverridesQuery;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
@@ -128,8 +129,8 @@ class MessagingServiceProvider extends ModuleServiceProvider
         // #649 AP3 (D-NTF-02): notice types and subjects, declared at boot.
         $this->app->singleton(NoticeTypeRegistry::class);
 
-        // D-NTF-10: nobody is on call until the roster (#649 AP6) rebinds this.
-        $this->app->bind(OnCallRoster::class, NullOnCallRoster::class);
+        // D-NTF-10: the operator's weekly pattern plus overrides (#649 AP6).
+        $this->app->bind(OnCallRoster::class, StoredOnCallRoster::class);
         $this->app->tag([MessagingImportSummary::class], 'konventix.import-summary');
 
         // Never a singleton holding a brand (ADR-0010, Octane): a worker
@@ -258,6 +259,16 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 icon: 'workflow',
                 order: 44,
                 query: NoticeChainSettingsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            // #649 AP6: the roster behind a stage's "on call" target.
+            new NavigationItem(
+                module: 'messaging',
+                label: 'On call',
+                url: '/admin/notifications/on-call',
+                icon: 'phone-call',
+                order: 45,
+                query: OnCallRosterQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );

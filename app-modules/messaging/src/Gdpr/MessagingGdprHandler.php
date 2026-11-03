@@ -248,6 +248,7 @@ final class MessagingGdprHandler implements GdprHandler
         $subjectId = $subject->userId;
 
         self::eraseFromNotices((string) $subjectId);
+        $this->removeFromOnCallRoster((string) $subjectId);
 
         PushSubscription::query()->where('recipient_id', $subjectId)->delete();
 
@@ -291,5 +292,41 @@ final class MessagingGdprHandler implements GdprHandler
             'email' => AnonymisedAddress::forAccount((string) $subjectId),
             'display_name' => 'Deleted account',
         ]);
+    }
+
+    // ---- On-call roster (#649 AP6) -------------------------------------
+
+    /**
+     * The person leaves the operator's on-call plan: their slots go, and
+     * so do their exceptions, since an exception names them as a person. An
+     * exception that put only them on call would, once deleted, hand its
+     * range back to the weekly pattern; so where nobody else shares the exact
+     * range it becomes an explicit gap (nobody, `user_id` null) instead and
+     * the note — free text that may name the person — is cleared. A gap in
+     * the plan is visible on the roster page; a stage never silently pages a
+     * stranger. Idempotent.
+     */
+    private function removeFromOnCallRoster(string $userId): void
+    {
+        DB::table('messaging_on_call_slots')->where('user_id', $userId)->delete();
+
+        $overrides = DB::table('messaging_on_call_overrides')->where('user_id', $userId)->get(['id', 'operator_id', 'starts_at', 'ends_at']);
+
+        foreach ($overrides as $override) {
+            $shared = DB::table('messaging_on_call_overrides')
+                ->where('operator_id', $override->operator_id)
+                ->where('starts_at', $override->starts_at)
+                ->where('ends_at', $override->ends_at)
+                ->where('id', '!=', $override->id)
+                ->whereNotNull('user_id')
+                ->where('user_id', '!=', $userId)
+                ->exists();
+
+            if ($shared) {
+                DB::table('messaging_on_call_overrides')->where('id', $override->id)->delete();
+            } else {
+                DB::table('messaging_on_call_overrides')->where('id', $override->id)->update(['user_id' => null, 'note' => null]);
+            }
+        }
     }
 }
