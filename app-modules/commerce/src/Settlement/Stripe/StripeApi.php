@@ -87,4 +87,19 @@ interface StripeApi
      * @throws StripeSessionNotFoundException when the provider no longer holds the session.
      */
     public function fetchCheckoutSession(string $sessionId): array;
+
+    /**
+     * Ends an open Checkout Session at Stripe (`POST
+     * /v1/checkout/sessions/{id}/expire`), so a payer can no longer pay a
+     * session their order has moved on from (D-CHK-02, #649: a newer
+     * attempt for the same order superseded it). Stripe then sends
+     * `checkout.session.expired` for it, which finds a row that is no longer
+     * pending and changes nothing.
+     *
+     * Stripe refuses a session that is not `open` any more — completed,
+     * already expired — and that refusal is thrown like any other error;
+     * the caller logs it and moves on, because the attempt is closed here
+     * either way.
+     */
+    public function expireCheckoutSession(string $sessionId): void;
 }

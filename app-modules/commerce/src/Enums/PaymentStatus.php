@@ -35,4 +35,29 @@ enum PaymentStatus: string
      * because there is nothing left to refund.
      */
     case Reversed = 'reversed';
+
+    /**
+     * The payer started a newer hosted attempt for the same order (D-CHK-02,
+     * #649), so this one is no longer the order's current attempt. Written
+     * by `Settlement\SupersededAttempts` the moment the newer session exists,
+     * with `failure_reason` `superseded`; Stripe's session is also ended at
+     * the provider, Mollie's and Unzer's are only marked.
+     *
+     * **Not dead at the provider** where it was only marked: a payer who
+     * kept the older page open can still pay it. A success for it therefore
+     * settles exactly as for a pending one (the webhooks and
+     * `commerce:reconcile-payments` treat it as live), while a failure or
+     * expiry for it is silent — `RecordPaymentFailure` only moves `pending`
+     * rows.
+     */
+    case Superseded = 'superseded';
+
+    /**
+     * Whether a provider may still settle this attempt: the one open
+     * attempt, or an older one the payer could still pay (`Superseded`).
+     */
+    public function isOpenAtProvider(): bool
+    {
+        return $this === self::Pending || $this === self::Superseded;
+    }
 }

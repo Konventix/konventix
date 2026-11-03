@@ -7,12 +7,19 @@ namespace Konventix\Commerce\Listeners\Metrics;
 use Konventix\Commerce\Events\OrderCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
+use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Observability\Metrics;
 
 /**
- * One listener for the three order outcomes (ADR-0059). Money is counted
- * as cents per brand and currency, never per person (#111's boundary).
+ * One listener for the order outcomes (ADR-0059). Money is counted as cents
+ * per brand and currency, never per person (#111's boundary).
+ *
+ * An abandoned checkout (D-CHK-01, D-CHK-05) still arrives as
+ * `OrderCancelled` — that is what releases its coupon use, stock and
+ * registration line — but is counted as `abandoned`, never as `cancelled`:
+ * the cancellation rate is what an operator watches for real trouble, and
+ * production's was four abandoned Stripe checkouts out of four.
  */
 final class RecordOrderMetrics
 {
@@ -24,7 +31,7 @@ final class RecordOrderMetrics
         $outcome = match ($event::class) {
             OrderPlaced::class => 'placed',
             OrderPaid::class => 'paid',
-            OrderCancelled::class => 'cancelled',
+            OrderCancelled::class => $event->reasonCode === AbandonedCheckouts::REASON ? 'abandoned' : 'cancelled',
         };
 
         $metrics->increment('orders_total', ['brand' => $brand, 'outcome' => $outcome]);

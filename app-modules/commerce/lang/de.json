@@ -919,5 +919,11 @@
     "Paying by invoice needs your full billing address.": "Für die Zahlung per Rechnung brauchen wir deine vollständige Rechnungsadresse.",
     "Paying by invoice needs your full billing address; an organization and a VAT ID are optional.": "Für die Zahlung per Rechnung brauchen wir deine vollständige Rechnungsadresse; Organisation und USt-IdNr. sind freiwillig.",
     "Invoice (payable within :days days)": "Rechnung (zahlbar innerhalb von :days Tagen)",
-    "You pay by invoice: after ordering you get the invoice with its due date by email and on your order page. Depending on the ticket, your ticket is issued at once or once the invoice has been paid.": "Du bezahlst per Rechnung: Nach der Bestellung bekommst du die Rechnung mit ihrem Zahlungsziel per E-Mail und auf deiner Bestellseite. Je nach Ticket wird dein Ticket sofort ausgestellt oder sobald die Rechnung bezahlt ist."
+    "You pay by invoice: after ordering you get the invoice with its due date by email and on your order page. Depending on the ticket, your ticket is issued at once or once the invoice has been paid.": "Du bezahlst per Rechnung: Nach der Bestellung bekommst du die Rechnung mit ihrem Zahlungsziel per E-Mail und auf deiner Bestellseite. Je nach Ticket wird dein Ticket sofort ausgestellt oder sobald die Rechnung bezahlt ist.",
+    "Checkout abandoned": "Checkout abgebrochen",
+    "Abandoned checkouts": "Abgebrochene Checkouts",
+    "No abandoned checkouts.": "Keine abgebrochenen Checkouts.",
+    "Show abandoned checkouts (:count)": "Abgebrochene Checkouts anzeigen (:count)",
+    "Back to my orders": "Zurück zu meinen Bestellungen",
+    "Superseded": "Abgelöst"
 }

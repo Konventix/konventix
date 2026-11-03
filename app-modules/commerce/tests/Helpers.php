@@ -90,6 +90,14 @@ final class CartCheckoutTestFakeStripe implements StripeApi
             'payment_intent_status' => null,
         ];
     }
+
+    /** @var list<string> the sessions a superseding attempt ended (D-CHK-02) */
+    public array $expiredSessions = [];
+
+    public function expireCheckoutSession(string $sessionId): void
+    {
+        $this->expiredSessions[] = $sessionId;
+    }
 }
 
 function cartCheckoutAccount(): SettlementAccount
@@ -260,6 +268,8 @@ final class ReconciliationTestStripeApi implements StripeApi
 
         return $this->session;
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 /**

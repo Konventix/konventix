@@ -69,7 +69,11 @@ const form = useForm<{
     note: null,
 });
 
-const cancelled = computed(() => props.order?.status === 'cancelled');
+const cancelled = computed(
+    () =>
+        props.order?.status === 'cancelled' ||
+        props.order?.status === 'abandoned',
+);
 
 /** Errors that belong to no field of this form. */
 const refusal = computed(() => (form.errors as Record<string, string>).order);

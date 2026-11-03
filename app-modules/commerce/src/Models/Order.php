@@ -82,6 +82,12 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * reminder of the day before the event went out (D-COM-32); once set, no
  * sweep sends another.
  *
+ * `abandoned_at` is when the order ended as an abandoned checkout
+ * (`OrderStatus::Abandoned`, D-CHK-01, ADR-0094) — stamped by the
+ * checkout-grace sweep or by `commerce:reclassify-abandoned-orders`, and the
+ * clock `commerce:purge-abandoned-checkouts` deletes it by thirty days
+ * later (D-CHK-06). Null on every other order.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $settles_type
@@ -109,6 +115,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $admission_id
  * @property string|null $pickup_code
  * @property Carbon|null $pickup_reminder_sent_at
+ * @property CarbonInterface|null $abandoned_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -151,6 +158,7 @@ class Order extends Model
         'admission_id' => null,
         'pickup_code' => null,
         'pickup_reminder_sent_at' => null,
+        'abandoned_at' => null,
     ];
 
     /**
@@ -318,6 +326,7 @@ class Order extends Model
             'first_failed_attempt_at' => 'datetime',
             'fulfillment_type' => FulfillmentType::class,
             'pickup_reminder_sent_at' => 'datetime',
+            'abandoned_at' => 'datetime',
         ];
     }
 

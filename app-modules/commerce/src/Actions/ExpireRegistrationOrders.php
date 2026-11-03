@@ -73,6 +73,16 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * The open person-settled payment is re-checked under the lock: the payer
  * may have chosen a transfer or a door payment since the query.
  *
+ * **No `abandoned` here (D-CHK-01, #649), deliberately.** The checkout-grace
+ * pass of `ExpireCarts` ends an abandoned cart checkout as
+ * `OrderStatus::Abandoned` with reason `checkout_abandoned`; this sweep keeps
+ * `cancelled` and `payment_window_expired`. Since ADR-0080 every `instant`
+ * settlement is a cart line, so the orders this sweep can still reach are
+ * the direct orders placed before it — and the one consumer of its event,
+ * Registration's `CancelRegistrationOnOrderUndone`, releases the quota only
+ * for the reason codes it knows. A new reason would leave such a
+ * registration holding its seat for good; the old status costs nothing.
+ *
  * One transaction per order so one bad row never blocks the rest, and
  * every read escapes BrandScope explicitly (ADR-0010): this runs from a
  * console command, where no brand is resolved from a host. The status is

@@ -27,9 +27,9 @@ final class CommerceMetrics
     public static function definitions(): array
     {
         return [
-            new MetricDefinition('orders_total', MetricKind::Counter, 'Orders by outcome: placed, paid, cancelled.', ['brand', 'outcome']),
+            new MetricDefinition('orders_total', MetricKind::Counter, 'Orders by outcome: placed, paid, cancelled, abandoned (an abandoned checkout, D-CHK-01).', ['brand', 'outcome']),
             new MetricDefinition('order_paid_amount_cents_total', MetricKind::Counter, 'Gross amount of paid orders, in cents, per brand and currency.', ['brand', 'currency']),
-            new MetricDefinition('payments_total', MetricKind::Counter, 'Payment events by provider and outcome: received, failed, reversed.', ['brand', 'provider', 'outcome']),
+            new MetricDefinition('payments_total', MetricKind::Counter, 'Payment events by provider and outcome: received, failed, abandoned (an attempt that ran out or was replaced, D-CHK-02), reversed.', ['brand', 'provider', 'outcome']),
             new MetricDefinition('carts_expired_total', MetricKind::Counter, 'Carts the expiry sweep closed.', ['brand']),
             new MetricDefinition('stock_exhausted_total', MetricKind::Counter, 'Variants that ran out while someone was buying.', ['brand']),
             new MetricDefinition('waiting_room_admissions_total', MetricKind::Counter, 'Tickets admitted from the waiting room.', ['brand']),

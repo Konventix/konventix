@@ -358,7 +358,7 @@ final class RecordRefund implements AuthorizesRows, AuthorizingAction
             'order_status' => $order->status->value,
         ]);
 
-        if (in_array($order->status, [OrderStatus::Refunded, OrderStatus::Cancelled], true)) {
+        if ($order->status === OrderStatus::Refunded || $order->status->isCalledOff()) {
             $this->releaseOrderStock->syncNote($order);
         }
     }

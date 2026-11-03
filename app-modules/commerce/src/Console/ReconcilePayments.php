@@ -143,11 +143,12 @@ final class ReconcilePayments extends Command
      * happened rather than contradicting it. `PaymentReversed` is
      * deliberately absent — that order is still owed money, and a session
      * Stripe lost track of says nothing about whether the reversed payment
-     * itself is in order.
+     * itself is in order. `Abandoned` (D-CHK-01) is over exactly as
+     * `Cancelled` is.
      *
      * @var list<OrderStatus>
      */
-    private const array TERMINAL_ORDER_STATUSES = [OrderStatus::Cancelled, OrderStatus::Refunded];
+    private const array TERMINAL_ORDER_STATUSES = [OrderStatus::Cancelled, OrderStatus::Abandoned, OrderStatus::Refunded];
 
     /**
      * Which PaymentIntent statuses mean the attempt has given up — owned by
@@ -292,12 +293,20 @@ final class ReconcilePayments extends Command
      * not use it: a row without one never reached a Paypage at all, so the
      * provider has nothing to be asked about.
      *
+     * `superseded` beside `pending` (D-CHK-02, #649): a newer attempt
+     * replaced the row, but Mollie and Unzer offer no way to close the old
+     * hosted page, and a Stripe session whose expiry call was refused stays
+     * open too. A payer who paid it anyway has paid, and a lost notification
+     * for that money must be caught here like any other. Its failure answers
+     * change nothing (`RecordPaymentFailure` only moves `pending`), so a
+     * superseded row is asked about, at most, for the same seven days.
+     *
      * @return Builder<Payment>
      */
     private function pendingPayments(): Builder
     {
         $query = Payment::withoutBrandScope()
-            ->where('status', PaymentStatus::Pending)
+            ->whereIn('status', [PaymentStatus::Pending, PaymentStatus::Superseded])
             ->whereIn('provider', [
                 SettlementAccount::PROVIDER_STRIPE,
                 SettlementAccount::PROVIDER_MOLLIE,
@@ -477,7 +486,7 @@ final class ReconcilePayments extends Command
             return;
         }
 
-        $this->vanishedSessionResolved($payment);
+        $this->vanishedSessionResolved($payment, notify: $order->status !== OrderStatus::Abandoned);
     }
 
     /**
@@ -486,7 +495,12 @@ final class ReconcilePayments extends Command
      * notification the sweep caught up on, it is the sweep closing out a
      * payment the provider has no record of at all.
      */
-    private function vanishedSessionResolved(Payment $payment): void
+    /**
+     * `$notify` is false for an abandoned checkout (D-CHK-02, #649): its
+     * session vanishing is the end of a checkout nobody paid for, logged and
+     * counted like any other, and no reason to page anybody.
+     */
+    private function vanishedSessionResolved(Payment $payment, bool $notify = true): void
     {
         $this->vanishedSessionsResolved++;
 
@@ -496,6 +510,10 @@ final class ReconcilePayments extends Command
             'brand_id' => $payment->brand_id,
             'external_id' => $payment->external_id,
         ]);
+
+        if (! $notify) {
+            return;
+        }
 
         $this->notifyOperators(
             $payment,
@@ -600,7 +618,7 @@ final class ReconcilePayments extends Command
         $this->applyTransition(
             $payment,
             fn () => $this->system->dispatch(RecordPaymentFailure::class, $payment, $reasonCode, expired: $expired),
-            $expired ? 'expired' : 'failed',
+            $expired || RecordPaymentFailure::isAbandonReason($reasonCode) ? 'expired' : 'failed',
             $reasonCode,
         );
     }
@@ -640,7 +658,7 @@ final class ReconcilePayments extends Command
             'canceled' => $this->applyTransition(
                 $payment,
                 fn () => $this->system->dispatch(RecordPaymentFailure::class, $payment, 'canceled'),
-                'failed',
+                'expired',
                 'canceled',
             ),
             // pending / partly / payment review: nothing this sweep may
@@ -889,6 +907,13 @@ final class ReconcilePayments extends Command
     /**
      * A payment corrected here is a payment whose webhook never arrived —
      * the ids are what makes the log line actionable rather than an alarm.
+     *
+     * An abandoned attempt caught up on (D-CHK-02, #649) is logged and
+     * counted but pages nobody: a session that ran out is not a payment
+     * problem whichever way the news arrived, and the hourly pass reaches a
+     * 31-minute Stripe session minutes before its own
+     * `checkout.session.expired` often enough to turn every abandoned
+     * checkout back into a staff notice.
      */
     private function correction(Payment $payment, string $newState, string $providerState): void
     {
@@ -904,6 +929,10 @@ final class ReconcilePayments extends Command
             'corrected_to' => $newState,
             'provider_state' => $providerState,
         ]);
+
+        if ($payment->status === PaymentStatus::Expired && RecordPaymentFailure::isAbandonReason((string) $payment->failure_reason)) {
+            return;
+        }
 
         $this->notifyOperators(
             $payment,

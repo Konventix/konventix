@@ -113,6 +113,7 @@ final class RaiseDunningLevel implements AuthorizesRows, AuthorizingAction
                 ->whereNotIn('status', [
                     OrderStatus::Paid->value,
                     OrderStatus::Cancelled->value,
+                    OrderStatus::Abandoned->value,
                     OrderStatus::Refunded->value,
                     OrderStatus::PaymentReversed->value,
                 ])

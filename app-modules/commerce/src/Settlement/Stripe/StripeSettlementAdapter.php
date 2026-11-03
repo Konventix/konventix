@@ -15,9 +15,11 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
+use Konventix\Commerce\Settlement\ClosesSupersededSessions;
 use Konventix\Commerce\Settlement\MinorUnits;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapter;
+use Konventix\Commerce\Settlement\SupersededAttempts;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use LogicException;
@@ -48,7 +50,7 @@ use Throwable;
  * omitting it enables Stripe's dynamic payment methods, configured from the
  * operator's own dashboard.
  */
-final class StripeSettlementAdapter implements ProvidesHostedCheckout, SettlementAdapter
+final class StripeSettlementAdapter implements ClosesSupersededSessions, ProvidesHostedCheckout, SettlementAdapter
 {
     /**
      * Tags sessions in the Stripe dashboard; the random-looking suffix is
@@ -155,7 +157,27 @@ final class StripeSettlementAdapter implements ProvidesHostedCheckout, Settlemen
 
         $payment->forceFill(['external_id' => $session->id])->save();
 
+        // D-CHK-02 (#649): only once the new session exists, so a refusal
+        // above leaves the older attempt payable.
+        app(SupersededAttempts::class)->supersedeOlderThan($payment);
+
         return new CheckoutRedirect(paymentId: $payment->id, url: $session->url);
+    }
+
+    /**
+     * D-CHK-02 (#649): a newer attempt for the same order superseded this
+     * one, so its session is ended at Stripe and the payer cannot pay an
+     * attempt the order has moved on from. Stripe then reports it
+     * `checkout.session.expired`, which finds a row that is no longer
+     * pending and is silent.
+     */
+    public function closeSupersededSession(Payment $payment): void
+    {
+        if ($payment->external_id === null || $payment->external_id === '') {
+            return;
+        }
+
+        $this->stripe->expireCheckoutSession($payment->external_id);
     }
 
     /**

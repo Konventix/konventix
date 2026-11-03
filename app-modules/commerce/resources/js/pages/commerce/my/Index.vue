@@ -5,7 +5,10 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
-import { show as showOrder } from '@/routes/commerce/mine';
+import {
+    index as ordersIndex,
+    show as showOrder,
+} from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
 import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
 
@@ -16,13 +19,23 @@ import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
  */
 type Order = Konventix.Commerce.Data.MyOrderData;
 
-const props = defineProps<{ orders: Order[] }>();
+const props = defineProps<{
+    orders: Order[];
+    /**
+     * D-CHK-05: checkouts the payer never paid for are left out of the list
+     * unless asked for (`?view=abandoned`); how many there are says whether
+     * the link to them is worth showing at all.
+     */
+    showingAbandoned: boolean;
+    abandonedCount: number;
+}>();
 
 const statusTone: Record<string, string> = {
     paid: 'bg-success/15 text-success',
     pending: 'bg-warning/15 text-warning-contrast',
     cancelled: 'bg-danger/15 text-danger',
     refunded: 'bg-subtle text-text',
+    abandoned: 'bg-subtle text-text-muted',
 };
 
 /**
@@ -47,8 +60,36 @@ function formatPlacedOn(value: string): string {
             "
         />
 
+        <p
+            v-if="props.showingAbandoned || props.abandonedCount > 0"
+            class="mb-3 text-sm"
+        >
+            <Link
+                v-if="props.showingAbandoned"
+                :href="ordersIndex().url"
+                class="text-text underline underline-offset-4"
+            >
+                {{ $t('Back to my orders') }}
+            </Link>
+            <Link
+                v-else
+                :href="ordersIndex({ query: { view: 'abandoned' } }).url"
+                class="text-text-muted underline-offset-4 hover:underline"
+            >
+                {{
+                    $t('Show abandoned checkouts (:count)', {
+                        count: String(props.abandonedCount),
+                    })
+                }}
+            </Link>
+        </p>
+
         <p v-if="props.orders.length === 0" class="text-sm text-text-muted">
-            {{ $t('You have no orders on this brand yet.') }}
+            {{
+                props.showingAbandoned
+                    ? $t('No abandoned checkouts.')
+                    : $t('You have no orders on this brand yet.')
+            }}
         </p>
 
         <ul v-else class="flex flex-col gap-3">

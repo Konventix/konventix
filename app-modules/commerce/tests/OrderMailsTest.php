@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 use Illuminate\Events\CallQueuedListener;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Konventix\Commerce\Actions\RecordPaymentFailure;
 use Konventix\Commerce\Data\OrderConfirmationMailData;
+use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -25,7 +29,10 @@ use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\InboxNotification;
+use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Templates\TemplateRenderer;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -560,3 +567,106 @@ it('records an in-app inbox row for the operations notice', function (): void {
     expect($inbox->title)->toBe('Ausverkauft: Con Mug')
         ->and($inbox->topic_key)->toBe('commerce.operations');
 });
+
+/**
+ * A pending hosted attempt on a cart order whose payer and shop manager can
+ * both be reached — the shape production's abandoned checkouts had.
+ *
+ * @return array{0: Order, 1: Payment, 2: User, 3: User}
+ */
+function orderMailsHostedAttempt(Brand $brand): array
+{
+    $payer = orderMailsRecipient($brand->id);
+    $holder = orderMailsOperator($brand->id);
+    $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => $payer->id, 'status' => OrderStatus::Pending]);
+    $payment = Payment::factory()->create(['order_id' => $order->id, 'provider' => SettlementAccount::PROVIDER_STRIPE]);
+
+    return [$order, $payment, $payer, $holder];
+}
+
+/** @return Collection<int, SendQueuedMessage> */
+function orderMailsQueued(string $templateKey): Collection
+{
+    return Queue::pushed(SendQueuedMessage::class)
+        ->filter(fn (SendQueuedMessage $job): bool => $job->message->templateKey === $templateKey)
+        ->values();
+}
+
+it('tells neither the payer nor the shop managers about an abandoned attempt (D-CHK-02, D-CHK-03)', function (string $reasonCode): void {
+    $brand = $this->withBrand();
+    [, $payment] = orderMailsHostedAttempt($brand);
+    Queue::fake()->except(CallQueuedListener::class);
+
+    app(ActionDispatcher::class)->as(Actor::system('commerce:webhook-stripe'))
+        ->dispatch(RecordPaymentFailure::class, $payment, $reasonCode, expired: $reasonCode !== 'canceled');
+
+    expect(orderMailsQueued('commerce.payment-failed'))->toBeEmpty()
+        ->and(orderMailsQueued('commerce.operations-notice'))->toBeEmpty();
+})->with(['checkout_expired', 'expired', 'canceled']);
+
+it('still tells the payer and the shop managers about a real failure (D-CHK-02)', function (): void {
+    $brand = $this->withBrand();
+    [, $payment, $payer, $holder] = orderMailsHostedAttempt($brand);
+    Queue::fake()->except(CallQueuedListener::class);
+
+    app(ActionDispatcher::class)->as(Actor::system('commerce:webhook-stripe'))
+        ->dispatch(RecordPaymentFailure::class, $payment, 'async_payment_failed');
+
+    expect(orderMailsQueued('commerce.payment-failed')->map(fn (SendQueuedMessage $job): string => $job->message->recipientId)->all())->toBe([$payer->id])
+        // Mail and in-app, both to the one shop manager.
+        ->and(orderMailsQueued('commerce.operations-notice')->map(fn (SendQueuedMessage $job): string => $job->message->recipientId)->unique()->values()->all())->toBe([$holder->id]);
+});
+
+it('mails the payer about a real failure at most once per order (D-CHK-03)', function (): void {
+    $brand = $this->withBrand();
+    [$order, $first, $payer] = orderMailsHostedAttempt($brand);
+    $second = Payment::factory()->create(['order_id' => $order->id, 'provider' => SettlementAccount::PROVIDER_STRIPE]);
+    $otherOrder = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => $payer->id, 'status' => OrderStatus::Pending]);
+    $third = Payment::factory()->create(['order_id' => $otherOrder->id, 'provider' => SettlementAccount::PROVIDER_STRIPE]);
+    Queue::fake()->except(CallQueuedListener::class);
+
+    $system = app(ActionDispatcher::class)->as(Actor::system('commerce:webhook-stripe'));
+    $system->dispatch(RecordPaymentFailure::class, $first, 'async_payment_failed');
+    $system->dispatch(RecordPaymentFailure::class, $second, 'async_payment_failed');
+    $system->dispatch(RecordPaymentFailure::class, $third, 'async_payment_failed');
+
+    // One for each order, keyed so a second failure finds the first.
+    expect(orderMailsQueued('commerce.payment-failed'))->toHaveCount(2)
+        ->and(MessageRecord::withoutBrandScope()
+            ->where('template_key', 'commerce.payment-failed')
+            ->orderBy('created_at')
+            ->pluck('correlation_key')
+            ->unique()
+            ->values()
+            ->all())
+        ->toEqualCanonicalizing(["order:{$order->id}:payment-failed", "order:{$otherOrder->id}:payment-failed"]);
+});
+
+it('sends no order confirmation before a hosted PSP payment, and still one for the local checkout (D-CHK-04)', function (string $provider, int $expected): void {
+    $brand = $this->withBrand();
+    $payer = orderMailsRecipient($brand->id);
+    Queue::fake()->except(CallQueuedListener::class);
+
+    $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => $payer->id, 'total_gross' => '35.70', 'currency' => 'EUR']);
+    OrderLine::factory()->forOrder($order)->create(['position' => 1]);
+
+    event(new OrderPlaced(
+        orderId: $order->id,
+        brandId: $brand->id,
+        settlesType: 'cart',
+        settlesId: $order->settles_id,
+        totalNet: '30.00',
+        totalGross: '35.70',
+        currency: 'EUR',
+        placedAt: now()->toIso8601String(),
+        settlementProvider: $provider,
+    ));
+
+    expect(orderMailsQueued('commerce.order-confirmation'))->toHaveCount($expected);
+})->with([
+    'Stripe' => [SettlementAccount::PROVIDER_STRIPE, 0],
+    'Mollie' => [SettlementAccount::PROVIDER_MOLLIE, 0],
+    'Unzer' => [SettlementAccount::PROVIDER_UNZER, 0],
+    'the local development checkout' => [SettlementAccount::PROVIDER_NULL, 1],
+    'a free cart' => [SettlementAccount::PROVIDER_NONE, 1],
+]);

@@ -116,6 +116,9 @@ const filterDefs = computed<DataTableFilterDef[]>(() => [
                 value: 'awaiting-settlement',
                 label: trans('Awaiting settlement'),
             },
+            // D-CHK-05: checkouts nobody paid for, which every other view
+            // leaves out.
+            { value: 'abandoned', label: trans('Abandoned checkouts') },
         ],
     },
     ...(awaitingSettlement.value
@@ -153,9 +156,11 @@ const emptyMessage = computed(() =>
           ? trans(
                 'No reversals and no unapplied money — every payment sits where it belongs.',
             )
-          : trans(
-                'No orders yet — Commerce wakes up with the first paid registration.',
-            ),
+          : props.filters.view === 'abandoned'
+            ? trans('No abandoned checkouts.')
+            : trans(
+                  'No orders yet — Commerce wakes up with the first paid registration.',
+              ),
 );
 
 const sorting = computed<SortingState>(() =>
