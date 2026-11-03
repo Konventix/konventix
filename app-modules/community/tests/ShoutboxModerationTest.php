@@ -88,6 +88,27 @@ it('removes a line once, however often the button is pressed', function (): void
         ->and(Message::query()->find($message->id)->deleted_reason)->toBe('Insult');
 });
 
+it('keeps the first moderator\'s attribution when two hold the same not-yet-removed copy', function (): void {
+    $this->withBrand();
+    Event::fake([ShoutboxMessageRemoved::class]);
+
+    $room = Room::factory()->create();
+    $message = Message::factory()->for($room)->create(['body' => 'Unfug']);
+    $first = (string) Str::ulid();
+
+    // Both moderators loaded the line before either clicked (#324).
+    $firstCopy = Message::query()->findOrFail($message->id);
+    $secondCopy = Message::query()->findOrFail($message->id);
+
+    app(RemoveMessage::class)->handle($firstCopy, $first, 'Insult');
+    $returned = app(RemoveMessage::class)->handle($secondCopy, (string) Str::ulid(), 'Zweiter Klick');
+
+    Event::assertDispatchedTimes(ShoutboxMessageRemoved::class, 1);
+
+    expect($returned->deleted_by_user_id)->toBe($first)
+        ->and(Message::query()->findOrFail($message->id)->deleted_reason)->toBe('Insult');
+});
+
 it('publishes ShoutboxMessageRemoved once, carrying the desk\'s reason and no body', function (): void {
     $brand = $this->withBrand();
     Event::fake([ShoutboxMessageRemoved::class]);

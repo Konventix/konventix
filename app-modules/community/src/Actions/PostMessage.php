@@ -108,7 +108,7 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
         $now = CarbonImmutable::now()->utc();
 
         $eventId = $this->eventIdOf($room);
-        $this->guardRoomAcceptsPosts($room);
+        $this->guardRoomAcceptsPosts($this->currentStateOf($room));
         $this->guardNotMuted($room, $authorUserId, $now);
         $body = $this->guardBody($data->body);
         $this->guardRate($room, $authorUserId);
@@ -199,6 +199,19 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
             $room->id,
             $room->subject_type->value,
         ));
+    }
+
+    /**
+     * The room's lock and close as the database has them now (#324). The
+     * instance a caller hands over may have been read a moment ago — a
+     * moderator can lock the wall between that read and this post — so the
+     * two columns the gate depends on are read again rather than trusted.
+     */
+    private function currentStateOf(Room $room): Room
+    {
+        $current = Room::withoutBrandScope()->whereKey($room->id)->first();
+
+        return $current ?? $room;
     }
 
     /**

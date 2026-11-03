@@ -147,6 +147,22 @@ it('refuses every post in a locked room and still reads the room', function (): 
         ->and(Message::query()->where('room_id', $room->id)->pluck('body')->all())->toBe(['Vor dem Lock']);
 });
 
+it('refuses a post handed a stale copy of the room that was locked in the meantime', function (): void {
+    $this->withBrand();
+
+    $room = Room::factory()->create();
+    $stale = Room::query()->findOrFail($room->id);
+
+    // A second instance, as another request's moderator would hold it: the
+    // one the poster holds still says `locked_at` is null (#324).
+    app(LockRoom::class)->handle(Room::query()->findOrFail($room->id), (string) Str::ulid(), 'Eskaliert');
+
+    expect($stale->locked_at)->toBeNull()
+        ->and(fn () => app(PostMessage::class)->handle($stale, (string) Str::ulid(), new PostMessageData('Zu spaet')))
+        ->toThrow(ShoutboxWriteException::class, 'The wall is locked right now')
+        ->and(Message::query()->where('room_id', $room->id)->count())->toBe(0);
+});
+
 it('accepts posts again once the room is unlocked', function (): void {
     $this->withBrand();
 

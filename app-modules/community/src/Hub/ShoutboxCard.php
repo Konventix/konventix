@@ -13,6 +13,7 @@ use Konventix\Community\Rooms\WallReader;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Rooms\RoomSubjectKind;
 
 /**
  * The payload behind the hub's `community.shoutbox` card (design §8): the
@@ -49,9 +50,13 @@ final class ShoutboxCard
         return new ShoutboxCardData(
             wall: $this->wall->wall($room, $messages, (string) $user->getAuthIdentifier(), WallReader::CARD_LINES),
             roomUrl: route('community.shoutbox.show', absolute: false),
-            messagesUrl: route('community.shoutbox.messages', absolute: false),
-            postUrl: route('community.shoutbox.messages.store', absolute: false),
-            presenceUrl: route('community.shoutbox.presence', absolute: false),
+            // The card's own event, named in the URL (#324): the page's
+            // `community.shoutbox.*` routes take the room from the member's
+            // *current* event, so a card for another running event would
+            // read and post into the wrong wall.
+            messagesUrl: route('community.rooms.messages', [RoomSubjectKind::Event->value, $event->eventId], absolute: false),
+            postUrl: route('community.rooms.messages.store', [RoomSubjectKind::Event->value, $event->eventId], absolute: false),
+            presenceUrl: route('community.rooms.presence', [RoomSubjectKind::Event->value, $event->eventId], absolute: false),
         );
     }
 }

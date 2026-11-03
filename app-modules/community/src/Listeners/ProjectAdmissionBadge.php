@@ -103,7 +103,7 @@ final class ProjectAdmissionBadge
     }
 
     /**
-     * Clears the badge outright. Hub access ending — the window closed, the
+     * Clears the badge outright, whether or not the module is on. Hub access ending — the window closed, the
      * event concluded, the admission was revoked with no survivor — leaves
      * nothing worth projecting, the same "no half-life for expired state"
      * shape as `ProjectEventParticipation::removed()`. Deleting a row that
@@ -111,10 +111,10 @@ final class ProjectAdmissionBadge
      */
     private function accessEnded(ParticipantHubAccessEnded $event): void
     {
-        if (! $this->moduleActive($event->brandId)) {
-            return;
-        }
-
+        // Not gated on the module (#324): switching `community` off in the
+        // middle of an event must not leave the row behind for good, since
+        // no later event would ever clear it. Removing a badge is the one
+        // write that is not a feature a brand uses.
         EventPresence::withoutBrandScope()
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
