@@ -3,6 +3,7 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Archive, ArchiveRestore, Check, Settings } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { nextTick, ref, watch } from 'vue';
+import NoticeAcknowledgement from '@/components/notices/NoticeAcknowledgement.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { edit as notificationSettings } from '@/routes/notification-preferences';
@@ -15,7 +16,6 @@ import {
     readAll as notificationsReadAll,
     unarchive as notificationsUnarchive,
 } from '@/routes/notifications';
-import NoticeAcknowledgement from '../../components/notices/NoticeAcknowledgement.vue';
 import { useInboxRevision } from '../../components/useNotificationInbox';
 
 /**

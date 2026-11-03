@@ -1,4 +1,11 @@
-import { LayoutTemplate, Mail, MailX, PhoneCall, Send, Workflow } from '@lucide/vue';
+import {
+    LayoutTemplate,
+    Mail,
+    MailX,
+    PhoneCall,
+    Send,
+    Workflow,
+} from '@lucide/vue';
 import type { Component } from 'vue';
 
 /**

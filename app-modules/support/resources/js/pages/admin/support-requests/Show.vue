@@ -4,12 +4,12 @@ import { ArrowLeft } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import NoticeTimelineCard from '@/components/notices/NoticeTimelineCard.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { index as supportRequestsIndex } from '@/routes/admin/support/requests';
 // Messaging owns the escalation's timeline since #649 AP4 (ADR-0095): its
 // generic card renders the request's notice.
-import NoticeTimelineCard from '../../../../../../messaging/resources/js/components/notices/NoticeTimelineCard.vue';
 import {
     supportCategorySummary,
     supportStateClass,

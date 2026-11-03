@@ -12,15 +12,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useConfirm } from '@/composables/useConfirm';
-import { formatEventDateTime, formatEventRange } from '@/lib/datetime';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { formatEventDateTime, formatEventRange } from '@/lib/datetime';
 import {
     index as chainsIndex,
     members as membersRoute,
 } from '@/routes/admin/notifications/chains';
-import {
-    pattern as savePattern,
-} from '@/routes/admin/notifications/on-call';
+import { pattern as savePattern } from '@/routes/admin/notifications/on-call';
 import {
     destroy as destroyOverride,
     store as storeOverride,
@@ -118,10 +116,12 @@ function addMember(
 }
 
 function savePatternForm(): void {
-    pattern.transform(() => toPayload(pattern.slots)).put(savePattern().url, {
-        preserveScroll: true,
-        onSuccess: () => pattern.defaults(),
-    });
+    pattern
+        .transform(() => toPayload(pattern.slots))
+        .put(savePattern().url, {
+            preserveScroll: true,
+            onSuccess: () => pattern.defaults(),
+        });
 }
 
 const exception = useForm<{
@@ -187,13 +187,16 @@ async function removeException(
             </Button>
         </AdminPageHeader>
 
-        <div class="grid gap-4 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Card>
                 <CardHeader>
                     <CardTitle>{{ $t('On call now') }}</CardTitle>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-2 text-sm">
-                    <ul v-if="onCall.members.length > 0" class="flex flex-col gap-1">
+                    <ul
+                        v-if="onCall.members.length > 0"
+                        class="flex flex-col gap-1"
+                    >
                         <li v-for="member in onCall.members" :key="member.id">
                             <span class="font-medium">{{
                                 member.name ?? $t('Deleted account')
@@ -214,7 +217,13 @@ async function removeException(
                                 ? $t('Set by an exception.')
                                 : $t('Set by the weekly pattern.')
                         }}
-                        · {{ formatEventDateTime(onCall.asOf, zone, { zoneHint: false }) }} ({{ zone }})
+                        ·
+                        {{
+                            formatEventDateTime(onCall.asOf, zone, {
+                                zoneHint: false,
+                            })
+                        }}
+                        ({{ zone }})
                     </p>
                 </CardContent>
             </Card>
@@ -227,7 +236,14 @@ async function removeException(
                 <AlertDescription>
                     <ul class="mt-1 flex flex-col gap-1">
                         <li v-for="gap in gaps" :key="gap.startsAt">
-                            {{ formatEventRange(gap.startsAt, gap.endsAt, zone, { zoneHint: false }) }}
+                            {{
+                                formatEventRange(
+                                    gap.startsAt,
+                                    gap.endsAt,
+                                    zone,
+                                    { zoneHint: false },
+                                )
+                            }}
                         </li>
                     </ul>
                     <p class="mt-2 text-xs">
@@ -244,7 +260,11 @@ async function removeException(
                     <CardTitle>{{ $t('Gaps') }}</CardTitle>
                 </CardHeader>
                 <CardContent class="text-sm">
-                    {{ $t('Somebody is on call at every hour of the next 7 days.') }}
+                    {{
+                        $t(
+                            'Somebody is on call at every hour of the next 7 days.',
+                        )
+                    }}
                 </CardContent>
             </Card>
         </div>
@@ -260,7 +280,7 @@ async function removeException(
                 }}
             </p>
 
-            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <Card v-for="day in days" :key="day.weekday">
                     <CardHeader>
                         <CardTitle class="text-base">{{
@@ -329,10 +349,14 @@ async function removeException(
                                 {{ $t('Ends the next day.') }}
                             </p>
                             <InputError
-                                :message="slotError(pattern.errors, index, 'startsAt')"
+                                :message="
+                                    slotError(pattern.errors, index, 'startsAt')
+                                "
                             />
                             <InputError
-                                :message="slotError(pattern.errors, index, 'endsAt')"
+                                :message="
+                                    slotError(pattern.errors, index, 'endsAt')
+                                "
                             />
 
                             <ul class="flex flex-col gap-1">
@@ -378,7 +402,9 @@ async function removeException(
                                 />
                             </div>
                             <InputError
-                                :message="slotError(pattern.errors, index, 'userIds')"
+                                :message="
+                                    slotError(pattern.errors, index, 'userIds')
+                                "
                             />
                         </div>
 
@@ -489,9 +515,11 @@ async function removeException(
                     <h3 class="text-sm font-medium">
                         {{ $t('Add an exception') }}
                     </h3>
-                    <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div class="grid gap-1">
-                            <Label for="exception-start">{{ $t('From') }}</Label>
+                            <Label for="exception-start">{{
+                                $t('From')
+                            }}</Label>
                             <Input
                                 id="exception-start"
                                 v-model="exception.startsAt"
@@ -522,7 +550,9 @@ async function removeException(
                                 :key="userId"
                                 class="flex items-center justify-between gap-2 text-sm"
                             >
-                                <span class="truncate">{{ nameOf(userId) }}</span>
+                                <span class="truncate">{{
+                                    nameOf(userId)
+                                }}</span>
                                 <Button
                                     type="button"
                                     variant="ghost"

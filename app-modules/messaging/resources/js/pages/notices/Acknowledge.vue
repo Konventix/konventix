@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
 import { ExternalLink } from '@lucide/vue';
+import NoticeAcknowledgement from '@/components/notices/NoticeAcknowledgement.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
-import NoticeAcknowledgement from '../../components/notices/NoticeAcknowledgement.vue';
 
 /**
  * The page behind a notice mail's acknowledgement link (#649 AP3,

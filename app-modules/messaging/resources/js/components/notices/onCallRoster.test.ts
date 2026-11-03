@@ -34,7 +34,10 @@ describe('onCallRoster', () => {
     });
 
     it('adds a person once and removes them from one slot only', () => {
-        const slots = [slot('a', 1, '08:00', '18:00'), slot('b', 2, '08:00', '18:00', ['u'])];
+        const slots = [
+            slot('a', 1, '08:00', '18:00'),
+            slot('b', 2, '08:00', '18:00', ['u']),
+        ];
 
         const added = addPerson(addPerson(slots, 'a', 'u'), 'a', 'u');
 
@@ -50,21 +53,36 @@ describe('onCallRoster', () => {
             slot('early', 3, '06:00', '08:00'),
         ];
 
-        expect(slotsOfDay(slots, 3).map((entry) => [entry.slot.key, entry.index])).toEqual([
+        expect(
+            slotsOfDay(slots, 3).map((entry) => [entry.slot.key, entry.index]),
+        ).toEqual([
             ['early', 2],
             ['late', 0],
         ]);
     });
 
     it('knows a slot that runs past midnight', () => {
-        expect(crossesMidnight({ startsAt: '22:00', endsAt: '06:00' })).toBe(true);
-        expect(crossesMidnight({ startsAt: '22:00', endsAt: '00:00' })).toBe(true);
-        expect(crossesMidnight({ startsAt: '08:00', endsAt: '18:00' })).toBe(false);
+        expect(crossesMidnight({ startsAt: '22:00', endsAt: '06:00' })).toBe(
+            true,
+        );
+        expect(crossesMidnight({ startsAt: '22:00', endsAt: '00:00' })).toBe(
+            true,
+        );
+        expect(crossesMidnight({ startsAt: '08:00', endsAt: '18:00' })).toBe(
+            false,
+        );
     });
 
     it('builds the payload without the keys', () => {
         expect(toPayload([slot('a', 1, '08:00', '18:00', ['u'])])).toEqual({
-            slots: [{ weekday: 1, startsAt: '08:00', endsAt: '18:00', userIds: ['u'] }],
+            slots: [
+                {
+                    weekday: 1,
+                    startsAt: '08:00',
+                    endsAt: '18:00',
+                    userIds: ['u'],
+                },
+            ],
         });
     });
 
