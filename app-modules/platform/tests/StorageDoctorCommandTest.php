@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\ThemeFont;
 
 /**
  * `storage:doctor` (ADR-0043): the command that turns deployment claims into
@@ -59,4 +60,42 @@ it('fails when a disk cannot be written to at all', function (): void {
     Config::set('filesystems.media_disk', 'does_not_exist');
 
     $this->artisan('storage:doctor')->assertFailed();
+});
+
+it('reports a theme font whose file is missing on its disk', function (): void {
+    Storage::fake('media');
+    Storage::fake('invoices');
+    Http::fake(fn () => Http::response('konventix storage doctor probe'));
+
+    $present = ThemeFont::factory()->create(['display_name' => 'Present Font']);
+    Storage::disk('media')->put($present->path, 'woff2');
+    ThemeFont::factory()->create(['display_name' => 'Lost Font']);
+
+    $this->artisan('storage:doctor')
+        ->expectsOutputToContain('Lost Font')
+        ->doesntExpectOutputToContain('Present Font')
+        ->assertFailed();
+});
+
+it('reports theme fonts that point at a disk that is no longer configured', function (): void {
+    Storage::fake('media');
+    Storage::fake('invoices');
+    Http::fake(fn () => Http::response('konventix storage doctor probe'));
+
+    ThemeFont::factory()->create(['disk' => 'retired_bucket']);
+
+    $this->artisan('storage:doctor')
+        ->expectsOutputToContain('retired_bucket')
+        ->assertFailed();
+});
+
+it('passes when every theme font file is present', function (): void {
+    Storage::fake('media');
+    Storage::fake('invoices');
+    Http::fake(fn () => Http::response('konventix storage doctor probe'));
+
+    $font = ThemeFont::factory()->create();
+    Storage::disk('media')->put($font->path, 'woff2');
+
+    $this->artisan('storage:doctor')->assertSuccessful();
 });
