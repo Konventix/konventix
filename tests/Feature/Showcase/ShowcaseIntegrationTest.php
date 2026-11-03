@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Database\Seeders\Demo\Showcase\Competition\ShowcaseCompetitions;
 use Database\Seeders\Demo\Showcase\Competition\ShowcaseEntries;
+use Database\Seeders\Demo\Showcase\Competition\ShowcasePlay;
 use Database\Seeders\Demo\Showcase\Persona;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
 use Illuminate\Support\Facades\Schema;
@@ -34,6 +35,8 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\ScoreEntry;
+use Konventix\Competition\Models\Stage;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\Event;
 use Konventix\GameOps\Enums\MatchSessionState;
@@ -215,6 +218,16 @@ it('plays the live CS2 cup with eight complete teams, Team David waiting for his
 
     expect($rocketLeague->status)->toBe(CompetitionStatus::Running)
         ->and(CompetitionMatch::query()->where('competition_id', $rocketLeague->getKey())->where('state', MatchState::Finished)->count())->toBeGreaterThan(0);
+
+    // The Mario Kart championship on the tickets Ticketing sells: a qualifier and a final, entries from those holders.
+    $marioKart = Competition::query()->where('event_id', $live->getKey())->where('slug', ShowcaseCompetitions::MARIO_KART_SLUG)->sole();
+    $marioKartEntrants = Entrant::query()->where('competition_id', $marioKart->getKey())->get();
+
+    expect($marioKart->status)->toBe(CompetitionStatus::Running)
+        ->and(Stage::query()->where('competition_id', $marioKart->getKey())->count())->toBe(2)
+        ->and($marioKartEntrants)->toHaveCount(ShowcasePlay::MARIO_KART_FIELD)
+        ->and($marioKartEntrants->every(fn (Entrant $entrant): bool => $entrant->state === EntrantState::CheckedIn))->toBeTrue()
+        ->and(ScoreEntry::query()->whereIn('entrant_id', $marioKartEntrants->pluck('id'))->count())->toBe(24 * 3 + 19);
 
     // Pre-signed at the presale, on his own ticket.
     $presale = integrationEventForTest(ShowcaseStage::Presale);
