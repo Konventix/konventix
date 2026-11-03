@@ -391,13 +391,22 @@ half needs a per-brand opt-in, it is a per-brand feature beside the module
 ## Escalation
 
 Design: `docs/superpowers/specs/2026-10-15-support-escalation-design.md`.
-Since 0.37.0 the stage machinery moves to Messaging with unchanged behaviour:
-see ADR-0095.
+Since 0.37.0 the stage machinery is Messaging's notice chains with unchanged
+behaviour (ADR-0095, #649 AP4): Support registers the notice type
+`support.request-opened` (subject `support_request`, topic
+`support.requests`, template `support.request-notice`, not acknowledgeable)
+and answers for it through `Notices\RequestNoticeSubject` — viewers
+(`RequestViewers`), reaction (`SupportRequest::hasReaction()`) and payload
+(`RequestNotices`). The 0.36 tables `support_escalation_*`,
+`support_request_escalations` and the request's `escalation_stage` /
+`next_escalation_at` stay until 0.38.0 for a rollback and are no longer
+written, except by the account merge and the GDPR erasure.
 A new report no longer tells everybody at once; it climbs a ladder until
 somebody reacts.
 
 - **Stages per operator.** One ordered list of stages per operator, edited
-  at Support > Eskalation, with no per-brand override. Each stage names
+  under Notifications > Chains with Support's type picked (`/admin/support/escalation`
+  redirects there), with no per-brand override. Each stage names
   people, roles and escalation groups in any mix (at least one entry), and
   has a delay in minutes (stage 1 from 0, counted from the opening; later
   stages 5 to 10 080 minutes from the previous notice; at most ten stages).
@@ -436,17 +445,30 @@ somebody reacts.
   assignee if there is one, otherwise to everybody notified so far.
   Channels and the notice payload are unchanged (topic `support.requests`,
   urgent).
-- **Permission.** `support.manage-escalation` edits the stages; it is held by
-  the operator admin only, never by a brand role.
-- **The tick.** `support:escalate` runs every minute and fires the stages
-  whose clock is due; stage 1 fires from the opened event when it is due at
-  once, otherwise from the tick. Each stage dispatches `SupportRequestEscalated` (audited, ids only), and the request
-  detail shows it in the "Benachrichtigt" card.
+- **Permission.** `messaging.manage-notice-chains` edits the stages (granted
+  by migration to every role holding `support.manage-escalation`, which no
+  page asks for any more); operator admin only, never a brand role.
+- **No acknowledgement (D-NTF-04).** Support keeps its own reactions, so its
+  notices carry no acknowledgement link and no button; a reaction stops the
+  notice's clock at once (`StopNoticeClocks`, in the reacting Action's
+  transaction).
+- **The tick.** Messaging's `messaging:advance-notices` runs every minute and
+  fires the stages whose clock is due; stage 1 fires from the opened event
+  (`RaiseNoticeOnRequestOpened`, counted from the request's creation) when it
+  is due at once, otherwise from the tick. Each stage dispatches Messaging's
+  `NoticeStageReached` (audited as `messaging.notice.stage-reached`, ids only;
+  it also feeds `support_escalations_total`), and the request detail shows
+  the timeline in Messaging's `NoticeTimelineCard` ("Benachrichtigt").
+- **Retention.** The retention purge forgets a purged request's notice with
+  it (`ForgetNotices`), as the escalation rows went by cascade.
 - **Single-operator assumption.** A request filed on the console has no
-  brand, so ticks and jobs resolve its operator through the oldest-brand
-  fallback (`ResolvesConsoleFallbacks::consoleOperatorId`). That is correct
-  for a single-operator install (ADR-0001, as in Messaging); a multi-operator
-  install would need an operator column on `support_requests`.
+  brand. Its notice stores the operator resolved when it was raised (the
+  console request's own), so the tick and the reply recipients no longer
+  guess; the request row itself still has no operator column, and the inbox
+  scopes console filings through the oldest-brand fallback
+  (`ResolvesConsoleFallbacks::consoleOperatorId`), correct for a
+  single-operator install (ADR-0001). A multi-operator install still needs
+  an operator column on `support_requests` (#483).
 
 ## Observability
 

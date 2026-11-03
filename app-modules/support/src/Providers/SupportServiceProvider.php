@@ -16,6 +16,11 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
+use Konventix\Messaging\Events\NoticeStageReached;
+use Konventix\Messaging\Notices\DefaultNoticeStage;
+use Konventix\Messaging\Notices\NoticeDelivery;
+use Konventix\Messaging\Notices\NoticeType;
+use Konventix\Messaging\Notices\NoticeTypeRegistry;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
@@ -31,27 +36,25 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Support\Captcha\CaptchaVerifier;
 use Konventix\Support\Captcha\NullCaptchaVerifier;
-use Konventix\Support\Console\EscalateSupportRequestsCommand;
 use Konventix\Support\Console\PurgeSupportRequestsCommand;
 use Konventix\Support\Dashboard\SupportAttention;
 use Konventix\Support\Enums\Permission;
-use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestMessagePosted;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Gdpr\SupportGdprHandler;
 use Konventix\Support\Http\Middleware\RenderExpiredSupportLink;
 use Konventix\Support\Listeners\AcknowledgeReporterOnRequestOpened;
-use Konventix\Support\Listeners\EscalateOnRequestOpened;
 use Konventix\Support\Listeners\Metrics\RecordSupportMetrics;
 use Konventix\Support\Listeners\MoveSupportDataOnAccountsMerged;
 use Konventix\Support\Listeners\NotifyOperatorsOnReporterReply;
 use Konventix\Support\Listeners\NotifyReporterOnReply;
 use Konventix\Support\Listeners\NotifyReporterOnStateChanged;
+use Konventix\Support\Listeners\RaiseNoticeOnRequestOpened;
 use Konventix\Support\Metrics\SupportGauges;
 use Konventix\Support\Metrics\SupportMetrics;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Queries\EscalationSettingsQuery;
+use Konventix\Support\Notices\RequestNoticeSubject;
 use Konventix\Support\Queries\MySupportRequestsQuery;
 use Konventix\Support\Queries\SupportRequestsQuery;
 use Spatie\Prometheus\Facades\Prometheus;
@@ -250,19 +253,9 @@ class SupportServiceProvider extends ModuleServiceProvider
             ),
         );
 
-        // Operator-only settings entry (#464); sits after the inbox so the
-        // inbox stays the module's first admin item.
-        $this->app->make(NavigationRegistry::class)->add(
-            new NavigationItem(
-                module: 'support',
-                label: 'Escalation',
-                url: '/admin/support/escalation',
-                icon: 'bell-ring',
-                order: 41,
-                query: EscalationSettingsQuery::class,
-                area: NavigationItem::AREA_ADMIN,
-            ),
-        );
+        // The escalation's settings entry (#464) left with its page: who is
+        // paged is set up under Notifications → Chains since #649 AP4, and
+        // `/admin/support/escalation` redirects there.
 
         // The reporter's own entry in the account menu (design §8.1,
         // ADR-0044). No `permission`, and none is missing: the menu renders
@@ -331,15 +324,20 @@ class SupportServiceProvider extends ModuleServiceProvider
     protected function registerListeners(): void
     {
         Event::listen(
-            [SupportRequestOpened::class, SupportRequestStateChanged::class, SupportRequestEscalated::class],
+            [SupportRequestOpened::class, SupportRequestStateChanged::class],
             RecordSupportMetrics::class,
         );
+
+        // `support_escalations_total` counts the stages of the request's
+        // notice on Messaging's chain (#649 AP4): Messaging's audited event,
+        // filtered to Support's notice type by the listener.
+        Event::listen(NoticeStageReached::class, RecordSupportMetrics::class);
 
         // Design §7: the two audiences of one report. Registered
         // explicitly, because modular's event discovery is off and a
         // listener without an `Event::listen` line never fires
         // (`.ai/rules/listeners.md`).
-        Event::listen(SupportRequestOpened::class, EscalateOnRequestOpened::class);
+        Event::listen(SupportRequestOpened::class, RaiseNoticeOnRequestOpened::class);
         Event::listen(SupportRequestOpened::class, AcknowledgeReporterOnRequestOpened::class);
 
         // Design §7, S3: what happens to a report *after* it was filed.
@@ -400,6 +398,49 @@ class SupportServiceProvider extends ModuleServiceProvider
             suppressible: true,
             digestable: false,
             audience: TopicAudience::Participant,
+        ));
+    }
+
+    /**
+     * The escalation of a new request (#464) as a notice type on Messaging's
+     * chains (#649 AP4, D-NTF-01/-02), behaviour unchanged (D-ESC-01 …
+     * D-ESC-12):
+     *
+     * - topic `support.requests` and template `support.request-notice`, as
+     *   before (D-ESC-07);
+     * - the default chain is D-ESC-08's fallback: stage 1 the operator's
+     *   `platform.access-admin` holders at once; stage 2 the filing brand's
+     *   `support.triage-requests` holders after 240 minutes with the night
+     *   pause — `brandOnly`, so a console filing has stage 1 only;
+     * - **not `acknowledgeable`** (D-NTF-04): Support keeps its own
+     *   reactions — seen, assigned, a staff message, a state change — and
+     *   an "I've got it" that stopped the chain without anybody opening the
+     *   request would undo what #464 fixed. No mail link, no button.
+     *
+     * The operator's chain for the type is edited on the chains page; the
+     * data migration of 0.37.0 copied the escalation stages there.
+     */
+    protected function registerNoticeTypes(): void
+    {
+        $types = $this->app->make(NoticeTypeRegistry::class);
+        $types->registerSubject(RequestNoticeSubject::SUBJECT_TYPE, RequestNoticeSubject::class);
+        $types->register(new NoticeType(
+            key: RequestNoticeSubject::TYPE,
+            label: 'New support request',
+            topicKey: 'support.requests',
+            templateKey: 'support.request-notice',
+            subjectType: RequestNoticeSubject::SUBJECT_TYPE,
+            defaultDelivery: NoticeDelivery::Chain,
+            defaultChain: [
+                new DefaultNoticeStage(operatorAdmins: true),
+                new DefaultNoticeStage(
+                    delayMinutes: 240,
+                    pauseAtNight: true,
+                    permissions: [Permission::TriageRequests->value],
+                    brandOnly: true,
+                ),
+            ],
+            acknowledgeable: false,
         ));
     }
 
@@ -606,16 +647,13 @@ class SupportServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([PurgeSupportRequestsCommand::class, EscalateSupportRequestsCommand::class]);
+            $this->commands([PurgeSupportRequestsCommand::class]);
         }
 
+        // The escalation's every-minute tick is Messaging's
+        // `messaging:advance-notices` since #649 AP4; `support:escalate` is gone.
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(PurgeSupportRequestsCommand::class)->dailyAt('03:20')->withoutOverlapping();
-            // The escalation tick (#464). withoutOverlapping: a slow minute
-            // must not let a second tick race the same rows (10 minutes, so a
-            // crashed tick cannot hold the lock for the default day); the Action's
-            // row lock and unique stage row are the second line.
-            $schedule->command(EscalateSupportRequestsCommand::class)->everyMinute()->withoutOverlapping(10);
         });
     }
 

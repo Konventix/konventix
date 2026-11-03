@@ -282,16 +282,17 @@ it('answers a request outside the scope as not found through SupportRequestQuery
         ->and(fn () => $dispatcher->query(SupportRequestToTriageQuery::class, $foreign->id)->firstOrFail())->toThrow(ModelNotFoundException::class);
 });
 
-it('loads the whole thread and the escalation rows with SupportRequestQuery', function (): void {
+it('loads the whole thread with SupportRequestQuery', function (): void {
+    // The escalation rows are no longer the request's to load: since #649
+    // AP4 the timeline is Messaging's (SupportEscalationDetailTest).
     SupportRequestMessage::factory()->create(['support_request_id' => $this->request->id, 'visibility' => MessageVisibility::Internal]);
     SupportRequestMessage::factory()->create(['support_request_id' => $this->request->id, 'visibility' => MessageVisibility::External]);
-    supportEscalationRow($this->request, 1, ['u1']);
     supportSignIn($this->operator, supportConsoleUser($this->operator));
 
     $loaded = app(ActionDispatcher::class)->query(SupportRequestQuery::class, $this->request->id)->firstOrFail();
 
     expect($loaded->messages)->toHaveCount(2)
-        ->and($loaded->escalations)->toHaveCount(1);
+        ->and($loaded->relationLoaded('messages'))->toBeTrue();
 });
 
 it('refuses the console Queries to a person without the capability and logs the denial', function (): void {

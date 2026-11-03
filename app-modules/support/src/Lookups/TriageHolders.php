@@ -13,7 +13,7 @@ use Konventix\Support\Enums\Permission;
  * Who may be handed a report (design §9.2).
  *
  * The same rule the notice of §7 already applies, stated once so the
- * assignee picker and the escalation fallback (`EscalationStages`) cannot drift: a
+ * assignee picker and the escalation's default chain cannot drift: a
  * report filed on a brand host belongs to the `support.triage-requests`
  * holders **of that brand**, and one filed on the operator console — which
  * has no brand to hold a capability on (ADR-0063) — belongs to the accounts

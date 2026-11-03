@@ -42,9 +42,25 @@
       (today such a request has no clock and never escalates).
 - [ ] Escalation: a stage-aware digest of the unseen pile.
 - [ ] Escalation: an operator column on `support_requests` if a
-      multi-operator install ever needs console filings routed per operator.
+      multi-operator install ever needs console filings routed per operator
+      (#483; since #649 AP4 the request's notice stores its operator, so the
+      escalation itself no longer guesses — the inbox scoping still does).
+- [ ] 0.38.0: drop the escalation's rollback copy — the `support_escalation_*`
+      tables, `support_request_escalations`, `support_requests.escalation_stage`
+      and `next_escalation_at` — with the redirect `/admin/support/escalation`
+      and the then unused `support.manage-escalation` (#649 AP4).
 
 ## Done
+
+- [x] Escalation on Messaging's notice chains (#649 AP4, ADR-0095): notice type
+      `support.request-opened` with `RequestNoticeSubject`, default chain
+      D-ESC-08, not acknowledgeable (D-NTF-04); `RaiseNoticeOnRequestOpened`
+      replaces `EscalateOnRequestOpened`/`StartEscalation`/
+      `EscalateSupportRequest`/`support:escalate`; reply recipients read the
+      reached stages through `NoticeReach`; the detail page shows
+      `NoticeTimelineCard`; the data migration copies stages, groups, roles,
+      reached stages and pending clocks; GDPR erasure and export of the
+      rollback copy.
 
 - [x] Tiered escalation (#464): `support_escalation_stages` (with members)
       and `support_request_escalations`, `EscalateSupportRequest`, the

@@ -4,24 +4,25 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
-use Illuminate\Support\Facades\Log;
-use Konventix\Commerce\Data\OperationsNoticeData;
+use Carbon\CarbonImmutable;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\StockExhausted;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
-use Konventix\Platform\Permissions\PermissionHolders;
-use RuntimeException;
+use Konventix\Messaging\Sending\ResolveBrandTimezone;
 
 /**
  * ADR-0048 point 3: Commerce owns `StockExhausted`, so it tells whoever can
- * do something about it — every `commerce.manage-products` holder on the
- * brand, on the shared `commerce.operations` topic
- * (`CommerceServiceProvider::registerMessageTopics()`).
+ * do something about it — since 0.37.0 by raising `commerce.stock-exhausted`
+ * on Messaging's chains (D-NTF-09, #649 AP5), on the shared
+ * `commerce.operations` topic (`CommerceServiceProvider::registerMessageTopics()`),
+ * instead of paging every `commerce.manage-products` holder on the brand.
+ *
+ * Dedupe key `stock-exhausted:{variantId}:{date}`, the date in the brand's
+ * zone: a variant that sells out, is restocked and sells out again the same
+ * day is one notice; the next day it is news again.
  *
  * The admin edit link is absolute through `Operations\AdminUrl`: only
  * Platform's `Brand`/`Role`/`Permission` models and its non-model classes
@@ -36,9 +37,9 @@ use RuntimeException;
 final class NotifyOperatorsOnStockExhausted
 {
     public function __construct(
-        private readonly SendMessage $sendMessage,
-        private readonly PermissionHolders $permissionHolders,
+        private readonly OperationsNotices $notices,
         private readonly AdminUrl $adminUrl,
+        private readonly ResolveBrandTimezone $brandTimezone,
     ) {}
 
     public function handle(StockExhausted $event): void
@@ -60,37 +61,16 @@ final class NotifyOperatorsOnStockExhausted
         $title = "Ausverkauft: {$productLabel}";
         $url = $this->adminUrl->to($event->brandId, 'admin.products.edit', ['product' => $event->productId]);
 
-        $holders = $this->permissionHolders->userIdsWithPermission($event->brandId, Permission::ManageProducts->value);
+        $day = CarbonImmutable::parse($event->exhaustedAt)->setTimezone($this->brandTimezone->handle($event->brandId))->toDateString();
 
-        foreach ($holders as $userId) {
-            try {
-                $this->sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: OperationsNoticeKind::StockExhausted,
-                        title: $title,
-                        detail: "{$productLabel} ist ausverkauft und kann nicht mehr bestellt werden.",
-                        url: $url,
-                    ),
-                    brandId: $event->brandId,
-                    topicKey: 'commerce.operations',
-                    // `commerce.operations` is digestable (`HoldPolicy`
-                    // coalesces a non-urgent send into a 30-minute window),
-                    // but a sold-out variant is worth an immediate nudge —
-                    // the same D-CNT-08 reasoning that ships an urgent
-                    // announcement straight through instead of batching it
-                    // (`IntentEventListenersTest`'s own "delivers an urgent
-                    // announcement immediately" case).
-                    urgent: true,
-                ));
-            } catch (RuntimeException $exception) {
-                Log::warning('Stock-exhausted operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'brand_id' => $event->brandId,
-                    'reason' => $exception->getMessage(),
-                ]);
-            }
-        }
+        $this->notices->raiseNotice(
+            OperationsNoticeKind::StockExhausted,
+            $event->brandId,
+            $event->variantId,
+            "{$event->variantId}:{$day}",
+            $title,
+            "{$productLabel} ist ausverkauft und kann nicht mehr bestellt werden.",
+            $url,
+        );
     }
 }

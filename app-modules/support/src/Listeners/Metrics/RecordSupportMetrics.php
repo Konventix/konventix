@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Listeners\Metrics;
 
+use Konventix\Messaging\Events\NoticeStageReached;
 use Konventix\Platform\Observability\Metrics;
-use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Metrics\SupportMetrics;
+use Konventix\Support\Notices\RequestNoticeSubject;
 
 /**
- * Support's counters (ADR-0059), written from Support's own events.
+ * Support's counters (ADR-0059), written from Support's own events — and,
+ * for `support_escalations_total`, from Messaging's `NoticeStageReached` of
+ * Support's own notice type: the escalation runs on Messaging's chains since
+ * #649 AP4, and the series keeps its name and labels.
  *
  * A report counts once **per selected category**, not once per report: a
  * person who ticks "purchase affected" and "display" is telling the
@@ -31,8 +35,12 @@ use Konventix\Support\Metrics\SupportMetrics;
  */
 final class RecordSupportMetrics
 {
-    public function handle(SupportRequestOpened|SupportRequestStateChanged|SupportRequestEscalated $event): void
+    public function handle(SupportRequestOpened|SupportRequestStateChanged|NoticeStageReached $event): void
     {
+        if ($event instanceof NoticeStageReached && $event->noticeType !== RequestNoticeSubject::TYPE) {
+            return;
+        }
+
         $metrics = app(Metrics::class);
         $brand = SupportMetrics::brandLabel($event->brandId);
 
@@ -47,7 +55,7 @@ final class RecordSupportMetrics
             return;
         }
 
-        if ($event instanceof SupportRequestEscalated) {
+        if ($event instanceof NoticeStageReached) {
             $metrics->increment('support_escalations_total', [
                 'brand' => $brand,
                 'stage' => $event->stagePosition >= 4 ? '4+' : (string) $event->stagePosition,

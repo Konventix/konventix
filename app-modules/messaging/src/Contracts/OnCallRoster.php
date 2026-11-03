@@ -13,8 +13,8 @@ use Carbon\CarbonImmutable;
  * (D-NTF-11: the stage counts as reached with nobody, and the next stage
  * follows at once).
  *
- * Bound to `Notices\NullOnCallRoster` (nobody, ever) until the roster
- * (#649 AP6) replaces the binding.
+ * Bound to `Notices\StoredOnCallRoster`, the operator's weekly pattern
+ * plus overrides (#649 AP6).
  */
 interface OnCallRoster
 {

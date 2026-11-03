@@ -39,6 +39,8 @@ use Konventix\Event\Models\Event;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Models\ChainStage;
+use Konventix\Messaging\Models\NoticeGroup;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
@@ -60,8 +62,6 @@ use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Support\Enums\SupportRequestState;
-use Konventix\Support\Models\SupportEscalationGroup;
-use Konventix\Support\Models\SupportEscalationStage;
 use Konventix\Support\Models\SupportRequest;
 
 /*
@@ -89,8 +89,8 @@ beforeEach(function (): void {
         showcaseForeignFixtureForTest();
 
         $operator = Operator::query()->orderBy('created_at')->firstOrFail();
-        SupportEscalationStage::query()->create(['operator_id' => $operator->getKey(), 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
-        SupportEscalationGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
+        ChainStage::query()->create(['operator_id' => $operator->getKey(), 'notice_type' => 'support.request-opened', 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
+        NoticeGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
 
         showcaseForeignSnapshotForTest(showcaseTableSnapshotForTest());
     });

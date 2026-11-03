@@ -126,7 +126,11 @@ final class SaveNoticeChain implements AuthorizesRows, AuthorizingAction
                 'updated_at' => $now,
             ]], ['operator_id', 'notice_type'], ['delivery_mode', 'updated_at']);
 
-            // Inside the transaction: a save that is not audited is rolled back.
+            // Inside the transaction, on purpose (#483): a chain nobody can
+            // trace must not stand, so a save that is not audited is rolled
+            // back. `AuditRecorder`'s "never part of the caller's rollback"
+            // is about recording an *attempt* (an export that is then
+            // refused); this records a change that only exists if it commits.
             $this->audit->record(
                 action: 'messaging.notice-chain.saved',
                 subjectId: $operatorId,

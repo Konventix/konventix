@@ -5,18 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Actions\Concerns;
 
 use Illuminate\Support\Facades\Log;
-use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
-use Konventix\Platform\Permissions\PermissionHolders;
-use RuntimeException;
 
 /**
  * The #231 question — "did the payer pay this at the provider after all?" —
@@ -197,41 +192,24 @@ trait AsksThePspBeforeCancelling
     }
 
     /**
-     * ADR-0057 point 8's operator notice, sent the way
-     * `ReconcilePayments::notifyOperators()` sends it — a sweep is not an
+     * ADR-0057 point 8's operator notice, raised the way
+     * `ReconcilePayments::notifyOperators()` raises it — a sweep is not an
      * event, so this is written where the fact is known rather than in a
-     * listener. One failed recipient never stops the sweep.
+     * listener — as `commerce.sweep-cancelled-unsettled` on Messaging's chains
+     * (D-NTF-09, #649 AP5). Dedupe key `sweep-cancelled-unsettled:{orderId}`:
+     * an order is cancelled once, whichever sweep did it. A notice that cannot
+     * be raised never stops the sweep (`OperationsNotices`).
      */
     private function notifyOperators(Order $order, string $title, string $detail): void
     {
-        $sendMessage = app(SendMessage::class);
-        $holders = app(PermissionHolders::class)
-            ->userIdsWithPermission($order->brand_id, Permission::ManageProducts->value);
-
-        $url = app(AdminUrl::class)->to($order->brand_id, 'admin.orders.show', ['order' => $order->id]);
-
-        foreach ($holders as $userId) {
-            try {
-                $sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: OperationsNoticeKind::SweepCancelledUnsettled,
-                        title: $title,
-                        detail: $detail,
-                        url: $url,
-                    ),
-                    brandId: $order->brand_id,
-                    topicKey: 'commerce.operations',
-                    urgent: true,
-                ));
-            } catch (RuntimeException $exception) {
-                Log::warning('Sweep operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'order_id' => $order->id,
-                    'reason' => $exception->getMessage(),
-                ]);
-            }
-        }
+        app(OperationsNotices::class)->raiseNotice(
+            OperationsNoticeKind::SweepCancelledUnsettled,
+            $order->brand_id,
+            $order->id,
+            $order->id,
+            $title,
+            $detail,
+            app(AdminUrl::class)->to($order->brand_id, 'admin.orders.show', ['order' => $order->id]),
+        );
     }
 }

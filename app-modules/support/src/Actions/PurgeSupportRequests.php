@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Konventix\Support\Actions;
 
 use BackedEnum;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Konventix\Messaging\Notices\ForgetNotices;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Models\SupportRequest;
+use Konventix\Support\Notices\RequestNoticeSubject;
 
 /**
  * Retention (design §10.7, D-SUP-11): a closed report and its thread are
@@ -28,7 +31,8 @@ use Konventix\Support\Models\SupportRequest;
  * one, and `support_requests_unseen_oldest_age_seconds` is what says so.
  *
  * Messages go with the request through the table's cascading foreign key,
- * so this is one delete rather than a walk. Chunked because the first run
+ * so this is one delete rather than a walk; the request's notice on
+ * Messaging's chains is forgotten in the same transaction. Chunked because the first run
  * after a long window is the large one, and `withoutOverlapping()` on the
  * schedule keeps a slow run from being joined by the next.
  */
@@ -82,7 +86,13 @@ final class PurgeSupportRequests implements AuthorizesRows, AuthorizingAction
                 break;
             }
 
-            $deleted += SupportRequest::query()->whereKey($ids)->delete();
+            $deleted += DB::transaction(function () use ($ids): int {
+                // The request's notice on Messaging's chain goes with it, as
+                // the escalation rows did by cascade (#649 AP4).
+                app(ForgetNotices::class)->handle(RequestNoticeSubject::SUBJECT_TYPE, array_values(array_map(strval(...), $ids)));
+
+                return SupportRequest::query()->whereKey($ids)->delete();
+            });
         } while (count($ids) === self::CHUNK);
 
         // Ids and counts, never a message or an address

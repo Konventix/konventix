@@ -19,4 +19,10 @@ return [
         // mints a link for both sides of that.
         'support.requests.show' => 'needs a signed 30-day reporter link',
     ],
+    'redirectAllowed' => [
+        // The escalation's old settings page (#464) is a redirect to
+        // Messaging's chains page with Support's notice type picked since
+        // #649 AP4; the chains page is walked as a screen of its own.
+        'admin.support.escalation.index',
+    ],
 ];

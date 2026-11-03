@@ -4,16 +4,18 @@ import { ArrowLeft } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import NoticeTimelineCard from '@/components/notices/NoticeTimelineCard.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { index as supportRequestsIndex } from '@/routes/admin/support/requests';
+// Messaging owns the escalation's timeline since #649 AP4 (ADR-0095): its
+// generic card renders the request's notice.
 import {
     supportCategorySummary,
     supportStateClass,
     supportStateLabel,
 } from '../../../components/requests/supportConsole';
 import SupportContextCard from '../../../components/requests/SupportContextCard.vue';
-import SupportEscalationCard from '../../../components/requests/SupportEscalationCard.vue';
 import SupportThread from '../../../components/requests/SupportThread.vue';
 import SupportTriageCard from '../../../components/requests/SupportTriageCard.vue';
 
@@ -158,10 +160,9 @@ const assigneeLabel = computed(() =>
                     </CardContent>
                 </Card>
 
-                <SupportEscalationCard
-                    :escalations="props.detail.escalations"
-                    :next-escalation-at="props.detail.nextEscalationAt"
-                    :escalation-timezone="props.detail.escalationTimezone"
+                <NoticeTimelineCard
+                    :timelines="props.detail.noticeTimelines"
+                    :timezone="props.detail.escalationTimezone"
                 />
 
                 <SupportTriageCard

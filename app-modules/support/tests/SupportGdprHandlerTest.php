@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\SubjectRef;
@@ -155,4 +156,54 @@ it('is idempotent: a second deletion changes nothing', function (): void {
 
 it('names itself with the module key the registry uses', function (): void {
     expect((new SupportGdprHandler)->module())->toBe('support');
+});
+
+describe('the escalation\'s rollback copy (#649 AP4)', function (): void {
+    beforeEach(function (): void {
+        $this->person = (string) Str::ulid();
+        $this->other = (string) Str::ulid();
+        $operator = (string) Str::ulid();
+        $this->group = supportLegacyGroup($operator, 'Technik', [$this->person, $this->other]);
+        $this->stage = supportLegacyStage($operator, 2, [$this->person, $this->other], groupIds: [$this->group]);
+        $this->request = SupportRequest::factory()->create();
+        $this->reached = supportLegacyEscalation($this->request, 1, [$this->person, $this->other], at: now()->toImmutable());
+        $this->skipped = supportLegacyEscalation($this->request, 2, [$this->other], skipped: [$this->person]);
+    });
+
+    it('exports what the copy holds about an account that filed nothing itself', function (): void {
+        $export = (new SupportGdprHandler)->exportFor(SubjectRef::forUser($this->person));
+
+        expect($export)->not->toHaveKey('support_requests')
+            ->and($export['escalation_stage_memberships'])->toBe([['stage' => 2]])
+            ->and($export['escalation_group_memberships'])->toBe([['name' => 'Technik']])
+            ->and(array_column($export['escalation_notices'], 'stage'))->toBe([1, 2])
+            ->and(array_column($export['escalation_notices'], 'notified'))->toBe([true, false])
+            ->and($export['escalation_notices'][0]['reference'])->toBe($this->request->reference())
+            ->and(json_encode($export))->not->toContain($this->other);
+    });
+
+    it('exports nothing about it for a person it never named', function (): void {
+        expect((new SupportGdprHandler)->exportFor(SubjectRef::forUser((string) Str::ulid())))->toBe([]);
+    });
+
+    it('takes the account out of the copy and keeps the rows', function (DeletionMode $mode): void {
+        (new SupportGdprHandler)->delete(SubjectRef::forUser($this->person), $mode);
+
+        expect(DB::table('support_escalation_stage_members')->where('stage_id', $this->stage)->pluck('user_id')->all())->toBe([$this->other])
+            ->and(DB::table('support_escalation_group_members')->where('group_id', $this->group)->pluck('user_id')->all())->toBe([$this->other])
+            ->and(supportLegacyEscalationLists($this->reached))->toBe(['notified' => [$this->other], 'skipped' => []])
+            ->and(supportLegacyEscalationLists($this->skipped))->toBe(['notified' => [$this->other], 'skipped' => []])
+            ->and(DB::table('support_escalation_stages')->where('id', $this->stage)->exists())->toBeTrue();
+
+        // Idempotent.
+        (new SupportGdprHandler)->delete(SubjectRef::forUser($this->person), $mode);
+
+        expect((new SupportGdprHandler)->exportFor(SubjectRef::forUser($this->person)))->toBe([]);
+    })->with([DeletionMode::Erase, DeletionMode::Anonymize]);
+
+    it('leaves the copy alone for an address-only subject', function (): void {
+        (new SupportGdprHandler)->delete(SubjectRef::forEmail('visitor@example.test'), DeletionMode::Erase);
+
+        expect(DB::table('support_escalation_stage_members')->count())->toBe(2);
+    });
 });

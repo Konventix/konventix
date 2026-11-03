@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Gdpr;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
+use Konventix\Support\Escalation\LegacyEscalationIds;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Models\SupportRequestMessage;
 
@@ -41,6 +45,16 @@ use Konventix\Support\Models\SupportRequestMessage;
  * with a correlation id and no reporter. Retention takes the rest of it
  * after the window (`support:purge-requests`).
  *
+ * **The escalation's rollback copy (#649 AP4).** Staff accounts are named in
+ * the escalation tables of 0.36 — stage and group members, and the notified
+ * and skipped lists of the reached stages. The data migration of 0.37.0
+ * copied them to Messaging's chains, whose GDPR handler erases and exports
+ * them there; the copy that stays here until 0.38.0 (for a rollback) would
+ * otherwise keep naming an erased account. So an account-backed subject is
+ * taken out of it the same way — membership rows deleted, the id stripped
+ * from every list — and the export lists what the copy still holds about
+ * them. An address-backed subject is never in it: only accounts are paged.
+ *
  * Both methods are idempotent: a second run finds the fields already null
  * and the bodies already replaced, and changes nothing.
  */
@@ -61,12 +75,14 @@ final class SupportGdprHandler implements GdprHandler
     public function exportFor(SubjectRef $subject): array
     {
         $requests = $this->requestsFor($subject);
+        $legacy = $subject->isAccountBacked() ? $this->legacyEscalationExport((string) $subject->userId) : [];
 
         if ($requests === []) {
-            return [];
+            return $legacy;
         }
 
         return [
+            ...$legacy,
             'support_requests' => array_map(
                 fn (SupportRequest $request): array => [
                     'reference' => $request->reference(),
@@ -94,6 +110,10 @@ final class SupportGdprHandler implements GdprHandler
 
     public function delete(SubjectRef $subject, DeletionMode $mode): void
     {
+        if ($subject->isAccountBacked()) {
+            $this->eraseFromLegacyEscalation((string) $subject->userId);
+        }
+
         $requests = $this->requestsFor($subject);
 
         if ($requests === []) {
@@ -114,6 +134,81 @@ final class SupportGdprHandler implements GdprHandler
                 ])->save();
             }
         });
+    }
+
+    /**
+     * What the escalation's rollback copy holds about an account (class
+     * docblock): the stages and groups it is a member of, and the reached
+     * stages that notified or skipped it. Empty keys are left out, so a
+     * person who was never paged sees nothing about it.
+     *
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function legacyEscalationExport(string $userId): array
+    {
+        $stages = array_values(DB::table('support_escalation_stage_members')
+            ->join('support_escalation_stages', 'support_escalation_stages.id', '=', 'support_escalation_stage_members.stage_id')
+            ->where('support_escalation_stage_members.user_id', $userId)
+            ->orderBy('support_escalation_stages.position')
+            ->pluck('support_escalation_stages.position')
+            ->map(fn (mixed $position): array => ['stage' => (int) $position])
+            ->all());
+
+        $groups = array_values(DB::table('support_escalation_group_members')
+            ->join('support_escalation_groups', 'support_escalation_groups.id', '=', 'support_escalation_group_members.group_id')
+            ->where('support_escalation_group_members.user_id', $userId)
+            ->orderBy('support_escalation_groups.name')
+            ->pluck('support_escalation_groups.name')
+            ->map(fn (mixed $name): array => ['name' => (string) $name])
+            ->all());
+
+        $reached = array_values($this->legacyRunsNaming($userId)
+            ->orderBy('escalated_at')
+            ->get(['support_request_id', 'stage_position', 'notified_user_ids', 'escalated_at'])
+            ->map(fn (object $row): array => [
+                'reference' => Str::upper(Str::substr((string) $row->support_request_id, -8)),
+                'stage' => (int) $row->stage_position,
+                'escalated_at' => CarbonImmutable::parse((string) $row->escalated_at)->toIso8601String(),
+                'notified' => in_array($userId, LegacyEscalationIds::fromJson($row->notified_user_ids), true),
+            ])
+            ->all());
+
+        return array_filter([
+            'escalation_stage_memberships' => $stages,
+            'escalation_group_memberships' => $groups,
+            'escalation_notices' => $reached,
+        ], fn (array $rows): bool => $rows !== []);
+    }
+
+    /**
+     * Takes an account out of the escalation's rollback copy (class
+     * docblock). The rows stay; only the person leaves them.
+     */
+    private function eraseFromLegacyEscalation(string $userId): void
+    {
+        DB::transaction(function () use ($userId): void {
+            DB::table('support_escalation_stage_members')->where('user_id', $userId)->delete();
+            DB::table('support_escalation_group_members')->where('user_id', $userId)->delete();
+
+            $without = static fn (mixed $json): string => json_encode(array_values(array_filter(
+                LegacyEscalationIds::fromJson($json),
+                static fn (string $id): bool => $id !== $userId,
+            )), JSON_THROW_ON_ERROR);
+
+            foreach ($this->legacyRunsNaming($userId)->get(['id', 'notified_user_ids', 'skipped_user_ids']) as $row) {
+                DB::table('support_request_escalations')->where('id', $row->id)->update([
+                    'notified_user_ids' => $without($row->notified_user_ids),
+                    'skipped_user_ids' => $without($row->skipped_user_ids),
+                ]);
+            }
+        });
+    }
+
+    private function legacyRunsNaming(string $userId): QueryBuilder
+    {
+        return DB::table('support_request_escalations')->where(fn (QueryBuilder $query) => $query
+            ->whereJsonContains('notified_user_ids', $userId)
+            ->orWhereJsonContains('skipped_user_ids', $userId));
     }
 
     /**

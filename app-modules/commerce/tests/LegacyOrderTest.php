@@ -435,8 +435,10 @@ function legacyOrderStripePost(string $type, string $objectName, array $object):
 
 /**
  * A console user holding `commerce.manage-products` in the brand — the
- * audience every `commerce.operations` notice goes to — with the recipient
- * row Messaging projects from `UserRegistered`.
+ * audience every `commerce.operations` notice went to before 0.37.0 — and
+ * the operator's console admin, with the recipient rows Messaging projects
+ * from `UserRegistered`. Returns the admin: the notice is a chain since #649
+ * AP5, whose stage 1 is the admins (D-NTF-06).
  */
 function legacyOrderOperationsHolder(string $brandId): User
 {
@@ -464,7 +466,7 @@ function legacyOrderOperationsHolder(string $brandId): User
         'brand_id' => $brandId,
     ]);
 
-    return $user;
+    return commerceNoticeAdmin($brandId);
 }
 
 /**
@@ -507,6 +509,12 @@ function legacyOrderAssertNoticeRaised(User $holder, Order $order): void
             && $payload['kind'] === 'legacy-payment-reversal'
             && str_ends_with($payload['url'], '/admin/orders/'.$order->id);
     });
+
+    $notice = commerceRaisedNotices('commerce.legacy-payment-reversal')->sole();
+
+    expect(commerceNoticeRecipients())->toBe([$holder->id])
+        ->and($notice->subject_type)->toBe('commerce.payment')
+        ->and($notice->dedupe_key)->toStartWith('legacy-payment-reversal:'.$notice->subject_id.':');
 }
 
 it('logs a Stripe dashboard refund on an Eventula sale and hands it to operations without moving the order', function (): void {

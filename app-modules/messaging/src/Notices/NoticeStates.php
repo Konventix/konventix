@@ -156,7 +156,7 @@ final class NoticeStates
             id: (string) $notice->getKey(),
             acknowledgedAt: $notice->acknowledged_at?->toIso8601String(),
             acknowledgedBy: $by === null ? null : ($names[$by]['name'] ?? $this->deletedAccount()),
-            canAcknowledge: $notice->acknowledged_at === null && $this->access->isViewer($notice, $readerId),
+            canAcknowledge: $notice->acknowledged_at === null && $this->access->canAcknowledge($notice, $readerId),
         );
     }
 

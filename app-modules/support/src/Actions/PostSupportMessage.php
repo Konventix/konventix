@@ -10,6 +10,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Support\Actions\Concerns\ChecksSupportScope;
+use Konventix\Support\Actions\Concerns\StopsTheEscalation;
 use Konventix\Support\Enums\MessageVisibility;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Events\SupportRequestMessagePosted;
@@ -41,7 +42,7 @@ use Konventix\Support\Models\SupportRequestMessage;
  */
 final class PostSupportMessage implements AuthorizesRows, AuthorizingAction
 {
-    use ChecksSupportScope;
+    use ChecksSupportScope, StopsTheEscalation;
 
     public static function capability(): BackedEnum
     {
@@ -70,9 +71,7 @@ final class PostSupportMessage implements AuthorizesRows, AuthorizingAction
             // An orga message - any author who is not the reporter - is a
             // reaction (D-ESC-05); the reporter's own entry is not.
             if ($authorUserId !== null && $authorUserId !== $request->user_id) {
-                $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => null]);
-                $request->next_escalation_at = null;
-                $request->syncOriginalAttribute('next_escalation_at');
+                $this->stopEscalation($request);
             }
 
             return $message;

@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Messaging\Events\NoticeStageReached;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Observability\MetricDefinition;
 use Konventix\Support\Data\SupportContextData;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
-use Konventix\Support\Events\SupportRequestEscalated;
 use Konventix\Support\Events\SupportRequestOpened;
 use Konventix\Support\Events\SupportRequestStateChanged;
 use Konventix\Support\Models\SupportRequest;
@@ -102,10 +102,16 @@ it('counts an escalation stage, folding stage four and later into 4+', function 
     $brand = $this->withBrand();
     $slug = BrandSlugs::of($brand->getKey());
 
-    foreach ([1, 5] as $stage) {
-        event(new SupportRequestEscalated(
-            requestId: (string) Str::ulid(),
+    // Since #649 AP4 a stage is Messaging's `NoticeStageReached` of Support's
+    // notice type; another module's notices are not Support's escalations.
+    foreach ([[1, 'support.request-opened'], [5, 'support.request-opened'], [1, 'commerce.payment-failed']] as [$stage, $type]) {
+        event(new NoticeStageReached(
+            noticeId: (string) Str::ulid(),
+            noticeType: $type,
+            operatorId: (string) Str::ulid(),
             brandId: $brand->getKey(),
+            subjectType: 'support_request',
+            subjectId: (string) Str::ulid(),
             stagePosition: $stage,
             notifiedUserIds: [],
             skippedUserIds: [],

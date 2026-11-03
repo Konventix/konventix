@@ -35,6 +35,13 @@ use Konventix\Messaging\Contracts\NoticeSummary;
  * `NoticeSubject` the module registered for it, which answers visibility and
  * the subject's own reaction. `summary` builds the daily summary payload
  * (D-NTF-07); without one, Messaging's generic summary lists the entries.
+ *
+ * `acknowledgeable` is D-NTF-04's opt-out: a type whose subject has
+ * reactions of its own (Support: seen, assigned, a staff message, a state
+ * change) sets it to false, and Messaging then offers no "acknowledge" for
+ * it anywhere — no signed link in the mail, no button in the inbox or on the
+ * timeline, and `AcknowledgeNotice` refuses it. Its chain stops on the
+ * subject's own reaction alone (`NoticeSubject::hasReaction()`).
  */
 final readonly class NoticeType
 {
@@ -51,6 +58,7 @@ final readonly class NoticeType
         public NoticeDelivery $defaultDelivery = NoticeDelivery::Chain,
         public array $defaultChain = [],
         public ?string $summary = null,
+        public bool $acknowledgeable = true,
     ) {
         if (preg_match('/^[a-z0-9-]+\.[a-z0-9.-]+$/', $key) !== 1 || strlen($key) > 100) {
             throw new InvalidArgumentException(sprintf('Notice type key [%s] must read "<module>.<kind>" (at most 100 characters).', $key));

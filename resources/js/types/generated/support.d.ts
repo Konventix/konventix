@@ -1,47 +1,6 @@
 declare namespace Konventix {
     namespace Support {
         namespace Data {
-            export type EscalationGroupData = {
-                readonly id: string;
-                readonly name: string;
-                readonly members: Konventix.Support.Data.EscalationMemberData[];
-            };
-            export type EscalationGroupInputData = {
-                readonly name: string;
-                readonly userIds: string[];
-            };
-            export type EscalationMemberData = {
-                readonly id: string;
-                readonly name: string | null;
-                readonly email: string | null;
-                readonly lacksAccess: string[];
-            };
-            export type EscalationRoleData = {
-                readonly key: string;
-                readonly label: string;
-                readonly presentOn: string[];
-                readonly missingOn: string[];
-                readonly lacksAccess: string[];
-                readonly holderCount: number;
-            };
-            export type EscalationStageData = {
-                readonly position: number;
-                readonly delayMinutes: number;
-                readonly pauseAtNight: boolean;
-                readonly members: Konventix.Support.Data.EscalationMemberData[];
-                readonly groupIds: string[];
-                readonly roleKeys: string[];
-            };
-            export type EscalationStageInputData = {
-                readonly delayMinutes: number;
-                readonly pauseAtNight: boolean;
-                readonly userIds: string[];
-                readonly groupIds: string[] | null;
-                readonly roleKeys: string[] | null;
-            };
-            export type EscalationStagesInputData = {
-                readonly stages: Konventix.Support.Data.EscalationStageInputData[];
-            };
             export type KnownIssueData = {
                 readonly id: string;
                 readonly notice: string;
@@ -84,16 +43,6 @@ declare namespace Konventix {
                 readonly clientSentAt: string | null;
                 readonly receivedAt: string | null;
                 readonly lastClientError: string | null;
-            };
-            export type SupportEscalationPersonData = {
-                readonly id: string;
-                readonly name: string | null;
-            };
-            export type SupportEscalationRowData = {
-                readonly stagePosition: number;
-                readonly escalatedAt: string;
-                readonly notified: Konventix.Support.Data.SupportEscalationPersonData[];
-                readonly skipped: Konventix.Support.Data.SupportEscalationPersonData[];
             };
             export type SupportExternalReferenceInputData = {
                 readonly externalReference: string | null;
@@ -171,8 +120,7 @@ declare namespace Konventix {
                 readonly allowedNext: Konventix.Support.Enums.SupportRequestState[];
                 readonly pageLogsUrl: string | null;
                 readonly submitLogsUrl: string | null;
-                readonly escalations: Konventix.Support.Data.SupportEscalationRowData[];
-                readonly nextEscalationAt: string | null;
+                readonly noticeTimelines: Konventix.Messaging.Data.NoticeTimelineData[];
                 readonly assignedToName: string | null;
                 readonly escalationTimezone: string;
             };

@@ -97,6 +97,7 @@ final class RaiseNotice implements AuthorizesRows, AuthorizingAction
 
         $id = (string) Str::ulid();
         $now = CarbonImmutable::now();
+        $raisedAt = $request->occurredAt !== null && $request->occurredAt->lessThan($now) ? $request->occurredAt : $now;
 
         // ON CONFLICT DO NOTHING: a concurrent raise of the same key waits for
         // this one and then inserts nothing, without aborting its transaction.
@@ -111,7 +112,7 @@ final class RaiseNotice implements AuthorizesRows, AuthorizingAction
             'delivery_mode' => $delivery->value,
             'stage_reached' => 0,
             'payload' => json_encode($request->payload->toArray(), JSON_THROW_ON_ERROR),
-            'created_at' => $now,
+            'created_at' => $raisedAt,
             'updated_at' => $now,
         ]);
 
@@ -141,6 +142,11 @@ final class RaiseNotice implements AuthorizesRows, AuthorizingAction
                     ->update(['next_stage_at' => $due]);
             }
         } catch (Throwable $exception) {
+            // The runner re-armed a stage that failed inside it; a failure
+            // before it (reading stage 1's due time) leaves no clock, and
+            // without one the tick would never look at this notice again.
+            $this->runner->armRetry($notice);
+
             Log::error('Stage 1 of a new notice failed; the notice tick retries it.', [
                 'notice_id' => $id,
                 'type' => $type->key,

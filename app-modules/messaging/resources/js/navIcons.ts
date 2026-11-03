@@ -1,4 +1,11 @@
-import { LayoutTemplate, Mail, MailX, Send, Workflow } from '@lucide/vue';
+import {
+    LayoutTemplate,
+    Mail,
+    MailX,
+    PhoneCall,
+    Send,
+    Workflow,
+} from '@lucide/vue';
 import type { Component } from 'vue';
 
 /**
@@ -10,6 +17,7 @@ export const navIcons: Record<string, Component> = {
     'layout-template': LayoutTemplate,
     mail: Mail,
     'mail-x': MailX,
+    'phone-call': PhoneCall,
     send: Send,
     workflow: Workflow,
 };

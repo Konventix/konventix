@@ -11,9 +11,18 @@ use Konventix\Support\Enums\Permission;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
 
+/*
+ * A reaction stops the escalation's clock at once (D-ESC-05, design §5.4),
+ * in the reacting Action's own transaction. Since #649 AP4 the clock is the
+ * request's notice on Messaging's chain (`StopNoticeClocks`).
+ */
+
 function supportEscalationPending(array $attributes = []): SupportRequest
 {
-    return SupportRequest::factory()->create([...$attributes, 'escalation_stage' => 1, 'next_escalation_at' => now()->addMinutes(30)]);
+    $request = SupportRequest::factory()->create($attributes);
+    supportEscalationNotice($request, stageReached: 1, clock: now()->addMinutes(30));
+
+    return $request;
 }
 
 it('clears the clock when the request leaves received', function (): void {
@@ -21,7 +30,7 @@ it('clears the clock when the request leaves received', function (): void {
 
     app(TransitionSupportRequest::class)->handle($request, SupportRequestState::Seen);
 
-    expect($request->refresh()->next_escalation_at)->toBeNull();
+    expect(supportEscalationClock($request))->toBeNull();
 });
 
 it('clears the clock when the request is assigned', function (): void {
@@ -31,7 +40,7 @@ it('clears the clock when the request is assigned', function (): void {
 
     app(AssignSupportRequest::class)->handle($request, $holder->id);
 
-    expect($request->refresh()->next_escalation_at)->toBeNull();
+    expect(supportEscalationClock($request))->toBeNull();
 });
 
 it('clears the clock on a staff message, internal or external', function (MessageVisibility $visibility): void {
@@ -39,7 +48,7 @@ it('clears the clock on a staff message, internal or external', function (Messag
 
     app(PostSupportMessage::class)->handle($request, $visibility, 'On it.', (string) Str::ulid());
 
-    expect($request->refresh()->next_escalation_at)->toBeNull();
+    expect(supportEscalationClock($request))->toBeNull();
 })->with([MessageVisibility::Internal, MessageVisibility::External]);
 
 it('keeps the clock when the reporter writes', function (): void {
@@ -50,8 +59,8 @@ it('keeps the clock when the reporter writes', function (): void {
     app(PostSupportMessage::class)->handle($account, MessageVisibility::External, 'Still broken.', $reporterId);
     app(PostSupportMessage::class)->handle($guest, MessageVisibility::External, 'Still broken.', null);
 
-    expect($account->refresh()->next_escalation_at)->not->toBeNull()
-        ->and($guest->refresh()->next_escalation_at)->not->toBeNull();
+    expect(supportEscalationClock($account))->not->toBeNull()
+        ->and(supportEscalationClock($guest))->not->toBeNull();
 });
 
 it('does not restart escalation when a resolved request is reopened (D-ESC-10)', function (): void {
@@ -62,27 +71,33 @@ it('does not restart escalation when a resolved request is reopened (D-ESC-10)',
     $transition->handle($request->refresh(), SupportRequestState::Resolved);
     $transition->handle($request->refresh(), SupportRequestState::InProgress);
 
-    expect($request->refresh()->next_escalation_at)->toBeNull();
+    expect(supportEscalationClock($request))->toBeNull();
 });
 
-it('clears the clock even through a stale model that still shows it as cleared', function (): void {
+it('clears the clock even through a stale model', function (): void {
     $request = supportEscalationPending();
     $stale = SupportRequest::query()->findOrFail($request->getKey());
-    $stale->next_escalation_at = null;
-    $stale->syncOriginalAttribute('next_escalation_at');
 
     app(TransitionSupportRequest::class)->handle($stale, SupportRequestState::Seen);
 
-    expect($request->refresh()->next_escalation_at)->toBeNull();
+    expect(supportEscalationClock($request))->toBeNull();
 
     $brand = $this->withBrand();
     $holder = supportHolder($brand->id, [Permission::TriageRequests->value], 'Desk');
     $other = supportEscalationPending(['filed_on_brand_id' => $brand->id]);
     $staleOther = SupportRequest::query()->findOrFail($other->getKey());
-    $staleOther->next_escalation_at = null;
-    $staleOther->syncOriginalAttribute('next_escalation_at');
 
     app(AssignSupportRequest::class)->handle($staleOther, $holder->id);
 
-    expect($other->refresh()->next_escalation_at)->toBeNull();
+    expect(supportEscalationClock($other))->toBeNull();
+});
+
+it('stops only the clock of the request that reacted', function (): void {
+    $request = supportEscalationPending();
+    $untouched = supportEscalationPending();
+
+    app(TransitionSupportRequest::class)->handle($request, SupportRequestState::Seen);
+
+    expect(supportEscalationClock($request))->toBeNull()
+        ->and(supportEscalationClock($untouched))->not->toBeNull();
 });

@@ -10,7 +10,6 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\Concerns\LocksMoneyRowsInOneOrder;
-use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
@@ -24,17 +23,14 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\RepaymentWindow;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use Konventix\Platform\Permissions\PermissionHolders;
-use RuntimeException;
 
 /**
  * The webhook-side reversal transition (ADR-0057 point 7), shared by every
@@ -91,8 +87,7 @@ final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction
     public function __construct(
         private readonly RepaymentWindow $window,
         private readonly RecordRefund $recordRefund,
-        private readonly SendMessage $sendMessage,
-        private readonly PermissionHolders $permissionHolders,
+        private readonly OperationsNotices $notices,
         private readonly AdminUrl $adminUrl,
     ) {}
 
@@ -204,9 +199,14 @@ final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction
 
     /**
      * #295: the operator's half of a reversal on a sale this instance never
-     * took the money for. The same `commerce.operations` topic, template
-     * and audience `NotifyOperatorsOnPaymentReversalRecorded` uses; the
-     * money question is answered in the provider's dashboard, never here.
+     * took the money for. The same `commerce.operations` topic and template
+     * `NotifyOperatorsOnPaymentReversalRecorded` uses, raised as
+     * `commerce.legacy-payment-reversal` on Messaging's chains (D-NTF-09, #649
+     * AP5); the money question is answered in the provider's dashboard, never
+     * here. Dedupe key `legacy-payment-reversal:{paymentId}:{provider
+     * reference}:{status}`: nothing is recorded for a legacy order, so this
+     * key is the only thing that keeps a redelivered notification from paging
+     * again, while a dispute that is later lost is news a second time.
      */
     private function handOverLegacyReversal(
         Order $order,
@@ -244,29 +244,15 @@ final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction
 
         $url = $this->adminUrl->to($order->brand_id, 'admin.orders.show', ['order' => $order->id]);
 
-        foreach ($this->permissionHolders->userIdsWithPermission($order->brand_id, Permission::ManageProducts->value) as $userId) {
-            try {
-                $this->sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: OperationsNoticeKind::LegacyPaymentReversal,
-                        title: $title,
-                        detail: $detail,
-                        url: $url,
-                    ),
-                    brandId: $order->brand_id,
-                    topicKey: 'commerce.operations',
-                    urgent: true,
-                ));
-            } catch (RuntimeException $exception) {
-                Log::warning('Legacy payment-reversal operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'order_id' => $order->id,
-                    'reason' => $exception->getMessage(),
-                ]);
-            }
-        }
+        $this->notices->raiseNotice(
+            OperationsNoticeKind::LegacyPaymentReversal,
+            $order->brand_id,
+            $payment->id,
+            "{$payment->id}:{$providerReference}:{$status->value}",
+            $title,
+            $detail,
+            $url,
+        );
     }
 
     /**

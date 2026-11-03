@@ -28,9 +28,10 @@ use Throwable;
  * the same road S1 built for a new report: the `support.requests` topic,
  * the `support.request-notice` template, and {@see SupportNoticeRecipients} for
  * who counts as the operators: the assignee, else everybody the escalation
- * has notified so far (D-ESC-06). Reusing the template rather than
- * adding a fourth one keeps every operator notice the same three fields
- * and keeps the override editor's job unchanged.
+ * has notified so far (D-ESC-06), as Messaging's chain reports it (#649
+ * AP4). Reusing the template rather than adding a fourth one keeps every
+ * operator notice the same three fields and keeps the override editor's job
+ * unchanged.
  *
  * `urgent: true` for the same reason the opened notice is urgent: the
  * topic is digestable for calmer sends later, and somebody adding detail
@@ -80,10 +81,11 @@ final class NotifyOperatorsOnReporterReply
         // `OperatorContext`, and a listener built by the boot-time
         // dispatcher would otherwise carry the first request's operator for
         // the worker's whole life (`.ai/rules/listeners.md`).
-        $recipients = app(SupportNoticeRecipients::class)->for($request);
+        $lookup = app(SupportNoticeRecipients::class);
+        $recipients = $lookup->for($request);
         $messageBrandId = $this->messagingBrandId($request->filed_on_brand_id, $this->consoleOperatorId());
 
-        if ($recipients === [] && $request->awaitsFirstStage()) {
+        if ($recipients === [] && $lookup->awaitsFirstStage($request)) {
             return;
         }
 

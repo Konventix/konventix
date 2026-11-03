@@ -45,6 +45,7 @@ use Konventix\Commerce\Data\ShopProductData;
 use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
@@ -91,6 +92,7 @@ use Konventix\Commerce\Listeners\ProjectEventSchedule;
 use Konventix\Commerce\Listeners\ProjectEventStation;
 use Konventix\Commerce\Listeners\ProjectIssuedAdmission;
 use Konventix\Commerce\Listeners\ProjectRegistrationEvent;
+use Konventix\Commerce\Listeners\RaiseCheckoutAbandonedNoticeOnOrderCancelled;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
@@ -115,6 +117,9 @@ use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
+use Konventix\Commerce\Notices\AbandonedCheckoutSummary;
+use Konventix\Commerce\Notices\CommerceNoticeSubject;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Pricing\SettlementPaymentMethodCatalogue;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
 use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
@@ -163,6 +168,9 @@ use Konventix\Event\Events\EventRescheduled;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
+use Konventix\Messaging\Notices\NoticeDelivery;
+use Konventix\Messaging\Notices\NoticeType;
+use Konventix\Messaging\Notices\NoticeTypeRegistry;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
@@ -647,6 +655,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // ADR-0057 point 9 / #6: money for an order the grace sweep already
         // cancelled. Operators only — what happens next is their decision.
         Event::listen(PaymentUnapplied::class, NotifyOperatorsOnPaymentUnapplied::class);
+
+        // D-NTF-08 (#649 AP5): an order that ended as an abandoned checkout is
+        // one entry of the 08:00 summary, never a page of its own.
+        Event::listen(OrderCancelled::class, RaiseCheckoutAbandonedNoticeOnOrderCancelled::class);
 
         // #285: an account merge moves orders and carts to the surviving
         // payer, inside the merge transaction. Ungated.
@@ -1985,12 +1997,14 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         // ADR-0048 point 3: one template for every shop-operator notice on
         // the `commerce.operations` topic — `title`/`detail`/`url` are
-        // already composed by the sending listener
+        // already composed where the notice is raised
         // (`NotifyOperatorsOnStockExhausted`, `NotifyOperatorsOnPaymentFailed`,
         // `NotifyOperatorsOnPaymentReversalRecorded`,
         // `NotifyOperatorsOnPaymentUnapplied`, and `ReconcilePayments`), so
         // this stays branch-free regardless of `kind` — ADR-0057 point 8's
-        // new kinds needed no template change at all.
+        // new kinds needed no template change at all. Since 0.37.0 the chains
+        // send it (`Notices\OperationsNotices`, D-NTF-09), and Messaging adds
+        // the acknowledgement link to the mail (D-NTF-04).
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
             key: 'commerce.operations-notice',
             subjects: [
@@ -2006,6 +2020,59 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'title' => 'Lager leer: Tagesticket',
                 'detail' => 'Das Kontingent für Tagesticket ist ausverkauft.',
                 'url' => 'https://example.test/admin/products',
+            ],
+        ));
+
+        // D-NTF-08 (#649 AP5): the 08:00 summary of abandoned checkouts
+        // (`Notices\AbandonedCheckoutSummary`), to stage 1 of the
+        // `commerce.checkout-abandoned` chain, only on a day there were any.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: AbandonedCheckoutSummary::TEMPLATE,
+            subjects: [
+                'de' => 'Abgebrochene Checkouts: {{ $count }} seit der letzten Zusammenfassung',
+                'en' => 'Abandoned checkouts: {{ $count }} since the last summary',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>seit der letzten Zusammenfassung wurden {{ $count }} Checkouts abgebrochen, zusammen {{ $totalDe }}. Niemand wurde dazu einzeln benachrichtigt.</p>
+                    @if ($repeatedBuyers)
+                    <p>Diese Käufer haben mehrfach abgebrochen und seitdem nichts gekauft:</p>
+                    <ul>
+                    @foreach ($repeatedBuyers as $buyer)
+                        <li>{{ $buyer['name'] ?? 'Unbekannter Käufer' }}: {{ $buyer['checkouts'] }} abgebrochene Checkouts, {{ $buyer['attempts'] }} Zahlversuche</li>
+                    @endforeach
+                    </ul>
+                    @else
+                    <p>Niemand hat mehrfach abgebrochen, ohne danach zu kaufen.</p>
+                    @endif
+                    <p><a href="{{ $url }}">Abgebrochene Checkouts in der Konsole ansehen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>since the last summary {{ $count }} checkouts were abandoned, worth {{ $totalEn }} together. Nobody was notified about them one by one.</p>
+                    @if ($repeatedBuyers)
+                    <p>These buyers abandoned repeatedly and have bought nothing since:</p>
+                    <ul>
+                    @foreach ($repeatedBuyers as $buyer)
+                        <li>{{ $buyer['name'] ?? 'Unknown buyer' }}: {{ $buyer['checkouts'] }} abandoned checkouts, {{ $buyer['attempts'] }} payment attempts</li>
+                    @endforeach
+                    </ul>
+                    @else
+                    <p>Nobody abandoned repeatedly without buying afterwards.</p>
+                    @endif
+                    <p><a href="{{ $url }}">See the abandoned checkouts in the console</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'count' => 4,
+                'totalDe' => '476,00 €',
+                'totalEn' => '€476.00',
+                'repeatedBuyers' => [
+                    ['name' => 'Erika Mustermann', 'checkouts' => 2, 'attempts' => 5],
+                ],
+                'url' => 'https://example.test/admin/orders?view=abandoned',
             ],
         ));
 
@@ -2066,11 +2133,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
      * ADR-0048 point 3: the shop operators' own topic — a sold-out variant
      * or a failed payment, in-app and by mail, both suppressible (an
      * operator may prefer just one channel) and digestable, declared here
-     * for future non-urgent operational sends on it. Today's two triggers
-     * (`NotifyOperatorsOnStockExhausted`, `NotifyOperatorsOnPaymentFailed`)
-     * both set `urgent: true` on the request itself — a manager is worth an
-     * immediate nudge, not a 30-minute-coalesced digest, the same
-     * `HoldPolicy`/D-CNT-08 reasoning an urgent announcement already uses.
+     * for future non-urgent operational sends on it. Every notice on it is
+     * sent by Messaging's chains since 0.37.0 (D-NTF-09), which send each
+     * stage `urgent` (D-ESC-07) — the night pause already decided when — the
+     * same `HoldPolicy`/D-CNT-08 reasoning an urgent announcement uses.
      *
      * An operator-audience topic (bugfix round 2026-09-21, Task 9): its
      * in-app rows show in the console bell on the admin host, never in the
@@ -2101,6 +2167,42 @@ class CommerceServiceProvider extends ModuleServiceProvider
             digestable: false,
             optInChannels: [Channel::Push],
         ));
+    }
+
+    /**
+     * D-NTF-09 (#649 AP5, ADR-0095): every Commerce operations notice is a
+     * notice type on Messaging's chains — one per `OperationsNoticeKind`,
+     * keyed `commerce.<kind>`, on the `commerce.operations` topic and its one
+     * template — so nothing in Commerce pages the role holders itself any
+     * more. Without an operator's own chain the default of D-NTF-06 applies
+     * (`OperationsNotices::defaultChain()`); `commerce.checkout-abandoned`
+     * defaults to the 08:00 summary (D-NTF-08) and builds it itself.
+     *
+     * The three subject kinds share one `NoticeSubject`: who may see
+     * Commerce's operations on a brand does not depend on the row.
+     */
+    protected function registerNoticeTypes(): void
+    {
+        $types = $this->app->make(NoticeTypeRegistry::class);
+
+        foreach ([OperationsNotices::SUBJECT_ORDER, OperationsNotices::SUBJECT_PAYMENT, OperationsNotices::SUBJECT_VARIANT] as $subjectType) {
+            $types->registerSubject($subjectType, CommerceNoticeSubject::class);
+        }
+
+        foreach (OperationsNoticeKind::cases() as $kind) {
+            $summarised = $kind === OperationsNoticeKind::CheckoutAbandoned;
+
+            $types->register(new NoticeType(
+                key: $kind->noticeTypeKey(),
+                label: $kind->label(),
+                topicKey: OperationsNotices::TOPIC,
+                templateKey: OperationsNotices::TEMPLATE,
+                subjectType: $kind->subjectType(),
+                defaultDelivery: $summarised ? NoticeDelivery::DailySummary : NoticeDelivery::Chain,
+                defaultChain: OperationsNotices::defaultChain(),
+                summary: $summarised ? AbandonedCheckoutSummary::class : null,
+            ));
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Notices;
 
+use Carbon\CarbonImmutable;
 use Spatie\LaravelData\Data;
 
 /**
@@ -21,7 +22,13 @@ use Spatie\LaravelData\Data;
  *   A second raise with the same key is a no-op (D-ESC-10).
  * - `payload`: what the type's template renders; a string `url` becomes the
  *   in-app row's link. Messaging stores it as an array and adds
- *   `acknowledgeUrl` per recipient when it sends.
+ *   `acknowledgeUrl` per recipient when it sends (unless the type is not
+ *   `acknowledgeable`).
+ * - `occurredAt`: when the subject happened, if not now — the notice's
+ *   raise time, which a delayed stage 1 counts from (D-ESC-03, "ab
+ *   Eingang"). Support passes the request's creation, so a listener that
+ *   runs late does not push stage 1 back. Null, or a time in the future,
+ *   means now.
  */
 final readonly class NoticeRequest
 {
@@ -33,5 +40,6 @@ final readonly class NoticeRequest
         public string $dedupeKey,
         public Data $payload,
         public ?string $operatorId = null,
+        public ?CarbonImmutable $occurredAt = null,
     ) {}
 }
