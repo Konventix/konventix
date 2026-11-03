@@ -1655,6 +1655,26 @@ buyer mail, hidden from the lists by default, purged after 30 days. Operator
 notices of this module go through Messaging's chains: see ADR-0095. Details:
 ADR-0094 and decision log Round 20 (D-CHK, D-NTF).
 
+**Commands.** `commerce:purge-abandoned-checkouts` (daily 03:17, system-only
+`Actions\PurgeAbandonedCheckouts`, audited as
+`commerce.order.abandoned-checkout-purged`; Registration's half is
+`registration:purge-abandoned`, daily 03:40) and the one-off
+`commerce:reclassify-abandoned-orders {--dry-run}` (idempotent, run once per
+instance after the rollout).
+
+**Notice types (D-NTF-06, -08, -09).** Commerce registers one Messaging notice
+type per `OperationsNoticeKind`, `commerce.<kind>` (eleven: the ten former
+operations notices plus `commerce.checkout-abandoned`), about three subject types (order, payment,
+variant), all answered by `CommerceNoticeSubject` (viewers: operator admins and the brand's
+`commerce.manage-products` holders; no reaction of its own, so acknowledging
+applies) and all on topic `commerce.operations` and template
+`commerce.operations-notice`. The default chain is `OperationsNotices::defaultChain()`:
+operator admins at once, then the brand's `commerce.manage-products` holders
+after 240 minutes with the night pause. `commerce.checkout-abandoned` defaults to
+the daily summary built by `Notices\AbandonedCheckoutSummary`. Call sites raise
+through `Notices\OperationsNotices` with a dedupe key per kind (its class
+docblock holds the table); no call site fans out to role holders any more.
+
 ## Activation
 
 **Core tier: always active.** Every brand needs Commerce and no Pennant feature

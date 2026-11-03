@@ -21,6 +21,9 @@ Console, group **Messaging**:
 
 - **Mail settings** (`/admin/mail-settings`): sender, transport, quota, test
   mail, see [Mail](../04-mail.md)
+- **Notification chains** (`/admin/notifications/chains`) and **On call**
+  (`/admin/notifications/on-call`), for operator users only, see
+  [Notifications and on-call](../09-notifications-and-on-call.md)
 - **Messages** (`/admin/messages`): the delivery log
 - **Message templates** (`/admin/messages/templates`)
 - **Suppression list** (`/admin/suppressions`)
@@ -114,6 +117,8 @@ and store them with **Save preferences**; you switch push on per device with
 ## Further reading
 
 - [Mail](../04-mail.md): transport, sender, quota, test mail
+- [Notifications and on-call](../09-notifications-and-on-call.md): chains,
+  acknowledging and the on-call roster for operational notices (operators only)
 - [News and announcements (content)](content.md) and
   [Support (support)](support.md): two modules that trigger messages
 - [Roles and users](../06-roles-and-users.md)

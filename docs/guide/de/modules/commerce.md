@@ -19,7 +19,8 @@ Verkauf ist das Geld: was bestellt wurde, was es kostet, was bezahlt ist und was
 
 ## Wichtige Begriffe
 
-- **Bestellung** — ein Kauf aus Anmeldung oder Warenkorb. Status: **Ausstehend**, **Bezahlt**, **Storniert**, **Erstattet**, **Zahlung zurückgebucht**.
+- **Bestellung** — ein Kauf aus Anmeldung oder Warenkorb. Status: **Ausstehend**, **Bezahlt**, **Storniert**, **Checkout abgebrochen**, **Erstattet**, **Zahlung zurückgebucht**.
+- **Abgebrochener Checkout** — jemand hat zu bezahlen begonnen und aufgehört, ohne dass etwas schiefging. Er erscheint nicht in der Bestellliste, löst keine Mails aus und wird nach 30 Tagen gelöscht: [Abgebrochene Checkouts](abandoned-checkouts.md).
 - **Rechnung** und **Gutschrift** — Konventix stellt beides aus; eine Erstattung erzeugt eine Gutschrift.
 - **Rabatt** — ein Preisnachlass mit **Gemeinsamer Code**, **Einmalcodes** oder **Persönliche Codes**; **Art**: **Prozent**, **Preis pro Stück** oder **Betrag**.
 - **Abholung** — vorbestellte Ware, die Gäste an der Abholstation des Hallenplans abholen.
