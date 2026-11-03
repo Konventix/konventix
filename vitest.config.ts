@@ -72,6 +72,14 @@ export default defineConfig({
         // budget; locally the default stays, so a test that really hangs is
         // still loud where it is written.
         testTimeout: process.env.CI ? 20_000 : 5_000,
+        // On CI, a fixed pool instead of one fork per host core. vitest sizes
+        // the pool from the *host's* cores, and a shared runner host runs
+        // several jobs at once, so every job started a full pool on the same
+        // CPUs and forks timed out before answering ("Timeout waiting for
+        // worker to respond"): test:js failed on pipelines 3988 and 3992 in
+        // the 0.37.0 run while every test itself passed. Locally the default
+        // stays. `VITEST_MAX_WORKERS` still overrides it.
+        maxWorkers: process.env.CI ? 4 : undefined,
         include: [
             'resources/js/**/*.{test,spec}.{ts,tsx}',
             'app-modules/*/resources/js/**/*.{test,spec}.{ts,tsx}',
