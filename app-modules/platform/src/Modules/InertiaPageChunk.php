@@ -16,6 +16,9 @@ namespace Konventix\Platform\Modules;
  */
 class InertiaPageChunk
 {
+    /** @var array{prefixes: array<string, list<string>>, default: list<string>}|null */
+    private static ?array $layoutMap = null;
+
     public static function path(string $component): ?string
     {
         $host = "resources/js/pages/{$component}.vue";
@@ -45,8 +48,10 @@ class InertiaPageChunk
      */
     public static function layoutPaths(string $component): array
     {
+        // Read once per worker, not per render: the file only changes with a
+        // deploy, and an Octane worker is replaced on every deploy.
         /** @var array{prefixes: array<string, list<string>>, default: list<string>} $map */
-        $map = json_decode((string) file_get_contents(__DIR__.'/inertia-layouts.json'), true, flags: JSON_THROW_ON_ERROR);
+        $map = self::$layoutMap ??= json_decode((string) file_get_contents(__DIR__.'/inertia-layouts.json'), true, flags: JSON_THROW_ON_ERROR);
 
         foreach ($map['prefixes'] as $prefix => $paths) {
             if (str_starts_with($component, $prefix)) {
