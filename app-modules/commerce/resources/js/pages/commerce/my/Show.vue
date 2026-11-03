@@ -58,6 +58,7 @@ const statusTone: Record<string, string> = {
     cancelled: 'bg-danger/15 text-danger',
     refunded: 'bg-subtle text-text',
     payment_reversed: 'bg-danger/15 text-danger',
+    abandoned: 'bg-subtle text-text-muted',
 };
 
 const paid = computed(() => props.order.status === 'paid');

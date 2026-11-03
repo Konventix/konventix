@@ -26,6 +26,46 @@ declare namespace Konventix {
                 readonly imprintUrl: string | null;
                 readonly privacyUrl: string | null;
             };
+            export type ChainMemberData = {
+                readonly id: string;
+                readonly name: string | null;
+                readonly email: string | null;
+                readonly lacksAccess: string[];
+            };
+            export type ChainRoleData = {
+                readonly key: string;
+                readonly label: string;
+                readonly presentOn: string[];
+                readonly missingOn: string[];
+                readonly lacksAccess: string[];
+                readonly holderCount: number;
+            };
+            export type ChainStageData = {
+                readonly position: number;
+                readonly delayMinutes: number;
+                readonly pauseAtNight: boolean;
+                readonly members: Konventix.Messaging.Data.ChainMemberData[];
+                readonly groupIds: string[];
+                readonly roleKeys: string[];
+                readonly brandIds: string[] | null;
+                readonly includesOnCall: boolean;
+            };
+            export type ChainStageInputData = {
+                readonly delayMinutes: number;
+                readonly pauseAtNight: boolean;
+                readonly userIds: string[];
+                readonly groupIds: string[] | null;
+                readonly roleKeys: string[] | null;
+                readonly brandIds: string[] | null;
+                readonly includesOnCall: boolean;
+            };
+            export type DefaultChainStageData = {
+                readonly position: number;
+                readonly delayMinutes: number;
+                readonly pauseAtNight: boolean;
+                readonly targets: string[];
+                readonly brandOnly: boolean;
+            };
             export type MailBounceRowData = {
                 readonly id: string;
                 readonly messageId: string;
@@ -148,6 +188,48 @@ declare namespace Konventix {
                 readonly queuedAt: string;
                 readonly status: Konventix.Messaging.Enums.MessageStatus;
             };
+            export type NoticeChainInputData = {
+                readonly delivery: Konventix.Messaging.Notices.NoticeDelivery;
+                readonly stages: Konventix.Messaging.Data.ChainStageInputData[];
+            };
+            export type NoticeGroupData = {
+                readonly id: string;
+                readonly name: string;
+                readonly members: Konventix.Messaging.Data.ChainMemberData[];
+            };
+            export type NoticeGroupInputData = {
+                readonly name: string;
+                readonly userIds: string[];
+            };
+            export type NoticeStageRunData = {
+                readonly position: number;
+                readonly reachedAt: string;
+                readonly notified: string[];
+                readonly skipped: string[];
+                readonly onCallGap: boolean;
+            };
+            export type NoticeStateData = {
+                readonly id: string;
+                readonly acknowledgedAt: string | null;
+                readonly acknowledgedBy: string | null;
+                readonly canAcknowledge: boolean;
+            };
+            export type NoticeTimelineData = {
+                readonly id: string;
+                readonly type: string;
+                readonly typeLabel: string;
+                readonly delivery: Konventix.Messaging.Notices.NoticeDelivery;
+                readonly raisedAt: string;
+                readonly stages: Konventix.Messaging.Data.NoticeStageRunData[];
+                readonly nextStageAt: string | null;
+                readonly state: Konventix.Messaging.Data.NoticeStateData;
+            };
+            export type NoticeTypeOptionData = {
+                readonly key: string;
+                readonly label: string;
+                readonly delivery: Konventix.Messaging.Notices.NoticeDelivery;
+                readonly configured: boolean;
+            };
             export type NotificationData = {
                 readonly id: string;
                 readonly topicKey: string | null;
@@ -157,6 +239,36 @@ declare namespace Konventix {
                 readonly readAt: string | null;
                 readonly archivedAt: string | null;
                 readonly createdAt: string;
+                readonly notice: Konventix.Messaging.Data.NoticeStateData | null;
+            };
+            export type OnCallOverrideData = {
+                readonly id: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly member: Konventix.Messaging.Data.ChainMemberData | null;
+                readonly note: string | null;
+                readonly active: boolean;
+            };
+            export type OnCallOverrideInputData = {
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly userIds: string[];
+                readonly note: string | null;
+            };
+            export type OnCallPatternInputData = {
+                readonly slots: Konventix.Messaging.Data.OnCallSlotInputData[];
+            };
+            export type OnCallSlotData = {
+                readonly weekday: number;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly members: Konventix.Messaging.Data.ChainMemberData[];
+            };
+            export type OnCallSlotInputData = {
+                readonly weekday: number;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly userIds: string[];
             };
             export type OperatorBounceMailboxData = {
                 readonly address: string | null;
@@ -241,9 +353,14 @@ declare namespace Konventix {
                 | 'messaging.resend-message'
                 | 'messaging.manage-message-templates'
                 | 'messaging.manage-sender-identity'
-                | 'messaging.manage-suppression-list';
+                | 'messaging.manage-suppression-list'
+                | 'messaging.manage-notice-chains';
             export type SettingSource = 'database' | 'environment' | 'none';
             export type TopicAudience = 'participant' | 'operator';
+        }
+        namespace Notices {
+            export type NoticeDelivery =
+                'chain' | 'daily_summary' | 'in_app_only' | 'off';
         }
     }
 }

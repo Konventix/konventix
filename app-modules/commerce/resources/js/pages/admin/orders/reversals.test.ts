@@ -23,6 +23,10 @@ describe('canBookPayment', () => {
         expect(canBookPayment('cancelled')).toBe(true);
     });
 
+    it('offers it for an abandoned checkout, called off like a cancelled order (D-CHK-01)', () => {
+        expect(canBookPayment('abandoned')).toBe(true);
+    });
+
     it('offers it for nothing that is settled', () => {
         expect(canBookPayment('paid')).toBe(false);
         expect(canBookPayment('refunded')).toBe(false);

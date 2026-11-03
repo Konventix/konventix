@@ -27,8 +27,10 @@ Rollen vergibt der Betreiber, siehe
 - Verfolgen: angemeldet unter **Meine Support-Anfragen** (`/my/support-requests`)
   im Kontomenü; als Gast über den Link in der Bestätigungsmail.
 - Bearbeiten: Konsole, Gruppe **Support**: **Support-Anfragen**
-  (`/admin/support-requests`, mit der Zahl offener Meldungen) und **Eskalation**
-  (nur für Betreiber-Nutzer:innen).
+  (`/admin/support-requests`, mit der Zahl offener Meldungen) und, nur für
+  Betreiber-Nutzer:innen, **Nachrichten › Benachrichtigungsketten**: Wer bei einer
+  neuen Meldung wann benachrichtigt wird, siehe
+  [Benachrichtigungen und Bereitschaft](../09-benachrichtigungen-und-bereitschaft.md).
 
 ## Wichtige Begriffe
 
@@ -104,8 +106,9 @@ geöffnet wurde). Alle sind schon gesehen oder weiter
   den Hinweis **Das ist uns bekannt**.
 - Stelle selbst eine Meldung (nicht mit **Kauf betroffen**) und bearbeite sie in
   der Konsole.
-- **Eskalation** (wen die Instanz wann benachrichtigt) ist nicht eingerichtet;
-  sie gilt für die ganze Instanz und liegt beim Betreiber.
+- Die **Benachrichtigungskette** für neue Meldungen (wen die Instanz wann
+  benachrichtigt) gilt für die ganze Instanz und liegt beim Betreiber; ohne eigene
+  Einstellung greift die Standardkette.
 
 ## Weiterlesen
 

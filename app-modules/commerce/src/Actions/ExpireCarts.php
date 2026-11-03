@@ -21,6 +21,7 @@ use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\ProductVariant;
+use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Commerce\Settlement\HostedPaymentProbe;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
@@ -50,15 +51,25 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * and neither is one whose order waits for a person (ADR-0081) or is paid by
  * invoice (#619): the order's route took it off the clock.
  *
- * Cancelling here sets `Order.status` directly (`OrderStatus::Cancelled`
- * already exists on the enum; there is no `CancelOrder` Action and no
- * `cancelled_at` column to fill). Like every other canceller the sweep then
- * reports it, after commit: `OrderCancelled` and one `OrderLineCancelled`
- * per line that sells something, reason `payment_window_expired` (#438), so
- * whatever hangs on an order (a coupon's redemption) is released on the one
- * shape. Registration is still handled through `CartLineExpired` only; its
- * `OrderLineCancelled` listener maps just `reversal_unpaid` and
- * `order_refunded`.
+ * Cancelling here sets `Order.status` directly (there is no `CancelOrder`
+ * Action and no `cancelled_at` column to fill). Like every other canceller
+ * the sweep then reports it, after commit: `OrderCancelled` and one
+ * `OrderLineCancelled` per line that sells something (#438), so whatever
+ * hangs on an order (a coupon's redemption) is released on the one shape.
+ * Registration is still handled through `CartLineExpired` only; its
+ * `OrderLineCancelled` listener maps just `reversal_unpaid`,
+ * `order_refunded` and `cancelled_unpaid`, so neither reason below reaches
+ * it.
+ *
+ * **Abandoned or cancelled (D-CHK-01, ADR-0094, #649).** An order that never
+ * was more than a payer on a payment page — no money, no document, no
+ * booking, every hosted attempt ended for an abandon reason or still open —
+ * ends `OrderStatus::Abandoned` with `abandoned_at` stamped, and both events
+ * carry reason `checkout_abandoned` (`Orders\AbandonedCheckouts`). Anything
+ * else — a real payment failure, a valve that fired because the provider
+ * could not be asked or said money was travelling — ends `Cancelled` with
+ * `payment_window_expired`, as before. Either way the coupon use, the
+ * stock and the registration line are released the same way.
  *
  * **The provider is asked first (#231).** Before an order with an open
  * hosted payment is called off, `HostedPaymentProbe` asks the PSP what
@@ -248,7 +259,14 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                 // No `CancelOrder` Action exists and `Order` has no
                 // `cancelled_at` column (see class docblock) — set
                 // directly, the same way the sweep's other transitions do.
-                $order->forceFill(['status' => OrderStatus::Cancelled])->save();
+                // D-CHK-01: an abandoned checkout ends as one; an order whose
+                // release valve fired (#231) is a case an operator is told
+                // about and stays an ordinary cancellation.
+                $abandoned = ! isset($this->valveFired[$order->id]) && AbandonedCheckouts::qualifies($order);
+
+                $order->forceFill($abandoned
+                    ? ['status' => OrderStatus::Abandoned, 'abandoned_at' => now()]
+                    : ['status' => OrderStatus::Cancelled])->save();
 
                 $this->releaseCartLines($locked);
 
@@ -261,7 +279,7 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                     expiredAt: now()->toIso8601String(),
                 ));
 
-                return $this->cancellationEvents($order);
+                return $this->cancellationEvents($order, $abandoned ? AbandonedCheckouts::REASON : ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED);
             });
 
             $handled = $cancellations !== null;
@@ -292,9 +310,10 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
      * order, then one event per line that sells something. Built inside the
      * transaction, dispatched by the caller once it has committed.
      *
+     * @param  string  $reasonCode  `checkout_abandoned` or `payment_window_expired` (D-CHK-01)
      * @return list<object>
      */
-    private function cancellationEvents(Order $order): array
+    private function cancellationEvents(Order $order, string $reasonCode): array
     {
         $cancelledAt = now()->toIso8601String();
 
@@ -304,7 +323,7 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
             settlesType: $order->settles_type,
             settlesId: $order->settles_id,
             cancelledByUserId: null,
-            reasonCode: ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED,
+            reasonCode: $reasonCode,
             creditNoteId: null,
             cancelledAt: $cancelledAt,
         )];
@@ -323,7 +342,7 @@ final class ExpireCarts implements AuthorizesRows, AuthorizingAction
                 kind: (string) $line->settles_kind,
                 refId: (string) $line->settles_ref,
                 orderRequestKey: $order->request_key,
-                reasonCode: ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED,
+                reasonCode: $reasonCode,
                 cancelledByUserId: null,
                 cancelledAt: $cancelledAt,
             );

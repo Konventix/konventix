@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Admission\Models\Admission;
+use Konventix\Event\Events\EventConcluded;
 use Konventix\Identity\Models\User;
 
 /**
@@ -128,5 +129,30 @@ it('adds "My tickets" to the account navigation', function (): void {
             $labels = collect($page->toArray()['props']['accountNav'])->pluck('label');
 
             expect($labels)->toContain('My tickets');
+        });
+});
+
+it('marks a managed ticket nobody holds as assignable, until its event is over (#650, ADR-0092)', function (): void {
+    $brand = $this->withBrand();
+    $buyer = User::factory()->create();
+    $holder = ticketPerson(['display_name' => 'Grace Hopper', 'username' => 'grace']);
+    $openEvent = (string) Str::ulid();
+    $closedEvent = (string) Str::ulid();
+    ticketEventSummary($brand, $openEvent);
+    ticketEventSummary($brand, $closedEvent);
+    event(new EventConcluded($closedEvent, $brand->id, '2026-10-20T22:00:00+00:00'));
+
+    $open = Admission::factory()->create(['event_id' => $openEvent, 'buyer_user_id' => $buyer->getKey(), 'holder_user_id' => null, 'created_at' => now()->subMinutes(3)]);
+    $held = Admission::factory()->create(['event_id' => $openEvent, 'buyer_user_id' => $buyer->getKey(), 'holder_user_id' => $holder->id, 'created_at' => now()->subMinutes(2)]);
+    $closed = Admission::factory()->create(['event_id' => $closedEvent, 'buyer_user_id' => $buyer->getKey(), 'holder_user_id' => null, 'created_at' => now()->subMinute()]);
+
+    $this->actingAs($buyer)
+        ->get('/my/tickets')
+        ->assertInertia(function (AssertableInertia $page) use ($open, $held, $closed) {
+            $managed = collect($page->toArray()['props']['managed'])->keyBy('id');
+
+            expect($managed[$open->id]['assignable'])->toBeTrue()
+                ->and($managed[$held->id]['assignable'])->toBeFalse()
+                ->and($managed[$closed->id]['assignable'])->toBeFalse();
         });
 });

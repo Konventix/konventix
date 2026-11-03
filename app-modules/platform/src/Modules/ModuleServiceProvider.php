@@ -71,6 +71,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerTargetProviders();
         $this->registerMessageTemplates();
         $this->registerMessageTopics();
+        $this->registerNoticeTypes();
         $this->registerSchedule();
         $this->registerGdprExporters();
         $this->registerStorageMigrations();
@@ -373,6 +374,15 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * policy, declared next to the templates that use it.
      */
     protected function registerMessageTopics(): void {}
+
+    /**
+     * Orga notice types and their subjects this module declares with
+     * Messaging's `NoticeTypeRegistry` (#649 AP3, D-NTF-02): the type, its
+     * default chain and delivery, and the `NoticeSubject` that answers who
+     * may see a subject and whether it has a reaction of its own. Called
+     * after the templates and topics the types name are registered.
+     */
+    protected function registerNoticeTypes(): void {}
 
     protected function registerGdprExporters(): void {}
 

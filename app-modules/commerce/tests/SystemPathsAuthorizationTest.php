@@ -18,7 +18,9 @@ use Konventix\Commerce\Actions\IssueInvoiceAtPlacement;
 use Konventix\Commerce\Actions\MarkInvoicePaid;
 use Konventix\Commerce\Actions\PlaceOrderFromSettlementRequest;
 use Konventix\Commerce\Actions\PlaceRegistrationLineInCart;
+use Konventix\Commerce\Actions\PurgeAbandonedCheckouts;
 use Konventix\Commerce\Actions\RaiseDunningLevel;
+use Konventix\Commerce\Actions\ReclassifyAbandonedOrders;
 use Konventix\Commerce\Actions\RecordOwnRefund;
 use Konventix\Commerce\Actions\RecordPaymentSuccess;
 use Konventix\Commerce\Actions\RecordRefund;
@@ -206,6 +208,13 @@ it('refuses the three sweeps to a person without their capability, audited', fun
     commerceAssertDenied(RaiseDunningLevel::class);
 });
 
+it('refuses the purge and the reclassification of abandoned checkouts to a person, audited (D-CHK-06, D-CHK-07)', function (): void {
+    $this->withBrand();
+
+    commerceAssertDenied(PurgeAbandonedCheckouts::class);
+    commerceAssertDenied(ReclassifyAbandonedOrders::class);
+});
+
 it('refuses the two number draws without IssueInvoices / IssueCreditNotes, audited', function (): void {
     $brand = $this->withBrand();
 
@@ -317,6 +326,8 @@ it('lets only the system run a sweep, even for a person holding its capability',
     'ExpireCarts' => [ExpireCarts::class, CommercePermission::ManageProducts, 0],
     'ExpireRegistrationOrders' => [ExpireRegistrationOrders::class, CommercePermission::ManageProducts, 0],
     'RaiseDunningLevel' => [RaiseDunningLevel::class, CommercePermission::RunDunning, ['overdue' => 0, 'raised' => 0]],
+    'PurgeAbandonedCheckouts' => [PurgeAbandonedCheckouts::class, CommercePermission::ManageProducts, 0],
+    'ReclassifyAbandonedOrders' => [ReclassifyAbandonedOrders::class, CommercePermission::ManageProducts, []],
 ]);
 
 it('lets a person with IssueInvoices draw an invoice number inside a resolved console scope', function (): void {
@@ -541,6 +552,8 @@ it('dispatches every system entry point under the actor name of spec section 3.3
 })->with([
     'expire carts' => ['Console/ExpireCartsCommand.php', 'commerce:expire-carts'],
     'expire registration orders' => ['Console/ExpireRegistrationOrdersCommand.php', 'commerce:expire-registration-orders'],
+    'purge abandoned checkouts' => ['Console/PurgeAbandonedCheckoutsCommand.php', 'commerce:purge-abandoned-checkouts'],
+    'reclassify abandoned orders' => ['Console/ReclassifyAbandonedOrdersCommand.php', 'commerce:reclassify-abandoned-orders'],
     'dunning' => ['Console/RunDunningSweep.php', 'commerce:dunning'],
     'unpaid reversals' => ['Console/CancelUnpaidReversals.php', 'commerce:cancel-unpaid-reversals'],
     'invoice numbering probe' => ['Console/ProbeInvoiceNumbering.php', 'commerce:probe-invoice-numbering'],

@@ -34,4 +34,42 @@ enum OrderStatus: string
      * the pay link, the door POS or a bank transfer.
      */
     case PaymentReversed = 'payment_reversed';
+
+    /**
+     * "Checkout abandoned" (D-CHK-01, ADR-0094, #649): the order never was
+     * more than a payer on a payment page — no money, no document, no
+     * booking, and every hosted attempt ended without a real failure
+     * (`Orders\AbandonedCheckouts` is the rule). Set by the checkout-grace
+     * sweep (`ExpireCarts`) instead of `Cancelled`, and by
+     * `commerce:reclassify-abandoned-orders` for the rows written before.
+     *
+     * A terminal state exactly like `Cancelled` for everything that asks
+     * "is this order over, unpaid?" — `isCalledOff()` answers both — but its
+     * own word on every screen: lists hide it by default (D-CHK-05), the
+     * metrics count it apart, and `commerce:purge-abandoned-checkouts`
+     * deletes it after thirty days (D-CHK-06). Money that arrives for it
+     * anyway is unapplied money, as for a cancelled order (ADR-0057 point 9).
+     */
+    case Abandoned = 'abandoned';
+
+    /**
+     * Whether the order was called off before it was paid — cancelled, or
+     * abandoned at checkout (D-CHK-01). The question every "can money still
+     * be applied here?" guard asks; a refunded order was paid first and is
+     * deliberately not part of it.
+     */
+    public function isCalledOff(): bool
+    {
+        return $this === self::Cancelled || $this === self::Abandoned;
+    }
+
+    /**
+     * `isCalledOff()` as the stored values, for a query.
+     *
+     * @return list<string>
+     */
+    public static function calledOffValues(): array
+    {
+        return [self::Cancelled->value, self::Abandoned->value];
+    }
 }

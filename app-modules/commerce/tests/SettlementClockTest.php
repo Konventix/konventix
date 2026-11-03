@@ -156,8 +156,9 @@ it('sweeps a hosted cart order once its grace has run out', function (): void {
 
     $order = clockTestCartOrder();
 
+    // D-CHK-01: nobody paid and nothing failed — an abandoned checkout.
     expect(app(ExpireCarts::class)->handle())->toBe(1)
-        ->and($order->refresh()->status)->toBe(OrderStatus::Cancelled);
+        ->and($order->refresh()->status)->toBe(OrderStatus::Abandoned);
 });
 
 it('sweeps a hosted registration order once its window has run out', function (): void {
@@ -357,7 +358,7 @@ it('still sweeps a hosted cart order after the brand disconnects its hosted acco
     $account->forceFill(['disconnected_at' => now()])->save();
 
     expect(app(ExpireCarts::class)->handle())->toBe(1)
-        ->and($order->refresh()->status)->toBe(OrderStatus::Cancelled);
+        ->and($order->refresh()->status)->toBe(OrderStatus::Abandoned);
 });
 
 it('answers the policy of each route', function (): void {
@@ -416,6 +417,13 @@ it('reports a cart order it cancels the way every other canceller does', functio
     cartCheckoutAccount();
 
     $order = clockTestCartOrder();
+    // A real failure keeps the order an ordinary cancellation (D-CHK-01);
+    // the abandoned shape has a test of its own (AbandonedCheckoutSweepTest).
+    Payment::withoutBrandScope()->where('order_id', $order->id)->update([
+        'status' => PaymentStatus::Failed->value,
+        'failure_reason' => 'async_payment_failed',
+        'failed_at' => now(),
+    ]);
     OrderLine::factory()->forOrder($order)->create(['position' => 1, 'settles_kind' => 'registration', 'settles_ref' => (string) Str::ulid()]);
     OrderLine::factory()->forOrder($order)->create(['position' => 2, 'settles_kind' => 'product', 'settles_ref' => (string) Str::ulid()]);
     OrderLine::factory()->forOrder($order)->create(['position' => 3]);

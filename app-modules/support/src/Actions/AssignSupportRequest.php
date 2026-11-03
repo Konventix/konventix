@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Support\Actions\Concerns\ChecksSupportScope;
+use Konventix\Support\Actions\Concerns\StopsTheEscalation;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Lookups\TriageHolders;
 use Konventix\Support\Models\SupportRequest;
@@ -40,7 +41,7 @@ use Konventix\Support\Models\SupportRequest;
  */
 final class AssignSupportRequest implements AuthorizesRows, AuthorizingAction
 {
-    use ChecksSupportScope;
+    use ChecksSupportScope, StopsTheEscalation;
 
     public function __construct(
         private readonly AuditRecorder $audit,
@@ -73,14 +74,10 @@ final class AssignSupportRequest implements AuthorizesRows, AuthorizingAction
         if ($previous !== $assigneeUserId) {
             DB::transaction(function () use ($request, $assigneeUserId): void {
                 $request->assigned_to_user_id = $assigneeUserId;
-                // An assignment is a reaction (D-ESC-05).
                 $request->save();
 
-                // A targeted update: a stale model that believes the clock is
-                // already clear would skip it in save().
-                $request->newQuery()->whereKey($request->getKey())->update(['next_escalation_at' => null]);
-                $request->next_escalation_at = null;
-                $request->syncOriginalAttribute('next_escalation_at');
+                // An assignment is a reaction (D-ESC-05).
+                $this->stopEscalation($request);
             });
         }
 

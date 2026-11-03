@@ -20,6 +20,8 @@ use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Models\ChainStage;
+use Konventix\Messaging\Models\NoticeGroup;
 use Konventix\Platform\Actions\AssignRoleToUser;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -30,8 +32,6 @@ use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
 use Konventix\Registration\Models\Registration;
-use Konventix\Support\Models\SupportEscalationGroup;
-use Konventix\Support\Models\SupportEscalationStage;
 
 /*
  * `konventix:seed --showcase --reset` (D-DEMO-07) on the complete showcase:
@@ -85,10 +85,10 @@ function resetForeignTradeForTest(): void
 
     app(BrandContext::class)->forget();
 
-    $stage = SupportEscalationStage::query()->create(['operator_id' => $operator->getKey(), 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
-    $group = SupportEscalationGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
-    DB::table('support_escalation_group_members')->insert(['group_id' => $group->getKey(), 'user_id' => $member->getKey()]);
-    DB::table('support_escalation_stage_groups')->insert(['stage_id' => $stage->getKey(), 'group_id' => $group->getKey()]);
+    $stage = ChainStage::query()->create(['operator_id' => $operator->getKey(), 'notice_type' => 'support.request-opened', 'position' => 1, 'delay_minutes' => 0, 'pause_at_night' => false]);
+    $group = NoticeGroup::query()->create(['operator_id' => $operator->getKey(), 'name' => 'Bereitschaft']);
+    DB::table('messaging_notice_group_members')->insert(['group_id' => $group->getKey(), 'user_id' => $member->getKey()]);
+    DB::table('messaging_chain_stage_groups')->insert(['stage_id' => $stage->getKey(), 'group_id' => $group->getKey()]);
 }
 
 /**
@@ -238,13 +238,13 @@ it('refuses when a showcase account also belongs to another brand, and deletes n
 });
 
 it('refuses when a showcase account sits in the operator\'s escalation group', function () {
-    DB::table('support_escalation_group_members')->insert([
-        'group_id' => SupportEscalationGroup::query()->where('name', 'Bereitschaft')->value('id'),
+    DB::table('messaging_notice_group_members')->insert([
+        'group_id' => NoticeGroup::query()->where('name', 'Bereitschaft')->value('id'),
         'user_id' => User::query()->where('email', ShowcasePeopleSeeder::memberEmail(2))->value('id'),
     ]);
 
     expect(fn () => app(ShowcasePurge::class)->purge(showcaseBrandForTest()))
-        ->toThrow(ShowcaseRefused::class, 'support_escalation_group_members: 1 row(s), also of the operator setting support_escalation_groups');
+        ->toThrow(ShowcaseRefused::class, 'messaging_notice_group_members: 1 row(s), also of the operator setting messaging_notice_groups');
 
     expect(showcaseBrandForTest()->exists)->toBeTrue();
 });

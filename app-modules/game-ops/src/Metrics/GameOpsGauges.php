@@ -6,7 +6,10 @@ namespace Konventix\GameOps\Metrics;
 
 use Illuminate\Support\Facades\Cache;
 use Konventix\GameOps\Enums\ConnectionKind;
+use Konventix\GameOps\Enums\DeploymentProvider;
+use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Models\Brand;
@@ -33,6 +36,9 @@ use Spatie\Prometheus\Facades\Prometheus;
  */
 final class GameOpsGauges implements Collector
 {
+    /** @var list<string> */
+    private const PROVISIONERS = ['spawnpoint', 'static', 'manual', 'none'];
+
     public function register(): void
     {
         $snapshots = app(GaugeSnapshots::class);
@@ -43,8 +49,8 @@ final class GameOpsGauges implements Collector
 
         Prometheus::addGauge('GameOps sessions')
             ->name('game_ops_sessions')
-            ->labels(['brand', 'state'])
-            ->helpText('Match sessions by state, non-terminal states only, every brand.')
+            ->labels(['brand', 'state', 'provisioner'])
+            ->helpText('Match sessions by state and by where their server came from (spawnpoint, static, manual, none), non-terminal states only, every brand.')
             ->value($snapshots->reader('game-ops', 'game_ops_sessions'));
 
         Prometheus::addGauge('GameOps sessions unhealthy')
@@ -76,26 +82,51 @@ final class GameOpsGauges implements Collector
     }
 
     /**
+     * One row per brand, state and provisioner, zero included. The provisioner
+     * is the origin of the session's *current* deployment (the same pick as
+     * `MatchSession::currentDeployment()`): `spawnpoint` for a lease, `static`
+     * for a catalogue server the desk attached, `manual` for a hand-typed one,
+     * `none` while no deployment holds or awaits a server. Only `spawnpoint`
+     * sessions can ever receive a Spawnpoint webhook, which is what
+     * KonventixGameOpsSpawnpointSilent needs to tell apart (#645).
+     *
      * @return list<array{0: float, 1: list<string>}>
      */
     private function sessionRows(): array
     {
+        $current = Deployment::withoutBrandScope()
+            ->toBase()
+            ->select('id')
+            ->whereColumn('match_session_id', 'game_ops_match_sessions.id')
+            ->whereIn('state', [DeploymentState::Requested->value, DeploymentState::Allocating->value, DeploymentState::Ready->value, DeploymentState::InUse->value])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit(1);
+
         $counts = [];
 
         foreach (MatchSession::withoutBrandScope()
             ->toBase()
-            ->whereIn('state', GameOpsMetrics::GAUGE_STATES)
-            ->selectRaw('brand_id, state, count(*) as aggregate')
-            ->groupBy('brand_id', 'state')
+            ->leftJoin('game_ops_deployments as d', function ($join) use ($current): void {
+                $join->whereRaw('d.id = ('.$current->toSql().')', $current->getBindings());
+            })
+            ->whereIn('game_ops_match_sessions.state', GameOpsMetrics::GAUGE_STATES)
+            ->selectRaw(
+                "game_ops_match_sessions.brand_id, game_ops_match_sessions.state, case when d.id is null then 'none' when d.provider = ? then 'spawnpoint' when d.static_server_id is not null then 'static' else 'manual' end as provisioner, count(*) as aggregate",
+                [DeploymentProvider::Spawnpoint->value],
+            )
+            ->groupBy('game_ops_match_sessions.brand_id', 'game_ops_match_sessions.state', 'provisioner')
             ->get() as $row) {
-            $counts[$row->brand_id.'|'.$row->state] = (int) $row->aggregate;
+            $counts[$row->brand_id.'|'.$row->state.'|'.$row->provisioner] = (int) $row->aggregate;
         }
 
         $rows = [];
 
         foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
             foreach (GameOpsMetrics::GAUGE_STATES as $state) {
-                $rows[] = [(float) ($counts[$brandId.'|'.$state] ?? 0), [(string) $slug, $state]];
+                foreach (self::PROVISIONERS as $provisioner) {
+                    $rows[] = [(float) ($counts[$brandId.'|'.$state.'|'.$provisioner] ?? 0), [(string) $slug, $state, $provisioner]];
+                }
             }
         }
 

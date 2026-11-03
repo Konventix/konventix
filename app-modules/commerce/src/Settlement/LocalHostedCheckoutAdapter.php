@@ -69,6 +69,9 @@ final class LocalHostedCheckoutAdapter implements ProvidesHostedCheckout, Settle
         // may start from a queue or the public brand host alike.
         $payment->forceFill(['brand_id' => $order->brand_id])->save();
 
+        // D-CHK-02 (#649), as every hosted adapter does.
+        app(SupersededAttempts::class)->supersedeOlderThan($payment);
+
         return new CheckoutRedirect(paymentId: $payment->id, url: route('commerce.mine.index', absolute: false));
     }
 

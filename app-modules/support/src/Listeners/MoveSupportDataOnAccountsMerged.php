@@ -7,8 +7,8 @@ namespace Konventix\Support\Listeners;
 use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Support\Escalation\LegacyEscalationIds;
 use Konventix\Support\Models\SupportRequest;
-use Konventix\Support\Models\SupportRequestEscalation;
 use Konventix\Support\Models\SupportRequestMessage;
 
 /**
@@ -25,6 +25,14 @@ use Konventix\Support\Models\SupportRequestMessage;
  * follow the merge: a stage that already lists the survivor just drops the
  * closed account's row, and a list that holds both ids keeps one. The
  * escalation groups' member lists (#495) follow the same way.
+ *
+ * #649 AP4: the escalation runs on Messaging's chains now, whose own merge
+ * listener moves the people there. Support's `support_escalation_*` tables
+ * and `support_request_escalations` stay until 0.38.0 as the copy a rollback
+ * to 0.36 reads; nothing writes them any more except this listener and the
+ * GDPR erasure, so the rollback copy does not point at closed accounts
+ * either. Read and written with the query builder: their models went with
+ * the code that used them.
  */
 final class MoveSupportDataOnAccountsMerged
 {
@@ -89,17 +97,20 @@ final class MoveSupportDataOnAccountsMerged
     {
         $touched = 0;
 
-        SupportRequestEscalation::query()
+        $rows = DB::table('support_request_escalations')
             ->where(function ($query) use ($event): void {
                 $query->whereJsonContains('notified_user_ids', $event->mergedUserId)
                     ->orWhereJsonContains('skipped_user_ids', $event->mergedUserId);
             })
-            ->each(function (SupportRequestEscalation $row) use ($event, &$touched): void {
-                $row->notified_user_ids = $this->swap($row->notified_user_ids, $event);
-                $row->skipped_user_ids = $this->swap($row->skipped_user_ids, $event);
-                $row->save();
-                $touched++;
-            });
+            ->get(['id', 'notified_user_ids', 'skipped_user_ids']);
+
+        foreach ($rows as $row) {
+            DB::table('support_request_escalations')->where('id', $row->id)->update([
+                'notified_user_ids' => json_encode($this->swap(LegacyEscalationIds::fromJson($row->notified_user_ids), $event), JSON_THROW_ON_ERROR),
+                'skipped_user_ids' => json_encode($this->swap(LegacyEscalationIds::fromJson($row->skipped_user_ids), $event), JSON_THROW_ON_ERROR),
+            ]);
+            $touched++;
+        }
 
         return $touched;
     }

@@ -35,6 +35,14 @@ final class BuildMyTickets
             ->whereIn('id', $managed->pluck('holder_user_id')->filter()->unique())
             ->pluck('username', 'id');
 
+        // One closing read per event, not per ticket (D-ADM-10, ADR-0092).
+        $closed = $managed
+            ->whereNull('holder_user_id')
+            ->unique('event_id')
+            ->mapWithKeys(fn (Admission $admission): array => [
+                $admission->event_id => EventClosing::isClosed($admission->brand_id, $admission->event_id),
+            ]);
+
         return [
             'tickets' => $held
                 ->map(fn (Admission $admission): array => MyTicketData::ofModel(
@@ -49,6 +57,7 @@ final class BuildMyTickets
                     $events->get($admission->event_id)?->name,
                     $events->get($admission->event_id)?->slug,
                     $admission->holder_user_id === null ? null : $holderUsernames->get($admission->holder_user_id),
+                    assignable: $admission->holder_user_id === null && $closed->get($admission->event_id) === false,
                 )->toArray())
                 ->all(),
         ];

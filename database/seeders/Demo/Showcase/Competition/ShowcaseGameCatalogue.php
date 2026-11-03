@@ -56,6 +56,8 @@ final class ShowcaseGameCatalogue
 
     public const string TIME_TRIAL = 'zeitrennen';
 
+    public const string MARIO_KART = 'mario-kart-8-deluxe';
+
     /** The CS2 map pool the veto runs over (Active Duty, autumn 2026). */
     public const array MAP_POOL = ['de_ancient', 'de_anubis', 'de_dust2', 'de_inferno', 'de_mirage', 'de_nuke', 'de_train'];
 
@@ -141,7 +143,7 @@ final class ShowcaseGameCatalogue
     }
 
     /**
-     * The three disciplines (ADR-0024, ADR-0062). CS2 carries the GameOps
+     * The four disciplines (ADR-0024, ADR-0062). CS2 carries the GameOps
      * game and mode, so a scheduled CS2 match becomes a session; its result
      * mode is the default, `automatic`. Nobody has to link Steam: the demo
      * accounts have no social identities.
@@ -177,6 +179,16 @@ final class ShowcaseGameCatalogue
                 slug: self::TIME_TRIAL,
                 teamSize: 1,
                 avgMatchMinutes: 10,
+                allowDraws: false,
+            ),
+            // Like Rocket League a video game without a GameOps game; its
+            // grand prix are heats of a leaderboard, played on the consoles.
+            new DisciplineData(
+                kind: DisciplineKind::VideoGame,
+                name: 'Mario Kart 8 Deluxe',
+                slug: self::MARIO_KART,
+                teamSize: 1,
+                avgMatchMinutes: 20,
                 allowDraws: false,
             ),
         ] as $data) {

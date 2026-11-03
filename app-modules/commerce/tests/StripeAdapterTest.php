@@ -78,6 +78,8 @@ final class StripeAdapterTestFakeApi implements StripeApi
     {
         return $this->session;
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 /**
@@ -136,6 +138,8 @@ final class StripeAdapterTestRefusesDescriptorApi implements StripeApi
             'payment_intent_status' => null,
         ];
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 function stripeAdapterTestSetup(?Brand $brand = null): array
@@ -418,6 +422,8 @@ final class StripeAdapterTestUnreachableApi implements StripeApi
     {
         throw new RuntimeException('Stripe is unreachable');
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 /**

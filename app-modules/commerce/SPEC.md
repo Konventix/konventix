@@ -579,7 +579,24 @@ BaFin/ZAG licensing.
   either the webhook or a return visit ever landing: the order is marked
   `Cancelled` before its lines are released, so the stock and registration
   holds a checkout claimed do not sit there forever waiting for a payment
-  that is never coming. A `checked_out` cart whose order is already `paid`
+  that is never coming. **Since 0.37.0 (D-CHK-01, ADR-0094, #649) an order
+  that was never more than a checkout — no money, no document, no booking,
+  every hosted attempt ended for an abandon reason or still open — is
+  marked `Abandoned` instead** (`Orders\AbandonedCheckouts`, `abandoned_at`
+  stamped), and its `OrderCancelled`/`OrderLineCancelled` carry
+  `checkout_abandoned` instead of `payment_window_expired`; a real payment
+  failure or a release valve that fired (#231) stays `Cancelled`. Lists
+  hide abandoned checkouts behind their own view (D-CHK-05), the metrics
+  count them as `abandoned`, `commerce:purge-abandoned-checkouts` deletes
+  them daily after thirty days unless money, an invoice or a credit note
+  turned up (D-CHK-06), and `commerce:reclassify-abandoned-orders
+  {--dry-run}` moves the ones cancelled before the release (D-CHK-07).
+  `ExpireRegistrationOrders` keeps `Cancelled`: its legacy direct orders'
+  one consumer, Registration, keys the quota release on
+  `payment_window_expired`. A newer hosted attempt for the same order
+  supersedes the older pending ones (`PaymentStatus::Superseded`,
+  `Settlement\SupersededAttempts`; Stripe's session is ended at the
+  provider). A `checked_out` cart whose order is already `paid`
   is never selected by this pass at all — filtered at the query itself, not
   merely skipped once fetched — so it is left alone for good, however long
   `expires_at` has been in the past. A PSP success that lands *after* this
@@ -1280,7 +1297,8 @@ implemented and their payloads are the contract.
 | `OrderPaid` | An order is fully settled, by any adapter or by manual booking. **The event Registration consumes for a direct (non-cart) order** (ADR-0006) — a cart order's registration lines are `OrderLineSettled`'s job instead, below. **Commerce also listens to its own event** (`IssueInvoiceOnOrderPaid`, ADR-0048): issues the paid Rechnung, synchronously inside `RecordPaymentSuccess::settleOrder()`'s own transaction | `order_id`, `brand_id`, `settles_type`, `settles_id`, `amount_paid`, `currency`, `paid_at`, `settlement_method`, `settlement_account_id` (nullable — manual bookings have none) |
 | `OrderPartiallyPaid` (proposed) | A payment lands that does not cover the balance | `order_id`, `amount_paid`, `balance_due`, `currency`, `received_at` |
 | `PaymentReceived` | Any payment is recorded — a webhook-confirmed PSP payment or a manually booked bank transfer. Distinct from `OrderPaid`: this is about the money that arrived, that one about what it means for the order | `payment_id`, `order_id`, `brand_id`, `amount`, `currency`, `settlement_method`, `external_reference` (nullable — manual bookings have none), `received_at`, `settlement_account_id` (nullable — manual bookings have none) |
-| `PaymentFailed` | An adapter reports a failed or expired attempt (ADR-0039). The order stays pending — a new checkout may follow | `payment_id`, `order_id`, `brand_id`, `settlement_method`, `reason_code`, `failed_at`, `settlement_account_id` (nullable — manual bookings have none) |
+| `PaymentFailed` | An adapter reports a **real** failure (ADR-0039) — Stripe `async_payment_failed`, Mollie `failed`. Since 0.37.0 (D-CHK-02, #649) an attempt that merely ended — `checkout_expired`, `expired`, `canceled`, `superseded` (`RecordPaymentFailure::ABANDON_REASONS`), or any attempt of an order already `abandoned` — raises `PaymentAttemptAbandoned` instead, never this. The order stays pending — a new checkout may follow | `payment_id`, `order_id`, `brand_id`, `settlement_method`, `reason_code`, `failed_at`, `settlement_account_id` (nullable — manual bookings have none) |
+| `PaymentAttemptAbandoned` (D-CHK-02, #649) | A hosted attempt ended without anybody trying to pay and failing: the PSP session ran out or the payer cancelled on the hosted page (`RecordPaymentFailure` with one of `ABANDON_REASONS`), or a newer attempt for the same order superseded it (`Settlement\SupersededAttempts`). Raised after commit, *instead of* `PaymentFailed`: no payer mail, no operator notice, its own metric outcome. One order may raise several; the order ending as an abandoned checkout is `OrderCancelled` with `checkout_abandoned`. Consumed by the daily summary of abandoned checkouts (D-NTF-08) | `payment_id`, `order_id`, `brand_id`, `provider`, `reason_code` (`checkout_expired`, `expired`, `canceled`, `superseded`; `provider_session_not_found` for an attempt of an order already abandoned), `payer_user_id` (nullable), `abandoned_at`, `amount`, `currency`, `settlement_account_id` (nullable) |
 | `SettlementAccountConnected` | A brand starts settling through a provider (ADR-0007) — for Mollie and Unzer that is the brand's own key arriving, for Stripe the flag that says this brand sells through the instance's own account (ADR-0058 point 3) | `settlement_account_id`, `brand_id`, `provider`, `connected_at` |
 | `OrderCancelled` (ADR-0057 point 4) | An order is cancelled before or after settlement. Two producers: `CancelOrderForUnpaidReversal` (`reason_code: 'reversal_unpaid'`), reached either from the daily `commerce:cancel-unpaid-reversals` sweep once `repay_due_on` has passed, or from an operator cancelling by hand before it; and `ExpireRegistrationOrders` (`reason_code: 'payment_window_expired'`, #131) — the `commerce:expire-registration-orders` sweep, hosted-population only (see `TODO.md`). **Registration consumes this** — it cancels the registration through `CancelRegistration`, releasing the quota (ADR-0057 point 5) | `order_id`, `brand_id`, `settles_type`, `settles_id`, `cancelled_by_user_id` (nullable — the sweep has none), `reason_code`, `credit_note_id` (nullable — an uninvoiced order has no document), `cancelled_at` |
 | `OrderLineCancelled` (ADR-0057 points 4 and 5) | One order line's sale was undone by the order's cancellation — the mirror of `OrderLineReversed`, emitted per `registration`-kind line alongside `OrderCancelled`, **only for an order whose `settles_type` is `cart`**. Two producers: `CancelOrderForUnpaidReversal` (`reversal_unpaid`) and `RecordRefund` (`order_refunded`, whole refunds of a cart order only, #73). Without it a cancelled or refunded cart order would leave its registration lines confirmed and their quota held: `OrderCancelled`/`OrderRefunded` alone cannot say which lines it undid, and Registration may not read the lines (ADR-0004). **Registration consumes this** (`CancelRegistrationOnOrderLineCancelled`) | `order_id`, `brand_id`, `kind`, `ref_id`, `order_request_key`, `reason_code`, `cancelled_by_user_id` (nullable), `cancelled_at` |
@@ -1374,17 +1392,18 @@ in-app + mail default, push opt-in) is suppressible, not digestable.
 | `commerce.invoice-issued` | `SendInvoiceMail`, called by `GenerateInvoiceDocument` once an open invoice's ZUGFeRD archive seals — except an open invoice whose order awaits a bank transfer, which mails as `commerce.order-confirmation-bank-transfer` instead (ADR-0071 point 5). Where that confirmation cannot go out (no payer account, no resolvable address), `commerce.invoice-issued` is still sent to the billing email as the fallback, so the Rechnung is never left undelivered | The invoice's billing party, by address (no account required) | — (plain mail) |
 | `commerce.invoice-paid` | `SendInvoiceMail`, same call site, when `Invoice::isPaid()` | The invoice's billing party, by address | — |
 | `commerce.credit-note-issued` | `SendCreditNoteMail`, called by `GenerateCreditNoteDocument` once a credit note's ZUGFeRD archive seals | The credit note's billing party, by address | — |
-| `commerce.order-confirmation` | `SendOrderConfirmationOnOrderPlaced` on `OrderPlaced`, only for `settlesType === 'cart'` and a non-deferred `settlementProvider` (ADR-0071: a deferred choice hears from the confirmation below instead) | The order's payer (`payer_user_id`) | — |
+| `commerce.order-confirmation` | `SendOrderConfirmationOnOrderPlaced` on `OrderPlaced`, only for `settlesType === 'cart'` and a non-deferred `settlementProvider` (ADR-0071: a deferred choice hears from the confirmation below instead). Since 0.37.0 not for a hosted PSP either — `stripe`, `mollie`, `unzer` (D-CHK-04, #649): the payer is on the provider's page that second, and what follows the payment (`commerce.invoice-paid`) is unchanged; a €0 cart (`none`) and the local development checkout (`null`) keep it | The order's payer (`payer_user_id`) | — |
 | `commerce.order-confirmation-bank-transfer` | `SendSettlementInstructions::handle()` with `CONFIRM_BANK_TRANSFER` — from `SendInvoiceMail` once the placement invoice's archive is sealed (with the PDF), or from `ConfirmDeferredSettlementOnOrderSettlementDeferred` when the invoice is held (§14 UStG address missing), already existed, or will not exist at all (a repayment after a reversal: the old invoice is paid, so the mail names the order reference and attaches only the GiroCode) (ADR-0071 point 5) | The order's payer | — (contractual) |
 | `commerce.order-confirmation-on-site` | `ConfirmDeferredSettlementOnOrderSettlementDeferred` on `OrderSettlementDeferred` with `provider = on_site` | The order's payer | — (contractual) |
 | `commerce.payment-reminder` | `SendSettlementInstructions::handle()` with `REMIND_BANK_TRANSFER`, only from a person's click (#359; ADR-0071 point 7, never a sweep) | The order's payer | — (contractual) |
 | `commerce.payment-received` | `SendPaymentReceivedMailOnOrderPaid` on `OrderPaid`: whenever this payment marked an order's existing open invoice paid (any settlement method — names the invoice number and how it was paid), and for a `bank_transfer` booking that marked no open invoice paid (a reversal repayment, or a Rechnung still withheld for a missing address — names the order reference, no invoice number). `commerce.invoice-paid` is never sent for an invoice this listener's `OrderPaid` marked paid | The order's payer | — (contractual) |
 | `commerce.pickup-code` | `SendPickupCodeMailOnOrderPaid` on `OrderPaid`, for an order with goods to collect (`pickup_at_event`, `pickup`) — queued after the commit, once per order (F5c, D-COM-22): the code, the lines, the pickup point or address, the forfeit note (D-COM-29), the photo-ID line (D-COM-33), the QR embedded as `pickup-code.png` | The order's payer | — (contractual) |
 | `commerce.pickup-reminder` | `RemindPickupOrders` (`commerce:remind-pickups`): the morning before the event at 09:00 in its zone, once per order, for a paid pickup order with units left (F5c, D-COM-32): what is still to collect, the same passage, the QR embedded | The order's payer | — (transactional) |
-| `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` | The order's payer | — |
+| `commerce.payment-failed` | `SendPaymentFailedMailOnPaymentFailed` on `PaymentFailed` — a real failure only, and at most once per order (correlation key `order:{id}:payment-failed`, D-CHK-03) | The order's payer | — |
 | `commerce.payment-reversed` / `commerce.payment-reversed-manual` | `SendPaymentReversedMailOnPaymentReversed` on `PaymentReversed`, only for an order now `payment_reversed` (ADR-0057 point 8): `-manual` where there is no pay link (a cart order). Both carry the amount, the reason, the `repay_due_on` deadline and, when the brand has a live `bank_transfer` row, its bank details with the order reference (#188) | The order's payer | — |
 | `commerce.coupon-issued` | `IssuePersonalCouponCodesJob` (via `Coupons\CouponIssuedNotices`), only with "Notify recipients" ticked on the issue screen; once per newly issued code | The code's owner | `commerce.coupons` |
-| `commerce.operations-notice` | `NotifyOperatorsOnStockExhausted` on `StockExhausted`; `NotifyOperatorsOnPaymentFailed` on `PaymentFailed` | Every `commerce.manage-products` holder on the brand (`Platform\Permissions\PermissionHolders`) | `commerce.operations` |
+| `commerce.operations-notice` | Since 0.37.0 sent by Messaging's notice chains, never by Commerce directly (D-NTF-09, ADR-0095, #649): every `OperationsNoticeKind` is a notice type `commerce.<kind>` raised through `Notices\OperationsNotices` with a dedupe key per kind (its class docblock has the table) — `NotifyOperatorsOnStockExhausted`, `NotifyOperatorsOnPaymentFailed`, `NotifyOperatorsOnPaymentReversalRecorded`, `NotifyOperatorsOnPaymentUnapplied`, `NotifyOperatorsOnOrderSettlementDeferred`, `RefundUnitsOnRegistrationQuantityReduced`, `RecordPaymentReversal` (legacy sale), `ReconcilePayments` and the sweeps' `AsksThePspBeforeCancelling` | The type's chain; by default the operator's admins (`platform.access-admin`) at once, then the brand's `commerce.manage-products` holders after 240 minutes with the night pause (D-NTF-06). Visibility: `Notices\CommerceNoticeSubject` | `commerce.operations` |
+| `commerce.checkout-abandoned-summary` | Messaging's `messaging:send-notice-summaries` at 08:00 in the brand's zone, built by `Notices\AbandonedCheckoutSummary` from the `commerce.checkout-abandoned` entries `RaiseCheckoutAbandonedNoticeOnOrderCancelled` records once per abandoned order (D-NTF-08): count, total, the buyers with ≥ 2 abandoned checkouts or ≥ 3 payment attempts and no purchase since, a link to `?view=abandoned`. Nothing on a day without abandons | Stage 1 of the `commerce.checkout-abandoned` chain (D-NTF-07) | `commerce.operations` |
 
 `ProviderLabels` returns German labels ('Überweisung / manuell', 'Testzahlung') stored in
 `invoices.paid_via` and echoed by both locales of `commerce.invoice-paid` and by the PDF —
@@ -1627,6 +1646,34 @@ ADR-0081 point 3.
   `connected` when `OfferedSettlementAccounts::forBrand()` offers it now —
   invoice never. `Platform\Pricing\PaymentMethodKeys::ACCOUNTS` is pinned
   equal to `SettlementProviders::CONNECTABLE`.
+
+## Abandoned checkouts (0.37.0 — ADR-0094)
+
+An unpaid cart order whose attempts only lapsed ends as `abandoned`, not
+`cancelled`; a lapse raises `PaymentAttemptAbandoned`, not `PaymentFailed`; no
+buyer mail, hidden from the lists by default, purged after 30 days. Operator
+notices of this module go through Messaging's chains: see ADR-0095. Details:
+ADR-0094 and decision log Round 20 (D-CHK, D-NTF).
+
+**Commands.** `commerce:purge-abandoned-checkouts` (daily 03:17, system-only
+`Actions\PurgeAbandonedCheckouts`, audited as
+`commerce.order.abandoned-checkout-purged`; Registration's half is
+`registration:purge-abandoned`, daily 03:40) and the one-off
+`commerce:reclassify-abandoned-orders {--dry-run}` (idempotent, run once per
+instance after the rollout).
+
+**Notice types (D-NTF-06, -08, -09).** Commerce registers one Messaging notice
+type per `OperationsNoticeKind`, `commerce.<kind>` (eleven: the ten former
+operations notices plus `commerce.checkout-abandoned`), about three subject types (order, payment,
+variant), all answered by `CommerceNoticeSubject` (viewers: operator admins and the brand's
+`commerce.manage-products` holders; no reaction of its own, so acknowledging
+applies) and all on topic `commerce.operations` and template
+`commerce.operations-notice`. The default chain is `OperationsNotices::defaultChain()`:
+operator admins at once, then the brand's `commerce.manage-products` holders
+after 240 minutes with the night pause. `commerce.checkout-abandoned` defaults to
+the daily summary built by `Notices\AbandonedCheckoutSummary`. Call sites raise
+through `Notices\OperationsNotices` with a dedupe key per kind (its class
+docblock holds the table); no call site fans out to role holders any more.
 
 ## Activation
 

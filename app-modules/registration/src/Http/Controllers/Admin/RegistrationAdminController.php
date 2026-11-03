@@ -520,6 +520,8 @@ class RegistrationAdminController
                 // worklist — `asserted` is the undecided pile — and it is
                 // never a gate: nothing here changes what may be confirmed.
                 'condition' => $this->conditionFilterValues(),
+                // D-CHK-05: abandoned checkouts are hidden unless asked for.
+                'checkout' => ['abandoned'],
             ]),
             'brand' => $brand,
             'event' => $this->resolveEventFilter($request, $brand),

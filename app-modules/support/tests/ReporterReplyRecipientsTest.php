@@ -12,6 +12,11 @@ use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Lookups\SupportNoticeRecipients;
 use Konventix\Support\Models\SupportRequest;
 
+/*
+ * D-ESC-06: who hears about a reporter's reply. The reached stages are the
+ * request's notice on Messaging's chain since #649 AP4.
+ */
+
 beforeEach(function (): void {
     $this->operator = supportOperator('admin.reply-recipients.test');
     $this->brand = Brand::factory()->for($this->operator)->create();
@@ -44,7 +49,7 @@ it('never reaches a stage that has not been reached', function (): void {
     expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
 });
 
-it('falls back to stage one for a request that predates escalation (no rows)', function (): void {
+it('falls back to stage one for a request that predates escalation (no notice)', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->a->id, (string) Str::ulid()]);
     supportEscalationStage($this->operator->getKey(), 2, [$this->b->id]);
 
@@ -96,7 +101,7 @@ it('leaves out a notified person who lost access to the brand', function (): voi
 
 it('pages nobody early while a delayed stage one is pending', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->a->id], delay: 15, pause: false);
-    $this->request->refresh()->forceFill(['next_escalation_at' => now()->addMinutes(15)])->save();
+    supportEscalationNotice($this->request, stageReached: 0, clock: now()->addMinutes(15));
 
     expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([]);
 });
@@ -104,7 +109,8 @@ it('pages nobody early while a delayed stage one is pending', function (): void 
 it('mails no reply and logs no warning while stage one is pending', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->a->id], delay: 15, pause: false);
     $request = SupportRequest::factory()->byGuest('visitor@example.test')->filedOnBrand($this->brand->id)
-        ->create(['contact_consent' => true, 'next_escalation_at' => now()->addMinutes(15)]);
+        ->create(['contact_consent' => true]);
+    supportEscalationNotice($request, stageReached: 0, clock: now()->addMinutes(15));
     Queue::fake();
     Log::spy();
 
@@ -116,7 +122,28 @@ it('mails no reply and logs no warning while stage one is pending', function ():
 
 it('falls back to stage one after a reaction stopped the chain before it', function (): void {
     supportEscalationStage($this->operator->getKey(), 1, [$this->a->id], delay: 15, pause: false);
-    $this->request->forceFill(['next_escalation_at' => null, 'seen_at' => now()])->save();
+    supportEscalationNotice($this->request, stageReached: 0, clock: null);
+    $this->request->forceFill(['seen_at' => now()])->save();
 
     expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$this->a->id]);
+});
+
+it('falls back to the default chain\'s stage one (D-ESC-08) when nothing is configured', function (): void {
+    $admin = supportConsoleUser($this->operator, roleName: 'Reply Admin');
+
+    expect(app(SupportNoticeRecipients::class)->for($this->request))->toBe([$admin->id]);
+});
+
+it('takes a console filing\'s viewers from the operator its notice was raised for (#483)', function (): void {
+    $other = supportOperator('admin.reply-recipients-other.test');
+    Brand::factory()->for($other)->create();
+    $otherAdmin = supportConsoleUser($other, roleName: 'Other Admin');
+    $console = SupportRequest::factory()->create();
+    // The notice knows its operator; no request context is resolved here, so
+    // the oldest-brand fallback would have answered another operator.
+    $notice = supportEscalationNotice($console, stageReached: 1);
+    $notice->forceFill(['operator_id' => $other->getKey()])->save();
+    supportEscalationRow($console, 1, [$otherAdmin->id]);
+
+    expect(app(SupportNoticeRecipients::class)->for($console))->toBe([$otherAdmin->id]);
 });

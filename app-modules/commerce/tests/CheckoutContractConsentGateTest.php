@@ -73,6 +73,8 @@ final class ConsentGateTestFakeStripe implements StripeApi
     {
         return ['status' => 'open', 'payment_status' => 'unpaid', 'payment_intent' => null, 'payment_intent_status' => null];
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 function consentGateBrand(): Brand

@@ -21,7 +21,7 @@ trait FiltersConsoleRegistrations
 {
     /**
      * @param  list<string>  $brandIds
-     * @param  array<string, string|null>  $filters  `event`, `status`, `condition`; a missing key is no filter
+     * @param  array<string, string|null>  $filters  `event`, `status`, `condition`, `checkout`; a missing key is no filter
      * @return Builder<Registration>
      */
     private function consoleRegistrations(array $brandIds, array $filters, ?string $search): Builder
@@ -29,10 +29,19 @@ trait FiltersConsoleRegistrations
         $event = $filters['event'] ?? null;
         $status = $filters['status'] ?? null;
         $condition = $filters['condition'] ?? null;
+        $checkout = $filters['checkout'] ?? null;
         $search = $search === null ? '' : trim($search);
 
         return Registration::withoutBrandScope()
             ->whereIn('registrations.brand_id', $brandIds)
+            // D-CHK-05: a checkout the buyer walked away from was never a
+            // registration worth listing, so it is out unless asked for —
+            // and then it is *all* that shows.
+            ->when(
+                $checkout === 'abandoned',
+                fn ($query) => $query->abandonedCheckout(),
+                fn ($query) => $query->withoutAbandonedCheckout(),
+            )
             ->when($event !== null, fn ($query) => $query->where('event_id', $event))
             ->when($status !== null, fn ($query) => $query->where('status', $status))
             // The declaration's state, not the registration's: a row matches

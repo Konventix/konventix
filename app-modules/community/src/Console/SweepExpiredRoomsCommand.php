@@ -93,6 +93,15 @@ final class SweepExpiredRoomsCommand extends Command
                 RoomMute::withoutBrandScope()->where('room_id', $room->id)->delete();
                 RoomRead::withoutBrandScope()->where('room_id', $room->id)->delete();
 
+                // The lock note is a moderator's free text and the locker an
+                // account: neither outlives the lines (#324). All three
+                // lock columns together — no CHECK ties them.
+                Room::withoutBrandScope()->whereKey($room->id)->update([
+                    'locked_at' => null,
+                    'locked_by_user_id' => null,
+                    'locked_reason' => null,
+                ]);
+
                 return $deleted;
             });
 
@@ -139,7 +148,9 @@ final class SweepExpiredRoomsCommand extends Command
             ->where(fn ($query) => $query
                 ->whereIn('id', Message::withoutBrandScope()->select('room_id'))
                 ->orWhereIn('id', RoomMute::withoutBrandScope()->select('room_id'))
-                ->orWhereIn('id', RoomRead::withoutBrandScope()->select('room_id')))
+                ->orWhereIn('id', RoomRead::withoutBrandScope()->select('room_id'))
+                ->orWhereNotNull('locked_by_user_id')
+                ->orWhereNotNull('locked_reason'))
             ->orderBy('id')
             ->get();
     }

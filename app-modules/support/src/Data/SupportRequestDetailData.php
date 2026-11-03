@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Support\Data;
 
-use Carbon\CarbonInterface;
+use Konventix\Messaging\Data\NoticeTimelineData;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -35,13 +36,18 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `brandLabel` is the brand host the report arrived on, or `Console`
  * (ADR-0063) — resolved by the controller, the only thing in this slice
  * that may read Platform's `Brand`.
+ *
+ * `noticeTimelines` is who the escalation told, stage by stage, and when the
+ * next stage is due (D-ESC-11): the request's notice on Messaging's chains
+ * (#649 AP4), rendered by Messaging's `NoticeTimelineCard`. The next stage is
+ * shown on `escalationTimezone`, the clock its night pause counts in.
  */
 #[TypeScript]
 final class SupportRequestDetailData extends Data
 {
     /**
      * @param  list<SupportRequestState>  $allowedNext
-     * @param  list<SupportEscalationRowData>  $escalations
+     * @param  list<NoticeTimelineData>  $noticeTimelines
      */
     public function __construct(
         public readonly SupportRequestData $request,
@@ -50,15 +56,15 @@ final class SupportRequestDetailData extends Data
         public readonly array $allowedNext,
         public readonly ?string $pageLogsUrl,
         public readonly ?string $submitLogsUrl,
-        public readonly array $escalations = [],
-        public readonly ?string $nextEscalationAt = null,
+        #[DataCollectionOf(NoticeTimelineData::class)]
+        public readonly array $noticeTimelines = [],
         public readonly ?string $assignedToName = null,
         public readonly string $escalationTimezone = 'UTC',
     ) {}
 
     /**
      * @param  list<SupportRequestMessageData>  $messages
-     * @param  list<SupportEscalationRowData>  $escalations
+     * @param  list<NoticeTimelineData>  $noticeTimelines
      */
     public static function ofRequest(
         SupportRequest $request,
@@ -67,8 +73,7 @@ final class SupportRequestDetailData extends Data
         array $messages,
         ?string $pageLogsUrl,
         ?string $submitLogsUrl,
-        array $escalations = [],
-        ?CarbonInterface $nextEscalationAt = null,
+        array $noticeTimelines = [],
         ?string $assignedToName = null,
         string $escalationTimezone = 'UTC',
     ): self {
@@ -79,8 +84,7 @@ final class SupportRequestDetailData extends Data
             allowedNext: $request->state->allowedNext(),
             pageLogsUrl: $pageLogsUrl,
             submitLogsUrl: $submitLogsUrl,
-            escalations: $escalations,
-            nextEscalationAt: $nextEscalationAt?->toIso8601String(),
+            noticeTimelines: $noticeTimelines,
             assignedToName: $assignedToName,
             escalationTimezone: $escalationTimezone,
         );

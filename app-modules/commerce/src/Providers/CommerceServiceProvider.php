@@ -26,6 +26,8 @@ use Konventix\Commerce\Console\CancelUnpaidReversals;
 use Konventix\Commerce\Console\ExpireCartsCommand;
 use Konventix\Commerce\Console\ExpireRegistrationOrdersCommand;
 use Konventix\Commerce\Console\ProbeInvoiceNumbering;
+use Konventix\Commerce\Console\PurgeAbandonedCheckoutsCommand;
+use Konventix\Commerce\Console\ReclassifyAbandonedOrdersCommand;
 use Konventix\Commerce\Console\ReconcilePayments;
 use Konventix\Commerce\Console\RemindPickupOrdersCommand;
 use Konventix\Commerce\Console\ReportInvoiceRetention;
@@ -43,6 +45,7 @@ use Konventix\Commerce\Data\ShopProductData;
 use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
+use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CartExpired;
@@ -55,6 +58,7 @@ use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
+use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReceived;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
@@ -88,11 +92,13 @@ use Konventix\Commerce\Listeners\ProjectEventSchedule;
 use Konventix\Commerce\Listeners\ProjectEventStation;
 use Konventix\Commerce\Listeners\ProjectIssuedAdmission;
 use Konventix\Commerce\Listeners\ProjectRegistrationEvent;
+use Konventix\Commerce\Listeners\RaiseCheckoutAbandonedNoticeOnOrderCancelled;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnRegistrationEnded;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnWaitlistOfferExpired;
+use Konventix\Commerce\Listeners\RemoveRegistrationEventOnRegistrationPurged;
 use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
 use Konventix\Commerce\Listeners\SendPaymentReceivedMailOnOrderPaid;
@@ -112,6 +118,9 @@ use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Models\WaitingRoomSettings;
+use Konventix\Commerce\Notices\AbandonedCheckoutSummary;
+use Konventix\Commerce\Notices\CommerceNoticeSubject;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Pricing\SettlementPaymentMethodCatalogue;
 use Konventix\Commerce\Pricing\TaxCalculatorEndPrices;
 use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
@@ -160,6 +169,9 @@ use Konventix\Event\Events\EventRescheduled;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\TopicAudience;
+use Konventix\Messaging\Notices\NoticeDelivery;
+use Konventix\Messaging\Notices\NoticeType;
+use Konventix\Messaging\Notices\NoticeTypeRegistry;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
@@ -197,6 +209,7 @@ use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
 use Konventix\Registration\Events\RegistrationCancelled;
+use Konventix\Registration\Events\RegistrationPurged;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSettlementRequested;
@@ -579,6 +592,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // The announce event is projection-only (backfill).
         Event::listen(RegistrationSubmitted::class, [ProjectRegistrationEvent::class, 'handleSubmitted']);
         Event::listen(RegistrationStandingAnnounced::class, [ProjectRegistrationEvent::class, 'handleStandingAnnounced']);
+        // D-CHK-06: the link of a purged abandoned checkout goes with it.
+        Event::listen(RegistrationPurged::class, RemoveRegistrationEventOnRegistrationPurged::class);
 
         // #360: the issued-admission read model the POS page polls after a
         // booking. The announce event is projection-only (backfill).
@@ -625,6 +640,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // the payer, and the shop manager told about both a sold-out
         // variant and a payment that did not go through.
         Event::listen(OrderPlaced::class, SendOrderConfirmationOnOrderPlaced::class);
+        // D-CHK-02/-03 (#649): an abandoned attempt raises
+        // `PaymentAttemptAbandoned` instead, which no mail and no notice
+        // listens to — only the metrics below.
         Event::listen(PaymentFailed::class, SendPaymentFailedMailOnPaymentFailed::class);
         Event::listen(StockExhausted::class, NotifyOperatorsOnStockExhausted::class);
         Event::listen(PaymentFailed::class, NotifyOperatorsOnPaymentFailed::class);
@@ -642,6 +660,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // cancelled. Operators only — what happens next is their decision.
         Event::listen(PaymentUnapplied::class, NotifyOperatorsOnPaymentUnapplied::class);
 
+        // D-NTF-08 (#649 AP5): an order that ended as an abandoned checkout is
+        // one entry of the 08:00 summary, never a page of its own.
+        Event::listen(OrderCancelled::class, RaiseCheckoutAbandonedNoticeOnOrderCancelled::class);
+
         // #285: an account merge moves orders and carts to the surviving
         // payer, inside the merge transaction. Ungated.
         Event::listen(AccountsMerged::class, MoveCommerceDataOnAccountsMerged::class);
@@ -649,7 +671,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // ADR-0059: Commerce's own metrics, from its own events.
         Event::listen([OrderPlaced::class, OrderPaid::class, OrderCancelled::class], RecordOrderMetrics::class);
         Event::listen([CouponRedeemed::class, CouponRedemptionReleased::class], RecordCouponMetrics::class);
-        Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
+        Event::listen([PaymentReceived::class, PaymentFailed::class, PaymentAttemptAbandoned::class, PaymentReversalRecorded::class], RecordPaymentMetrics::class);
         Event::listen([CartExpired::class, StockExhausted::class], RecordCartMetrics::class);
         Event::listen([OrderLinePrepared::class, OrderLineHandedOver::class], RecordPickupMetrics::class);
         Event::listen(PickupReminderSent::class, RecordPickupReminderMetrics::class);
@@ -858,7 +880,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // sweep that silently fails to register would look like "no invoices
         // are overdue" rather than like a bug.
         if ($this->app->runningInConsole()) {
-            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class, RemindPickupOrdersCommand::class]);
+            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class, RemindPickupOrdersCommand::class, PurgeAbandonedCheckoutsCommand::class, ReclassifyAbandonedOrdersCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -924,6 +946,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // default lock lives 24 hours). Overlap is harmless anyway — the
             // order's stamp is taken under its row lock.
             $schedule->command(RemindPickupOrdersCommand::class)->cron('11,26,41,56 * * * *')->withoutOverlapping(15);
+
+            // D-CHK-06 (#649): abandoned checkouts go after thirty days. Daily
+            // and at night, off the quarter-hour sweeps and the morning
+            // money jobs; the retention is days, so a once-a-day run is as
+            // exact as it needs to be.
+            $schedule->command(PurgeAbandonedCheckoutsCommand::class)->dailyAt('03:17')->withoutOverlapping();
         });
     }
 
@@ -1973,12 +2001,14 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         // ADR-0048 point 3: one template for every shop-operator notice on
         // the `commerce.operations` topic — `title`/`detail`/`url` are
-        // already composed by the sending listener
+        // already composed where the notice is raised
         // (`NotifyOperatorsOnStockExhausted`, `NotifyOperatorsOnPaymentFailed`,
         // `NotifyOperatorsOnPaymentReversalRecorded`,
         // `NotifyOperatorsOnPaymentUnapplied`, and `ReconcilePayments`), so
         // this stays branch-free regardless of `kind` — ADR-0057 point 8's
-        // new kinds needed no template change at all.
+        // new kinds needed no template change at all. Since 0.37.0 the chains
+        // send it (`Notices\OperationsNotices`, D-NTF-09), and Messaging adds
+        // the acknowledgement link to the mail (D-NTF-04).
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
             key: 'commerce.operations-notice',
             subjects: [
@@ -1994,6 +2024,59 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 'title' => 'Lager leer: Tagesticket',
                 'detail' => 'Das Kontingent für Tagesticket ist ausverkauft.',
                 'url' => 'https://example.test/admin/products',
+            ],
+        ));
+
+        // D-NTF-08 (#649 AP5): the 08:00 summary of abandoned checkouts
+        // (`Notices\AbandonedCheckoutSummary`), to stage 1 of the
+        // `commerce.checkout-abandoned` chain, only on a day there were any.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: AbandonedCheckoutSummary::TEMPLATE,
+            subjects: [
+                'de' => 'Abgebrochene Checkouts: {{ $count }} seit der letzten Zusammenfassung',
+                'en' => 'Abandoned checkouts: {{ $count }} since the last summary',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>seit der letzten Zusammenfassung wurden {{ $count }} Checkouts abgebrochen, zusammen {{ $totalDe }}. Niemand wurde dazu einzeln benachrichtigt.</p>
+                    @if ($repeatedBuyers)
+                    <p>Diese Käufer haben mehrfach abgebrochen und seitdem nichts gekauft:</p>
+                    <ul>
+                    @foreach ($repeatedBuyers as $buyer)
+                        <li>{{ $buyer['name'] ?? 'Unbekannter Käufer' }}: {{ $buyer['checkouts'] }} abgebrochene Checkouts, {{ $buyer['attempts'] }} Zahlversuche</li>
+                    @endforeach
+                    </ul>
+                    @else
+                    <p>Niemand hat mehrfach abgebrochen, ohne danach zu kaufen.</p>
+                    @endif
+                    <p><a href="{{ $url }}">Abgebrochene Checkouts in der Konsole ansehen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>since the last summary {{ $count }} checkouts were abandoned, worth {{ $totalEn }} together. Nobody was notified about them one by one.</p>
+                    @if ($repeatedBuyers)
+                    <p>These buyers abandoned repeatedly and have bought nothing since:</p>
+                    <ul>
+                    @foreach ($repeatedBuyers as $buyer)
+                        <li>{{ $buyer['name'] ?? 'Unknown buyer' }}: {{ $buyer['checkouts'] }} abandoned checkouts, {{ $buyer['attempts'] }} payment attempts</li>
+                    @endforeach
+                    </ul>
+                    @else
+                    <p>Nobody abandoned repeatedly without buying afterwards.</p>
+                    @endif
+                    <p><a href="{{ $url }}">See the abandoned checkouts in the console</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'count' => 4,
+                'totalDe' => '476,00 €',
+                'totalEn' => '€476.00',
+                'repeatedBuyers' => [
+                    ['name' => 'Erika Mustermann', 'checkouts' => 2, 'attempts' => 5],
+                ],
+                'url' => 'https://example.test/admin/orders?view=abandoned',
             ],
         ));
 
@@ -2054,11 +2137,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
      * ADR-0048 point 3: the shop operators' own topic — a sold-out variant
      * or a failed payment, in-app and by mail, both suppressible (an
      * operator may prefer just one channel) and digestable, declared here
-     * for future non-urgent operational sends on it. Today's two triggers
-     * (`NotifyOperatorsOnStockExhausted`, `NotifyOperatorsOnPaymentFailed`)
-     * both set `urgent: true` on the request itself — a manager is worth an
-     * immediate nudge, not a 30-minute-coalesced digest, the same
-     * `HoldPolicy`/D-CNT-08 reasoning an urgent announcement already uses.
+     * for future non-urgent operational sends on it. Every notice on it is
+     * sent by Messaging's chains since 0.37.0 (D-NTF-09), which send each
+     * stage `urgent` (D-ESC-07) — the night pause already decided when — the
+     * same `HoldPolicy`/D-CNT-08 reasoning an urgent announcement uses.
      *
      * An operator-audience topic (bugfix round 2026-09-21, Task 9): its
      * in-app rows show in the console bell on the admin host, never in the
@@ -2089,6 +2171,42 @@ class CommerceServiceProvider extends ModuleServiceProvider
             digestable: false,
             optInChannels: [Channel::Push],
         ));
+    }
+
+    /**
+     * D-NTF-09 (#649 AP5, ADR-0095): every Commerce operations notice is a
+     * notice type on Messaging's chains — one per `OperationsNoticeKind`,
+     * keyed `commerce.<kind>`, on the `commerce.operations` topic and its one
+     * template — so nothing in Commerce pages the role holders itself any
+     * more. Without an operator's own chain the default of D-NTF-06 applies
+     * (`OperationsNotices::defaultChain()`); `commerce.checkout-abandoned`
+     * defaults to the 08:00 summary (D-NTF-08) and builds it itself.
+     *
+     * The three subject kinds share one `NoticeSubject`: who may see
+     * Commerce's operations on a brand does not depend on the row.
+     */
+    protected function registerNoticeTypes(): void
+    {
+        $types = $this->app->make(NoticeTypeRegistry::class);
+
+        foreach ([OperationsNotices::SUBJECT_ORDER, OperationsNotices::SUBJECT_PAYMENT, OperationsNotices::SUBJECT_VARIANT] as $subjectType) {
+            $types->registerSubject($subjectType, CommerceNoticeSubject::class);
+        }
+
+        foreach (OperationsNoticeKind::cases() as $kind) {
+            $summarised = $kind === OperationsNoticeKind::CheckoutAbandoned;
+
+            $types->register(new NoticeType(
+                key: $kind->noticeTypeKey(),
+                label: $kind->label(),
+                topicKey: OperationsNotices::TOPIC,
+                templateKey: OperationsNotices::TEMPLATE,
+                subjectType: $kind->subjectType(),
+                defaultDelivery: $summarised ? NoticeDelivery::DailySummary : NoticeDelivery::Chain,
+                defaultChain: OperationsNotices::defaultChain(),
+                summary: $summarised ? AbandonedCheckoutSummary::class : null,
+            ));
+        }
     }
 
     /**
@@ -2330,7 +2448,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
     {
         $order = $cartOf['order'] ?? null;
 
-        return $order !== null && ! in_array($order->status, [OrderStatus::Pending, OrderStatus::Cancelled], true)
+        return $order !== null && $order->status !== OrderStatus::Pending && ! $order->status->isCalledOff()
             ? $order
             : null;
     }

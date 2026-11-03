@@ -40,6 +40,13 @@ Die Gliederung folgt der [Modulübersicht](../../../architecture/module-map.md).
 | [Newsletter (newsletter)](newsletter.md) | Mailing-Listen mit Opt-in; noch in Vorbereitung, der Schalter hat derzeit keine Funktion |
 | [Erweiterungen (extensibility)](extensibility.md) | Zugriff für externe Programme über die Token-API |
 
+## Querschnittsthemen
+
+| Thema | wofür |
+| --- | --- |
+| [Abgebrochene Checkouts](abandoned-checkouts.md) | was ein abgebrochener Bezahlvorgang ist, wo du ihn findest und warum es dazu keine Mails mehr gibt (Verkauf und Anmeldung) |
+| [Benachrichtigungen und Bereitschaft](../09-benachrichtigungen-und-bereitschaft.md) | Ketten, Stufen, Quittieren und Bereitschaftsplan für Betriebsmeldungen (Nachrichten, nur Betreiber) |
+
 ## Welche Rolle sieht was
 
 Die Menüs der Konsole richten sich nach den Rollen der angemeldeten Person und nach den Modulen, die die gewählte Brand eingeschaltet hat. Was nur der Betreiber sieht (Brands, Module, Benutzer:innen, Rollen, Abrechnung, Datenanfragen, Prüfprotokoll), und welche Standardrolle wofür gedacht ist, steht in [Rollen und Benutzer:innen](../06-rollen-und-benutzer.md). Auf der Demo-Brand haben alle Organisator:innen **Brand Admin**, einige zusätzlich **Operator Admin**; fehlt dir ein Menüpunkt, den eine Seite nennt, liegt es meist an der Rolle.

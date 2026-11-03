@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Messaging\Notices\NoticeStates;
+use Konventix\Messaging\Notices\NoticeTimezone;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -26,8 +28,6 @@ use Konventix\Support\Actions\SetExternalReference;
 use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Data\SupportAssigneeInputData;
 use Konventix\Support\Data\SupportAssigneeOptionData;
-use Konventix\Support\Data\SupportEscalationPersonData;
-use Konventix\Support\Data\SupportEscalationRowData;
 use Konventix\Support\Data\SupportExternalReferenceInputData;
 use Konventix\Support\Data\SupportInboxRowData;
 use Konventix\Support\Data\SupportKnownIssueInputData;
@@ -37,10 +37,10 @@ use Konventix\Support\Data\SupportRequestMessageData;
 use Konventix\Support\Data\SupportStateInputData;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
-use Konventix\Support\Escalation\EscalationTimezone;
 use Konventix\Support\Exceptions\InvalidSupportTransition;
 use Konventix\Support\Links\SupportLinks;
 use Konventix\Support\Lookups\TriageHolders;
+use Konventix\Support\Notices\RequestNoticeSubject;
 use Konventix\Support\Queries\ReporterContactQuery;
 use Konventix\Support\Queries\SupportRequestQuery;
 use Konventix\Support\Queries\SupportRequestsQuery;
@@ -145,7 +145,8 @@ final class SupportRequestAdminController
         SupportLinks $links,
         TriageHolders $triageHolders,
         UserDirectory $directory,
-        EscalationTimezone $escalationTimezone,
+        NoticeStates $noticeStates,
+        NoticeTimezone $noticeTimezone,
     ): Response {
         $model = $dispatcher->query(SupportRequestQuery::class, $supportRequest)->firstOrFail();
 
@@ -156,11 +157,6 @@ final class SupportRequestAdminController
         $messages = array_values($model->messages->map(SupportRequestMessageData::fromModel(...))->all());
 
         $context = $model->context;
-
-        $escalationRows = $model->escalations;
-        $ids = array_values(array_unique($escalationRows->flatMap(fn ($row): array => [...$row->notified_user_ids, ...$row->skipped_user_ids])->all()));
-        $names = $directory->namesFor($ids);
-        $person = fn (string $id): SupportEscalationPersonData => new SupportEscalationPersonData($id, $names[$id]['name'] ?? null);
 
         $holders = $triageHolders->forBrand($model->filed_on_brand_id);
         $assignees = $this->assigneeOptions($directory, [...$holders, ...($model->assigned_to_user_id === null ? [] : [$model->assigned_to_user_id])]);
@@ -174,15 +170,11 @@ final class SupportRequestAdminController
                 messages: $messages,
                 pageLogsUrl: $links->logsUrlFor($context->pageCorrelationId),
                 submitLogsUrl: $links->logsUrlFor($context->submitCorrelationId),
-                escalations: array_values($escalationRows->map(fn ($row): SupportEscalationRowData => new SupportEscalationRowData(
-                    $row->stage_position,
-                    $row->escalated_at->toIso8601String(),
-                    array_map($person, $row->notified_user_ids),
-                    array_map($person, $row->skipped_user_ids),
-                ))->all()),
-                nextEscalationAt: $model->next_escalation_at,
+                // The escalation's timeline is the request's notice on
+                // Messaging's chain (#649 AP4, D-ESC-11), names included.
+                noticeTimelines: $noticeStates->timelinesOf(RequestNoticeSubject::SUBJECT_TYPE, (string) $model->getKey(), $this->actorId($request)),
                 assignedToName: $assignedToName,
-                escalationTimezone: $escalationTimezone->for($model->filed_on_brand_id),
+                escalationTimezone: $noticeTimezone->for($model->filed_on_brand_id),
             ),
             'assignees' => array_values(array_filter($assignees, fn (SupportAssigneeOptionData $option): bool => in_array($option->id, $holders, true))),
             // The assignee who no longer holds triage (deleted, role removed):

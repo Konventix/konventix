@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Admission\Models\Admission;
@@ -30,6 +32,8 @@ use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
 use Konventix\Commerce\Settlement\Stripe\StripeSessionNotFoundException;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Messaging\Models\Notice;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
@@ -89,6 +93,14 @@ final class CartCheckoutTestFakeStripe implements StripeApi
             'payment_intent' => null,
             'payment_intent_status' => null,
         ];
+    }
+
+    /** @var list<string> the sessions a superseding attempt ended (D-CHK-02) */
+    public array $expiredSessions = [];
+
+    public function expireCheckoutSession(string $sessionId): void
+    {
+        $this->expiredSessions[] = $sessionId;
     }
 }
 
@@ -260,6 +272,8 @@ final class ReconciliationTestStripeApi implements StripeApi
 
         return $this->session;
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 /**
@@ -673,4 +687,113 @@ function pickupCodeActAs(Brand $brand, array $permissions = ['platform.access-ad
     app(ConsoleScope::class)->resolve($operator, $admin);
 
     return $admin;
+}
+
+/*
+|--------------------------------------------------------------------------
+| Commerce notices on Messaging's chains (#649 AP5)
+|--------------------------------------------------------------------------
+|
+| Every Commerce operations notice is raised through `RaiseNotice`; without
+| an operator's own chain stage 1 is the operator's console admins at once
+| and stage 2 the brand's `commerce.manage-products` holders after 240
+| minutes (D-NTF-06). These helpers make the stage-1 person and read what
+| was raised and sent.
+|
+*/
+
+/**
+ * A console admin of the brand's operator (`platform.access-admin` on the
+ * operator team): stage 1 of every Commerce notice, with a Messaging
+ * recipient row so the stage can mail them.
+ *
+ * `$locale` is the account's own language (`users.locale`), which is what
+ * `SendMessage` renders a send in (`LocaleResolver::forUserId()`, ADR-0068
+ * §5); the recipient row's copy alone decides nothing. Without one the
+ * brand's language, then the operator's, then the app's speaks.
+ */
+function commerceNoticeAdmin(string $brandId, ?string $locale = null): User
+{
+    $operatorId = (string) Brand::query()->whereKey($brandId)->value('operator_id');
+
+    PermissionModel::query()->firstOrCreate(['name' => 'platform.access-admin', 'guard_name' => 'web']);
+
+    $role = Role::query()->firstOrCreate(['name' => 'Commerce notice admin', 'guard_name' => 'web', 'brand_id' => $operatorId]);
+    $role->givePermissionTo(['platform.access-admin']);
+
+    $user = orderMailsRecipient($brandId, $locale);
+
+    if ($locale !== null) {
+        $user->forceFill(['locale' => $locale])->save();
+    }
+
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $user->getMorphClass(),
+        'model_id' => $user->id,
+        'brand_id' => $operatorId,
+    ]);
+
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    return $user;
+}
+
+/**
+ * Somebody holding `$permissions` on the brand (a shop manager with
+ * `commerce.manage-products`: stage 2 of the default chain), with a
+ * recipient row.
+ *
+ * @param  list<string>  $permissions
+ */
+function commerceNoticeBrandHolder(string $brandId, array $permissions, string $roleName): User
+{
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => $roleName, 'guard_name' => 'web', 'brand_id' => $brandId]);
+    $role->givePermissionTo($permissions);
+
+    $user = orderMailsRecipient($brandId);
+
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $user->getMorphClass(),
+        'model_id' => $user->id,
+        'brand_id' => $brandId,
+    ]);
+
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    return $user;
+}
+
+/**
+ * The notices Commerce raised, oldest first, optionally of one type.
+ *
+ * @return Collection<int, Notice>
+ */
+function commerceRaisedNotices(?string $type = null): Collection
+{
+    return Notice::query()
+        ->when($type !== null, fn ($query) => $query->where('notice_type', $type))
+        ->orderBy('created_at')
+        ->orderBy('id')
+        ->get()
+        ->values();
+}
+
+/**
+ * Who the queued `commerce.operations-notice` sends went to, under
+ * `Queue::fake()`, each once.
+ *
+ * @return list<string>
+ */
+function commerceNoticeRecipients(): array
+{
+    return Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'commerce.operations-notice',
+    )->pluck('message.recipientId')->unique()->values()->all();
 }

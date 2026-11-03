@@ -147,8 +147,11 @@ public page already shows (design §8, amended 2026-09-23).
 **The backfill can race a live change.** `competition:announce-competitions`
 reads a chunk of competitions before it emits, so a publish, unpublish or
 reschedule landing in between can be overwritten by the stale
-`CompetitionAnnounced` that follows it. A second run heals it; the command is
-safe to repeat.
+`CompetitionAnnounced` that follows it. Two more cases look the same: a
+cancellation can be overwritten (the block comes back un-struck), and a stale
+restatement can bring back a block that was just withdrawn (an unpublish the
+restatement did not see). A second run heals all of them, so operators should
+run the backfill twice, or in a quiet period; the command is safe to repeat.
 
 ## Capabilities
 

@@ -367,3 +367,40 @@ it('lets only the cart\'s payer apply or remove a code', function (): void {
     commerceAssertDenied(ApplyCouponCode::class, $cart, 'WEEKEND');
     commerceAssertDenied(RemoveCouponCode::class, $cart, (string) Str::ulid());
 });
+
+it('sums two combinable codes on the cart: a row each, and the total is the subtotal less both (#443)', function (): void {
+    $brand = cartCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    cartCouponsCart($brand, $user);
+    cartCouponsCode('TENPERCENT', CouponKind::Percent, '10.00', coupon: ['combinable' => true]);
+    cartCouponsCode('FIVEOFF', CouponKind::AmountPerOrder, '5.00', coupon: ['combinable' => true]);
+
+    $this->actingAs($user)->post('/cart/coupons', ['code' => 'FIVEOFF'])->assertSessionHasNoErrors();
+    $this->actingAs($user)->post('/cart/coupons', ['code' => 'TENPERCENT'])->assertSessionHasNoErrors();
+
+    // Percent runs before the amount (rule 1): 10 % of 20.00 and 50.00 net leaves 18.00 and
+    // 45.00; the €5 splits 21.42 : 53.55 of 74.97 → 1.43 and 3.57 gross. The 10 % rows are
+    // (2.00 + 5.00) × 1.19 = 8.33 gross, so 83.30 − 8.33 − 5.00 = 69.97.
+    $this->actingAs($user)
+        ->get('/cart')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('cart.subtotalGross', '83.30')
+            ->has('cart.coupons', 2)
+            ->where('cart.coupons.0.code', 'FIVEOFF')
+            ->where('cart.coupons.0.discountGross', '5.00')
+            ->where('cart.coupons.1.code', 'TENPERCENT')
+            ->where('cart.coupons.1.discountGross', '8.33')
+            ->where('cart.totalGross', '69.97'));
+});
+
+it('answers 404 to applying or removing a code when the person has no open cart (#443)', function (): void {
+    $brand = cartCouponsBrand($this->withBrand());
+    $user = User::factory()->create();
+    $code = cartCouponsCode('WEEKEND', CouponKind::Percent, '10.00');
+
+    $this->actingAs($user)->post('/cart/coupons', ['code' => 'WEEKEND'])->assertNotFound();
+    $this->actingAs($user)->delete('/cart/coupons/'.$code->id)->assertNotFound();
+
+    expect(CartCouponCode::query()->count())->toBe(0);
+});

@@ -15,7 +15,8 @@ use Konventix\Support\Scope\VisibleRequests;
 /**
  * One request of the console's detail page: the row the actor may see
  * ({@see VisibleRequests}) with its whole thread — internal notes included,
- * oldest first — and its escalation rows in stage order already loaded.
+ * oldest first — already loaded. Its escalation timeline is Messaging's to
+ * read (#649 AP4).
  * Argument `[0]` is the request id; a request outside the scope is simply
  * absent, so the controller's `firstOrFail()` answers 404.
  *
@@ -37,7 +38,6 @@ final class SupportRequestQuery implements Query
         return (is_string($id) ? $query->whereKey($id) : $query->whereRaw('1 = 0'))
             ->with([
                 'messages' => fn ($messages) => $messages->orderBy('created_at'),
-                'escalations' => fn ($escalations) => $escalations->orderBy('stage_position'),
             ]);
     }
 }

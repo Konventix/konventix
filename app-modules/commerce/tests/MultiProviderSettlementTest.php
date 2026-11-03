@@ -71,6 +71,8 @@ final class MultiProviderSettlementTestFakeStripe implements StripeApi
             'payment_intent_status' => null,
         ];
     }
+
+    public function expireCheckoutSession(string $sessionId): void {}
 }
 
 /**

@@ -9,6 +9,14 @@ use Symfony\Component\Finder\Finder;
 | Module boundary enforcement
 |--------------------------------------------------------------------------
 |
+| Scope (#321, operator decision 2026-11-02): these import guards judge
+| `src/` and the other non-test module code. Tests are exempt BY DESIGN —
+| every module's `tests` directory and the root `tests` directory — because integration tests
+| build state through other modules' factories, models and enums. The module
+| of a file comes from its path, never from a declared namespace (Pest test
+| files declare none, which is how the guard once went blind); a dedicated test
+| below fails if any `src/` file is not scanned or not attributed to its module.
+|
 | ADR-0004 requires the build to fail on cross-module model imports. LanCore's
 | DDD boundaries existed on paper only — Competition imported 25 foreign models,
 | Shop 24, Event 21 — because nothing checked. This is the check.
@@ -29,7 +37,7 @@ function projectPath(string $to = ''): string
 }
 
 /**
- * Every PHP file under app-modules/, with its declared namespace and imports.
+ * Every non-test PHP file under app-modules/, with its path-derived module and imports.
  *
  * @return array<int, array{path: string, module: string, imports: array<int, string>}>
  */
@@ -51,15 +59,25 @@ function moduleSourceFiles(): array
     foreach ($finder as $file) {
         $contents = $file->getContents();
 
-        if (preg_match('/^namespace\s+(Konventix\\\\[^;]+);/m', $contents, $namespace) !== 1) {
+        $path = str_replace(projectPath().'/', '', $file->getRealPath());
+
+        // Explicit, deliberate exemption (#321, operator decision 2026-11-02):
+        // integration tests may import other modules' factories, models and
+        // enums to build state. This is a rule, not a blind spot.
+        if (str_contains($path, '/tests/')) {
             continue;
         }
+
+        // The owning module comes from the PATH (`app-modules/<module>/...`),
+        // not from a declared namespace, which not every file has (#321).
+        $directory = explode('/', $path)[1];
+        $module = str_replace(' ', '', ucwords(str_replace('-', ' ', $directory)));
 
         preg_match_all('/^use\s+(Konventix\\\\[^;\s]+)/m', $contents, $uses);
 
         $files[] = [
-            'path' => str_replace(projectPath().'/', '', $file->getRealPath()),
-            'module' => explode('\\', $namespace[1])[1],
+            'path' => $path,
+            'module' => $module,
             'imports' => $uses[1],
         ];
     }
@@ -98,9 +116,12 @@ it('never imports another module internals across a boundary', function (): void
             // its default channels, and `Contracts\BrandAudience`,
             // `Contracts\RegisteredAudience`, `Contracts\AdmittedAudience`,
             // the consumer-owned audience contracts Identity, Registration
-            // and Admission bind (#354, #102). Models stay forbidden: no
+            // and Admission bind (#354, #102), and the notice chain surface
+            // (`Notices\NoticeType`/`NoticeTypeRegistry`/`RaiseNotice` and
+            // their values, `Contracts\NoticeSubject`/`NoticeSummary`/
+            // `OnCallRoster`, #649 AP3, D-NTF-02). Models stay forbidden: no
             // module may touch Messaging's log/settings tables.
-            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Sending', 'Data', 'Templates', 'Topics', 'Enums', 'Contracts'], true)) {
+            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Sending', 'Data', 'Templates', 'Topics', 'Enums', 'Contracts', 'Notices'], true)) {
                 continue;
             }
 
@@ -168,6 +189,38 @@ it('never imports another module Eloquent model, not even from Platform kernel c
         '',
         ...$violations,
     ]));
+});
+
+it('scans every src file and attributes it to the module its path says (#321)', function (): void {
+    $scanned = [];
+
+    foreach (moduleSourceFiles() as $file) {
+        $scanned[$file['path']] = $file['module'];
+    }
+
+    $unscanned = [];
+    $misattributed = [];
+    $count = 0;
+
+    foreach (Finder::create()->files()->in(glob(projectPath('app-modules/*/src')) ?: [])->name('*.php') as $src) {
+        $count++;
+        $path = str_replace(projectPath().'/', '', $src->getRealPath());
+
+        if (! isset($scanned[$path])) {
+            $unscanned[] = $path;
+
+            continue;
+        }
+
+        // A declared namespace, where present, must agree with the path.
+        if (preg_match('/^namespace\s+Konventix\\\\([^\\\\;]+)/m', $src->getContents(), $namespace) === 1 && $namespace[1] !== $scanned[$path]) {
+            $misattributed[] = "{$path}: path says {$scanned[$path]}, namespace says {$namespace[1]}";
+        }
+    }
+
+    expect($unscanned)->toBe([], 'A src file the boundary guards never read.')
+        ->and($misattributed)->toBe([])
+        ->and($count)->toBeGreaterThan(900);
 });
 
 /*

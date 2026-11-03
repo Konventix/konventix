@@ -25,6 +25,7 @@ use Konventix\Admission\Models\Admission;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -174,13 +175,15 @@ it('catalogues CS2 with its mode, static servers on .invalid hosts and no Spawnp
 
     $disciplines = Discipline::query()->get()->keyBy('slug');
 
-    expect($disciplines->keys()->sort()->values()->all())->toBe([ShowcaseGameCatalogue::CS2, ShowcaseGameCatalogue::ROCKET_LEAGUE, ShowcaseGameCatalogue::TIME_TRIAL])
+    expect($disciplines->keys()->sort()->values()->all())->toBe([ShowcaseGameCatalogue::CS2, ShowcaseGameCatalogue::MARIO_KART, ShowcaseGameCatalogue::ROCKET_LEAGUE, ShowcaseGameCatalogue::TIME_TRIAL])
         ->and($disciplines[ShowcaseGameCatalogue::CS2]->game_id)->toBe($game->getKey())
         ->and($disciplines[ShowcaseGameCatalogue::CS2]->game_mode)->toBe(ShowcaseGameCatalogue::MODE_KEY)
         ->and($disciplines[ShowcaseGameCatalogue::CS2]->map_pool)->toBe(ShowcaseGameCatalogue::MAP_POOL)
         // Rocket League has no engine to fake (GameEngine knows only cs2).
         ->and($disciplines[ShowcaseGameCatalogue::ROCKET_LEAGUE]->game_id)->toBeNull()
-        ->and($disciplines[ShowcaseGameCatalogue::TIME_TRIAL]->team_size)->toBe(1);
+        ->and($disciplines[ShowcaseGameCatalogue::TIME_TRIAL]->team_size)->toBe(1)
+        ->and($disciplines[ShowcaseGameCatalogue::MARIO_KART]->game_id)->toBeNull()
+        ->and($disciplines[ShowcaseGameCatalogue::MARIO_KART]->team_size)->toBe(1);
 });
 
 it('seeds four sponsors with light and dark landscape logos, Pixelwerk inactive', function () {
@@ -316,6 +319,57 @@ it('plays the live Rocket League group stage with a dispute and a call to play, 
         ->and($entries->firstWhere('entrant_id', Entrant::query()->where('competition_team_id', $anna->getKey())->value('id'))?->verified_at)->not->toBeNull();
 });
 
+it('leaves the live Mario Kart championship in its qualifier: four heats summed, cup four half-way, a tie for places 12 and 13', function () {
+    $championship = competitionSliceCompetitionForTest(ShowcaseStage::Live, ShowcaseCompetitions::MARIO_KART_SLUG);
+    $stages = Stage::query()->where('competition_id', $championship->getKey())->orderBy('sequence')->get();
+    [$qualifier, $final] = [$stages[0], $stages[1]];
+
+    expect($championship->name)->toBe(ShowcaseCompetitions::MARIO_KART)
+        ->and($championship->description)->toContain('Gesamtpunkte')
+        ->and($championship->status)->toBe(CompetitionStatus::Running)
+        ->and(Discipline::query()->findOrFail($championship->discipline_id)->slug)->toBe(ShowcaseGameCatalogue::MARIO_KART)
+        ->and(Entrant::query()->where('competition_id', $championship->getKey())->where('state', EntrantState::CheckedIn)->count())->toBe(24)
+        ->and($stages)->toHaveCount(2)
+        // The qualifier is open, so the desk can close it and move the best twelve on.
+        ->and($qualifier->format)->toBe('leaderboard')
+        ->and($qualifier->closed_at)->toBeNull()
+        ->and($qualifier->advance_count)->toBe(12)
+        ->and($qualifier->settings)->toMatchArray(['direction' => 'higher', 'aggregate' => 'sum', 'heats' => 4, 'unit' => 'Punkte', 'decimals' => 0])
+        ->and($final->name)->toBe('Finale')
+        ->and($final->entry_source)->toBe(StageEntrySource::PreviousStage)
+        ->and($final->closed_at)->toBeNull()
+        ->and($final->settings)->toMatchArray(['direction' => 'higher', 'aggregate' => 'sum', 'heats' => 1]);
+
+    $entries = ScoreEntry::query()->where('stage_id', $qualifier->getKey())->get();
+    $byHeat = fn (int $heat) => $entries->where('heat', $heat);
+
+    // Cups one to three: everybody, all verified. Cup four: 14 verified, 4 waiting, 1 turned down, 5 missing.
+    expect($entries->every(fn (ScoreEntry $entry): bool => $entry->value >= 0 && $entry->value <= 60))->toBeTrue()
+        ->and($byHeat(1))->toHaveCount(24)->and($byHeat(1)->whereNotNull('verified_at'))->toHaveCount(24)
+        ->and($byHeat(2)->whereNotNull('verified_at'))->toHaveCount(24)
+        ->and($byHeat(3)->whereNotNull('verified_at'))->toHaveCount(24)
+        ->and($byHeat(4))->toHaveCount(19)
+        ->and($byHeat(4)->whereNotNull('verified_at'))->toHaveCount(14)
+        ->and($byHeat(4)->whereNull('verified_at')->whereNull('rejected_at'))->toHaveCount(4)
+        ->and($byHeat(4)->whereNotNull('rejected_at'))->toHaveCount(1)
+        ->and($byHeat(4)->whereNotNull('rejected_at')->first()->rejection_note)->not->toBeEmpty();
+
+    // The table counts verified entries only: 24 rows, the 12th and 13th on the same sum.
+    $standings = Standing::query()->where('stage_id', $qualifier->getKey())->orderBy('placement')->get();
+    $placements = $standings->pluck('placement')->all();
+    $sums = $standings->pluck('tiebreaker')->all();
+
+    expect($standings)->toHaveCount(24)
+        ->and($sums[0])->toBe(201.0)
+        // Standard competition ranking: two shared 12th places, then 14th.
+        ->and($placements[10])->toBe(11)
+        ->and($placements[11])->toBe(12)
+        ->and($placements[12])->toBe(12)
+        ->and($placements[13])->toBe(14)
+        ->and($sums[11])->toBe(147.0)
+        ->and($sums[12])->toBe(147.0);
+});
+
 it('finishes the past editions\' competitions with standings next to their prizes, and the ended event keeps its inactive sponsor', function () {
     $cup = competitionSliceCompetitionForTest(ShowcaseStage::Concluded, ShowcaseCompetitions::CS2_CUP_SLUG);
     $timeTrial = competitionSliceCompetitionForTest(ShowcaseStage::Concluded, ShowcaseCompetitions::TIME_TRIAL_SLUG);
@@ -362,7 +416,7 @@ it('fills the other modules\' competition read models for the demo brand through
     $competitions = Competition::query()->count();
     $published = Competition::query()->where('status', '!=', CompetitionStatus::Draft)->count();
 
-    expect($competitions)->toBe(11)
+    expect($competitions)->toBe(12)
         ->and(DB::table('sponsoring_competition_summaries')->where('brand_id', $brandId)->count())->toBe($competitions)
         ->and(DB::table('agenda_competitions')->where('brand_id', $brandId)->count())->toBe($published)
         ->and(DB::table('resource_competition_entrants')->where('brand_id', $brandId)->count())->toBeGreaterThan(0)
@@ -418,5 +472,5 @@ it('gives an ended live edition\'s servers back and seeds the next edition\'s se
     expect($exitCode)->toBe(0)
         ->and(MatchSession::query()->where('event_id', $previous->getKey())->whereNotIn('state', [MatchSessionState::Cancelled, MatchSessionState::Ended])->exists())->toBeFalse()
         ->and($live->currentDeployment()->static_server_id)->toBe(StaticServer::query()->where('name', ShowcaseGameCatalogue::LIVE_SERVER)->value('id'))
-        ->and(Competition::query()->where('event_id', $next->getKey())->count())->toBe(3);
+        ->and(Competition::query()->where('event_id', $next->getKey())->count())->toBe(4);
 });

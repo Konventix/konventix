@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Commerce\Actions\ReleaseCouponRedemptions;
 use Konventix\Commerce\Enums\CouponKind;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Gdpr\CommerceGdprHandler;
@@ -155,4 +156,23 @@ it('moves personal codes and redemptions to the surviving account, leaving a cla
             'what' => 'Personal coupon code for the same coupon',
             'resolution' => "The surviving account keeps its own code; the closed account's code stays with the closed account.",
         ]]);
+});
+
+it('keeps counting an erased person\'s order-less reservation against the limit until the registration lifecycle releases it (#443)', function (): void {
+    $this->withBrand();
+    $me = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+    $code = couponDataCode($me->getKey(), 'HELD1', ['max_uses' => 1]);
+    $use = couponDataRedemption($code, $me->getKey(), CouponRedemptionState::Reserved, attributes: ['registration_id' => $registrationId]);
+
+    (new CommerceGdprHandler)->delete(SubjectRef::forUser($me->getKey()), DeletionMode::Erase);
+
+    // The registration still stands (Registration's erasure scrubs billing fields only),
+    // so the use it holds is still taken: a deliberate trade-off, not a leak.
+    expect(CouponRedemption::query()->counting()->where('coupon_id', $code->coupon_id)->count())->toBe(1);
+
+    app(ReleaseCouponRedemptions::class)->handle($registrationId, 'registration_cancelled', ReleaseCouponRedemptions::HOLDER_REGISTRATION);
+
+    expect($use->fresh()->state)->toBe(CouponRedemptionState::Released)
+        ->and(CouponRedemption::query()->counting()->where('coupon_id', $code->coupon_id)->count())->toBe(0);
 });

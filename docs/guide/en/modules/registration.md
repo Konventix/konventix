@@ -60,5 +60,6 @@ Open the registration; under **Entry conditions** you set **Verify**, **Refuse**
 ## Further reading
 
 - [Event](event.md), [Commerce](commerce.md), [Admission](admission.md), [Resources](resources.md)
+- [Abandoned checkouts](abandoned-checkouts.md): what happens to never-paid registrations from the cart
 - [Payments](../05-payments.md), [Roles and users](../06-roles-and-users.md)
 - For developers: [`app-modules/registration/SPEC.md`](../../../../app-modules/registration/SPEC.md); for the "why" of the axes [ADR-0005](../../../decisions/0005-registration-admission-separation.md), of row tickets [ADR-0090](../../../decisions/0090-row-tickets-book-a-whole-row.md), of payment methods [ADR-0091](../../../decisions/0091-payment-methods-per-ticket-type.md)

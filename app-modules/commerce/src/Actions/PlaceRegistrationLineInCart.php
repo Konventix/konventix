@@ -23,6 +23,7 @@ use Konventix\Commerce\Models\CouponRedemption;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\OrderLineDiscount;
+use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
@@ -344,7 +345,9 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
 
         $latest = Order::withoutBrandScope()
             ->where('brand_id', $cart->brand_id)
-            ->where('status', OrderStatus::Cancelled)
+            // An abandoned checkout (D-CHK-01) gave its codes back exactly as a
+            // lapsed window did, under its own reason.
+            ->whereIn('status', OrderStatus::calledOffValues())
             ->where(fn ($orders) => $orders
                 ->whereIn('id', $orderIds)
                 ->orWhere(fn ($legacy) => $legacy->where('settles_type', 'registration')->where('settles_id', $registrationId)))
@@ -373,7 +376,7 @@ final class PlaceRegistrationLineInCart implements AuthorizesRows, AuthorizingAc
                 ->whereIn('order_line_id', $ownLineIds)
                 ->select('coupon_redemption_id')))
             ->where('state', CouponRedemptionState::Released)
-            ->whereIn('released_reason', [ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED, CancelUnpaidOrder::REASON_CANCELLED_UNPAID])
+            ->whereIn('released_reason', [ExpireRegistrationOrders::REASON_PAYMENT_WINDOW_EXPIRED, CancelUnpaidOrder::REASON_CANCELLED_UNPAID, AbandonedCheckouts::REASON])
             ->orderBy('created_at')
             ->orderBy('id')
             ->pluck('coupon_code_id');

@@ -218,7 +218,9 @@ final class SendMessage
      * the opt-in channels the recipient enabled, minus what is structurally
      * impossible — a channel that needs an account this recipient does not
      * have, or one no driver serves yet.
-     * No topic means the pre-topic contract: exactly one mail envelope.
+     * A request may narrow that to `onlyChannels` (an in-app-only notice
+     * type, #649 AP3). No topic means the pre-topic contract: exactly one
+     * mail envelope.
      * Refusals (preferences, suppression list) are NOT filtered here — they
      * produce a suppressed log row and `MessageSuppressed`, never silence.
      *
@@ -250,7 +252,8 @@ final class SendMessage
         return array_values(array_filter(
             $channels,
             fn (Channel $channel): bool => $this->channels->supports($channel)
-                && ! ($channel->requiresRecipientId() && $request->recipientId === null),
+                && ! ($channel->requiresRecipientId() && $request->recipientId === null)
+                && ($request->onlyChannels === null || in_array($channel, $request->onlyChannels, true)),
         ));
     }
 

@@ -31,6 +31,7 @@ Admission governs who may be on site. Every confirmed registration produces one 
 **Hand a ticket on (buyer)**
 
 1. **My registrations**, open the registration. For each ticket: **This one is mine**, or **Invite** by email (**Send invitation**) or **Create a link to copy**.
+   You can also do this from **My tickets**: under **Tickets you manage**, **Assign** opens the ticket, and a ticket nobody holds yet offers the same two choices right there. Once the event is over, no action is offered.
 2. The invited person opens the link and chooses **Claim this ticket**. **Withdraw** takes an invitation back, **Take back** the ticket itself, as long as the door has not accepted it.
 
 **Set up the entrance**

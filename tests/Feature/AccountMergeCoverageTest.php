@@ -70,6 +70,7 @@ function accountMergeSchemaAllowList(): array
         'interaction_subject_counters.subject_id' => 'The counted target of an interaction (a gallery item, a comment), not a person; the person\'s own reactions and comments move in MovePlatformDataOnAccountsMerged, and Community\'s purge removes profile counters.',
         'interaction_reports.resolved_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'media_items.uploaded_by_user_id' => 'Actor column: ProtectedMedia keys an unattached upload on its uploader (design spec D4); an attached upload stays reachable through its owner row.',
+        'messaging_notices.subject_id' => 'The module record a notice is about (with subject_type: an order, a support request — #649 AP3), not a person; the people a notice reached move in MoveMessagingDataOnAccountsMerged.',
         'messaging_suppressions.recipient_id' => 'Suppressions stay (spec B8): they belong to the address, not the account, and the closed account\'s address stays reserved.',
         'payments.booked_by_user_id' => 'Actor column: records which desk member booked the payment, stays on the closed account (spec B8 Stay).',
         'policy_bindings.created_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',

@@ -793,6 +793,7 @@ build:test-assets:
     # static-import closure; a chunk Rollup splits off later breaks a cold
     # offline start silently otherwise (Task 3.13 found two such).
     - npm run entrance:precache-check
+    - npm run layout:manifest-check
   artifacts:
     # A day, like verify:lint's routes: long enough that a shard retried the
     # next morning still finds what it needs (a job whose `needs:` artifact

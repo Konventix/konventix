@@ -334,7 +334,7 @@ it('sweeps expired carts: releases product stock, emits CartLineExpired for a re
         && $event->payerUserId === $expiring->payer_user_id);
 });
 
-it('sweeps a checked-out cart past its grace whose order is still pending: cancels the order, releases stock, expires the cart and its registration line', function (): void {
+it('sweeps a checked-out cart past its grace whose order is still pending: ends the order as an abandoned checkout (D-CHK-01), releases stock, expires the cart and its registration line', function (): void {
     // Task 11 fix round 1: an abandoned hosted checkout must not hold
     // stock and a registration's spot forever.
     Event::fake([CartLineExpired::class, CartExpired::class]);
@@ -366,7 +366,7 @@ it('sweeps a checked-out cart past its grace whose order is still pending: cance
     expect($expiredCount)->toBe(1)
         ->and($variant->refresh()->stock_consumed)->toBe(0)
         ->and($cart->refresh()->status)->toBe(CartStatus::Expired)
-        ->and($order->fresh()->status)->toBe(OrderStatus::Cancelled);
+        ->and($order->fresh()->status)->toBe(OrderStatus::Abandoned);
 
     Event::assertDispatched(CartLineExpired::class, fn (CartLineExpired $event): bool => $event->cartId === $cart->getKey()
         && $event->kind === CartLineKind::Registration->value
@@ -575,9 +575,10 @@ function cartSweepTestOpenHostedCheckout(HostedPaymentState $state, string $sess
 }
 
 /**
- * A shop operator of `$brandId` — the recipient of the sweep's operations
- * notice (#231's fourth criterion). Same shape as the reconciliation test's
- * own holder.
+ * A shop operator of `$brandId` and the operator's console admin. Returns the
+ * admin, who is stage 1 of the sweep's operations notice since #649 AP5
+ * (#231's fourth criterion, D-NTF-06). Same shape as the reconciliation
+ * test's own holder.
  */
 function cartSweepTestOperator(string $brandId): User
 {
@@ -605,7 +606,7 @@ function cartSweepTestOperator(string $brandId): User
         'brand_id' => $brandId,
     ]);
 
-    return $user;
+    return commerceNoticeAdmin($brandId);
 }
 
 it('books a checked-out cart\'s order instead of cancelling it when the PSP says the session was paid', function (): void {
@@ -678,7 +679,7 @@ it('keeps sweeping when the probe budget is configured to zero (#231)', function
 
     expect(app(ExpireCarts::class)->handle())->toBe(1)
         ->and(CartSweepTestAdapter::$asked)->toBe(1)
-        ->and($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($order->fresh()->status)->toBe(OrderStatus::Abandoned)
         ->and($cart->fresh()->status)->toBe(CartStatus::Expired);
 });
 
@@ -713,6 +714,9 @@ it('cancels an order the PSP has never been able to answer for once the hold run
             && $job->message->templateKey === 'commerce.operations-notice'
             && $payload['kind'] === 'sweep-cancelled-unsettled';
     });
+
+    expect(commerceNoticeRecipients())->toBe([$holder->id])
+        ->and(commerceRaisedNotices('commerce.sweep-cancelled-unsettled')->sole()->dedupe_key)->toBe('sweep-cancelled-unsettled:'.$order->id);
 });
 
 it('holds an order the PSP says is still travelling far past the unreachable grace (#231)', function (): void {
@@ -761,7 +765,7 @@ it('never cancels an order this run did not ask the PSP about (#231)', function 
     $expiredCount = app(ExpireCarts::class)->handle();
 
     expect(CartSweepTestAdapter::$asked)->toBe(1)
-        ->and($probed->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($probed->fresh()->status)->toBe(OrderStatus::Abandoned)
         ->and($expiredCount)->toBe(1)
         ->and($order->fresh()->status)->toBe(OrderStatus::Pending)
         ->and($cart->fresh()->status)->toBe(CartStatus::CheckedOut);
@@ -797,14 +801,14 @@ it('starts the release valve at the end of the hold, so renewing it pushes the v
         ->and($order->fresh()->status)->toBe(OrderStatus::Cancelled);
 });
 
-it('cancels the order once the PSP says nothing was paid', function (): void {
+it('ends the order as an abandoned checkout once the PSP says nothing was paid (D-CHK-01)', function (): void {
     [$cart, $order] = cartSweepTestOpenHostedCheckout(HostedPaymentState::NotPaid);
 
     $expiredCount = app(ExpireCarts::class)->handle();
 
     expect($expiredCount)->toBe(1)
         ->and(CartSweepTestAdapter::$asked)->toBe(1)
-        ->and($order->fresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($order->fresh()->status)->toBe(OrderStatus::Abandoned)
         ->and($cart->fresh()->status)->toBe(CartStatus::Expired);
 });
 

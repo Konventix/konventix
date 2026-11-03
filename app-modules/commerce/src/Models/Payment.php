@@ -81,7 +81,8 @@ class Payment extends Model
 
     /**
      * Money that arrived for an order that cannot take it (ADR-0057
-     * point 9, #6): the payment succeeded and its order is `cancelled` —
+     * point 9, #6): the payment succeeded and its order is `cancelled` (or
+     * `abandoned`, D-CHK-01) —
      * a PSP success that landed after `ExpireCarts`' checkout-grace sweep
      * had already called the order off.
      *
@@ -107,7 +108,9 @@ class Payment extends Model
                 ->select(DB::raw('1'))
                 ->from('orders')
                 ->whereColumn('orders.id', 'payments.order_id')
-                ->where('orders.status', OrderStatus::Cancelled->value));
+                // An abandoned checkout (D-CHK-01) is called off like a
+                // cancelled order; money for it is just as unapplied.
+                ->whereIn('orders.status', OrderStatus::calledOffValues()));
     }
 
     public function isSettled(): bool
@@ -161,7 +164,7 @@ class Payment extends Model
                 ->select(DB::raw('1'))
                 ->from('orders')
                 ->whereColumn('orders.id', 'payments.order_id')
-                ->where('orders.status', OrderStatus::Cancelled->value))
+                ->whereIn('orders.status', OrderStatus::calledOffValues()))
             ->orderByDesc('received_at')
             ->get()
             ->unique('order_id')

@@ -92,6 +92,30 @@ it('closes the rooms of an event that ends after community was switched off for 
     expect($room->refresh()->closed_at?->toIso8601String())->toBe('2026-10-18T20:00:00+00:00');
 });
 
+it('clears the lock note and the locker from a swept room', function (): void {
+    $this->withBrand();
+    roomRetentionKinds((string) Str::ulid());
+
+    $closedAt = CarbonImmutable::parse('2026-10-18T20:00:00Z');
+    $room = Room::factory()->create([
+        'subject_type' => RoomSubjectKind::Competition,
+        'closed_at' => $closedAt,
+        'locked_at' => $closedAt->subHour(),
+        'locked_by_user_id' => (string) Str::ulid(),
+        'locked_reason' => 'Free text about a person',
+    ]);
+    Message::factory()->for($room)->create();
+
+    CarbonImmutable::setTestNow($closedAt->addDays(31));
+    $this->artisan('community:sweep-rooms')->assertSuccessful();
+
+    $room->refresh();
+
+    expect($room->locked_at)->toBeNull()
+        ->and($room->locked_by_user_id)->toBeNull()
+        ->and($room->locked_reason)->toBeNull();
+});
+
 it('keeps a match room\'s lines for 90 days and a competition room\'s for 30', function (): void {
     $this->withBrand();
     $eventId = (string) Str::ulid();

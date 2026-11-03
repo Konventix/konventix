@@ -22,12 +22,15 @@ use Konventix\Messaging\Channels\InAppChannel;
 use Konventix\Messaging\Channels\MailChannel;
 use Konventix\Messaging\Channels\PushChannel;
 use Konventix\Messaging\Channels\WebPushSender;
+use Konventix\Messaging\Console\AdvanceNoticesCommand;
 use Konventix\Messaging\Console\CollectBouncesCommand;
 use Konventix\Messaging\Console\FlushHeldMessagesCommand;
 use Konventix\Messaging\Console\GenerateVapidKeysCommand;
 use Konventix\Messaging\Console\IngestBounceCommand;
+use Konventix\Messaging\Console\SendNoticeSummariesCommand;
 use Konventix\Messaging\Contracts\BounceInboxFactory;
 use Konventix\Messaging\Contracts\MessageChannel;
+use Konventix\Messaging\Contracts\OnCallRoster;
 use Konventix\Messaging\Contracts\PushSender;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Events\MessageBounced;
@@ -46,9 +49,13 @@ use Konventix\Messaging\Listeners\SendAnnouncementNotifications;
 use Konventix\Messaging\Listeners\SendDunningNotice;
 use Konventix\Messaging\Metrics\MessagingGauges;
 use Konventix\Messaging\Metrics\MessagingMetrics;
+use Konventix\Messaging\Notices\NoticeTypeRegistry;
+use Konventix\Messaging\Notices\StoredOnCallRoster;
 use Konventix\Messaging\Queries\MailSettingsQuery;
 use Konventix\Messaging\Queries\MailsSentQuery;
 use Konventix\Messaging\Queries\MessageLogQuery;
+use Konventix\Messaging\Queries\NoticeChainSettingsQuery;
+use Konventix\Messaging\Queries\OnCallRosterQuery;
 use Konventix\Messaging\Queries\SuppressionsQuery;
 use Konventix\Messaging\Queries\TemplateOverridesQuery;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
@@ -119,6 +126,11 @@ class MessagingServiceProvider extends ModuleServiceProvider
         // registries (NavigationRegistry, SlotRegistry).
         $this->app->singleton(TemplateRegistry::class);
         $this->app->singleton(TopicRegistry::class);
+        // #649 AP3 (D-NTF-02): notice types and subjects, declared at boot.
+        $this->app->singleton(NoticeTypeRegistry::class);
+
+        // D-NTF-10: the operator's weekly pattern plus overrides (#649 AP6).
+        $this->app->bind(OnCallRoster::class, StoredOnCallRoster::class);
         $this->app->tag([MessagingImportSummary::class], 'konventix.import-summary');
 
         // Never a singleton holding a brand (ADR-0010, Octane): a worker
@@ -233,6 +245,30 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 icon: 'mail-x',
                 order: 43,
                 query: SuppressionsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+        );
+
+        // #649 AP3: who is paged for each notice type (D-NTF-01..05);
+        // operator-only, shown to whoever may run the page's Query.
+        $registry->add(
+            new NavigationItem(
+                module: 'messaging',
+                label: 'Notification chains',
+                url: '/admin/notifications/chains',
+                icon: 'workflow',
+                order: 44,
+                query: NoticeChainSettingsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            // #649 AP6: the roster behind a stage's "on call" target.
+            new NavigationItem(
+                module: 'messaging',
+                label: 'On call',
+                url: '/admin/notifications/on-call',
+                icon: 'phone-call',
+                order: 45,
+                query: OnCallRosterQuery::class,
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
@@ -530,6 +566,57 @@ class MessagingServiceProvider extends ModuleServiceProvider
             ],
         ));
 
+        // #649 AP3 (D-NTF-07): the daily summary of a notice type that ships
+        // no summary builder of its own — one line per recorded notice.
+        $registry->register(new MessageTemplate(
+            key: 'messaging.notice-summary',
+            subjects: [
+                'de' => '{{ $typeLabel }}: {{ $count }} seit gestern',
+                'en' => '{{ $typeLabel }}: {{ $count }} since yesterday',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>seit der letzten Zusammenfassung gab es {{ $count }} Meldungen „{{ $typeLabel }}“:</p>
+                    <ul>
+                    @foreach ($items as $item)
+                        <li>
+                        @if ($item['url'])
+                        <a href="{{ $item['url'] }}">{{ $item['subject'] }}</a>
+                        @else
+                        {{ $item['subject'] }}
+                        @endif
+                        </li>
+                    @endforeach
+                    </ul>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>since the last summary there were {{ $count }} notices “{{ $typeLabel }}”:</p>
+                    <ul>
+                    @foreach ($items as $item)
+                        <li>
+                        @if ($item['url'])
+                        <a href="{{ $item['url'] }}">{{ $item['subject'] }}</a>
+                        @else
+                        {{ $item['subject'] }}
+                        @endif
+                        </li>
+                    @endforeach
+                    </ul>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'typeLabel' => 'Zahlung fehlgeschlagen',
+                'count' => 2,
+                'items' => [
+                    ['subject' => 'Bestellung 9R1RC1KP', 'url' => 'https://admin.sxlan.example/admin/orders/01k8z0'],
+                    ['subject' => 'Bestellung F92AZ4B3', 'url' => null],
+                ],
+            ],
+        ));
+
         // Task 8 (ADR-0048 decisions 4/6): what "Send test mail to me"
         // actually sends — an operator confirming a brand's sender identity
         // and layout render, not a template any domain event triggers.
@@ -558,11 +645,28 @@ class MessagingServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([FlushHeldMessagesCommand::class, GenerateVapidKeysCommand::class, IngestBounceCommand::class, CollectBouncesCommand::class]);
+            $this->commands([
+                FlushHeldMessagesCommand::class,
+                GenerateVapidKeysCommand::class,
+                IngestBounceCommand::class,
+                CollectBouncesCommand::class,
+                AdvanceNoticesCommand::class,
+                SendNoticeSummariesCommand::class,
+            ]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             $schedule->command(FlushHeldMessagesCommand::class)->everyMinute();
+
+            // #649 AP3: the notice chains' tick, every minute like Support's
+            // escalation. withoutOverlapping: a slow minute must not let a
+            // second tick race the same rows (10 minutes, so a crashed tick
+            // cannot hold the lock for the default day); the runner's row lock
+            // and unique stage row are the second line. The daily summaries
+            // run hourly so each brand's 08:00 is met in its own zone
+            // (D-NTF-07); their claimed entries are the second line there.
+            $schedule->command(AdvanceNoticesCommand::class)->everyMinute()->withoutOverlapping(10);
+            $schedule->command(SendNoticeSummariesCommand::class)->hourly()->withoutOverlapping(30);
 
             // #562 D20: the lock expires after 15 minutes, not the default
             // 24 hours, so a killed run cannot stop collection for a day; the

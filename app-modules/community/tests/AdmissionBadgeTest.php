@@ -7,6 +7,8 @@ use Konventix\Admission\Events\ParticipantAdmissionReplaced;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Events\ParticipantPresenceChanged;
 use Konventix\Community\Models\EventPresence;
+use Konventix\Platform\Modules\ModuleGate;
+use Laravel\Pennant\Feature;
 
 /**
  * `community_event_presence` (design §4.5, ADR-0067 decision 2), projected
@@ -81,6 +83,23 @@ it('clears the badge on ParticipantHubAccessEnded', function (): void {
             ->where('user_id', $userId)
             ->exists()
     )->toBeFalse();
+});
+
+it('still clears the badge when the module was switched off in the middle of the event', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+
+    $userId = (string) Str::ulid();
+    $eventId = (string) Str::ulid();
+
+    event(hubAdmitted($brand->getKey(), $userId, $eventId));
+
+    // #324: the badge row must not outlive the event because the gate is shut.
+    Feature::for($brand)->deactivate(app(ModuleGate::class)->featureName('community'));
+
+    event(new ParticipantHubAccessEnded($userId, $eventId, $brand->getKey(), 'concluded', now()->toIso8601String()));
+
+    expect(EventPresence::withoutBrandScope()->where('event_id', $eventId)->where('user_id', $userId)->exists())->toBeFalse();
 });
 
 it('is idempotent replaying ParticipantAdmitted', function (): void {

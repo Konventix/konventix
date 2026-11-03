@@ -40,6 +40,10 @@ use Konventix\Competition\Models\Discipline;
  * | Ankündigung | signup opens eight weeks before | –                           | –                     |
  * | Turniertag  | signup open, called off later   | –                           | –                     |
  *
+ * The live edition adds the **Mario Kart Grand-Prix-Meisterschaft** (#646):
+ * a leaderboard of four heats (one grand prix each) summed up, to test a
+ * grand-prix tournament before one is planned for a real LAN.
+ *
  * The signup closes at the event's start where the event is still ahead,
  * as the console form suggests; the live edition's closed on its first
  * afternoon. One prize per list names a sponsor (Hexatech).
@@ -61,6 +65,10 @@ final class ShowcaseCompetitions
     public const string TIME_TRIAL = 'Zeitrennen';
 
     public const string TIME_TRIAL_SLUG = 'zeitrennen';
+
+    public const string MARIO_KART = 'Mario Kart Grand-Prix-Meisterschaft';
+
+    public const string MARIO_KART_SLUG = 'mario-kart-grand-prix';
 
     public function __construct(private readonly ShowcaseSponsors $sponsors) {}
 
@@ -110,6 +118,7 @@ final class ShowcaseCompetitions
                     ['2. Platz', '2 × Kaffeebar-Flatrate', 'Für den Rest der LAN.', null],
                 ]),
                 $this->timeTrial($now, $start->addHours(2), $start->addHours(3), published: true),
+                $this->marioKart($now, $start->addHours(2), $start->addHours(3)),
             ],
             ShowcaseStage::Presale => [
                 $this->cs2($now, $start, $start->addHours(4), maxEntrants: 16),
@@ -204,6 +213,50 @@ final class ShowcaseCompetitions
             rules: "- Einzelwertung, beliebig viele Versuche.\n- Gewertet wird die beste bestätigte Zeit.\n- Ein Screenshot der Zeit hilft der Turnierleitung.",
             prizes: [['1. Platz', 'Ein Lenkrad für zu Hause', null, null]],
             sponsors: [ShowcaseSponsors::NORTHWIND],
+        );
+    }
+
+    /**
+     * The grand-prix championship (#646): each heat is one cup, the value is
+     * the total from the game's result screen (four races of at most 15
+     * points), the table ranks by the sum. The qualifier names how many go on
+     * to the final; the final stage itself is added when the desk opens the
+     * competition ({@see ShowcasePlay}), as a desk would.
+     */
+    private function marioKart(CarbonImmutable $opens, CarbonImmutable $closes, CarbonImmutable $starts): ShowcaseCompetitionPlan
+    {
+        return new ShowcaseCompetitionPlan(
+            name: self::MARIO_KART,
+            slug: self::MARIO_KART_SLUG,
+            discipline: ShowcaseGameCatalogue::MARIO_KART,
+            stageName: 'Vorrunde',
+            format: StageFormat::Leaderboard->value,
+            settings: self::marioKartQualifier()->toStageSettings(),
+            checkInMode: CheckInMode::Desk,
+            maxEntrants: 32,
+            signupOpensAt: $opens,
+            signupClosesAt: $closes,
+            startsAt: $starts,
+            published: true,
+            description: "Vier Grand Prix, ein Pokal: Mario Kart 8 Deluxe im Grand-Prix-Stil.\n\nNach jedem Cup (vier Rennen) tragt ihr die Gesamtpunkte vom Ergebnisbildschirm des Spiels ein, höchstens 60 Punkte je Grand Prix. Die Lobbys teilt die Turnierleitung ein. Die Tabelle zählt die Summe der bestätigten Cups, die besten zwölf kommen ins Finale.",
+            rules: "- Einzelwertung, jeder Cup (Heat 1 bis 4) zählt einmal.\n- Eingetragen werden die Gesamtpunkte des Grand Prix, nicht die Platzierung.\n- Ein Foto vom Ergebnisbildschirm hilft der Turnierleitung beim Bestätigen.\n- Abgelehnte Werte könnt ihr korrigiert neu eintragen.",
+            prizes: [
+                ['1. Platz', 'Goldener Pilz-Pokal', null, null],
+                ['2. Platz', 'Zwei Wochen Kaffeebar-Flatrate', null, null],
+            ],
+            sponsors: [ShowcaseSponsors::NORTHWIND],
+        );
+    }
+
+    /** The qualifier's ruleset: four heats, summed, higher is better. */
+    public static function marioKartQualifier(): LeaderboardSettings
+    {
+        return new LeaderboardSettings(
+            direction: LeaderboardDirection::Higher,
+            aggregate: LeaderboardAggregate::Sum,
+            heats: 4,
+            unit: 'Punkte',
+            decimals: 0,
         );
     }
 

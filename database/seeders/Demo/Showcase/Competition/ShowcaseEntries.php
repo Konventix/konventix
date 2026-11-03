@@ -118,7 +118,7 @@ final class ShowcaseEntries
 
     private function live(ShowcaseEvent $event, ShowcaseContext $context, ShowcasePlayers $players): void
     {
-        $this->count = 26;
+        $this->count = 50;
 
         $david = $players->persona(Persona::David);
         $ben = $players->persona(Persona::Ben);
@@ -139,6 +139,7 @@ final class ShowcaseEntries
 
         $anna = $players->persona(Persona::Anna);
         $this->solos($event, $context, $players, ShowcaseCompetitions::TIME_TRIAL_SLUG, 10, $anna === null ? [] : [$anna]);
+        $this->solos($event, $context, $players, ShowcaseCompetitions::MARIO_KART_SLUG, ShowcasePlay::MARIO_KART_FIELD);
     }
 
     /**

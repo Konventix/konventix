@@ -357,8 +357,21 @@ it('has an item now and one next on the live edition, the hub card Jetzt / Gleic
     $live = programmeEventForTest(ShowcaseStage::Live);
     $answer = app(NowNext::class)->forEvent($live->getKey(), $live->brand_id, now()->setTimezone('Europe/Berlin'), $live->slug);
 
-    expect($answer['now']?->title)->toBe('Offenes Spielen und Setup-Rundgang')
-        ->and($answer['next']?->title)->toBe('Pizza-Nachschub an der Kaffeebar');
+    // The two anchors hang off the real now (`ShowcaseAgenda::nowAndNext`):
+    // one is running, one starts later. Which titles the card shows also
+    // depends on the fixed programme around this hour (at 16:05 "Teamfotos
+    // vor der Bühne" at 16:30 comes before the anchor at 17:00), so only what
+    // the seed guarantees is pinned: something runs, something follows.
+    $anchors = AgendaItem::query()->where('event_id', $live->getKey())
+        ->whereIn('title', ['Offenes Spielen und Setup-Rundgang', 'Pizza-Nachschub an der Kaffeebar'])
+        ->get()->keyBy('title');
+    $running = $anchors['Offenes Spielen und Setup-Rundgang'];
+    $aheadStarts = CarbonImmutable::parse($anchors['Pizza-Nachschub an der Kaffeebar']->starts_at);
+
+    expect($answer['now'])->not->toBeNull()
+        ->and($answer['next'])->not->toBeNull()
+        ->and(CarbonImmutable::parse($running->starts_at)->lte(now()) && CarbonImmutable::parse($running->ends_at)->gt(now()))->toBeTrue()
+        ->and($aheadStarts->gt(now()))->toBeTrue();
 });
 
 it('serves the public programme of the presale and the live edition, and none of the unannounced ones', function () {
@@ -422,7 +435,7 @@ it('tells the news of every stage', function () {
         ->and($entries['rueckblick-nachbericht']->event_id)->toBe($concluded->getKey());
 
     // Archiv: two posts archived, the recap stays.
-    expect($entries->filter(fn (ContentEntry $entry): bool => $entry->event_id === $event(ShowcaseStage::Archived))->map(fn (ContentEntry $entry): string => $entry->state->value)->sort()->all())
+    expect($entries->filter(fn (ContentEntry $entry): bool => $entry->event_id === $event(ShowcaseStage::Archived))->map(fn (ContentEntry $entry): string => $entry->state->value)->sortKeys()->all())
         ->toBe(['archiv-anmeldung-offen' => 'archived', 'archiv-ergebnisse-tag-eins' => 'archived', 'archiv-nachbericht' => 'published']);
 
     // Turniertag: the sign-up post and the cancellation to the registered.

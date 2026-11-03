@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Database\Factories;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
+use Konventix\Registration\Enums\CartHoldEnded;
 use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
@@ -140,6 +142,21 @@ class RegistrationFactory extends Factory
             'cancelled_at' => now(),
             'cancelled_by_user_id' => (string) Str::ulid(),
             'reason_code' => 'registrant-withdrew',
+        ]);
+    }
+
+    /**
+     * A checkout the buyer walked away from (D-CHK-05): ended by the cart,
+     * never confirmed, paid or invoiced. `$cancelledAt` defaults to now.
+     */
+    public function abandonedCheckout(CartHoldEnded $reason = CartHoldEnded::Expired, ?CarbonInterface $cancelledAt = null): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'status' => RegistrationStatus::Cancelled,
+            'cancelled_at' => $cancelledAt ?? now(),
+            'cancelled_by_user_id' => $attributes['registrant_user_id'],
+            'reason_code' => $reason->value,
+            'payment_status' => PaymentStatus::Pending,
         ]);
     }
 }

@@ -77,7 +77,11 @@ class UnzerWebhookController
             return response()->json(['received' => true]);
         }
 
-        if ($payment->status === PaymentStatus::Pending) {
+        // A superseded attempt (D-CHK-02) is only marked, not closed at
+        // Unzer: a payer who kept its Paypage open can still pay it, and that
+        // money settles exactly as for the current attempt. Its cancellation
+        // is silent — `RecordPaymentFailure` only moves `pending`.
+        if ($payment->status->isOpenAtProvider()) {
             match ($snapshot->state) {
                 'completed' => $this->settle($payment, $snapshot->id, $system),
                 'canceled' => $system->dispatch(RecordPaymentFailure::class, $payment, 'canceled'),

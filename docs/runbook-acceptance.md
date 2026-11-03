@@ -32,7 +32,12 @@ vendor/bin/sail artisan konventix:seed --default
 vendor/bin/sail artisan identity:replay-profiles
 vendor/bin/sail artisan event:replay-details
 vendor/bin/sail artisan registration:announce-ownership
+vendor/bin/sail artisan competition:announce-competitions
 ```
+
+The demo seeder creates competitions without a publish event, so
+`competition:announce-competitions` is what makes them selectable in the
+programme editor and visible to Sponsoring.
 
 The seeder makes every hall plan an empty draft, so import the committed
 example and publish it, or there is nothing to click in section 3:

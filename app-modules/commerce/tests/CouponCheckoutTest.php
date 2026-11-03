@@ -22,6 +22,7 @@ use Konventix\Commerce\Enums\CouponRefusal;
 use Konventix\Commerce\Enums\CouponTargetKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Events\CouponRedeemed;
 use Konventix\Commerce\Events\OrderLineSettled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Exceptions\CartCheckoutRefusedException;
@@ -496,4 +497,94 @@ it('registers the no-payment adapter for `none`, which refunds nothing and is la
 
     expect($adapter)->toBeInstanceOf(NoPaymentSettlementAdapter::class)
         ->and(ProviderLabels::labelFor(SettlementAccount::PROVIDER_NONE))->toBe('No payment needed');
+});
+
+it('locks several coupons and then several codes in key order, whichever order they were applied in (#443)', function (): void {
+    paidInvoiceBrand();
+    $user = User::factory()->create();
+    [$cart] = couponCheckoutCart($user->getKey());
+    // Created low-id first, applied high-id first: the locks must follow the
+    // ids, not the cart — the order two checkouts sharing coupons agree on.
+    $low = couponCheckoutCode('LOWID', CouponKind::Percent, '10.00');
+    $high = couponCheckoutCode('HIGHID', CouponKind::AmountPerOrder, '2.00');
+    expect($low->coupon_id < $high->coupon_id)->toBeTrue()->and($low->getKey() < $high->getKey())->toBeTrue();
+    app(ApplyCouponCode::class)->handle($cart, 'HIGHID');
+    app(ApplyCouponCode::class)->handle($cart->fresh(), 'LOWID');
+    $account = cartCheckoutAccount();
+
+    $locks = [];
+    DB::listen(function (QueryExecuted $query) use (&$locks): void {
+        $sql = strtolower($query->sql);
+
+        if (str_starts_with($sql, 'select') && str_contains($sql, 'for update') && (str_contains($sql, 'from "coupons"') || str_contains($sql, 'from "coupon_codes"'))) {
+            $locks[] = ['sql' => $sql, 'bindings' => $query->bindings];
+        }
+    });
+
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), $account, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+
+    expect($locks)->toHaveCount(2)
+        ->and($locks[0]['sql'])->toContain('from "coupons"')->toContain('order by "id" asc')
+        ->and($locks[1]['sql'])->toContain('from "coupon_codes"')->toContain('order by "id" asc')
+        ->and(CouponRedemption::query()->counting()->count())->toBe(2);
+});
+
+it('refuses a coupon that was switched off after the confirm page, under the lock, and writes nothing (#443)', function (string $switchOff): void {
+    paidInvoiceBrand();
+    $user = User::factory()->create();
+    [$cart] = couponCheckoutCart($user->getKey());
+    $code = couponCheckoutCode('SWITCHED', CouponKind::Percent, '10.00');
+    app(ApplyCouponCode::class)->handle($cart, 'SWITCHED');
+    $priced = app(CartPricing::class)->price($cart->fresh());
+    expect($priced->appliedCodes)->toHaveCount(1);
+
+    // The organiser throws the switch between the preview and the reservation.
+    $switchOff === 'coupon'
+        ? $code->coupon->forceFill(['disabled_at' => now()])->save()
+        : $code->forceFill(['disabled_at' => now()])->save();
+
+    $order = Order::factory()->forPayer($user->getKey())->settles('cart', $cart->getKey())->create();
+    $map = [];
+
+    foreach ($cart->lines()->get()->values() as $index => $cartLine) {
+        $map[$cartLine->getKey()] = OrderLine::factory()->forOrder($order)->create(['position' => $index + 1])->getKey();
+    }
+
+    try {
+        app(ReserveCouponRedemptions::class)->handle($order, $priced->pricing, $priced->appliedCodes, $map);
+        $this->fail('A switched-off code was reserved.');
+    } catch (CouponRefusedException $refused) {
+        expect($refused->couponCode)->toBe('SWITCHED')->and($refused->refusal)->toBe(CouponRefusal::Disabled);
+    }
+
+    expect(CouponRedemption::query()->count())->toBe(0)
+        ->and(OrderLineDiscount::query()->count())->toBe(0);
+})->with(['the coupon' => ['coupon'], 'the code' => ['code']]);
+
+it('spends the use of a €0 order once, however often its OrderPaid is replayed (#443)', function (): void {
+    Event::fake([CouponRedeemed::class]);
+    paidInvoiceBrand();
+    couponCheckoutLegalTexts();
+    $user = User::factory()->create();
+    [$cart] = couponCheckoutCart($user->getKey());
+    couponCheckoutCode('FREE', CouponKind::Percent, '100.00');
+    app(ApplyCouponCode::class)->handle($cart, 'FREE');
+
+    app(PlaceOrderFromCart::class)->handle($cart->fresh(), null, cartCheckoutReturnUrl(), cartCheckoutBillingParty($user));
+
+    $order = Order::query()->sole();
+    $redemption = CouponRedemption::query()->sole();
+    $spentAt = $redemption->spent_at;
+
+    expect($order->total_gross)->toBe('0.00')
+        ->and($redemption->state)->toBe(CouponRedemptionState::Spent);
+
+    for ($i = 0; $i < 2; $i++) {
+        event(new OrderPaid($order->getKey(), $order->brand_id, 'cart', $cart->getKey(), '0.00', 'EUR', now()->toIso8601String(), SettlementAccount::PROVIDER_NONE));
+    }
+
+    Event::assertDispatchedTimes(CouponRedeemed::class, 1);
+    expect($redemption->fresh()->state)->toBe(CouponRedemptionState::Spent)
+        ->and($redemption->fresh()->spent_at->equalTo($spentAt))->toBeTrue()
+        ->and(CouponRedemption::query()->count())->toBe(1);
 });

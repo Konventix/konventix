@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Coupons;
 
+use Konventix\Commerce\Data\AvailableCouponData;
 use Konventix\Commerce\Models\CouponCode;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Platform\Operators\OperatorSettings;
@@ -49,12 +50,27 @@ final class CouponOffers
 
                 return $this->pricer->matches($code->coupon, $subject);
             })
-            ->map(fn (CouponCode $code): array => [
-                'code' => $code->code,
-                'name' => $code->coupon->name,
-                'summary' => CouponSummary::of($code->coupon, $currency),
-                'validUntil' => $code->coupon->ends_at?->toIso8601String(),
-            ])
+            ->map(static function (CouponCode $code) use ($currency): array {
+                $offer = AvailableCouponData::ofCode($code, $currency);
+
+                return ['code' => $offer->code, 'name' => $offer->name, 'summary' => $offer->summary, 'validUntil' => $offer->validUntil];
+            })
+            ->all());
+    }
+
+    /**
+     * "Available for you" on the cart: the person's usable personal codes
+     * that are not already applied. Audience and lines are judged when a
+     * code is applied, not here (D-CPN-08).
+     *
+     * @param  list<string>  $appliedCodeIds
+     * @return list<AvailableCouponData>
+     */
+    public function personalForCart(string $brandId, string $userId, string $currency, array $appliedCodeIds): array
+    {
+        return array_values($this->validator->availablePersonalCodes($brandId, $userId)
+            ->reject(static fn (CouponCode $code): bool => in_array((string) $code->getKey(), $appliedCodeIds, true))
+            ->map(static fn (CouponCode $code): AvailableCouponData => AvailableCouponData::ofCode($code, $currency))
             ->all());
     }
 }

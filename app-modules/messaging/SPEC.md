@@ -312,6 +312,15 @@ they are not authorizing Actions; the console and participant operations stay in
   resolve `cid:`, so a template guards its `<img>` on a payload flag.
 - **The outbound pipeline**: its own queue name, retry and backoff policy, and
   the brand context carried into and restored inside the job (ADR-0010).
+- **Notice types, chains and the on-call roster** (0.37.0, ADR-0095,
+  D-NTF-01..13; see the section below): modules register notice types
+  (`NoticeTypeRegistry`, like the `TopicRegistry`) and raise notices through
+  `Notices\RaiseNotice`; Messaging owns the per-operator chains (stages, notice
+  groups, targets, clock with night pause, stop on a reaction, once per stage,
+  recipient guard, audit, history), the delivery modes, the 08:00 daily summary,
+  acknowledging and the weekly on-call pattern with its exceptions. Payload and
+  wording stay with the module that raises (ADR-0048 point 3); Messaging reads
+  no foreign table (ADR-0004).
 - **Rendering context**: the brand read model — name, canonical domain, sender
   identity, theme tokens for mail — and the recipient read model — display name
   and locale — both maintained from other modules' events.
@@ -328,6 +337,8 @@ they are not authorizing Actions; the console and participant operations stay in
 | Chat, presence, direct messages between participants | Community |
 | News articles and announcements | Content — Messaging may deliver a notification about one, the article stays there |
 | Brand theme tokens and their contrast validation | Platform (ADR-0008) — Messaging consumes tokens for mail rendering |
+| What a notice is about, who may see it, what a reaction is | the module that raises it, through the `NoticeSubject` contract (Support, Commerce) |
+| Metric alerting (vmalert, Alertmanager) | the monitoring stack (D-NTF-12); chains page people about application notices only |
 | Audit trail of who sent what | Compliance, from Messaging's contract events |
 | Ticket and badge documents | Admission — Messaging attaches what it is handed |
 
@@ -359,6 +370,8 @@ one.
 | `RecipientSuppressionLifted` | A suppression is lifted (consumed by Identity, #529: clears a `hard_bounce` or `soft_bounce_repeated` mark) | `suppression_id`, `brand_id`, `recipient_id`, `email`, `channel`, `lifted_at` | implemented |
 | `NotificationRead` | An in-app notification is marked read (first read only — re-reads emit nothing) | `notification_id`, `recipient_id`, `read_at` | implemented |
 | `NotificationArchived` | An in-app notification is archived (first time only) | `notification_id`, `recipient_id`, `archived_at` | implemented |
+| `NoticeStageReached` | A notice's chain stage fired, in the stage's transaction (auditable: `messaging.notice.stage-reached`; also feeds `support_escalations_total`) | `noticeId`, `noticeType`, `operatorId`, `brandId`, `subjectType`, `subjectId`, `stagePosition`, `notifiedUserIds`, `skippedUserIds`, `onCallGap` | implemented |
+| `NoticeAcknowledged` | The first acknowledgement of a notice (auditable; by a person or through the signed mail link, `via`) | `noticeId`, `noticeType`, `brandId`, `subjectType`, `subjectId`, `userId`, `via` | implemented |
 
 `MessageSuppressed` matters more than it looks: a module that believes it sent a
 confirmation needs a way to learn that the platform declined to.
@@ -427,6 +440,80 @@ existed re-renders from its stored payload.
 | `messaging.comment-reply` | `Listeners\NotifyAuthorOfReply` on `CommentPosted` / `CommentModerated` (Platform) | The root comment's author (#413) | `interactions.replies` |
 | `messaging.digest` | `Actions\FlushHeldMessages`, run by the `messaging:flush-held` sweep, coalescing a recipient/channel's due holds into one send | The recipient whose held sends coalesced | — (meta; carries the coalesced topics' own subjects and links, not one of its own) |
 | `messaging.test-mail` | `Actions\SendTestMail`, the "Send test mail to me" button on the mail-settings edit page | The signed-in operator's own account email | — (never a domain event, gated `ManageSenderIdentity`) |
+
+## Notification chains and on-call (0.37.0 — ADR-0095)
+
+Design: issue #649 (D-NTF-01..13), ADR-0095. Operational notices that must not
+be missed (a support report, a payment problem) run through a per-operator
+chain instead of fanning out to every role holder. Support's escalation (#464,
+D-ESC-01..12) moved here with unchanged behaviour; Commerce's ten operations
+notices and `commerce.checkout-abandoned` use it. Metric alerting stays outside
+(D-NTF-12). Admission's holder change and `messaging.dunning-notice` are not on
+chains yet.
+
+**Tables** (all additive, in Messaging's schema): `messaging_chain_stages`
+(`operator_id`, `notice_type`, `position`, `delay_minutes`, `pause_at_night`,
+`brand_ids`, on-call flag) with `messaging_chain_stage_members`, `_roles` and
+`_groups`; `messaging_notice_groups` and `_members`; `messaging_notice_settings`
+(per operator and type, the delivery mode); `messaging_notices` (one row per
+case: type, operator, brand, subject, `dedupe_key` unique per type,
+`stage_reached`, `next_stage_at`, `acknowledged_at`/`_by_user_id`, `payload`,
+`summarised_at`); `messaging_notice_stage_runs` (the history: stage, who was
+notified, who was skipped, when; unique per notice and stage);
+`messaging_on_call_slots` and `messaging_on_call_overrides`.
+
+**Contracts.**
+
+| Contract | Direction | What |
+|---|---|---|
+| `Notices\NoticeType` + `NoticeTypeRegistry` | module -> Messaging | A module registers a type at boot, like a topic: key `<module>.<kind>`, label, `topicKey`, `templateKey`, `subjectType`, `defaultDelivery`, `defaultChain` (`DefaultNoticeStage` list, at most ten), optional `summary` class and `acknowledgeable` (false when the subject has reactions of its own). Support registers `support.request-opened`; Commerce `commerce.<kind>` for each `OperationsNoticeKind`, including `commerce.checkout-abandoned` |
+| `Contracts\NoticeSubject` | module implements, Messaging asks | `viewers(operatorId, brandId)` (who may see the subject: the recipient guard of D-ESC-09 and the rule for acknowledging), `hasReaction(subject)` (the module's own reaction that stops the chain), `payload(subject)` (built when a stage fires; null sends the payload the notice was raised with). Registered with `registerSubject()`. Called inside the stage transaction: reads only |
+| `Contracts\NoticeSummary` | module implements | Builds the daily summary payload from `NoticeSummaryInput` (the collected entries); `templateKey()` names the mail; null means nothing to report. A type without one gets `GenericNoticeSummary` |
+| `Contracts\OnCallRoster` | seam Messaging binds itself | `usersOnCall(operatorId, at)` returns the account ids on call at an instant; empty is a gap. Bound to `Notices\StoredOnCallRoster` (the weekly pattern plus overrides, override first) |
+| `Notices\RaiseNotice` | module -> Messaging (system-only Action: a module's listener dispatches it as `Actor::system('<module>:<what>')`, a module Action composes it with `->handle()`) | Takes a `NoticeRequest` (type, brand, subject type and id, dedupe key, typed payload, optional operator and `occurredAt`). Returns a `RaisedNotice`. Idempotent per `(type, dedupe_key)`; delivery `Off` records nothing, `DailySummary` records the entry without stages, `InAppOnly` notifies stage 1 at once, `Chain` arms the clock |
+| `Actions\AcknowledgeNotice` | person or signed link | The first acknowledgement stamps `acknowledged_at`, stops the clock and emits `NoticeAcknowledged`; a second changes nothing. Allowed for whoever the type's `NoticeSubject::viewers()` lists; refused for a type that is not `acknowledgeable` |
+
+**Delivery modes** (`Notices\NoticeDelivery`): `chain`, `daily_summary`,
+`in_app_only`, `off`; the default comes from the type, the operator's choice is
+a `messaging_notice_settings` row.
+
+**Clock.** `Notices\NoticeClock::dueAt()` counts a stage's delay from the
+notice (stage 1) or from the previous stage and skips the night (22:00 to 08:00
+in the brand's zone, `NoticeTimezone`; the application zone for a notice
+without a brand) for a stage with the pause on. Limits in `ChainLimits`: stage 1
+from 0, later stages 5 to 10 080 minutes, at most ten stages. A configured chain
+replaces the type's default as a whole; with none saved, `DefaultNoticeStage`
+applies (D-ESC-08 for Support, D-NTF-06 for Commerce).
+
+**Commands and schedule** (`MessagingServiceProvider::registerSchedule()`):
+`messaging:advance-notices` every minute, `withoutOverlapping(10)`, fires due
+stages through `Actions\AdvanceNotice` (lock, re-read, idempotent per
+notice and stage, recipient guard, `NoticeStageReached`);
+`messaging:send-notice-summaries` hourly, `withoutOverlapping(30)`, sends per
+brand and type once the brand's clock has passed 08:00 to the people of stage 1
+(`Actions\SendNoticeSummaries`); nothing recorded, nothing sent. Both dispatch
+as system actors.
+
+**On-call** (D-NTF-10, D-NTF-11). One roster per operator, no areas: weekly
+slots (weekday, start, end, people, across midnight allowed) and overrides
+(start, end, people, none = an explicit gap, at most 366 days). The zone is
+`Notices\OnCallZone`: the one most of the operator's brands share. A stage with
+the on-call target resolves the roster when it fires; when nobody is on call
+the stage counts as reached with nobody notified, the stage run records it
+(`onCallGap` on the event) and the next stage is due at once.
+
+**Console.** `/admin/notifications/chains` (chains, groups, the delivery mode
+per type; `admin.notifications.chains.*`, `admin.notifications.groups.*`) and
+`/admin/notifications/on-call` (the pattern, exceptions, "on call now", gaps in
+the next seven days; `admin.notifications.on-call.*`). Gate
+`messaging.manage-notice-chains`, operator-only (`Permission::operatorOnly()`),
+granted by migration to every role holding `support.manage-escalation`. The
+inbox acknowledges through `notifications.acknowledge`, the case page through
+`messaging.notices.acknowledge`, the mail link is a signed route
+(`messaging.notices.acknowledge.show`/`.store`) valid seven days (`NoticeLinks::ACKNOWLEDGE_LINK_DAYS`).
+
+**Retention.** `ForgetNotices` removes a subject's notices when the module
+purges the subject (Support's retention purge).
 
 ## Activation
 

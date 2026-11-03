@@ -379,7 +379,11 @@ it('reminds no competition that is not inside the day, already closed, not open 
         ->and($far->refresh()->signup_reminder_sent_at)->toBeNull();
 
     // The edge: exactly 24 hours before the close is inside, a second more is not.
-    $this->travelTo(CarbonImmutable::parse('2026-10-21 12:00:00'));
+    // Noon of today, never a fixed date: the competitions above opened their
+    // signup five days before the real now, so a fixed day that has slipped
+    // into the past travels back to before the signup opened and the edge is
+    // never inside (the test went red on 2026-11-03). Noon keeps clear of DST.
+    $this->travelTo(CarbonImmutable::now()->setTime(12, 0));
     $far->forceFill(['signup_closes_at' => CarbonImmutable::now()->addHours(24)])->save();
 
     expect(RemindSignupClosing::isDue($far->refresh(), CarbonImmutable::now()))->toBeTrue();

@@ -684,7 +684,7 @@ tests:
     input_series:
       - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
         values: '0x60'
-      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="spawnpoint"}'
         values: '1x60'
     alert_rule_test:
       - eval_time: 3m
@@ -697,15 +697,34 @@ tests:
         exp_alerts:
           - exp_labels: {source: spawnpoint, severity: warning, team: konventix, konventix_namespace: konventix}
             exp_annotations:
-              summary: "No Spawnpoint webhook for 30 minutes while matches are live"
+              summary: "No Spawnpoint webhook for 30 minutes while matches are live on Spawnpoint servers"
               runbook: "docs/operations.md#konventixgameopsspawnpointsilent"
+
+  # Same silence, but the only live sessions run on a catalogue (static) or
+  # hand-attached (manual) server, which never gets a Spawnpoint webhook (#645):
+  # no alert, even though sessions are live.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
+        values: '0x60'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="static"}'
+        values: '2x60'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="manual"}'
+        values: '1x60'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="spawnpoint"}'
+        values: '0x60'
+    alert_rule_test:
+      - eval_time: 10m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSpawnpointSilent
+        exp_alerts: []
 
   # Same silence, but no match is live: nothing to wake anybody for.
   - interval: 1m
     input_series:
       - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
         values: '0x60'
-      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="spawnpoint"}'
         values: '0x60'
     alert_rule_test:
       - eval_time: 10m
@@ -719,7 +738,7 @@ tests:
     input_series:
       - series: 'konventix_game_ops_webhook_last_received_timestamp_seconds{job="konventix", namespace="konventix", source="spawnpoint"}'
         values: '4102444800x60'
-      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live"}'
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="spawnpoint"}'
         values: '1x60'
     alert_rule_test:
       - eval_time: 10m

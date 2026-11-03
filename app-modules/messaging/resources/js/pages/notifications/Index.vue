@@ -3,10 +3,12 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { Archive, ArchiveRestore, Check, Settings } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { nextTick, ref, watch } from 'vue';
+import NoticeAcknowledgement from '@/components/notices/NoticeAcknowledgement.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { edit as notificationSettings } from '@/routes/notification-preferences';
 import {
+    acknowledge as notificationsAcknowledge,
     archive as notificationsArchive,
     archiveRead as notificationsArchiveRead,
     index as notificationsIndex,
@@ -241,6 +243,17 @@ const hasRead = () =>
                     <p class="text-xs text-text-muted">
                         {{ formatDateTime(notification.createdAt) }}
                     </p>
+                    <!-- #649 AP3 (D-NTF-04): a notice row carries its acknowledgement. -->
+                    <div v-if="notification.notice" class="pt-1">
+                        <NoticeAcknowledgement
+                            :state="notification.notice"
+                            :url="
+                                notificationsAcknowledge({
+                                    notification: notification.id,
+                                }).url
+                            "
+                        />
+                    </div>
                 </div>
                 <template v-if="props.view === 'inbox'">
                     <Button

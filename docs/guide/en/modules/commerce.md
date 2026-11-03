@@ -19,8 +19,9 @@ Commerce is the money: what was ordered, what it costs, what is paid and what is
 
 ## Key terms
 
-- **Order** — one purchase from a registration or the cart. Status: **Pending**, **Paid**, **Cancelled**, **Refunded**, **Payment reversed**.
+- **Order** — one purchase from a registration or the cart. Status: **Pending**, **Paid**, **Cancelled**, **Checkout abandoned**, **Refunded**, **Payment reversed**.
 - **Invoice** and **Credit note** — Konventix issues both; a refund produces a credit note.
+- **Abandoned checkout** — someone began to pay and stopped, and nothing went wrong. It does not show in the order list, triggers no mails and is deleted after 30 days: [Abandoned checkouts](abandoned-checkouts.md).
 - **Coupon** — a discount with a **Shared code**, **Single-use codes** or **Personal codes**; **Kind**: **Percent**, **Price each** or **Amount**.
 - **Pickup** — goods ordered in advance that guests collect at the hall plan's pickup point.
 - **Waiting room** — a queue in front of shop and registration under heavy load.

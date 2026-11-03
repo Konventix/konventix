@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Listeners;
 
+use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Models\Notice;
+use Konventix\Messaging\Models\NoticeStageRun;
 use Konventix\Messaging\Models\NotificationPreference;
+use Konventix\Messaging\Models\OnCallOverride;
+use Konventix\Messaging\Models\OnCallSlot;
 use Konventix\Messaging\Models\PushSubscription;
 use Konventix\Platform\Accounts\AccountMergeReport;
 
@@ -26,6 +31,12 @@ use Konventix\Platform\Accounts\AccountMergeReport;
  * Same push endpoint (`unique(recipient_id, endpoint)`) or the same
  * topic and channel (`unique(recipient_id, topic_key, channel)`): the
  * survivor's row stays — the survivor's own choice wins.
+ *
+ * #649 AP3: the notice chains name people too — stage members, notice group
+ * members, the reached stages' `notified_user_ids`/`skipped_user_ids` and the
+ * acknowledgement — so they follow the merge the way Support's escalation
+ * does (#464): a list that already holds the survivor drops the closed
+ * account's entry.
  *
  * Runs inside the merge transaction, ungated, writing tables only.
  */
@@ -75,5 +86,99 @@ final class MoveMessagingDataOnAccountsMerged
         }
 
         $report->record(self::MODULE, 'Notification preferences', NotificationPreference::query()->where('recipient_id', $from)->update(['recipient_id' => $to]));
+
+        $report->record(self::MODULE, 'Notice chain stage memberships', $this->moveMembers('messaging_chain_stage_members', 'stage_id', $from, $to));
+        $report->record(self::MODULE, 'Notice group memberships', $this->moveMembers('messaging_notice_group_members', 'group_id', $from, $to));
+        $report->record(self::MODULE, 'Notice stages reached', $this->moveStageRunLists($from, $to));
+        $report->record(self::MODULE, 'Notice acknowledgements', Notice::query()->where('acknowledged_by_user_id', $from)->update(['acknowledged_by_user_id' => $to]));
+
+        $this->moveOnCallRoster($report, $from, $to);
+    }
+
+    /**
+     * #649 AP6: the on-call plan names people too. The closed account's slots
+     * and exceptions go to the survivor; where the survivor already holds the
+     * very same slot or the very same range, the closed account's row is
+     * redundant and dropped.
+     */
+    private function moveOnCallRoster(AccountMergeReport $report, string $from, string $to): void
+    {
+        $movedSlots = 0;
+
+        foreach (OnCallSlot::query()->where('user_id', $from)->get() as $slot) {
+            $twin = OnCallSlot::query()
+                ->where('operator_id', $slot->operator_id)
+                ->where('weekday', $slot->weekday)
+                ->where('starts_at_time', $slot->starts_at_time)
+                ->where('ends_at_time', $slot->ends_at_time)
+                ->where('user_id', $to)
+                ->exists();
+
+            if ($twin) {
+                $slot->delete();
+
+                continue;
+            }
+
+            $slot->forceFill(['user_id' => $to])->save();
+            $movedSlots++;
+        }
+
+        $movedOverrides = 0;
+
+        foreach (OnCallOverride::query()->where('user_id', $from)->get() as $override) {
+            $twin = OnCallOverride::query()
+                ->where('operator_id', $override->operator_id)
+                ->where('starts_at', $override->starts_at)
+                ->where('ends_at', $override->ends_at)
+                ->where('user_id', $to)
+                ->exists();
+
+            if ($twin) {
+                $override->delete();
+
+                continue;
+            }
+
+            $override->forceFill(['user_id' => $to])->save();
+            $movedOverrides++;
+        }
+
+        $report->record(self::MODULE, 'On-call slots', $movedSlots);
+        $report->record(self::MODULE, 'On-call exceptions', $movedOverrides);
+    }
+
+    /**
+     * Moves the closed account's rows of a member table to the survivor; a
+     * row whose parent already lists the survivor is redundant and dropped.
+     */
+    private function moveMembers(string $table, string $parent, string $from, string $to): int
+    {
+        $moved = DB::table($table)
+            ->where('user_id', $from)
+            ->whereNotIn($parent, DB::table($table)->select($parent)->where('user_id', $to))
+            ->update(['user_id' => $to]);
+
+        return $moved + DB::table($table)->where('user_id', $from)->delete();
+    }
+
+    private function moveStageRunLists(string $from, string $to): int
+    {
+        $touched = 0;
+        $swap = static fn (array $ids): array => array_values(array_unique(array_map(
+            static fn (string $id): string => $id === $from ? $to : $id,
+            $ids,
+        )));
+
+        NoticeStageRun::query()
+            ->where(fn ($query) => $query->whereJsonContains('notified_user_ids', $from)->orWhereJsonContains('skipped_user_ids', $from))
+            ->each(function (NoticeStageRun $run) use ($swap, &$touched): void {
+                $run->notified_user_ids = $swap($run->notified_user_ids);
+                $run->skipped_user_ids = $swap($run->skipped_user_ids);
+                $run->save();
+                $touched++;
+            });
+
+        return $touched;
     }
 }

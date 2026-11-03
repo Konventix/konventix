@@ -9,23 +9,18 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
-use Konventix\Commerce\Data\OperationsNoticeData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
-use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
+use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
 use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Compliance\Audit\AuditRecorder;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
-use Konventix\Platform\Permissions\PermissionHolders;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -110,8 +105,7 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
         private readonly ActionDispatcher $dispatcher,
         private readonly ResolveCreditNoteLines $resolveCreditNoteLines,
         private readonly AuditRecorder $auditRecorder,
-        private readonly SendMessage $sendMessage,
-        private readonly PermissionHolders $permissionHolders,
+        private readonly OperationsNotices $notices,
         private readonly AdminUrl $adminUrl,
     ) {}
 
@@ -217,7 +211,10 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
 
     /**
      * ADR-0057 point 8: the operator's half. Same topic, same template and
-     * the same absolute admin link every other `NotifyOperatorsOn*` uses.
+     * the same absolute admin link every other `NotifyOperatorsOn*` uses,
+     * raised as `commerce.unit-refund-failed` on Messaging's chains (D-NTF-09,
+     * #649 AP5). Dedupe key `unit-refund-failed:{reductionId}`: one notice per
+     * reduction, however often the job behind it runs.
      */
     private function notifyOperators(
         RegistrationQuantityReduced $event,
@@ -239,32 +236,6 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
 
         $url = $this->adminUrl->to($event->brandId, 'admin.orders.show', ['order' => $order->id]);
 
-        $holders = $this->permissionHolders->userIdsWithPermission($event->brandId, Permission::ManageProducts->value);
-
-        foreach ($holders as $userId) {
-            try {
-                $this->sendMessage->handle(new SendMessageRequest(
-                    recipientId: $userId,
-                    templateKey: 'commerce.operations-notice',
-                    payload: new OperationsNoticeData(
-                        kind: OperationsNoticeKind::UnitRefundFailed,
-                        title: $title,
-                        detail: $detail,
-                        url: $url,
-                    ),
-                    brandId: $event->brandId,
-                    topicKey: 'commerce.operations',
-                    // Money owed to a payer who has already lost their
-                    // tickets is not digest material.
-                    urgent: true,
-                ));
-            } catch (RuntimeException $sendFailure) {
-                Log::warning('Unit-refund operations notice could not be sent.', [
-                    'user_id' => $userId,
-                    'order_id' => $order->id,
-                    'reason' => $sendFailure->getMessage(),
-                ]);
-            }
-        }
+        $this->notices->raiseNotice(OperationsNoticeKind::UnitRefundFailed, $event->brandId, $order->id, $event->reductionId, $title, $detail, $url);
     }
 }

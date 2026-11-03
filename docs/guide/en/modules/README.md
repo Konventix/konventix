@@ -40,6 +40,13 @@ The grouping follows the [module map](../../../architecture/module-map.md). Whet
 | [Newsletter (newsletter)](newsletter.md) | mailing lists with opt-in; still in preparation, the switch has no function yet |
 | [Extensibility (extensibility)](extensibility.md) | access for external programs through the token API |
 
+## Cross-cutting topics
+
+| Topic | what for |
+| --- | --- |
+| [Abandoned checkouts](abandoned-checkouts.md) | what an abandoned checkout is, where to find it and why it sends no mails any more (Commerce and Registration) |
+| [Notifications and on-call](../09-notifications-and-on-call.md) | chains, stages, acknowledging and the on-call roster for operational notices (Messaging, operators only) |
+
 ## Which role sees what
 
 The console's menus follow the signed-in person's roles and the modules the selected brand has switched on. What only the operator sees (brands, modules, users, roles, settlement, data requests, audit trail), and which default role is meant for what, is described in [Roles and users](../06-roles-and-users.md). On the demo brand all organisers have **Brand Admin**, some also **Operator Admin**; if a menu entry a page mentions is missing, the role is usually the reason.

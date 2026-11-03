@@ -10,6 +10,7 @@ use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
+use Konventix\Event\Events\EventConcluded;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\MediaItem;
 
@@ -198,4 +199,73 @@ it('shows the ticket image on the page when the event has one, the banner otherw
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('bannerUrl', fn (?string $url): bool => is_string($url) && str_contains($url, $banner->path)));
+});
+
+/**
+ * #650: the ticket page carries the manager's assign row while nobody holds
+ * the ticket — and for nobody else. A closed event (ADR-0092) still sends it,
+ * flagged, so the page can say the event is over instead of offering actions.
+ */
+it('hands the manager of an unassigned ticket the assign row, and a holder or a manager of a held ticket none', function (): void {
+    $brand = $this->withBrand();
+    ticketSigningKey($brand);
+    $eventId = (string) Str::ulid();
+    ticketEventSummary($brand, $eventId);
+    $manager = User::factory()->create();
+    $holder = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+
+    $open = Admission::factory()->forRegistration($registrationId)->create([
+        'event_id' => $eventId,
+        'buyer_user_id' => $manager->id,
+        'holder_user_id' => null,
+    ]);
+    $held = Admission::factory()->forRegistration($registrationId)->create([
+        'event_id' => $eventId,
+        'buyer_user_id' => $manager->id,
+        'holder_user_id' => $holder->id,
+        'state' => AdmissionState::Assigned,
+    ]);
+
+    $this->actingAs($manager)
+        ->get('/my/tickets/'.$open->id)
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('isManager', true)
+            ->where('assign.registrationId', $registrationId)
+            // Only this ticket, not the registration's other one.
+            ->where('assign.ticketCount', 1)
+            ->has('assign.admissions', 1)
+            ->where('assign.admissions.0.id', $open->id)
+            ->where('assign.eventClosed', false)
+            ->where('assign.holdsOne', false));
+
+    // The manager's own page of a ticket somebody holds: nothing to assign.
+    $this->actingAs($manager)
+        ->get('/my/tickets/'.$held->id)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('assign', null));
+
+    // Its holder is not the manager.
+    $this->actingAs($holder)
+        ->get('/my/tickets/'.$held->id)
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('isManager', false)->where('assign', null));
+});
+
+it('flags the assign row of a closed event so the page offers no action', function (): void {
+    $brand = $this->withBrand();
+    ticketSigningKey($brand);
+    $eventId = (string) Str::ulid();
+    ticketEventSummary($brand, $eventId);
+    event(new EventConcluded($eventId, $brand->id, '2026-10-20T22:00:00+00:00'));
+    $manager = User::factory()->create();
+    $admission = Admission::factory()->forRegistration((string) Str::ulid())->create([
+        'event_id' => $eventId,
+        'buyer_user_id' => $manager->id,
+        'holder_user_id' => null,
+    ]);
+
+    $this->actingAs($manager)
+        ->get('/my/tickets/'.$admission->id)
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('assign.eventClosed', true)
+            ->where('assign.admissions.0.id', $admission->id));
 });

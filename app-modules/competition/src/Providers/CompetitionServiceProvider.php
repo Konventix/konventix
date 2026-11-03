@@ -71,6 +71,7 @@ use Konventix\Competition\Hub\NextGamesCard;
 use Konventix\Competition\Hub\PrizesCard;
 use Konventix\Competition\Listeners\ClearMatchServer;
 use Konventix\Competition\Listeners\ForgetAnonymizedParticipant;
+use Konventix\Competition\Listeners\ForgetEligibilityOnRegistrationPurged;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\MoveCompetitionDataOnAccountsMerged;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
@@ -88,6 +89,7 @@ use Konventix\Competition\Listeners\RemoveLostTicketHolders;
 use Konventix\Competition\Metrics\CompetitionGauges;
 use Konventix\Competition\Metrics\CompetitionMetrics;
 use Konventix\Competition\Prizes\PrizeSponsorUsage;
+use Konventix\Competition\Proofs\ProofUploadReferences;
 use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
@@ -139,6 +141,7 @@ use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Media\UploadReferences;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -148,6 +151,7 @@ use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
+use Konventix\Registration\Events\RegistrationPurged;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationStandingAnnounced;
 use Konventix\Registration\Events\RegistrationSubmitted;
@@ -391,6 +395,11 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // switch says.
         $this->app->tag([PrizeSponsorUsage::class], SponsorUsage::TAG);
 
+        // A proof is carried by a report or score entry column, not a
+        // `MediaUsage` row: Platform's unattached-upload sweep asks here
+        // before it deletes one (#426).
+        $this->app->tag([ProofUploadReferences::class], UploadReferences::TAG);
+
         // The room subjects' per-request answers (#116). Scoped for the same
         // reason: a singleton would answer one request's rooms in the next.
         $this->app->scoped(RoomAnswerMemo::class);
@@ -521,6 +530,8 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         // backfill, for registrations that never emitted their events.
         Event::listen(RegistrationCancelled::class, [ProjectEligibilityOnRegistrationEvents::class, 'handleCancelled']);
         Event::listen(RegistrationRejected::class, [ProjectEligibilityOnRegistrationEvents::class, 'handleRejected']);
+        // D-CHK-06: a purged abandoned checkout leaves no eligibility row.
+        Event::listen(RegistrationPurged::class, ForgetEligibilityOnRegistrationPurged::class);
         Event::listen(RegistrationStandingAnnounced::class, [ProjectEligibilityOnRegistrationEvents::class, 'handleStandingAnnounced']);
 
         // Names for every participant and public page (design §10). Not

@@ -824,17 +824,24 @@ declare namespace Konventix {
                 | 'unit-refund-failed'
                 | 'sweep-cancelled-unsettled'
                 | 'legacy-payment-reversal'
-                | 'deferred-order-placed';
+                | 'deferred-order-placed'
+                | 'checkout-abandoned';
             export type OrderStatus =
                 | 'pending'
                 | 'paid'
                 | 'cancelled'
                 | 'refunded'
-                | 'payment_reversed';
+                | 'payment_reversed'
+                | 'abandoned';
             export type PaymentMethod =
                 'bank_transfer' | 'cash' | 'card_terminal' | 'other';
             export type PaymentStatus =
-                'pending' | 'succeeded' | 'failed' | 'expired' | 'reversed';
+                | 'pending'
+                | 'succeeded'
+                | 'failed'
+                | 'expired'
+                | 'reversed'
+                | 'superseded';
             export type Permission =
                 | 'commerce.view-orders'
                 | 'commerce.view-invoices'

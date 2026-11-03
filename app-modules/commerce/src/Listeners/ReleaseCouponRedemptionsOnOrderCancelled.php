@@ -10,12 +10,13 @@ use Konventix\Commerce\Actions\ExpireRegistrationOrders;
 use Konventix\Commerce\Actions\ReleaseCouponRedemptions;
 use Konventix\Commerce\Actions\WithdrawRegistrationPayable;
 use Konventix\Commerce\Events\OrderCancelled;
+use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 
 /**
  * Spec §7, ruling R9: an order cancelled because it never got paid — the
- * payment window lapsed, the registration ended first, an operator gave up a transfer nobody made — or cancelled after a
+ * payment window lapsed, the checkout was abandoned (D-CHK-01), the registration ended first, an operator gave up a transfer nobody made — or cancelled after a
  * reversal left it unpaid gives its uses back. Any other reason is an
  * operator calling off an order whose money they keep: the use stays spent.
  */
@@ -27,6 +28,9 @@ final class ReleaseCouponRedemptionsOnOrderCancelled
         WithdrawRegistrationPayable::REASON_REGISTRATION_CANCELLED,
         CancelOrderForUnpaidReversal::REASON_REVERSAL_UNPAID,
         CancelUnpaidOrder::REASON_CANCELLED_UNPAID,
+        // D-CHK-01: an abandoned checkout is called off unpaid like a lapsed
+        // window, under its own reason.
+        AbandonedCheckouts::REASON,
     ];
 
     public function __construct(private readonly ActionDispatcher $dispatcher) {}

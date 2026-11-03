@@ -397,3 +397,65 @@ it('refuses a coupon whose targets were not loaded', function (): void {
     expect(fn () => (new CouponPricer)->matches($coupon, new CouponSubject(null, null, null, null)))
         ->toThrow(LogicException::class);
 });
+
+// --- #443: paths the first round left untested -------------------------------
+
+it('gives a tied rounding cent to the line with the higher amount before the lower position', function (): void {
+    // €0.02 over net-displayed 10.00 (position 1) and 30.00 (position 2): 2 ct × 10 / 40 = 0.5 and
+    // 2 ct × 30 / 40 = 1.5 — floors 0 and 1, remainders .5 and .5, one cent left. A tie on the
+    // remainder goes to the higher line amount (rule 4), not the lower position: 0.00 and 0.02.
+    $lines = [
+        couponPricerLine('small', 1, '10.00', display: 'net'),
+        couponPricerLine('large', 2, '30.00', display: 'net'),
+    ];
+
+    $pricing = (new CouponPricer)->price($lines, [couponPricerCoupon('cents', CouponKind::AmountPerOrder, '0.02')]);
+
+    expect(couponPricerAllocations($pricing))->toBe(['cents@large' => '0.02']);
+});
+
+it('splits an order amount unevenly by what each line still costs, to the cent', function (): void {
+    // €10 over net-displayed 10.00 and 30.00 at one rate: 1000 ct × 10 / 40 = 250 and 750 exactly.
+    $lines = [
+        couponPricerLine('small', 1, '10.00', display: 'net'),
+        couponPricerLine('large', 2, '30.00', display: 'net'),
+    ];
+
+    $pricing = (new CouponPricer)->price($lines, [couponPricerCoupon('ten', CouponKind::AmountPerOrder, '10.00')]);
+
+    expect(couponPricerAllocations($pricing))->toBe(['ten@small' => '2.50', 'ten@large' => '7.50']);
+});
+
+it('caps an amount per unit at the units with the highest list price', function (int $cap, array $expected): void {
+    // cheap: 2 × 20.00 net (position 1); dear1, dear2: 1 × 50.00 net (positions 2, 3).
+    // €10 gross per unit = 10 × 100 / 119 = 8.4033 net a unit → 8.40 per discounted unit.
+    $lines = [
+        couponPricerLine('cheap', 1, '20.00', quantity: 2),
+        couponPricerLine('dear1', 2, '50.00'),
+        couponPricerLine('dear2', 3, '50.00'),
+    ];
+
+    $pricing = (new CouponPricer)->price($lines, [couponPricerCoupon('tenper', CouponKind::AmountPerUnit, '10.00', maxUnits: $cap)]);
+
+    expect(couponPricerAllocations($pricing))->toBe($expected);
+})->with([
+    'one unit: the dear line with the lower position' => [1, ['tenper@dear1' => '8.40']],
+    'three units: both dear ones, then one cheap unit' => [3, ['tenper@cheap' => '8.40', 'tenper@dear1' => '8.40', 'tenper@dear2' => '8.40']],
+]);
+
+it('caps a target price at the units with the highest list price', function (int $cap, array $expected): void {
+    // Target €11.90 gross = 10.00 net a unit: a dear unit (50.00) loses 40.00, a cheap one (20.00) 10.00.
+    $lines = [
+        couponPricerLine('cheap', 1, '20.00', quantity: 2),
+        couponPricerLine('dear1', 2, '50.00'),
+        couponPricerLine('dear2', 3, '50.00'),
+    ];
+
+    $pricing = (new CouponPricer)->price($lines, [couponPricerCoupon('target', CouponKind::TargetPrice, '11.90', maxUnits: $cap)]);
+
+    expect(couponPricerAllocations($pricing))->toBe($expected);
+})->with([
+    'two units: the dear ones only' => [2, ['target@dear1' => '40.00', 'target@dear2' => '40.00']],
+    'three units: the dear ones, then one cheap unit' => [3, ['target@cheap' => '10.00', 'target@dear1' => '40.00', 'target@dear2' => '40.00']],
+    'no cap: every unit' => [99, ['target@cheap' => '20.00', 'target@dear1' => '40.00', 'target@dear2' => '40.00']],
+]);

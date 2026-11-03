@@ -89,8 +89,9 @@ final class RegistrationCartSettlementData extends Data
     {
         return match (true) {
             // A checked-out cart whose order died (cancelled, e.g. the
-            // payment window expired, ADR-0081) is no started checkout.
-            $cart->status === CartStatus::CheckedOut && $orderStatus === OrderStatus::Cancelled => self::STATUS_EXPIRED,
+            // payment window expired, ADR-0081, or abandoned at checkout,
+            // D-CHK-01) is no started checkout.
+            $cart->status === CartStatus::CheckedOut && $orderStatus?->isCalledOff() === true => self::STATUS_EXPIRED,
             $cart->status === CartStatus::CheckedOut => self::STATUS_CHECKOUT_STARTED,
             $cart->status === CartStatus::Open && $cart->expires_at->isFuture() => self::STATUS_IN_CART,
             default => self::STATUS_EXPIRED,

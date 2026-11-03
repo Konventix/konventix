@@ -120,7 +120,11 @@ per-team routing tree) in `fleet-workloads/infrastructure/victoria-metrics/fleet
 to the `email` receiver, which names one address:
 `ops@example.org`, with `send_resolved: true` so the same
 address hears when an alert clears. That person is also the on-call for the
-sale day; there is no separate escalation contact. A second recipient is a
+sale day; there is no separate escalation contact. (The on-call roster of
+[Notification chains and on-call](#notification-chains-and-on-call-0370) pages
+people about notices raised by the application, such as a support request or a
+payment problem; it is independent of Alertmanager and does not route these
+alerts.) A second recipient is a
 comma added to that receiver's address list, in git, in the fleet-workloads
 repo — not a change this repo can make.
 
@@ -1124,6 +1128,36 @@ so a typo stops the run instead of quietly backfilling nothing.
 not a backfill, and it invalidates whatever a reader has cached, so it is
 for a changed generator and nothing else.
 
+### Uploads nobody attached — `media:prune-unattached` (0.37.0, #426)
+
+A person can upload a protected file (a competition proof) and never attach
+it; until their erasure it used to live forever. The scheduler now runs
+`media:prune-unattached` daily at 03:40 (`withoutOverlapping(60)`), and it can
+be run by hand:
+
+```
+vendor/bin/sail artisan media:prune-unattached --dry-run
+vendor/bin/sail artisan media:prune-unattached [--days=7]
+```
+
+It deletes the database row and every stored file (original and variants) of
+a media item only when all of these hold: it is `protected` (public and
+library media are never touched), it is older than the grace period, it has
+no `MediaUsage` row from any module, and no module that keeps the media id in
+a column of its own reports it as carried (Competition's proofs, through the
+`konventix.upload-references` tag; a module whose check throws counts as "carried" and
+keeps the item). The grace period is `platform.media.unattached_upload_days`
+(env `UNATTACHED_UPLOAD_DAYS`, default 7); `--days` overrides it for one run
+and must be at least 1.
+
+`--dry-run` prints the counts a real run would produce and deletes nothing.
+Every run writes one log line (`Unattached uploads pruned.` or `... counted
+(dry run).`) with `candidates`, `deleted`, `referenced`, `failed`, `grace_days`
+and `dry_run`. It walks in chunks of 200, so a backlog is safe, and it is
+idempotent: a second run finds nothing. A file that could not be deleted
+makes the run exit with failure and logs a warning with the media id; the
+row is kept and the next run retries it.
+
 ## Live hub
 
 While an event runs, a participant who has been let in at the door gets a
@@ -1451,7 +1485,11 @@ the live move does). The repair is:
 It restates every competition of every brand as it stands now, and only
 Agenda's projection listens, so it is safe to re-run at any time. A run
 that races a publish, an unpublish or a reschedule of the same tournament
-can write back the state it read a moment earlier. A second run heals that.
+can write back the state it read a moment earlier. Two cases are easy to
+miss: a cancellation that gets overwritten (the block comes back un-struck),
+and a stale restatement that brings back a block that was just withdrawn.
+A second run heals all of these, so run the command twice, or in a quiet
+period.
 **Run it once after the 0.9.1 deploy.** Until then every tournament
 published before 0.9.1 is missing from the editor's panel, because
 Agenda's read model only hears tournaments published since. The projection
@@ -1634,8 +1672,12 @@ choose again. It is in the audit log as `platform.theme-choices.reset`.
   brand theme row wins on the way forward. Re-save the theme, or delete the
   brand theme row and re-run `themes:backfill`.
 - Fonts: a lost font file falls back silently to the platform font stack
-  (re-upload the font). `storage:migrate` and `storage:doctor` do not know
-  theme fonts — fonts stay on the disk recorded in their row.
+  (re-upload the font). `storage:migrate --purpose=theme-fonts --from=… --to=…`
+  moves the font files between disks and repoints the rows (same verified
+  copy, `--delete` and `--dry-run` as for media); new uploads follow
+  `MEDIA_DISK`. `storage:doctor` checks every font row: it fails when a
+  font's disk is no longer configured or its file is missing on the disk.
+  Theme stylesheets live in the database and are not part of either command.
 - S3 disks now carry a 5 s connect timeout, so a blackholed bucket endpoint
   fails fast instead of hanging the migrate Job.
 
@@ -2336,29 +2378,42 @@ agent, the viewport, the visit buffer and the captured client error. The
 row itself stays: it is the operator's record that something was broken on
 a given release, and what is left says nothing about who reported it.
 
-### Setting up the escalation after the release (#464)
+### The escalation is a notification chain (#464, since 0.37.0)
 
-New reports no longer reach everybody at once; they climb the stages under
-**Support > Eskalation** in the operator console (operator admin only,
-`support.manage-escalation`; run `permissions:sync`, the release job does).
-Until stages are configured the fallback applies on every instance: the
-operator admins immediately, the filing brand's triage holders after four
-hours with night pause (22:00 to 08:00 in the brand's timezone), and for a
-console filing the operator admins only. After the release configure the
-stages on production (suggested: stage 1, the operator admin or a group
-"Bereitschaft", at once; stage 2 after 30 minutes, the role "Support Desk";
-stage 3 after 240 minutes, all brand admins through their role), then file one test
-report from a brand host and one from the console and check the mails and the
-"Benachrichtigt" card on the request. Requests open at deploy time do not
-escalate, and a request filed before stages were configured is not picked up
-later. A role or a group changes who is paged without editing the stages; a
-role renamed on a brand stops matching until the stage is updated (the page
-says so). Stage 1 can carry a delay of its own, counted from the opening, and
-its own night pause; a stage-1 notice that is still pending when someone
-reacts is dropped, like the later stages. `KonventixScheduleStale` only fires when the whole scheduler is
-down; a `support:escalate` that runs but fails or reaches nobody raises no
-alert, so watch the panel "Escalations per hour by stage" (a flat line while
-reports arrive is the sign) and the scheduler log.
+New reports do not reach everybody at once; they climb a ladder of stages
+until somebody reacts. Since 0.37.0 (#649, ADR-0095) the ladder is Messaging's
+notification chain for the notice type **New support request**
+(`support.request-opened`), edited at `/admin/notifications/chains` in the
+operator console (**Messaging > Notification chains**, operator admin only,
+`messaging.manage-notice-chains`; run `permissions:sync`, the release job does).
+The old page `/admin/support/escalation` redirects there with Support's type
+picked, and `support:escalate` is gone: Messaging's `messaging:advance-notices`
+fires the due stages every minute. See
+[Notification chains and on-call (0.37.0)](#notification-chains-and-on-call-0370)
+for how chains work.
+
+Nothing has to be configured again. The 0.37.0 migration copied the operator's
+groups, stages and roles and every request with a reached stage or a pending
+clock into the chain tables, so a request that was climbing keeps climbing,
+exactly once, and its "Benachrichtigt" card still shows the history. Where no
+stages were configured the default chain applies (D-ESC-08): the operator
+admins immediately, the filing brand's triage holders after four hours with
+night pause (22:00 to 08:00 in the brand's timezone), and for a console filing
+the operator admins only. The 0.36 tables `support_escalation_*` and
+`support_request_escalations` stay until 0.38.0 for a rollback and are no
+longer written.
+
+A role or a group changes who is paged without editing the stages; a role
+renamed on a brand stops matching until the stage is updated (the page says
+so). Stage 1 can carry a delay of its own, counted from the opening, and its
+own night pause; a stage-1 notice that is still pending when someone reacts is
+dropped, like the later stages. Support's notices carry no acknowledge button:
+its own reactions (seen, assigned, a reply, a state change) stop the ladder.
+`KonventixScheduleStale` only fires when the whole scheduler is down; a
+`messaging:advance-notices` that runs but fails, or a chain that reaches
+nobody, raises no alert, so watch the panel "Escalations per hour by stage" (a
+flat line while reports arrive is the sign), the scheduler log and the log line
+`A notice reached nobody at this stage`.
 
 Single-operator assumption: a console filing has no brand, so ticks and jobs
 resolve its operator through the oldest-brand fallback. That is right for one
@@ -2374,7 +2429,7 @@ theirs through a **signed link valid 30 days**, mailed in the receipt. Both
 see the report, the technical context and the **external** thread only; an
 internal note never leaves the console, and a reporter's reply arrives as an
 external message that notifies the request's assignee, or without one the
-people the reached escalation stages have notified (only those who can still
+people the reached chain stages have notified (only those who can still
 see the request; nobody while a delayed stage 1 is still pending).
 
 Mails after the receipt are gated on `contact_consent` — the "you may
@@ -2409,6 +2464,219 @@ form's own limiter, `support-report`, is a different budget.
 Nothing else revokes a link inside its 30 days, and a link grants read and
 reply on **one** report. Once the retention sweep has purged a report, its
 link answers 404 and a re-issue sends nothing.
+
+## Notification chains and on-call (0.37.0)
+
+Since 0.37.0 (#649, ADR-0095, D-NTF) Messaging owns *who is told, in which
+order and after how long* when the application raises an operational notice.
+Support's new-report escalation (#464) and all Commerce operator notices run
+through it; metric alerting (vmalert, Alertmanager) stays separate and keeps
+its own rules (D-NTF-12).
+
+**A notice type** is a kind of operational notice a module registers at boot,
+the way it registers a mail topic: a key (`support.request-opened`,
+`commerce.payment-failed`, `commerce.stock-exhausted` and so on), a label, a
+default chain, a default delivery mode and a rule for who may see the subject.
+The page lists exactly the types the modules registered. Commerce has eleven:
+the ten former operations-notice kinds (`stock-exhausted`, `payment-failed`,
+`payment-reconciled`, `payment-reversed`, `dispute-opened`, `payment-unapplied`,
+`unit-refund-failed`, `sweep-cancelled-unsettled`, `legacy-payment-reversal`,
+`deferred-order-placed`) plus `commerce.checkout-abandoned` (D-NTF-08). A
+module raises a notice with a dedupe key per subject (for example
+`payment-failed:{orderId}`), so the same problem is one notice however often it
+is reported. Admission's holder change and `messaging.dunning-notice` are not
+on chains yet.
+
+**Default chains.** Until an operator saves a chain for a type, its default
+applies; nothing has to be configured for the system to work.
+
+| Type | Stage 1 | Stage 2 |
+|---|---|---|
+| `support.request-opened` (D-ESC-08) | operator admins (`platform.access-admin`), at once | the filing brand's `support.triage-requests` holders after 240 min, night pause; none for a console filing |
+| every `commerce.*` type (D-NTF-06) | operator admins, at once | the brand's `commerce.manage-products` holders after 240 min, night pause |
+
+The night pause is 22:00 to 08:00 in the brand's timezone (Messaging's brand
+setting); a stage whose time falls in the night fires at 08:00.
+
+**Delivery modes** (D-NTF-05), chosen per type on the chains page:
+*Chain* (stage 1 at once or after its delay, further stages while nobody
+reacts), *Daily summary* (recorded and reported once a day, see below),
+*In-app only* (stage 1's people get an inbox entry at once; no mail, no push,
+no further stage) and *Off* (nothing is recorded or sent). `commerce.checkout-abandoned`
+defaults to *Daily summary*, every other type to *Chain*.
+
+**Acknowledging** (D-NTF-04). A notice without a case of its own is answered by
+acknowledging it: the **Acknowledge** button in the in-app inbox, or the signed
+link in the mail (valid 7 days, for the account it was sent to). The first
+acknowledgement stops the remaining stages and shows the other recipients
+"Acknowledged by X at HH:MM"; a second one changes nothing. Whoever may see the
+subject may acknowledge. Support's notices have no button: its own reactions
+stop the ladder.
+
+**The 08:00 summary** (D-NTF-07). For a type in *Daily summary* mode the notice
+is only recorded. `messaging:send-notice-summaries` runs hourly and, once the
+brand's clock has passed 08:00, sends one message per brand and type to the
+people of stage 1 of that type's chain; with nothing to report nothing is sent.
+A run that missed 08:00 sends at the next hour; an entry recorded after 08:00
+waits for the next morning.
+
+**The commands.** Both are scheduled in `MessagingServiceProvider` and
+dispatched as the system actor.
+
+| Command | Schedule | What it does |
+|---|---|---|
+| `messaging:advance-notices` | every minute, `withoutOverlapping` | fires every stage whose clock is due: resolves the targets, applies the recipient guard (a member who cannot see the subject is skipped and recorded), sends, writes the stage run and the audit event |
+| `messaging:send-notice-summaries` | hourly, `withoutOverlapping` | the 08:00 summary described above |
+
+Neither takes options. Both are safe to run by hand; stages and entries are
+claimed under row locks and are never sent twice.
+
+**Setting up chains and the roster after the release.** Do this on every
+instance once 0.37.0 runs:
+
+1. Run `permissions:sync` if the release job has not (it grants
+   `messaging.manage-notice-chains` to every role that held
+   `support.manage-escalation`; operator admins only, never a brand role).
+2. Open `/admin/notifications/chains` (**Messaging > Notification chains**).
+   Support's chain was carried over from 0.36; check it.
+3. Create the **notice groups** you want to reuse (for example "Sale day
+   team") and, for each Commerce type that matters, set the stages. A sensible
+   production start for the payment types: stage 1 the on-call roster, at
+   once; stage 2 the group or the role "Brand Admin" after 30 minutes; stage 3
+   after 240 minutes with night pause. Without this, real payment problems
+   reach only the operator admins until the 240-minute stage.
+4. Open `/admin/notifications/on-call` (**Messaging > On call**), enter the
+   weekly pattern, add exceptions for swaps, holidays and event weekends, and
+   read the *Gaps* card for the next 7 days.
+5. Put the stage targets "Whoever is on call" into the chains that should page
+   the roster.
+6. File one test support report from a brand host and check the mails and the
+   "Benachrichtigt" card, then trigger one Commerce notice on staging (a real
+   failed payment, see the first check below).
+
+**The roster** (D-NTF-10) is one plan per operator, without areas: a weekly
+pattern (weekday, start, end, people; a slot that ends at or before its start
+runs past midnight) plus exceptions (a swap, a holiday; an exception without a
+person is an explicit gap, at most 366 days). An exception replaces the
+pattern in its range. The roster is resolved when a stage fires, so a change
+applies to the next stage, not to stages already sent.
+
+**The on-call gap** (D-NTF-11). If nobody is on call when a stage with the
+roster target fires, the stage counts as reached with nobody notified, the
+timeline records "Nobody was on call; the next stage followed at once", and
+the next stage is due immediately. The chains page warns about a stage that
+notifies nobody at all, the roster page about gaps in the next 7 days, and the
+log has `A notice reached nobody at this stage`. A chain that ends in a gap
+reaches nobody: always end a chain on a stage that has people.
+
+**The timezone rule.** A notice's wall clock (the night pause, the 08:00
+summary) is the *brand's* timezone; a notice without a brand uses the
+application zone. The roster has one clock per operator: the timezone most of
+the operator's brands share (the oldest brand's wins a tie, the application
+zone without brands); the roster page prints it next to the grid. The scheduler
+itself, and so every `dailyAt`, runs on the application timezone.
+
+**Rolling back.** The previous image works: the migrations are additive and the
+Support tables stay until 0.38.0. Notices raised since 0.37.0 are then simply
+no longer advanced.
+
+## Abandoned checkouts (0.37.0)
+
+Since 0.37.0 (#649, ADR-0094, D-CHK) a buyer who opens a checkout and walks
+away no longer produces an order that was "cancelled", urgent mails to every
+admin and mails to themselves.
+
+**The status.** The checkout-grace sweep (`commerce:expire-carts`; the legacy
+direct-order sweep `commerce:expire-registration-orders` keeps `cancelled`)
+ends a pending cart order as
+`abandoned` (label "Checkout abandoned") instead of `cancelled` when there is
+no invoice and no credit note, no payment a person booked or waits to book, no
+money (succeeded, reversed or unapplied), and every hosted attempt ended with
+an abandon reason (Stripe `checkout_expired`, Mollie `expired`/`canceled`,
+Unzer `canceled`, or `superseded` when the buyer started a new session) or
+there was none. A real failure (Stripe `async_payment_failed`, Mollie `failed`)
+stays `cancelled` and still pages the chain. An abandon raises
+`PaymentAttemptAbandoned`, never `PaymentFailed`, and counts in its own metric.
+
+**No mails.** No buyer mail for an abandon (`commerce.payment-failed`,
+`registration.cancelled` for `cart_expired`/`cart_line_removed` on a registration
+that was never paid), no `registration.submitted` before an instant payment, no
+`commerce.order-confirmation` for a hosted PSP, and no staff notice per
+abandon. A real failure mails the buyer at most once per order. Staff get the
+`commerce.checkout-abandoned` daily summary at 08:00 (count, total, buyers with
+at least two abandoned checkouts or three payment attempts and no purchase
+since, a link to the filter), and none on a day without abandons.
+
+**The lists.** Commerce > Orders hides abandoned checkouts by default; the
+toolbar filter **Orders > Abandoned checkouts** (`?view=abandoned`) shows them.
+"My orders" hides them behind a link. The registration list hides the never-paid
+registrations a cart ended, and its filter **Checkout > Abandoned checkouts**
+(`?checkout=abandoned`) shows them. Statistics do not count either as cancelled.
+
+**Retention and the purge jobs** (D-CHK-06). Thirty days after the checkout was
+abandoned, two daily jobs delete it. Thirty days lie past the 7-day window in
+which the payment reconciliation still asks the provider about a pending
+attempt, so late money finds its order first.
+
+| Command | Schedule | Deletes |
+|---|---|---|
+| `commerce:purge-abandoned-checkouts` | daily 03:17 | the order, its lines and discount rows, payment attempts, the cart and its lines; each deletion audited as `commerce.order.abandoned-checkout-purged` |
+| `registration:purge-abandoned` | daily 03:40 | the never-paid registrations a cart ended (`cart_expired`/`cart_line_removed`), 30 days after `cancelled_at`, then announces `RegistrationPurged` so Admission, Commerce, Competition, Resources and Community drop their projection rows |
+
+Neither takes options. Exclusions: nothing is deleted if money arrived (even
+unapplied), an invoice or credit note exists, a coupon use is not plainly
+given back, or (registrations) the registration was ever confirmed or invoiced.
+Both re-check these under lock, so a late payment saves the row.
+
+**Rollout step, once per instance.** After the 0.37.0 migrations, move the
+orders the old sweep cancelled:
+
+```sh
+php artisan commerce:reclassify-abandoned-orders --dry-run   # lists them, changes nothing
+php artisan commerce:reclassify-abandoned-orders             # moves them to abandoned
+```
+
+The dry run prints a table (order id, reference, brand, total, placed at) and
+"Dry run: N order(s) would move to abandoned". It is idempotent: a second real
+run moves nothing. On production exactly four orders are expected (references
+`VGZMSEGS`, `9R1RC1KP`, `F92AZ4B3`, `SCKQBH5G`); anything else is a reason to
+stop and look. The command is audited and runs as the system actor.
+
+**Verification queries** (read-only, run against a replica or in a read-only
+transaction; no application command writes through them).
+
+```sql
+-- Operator notices by kind and recipient count
+select payload->>'kind' kind, channel, count(*) n, count(distinct recipient_id) recipients,
+       min(created_at), max(created_at)
+from messaging_messages where template_key = 'commerce.operations-notice'
+group by 1, 2 order by 1, 2;
+
+-- Reported orders with their payment attempts
+with n as (
+  select distinct substring(payload->>'url' from '/orders/([0-9a-z]{26})') order_id
+  from messaging_messages where template_key = 'commerce.operations-notice' and channel = 'mail'
+)
+select right(o.id, 8) ref, o.status, o.total_gross, o.created_at, p.status, p.failure_reason,
+       p.created_at, p.failed_at
+from n join orders o on o.id = n.order_id left join payments p on p.order_id = o.id
+order by o.created_at, p.created_at;
+
+-- Buyer mails about an abandon
+select template_key, payload->>'cancelReason' reason, count(*), count(distinct recipient_id)
+from messaging_messages
+where template_key in ('registration.cancelled', 'commerce.payment-failed')
+group by 1, 2;
+
+-- Order status mix (after 0.37.0: abandoned instead of cancelled)
+select status, count(*) from orders where legacy_source is null group by 1;
+```
+
+Expected a week after the rollout: no new `commerce.operations-notice` rows
+caused by abandons, and no new `registration.cancelled` or
+`commerce.payment-failed` rows with reason `cart_expired`, `cart_line_removed`
+or an abandon reason. To follow the clocks, count open chain notices:
+`select notice_type, stage_reached, count(*) from messaging_notices where acknowledged_at is null and next_stage_at is not null group by 1, 2;`
 
 ## GameOps
 
@@ -3308,7 +3576,11 @@ the warning log line names the event id prefix, never the body.
 ### KonventixGameOpsSpawnpointSilent
 
 The instance Spawnpoint posts to has had no Spawnpoint webhook for 30
-minutes while matches are live. Webhooks come only when a lease changes
+minutes while matches are live **on Spawnpoint servers**. Matches on a
+static catalogue server or one the desk attached by hand never produce a
+Spawnpoint webhook, so they do not count (the `provisioner` label of
+`konventix_game_ops_sessions` is `spawnpoint`, `static`, `manual`, or `none`
+while no deployment holds a server). Webhooks come only when a lease changes
 phase, so one long final with nothing else going on can fire this —
 otherwise matches end and start often enough that half an hour of silence
 means delivery broke (Spawnpoint's webhook URL, the NetworkPolicy, the

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Messaging\Http\Controllers\NoticeAcknowledgementController;
 use Konventix\Messaging\Http\Controllers\NotificationPreferencesController;
 use Konventix\Messaging\Http\Controllers\NotificationsController;
 use Konventix\Messaging\Http\Controllers\PushSubscriptionsController;
@@ -44,12 +45,34 @@ Route::middleware(['auth'])->group(function (): void {
     Route::delete('notifications/{notification}/archive', [NotificationsController::class, 'unarchive'])
         ->name('notifications.unarchive');
 
+    // #649 AP3 (D-NTF-04): acknowledging a notice from the inbox (by row)
+    // and from its timeline (by notice).
+    Route::post('notifications/{notification}/acknowledge', [NoticeAcknowledgementController::class, 'acknowledgeFromInbox'])
+        ->name('notifications.acknowledge');
+    Route::post('notices/{notice}/acknowledge', [NoticeAcknowledgementController::class, 'acknowledge'])
+        ->name('messaging.notices.acknowledge');
+
     // Web-push device subscriptions (ADR-0041 point 7): registered from
     // the notification settings page after the permission grant.
     Route::post('push-subscriptions', [PushSubscriptionsController::class, 'store'])
         ->name('push-subscriptions.store');
     Route::delete('push-subscriptions', [PushSubscriptionsController::class, 'destroy'])
         ->name('push-subscriptions.destroy');
+});
+
+/*
+ * The acknowledgement link of a notice mail (#649 AP3, D-NTF-04): signed per
+ * recipient and relative (`NoticeLinks`), because it is minted in a worker
+ * and opens on the console's host. No session needed — the signature names
+ * the account. The GET only shows the button; the POST acknowledges.
+ */
+Route::middleware(['signed:relative', 'throttle:60,1'])->group(function (): void {
+    Route::get('notices/{notice}/acknowledge/{user}', [NoticeAcknowledgementController::class, 'show'])
+        ->whereUlid('user')
+        ->name('messaging.notices.acknowledge.show');
+    Route::post('notices/{notice}/acknowledge/{user}', [NoticeAcknowledgementController::class, 'store'])
+        ->whereUlid('user')
+        ->name('messaging.notices.acknowledge.store');
 });
 
 /*

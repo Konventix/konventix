@@ -701,6 +701,60 @@ after the first staging run stopped half way (#644).
 | D-DEMO-08 | A live scheduler | **The showcase refuses while a scheduler runs on the instance** (operator 2026-10-26): the scheduler acts on the real clock while the seed works under its travelled one, and on staging it closed a competition signup mid-run. "Runs" is the heartbeat of `health:schedule-check-heartbeat` younger than three minutes. On a cluster the scheduler role is paused for the run (`kubectl -n <ns> scale deploy konventix-scheduler --replicas=0`, seed, `--replicas=1`); `--ignore-scheduler` skips the check where the operator knows it is safe (a local `composer dev`). | 0.36.1, #644 |
 | D-DOC-01 | Module introductions | **User-facing pages `docs/guide/{de,en}/modules/<module>.md`, mirrored one to one,** each ending with "Auf der Demo-Brand ausprobieren" / "Try it on the demo brand"; the README links them. | 0.36.0, #630 |
 
+## Round 20 — abandoned checkouts and notification chains (2026-11-02, operator interview)
+
+Source: operator interview of 2026-11-02 and GitLab #649. A read-only look at
+one production instance (2026-10-14 to 2026-11-02) found 26 orders, 22 paid and
+4 cancelled, and all 4 cancellations were abandoned Stripe checkouts. They
+produced 119 urgent operator mails and 119 in-app notices to 17 people, plus
+buyer mails ("payment failed", "registration cancelled") for people who had
+only clicked a ticket type; one buyer was mailed about an order they had
+replaced with a paid one two minutes later. It is the pattern Support had
+before #464 (68 mails to 17 admins on 2026-10-14), and Commerce fans out to
+every role holder at nine places for ten notice kinds (`OperationsNoticeKind`).
+The operator's answer has two halves: an abandoned checkout is not an order and
+not a payment failure (D-CHK, ADR-0094), and operator notices belong to
+Messaging as chains with an on-call plan (D-NTF, ADR-0095). Release **0.37.0**,
+everything in one go.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CHK-01 | Terminal state `abandoned` | **A separate end state "Checkout abandoned", distinct from `cancelled`.** The grace-period sweep sets it when the order is `pending`, has no successful payment, no invoice and no payment booked by a person (ADR-0081, #619), and every payment attempt ended with an abandon reason (Stripe `checkout_expired`, Mollie `expired`/`canceled`, Unzer `canceled`, `superseded`) or there was none. A real failure (Stripe `async_payment_failed`, Mollie `failed`) still ends as `cancelled`, as today. | 0.37.0, #649 |
+| D-CHK-02 | An abandon is not a payment failure | **Abandon reasons no longer raise `PaymentFailed` but `PaymentAttemptAbandoned`:** no buyer mail, no operator notice, its own metric. When the buyer starts a new session for the same order, the previous attempt becomes `superseded` (Stripe: the session is ended actively through the API; Mollie and Unzer: only marked). | 0.37.0, #649 |
+| D-CHK-03 | No buyer mails on abandon | **No `commerce.payment-failed` for abandon reasons; no `registration.cancelled` for `cart_expired` / `cart_line_removed` when the registration was never paid.** A real failure mails the buyer at most once per order. | 0.37.0, #649 |
+| D-CHK-04 | No mail before an instant payment | **`registration.submitted` is not sent when the next step is `pay`** (`on_payment` + `instant`); **`commerce.order-confirmation` is not sent for hosted PSPs** (Stripe, Mollie, Unzer). After the payment both of today's mails stay (`registration.confirmed`, `commerce.invoice-paid`). Invoice, bank transfer, on-site and approval flows are unchanged. | 0.37.0, #649 |
+| D-CHK-05 | Hidden by default | **The admin order list, "My orders" and the registration lists hide abandoned checkouts** (and the never-paid registrations ended by the cart) by default; a filter "Abandoned checkouts" shows them. Statistics do not count them as cancelled; the metric counts them separately. | 0.37.0, #649 |
+| D-CHK-06 | Retention of 30 days | **Deleted daily after 30 days.** Commerce deletes the order, its lines, discount lines, payment attempts, cart and cart lines. Registration deletes the matching never-paid registrations and announces `RegistrationPurged`; the projections clean up. Nothing is deleted once money arrived (also unapplied), an invoice or a credit note exists. 30 days is above the 7-day window of the payment reconciliation (`PENDING_MAX_AGE_DAYS`). | 0.37.0, #649 |
+| D-CHK-07 | Existing data | **An idempotent one-off command (with `--dry-run`) moves cancelled cart orders that meet D-CHK-01 and have neither invoice nor credit note to `abandoned`.** On the production instance that is exactly the four known orders. | 0.37.0, #649 |
+| D-NTF-01 | Who owns chains | **Messaging owns notification chains** (stages, groups, targets, the clock with night pause, stop on reaction, once per stage, recipient guard, audit, history). The Support escalation (#464) moves there and its behaviour stays: D-ESC-01..12 remain valid. | 0.37.0, #649 |
+| D-NTF-02 | Notice types | **Modules register notice types with Messaging, like topics:** key, label, topic, template, default chain, default delivery mode, a contract for visibility ("who may see the case"), reaction and payload. Payload and texts stay with the module (ADR-0048 point 3). Messaging reads no foreign tables (ADR-0004). | 0.37.0, #649 |
+| D-NTF-03 | Scope of a chain | **Chains are kept per operator and notice type;** a stage may optionally be limited to brands. | 0.37.0, #649 |
+| D-NTF-04 | Reaction is acknowledging | **For notices without a case of their own, the reaction is "acknowledge":** a button in the in-app inbox, on the admin page and as a signed link in the mail. The first acknowledgement stops further stages and is visible to the other recipients ("acknowledged by X at HH:MM"). Support keeps its reactions (seen, assigned, reply, state change). | 0.37.0, #649 |
+| D-NTF-05 | Delivery mode | **Per notice type:** `chain` (at once, or after the stage delay) · `daily summary` · `in-app only` · `off`. | 0.37.0, #649 |
+| D-NTF-06 | Default chain for Commerce notices | **Without configuration (like D-ESC-08):** stage 1 = holders of `platform.access-admin` of the operator, at once; stage 2 = holders of `commerce.manage-products` of the brand, after 240 min, with night pause. | 0.37.0, #649 |
+| D-NTF-07 | Daily summary | **Sent at 08:00 in the brand's time zone to the people of stage 1 of that notice type's chain;** it is skipped when there is nothing to report. | 0.37.0, #649 |
+| D-NTF-08 | New notice type `commerce.checkout-abandoned` | **Default delivery mode `daily summary`:** count, total, the list of buyers with repeated abandons and no later purchase (at least 2 abandoned checkouts or at least 3 payment attempts) and a link to the filter. No single notice for repeated abandons. | 0.37.0, #649 |
+| D-NTF-09 | Scope of the switch | **Support and all 10 Commerce notice types** (StockExhausted, PaymentFailed, PaymentReconciled, PaymentReversed, DisputeOpened, PaymentUnapplied, UnitRefundFailed, SweepCancelledUnsettled, LegacyPaymentReversal, DeferredOrderPlaced). Admission (`AuthorizesHolderChange`) and `messaging.dunning-notice` follow in an issue of their own. | 0.37.0, #649 |
+| D-NTF-10 | On-call plan in Messaging | **One plan per operator, without areas:** a weekly pattern (weekday, start, end, people) plus exceptions (swap, holiday, event weekend). A new stage target "on call" is resolved when the stage fires. | 0.37.0, #649 |
+| D-NTF-11 | A gap in the plan | **When nobody is on call the stage counts as reached with nobody notified.** That is logged in the history and the next stage follows at once. The stage's night pause also applies to the target "on call" (a switch per stage, like D-ESC-04). | 0.37.0, #649 |
+| D-NTF-12 | Independent of metric alerting | **Independent of the alerting in VictoriaMetrics/vmalert,** which gets rules and chains of its own; the alert of D-SUP-10 stays. | 0.37.0, #649 |
+| D-NTF-13 | Release | **All of it in 0.37.0, no earlier patch.** Production after the staging test and on the operator's go, also during the SX31 sale (until 2026-11-20). | 0.37.0, #649 |
+
+ADR-0094 records D-CHK (amends ADR-0047 and ADR-0057 point 9); ADR-0095 records
+D-NTF (amends ADR-0041, replaces the Support-only model of the design of
+2026-10-15).
+
+## Round 21 — tests across module boundaries (2026-11-02, operator)
+
+Source: operator decision of 2026-11-02 while reviewing #321 (MR !239). The
+ADR-0004 guard in `tests/Unit/ArchitectureTest.php` never read a test file,
+because Pest files declare no namespace. Switching it on would have flagged
+1051 existing imports in 560 test files. The operator settled the rule instead.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-PLT-25 | Tests and module boundaries | **Tests are exempt from the ADR-0004 import rules:** integration tests may build state through other modules' factories, models and enums. The exemption is explicit, by path, in `ArchitectureTest`, which takes a file's module from its path; the import guards judge `src/` only, and a guard test fails if any `src/` file is unscanned or mis-attributed. ADR-0004 amended; rule in `.ai/rules/src.md`. | 0.37.0, #321 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

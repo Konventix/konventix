@@ -59,6 +59,8 @@ const props = defineProps<{
     managerHoldsOne: boolean;
     eventClosed: boolean;
     error?: string;
+    /** False on the ticket page itself, where a link back to the same ticket would be noise (#650). */
+    hideTicketLink?: boolean;
 }>();
 
 const inviting = ref(false);
@@ -246,6 +248,7 @@ async function copyInviteLink(): Promise<void> {
 
             <span class="flex flex-wrap items-center gap-2">
                 <Link
+                    v-if="!props.hideTicketLink"
                     :href="
                         TicketPageController.show.url({
                             admission: props.admission.id,

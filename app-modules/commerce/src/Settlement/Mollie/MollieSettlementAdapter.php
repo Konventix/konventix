@@ -14,6 +14,7 @@ use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\CheckoutRedirect;
 use Konventix\Commerce\Settlement\ProvidesHostedCheckout;
 use Konventix\Commerce\Settlement\SettlementAdapter;
+use Konventix\Commerce\Settlement\SupersededAttempts;
 use LogicException;
 use Mollie\Api\Exceptions\ApiException as MollieApiException;
 use Mollie\Api\Exceptions\MollieException;
@@ -79,6 +80,10 @@ final class MollieSettlementAdapter implements ProvidesHostedCheckout, Settlemen
             // Mollie refunds against the same id that correlates webhooks.
             'provider_transaction_id' => $created->id,
         ])->save();
+
+        // D-CHK-02 (#649): only once the new payment exists at Mollie, so a
+        // refusal above leaves the older attempt as it was.
+        app(SupersededAttempts::class)->supersedeOlderThan($payment);
 
         return new CheckoutRedirect(paymentId: $payment->id, url: $created->checkoutUrl);
     }
