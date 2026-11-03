@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\ProgrammeEntryKind;
+use Konventix\Agenda\Hub\NowNextCard;
 use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\Track;
@@ -13,6 +14,8 @@ use Konventix\Agenda\Programme\NowNext;
 use Konventix\Agenda\Programme\ProgrammeBuilder;
 use Konventix\Competition\Events\CompetitionCancelled;
 use Konventix\Competition\Events\CompetitionUnpublished;
+use Konventix\Identity\Models\User;
+use Konventix\Platform\Data\ActiveEventData;
 
 /**
  * Selected competitions in the programme and on the "Jetzt / Gleich" card
@@ -280,4 +283,43 @@ it('answers now and next across items and competitions', function (): void {
         ->and($answer['now']?->endsAt)->toBeNull()
         ->and($answer['next']?->title)->toBe('Siegerehrung')
         ->and($answer['next']?->kind)->toBe(ProgrammeEntryKind::Item);
+});
+
+/**
+ * #337 (M4): `NowNextCard` hands the event's slug on to `NowNext`, and the
+ * competition block builds its page link from it. Dropping that one
+ * argument leaves every other test green and takes the link off the hub
+ * card, so the card is driven end to end here, under the slug the
+ * projected summary holds.
+ */
+it('links the hub card\'s competition block under the event slug', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $event = agendaPublishedEvent($brand);
+    $competitionId = agendaPublishedCompetition($brand, $event->getKey(), ['startsAt' => '2026-11-20T14:00:00Z']);
+    agendaSelect($event->getKey(), $competitionId);
+
+    // 15:30 local; the open-ended block began at 15:00 and is running.
+    CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-20T14:30:00Z'));
+
+    try {
+        $card = app(NowNextCard::class)(
+            new ActiveEventData(
+                eventId: $event->getKey(),
+                eventSlug: 'agenda-testcon',
+                eventName: 'Agenda Testcon',
+                admissionId: (string) Str::ulid(),
+                dayLabel: null,
+                admittedAt: '2026-11-20T09:00:00+00:00',
+                windowEndsAt: null,
+                onSite: true,
+            ),
+            User::factory()->create(),
+        );
+    } finally {
+        CarbonImmutable::setTestNow();
+    }
+
+    expect($card->now?->itemId)->toBe($competitionId)
+        ->and($card->now?->url)->toBe('/events/agenda-testcon/tournaments/rocket-league-2v2');
 });

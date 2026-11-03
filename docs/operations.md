@@ -1451,7 +1451,11 @@ the live move does). The repair is:
 It restates every competition of every brand as it stands now, and only
 Agenda's projection listens, so it is safe to re-run at any time. A run
 that races a publish, an unpublish or a reschedule of the same tournament
-can write back the state it read a moment earlier. A second run heals that.
+can write back the state it read a moment earlier. Two cases are easy to
+miss: a cancellation that gets overwritten (the block comes back un-struck),
+and a stale restatement that brings back a block that was just withdrawn.
+A second run heals all of these, so run the command twice, or in a quiet
+period.
 **Run it once after the 0.9.1 deploy.** Until then every tournament
 published before 0.9.1 is missing from the editor's panel, because
 Agenda's read model only hears tournaments published since. The projection
