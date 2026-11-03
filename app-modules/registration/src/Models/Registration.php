@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 use Konventix\Registration\Database\Factories\RegistrationFactory;
+use Konventix\Registration\Enums\CartHoldEnded;
 use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationStatus;
 
@@ -131,6 +133,59 @@ class Registration extends Model
     public function quotaUnits(): int
     {
         return $this->quota_units ?? $this->quantity;
+    }
+
+    /**
+     * An abandoned checkout (D-CHK-05): a registration a cart hold ended
+     * (`cart_expired` / `cart_line_removed`) before anybody paid, confirmed
+     * or invoiced it. It was never a purchase, so lists hide it by default
+     * and the figures do not count it as cancelled; it is also the only
+     * thing `registration:purge-abandoned` may delete (D-CHK-06).
+     *
+     * Everything is read off Registration's own fields — it cannot see
+     * admissions or orders (ADR-0004). `confirmed_at`, `invoiced_at` and
+     * `payment_status` together say "no money, no ticket, no invoice, ever":
+     * a registration that was once confirmed keeps `confirmed_at` after a
+     * later cancellation, so it can never match.
+     *
+     * @param  Builder<Registration>  $query
+     */
+    public function scopeAbandonedCheckout(Builder $query): void
+    {
+        $query->where('registrations.status', RegistrationStatus::Cancelled)
+            ->whereIn('registrations.reason_code', self::cartHoldReasonCodes())
+            ->whereNull('registrations.confirmed_at')
+            ->whereNull('registrations.invoiced_at')
+            ->whereNotIn('registrations.payment_status', [PaymentStatus::Paid, PaymentStatus::Overdue]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function cartHoldReasonCodes(): array
+    {
+        return array_map(fn (CartHoldEnded $case): string => $case->value, CartHoldEnded::cases());
+    }
+
+    /**
+     * The complement of {@see self::scopeAbandonedCheckout()}: what the
+     * lists and figures show by default (D-CHK-05).
+     *
+     * @param  Builder<Registration>  $query
+     */
+    public function scopeWithoutAbandonedCheckout(Builder $query): void
+    {
+        // Written out rather than `whereNot(abandonedCheckout)`: `reason_code`
+        // is nullable, and `NOT (NULL IN (...))` is NULL, which would hide
+        // every ordinary registration from the list.
+        $query->where(function (Builder $inner): void {
+            $inner->where('registrations.status', '!=', RegistrationStatus::Cancelled)
+                ->orWhereNull('registrations.reason_code')
+                ->orWhereNotIn('registrations.reason_code', self::cartHoldReasonCodes())
+                ->orWhereNotNull('registrations.confirmed_at')
+                ->orWhereNotNull('registrations.invoiced_at')
+                ->orWhereIn('registrations.payment_status', [PaymentStatus::Paid, PaymentStatus::Overdue]);
+        });
     }
 
     /**

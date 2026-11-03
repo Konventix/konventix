@@ -98,6 +98,16 @@ final class MailOnRegistrationSubmitted implements ShouldQueue
             return;
         }
 
+        // D-CHK-04: a type that confirms on payment with an instant
+        // settlement sends the registrant straight to the checkout. The
+        // submission is only a cart line until the money arrives, and
+        // payment confirms it — `registration.confirmed` is the one mail
+        // such a registration gets. Mailing "you still need to pay" here
+        // was the first of several mails to a buyer who may never pay.
+        if ($nextStep === 'pay') {
+            return;
+        }
+
         $this->mailer->send($registration, 'registration.submitted', new RegistrationMailData(
             ...$this->mailer->commonFields($registration),
             nextStep: $nextStep,

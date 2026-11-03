@@ -21,6 +21,11 @@ use Konventix\Registration\Models\Registration;
  * `firstOrFail()` answers 404 for both (R4, §5 #1). An actor that is not a
  * person owns no registrations.
  *
+ * The list leaves out abandoned checkouts (D-CHK-05): a spot the buyer
+ * never paid for, ended by the cart, is not something they registered for.
+ * A lookup by id still finds them — a link to one must not turn into a
+ * false "not found".
+ *
  * Optional first argument: one registration's id. The type and this
  * module's event summary come eager-loaded — the list and the page name
  * both, and a page costs two keyed reads however long the list.
@@ -48,6 +53,8 @@ final class MyRegistrationsQuery implements Query
 
         if (is_string($registrationId)) {
             $query->whereKey($registrationId);
+        } else {
+            $query->withoutAbandonedCheckout();
         }
 
         return $query;

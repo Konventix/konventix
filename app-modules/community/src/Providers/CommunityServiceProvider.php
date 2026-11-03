@@ -41,6 +41,7 @@ use Konventix\Community\Listeners\ProjectEventParticipation;
 use Konventix\Community\Listeners\ProjectEventSummary;
 use Konventix\Community\Listeners\RecordGameChatLine;
 use Konventix\Community\Listeners\RecordMatchTimeline;
+use Konventix\Community\Listeners\RemoveEventParticipationOnRegistrationPurged;
 use Konventix\Community\Metrics\CommunityMetrics;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Presence\ConnectionState;
@@ -90,6 +91,7 @@ use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Users\ProfileLinks;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
+use Konventix\Registration\Events\RegistrationPurged;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Registration\Events\RegistrationSubmitted;
 
@@ -291,6 +293,8 @@ class CommunityServiceProvider extends ModuleServiceProvider
         Event::listen(RegistrationConfirmed::class, ProjectEventParticipation::class);
         Event::listen(RegistrationCancelled::class, ProjectEventParticipation::class);
         Event::listen(RegistrationRejected::class, ProjectEventParticipation::class);
+        // D-CHK-06: the row of a purged abandoned checkout goes with it.
+        Event::listen(RegistrationPurged::class, RemoveEventParticipationOnRegistrationPurged::class);
         Event::listen(ParticipantAdmitted::class, ProjectAdmissionBadge::class);
         Event::listen(ParticipantPresenceChanged::class, ProjectAdmissionBadge::class);
         Event::listen(ParticipantHubAccessEnded::class, ProjectAdmissionBadge::class);

@@ -66,6 +66,7 @@ use Konventix\Registration\Blocks\TicketStatsBlock;
 use Konventix\Registration\Console\AnnounceRegistrationOwnershipCommand;
 use Konventix\Registration\Console\AnnounceRegistrationStandingCommand;
 use Konventix\Registration\Console\ExpireWaitlistOffersCommand;
+use Konventix\Registration\Console\PurgeAbandonedRegistrationsCommand;
 use Konventix\Registration\Data\EventAttendeesData;
 use Konventix\Registration\Data\PublicOfferData;
 use Konventix\Registration\Enums\Permission;
@@ -802,7 +803,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
-        $this->commands([ExpireWaitlistOffersCommand::class, AnnounceRegistrationOwnershipCommand::class, AnnounceRegistrationStandingCommand::class]);
+        $this->commands([ExpireWaitlistOffersCommand::class, AnnounceRegistrationOwnershipCommand::class, AnnounceRegistrationStandingCommand::class, PurgeAbandonedRegistrationsCommand::class]);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // `withoutOverlapping()` (#8), the guard Commerce's
@@ -817,6 +818,10 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             // out of nothing and the queue over-promises it.
             // Offset from the other sweeps and from the minute and five-minute jobs (E23).
             $schedule->command('registration:expire-waitlist-offers')->cron('13,28,43,58 * * * *')->withoutOverlapping();
+
+            // D-CHK-06: abandoned checkouts are kept thirty days, then go.
+            // Off the quarter-hour sweeps and the minute jobs.
+            $schedule->command('registration:purge-abandoned')->dailyAt('03:40')->withoutOverlapping();
         });
     }
 

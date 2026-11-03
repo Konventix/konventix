@@ -68,6 +68,7 @@ use Konventix\Registration\Events\RegistrationApproved;
 use Konventix\Registration\Events\RegistrationAwaitingDeferredSettlement;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
+use Konventix\Registration\Events\RegistrationPurged;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Events\RegistrationRejected;
 use Konventix\Resources\Blocks\PublicSeatplanBlock;
@@ -115,6 +116,7 @@ use Konventix\Resources\Listeners\ReduceSeatClaimOnRegistrationQuantityReduced;
 use Konventix\Resources\Listeners\ReleaseBookingOnAdmissionRevoked;
 use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationCancelled;
 use Konventix\Resources\Listeners\ReleaseBookingsOnRegistrationRejected;
+use Konventix\Resources\Listeners\RemoveSeatingOnRegistrationPurged;
 use Konventix\Resources\Metrics\ResourcesGauges;
 use Konventix\Resources\Metrics\ResourcesMetrics;
 use Konventix\Resources\Models\Plan;
@@ -536,6 +538,10 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         // above are.
         Event::listen(RegistrationQuantityReduced::class, ReduceSeatClaimOnRegistrationQuantityReduced::class);
         Event::listen(RegistrationRejected::class, ReleaseBookingsOnRegistrationRejected::class);
+
+        // D-CHK-06: bookings, claims and reminders of a purged abandoned
+        // checkout. Ungated, like the releases above.
+        Event::listen(RegistrationPurged::class, RemoveSeatingOnRegistrationPurged::class);
 
         Event::listen(EventCreated::class, [ProjectEventWindow::class, 'handleCreated']);
         Event::listen(EventRescheduled::class, [ProjectEventWindow::class, 'handleRescheduled']);
