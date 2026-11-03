@@ -78,14 +78,14 @@ it('renders the page with the zone, the grouped slots, the exceptions, who is on
         ->where('slots.0.members', fn ($members): bool => collect($members)->pluck('id')->sort()->values()->all() === collect([$this->a->id, $this->b->id])->sort()->values()->all())
         ->where('slots.1.endsAt', '06:00')
         ->has('overrides', 1)
-        ->where('overrides.0.startsAt', '2026-10-20 10:00')
+        ->where('overrides.0.startsAt', '2026-10-20T10:00:00+02:00')
         ->where('overrides.0.member', null)
         ->where('overrides.0.note', 'Event weekend')
         ->where('overrides.0.active', false)
         ->where('onCall.members', fn ($members): bool => collect($members)->pluck('id')->sort()->values()->all() === collect([$this->a->id, $this->b->id])->sort()->values()->all())
         ->where('onCall.overridden', false)
-        ->where('onCall.asOf', '2026-10-14 14:00')
-        ->where('gaps.0.startsAt', '2026-10-14 15:00')
+        ->where('onCall.asOf', '2026-10-14T14:00:00+02:00')
+        ->where('gaps.0.startsAt', '2026-10-14T15:00:00+02:00')
         ->has('gaps'));
 });
 

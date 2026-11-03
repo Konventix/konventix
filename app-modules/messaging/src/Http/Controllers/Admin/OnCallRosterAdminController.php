@@ -20,8 +20,8 @@ use Konventix\Messaging\Data\OnCallPatternInputData;
 use Konventix\Messaging\Data\OnCallSlotData;
 use Konventix\Messaging\Data\OnCallSlotInputData;
 use Konventix\Messaging\Models\OnCallOverride;
-use Konventix\Messaging\Models\OnCallSlot;
 use Konventix\Messaging\Notices\StoredOnCallRoster;
+use Konventix\Messaging\Queries\OnCallPatternQuery;
 use Konventix\Messaging\Queries\OnCallRosterQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -46,13 +46,11 @@ final class OnCallRosterAdminController
 
     private const int GAP_LIMIT = 20;
 
-    private const string LOCAL_FORMAT = 'Y-m-d H:i';
-
     public function index(OperatorContext $operators, ActionDispatcher $dispatcher, UserDirectory $directory, StoredOnCallRoster $roster): Response
     {
         $operatorId = $this->operatorId($operators);
         $overrides = $dispatcher->query(OnCallRosterQuery::class, $operatorId)->where('ends_at', '>', now())->get();
-        $slots = OnCallSlot::query()->where('operator_id', $operatorId)->orderBy('weekday')->orderBy('starts_at_time')->orderBy('ends_at_time')->orderBy('id')->get();
+        $slots = $dispatcher->query(OnCallPatternQuery::class, $operatorId)->get();
 
         $now = CarbonImmutable::now();
         $plan = $roster->planFor($operatorId, $now);
@@ -84,8 +82,8 @@ final class OnCallRosterAdminController
             ), $grouped)),
             'overrides' => $overrides->map(fn (OnCallOverride $override): OnCallOverrideData => new OnCallOverrideData(
                 id: $override->id,
-                startsAt: $override->starts_at->setTimezone($plan->zone)->format(self::LOCAL_FORMAT),
-                endsAt: $override->ends_at->setTimezone($plan->zone)->format(self::LOCAL_FORMAT),
+                startsAt: $override->starts_at->setTimezone($plan->zone)->toIso8601String(),
+                endsAt: $override->ends_at->setTimezone($plan->zone)->toIso8601String(),
                 member: $override->user_id === null ? null : $member($override->user_id),
                 note: $override->note,
                 active: $override->starts_at->lte($now),
@@ -93,11 +91,11 @@ final class OnCallRosterAdminController
             'onCall' => [
                 'members' => array_map($member, $onCall),
                 'overridden' => $plan->overriddenAt($now),
-                'asOf' => $now->setTimezone($plan->zone)->format(self::LOCAL_FORMAT),
+                'asOf' => $now->setTimezone($plan->zone)->toIso8601String(),
             ],
             'gaps' => array_map(fn (array $gap): array => [
-                'startsAt' => $gap[0]->setTimezone($plan->zone)->format(self::LOCAL_FORMAT),
-                'endsAt' => $gap[1]->setTimezone($plan->zone)->format(self::LOCAL_FORMAT),
+                'startsAt' => $gap[0]->setTimezone($plan->zone)->toIso8601String(),
+                'endsAt' => $gap[1]->setTimezone($plan->zone)->toIso8601String(),
             ], array_slice($gaps, 0, self::GAP_LIMIT)),
             'limits' => ['maxSlots' => SaveOnCallPattern::MAX_SLOTS, 'maxPeople' => SaveOnCallPattern::MAX_PEOPLE],
         ]);

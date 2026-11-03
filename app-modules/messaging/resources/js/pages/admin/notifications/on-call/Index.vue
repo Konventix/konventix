@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useConfirm } from '@/composables/useConfirm';
+import { formatEventDateTime, formatEventRange } from '@/lib/datetime';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     index as chainsIndex,
@@ -213,7 +214,7 @@ async function removeException(
                                 ? $t('Set by an exception.')
                                 : $t('Set by the weekly pattern.')
                         }}
-                        · {{ onCall.asOf }} ({{ zone }})
+                        · {{ formatEventDateTime(onCall.asOf, zone, { zoneHint: false }) }} ({{ zone }})
                     </p>
                 </CardContent>
             </Card>
@@ -226,7 +227,7 @@ async function removeException(
                 <AlertDescription>
                     <ul class="mt-1 flex flex-col gap-1">
                         <li v-for="gap in gaps" :key="gap.startsAt">
-                            {{ gap.startsAt }} – {{ gap.endsAt }}
+                            {{ formatEventRange(gap.startsAt, gap.endsAt, zone, { zoneHint: false }) }}
                         </li>
                     </ul>
                     <p class="mt-2 text-xs">
@@ -440,7 +441,14 @@ async function removeException(
                     >
                         <div class="flex min-w-0 flex-col">
                             <span class="font-medium">
-                                {{ override.startsAt }} – {{ override.endsAt }}
+                                {{
+                                    formatEventRange(
+                                        override.startsAt,
+                                        override.endsAt,
+                                        zone,
+                                        { zoneHint: false },
+                                    )
+                                }}
                                 <span
                                     v-if="override.active"
                                     class="ml-2 text-xs text-warning"
