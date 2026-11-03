@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Coupons\CouponCodeGenerator;
 use Konventix\Commerce\Enums\Permission;
@@ -84,7 +85,23 @@ final class WritePersonalCouponCodes implements AuthorizesRows, AuthorizingActio
 
             CouponCode::withoutBrandScope()->insertOrIgnore($rows);
 
-            return array_values(CouponCode::withoutBrandScope()->whereIn('id', $ids)->orderBy('id')->get()->all());
+            $created = CouponCode::withoutBrandScope()->whereIn('id', $ids)->orderBy('id')->get();
+
+            // `insertOrIgnore` swallows a unique-index collision silently: a
+            // concurrent batch that got the person first (fine, they hold a
+            // code) or a code string that collided (the person got nothing).
+            // Either way the shortfall is worth a line, never an exception.
+            if ($created->count() < count($new)) {
+                $createdFor = $created->pluck('owner_user_id')->map(strval(...))->all();
+
+                Log::warning('Personal coupon codes skipped by the unique indexes', [
+                    'coupon_id' => (string) $coupon->getKey(),
+                    'brand_id' => (string) $coupon->brand_id,
+                    'skipped_user_ids' => array_values(array_diff($new, $createdFor)),
+                ]);
+            }
+
+            return array_values($created->all());
         });
     }
 }

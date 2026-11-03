@@ -6,7 +6,6 @@ namespace Konventix\Commerce\Listeners;
 
 use Konventix\Commerce\Actions\SpendCouponRedemptions;
 use Konventix\Commerce\Events\OrderPaid;
-use Konventix\Commerce\Models\CouponRedemption;
 use Konventix\Commerce\Models\Order;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -21,16 +20,16 @@ final class SpendCouponRedemptionsOnOrderPaid
 
     public function handle(OrderPaid $event): void
     {
-        $holdsUses = CouponRedemption::withoutBrandScope()
-            ->where('brand_id', $event->brandId)
-            ->where('order_id', $event->orderId)
-            ->exists();
-
-        if (! $holdsUses) {
-            return;
-        }
-
-        $order = Order::withoutBrandScope()->whereKey($event->orderId)->first();
+        // One query: the order, but only if it holds redemptions. Most paid
+        // orders hold none, and those must stay cheap.
+        $order = Order::withoutBrandScope()
+            ->whereKey($event->orderId)
+            ->whereExists(static fn ($query) => $query
+                ->selectRaw('1')
+                ->from('coupon_redemptions')
+                ->whereColumn('coupon_redemptions.order_id', 'orders.id')
+                ->where('coupon_redemptions.brand_id', $event->brandId))
+            ->first();
 
         if ($order === null) {
             return;

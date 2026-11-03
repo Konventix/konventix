@@ -2,7 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Commerce\Actions\WritePersonalCouponCodes;
+use Konventix\Commerce\Coupons\CouponOffers;
+use Konventix\Commerce\Coupons\ValidateCouponCode;
 use Konventix\Commerce\Enums\CouponKind;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\CouponTargetKind;
@@ -204,4 +210,108 @@ it('answers 404 on a host that resolves no brand', function (): void {
     $this->actingAs(User::factory()->create())
         ->get('http://nowhere.example.test/my/coupons')
         ->assertNotFound();
+});
+
+it('asks for the uses of all a person\'s codes in a fixed number of queries, however many there are (#443)', function (): void {
+    $brand = $this->withBrand();
+    $me = User::factory()->create();
+    $validate = app(ValidateCouponCode::class);
+
+    $redemptionQueries = function () use ($validate, $brand, $me): int {
+        $count = 0;
+
+        DB::listen(function (QueryExecuted $query) use (&$count): void {
+            if (str_contains($query->sql, 'from "coupon_redemptions"')) {
+                $count++;
+            }
+        });
+
+        $validate->availablePersonalCodes((string) $brand->getKey(), (string) $me->getKey());
+
+        return $count;
+    };
+
+    myCouponsCode($me, 'ONE1', ['max_uses' => 5, 'max_uses_per_person' => 2], maxUses: 3);
+    $one = $redemptionQueries();
+
+    foreach (['TWO2', 'TRE3', 'FOR4', 'FIV5'] as $code) {
+        myCouponsCode($me, $code, ['max_uses' => 5, 'max_uses_per_person' => 2], maxUses: 3);
+    }
+
+    expect($one)->toBeGreaterThan(0)->and($redemptionQueries())->toBe($one);
+});
+
+it('leaves out a code whose coupon, code or person limit is used up, and keeps the rest (#443)', function (): void {
+    $brand = $this->withBrand();
+    $me = User::factory()->create();
+    $someone = User::factory()->create();
+    $spend = function (CouponCode $code, User $payer): void {
+        CouponRedemption::factory()->create([
+            'coupon_id' => $code->coupon_id,
+            'coupon_code_id' => $code->getKey(),
+            'payer_user_id' => $payer->getKey(),
+            'state' => CouponRedemptionState::Reserved,
+        ]);
+    };
+
+    $byCode = myCouponsCode($me, 'BYCODE', maxUses: 1);
+    $byCoupon = myCouponsCode($me, 'BYCOUPON', ['max_uses' => 1]);
+    $byPerson = myCouponsCode($me, 'BYPERSON', ['max_uses_per_person' => 1]);
+    myCouponsCode($me, 'FREE1', ['max_uses' => 2, 'max_uses_per_person' => 2], maxUses: 2);
+    $spend($byCode, $me);
+    // Somebody else took the coupon's only use; the code is mine, the use is gone.
+    $spend($byCoupon, $someone);
+    $spend($byPerson, $me);
+
+    $available = app(ValidateCouponCode::class)
+        ->availablePersonalCodes((string) $brand->getKey(), (string) $me->getKey());
+
+    expect($available->pluck('code')->all())->toBe(['FREE1']);
+});
+
+it('offers the cart the usable personal codes that are not applied yet, through CouponOffers (#443)', function (): void {
+    $brand = $this->withBrand();
+    $me = User::factory()->create();
+    myCouponsCode($me, 'APPLIED1');
+    $open = myCouponsCode($me, 'OPEN1', ['name' => 'Open deal']);
+    $applied = CouponCode::query()->where('code', 'APPLIED1')->sole();
+
+    $offers = app(CouponOffers::class)
+        ->personalForCart((string) $brand->getKey(), (string) $me->getKey(), 'EUR', [(string) $applied->getKey()]);
+
+    expect($offers)->toHaveCount(1)
+        ->and($offers[0]->code)->toBe('OPEN1')
+        ->and($offers[0]->name)->toBe('Open deal')
+        ->and($offers[0]->summary)->toBe('15 % off')
+        ->and($offers[0]->validUntil)->toBe($open->coupon->ends_at?->toIso8601String());
+});
+
+it('logs the people a personal-code batch could not give a code to, instead of skipping them silently (#443)', function (): void {
+    $brand = $this->withBrand();
+    $coupon = myCouponsCode(User::factory()->create(), 'SEED1')->coupon;
+    $racer = User::factory()->create();
+    $fine = User::factory()->create();
+    $raced = false;
+
+    // The other batch lands between this one's "who has a code" read and its
+    // insert — the moment the unique (coupon, owner) index decides.
+    DB::listen(function (QueryExecuted $query) use (&$raced, $coupon, $racer): void {
+        if ($raced || ! str_contains($query->sql, 'from "coupon_codes"') || ! str_contains($query->sql, '"code" in')) {
+            return;
+        }
+
+        $raced = true;
+        CouponCode::factory()->create(['coupon_id' => $coupon->getKey(), 'owner_user_id' => $racer->getKey(), 'code' => 'RACED12345']);
+    });
+
+    Log::spy();
+
+    $created = app(ActionDispatcher::class)->as(Actor::system('commerce:coupons'))
+        ->dispatch(WritePersonalCouponCodes::class, $coupon, [(string) $racer->getKey(), (string) $fine->getKey()]);
+
+    expect($created)->toHaveCount(1)
+        ->and($created[0]->owner_user_id)->toBe($fine->getKey());
+
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message, array $context): bool => $context['coupon_id'] === $coupon->getKey()
+        && $context['skipped_user_ids'] === [(string) $racer->getKey()])->once();
 });
