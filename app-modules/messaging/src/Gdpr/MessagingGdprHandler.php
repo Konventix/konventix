@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Gdpr;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Models\Notice;
+use Konventix\Messaging\Models\NoticeStageRun;
 use Konventix\Messaging\Models\NotificationPreference;
 use Konventix\Messaging\Models\PushSubscription;
 use Konventix\Messaging\Models\Recipient;
@@ -41,6 +44,16 @@ use Konventix\Messaging\Models\Suppression;
  *   because mail to that address bounced or was complained about, and
  *   forgetting that would start sending again to an address that already said
  *   no. The email column is scrubbed only when it is not the suppression key.
+ * - The notice chains (#649 AP3/AP4) name staff accounts: as a member of a
+ *   chain stage or of a notice group, in the reached stages' notified and
+ *   skipped lists, and as the one who acknowledged a notice. Erasure takes
+ *   the account out of all of them — the membership rows go, the id leaves
+ *   every list, `acknowledged_by_user_id` is nulled while `acknowledged_at`
+ *   stays (the notice *was* acknowledged; the timeline then says "Deleted
+ *   account"). The stage itself, the notice and its subject stay: they are
+ *   the operator's record of who was paged for what, not the person's. A
+ *   stage left without a target is warned about on the chains page like any
+ *   other. The export lists the same four things.
  *
  * Idempotent throughout.
  */
@@ -115,7 +128,87 @@ final class MessagingGdprHandler implements GdprHandler
                 ])
                 ->all(),
             'bounces' => self::bounceExport(MailBounce::withoutBrandScope()->where('recipient_id', $subjectId)),
+            ...self::noticeExport((string) $subjectId),
         ];
+    }
+
+    /**
+     * The person in the notice chains (#649): the stages and groups they are
+     * a member of, the stages that notified or skipped them, and the notices
+     * they acknowledged. Ids of other people never appear.
+     *
+     * @return array{notice_chain_stages: list<array<string, mixed>>, notice_groups: list<array<string, mixed>>, notices_reached: list<array<string, mixed>>, notices_acknowledged: list<array<string, mixed>>}
+     */
+    private static function noticeExport(string $userId): array
+    {
+        return [
+            'notice_chain_stages' => array_values(DB::table('messaging_chain_stage_members')
+                ->join('messaging_chain_stages', 'messaging_chain_stages.id', '=', 'messaging_chain_stage_members.stage_id')
+                ->where('messaging_chain_stage_members.user_id', $userId)
+                ->orderBy('messaging_chain_stages.notice_type')
+                ->orderBy('messaging_chain_stages.position')
+                ->get(['messaging_chain_stages.notice_type', 'messaging_chain_stages.position'])
+                ->map(fn (object $row): array => ['notice_type' => (string) $row->notice_type, 'stage' => (int) $row->position])
+                ->all()),
+            'notice_groups' => array_values(DB::table('messaging_notice_group_members')
+                ->join('messaging_notice_groups', 'messaging_notice_groups.id', '=', 'messaging_notice_group_members.group_id')
+                ->where('messaging_notice_group_members.user_id', $userId)
+                ->orderBy('messaging_notice_groups.name')
+                ->pluck('messaging_notice_groups.name')
+                ->map(fn (mixed $name): array => ['name' => (string) $name])
+                ->all()),
+            'notices_reached' => array_values(self::stageRunsNaming($userId)
+                ->with('notice:id,notice_type')
+                ->orderBy('reached_at')
+                ->get()
+                ->map(fn (NoticeStageRun $run): array => [
+                    'notice_type' => $run->notice?->notice_type,
+                    'stage' => $run->stage_position,
+                    'reached_at' => $run->reached_at->toIso8601String(),
+                    'notified' => in_array($userId, $run->notified_user_ids, true),
+                ])
+                ->all()),
+            'notices_acknowledged' => array_values(Notice::query()
+                ->where('acknowledged_by_user_id', $userId)
+                ->orderBy('acknowledged_at')
+                ->get(['notice_type', 'acknowledged_at'])
+                ->map(fn (Notice $notice): array => [
+                    'notice_type' => $notice->notice_type,
+                    'acknowledged_at' => $notice->acknowledged_at?->toIso8601String(),
+                ])
+                ->all()),
+        ];
+    }
+
+    /**
+     * @return Builder<NoticeStageRun>
+     */
+    private static function stageRunsNaming(string $userId): Builder
+    {
+        return NoticeStageRun::query()->where(fn (Builder $query) => $query
+            ->whereJsonContains('notified_user_ids', $userId)
+            ->orWhereJsonContains('skipped_user_ids', $userId));
+    }
+
+    /**
+     * Takes the account out of the notice chains (class docblock): memberships
+     * deleted, the id stripped from every reached stage's lists, the
+     * acknowledgement kept without its author.
+     */
+    private static function eraseFromNotices(string $userId): void
+    {
+        DB::table('messaging_chain_stage_members')->where('user_id', $userId)->delete();
+        DB::table('messaging_notice_group_members')->where('user_id', $userId)->delete();
+
+        $without = static fn (array $ids): array => array_values(array_filter($ids, static fn (string $id): bool => $id !== $userId));
+
+        self::stageRunsNaming($userId)->each(function (NoticeStageRun $run) use ($without): void {
+            $run->notified_user_ids = $without($run->notified_user_ids);
+            $run->skipped_user_ids = $without($run->skipped_user_ids);
+            $run->save();
+        });
+
+        Notice::query()->where('acknowledged_by_user_id', $userId)->update(['acknowledged_by_user_id' => null]);
     }
 
     /**
@@ -153,6 +246,8 @@ final class MessagingGdprHandler implements GdprHandler
         }
 
         $subjectId = $subject->userId;
+
+        self::eraseFromNotices((string) $subjectId);
 
         PushSubscription::query()->where('recipient_id', $subjectId)->delete();
 

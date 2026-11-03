@@ -151,10 +151,13 @@ final class NoticeStageRunner
                 $this->sendMessage->handle(new SendMessageRequest(
                     recipientId: $userId,
                     templateKey: $type->templateKey,
-                    payload: new ArrayPayloadData([
+                    // D-NTF-04: a type that keeps its subject's own
+                    // reactions offers no acknowledgement, so its mail
+                    // carries no link.
+                    payload: new ArrayPayloadData($type->acknowledgeable ? [
                         ...$payload,
                         'acknowledgeUrl' => $this->links->acknowledgeUrl($locked, $userId, $messageBrandId),
-                    ]),
+                    ] : $payload),
                     brandId: $messageBrandId,
                     topicKey: $type->topicKey,
                     // The topic may be digestable for calmer sends; a stage
@@ -365,16 +368,28 @@ final class NoticeStageRunner
      * stage 1 is due if that is later. Guarded like any arming — never moves
      * a clock another writer set ahead, never touches an acknowledged
      * notice — and guarded itself, so a failing arm is logged instead of
-     * hiding the failure it follows (#483).
+     * hiding the failure it follows (#483). When stage 1's due time cannot
+     * be read either (the chain's tables are what failed), a minute from now
+     * it is: the tick then re-reads it and re-arms for the real due time
+     * before paging anybody (`rearmedForLaterDue()`).
+     *
+     * Public for `RaiseNotice`, whose stage 1 can fail before the runner is
+     * reached (reading its due time); Support's `StartEscalation` armed the
+     * same retry (#494).
      */
-    private function armRetry(Notice $notice): void
+    public function armRetry(Notice $notice): void
     {
         try {
             $soonest = CarbonImmutable::now()->addMinute();
             $retryAt = $soonest;
 
             if ($notice->stage_reached === 0 && $notice->delivery_mode !== NoticeDelivery::InAppOnly) {
-                $due = $this->firstDueAt($notice);
+                try {
+                    $due = $this->firstDueAt($notice);
+                } catch (Throwable) {
+                    $due = null;
+                }
+
                 $retryAt = $due !== null && $due->greaterThan($soonest) ? $due : $soonest;
             }
 

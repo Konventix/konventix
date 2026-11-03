@@ -28,7 +28,9 @@ use Throwable;
  * X at HH:MM"). A later acknowledgement changes nothing and is no error: it
  * answers the notice as the first one left it.
  *
- * Permission is being a viewer of the subject (`NoticeAccess`). A person
+ * Permission is being a viewer of the subject (`NoticeAccess`), and only
+ * for a type that is `acknowledgeable` — Support's request notices are not:
+ * their chain stops on the request's own reactions (D-NTF-04). A person
  * acknowledges for themselves (the inbox, the timeline); the signed mail link
  * dispatches as `messaging:acknowledge-link` for the account the signature
  * names — the signature vouches for who, the viewer rule still decides
@@ -56,7 +58,9 @@ final class AcknowledgeNotice implements AuthorizesRows, AuthorizingAction
             return false;
         }
 
-        return $this->access->isViewer($notice, $userId);
+        // D-NTF-04: a type that keeps its subject's own reactions (Support)
+        // cannot be acknowledged, by a person or through a link.
+        return $this->access->canAcknowledge($notice, $userId);
     }
 
     /**

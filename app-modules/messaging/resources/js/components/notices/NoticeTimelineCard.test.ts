@@ -11,7 +11,11 @@ vi.mock('@/routes/messaging/notices', () => ({
     }),
 }));
 vi.mock('@/lib/datetime', () => ({
-    formatDateTime: (value: string) => `at ${value}`,
+    formatDateTime: (value: string, options?: Intl.DateTimeFormatOptions) =>
+        options?.timeZone === undefined
+            ? `at ${value}`
+            : `at ${value} (${options.timeZone}, ${options.timeZoneName})`,
+    withZoneName: { timeZoneName: 'short' },
 }));
 
 import NoticeTimelineCard from './NoticeTimelineCard.vue';
@@ -43,9 +47,9 @@ const timeline = (overrides: Partial<Timeline> = {}): Timeline => ({
     ...overrides,
 });
 
-const mountCard = (timelines: Timeline[]) =>
+const mountCard = (timelines: Timeline[], timezone?: string) =>
     mount(NoticeTimelineCard, {
-        props: { timelines },
+        props: { timelines, timezone },
         global: {
             mocks: {
                 $t: (key: string, values: Record<string, string> = {}) =>
@@ -83,6 +87,33 @@ describe('NoticeTimelineCard', () => {
             {},
             expect.objectContaining({ preserveScroll: true }),
         );
+    });
+
+    it('shows the next stage on the clock the night pause counts in, when given', () => {
+        const wrapper = mountCard(
+            [timeline({ nextStageAt: '2026-10-15T06:00:00+00:00' })],
+            'Europe/Berlin',
+        );
+
+        expect(wrapper.text()).toContain(
+            'Next stage at at 2026-10-15T06:00:00+00:00 (Europe/Berlin, short)',
+        );
+    });
+
+    it('offers no button for a notice nobody may acknowledge (D-NTF-04 opt-out)', () => {
+        const wrapper = mountCard([
+            timeline({
+                state: {
+                    id: 'n1',
+                    acknowledgedAt: null,
+                    acknowledgedBy: null,
+                    canAcknowledge: false,
+                },
+            }),
+        ]);
+
+        expect(wrapper.find('button').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('Acknowledged by');
     });
 
     it('shows who acknowledged instead of the button', () => {

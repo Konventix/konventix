@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatDateTime } from '@/lib/datetime';
+import { formatDateTime, withZoneName } from '@/lib/datetime';
 import { acknowledge } from '@/routes/messaging/notices';
 import NoticeAcknowledgement from './NoticeAcknowledgement.vue';
 
@@ -10,10 +10,25 @@ import NoticeAcknowledgement from './NoticeAcknowledgement.vue';
  * generalised and reusable: a module page that shows a subject (a request, an
  * order) passes the timelines `Notices\NoticeStates::timelinesOf()` built for
  * it. Renders nothing for a subject no notice was raised about.
+ *
+ * `timezone`, when given, is the zone the chain's night pause counts in (the
+ * subject's brand, or the application's for a subject without one): the next
+ * stage is then shown on that clock with the zone named, because "08:00" only
+ * means "after the night" there (Support's escalation card did the same).
  */
 const props = defineProps<{
     timelines: Konventix.Messaging.Data.NoticeTimelineData[];
+    timezone?: string;
 }>();
+
+function formatNextStageAt(nextStageAt: string): string {
+    return props.timezone === undefined
+        ? formatDateTime(nextStageAt)
+        : formatDateTime(nextStageAt, {
+              ...withZoneName,
+              timeZone: props.timezone,
+          });
+}
 </script>
 
 <template>
@@ -86,7 +101,7 @@ const props = defineProps<{
                 <p v-if="timeline.nextStageAt" class="text-xs text-text-muted">
                     {{
                         $t('Next stage at :time', {
-                            time: formatDateTime(timeline.nextStageAt),
+                            time: formatNextStageAt(timeline.nextStageAt),
                         })
                     }}
                 </p>
