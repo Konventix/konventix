@@ -46,6 +46,9 @@ class TypeScriptTransformerServiceProvider extends BaseTypeScriptTransformerServ
                 // The pickup handover contract's payloads (ADR-0087 point 6)
                 // live with the contract, and the entrance app reads them.
                 ...glob(base_path('app-modules/platform/src/Fulfillment')) ?: [],
+                // `NoticeDelivery` lives with the notice chain surface it is
+                // part of (#649 AP3), which other modules import as a whole.
+                ...glob(base_path('app-modules/messaging/src/Notices')) ?: [],
             )
             ->outputDirectory($outputDirectory)
             ->writer(new GlobalNamespacePerModuleWriter($outputDirectory, 'generated'))

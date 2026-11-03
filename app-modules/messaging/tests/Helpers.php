@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\BrandMembership;
@@ -15,14 +17,41 @@ use Konventix\Messaging\Bounces\InboxMessage;
 use Konventix\Messaging\Bounces\VerpToken;
 use Konventix\Messaging\Contracts\BounceInbox;
 use Konventix\Messaging\Contracts\BounceInboxFactory;
+use Konventix\Messaging\Contracts\NoticeSubject;
+use Konventix\Messaging\Contracts\NoticeSummary;
+use Konventix\Messaging\Data\ArrayPayloadData;
+use Konventix\Messaging\Data\SendMessageData;
+use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Enums\TopicAudience;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
+use Konventix\Messaging\Models\BrandMailSettings;
+use Konventix\Messaging\Models\ChainStage;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Models\NoticeGroup;
+use Konventix\Messaging\Notices\DefaultNoticeStage;
+use Konventix\Messaging\Notices\NoticeDelivery;
+use Konventix\Messaging\Notices\NoticeRequest;
+use Konventix\Messaging\Notices\NoticeSubjectRef;
+use Konventix\Messaging\Notices\NoticeSummaryEntry;
+use Konventix\Messaging\Notices\NoticeSummaryInput;
+use Konventix\Messaging\Notices\NoticeType;
+use Konventix\Messaging\Notices\NoticeTypeRegistry;
+use Konventix\Messaging\Notices\RaisedNotice;
+use Konventix\Messaging\Notices\RaiseNotice;
+use Konventix\Messaging\Templates\MessageTemplate;
+use Konventix\Messaging\Templates\TemplateRegistry;
+use Konventix\Messaging\Topics\Topic;
+use Konventix\Messaging\Topics\TopicRegistry;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Permissions\PermissionHolders;
+use Spatie\LaravelData\Data;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -408,4 +437,363 @@ function messagingFakeInbox(): MessagingFakeBounceInboxFactory
     app()->instance(BounceInboxFactory::class, $factory);
 
     return $factory;
+}
+
+/*
+|--------------------------------------------------------------------------
+| Notice chains (#649 AP3)
+|--------------------------------------------------------------------------
+|
+| A notice type of a pretend module, with a subject whose viewers are real
+| capability holders (like Support's `RequestViewers`): on a brand, the
+| holders of `messaging.view-message-log` on that brand; for a notice without
+| a brand, the operator's console users (`platform.access-admin`). Its own
+| reaction and its payload are switched per test through static state that
+| `messagingNoticeFixtures()` resets.
+|
+*/
+
+final class MessagingTestNoticeSubject implements NoticeSubject
+{
+    public const string VIEW_PERMISSION = 'messaging.view-message-log';
+
+    /** @var array<string, true> */
+    public static array $reacted = [];
+
+    public static bool $payloadFails = false;
+
+    public static ?string $payloadTitle = null;
+
+    public function __construct(private readonly PermissionHolders $holders) {}
+
+    public function viewers(string $operatorId, ?string $brandId): array
+    {
+        return $brandId === null
+            ? $this->holders->userIdsWithPermission($operatorId, 'platform.access-admin')
+            : $this->holders->userIdsWithPermission($brandId, self::VIEW_PERMISSION);
+    }
+
+    public function hasReaction(NoticeSubjectRef $subject): bool
+    {
+        return isset(self::$reacted[$subject->subjectId]);
+    }
+
+    public function payload(NoticeSubjectRef $subject): ?Data
+    {
+        if (self::$payloadFails) {
+            throw new RuntimeException('payload down');
+        }
+
+        return self::$payloadTitle === null ? null : new ArrayPayloadData([
+            ...$subject->payload,
+            'title' => self::$payloadTitle,
+        ]);
+    }
+}
+
+/**
+ * A subject of the pretend module whose payload can never be built: the
+ * stage rolls back every time, which is what the tick's failure path needs.
+ */
+final class MessagingTestBrokenNoticeSubject implements NoticeSubject
+{
+    public function viewers(string $operatorId, ?string $brandId): array
+    {
+        return [];
+    }
+
+    public function hasReaction(NoticeSubjectRef $subject): bool
+    {
+        return false;
+    }
+
+    public function payload(NoticeSubjectRef $subject): ?Data
+    {
+        throw new RuntimeException('broken subject');
+    }
+}
+
+/**
+ * A summary builder of the pretend module: says how many, and answers null
+ * (nothing to report) when every entry's payload says `quiet`.
+ */
+final class MessagingTestNoticeSummary implements NoticeSummary
+{
+    public function templateKey(): string
+    {
+        return 'messaging-test.incident-summary';
+    }
+
+    public function payload(NoticeSummaryInput $input): ?Data
+    {
+        $loud = array_filter($input->entries, fn (NoticeSummaryEntry $entry): bool => ($entry->payload['quiet'] ?? false) !== true);
+
+        return $loud === [] ? null : new ArrayPayloadData([
+            'count' => count($loud),
+            'until' => $input->until->toIso8601String(),
+            'timezone' => $input->timezone,
+        ]);
+    }
+}
+
+/**
+ * Registers the pretend module's notice types, topic and templates, and
+ * resets the subject's switches. Called from `beforeEach()`; the registries
+ * are rebuilt with the application for every test.
+ *
+ * - `messaging-test.incident`: D-ESC-08's shape — stage 1 the operator's
+ *   admins at once, stage 2 the brand's viewers after 240 minutes with the
+ *   night pause, for brand notices only;
+ * - `messaging-test.digest`: a daily summary with its own builder;
+ * - `messaging-test.plain-digest`: a daily summary with the generic one.
+ */
+function messagingNoticeFixtures(): void
+{
+    MessagingTestNoticeSubject::$reacted = [];
+    MessagingTestNoticeSubject::$payloadFails = false;
+    MessagingTestNoticeSubject::$payloadTitle = null;
+
+    app(TopicRegistry::class)->register(new Topic(
+        key: 'messaging-test.incidents',
+        label: 'Test incidents',
+        defaultChannels: [Channel::InApp, Channel::Mail],
+        audience: TopicAudience::Operator,
+    ));
+
+    $templates = app(TemplateRegistry::class);
+
+    foreach (['messaging-test.incident-notice' => '{{ $title }}', 'messaging-test.incident-summary' => '{{ $count }} incidents'] as $key => $subject) {
+        $templates->register(new MessageTemplate(
+            key: $key,
+            subjects: ['en' => $subject, 'de' => $subject],
+            bodies: ['en' => '<p>'.$subject.'</p>', 'de' => '<p>'.$subject.'</p>'],
+            defaultLocale: 'en',
+        ));
+    }
+
+    $types = app(NoticeTypeRegistry::class);
+    $types->registerSubject('messaging-test.thing', MessagingTestNoticeSubject::class);
+
+    $types->register(new NoticeType(
+        key: 'messaging-test.incident',
+        label: 'Test incident',
+        topicKey: 'messaging-test.incidents',
+        templateKey: 'messaging-test.incident-notice',
+        subjectType: 'messaging-test.thing',
+        defaultChain: [
+            new DefaultNoticeStage(operatorAdmins: true),
+            new DefaultNoticeStage(
+                delayMinutes: 240,
+                pauseAtNight: true,
+                permissions: [MessagingTestNoticeSubject::VIEW_PERMISSION],
+                brandOnly: true,
+            ),
+        ],
+    ));
+
+    $types->register(new NoticeType(
+        key: 'messaging-test.digest',
+        label: 'Test digest',
+        topicKey: 'messaging-test.incidents',
+        templateKey: 'messaging-test.incident-notice',
+        subjectType: 'messaging-test.thing',
+        defaultDelivery: NoticeDelivery::DailySummary,
+        defaultChain: [new DefaultNoticeStage(operatorAdmins: true)],
+        summary: MessagingTestNoticeSummary::class,
+    ));
+
+    $types->register(new NoticeType(
+        key: 'messaging-test.plain-digest',
+        label: 'Plain digest',
+        topicKey: 'messaging-test.incidents',
+        templateKey: 'messaging-test.incident-notice',
+        subjectType: 'messaging-test.thing',
+        defaultDelivery: NoticeDelivery::DailySummary,
+        defaultChain: [new DefaultNoticeStage(operatorAdmins: true)],
+    ));
+}
+
+/**
+ * Somebody holding these capabilities on one team (a brand, or the operator
+ * for console capabilities), with a recipient row Messaging can address.
+ *
+ * @param  list<string>  $permissions
+ */
+function messagingNoticeHolder(string $teamId, array $permissions, string $roleName): User
+{
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->firstOrCreate(['name' => $roleName, 'guard_name' => 'web', 'brand_id' => $teamId]);
+    $role->givePermissionTo($permissions);
+
+    $user = User::factory()->create();
+
+    event(new UserRegistered(
+        userId: (string) $user->getKey(),
+        brandId: $teamId,
+        email: $user->email,
+        displayName: $user->name,
+        username: $user->username,
+        locale: $user->locale,
+        registeredAt: now()->toIso8601String(),
+    ));
+
+    DB::table('model_has_roles')->insert([
+        'role_id' => $role->id,
+        'model_type' => $user->getMorphClass(),
+        'model_id' => $user->id,
+        'brand_id' => $teamId,
+    ]);
+
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    return $user;
+}
+
+/**
+ * A brand desk that can see the pretend module's subjects on that brand.
+ */
+function messagingNoticeDesk(string $brandId, string $roleName = 'Notice desk'): User
+{
+    return messagingNoticeHolder($brandId, [MessagingTestNoticeSubject::VIEW_PERMISSION], $roleName);
+}
+
+/**
+ * A console user of the operator (`platform.access-admin`), who can see
+ * notices without a brand and is stage 1 of the default chain.
+ */
+function messagingNoticeAdmin(string $operatorId, string $roleName = 'Notice admin'): User
+{
+    return messagingNoticeHolder($operatorId, ['platform.access-admin'], $roleName);
+}
+
+/**
+ * A configured chain stage with its targets.
+ *
+ * @param  list<string>  $userIds
+ * @param  list<string>  $groupIds
+ * @param  list<string>  $roleKeys
+ * @param  list<string>|null  $brandIds
+ */
+function messagingChainStage(
+    string $operatorId,
+    int $position,
+    array $userIds = [],
+    ?int $delay = null,
+    ?bool $pause = null,
+    array $groupIds = [],
+    array $roleKeys = [],
+    ?array $brandIds = null,
+    bool $onCall = false,
+    string $type = 'messaging-test.incident',
+): ChainStage {
+    $stage = ChainStage::query()->create([
+        'operator_id' => $operatorId,
+        'notice_type' => $type,
+        'position' => $position,
+        'delay_minutes' => $delay ?? ($position === 1 ? 0 : 30),
+        'pause_at_night' => $pause ?? $position !== 1,
+        'brand_ids' => $brandIds,
+        'includes_on_call' => $onCall,
+    ]);
+
+    foreach (array_values(array_unique($userIds)) as $userId) {
+        DB::table('messaging_chain_stage_members')->insert(['stage_id' => $stage->getKey(), 'user_id' => $userId]);
+    }
+
+    foreach (array_values(array_unique($groupIds)) as $groupId) {
+        DB::table('messaging_chain_stage_groups')->insert(['stage_id' => $stage->getKey(), 'group_id' => $groupId]);
+    }
+
+    foreach (array_values(array_unique($roleKeys)) as $roleKey) {
+        DB::table('messaging_chain_stage_roles')->insert(['stage_id' => $stage->getKey(), 'role_key' => $roleKey]);
+    }
+
+    return $stage;
+}
+
+/**
+ * A notice group with its members.
+ *
+ * @param  list<string>  $userIds
+ */
+function messagingNoticeGroup(string $operatorId, string $name, array $userIds = []): NoticeGroup
+{
+    $group = NoticeGroup::query()->create(['operator_id' => $operatorId, 'name' => $name]);
+
+    foreach (array_values(array_unique($userIds)) as $userId) {
+        DB::table('messaging_notice_group_members')->insert(['group_id' => $group->getKey(), 'user_id' => $userId]);
+    }
+
+    return $group;
+}
+
+/**
+ * Raises a notice of the pretend module as its listener would: dispatched as
+ * the module's system actor.
+ *
+ * @param  array<string, mixed>  $payload
+ */
+function messagingRaiseNotice(
+    ?string $brandId,
+    string $subjectId = 'thing-1',
+    string $type = 'messaging-test.incident',
+    ?string $dedupeKey = null,
+    array $payload = [],
+    ?string $operatorId = null,
+): RaisedNotice {
+    return app(ActionDispatcher::class)->as(Actor::system('messaging:test'))->dispatch(
+        RaiseNotice::class,
+        new NoticeRequest(
+            typeKey: $type,
+            brandId: $brandId,
+            subjectType: 'messaging-test.thing',
+            subjectId: $subjectId,
+            dedupeKey: $dedupeKey ?? $type.':'.$subjectId,
+            payload: new ArrayPayloadData(['title' => 'Incident '.$subjectId, 'url' => 'https://admin.example.test/things/'.$subjectId, ...$payload]),
+            operatorId: $operatorId,
+        ),
+    );
+}
+
+/**
+ * The recipients of the queued sends of one template, under `Queue::fake()`.
+ *
+ * @return list<string>
+ */
+function messagingNoticeRecipients(string $templateKey = 'messaging-test.incident-notice'): array
+{
+    return Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === $templateKey,
+    )->pluck('message.recipientId')->unique()->values()->all();
+}
+
+/**
+ * The queued envelopes of one template, under `Queue::fake()`.
+ *
+ * @return Collection<int, SendMessageData>
+ */
+function messagingNoticeEnvelopes(string $templateKey = 'messaging-test.incident-notice'): Collection
+{
+    return Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === $templateKey,
+    )->map(fn (SendQueuedMessage $job): SendMessageData => $job->message)->values();
+}
+
+/**
+ * Gives a brand its Messaging timezone (night pause and the 08:00 summary).
+ */
+function messagingNoticeTimezone(string $brandId, string $timezone): void
+{
+    $settings = BrandMailSettings::withoutBrandScope()->where('brand_id', $brandId)->first() ?? new BrandMailSettings;
+    $settings->forceFill([
+        'brand_id' => $brandId,
+        'from_name' => $settings->from_name ?? 'Notice test',
+        'from_address' => $settings->from_address ?? 'notices@example.test',
+        'timezone' => $timezone,
+    ])->save();
 }

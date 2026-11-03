@@ -98,9 +98,12 @@ it('never imports another module internals across a boundary', function (): void
             // its default channels, and `Contracts\BrandAudience`,
             // `Contracts\RegisteredAudience`, `Contracts\AdmittedAudience`,
             // the consumer-owned audience contracts Identity, Registration
-            // and Admission bind (#354, #102). Models stay forbidden: no
+            // and Admission bind (#354, #102), and the notice chain surface
+            // (`Notices\NoticeType`/`NoticeTypeRegistry`/`RaiseNotice` and
+            // their values, `Contracts\NoticeSubject`/`NoticeSummary`/
+            // `OnCallRoster`, #649 AP3, D-NTF-02). Models stay forbidden: no
             // module may touch Messaging's log/settings tables.
-            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Sending', 'Data', 'Templates', 'Topics', 'Enums', 'Contracts'], true)) {
+            if ($importedModule === 'Messaging' && in_array($segments[2] ?? null, ['Actions', 'Sending', 'Data', 'Templates', 'Topics', 'Enums', 'Contracts', 'Notices'], true)) {
                 continue;
             }
 

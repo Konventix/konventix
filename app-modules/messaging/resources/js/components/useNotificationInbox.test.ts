@@ -43,6 +43,7 @@ function notification(id: string): InboxNotification {
         readAt: null,
         archivedAt: null,
         createdAt: '2026-09-21T10:00:00+00:00',
+        notice: null,
     };
 }
 

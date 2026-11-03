@@ -26,9 +26,13 @@ final class NotificationData extends Data
         public readonly ?string $readAt,
         public readonly ?string $archivedAt,
         public readonly string $createdAt,
+        // #649 AP3 (D-NTF-04): the notice behind the row, when it is one —
+        // its acknowledgement state and the reader's button. A pushed row
+        // has none until the next fetch.
+        public readonly ?NoticeStateData $notice = null,
     ) {}
 
-    public static function ofModel(InboxNotification $notification): self
+    public static function ofModel(InboxNotification $notification, ?NoticeStateData $notice = null): self
     {
         return new self(
             id: $notification->getKey(),
@@ -39,6 +43,7 @@ final class NotificationData extends Data
             readAt: $notification->read_at?->toIso8601String(),
             archivedAt: $notification->archived_at?->toIso8601String(),
             createdAt: $notification->created_at?->toIso8601String() ?? now()->toIso8601String(),
+            notice: $notice,
         );
     }
 }

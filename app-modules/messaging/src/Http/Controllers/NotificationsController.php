@@ -16,6 +16,7 @@ use Konventix\Messaging\Actions\MarkNotificationRead;
 use Konventix\Messaging\Actions\UnarchiveNotification;
 use Konventix\Messaging\Data\NotificationData;
 use Konventix\Messaging\Models\InboxNotification;
+use Konventix\Messaging\Notices\NoticeStates;
 use Konventix\Messaging\Queries\InboxQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
@@ -45,19 +46,22 @@ class NotificationsController
 
     private const PER_PAGE = 25;
 
-    public function index(ActionDispatcher $dispatcher): JsonResponse
+    public function index(Request $request, ActionDispatcher $dispatcher, NoticeStates $notices): JsonResponse
     {
         $notifications = $dispatcher->query(InboxQuery::class)
             ->latest()
             ->limit(self::LIMIT)
             ->get();
 
+        // #649 AP3 (D-NTF-04): a row that is a notice carries its state.
+        $states = $notices->forInbox($notifications, (string) $request->user()?->getAuthIdentifier());
+
         return response()->json([
             'unread' => $dispatcher->query(InboxQuery::class)
                 ->whereNull('read_at')
                 ->count(),
             'notifications' => $notifications
-                ->map(fn (InboxNotification $notification): NotificationData => NotificationData::ofModel($notification))
+                ->map(fn (InboxNotification $notification): NotificationData => NotificationData::ofModel($notification, $states[(string) $notification->getKey()] ?? null))
                 ->all(),
         ]);
     }
@@ -68,7 +72,7 @@ class NotificationsController
      * again?" unanswerable. `?view=archive` lists the archive instead, the
      * most recently archived first (#315).
      */
-    public function page(Request $request, ActionDispatcher $dispatcher): Response|RedirectResponse
+    public function page(Request $request, ActionDispatcher $dispatcher, NoticeStates $notices): Response|RedirectResponse
     {
         $view = $request->query('view') === 'archive' ? 'archive' : 'inbox';
 
@@ -84,9 +88,11 @@ class NotificationsController
             return redirect()->route('notifications.index', $view === 'archive' ? ['view' => 'archive'] : []);
         }
 
+        $states = $notices->forInbox($notifications->items(), (string) $request->user()?->getAuthIdentifier());
+
         return Inertia::render('notifications/Index', [
             'notifications' => $notifications->through(
-                fn (InboxNotification $notification): NotificationData => NotificationData::ofModel($notification),
+                fn (InboxNotification $notification): NotificationData => NotificationData::ofModel($notification, $states[(string) $notification->getKey()] ?? null),
             ),
             'view' => $view,
             'unread' => $dispatcher->query(InboxQuery::class)
