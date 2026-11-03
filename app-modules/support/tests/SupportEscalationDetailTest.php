@@ -57,14 +57,17 @@ it('carries the pending clock in the detail data (#483)', function (): void {
     // Opening a received request is itself a reaction and stops the clock; a
     // request already past `received` (moved without the Action) keeps it,
     // which is how the card's pending line can be seen here.
+    // One instant for both sides: computing it twice let a slow runner cross
+    // a second boundary between the write and the assertion.
+    $nextStageAt = now()->addMinutes(20)->startOfSecond();
     $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->inState(SupportRequestState::InProgress)->create();
     supportEscalationRow($request, 1, [$this->a->id]);
-    supportEscalationNotice($request, stageReached: 1, clock: now()->addMinutes(20));
+    supportEscalationNotice($request, stageReached: 1, clock: $nextStageAt);
 
     $this->actingAs($this->admin)
         ->get('http://admin.escalation-detail.test/admin/support-requests/'.$request->getKey())
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('detail.noticeTimelines.0.nextStageAt', now()->addMinutes(20)->toIso8601String()));
+            ->where('detail.noticeTimelines.0.nextStageAt', $nextStageAt->toIso8601String()));
 });
 
 it('carries no timeline for a request that never escalated (#483)', function (): void {
