@@ -2,6 +2,13 @@
 
 **Status:** accepted
 
+> **Amended 2026-11-02 (#321):** tests are exempt from the import rules. The
+> automatic guard (`tests/Unit/ArchitectureTest.php`) judges `src/` and other
+> non-test module code; `app-modules/*/tests/**` and the root `tests/**` may
+> import other modules' factories, models and enums to build integration
+> state. The exemption is explicit (by path), and a guard test fails if any
+> `src/` file is ever not scanned.
+
 ## Context
 
 LanCore's DDD boundaries existed on paper only: Competition imported 25 foreign

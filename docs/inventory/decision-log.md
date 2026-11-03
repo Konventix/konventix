@@ -744,6 +744,17 @@ ADR-0094 records D-CHK (amends ADR-0047 and ADR-0057 point 9); ADR-0095 records
 D-NTF (amends ADR-0041, replaces the Support-only model of the design of
 2026-10-15).
 
+## Round 21 — tests across module boundaries (2026-11-02, operator)
+
+Source: operator decision of 2026-11-02 while reviewing #321 (MR !239). The
+ADR-0004 guard in `tests/Unit/ArchitectureTest.php` never read a test file,
+because Pest files declare no namespace. Switching it on would have flagged
+1051 existing imports in 560 test files. The operator settled the rule instead.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-PLT-25 | Tests and module boundaries | **Tests are exempt from the ADR-0004 import rules:** integration tests may build state through other modules' factories, models and enums. The exemption is explicit, by path, in `ArchitectureTest`, which takes a file's module from its path; the import guards judge `src/` only, and a guard test fails if any `src/` file is unscanned or mis-attributed. ADR-0004 amended; rule in `.ai/rules/src.md`. | 0.37.0, #321 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the
