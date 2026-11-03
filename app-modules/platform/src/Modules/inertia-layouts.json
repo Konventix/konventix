@@ -1,0 +1,11 @@
+{
+    "prefixes": {
+        "admin/": ["resources/js/layouts/AdminLayout.vue"],
+        "auth/": ["resources/js/layouts/AuthLayout.vue"],
+        "settings/": [
+            "resources/js/layouts/AppTopbarLayout.vue",
+            "resources/js/layouts/settings/Layout.vue"
+        ]
+    },
+    "default": ["resources/js/layouts/AppTopbarLayout.vue"]
+}
