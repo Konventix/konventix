@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Platform\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Translation\Loader;
@@ -42,6 +43,7 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Caching\CachedRows;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Caching\RequestMemo;
+use Konventix\Platform\Console\Commands\PruneUnattachedUploadsCommand;
 use Konventix\Platform\Cookies\CookieDeclaration;
 use Konventix\Platform\Cookies\CookiePreferences;
 use Konventix\Platform\Cookies\CookieRegistry;
@@ -222,6 +224,20 @@ class PlatformServiceProvider extends ModuleServiceProvider
             Event::listen(RequestTerminated::class, fn () => Carbon::setTestNow());
         }
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
+    }
+
+    /**
+     * Protected uploads nobody attached live `platform.media.unattached_upload_days`
+     * (#426). Daily and off-peak: the sweep is a few indexed reads when
+     * nothing is due, and a day's lag on a seven-day grace period costs
+     * nothing. `withoutOverlapping` like the other sweeps: a
+     * run behind a backlog must not stack a second pass over the same rows.
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(PruneUnattachedUploadsCommand::class)->dailyAt('03:40')->withoutOverlapping(60);
+        });
     }
 
     /**
