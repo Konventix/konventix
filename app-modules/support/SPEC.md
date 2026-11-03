@@ -61,6 +61,10 @@ and the context attached.
   the shared `correlationId` prop; it never mints ids.
 - Delivery of any mail or in-app notice — Messaging (ADR-0041). Support
   declares its topics and templates and calls `SendMessage`.
+- The escalation ladder (stages, groups, clock, night pause, history, the settings
+  page) — Messaging's notice chains since 0.37.0 (ADR-0095). Support owns the
+  notice type `support.request-opened`, its `NoticeSubject` and what counts as a
+  reaction; see "Escalation" below.
 - Alerting — the platform's vmalert/Alertmanager on Support's metrics
   (ADR-0059). "Purchase affected" reaches the on-call channel as an alert
   rule, not as a Messaging send.
@@ -105,7 +109,7 @@ Default role (ADR-0045): `support.desk` "Support Desk" with all three.
 Filing a report needs no capability: `OpenSupportRequest` is the module's
 one public write, open to guests, guarded by throttles and the honeypot.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`, and the pickers and notice recipients live in `Lookups/`. Background and guest work runs as named system actors: `support:escalate` (`EscalateSupportRequestsCommand`), `support:escalate-on-open` (`EscalateOnRequestOpened`), `support:purge-requests` (`PurgeSupportRequestsCommand`), and on the guest surface `support:guest-open`, `support:guest`, `support:guest-reply` and `support:guest-link`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+**Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`, and the pickers and notice recipients live in `Lookups/`. Background and guest work runs as named system actors: `support:escalate-on-open` (`RaiseNoticeOnRequestOpened`, which raises the request's notice through Messaging; the 0.36 `support:escalate` tick is Messaging's `messaging:advance-notices` since 0.37.0), `support:purge-requests` (`PurgeSupportRequestsCommand`), and on the guest surface `support:guest-open`, `support:guest`, `support:guest-reply` and `support:guest-link`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## The report channel
 
@@ -248,7 +252,7 @@ also a registrant.
 | Template | To | Notes |
 |---|---|---|
 | `support.request-received` | the reporter | Sent regardless of `contact_consent`: it is the receipt, and for a guest the signed 30-day link in it is the only key to the request. An account's receipt rides `support.request-updates`; a guest's rides no topic, because there is no account to hold a preference. |
-| `support.request-notice` | operators | `urgent`, with an absolute console link. Recipients of a new report are the escalation stages in order (#464): stage 1 at once or after its own delay, each later stage after its delay (night pause optional), and with no stages configured the fallback (operator admins at once, the filing brand's `support.triage-requests` holders after four hours; a console-filed report that has no brand reaches the `platform.access-admin` holders of the operator only, D-SUP-12). The same template carries a **reporter's reply**, which goes to the assignee, or without one to the people the reached stages notified (nobody while a delayed stage 1 is still pending), each only while they can still see the request: one operator notice, three fields, nothing for an override editor to learn twice. |
+| `support.request-notice` | operators | `urgent`, with an absolute console link. Recipients of a new report are the stages of Messaging's notice chain for `support.request-opened` in order (#464, ADR-0095): stage 1 at once or after its own delay, each later stage after its delay (night pause optional), and with no stages configured the fallback (operator admins at once, the filing brand's `support.triage-requests` holders after four hours; a console-filed report that has no brand reaches the `platform.access-admin` holders of the operator only, D-SUP-12). The same template carries a **reporter's reply**, which goes to the assignee, or without one to the people the reached stages notified (nobody while a delayed stage 1 is still pending), each only while they can still see the request: one operator notice, three fields, nothing for an override editor to learn twice. |
 | `support.request-state-changed` | the reporter | On a move to `in_progress`, `resolved` or `wont_fix` — never on `seen`, which the first console open sets seconds after the receipt. **Only with `contact_consent`.** |
 | `support.request-replied` | the reporter | On an **external** message written by somebody other than the reporter. Quotes the first 200 characters and links to the thread. **Only with `contact_consent`.** |
 | `support.request-link` | a guest reporter | A fresh 30-day signed link, on self-service re-issue. Sent to the stored address only. |

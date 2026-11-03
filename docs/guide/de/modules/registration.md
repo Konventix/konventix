@@ -60,5 +60,6 @@ Anmeldung regelt, wer sich unter welchen Bedingungen für eine Veranstaltung anm
 ## Weiterlesen
 
 - [Veranstaltung](event.md), [Verkauf](commerce.md), [Einlass](admission.md), [Ressourcen](resources.md)
+- [Abgebrochene Checkouts](abandoned-checkouts.md): was mit nie bezahlten Anmeldungen aus dem Warenkorb passiert
 - [Zahlungen](../05-zahlungen.md), [Rollen und Benutzer:innen](../06-rollen-und-benutzer.md)
 - Für Entwickler:innen: [`app-modules/registration/SPEC.md`](../../../../app-modules/registration/SPEC.md); zum „Warum“ der Achsen [ADR-0005](../../../decisions/0005-registration-admission-separation.md), der Reihentickets [ADR-0090](../../../decisions/0090-row-tickets-book-a-whole-row.md), der Zahlungsarten [ADR-0091](../../../decisions/0091-payment-methods-per-ticket-type.md)

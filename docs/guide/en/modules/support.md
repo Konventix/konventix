@@ -26,8 +26,10 @@ The operator grants roles, see
 - Following up: signed in under **My support requests** (`/my/support-requests`)
   in the account menu; as a guest through the link in the confirmation mail.
 - Working on it: console, group **Support**: **Support requests**
-  (`/admin/support-requests`, with the number of open reports) and
-  **Escalation** (operator users only).
+  (`/admin/support-requests`, with the number of open reports) and,
+  for operator users only, **Messaging › Notification chains**: whom a new report
+  notifies, and when; see
+  [Notifications and on-call](../09-notifications-and-on-call.md).
 
 ## Key terms
 
@@ -100,8 +102,9 @@ away by itself.
   know about this**.
 - File a report yourself (not with **Purchase affected**) and work on it in the
   console.
-- **Escalation** (whom the instance notifies, and when) is not set up; it
-  applies to the whole instance and sits with the operator.
+- The **notification chain** for new reports (whom the instance notifies, and
+  when) applies to the whole instance and sits with the operator; without
+  settings of its own the default chain applies.
 
 ## Further reading
 

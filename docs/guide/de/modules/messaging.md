@@ -22,6 +22,9 @@ Konsole, Gruppe **Nachrichten**:
 
 - **Mail-Einstellungen** (`/admin/mail-settings`): Absender, Versandweg,
   Kontingent, Testmail, siehe [Mail](../04-mail.md)
+- **Benachrichtigungsketten** (`/admin/notifications/chains`) und **Bereitschaft**
+  (`/admin/notifications/on-call`), nur für Betreiber-Nutzer:innen, siehe
+  [Benachrichtigungen und Bereitschaft](../09-benachrichtigungen-und-bereitschaft.md)
 - **Nachrichten** (`/admin/messages`): das Zustellprotokoll
 - **Nachrichtenvorlagen** (`/admin/messages/templates`)
 - **Sperrliste** (`/admin/suppressions`)
@@ -121,6 +124,8 @@ Gerät aktivieren** ein.
 ## Weiterlesen
 
 - [Mail](../04-mail.md): Versandweg, Absender, Kontingent, Testmail
+- [Benachrichtigungen und Bereitschaft](../09-benachrichtigungen-und-bereitschaft.md):
+  Ketten, Quittieren und Bereitschaftsplan für Betriebsmeldungen (nur Betreiber)
 - [News und Ankündigungen (content)](content.md) und
   [Support (support)](support.md): zwei Module, die Nachrichten auslösen
 - [Rollen und Benutzer:innen](../06-rollen-und-benutzer.md)
