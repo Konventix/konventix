@@ -41,9 +41,12 @@ final class McpServer extends Server
         $tools = [];
 
         foreach (app(McpToolRegistry::class)->all() as $spec) {
-            $tools[] = $spec->name === 'list_brands'
-                ? new ListBrandsTool($spec, app(EndpointCaller::class))
-                : new EndpointTool($spec, app(EndpointCaller::class));
+            // Two tools are the person's own view of an endpoint that was written for a token (see their classes).
+            $tools[] = match ($spec->name) {
+                'list_brands' => new ListBrandsTool($spec, app(EndpointCaller::class)),
+                'whoami' => new WhoAmITool($spec, app(EndpointCaller::class)),
+                default => new EndpointTool($spec, app(EndpointCaller::class)),
+            };
         }
 
         $this->tools = $tools;

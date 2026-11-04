@@ -10,5 +10,5 @@ namespace Konventix\Extensibility\Mcp;
  */
 final readonly class ToolOutcome
 {
-    public function __construct(public bool $isError, public string $text, public string $status = 'ok') {}
+    public function __construct(public bool $isError, public string $text, public string $status = 'ok', public ?string $brandId = null, public bool $dryRun = false) {}
 }

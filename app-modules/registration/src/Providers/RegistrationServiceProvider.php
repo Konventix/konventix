@@ -47,6 +47,8 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\EndPriceData;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -1084,5 +1086,25 @@ class RegistrationServiceProvider extends ModuleServiceProvider
     protected function registerTargetProviders(): void
     {
         $this->app->make(TargetDirectory::class)->register(new RegistrationTargetProvider);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_registration_types', 'registration', 'api.v1.registration-types.index', 'List registration types'),
+            new McpToolSpec('update_registration_type', 'registration', 'api.v1.registration-types.update', 'Update a registration type', null, true, true),
+            new McpToolSpec('delete_registration_type', 'registration', 'api.v1.registration-types.destroy', 'Delete a registration type', null, true, true),
+            new McpToolSpec('import_registration_types', 'registration', 'api.v1.imports.registration-types', 'Import registration types', null, false, true),
+            new McpToolSpec('list_imported_registrations', 'registration', 'api.v1.imports.registrations.index', 'List imported registrations'),
+            new McpToolSpec('import_registrations', 'registration', 'api.v1.imports.registrations.store', 'Import registrations', null, false, true),
+            new McpToolSpec('list_quotas', 'registration', 'api.v1.quotas.index', 'List quotas'),
+            new McpToolSpec('create_quota', 'registration', 'api.v1.quotas.store', 'Create a quota'),
+            new McpToolSpec('link_quota_registration_types', 'registration', 'api.v1.quotas.link', 'Set the registration types of a quota', null, true, true),
+        );
     }
 }

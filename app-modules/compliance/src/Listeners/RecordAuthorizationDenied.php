@@ -16,11 +16,15 @@ final class RecordAuthorizationDenied
 {
     public function handle(ActionAuthorizationDenied $event): void
     {
+        // The subject column holds a ULID. A subject with another kind of key (an OAuth client's UUID,
+        // ADR-0096) goes into the context instead of making the audit write — and the refusal — fail.
+        $fits = $event->subjectId === null || strlen($event->subjectId) <= 26;
+
         app(AuditRecorder::class)->record(
             action: 'authorization.denied',
-            subjectId: $event->subjectId,
+            subjectId: $fits ? $event->subjectId : null,
             brandId: $event->brandId,
-            context: ['action' => $event->actionClass, 'capability' => $event->capability],
+            context: ['action' => $event->actionClass, 'capability' => $event->capability] + ($fits ? [] : ['subject' => $event->subjectId]),
             actorType: $event->actorType,
             actorId: $event->actorId,
         );

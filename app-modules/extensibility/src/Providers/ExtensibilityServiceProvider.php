@@ -42,10 +42,14 @@ use Konventix\Extensibility\Models\McpClient;
 use Konventix\Extensibility\OAuth\McpOAuth;
 use Konventix\Extensibility\OAuth\PassportTokenVerifier;
 use Konventix\Extensibility\Queries\ApiTokensQuery;
+use Konventix\Extensibility\Queries\McpClientsQuery;
+use Konventix\Extensibility\Queries\MyMcpGrantsQuery;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -168,6 +172,17 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         });
     }
 
+    /**
+     * `api.v1.openapi` has no tool on purpose: the tool list itself is that
+     * description (every schema is generated from it), and the document is
+     * larger than a tool answer may be. `api.v1.me` describes an API token,
+     * so its tool is the person's own view (`WhoAmITool`).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(new McpToolSpec('whoami', 'extensibility', 'api.v1.me', 'Show who you are', 'Shows the person this client acts for and the roles and capabilities their calls are checked against'));
+    }
+
     protected function registerBindings(): void
     {
         // ADR-0096: Passport is the OAuth server's engine, but Konventix owns the routes
@@ -216,6 +231,33 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
                 // The operator's tokens, not a brand's (ADR-0073): the
                 // console's module gate (#420) must not hide the entry.
+                operatorLevel: true,
+            ),
+        );
+        // ADR-0096: the person's own connected applications (any console user) ...
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'extensibility',
+                label: 'Connected applications',
+                url: '/admin/settings/connected-apps',
+                icon: 'app-window',
+                order: 18,
+                query: MyMcpGrantsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+                operatorLevel: true,
+            ),
+        );
+
+        // ... and the operator's list of every MCP client.
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'extensibility',
+                label: 'MCP clients',
+                url: '/admin/settings/mcp-clients',
+                icon: 'bot',
+                order: 19,
+                query: McpClientsQuery::class,
+                area: NavigationItem::AREA_ADMIN,
                 operatorLevel: true,
             ),
         );

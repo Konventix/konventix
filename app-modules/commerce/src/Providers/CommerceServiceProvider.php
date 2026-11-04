@@ -192,6 +192,8 @@ use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCard;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Fulfillment\PickupHandover;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -2673,5 +2675,24 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         // Coupons spec §9: products and variants as coupon targets.
         $this->app->make(TargetDirectory::class)->register(new ProductTargetProvider);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_coupons', 'commerce', 'api.v1.coupons.index', 'List coupons'),
+            new McpToolSpec('create_coupon', 'commerce', 'api.v1.coupons.store', 'Create a coupon'),
+            new McpToolSpec('update_coupon', 'commerce', 'api.v1.coupons.update', 'Update a coupon', null, true, true),
+            new McpToolSpec('add_coupon_codes', 'commerce', 'api.v1.coupons.codes.store', 'Add coupon codes'),
+            new McpToolSpec('disable_coupon', 'commerce', 'api.v1.coupons.disable', 'Disable a coupon', null, true, true),
+            new McpToolSpec('list_coupon_redemptions', 'commerce', 'api.v1.coupons.redemptions.index', 'List coupon redemptions'),
+            new McpToolSpec('list_imported_orders', 'commerce', 'api.v1.imports.orders.index', 'List imported orders'),
+            new McpToolSpec('import_orders', 'commerce', 'api.v1.imports.orders.store', 'Import orders', null, false, true),
+        );
     }
 }

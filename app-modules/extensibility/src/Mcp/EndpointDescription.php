@@ -35,6 +35,8 @@ final class EndpointDescription
         public readonly array $where,
         public readonly array $defs,
         public readonly bool $bodyAsWhole,
+        /** @var list<string> path arguments that are also sent in the body */
+        public readonly array $mirrored = [],
     ) {}
 
     public static function of(Route $route, OpenApiGenerator $generator): self
@@ -46,7 +48,21 @@ final class EndpointDescription
         $where = [];
         $used = [];
 
-        $add = function (string $name, array $schema, string $in, bool $isRequired) use (&$properties, &$required, &$where): void {
+        $mirrored = [];
+
+        $add = function (string $name, array $schema, string $in, bool $isRequired) use (&$properties, &$required, &$where, &$mirrored): void {
+            // A path parameter the body repeats (`static-pages/{slug}` + `slug`): one argument, sent to both places.
+            if (isset($properties[$name]) && $where[$name] === 'path' && $in === 'body') {
+                $mirrored[] = $name;
+
+                return;
+            }
+
+            // `dryRun` may be sent in the query or the body (DryRun reads the merged input); one argument serves both.
+            if (isset($properties[$name]) && ($name === 'dryRun' || ($in === 'query' && $where[$name] === 'query'))) {
+                return;
+            }
+
             if (isset($properties[$name])) {
                 throw new LogicException("The MCP tool for [{$name}] has the argument twice (route {$in}).");
             }
@@ -108,7 +124,7 @@ final class EndpointDescription
 
         ksort($defs);
 
-        return new self($method, $route->uri(), (string) ($operation['summary'] ?? ''), $properties, $required, $where, $defs, $bodyAsWhole);
+        return new self($method, $route->uri(), (string) ($operation['summary'] ?? ''), $properties, $required, $where, $defs, $bodyAsWhole, $mirrored);
     }
 
     /**

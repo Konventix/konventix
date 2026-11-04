@@ -8,6 +8,8 @@ use Konventix\Faq\Access\VisibleFaqEntries;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Queries\FaqCategoriesQuery;
 use Konventix\Faq\Support\FaqMarkdown;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -66,6 +68,21 @@ class FaqServiceProvider extends ModuleServiceProvider
                 'href' => route('faq.index', [], false),
             ],
             order: 10,
+        );
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_faq_categories', 'faq', 'api.v1.faq.categories.index', 'List FAQ categories'),
+            new McpToolSpec('create_faq_category', 'faq', 'api.v1.faq.categories.store', 'Create an FAQ category'),
+            new McpToolSpec('list_faq_entries', 'faq', 'api.v1.faq.entries.index', 'List FAQ entries'),
+            new McpToolSpec('create_faq_entry', 'faq', 'api.v1.faq.entries.store', 'Create an FAQ entry'),
         );
     }
 }

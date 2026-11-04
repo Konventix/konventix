@@ -56,6 +56,8 @@ use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -816,5 +818,21 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new ResourcesGdprHandler);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_resource_types', 'resources', 'api.v1.resource-types.index', 'List resource types'),
+            new McpToolSpec('create_resource_type', 'resources', 'api.v1.resource-types.store', 'Create a resource type'),
+            new McpToolSpec('create_seating_plan', 'resources', 'api.v1.plans.store', 'Create a seating plan'),
+            new McpToolSpec('get_seating_plan_document', 'resources', 'api.v1.plans.document', 'Show a seating plan document'),
+            new McpToolSpec('publish_seating_plan', 'resources', 'api.v1.plans.publish', 'Publish a seating plan', null, true, false),
+        );
     }
 }

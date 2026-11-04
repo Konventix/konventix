@@ -11,10 +11,23 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Extensibility\Http\Controllers\Admin\ApiTokenAdminController;
+use Konventix\Extensibility\Http\Controllers\Admin\ConnectedAppsController;
+use Konventix\Extensibility\Http\Controllers\Admin\McpClientsAdminController;
 
 Route::prefix('settings/api-tokens')->name('admin.api-tokens.')->group(function (): void {
     Route::get('/', [ApiTokenAdminController::class, 'index'])->name('index');
     Route::post('/', [ApiTokenAdminController::class, 'store'])->name('store');
     Route::put('{token}/roles', [ApiTokenAdminController::class, 'roles'])->name('roles');
     Route::delete('{token}', [ApiTokenAdminController::class, 'revoke'])->name('revoke');
+});
+
+// ADR-0096: the person's own connected applications, and the operator's list of every MCP client.
+Route::prefix('settings/connected-apps')->name('admin.connected-apps.')->group(function (): void {
+    Route::get('/', [ConnectedAppsController::class, 'index'])->name('index');
+    Route::delete('{client}', [ConnectedAppsController::class, 'destroy'])->name('destroy');
+});
+
+Route::prefix('settings/mcp-clients')->name('admin.mcp-clients.')->group(function (): void {
+    Route::get('/', [McpClientsAdminController::class, 'index'])->name('index');
+    Route::post('{client}/block', [McpClientsAdminController::class, 'block'])->name('block');
 });

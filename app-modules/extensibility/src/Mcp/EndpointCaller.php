@@ -15,12 +15,14 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route as Routes;
 use Illuminate\Validation\ValidationException;
+use Konventix\Extensibility\Events\McpToolCalled;
 use Konventix\Extensibility\Http\Middleware\AuthenticateMcpToken;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Problems\ApiProblem;
 use Konventix\Extensibility\Metrics\ExtensibilityMetrics;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Mcp\McpToolSpec;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Observability\Metrics;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -72,6 +74,10 @@ final class EndpointCaller
             $outcome = $this->fromThrowable($e);
         }
 
+        if (strtoupper($description->method) !== 'GET') {
+            event(new McpToolCalled($principal->userId(), $spec->name, $outcome->status, $outcome->dryRun, $outcome->brandId));
+        }
+
         app(Metrics::class)->increment('extensibility_mcp_tool_calls_total', ['outcome' => ExtensibilityMetrics::toolOutcome($outcome->status)]);
 
         return $outcome;
@@ -113,6 +119,12 @@ final class EndpointCaller
             };
         }
 
+        foreach ($description->mirrored as $name) {
+            if (array_key_exists($name, $path)) {
+                $body[$name] = $path[$name];
+            }
+        }
+
         $uri = $this->uri($route, $path);
 
         if ($uri === null) {
@@ -122,10 +134,13 @@ final class EndpointCaller
         $method = strtoupper($description->method);
         $json = $description->bodyAsWhole ? json_encode($body['body'] ?? null) : json_encode((object) $body);
 
+        // The query goes in the URI: for a POST, `Request::create`'s parameters are the body, not the query.
+        $queryString = http_build_query(array_map(static fn (mixed $v): mixed => is_bool($v) ? ($v ? '1' : '0') : $v, $query));
+
         $sub = Request::create(
-            $uri,
+            $uri.($queryString === '' ? '' : '?'.$queryString),
             $method,
-            array_map(static fn (mixed $v): mixed => is_bool($v) ? ($v ? '1' : '0') : $v, $query),
+            [],
             [],
             [],
             [
@@ -175,7 +190,10 @@ final class EndpointCaller
             $app->instance('request', $previous);
         }
 
-        return $this->fromResponse($response);
+        $brand = $sub->attributes->get('brand');
+        $outcome = $this->fromResponse($response);
+
+        return new ToolOutcome($outcome->isError, $outcome->text, $outcome->status, $brand instanceof Brand ? (string) $brand->getKey() : null, $response->headers->get('Konventix-Dry-Run') === 'true');
     }
 
     /**

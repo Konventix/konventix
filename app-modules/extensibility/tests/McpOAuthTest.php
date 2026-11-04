@@ -4,14 +4,11 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Testing\TestResponse;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
-use Konventix\Extensibility\Mcp\McpTokenVerifier;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Extensibility\Models\McpClient;
 use Konventix\Extensibility\OAuth\GrantRevoker;
-use Konventix\Extensibility\OAuth\PassportTokenVerifier;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Models\User;
@@ -31,89 +28,6 @@ beforeEach(function (): void {
     RateLimiter::clear('api-auth-failures:127.0.0.1');
     mcpOAuthKeys();
 });
-
-/** One RSA pair per process; Passport reads it from config. */
-function mcpOAuthKeys(): void
-{
-    static $pair = null;
-
-    if ($pair === null) {
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        openssl_pkey_export($key, $private);
-        $pair = [$private, openssl_pkey_get_details($key)['key']];
-    }
-
-    config(['passport.private_key' => $pair[0], 'passport.public_key' => $pair[1]]);
-}
-
-/** @return array{0: Operator, 1: User} */
-function mcpOAuthWorld(array $permissions = ['platform.view-brands']): array
-{
-    [$operator, $user] = mcpPersonFor($permissions);
-    app()->forgetInstance(McpTokenVerifier::class);
-    app()->bind(McpTokenVerifier::class, PassportTokenVerifier::class);
-
-    return [$operator, $user];
-}
-
-/** @return array{string, string} verifier, S256 challenge */
-function mcpPkce(): array
-{
-    $verifier = rtrim(strtr(base64_encode(random_bytes(48)), '+/', '-_'), '=');
-
-    return [$verifier, rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=')];
-}
-
-function mcpRegister(array $overrides = []): TestResponse
-{
-    return test()->postJson('https://mcp.mcp.test/oauth/register', [
-        'client_name' => 'Claude Test',
-        'redirect_uris' => ['http://127.0.0.1:8123/callback'],
-        'grant_types' => ['authorization_code', 'refresh_token'],
-        'response_types' => ['code'],
-        'token_endpoint_auth_method' => 'none',
-        ...$overrides,
-    ]);
-}
-
-/**
- * Registers, consents as $user and exchanges the code: the whole flow.
- *
- * @return array{client: string, access: string, refresh: string, verifier: string}
- */
-function mcpConnect(User $user, ?string $clientId = null): array
-{
-    $clientId ??= mcpRegister()->assertCreated()->json('client_id');
-    [$verifier, $challenge] = mcpPkce();
-
-    $query = http_build_query([
-        'response_type' => 'code', 'client_id' => $clientId, 'redirect_uri' => 'http://127.0.0.1:8123/callback',
-        'scope' => 'mcp:use', 'state' => 'xyz', 'code_challenge' => $challenge, 'code_challenge_method' => 'S256',
-        'resource' => 'https://mcp.mcp.test/mcp',
-    ]);
-
-    $page = test()->actingAs($user)->get('https://admin.mcp.test/oauth/mcp/authorize?'.$query)->assertOk();
-    $nonce = $page->viewData('page')['props']['nonce'];
-
-    $decision = test()->actingAs($user)->post('https://admin.mcp.test/oauth/mcp/authorize', ['nonce' => $nonce, 'decision' => 'approve'], ['X-Inertia' => 'true']);
-    $location = $decision->headers->get('X-Inertia-Location');
-    expect($location)->toStartWith('http://127.0.0.1:8123/callback?code=');
-
-    parse_str((string) parse_url($location, PHP_URL_QUERY), $params);
-    expect($params['state'])->toBe('xyz');
-
-    $token = test()->postJson('https://mcp.mcp.test/oauth/token', [
-        'grant_type' => 'authorization_code', 'code' => $params['code'], 'client_id' => $clientId,
-        'redirect_uri' => 'http://127.0.0.1:8123/callback', 'code_verifier' => $verifier,
-    ])->assertOk();
-
-    return ['client' => $clientId, 'access' => $token->json('access_token'), 'refresh' => $token->json('refresh_token'), 'verifier' => $verifier];
-}
-
-function mcpAs(string $access, string $method = 'tools/list', array $params = []): TestResponse
-{
-    return mcpCall($method, $params, $access);
-}
 
 it('registers a public client with no privileges', function (): void {
     mcpOAuthWorld();

@@ -25,6 +25,8 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\EventTimeline;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -339,5 +341,21 @@ class EventServiceProvider extends ModuleServiceProvider
     protected function registerTargetProviders(): void
     {
         $this->app->make(TargetDirectory::class)->register(new EventTargetProvider);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_events', 'event', 'api.v1.events.index', 'List events'),
+            new McpToolSpec('get_event', 'event', 'api.v1.events.show', 'Show an event'),
+            new McpToolSpec('assign_event_venue', 'event', 'api.v1.events.venues', 'Assign a venue to an event', null, true, true),
+            new McpToolSpec('import_events', 'event', 'api.v1.imports.events', 'Import events', null, false, true),
+            new McpToolSpec('create_venue', 'event', 'api.v1.venues.store', 'Create a venue'),
+        );
     }
 }

@@ -108,6 +108,8 @@ use Konventix\Platform\Features\BrandSettingsCard;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Locales\UserLocaleLookup;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -1258,5 +1260,20 @@ class IdentityServiceProvider extends ModuleServiceProvider
             defaultChannels: [Channel::InApp],
             suppressible: false,
         ));
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_imported_accounts', 'identity', 'api.v1.imports.accounts.index', 'List imported accounts'),
+            new McpToolSpec('import_accounts', 'identity', 'api.v1.imports.accounts.store', 'Import accounts', null, false, true),
+            new McpToolSpec('set_imported_account_roles', 'identity', 'api.v1.imports.accounts.roles', 'Set the roles of an imported account', null, true, true),
+            new McpToolSpec('link_imported_account_social_identity', 'identity', 'api.v1.imports.accounts.social', 'Link a social identity to an imported account', null, false, true),
+        );
     }
 }

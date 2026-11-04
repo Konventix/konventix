@@ -1,4 +1,4 @@
-import { KeyRound } from '@lucide/vue';
+import { AppWindow, Bot, KeyRound } from '@lucide/vue';
 import type { Component } from 'vue';
 
 /**
@@ -8,4 +8,6 @@ import type { Component } from 'vue';
  */
 export const navIcons: Record<string, Component> = {
     'key-round': KeyRound,
+    'app-window': AppWindow,
+    bot: Bot,
 };
