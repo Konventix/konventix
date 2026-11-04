@@ -60,6 +60,66 @@ function closureSize(entries) {
     return seen.size;
 }
 
+// Per-page ceilings (#653): the same closure plus the page's own chunk and
+// whatever it imports. Prefix order as in inertia-layouts.json, first match
+// wins; PAGE_EXCEPTIONS names the pages that really are heavy (seating plan
+// components, the competition board) with their own limit. Measured
+// 2026-11-04 after the console groups in vite.config.ts; medians are admin 62,
+// public 55. Ceilings keep ~8 % headroom.
+const PAGE_CEILINGS = {
+    // [prefix, ceiling, measured maximum without exceptions]
+    'admin/': [76, 73],
+    'auth/': [48, 45],
+    'settings/': [75, 70],
+    default: [86, 80],
+};
+const PAGE_EXCEPTIONS = {
+    // page component: [ceiling, measured]
+    'admin/seating/Unplaced': [120, 111],
+    'admin/seating/PlanView': [105, 97],
+    'admin/plans/Edit': [100, 93],
+    'admin/seating/PlanBeamer': [98, 91],
+    'admin/competitions/board/Board': [93, 86],
+};
+
+function pageChecks() {
+    const failures = [];
+    let count = 0;
+
+    for (const key of Object.keys(manifest)) {
+        const match = key.match(
+            /^(?:resources\/js|app-modules\/.+?\/resources\/js)\/pages\/(.+)\.vue$/,
+        );
+
+        if (
+            match === null ||
+            (manifest[key].isEntry !== true &&
+                manifest[key].isDynamicEntry !== true)
+        ) {
+            continue;
+        }
+
+        const component = match[1];
+        const prefix =
+            Object.keys(map.prefixes).find((p) => component.startsWith(p)) ??
+            'default';
+        const layoutPaths = map.prefixes[prefix] ?? map.default;
+        const size = closureSize(['resources/js/app.ts', key, ...layoutPaths]);
+        const ceiling = (PAGE_EXCEPTIONS[component] ??
+            PAGE_CEILINGS[prefix])[0];
+
+        count++;
+
+        if (size > ceiling) {
+            failures.push(`${component}: ${size} chunks, ceiling ${ceiling}`);
+        }
+    }
+
+    console.log(`page preload closure: ${count} pages checked`);
+
+    return failures;
+}
+
 const shells = { ...map.prefixes, default: map.default };
 const tooBig = [];
 
@@ -84,11 +144,13 @@ for (const [name, layoutPaths] of Object.entries(shells)) {
     }
 }
 
+tooBig.push(...pageChecks());
+
 if (tooBig.length > 0) {
     console.error(
         'layout preload ceiling FAILED (#653):\n  ' +
             tooBig.join('\n  ') +
-            '\nA shell component probably imports a wayfinder barrel (@/routes/admin, @/actions/...) or a heavy module statically. See contrib/perf/README.md to find what the closure pulls in.',
+            '\nA shell component (or, for a page, its own imports) probably imports a wayfinder barrel (@/routes/admin, @/actions/...) or a heavy module statically. See contrib/perf/README.md to find what the closure pulls in.',
     );
     process.exit(1);
 }

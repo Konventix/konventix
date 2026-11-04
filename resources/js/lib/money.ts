@@ -1,5 +1,5 @@
-import { getActiveLanguage } from 'laravel-vue-i18n';
 import { numberLocale } from '@/lib/numberLocale';
+import { activeLanguage } from '@/lib/renderContext';
 
 /**
  * A server money amount as the reader's language prints it ("15,00 €" in
@@ -12,7 +12,7 @@ import { numberLocale } from '@/lib/numberLocale';
  */
 export function formatMoney(amount: string, currency?: string | null): string {
     try {
-        return new Intl.NumberFormat(numberLocale(getActiveLanguage()), {
+        return new Intl.NumberFormat(numberLocale(activeLanguage()), {
             ...(currency ? { style: 'currency', currency } : {}),
             minimumFractionDigits: 2,
             maximumFractionDigits: 4,

@@ -97,6 +97,32 @@ final class AdmissionMetrics
                 'Ticket locks written for another module, and how they ended, by outcome.',
                 ['brand', 'outcome'],
             ),
+
+            // #655, label printing: how label jobs end. `printed` and `failed`
+            // are counted when the station's ack or fail changes the job, once
+            // per job (Actions\AcknowledgeLabelJob, FailLabelJob). Expired jobs
+            // are the gauge's business: they were never fetched in time.
+            new MetricDefinition(
+                'admission_label_jobs_total',
+                MetricKind::Counter,
+                'Label print jobs the station reported on, by outcome (printed, failed).',
+                ['brand', 'outcome'],
+            ),
+            // #655, label-station#3: the labels waiting for a station right
+            // now, and the stations among them that are not printing. Snapshot
+            // gauges by `Metrics\AdmissionGauges`.
+            new MetricDefinition(
+                'admission_label_jobs_open',
+                MetricKind::Gauge,
+                'Label jobs waiting for a station (pending or fetched, not yet expired).',
+                ['brand'],
+            ),
+            new MetricDefinition(
+                'admission_label_stations_stalled',
+                MetricKind::Gauge,
+                'Active label stations with open jobs that are not printing them, by reason (printer_stopped, not_seen).',
+                ['brand', 'reason'],
+            ),
         ];
     }
 }

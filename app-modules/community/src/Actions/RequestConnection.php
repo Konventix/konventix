@@ -7,6 +7,7 @@ namespace Konventix\Community\Actions;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
@@ -45,6 +46,13 @@ use Konventix\Platform\Brands\BrandContext;
  * refused one cost nothing). It is the budget against spraying every badge
  * QR in a hall; the route adds a coarse per-minute throttle on top
  * (`community-connect`).
+ *
+ * **Notice limit.** One "wants to connect" notice per pair and direction in
+ * {@see self::NOTICE_WINDOW_SECONDS} (a `Cache::add` key), however often the
+ * request is withdrawn and renewed.
+ *
+ * **Races.** A simultaneous A→B and B→A trips the pair's unique index for one of
+ * them; that one runs once more and reaches the mutual-accept path.
  */
 final class RequestConnection implements AuthorizesRows, AuthorizingAction
 {
@@ -53,6 +61,8 @@ final class RequestConnection implements AuthorizesRows, AuthorizingAction
     public const int MAX_PER_DAY = 30;
 
     public const int DECLINE_COOLDOWN_DAYS = 30;
+
+    public const int NOTICE_WINDOW_SECONDS = 86400;
 
     public static function capability(): BackedEnum
     {
@@ -96,42 +106,76 @@ final class RequestConnection implements AuthorizesRows, AuthorizingAction
         $limitKey = 'community-connect:'.$brandId.':'.$requesterId;
 
         try {
-            $connection = DB::transaction(function () use ($requesterId, $addresseeId, $brandId, $now, $limitKey): ProfileConnection {
-                $existing = ProfileConnection::withoutBrandScope()
-                    ->forBrand($brandId)
-                    ->between($requesterId, $addresseeId)
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($existing === null) {
-                    return $this->store(new ProfileConnection, $requesterId, $addresseeId, $brandId, $now, $limitKey);
-                }
-
-                return match ($existing->status) {
-                    ConnectStatus::Accepted => throw ConnectRefused::alreadyConnected(),
-                    ConnectStatus::Pending => $existing->requester_id === $requesterId
-                        ? throw ConnectRefused::alreadyPending()
-                        : $this->acceptMutual($existing, $brandId, $now),
-                    ConnectStatus::Blocked => $existing->blocked_by_user_id === $requesterId
-                        // The requester's own block: asking is a change of heart.
-                        ? $this->store($existing, $requesterId, $addresseeId, $brandId, $now, $limitKey)
-                        : throw ConnectRefused::unavailable(),
-                    ConnectStatus::Declined => $existing->requester_id === $requesterId && $existing->responded_at?->greaterThan($now->subDays(self::DECLINE_COOLDOWN_DAYS)) === true
-                        ? throw ConnectRefused::unavailable()
-                        : $this->store($existing, $requesterId, $addresseeId, $brandId, $now, $limitKey),
-                    ConnectStatus::Withdrawn => $this->store($existing, $requesterId, $addresseeId, $brandId, $now, $limitKey),
-                };
-            });
+            $connection = $this->run($requesterId, $addresseeId, $brandId, $now, $limitKey);
         } catch (UniqueConstraintViolationException) {
-            // Two taps at once: the other one stored the row.
-            throw ConnectRefused::alreadyPending();
+            // Two requests for the same pair at once (A asks B while B asks A):
+            // the other one stored the row. Run once more, so the row is found
+            // and a mutual ask reaches its accept path.
+            $connection = $this->run($requesterId, $addresseeId, $brandId, $now, $limitKey);
         }
 
-        if ($connection->status === ConnectStatus::Pending) {
+        if ($connection->status === ConnectStatus::Pending && Cache::add(self::noticeKey($brandId, $requesterId, $addresseeId), true, self::NOTICE_WINDOW_SECONDS)) {
             $this->notifyConnect($addresseeId, $requesterId, $brandId, 'community.connect-requested', 'community.connect-request');
         }
 
         return $connection;
+    }
+
+    /**
+     * The "wants to connect" notice is sent once per pair and direction in a
+     * rolling {@see self::NOTICE_WINDOW_SECONDS}: withdrawing and asking again
+     * moves the row back to `pending` but cannot ring the other person's bell
+     * again (the simpler guard than a cooldown on withdrawn requests).
+     */
+    private static function noticeKey(string $brandId, string $requesterId, string $addresseeId): string
+    {
+        return 'community-connect-notice:'.$brandId.':'.$requesterId.':'.$addresseeId;
+    }
+
+    /**
+     * @throws ConnectRefused
+     * @throws UniqueConstraintViolationException when a simultaneous request stored the pair's row first
+     */
+    private function run(string $requesterId, string $addresseeId, string $brandId, CarbonImmutable $now, string $limitKey): ProfileConnection
+    {
+        return DB::transaction(function () use ($requesterId, $addresseeId, $brandId, $now, $limitKey): ProfileConnection {
+            $existing = ProfileConnection::withoutBrandScope()
+                ->forBrand($brandId)
+                ->between($requesterId, $addresseeId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing === null) {
+                return $this->store(new ProfileConnection, $requesterId, $addresseeId, $brandId, $now, $limitKey);
+            }
+
+            return match ($existing->status) {
+                ConnectStatus::Accepted => throw ConnectRefused::alreadyConnected(),
+                ConnectStatus::Pending => $existing->requester_id === $requesterId
+                    ? throw ConnectRefused::alreadyPending()
+                    : $this->acceptMutual($existing, $brandId, $now),
+                // The requester's own block: asking is a change of heart, but
+                // not a way around the decline cooldown (`declined_at` survives
+                // a block). Somebody else's block is final.
+                ConnectStatus::Blocked => $existing->blocked_by_user_id === $requesterId && ! $this->coolingDown($existing, $requesterId, $now)
+                    ? $this->store($existing, $requesterId, $addresseeId, $brandId, $now, $limitKey)
+                    : throw ConnectRefused::unavailable(),
+                ConnectStatus::Declined => $this->coolingDown($existing, $requesterId, $now)
+                    ? throw ConnectRefused::unavailable()
+                    : $this->store($existing, $requesterId, $addresseeId, $brandId, $now, $limitKey),
+                ConnectStatus::Withdrawn => $this->store($existing, $requesterId, $addresseeId, $brandId, $now, $limitKey),
+            };
+        });
+    }
+
+    /**
+     * Whether `$requesterId` is the person the row's last decline was for and
+     * it happened less than {@see self::DECLINE_COOLDOWN_DAYS} days ago.
+     */
+    private function coolingDown(ProfileConnection $row, string $requesterId, CarbonImmutable $now): bool
+    {
+        return $row->requester_id === $requesterId
+            && $row->declined_at?->greaterThan($now->subDays(self::DECLINE_COOLDOWN_DAYS)) === true;
     }
 
     private function store(ProfileConnection $row, string $requesterId, string $addresseeId, string $brandId, CarbonImmutable $now, string $limitKey): ProfileConnection
@@ -149,6 +193,7 @@ final class RequestConnection implements AuthorizesRows, AuthorizingAction
             'blocked_by_user_id' => null,
             'requested_at' => $now,
             'responded_at' => null,
+            'declined_at' => null,
         ])->save();
 
         RateLimiter::hit($limitKey, 86400);

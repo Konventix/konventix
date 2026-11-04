@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Admission\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\LabelJob;
@@ -12,6 +13,8 @@ use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\SystemOnly;
+use Konventix\Platform\Brands\BrandSlugs;
+use Konventix\Platform\Observability\Metrics;
 
 /**
  * The station says a label is out (#655). Marks the job `printed` and, for a
@@ -35,7 +38,28 @@ final class AcknowledgeLabelJob implements AuthorizesRows, AuthorizingAction
                 return;
             }
 
+            // A job counts once in `admission_label_jobs_total`: one that was
+            // reported failed has been counted as such; the late ack still
+            // marks it printed and writes the ledger line, as the label did print.
+            $countedAsFailed = $locked->status === LabelJobStatus::Failed;
+
+            // The unique index allows one live `first` job per admission: a
+            // late ack of an expired or failed one makes it live again, so
+            // the job queued in its place (after a cancel) gives way.
+            if ($locked->kind === LabelJobKind::First && $locked->admission_id !== null && ! $locked->status->isOpen()) {
+                LabelJob::withoutBrandScope()
+                    ->where('admission_id', $locked->admission_id)
+                    ->where('kind', LabelJobKind::First)
+                    ->whereKeyNot($locked->id)
+                    ->where('status', LabelJobStatus::Pending)
+                    ->update(['status' => LabelJobStatus::Expired, 'expired_at' => now()]);
+            }
+
             $locked->forceFill(['status' => LabelJobStatus::Printed, 'printed_at' => now(), 'failure_reason' => null])->save();
+
+            if (! $countedAsFailed) {
+                app(Metrics::class)->increment('admission_label_jobs_total', ['brand' => BrandSlugs::of($locked->brand_id), 'outcome' => 'printed']);
+            }
 
             if ($locked->admission_id === null) {
                 return;

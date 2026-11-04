@@ -10,10 +10,13 @@ use Inertia\Response;
 use Konventix\Admission\Actions\ExportAttendees;
 use Konventix\Admission\Actions\IssueBadge;
 use Konventix\Admission\Data\AttendeeRowData;
+use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\AttendeeFilterOptions;
+use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Queries\AttendeeEventQuery;
 use Konventix\Admission\Queries\AttendeeListQuery;
+use Konventix\Admission\Queries\ReprintStationsQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -59,6 +62,8 @@ final class AttendeeListController
         $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
         $page = $build->page($dispatcher->query(AttendeeListQuery::class, $summary, $search, $filters, $sort, $day), $day, $perPage);
 
+        $canPrintBadge = Actor::fromPrincipal($request->user() ?? abort(401))->can(IssueBadge::capability());
+
         return Inertia::render('admin/attendees/Index', [
             'event' => ['id' => $summary->event_id, 'name' => $summary->name ?? $summary->event_id],
             'attendees' => $page['rows'],
@@ -69,7 +74,13 @@ final class AttendeeListController
             'ticketTypes' => $options->ticketTypes($summary),
             'seatTypes' => $options->seatTypes($summary),
             // R3: no single admission on this page, so the Action's capability.
-            'canPrintBadge' => Actor::fromPrincipal($request->user() ?? abort(401))->can(IssueBadge::capability()),
+            'canPrintBadge' => $canPrintBadge,
+            // The event's usable label stations for the row action "Reprint
+            // label" (#655): the same choice as on the ticket page.
+            'labelStations' => $canPrintBadge
+                ? array_values($dispatcher->query(ReprintStationsQuery::class, $summary)->orderBy('label')->orderBy('id')->get()
+                    ->map(fn (LabelStation $station): LabelStationOptionData => new LabelStationOptionData($station->id, $station->label))->all())
+                : [],
         ]);
     }
 

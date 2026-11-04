@@ -36,6 +36,7 @@ class LabelStationFactory extends Factory
             'label' => 'Einlass Nord',
             'token_hash' => LabelStation::hashToken($plain),
             'rotate' => 90,
+            'print_on_check_in' => true,
             'last_seen_at' => null,
             'revoked_at' => null,
             'expires_at' => now()->addDay(),

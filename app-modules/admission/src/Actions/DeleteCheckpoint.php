@@ -13,6 +13,7 @@ use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
+use Konventix\Admission\Models\LabelStation;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -57,6 +58,16 @@ final class DeleteCheckpoint implements AuthorizesRows, AuthorizingAction
             $inUse = $locked->kind !== CheckpointKind::Door
                 || EntranceDevice::withoutBrandScope()->where('brand_id', $locked->brand_id)->where('checkpoint_id', $locked->id)->exists()
                 || CheckIn::withoutBrandScope()->where('brand_id', $locked->brand_id)->where('checkpoint_id', $locked->id)->exists();
+
+            // A label station's `checkpoint_id` is `nullOnDelete`: deleting the
+            // checkpoint would turn a door printer into an event-wide one and
+            // change where labels print. Revoked stations print nothing, so
+            // they do not hold the checkpoint.
+            if (! $inUse && LabelStation::withoutBrandScope()->where('brand_id', $locked->brand_id)->where('checkpoint_id', $locked->id)->whereNull('revoked_at')->exists()) {
+                throw ValidationException::withMessages([
+                    'checkpoint' => __('This checkpoint still has label stations, so it cannot be deleted. Move or revoke them first.'),
+                ]);
+            }
 
             if ($inUse) {
                 throw ValidationException::withMessages([

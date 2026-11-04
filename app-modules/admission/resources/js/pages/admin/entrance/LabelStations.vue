@@ -2,10 +2,11 @@
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { Check, Copy, Plus } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { RowActions } from '@/components/ui/row-actions';
 import {
     Select,
@@ -39,15 +41,32 @@ import {
 } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
 import {
+    place,
+    printOnCheckIn,
     revoke,
     store,
     testLabel,
 } from '@/routes/admin/events/entrance/label-stations';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
+import {
+    printerStateClass,
+    printerStateLabel,
+    showsPrinter,
+    statusClass,
+    statusLabel,
+    warningText,
+} from '../../../components/entrance/labelStationStatus';
+import {
+    placementOptions,
+    placementPayload,
+    placementValue,
+    WHOLE_EVENT,
+} from '../../../components/entrance/lanePlacement';
 
 type Tabs = Konventix.Admission.Data.EntranceTabsData;
 type Row = Konventix.Admission.Data.LabelStationRowData;
 type Option = Konventix.Admission.Data.CheckpointOptionData;
+type LaneOption = Konventix.Admission.Data.LaneOptionData;
 type Issued = Konventix.Admission.Data.IssuedLabelStationData;
 
 /**
@@ -55,6 +74,10 @@ type Issued = Konventix.Admission.Data.IssuedLabelStationData;
  * that pull the visitors' labels: enrol one (the token is shown once), see
  * when it last called and how many jobs are open or failed, send it a test
  * label for bring-up, and revoke it.
+ *
+ * Where a station prints is one assignment (D-BDG-13): the whole event, all
+ * lanes of a door, or one lane of a door. It is chosen when enrolling and can
+ * be changed on the row.
  *
  * The token reaches this page once, in `issued`; closing the dialog reloads
  * that prop away. No unsaved-changes guard on the add form: it lives in a
@@ -64,11 +87,10 @@ const props = defineProps<{
     tabs: Tabs;
     stations: Row[];
     checkpoints: Option[];
+    lanes: LaneOption[];
     defaultExpiresAt: string;
     issued: Issued | null;
 }>();
-
-const EVENT_WIDE = '__event__';
 
 const adding = ref(false);
 const issuedOpen = ref(props.issued !== null);
@@ -78,17 +100,28 @@ const labelField = useFormField('label', { scope: 'station' });
 
 const form = useForm<{
     label: string;
-    checkpointId: string;
+    placement: string;
     rotate: string;
     expiresAt: string;
 }>({
     label: '',
-    checkpointId: EVENT_WIDE,
+    placement: WHOLE_EVENT,
     rotate: '90',
     expiresAt: toLocalDateTimeInput(props.defaultExpiresAt),
 });
 
 const actionForm = useForm({});
+
+/** The server names the field it refused: the checkpoint or the lane. */
+const placementError = computed(() => {
+    const errors = form.errors as Record<string, string | undefined>;
+
+    return errors.checkpointId ?? errors.laneId;
+});
+
+const options = computed(() =>
+    placementOptions(props.checkpoints, props.lanes),
+);
 
 watch(
     () => props.issued,
@@ -108,8 +141,7 @@ function openAdd(): void {
 function submit(): void {
     form.transform((data) => ({
         label: data.label,
-        checkpointId:
-            data.checkpointId === EVENT_WIDE ? null : data.checkpointId,
+        ...placementPayload(data.placement),
         rotate: Number(data.rotate),
         expiresAt: toInstant(data.expiresAt),
     })).post(store(props.tabs.eventId).url, {
@@ -156,6 +188,23 @@ function stationActions(row: Row): RowAction[] {
     ];
 }
 
+/** Moves an enrolled station to another assignment. */
+function setPlacement(row: Row, value: string): void {
+    router.post(
+        place({ event: props.tabs.eventId, station: row.id }).url,
+        placementPayload(value),
+        { preserveScroll: true },
+    );
+}
+
+function setPrintOnCheckIn(row: Row, enabled: boolean): void {
+    router.post(
+        printOnCheckIn({ event: props.tabs.eventId, station: row.id }).url,
+        { enabled },
+        { preserveScroll: true },
+    );
+}
+
 /** Closing the dialog drops the token from the page as well as from the screen. */
 function closeIssued(): void {
     issuedOpen.value = false;
@@ -170,22 +219,6 @@ async function copy(key: string, text: string): Promise<void> {
         copied.value = null;
     }
 }
-
-function statusClass(status: Row['status']): string {
-    return status === 'active'
-        ? 'text-success'
-        : status === 'revoked'
-          ? 'text-danger'
-          : 'text-text-muted';
-}
-
-function statusLabel(status: Row['status']): string {
-    return status === 'active'
-        ? trans('Active')
-        : status === 'revoked'
-          ? trans('Revoked')
-          : trans('Expired');
-}
 </script>
 
 <template>
@@ -196,7 +229,7 @@ function statusLabel(status: Row['status']): string {
             <p class="text-sm text-text-muted">
                 {{
                     $t(
-                        'The label printers at the door. A visitor’s label prints at their first check-in.',
+                        'The label printers at the door. A visitor’s label prints at their first check-in, at the printer on the lane they were scanned in.',
                     )
                 }}
             </p>
@@ -222,9 +255,11 @@ function statusLabel(status: Row['status']): string {
             <TableHeader>
                 <TableRow>
                     <TableHead>{{ $t('Label') }}</TableHead>
-                    <TableHead>{{ $t('Checkpoint') }}</TableHead>
+                    <TableHead>{{ $t('Assigned to') }}</TableHead>
                     <TableHead>{{ $t('Status') }}</TableHead>
+                    <TableHead>{{ $t('Print on check-in') }}</TableHead>
                     <TableHead>{{ $t('Last seen') }}</TableHead>
+                    <TableHead>{{ $t('Printer') }}</TableHead>
                     <TableHead>{{ $t('Open jobs') }}</TableHead>
                     <TableHead>{{ $t('Failed jobs') }}</TableHead>
                     <TableHead>{{ $t('Valid until') }}</TableHead>
@@ -237,11 +272,62 @@ function statusLabel(status: Row['status']): string {
             <TableBody>
                 <TableRow v-for="row in stations" :key="row.id">
                     <TableCell class="font-medium">{{ row.label }}</TableCell>
-                    <TableCell>{{
-                        row.checkpointName ?? $t('Whole event')
-                    }}</TableCell>
+                    <TableCell data-test="station-placement-cell">
+                        <NativeSelect
+                            v-if="row.status === 'active'"
+                            :model-value="placementValue(row)"
+                            :aria-label="
+                                $t('Assigned to: :station', {
+                                    station: row.label,
+                                })
+                            "
+                            data-test="station-placement"
+                            @update:model-value="
+                                (value: unknown) =>
+                                    setPlacement(row, String(value))
+                            "
+                        >
+                            <option
+                                v-for="option in options"
+                                :key="option.value"
+                                :value="option.value"
+                            >
+                                {{ option.label }}
+                            </option>
+                        </NativeSelect>
+                        <span v-else>
+                            {{
+                                row.checkpointName === null
+                                    ? $t('Whole event')
+                                    : row.laneName === null
+                                      ? $t(':checkpoint (all lanes)', {
+                                            checkpoint: row.checkpointName,
+                                        })
+                                      : $t(':checkpoint → :lane', {
+                                            checkpoint: row.checkpointName,
+                                            lane: row.laneName,
+                                        })
+                            }}
+                        </span>
+                    </TableCell>
                     <TableCell :class="statusClass(row.status)">
                         {{ statusLabel(row.status) }}
+                    </TableCell>
+                    <TableCell>
+                        <Checkbox
+                            v-if="row.status === 'active'"
+                            :model-value="row.printOnCheckIn"
+                            :aria-label="
+                                $t('Print on check-in: :station', {
+                                    station: row.label,
+                                })
+                            "
+                            data-test="print-on-check-in"
+                            @update:model-value="
+                                setPrintOnCheckIn(row, $event === true)
+                            "
+                        />
+                        <span v-else>—</span>
                     </TableCell>
                     <TableCell>
                         {{
@@ -249,6 +335,45 @@ function statusLabel(status: Row['status']): string {
                                 ? $t('Never')
                                 : formatDateTime(row.lastSeenAt)
                         }}
+                    </TableCell>
+                    <TableCell data-test="station-printer">
+                        <template v-if="showsPrinter(row)">
+                            <span
+                                :class="printerStateClass(row.printerState)"
+                                data-test="station-printer-state"
+                            >
+                                {{ printerStateLabel(row.printerState) }}
+                            </span>
+                            <span
+                                v-if="row.statusReportedAt !== null"
+                                class="block text-xs text-text-muted"
+                                data-test="station-report"
+                            >
+                                {{
+                                    $t('Client :version · reported :time', {
+                                        version: row.clientVersion ?? '?',
+                                        time: formatDateTime(
+                                            row.statusReportedAt,
+                                        ),
+                                    })
+                                }}
+                            </span>
+                            <span
+                                v-if="row.statusDetail"
+                                class="block text-xs text-text-muted"
+                            >
+                                {{ row.statusDetail }}
+                            </span>
+                            <span
+                                v-if="warningText(row) !== null"
+                                role="alert"
+                                class="mt-1 block max-w-64 text-xs font-medium text-danger"
+                                data-test="station-warning"
+                            >
+                                {{ warningText(row) }}
+                            </span>
+                        </template>
+                        <span v-else>—</span>
                     </TableCell>
                     <TableCell>{{ row.openJobs }}</TableCell>
                     <TableCell>
@@ -279,6 +404,18 @@ function statusLabel(status: Row['status']): string {
                 </TableRow>
             </TableBody>
         </Table>
+
+        <p
+            v-if="stations.length > 0"
+            class="text-sm text-text-muted"
+            data-test="print-on-check-in-hint"
+        >
+            {{
+                $t(
+                    'A label goes to the printer on the scanner’s lane. Without one, it goes to a printer for all lanes of that checkpoint, then to any printer at that checkpoint, and only if the checkpoint has none to a whole-event printer. If the lane’s printer is offline, a printer for all lanes takes over, otherwise the label waits for it. With “Print on check-in” off, a station only prints test labels and reprints, and a checkpoint whose printers are all off prints nothing.',
+                )
+            }}
+        </p>
 
         <!-- Add station -->
         <Dialog v-model:open="adding">
@@ -314,34 +451,31 @@ function statusLabel(status: Row['status']): string {
                     </div>
 
                     <div class="grid gap-2">
-                        <Label for="station-checkpoint">{{
-                            $t('Checkpoint')
+                        <Label for="station-placement">{{
+                            $t('Assigned to')
                         }}</Label>
-                        <Select v-model="form.checkpointId">
-                            <SelectTrigger id="station-checkpoint">
+                        <Select v-model="form.placement">
+                            <SelectTrigger id="station-placement">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem :value="EVENT_WIDE">
-                                    {{ $t('Whole event') }}
-                                </SelectItem>
                                 <SelectItem
-                                    v-for="option in checkpoints"
-                                    :key="option.id"
-                                    :value="option.id"
+                                    v-for="option in options"
+                                    :key="option.value"
+                                    :value="option.value"
                                 >
-                                    {{ option.name }}
+                                    {{ option.label }}
                                 </SelectItem>
                             </SelectContent>
                         </Select>
                         <p class="text-xs text-text-muted">
                             {{
                                 $t(
-                                    'A station at a checkpoint prints that door’s labels; a whole-event station prints the rest.',
+                                    'A printer on a lane prints the labels of that lane’s scanners; one for all lanes serves the whole checkpoint.',
                                 )
                             }}
                         </p>
-                        <InputError :message="form.errors.checkpointId" />
+                        <InputError :message="placementError" />
                     </div>
 
                     <div class="grid gap-2">

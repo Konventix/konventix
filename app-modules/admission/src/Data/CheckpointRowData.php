@@ -22,7 +22,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * heard of), and the tab then says so. `pickupHint` points at a gap between
  * the station and the pickup switch without closing it (I-CK1): a door at a
  * pickup station whose devices may not hand over, and a door whose devices do
- * but which stands at no pickup station of the plan.
+ * but which stands at no pickup station of the plan. `lanes` are the door's
+ * lanes (#655, D-BDG-13), in their order.
  */
 #[TypeScript]
 final class CheckpointRowData extends Data
@@ -37,9 +38,14 @@ final class CheckpointRowData extends Data
         public readonly ?string $stationId,
         public readonly ?StationData $station,
         public readonly ?CheckpointPickupHint $pickupHint,
+        /** @var list<LaneData> */
+        public readonly array $lanes = [],
     ) {}
 
-    public static function ofDoor(Checkpoint $door, int $deviceCount, int $checkInCount, ?EventStation $station): self
+    /**
+     * @param  list<LaneData>  $lanes
+     */
+    public static function ofDoor(Checkpoint $door, int $deviceCount, int $checkInCount, ?EventStation $station, array $lanes = []): self
     {
         $atPickupStation = $station !== null && $station->isOnPlan() && $station->isPickup();
 
@@ -57,6 +63,7 @@ final class CheckpointRowData extends Data
                 $door->hands_over_pickups && ! $atPickupStation => CheckpointPickupHint::SwitchWithoutStation,
                 default => null,
             },
+            lanes: $lanes,
         );
     }
 }

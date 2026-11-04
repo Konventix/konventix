@@ -98,6 +98,7 @@ const row = (overrides: Partial<Row> = {}): Row => ({
     stationId: null,
     station: null,
     pickupHint: null,
+    lanes: [],
     ...overrides,
 });
 

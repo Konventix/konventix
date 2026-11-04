@@ -24,6 +24,12 @@ final class ProjectPerson
 {
     public function handle(UserRegistered|UserProfileUpdated $event): void
     {
+        // An erased person stays erased: a replayed or late profile event must
+        // not bring the name back after `AdmissionGdprHandler` scrubbed it.
+        if (Person::query()->find($event->userId)?->isErased()) {
+            return;
+        }
+
         $attributes = ['display_name' => $event->displayName, 'username' => $event->username, 'email' => $event->email];
 
         // Only the profile event carries the handles (#655): a registration

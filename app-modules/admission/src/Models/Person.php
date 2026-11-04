@@ -49,6 +49,24 @@ class Person extends Model
     protected $fillable = ['id', 'display_name', 'username', 'email', 'social_links'];
 
     /**
+     * The address Identity gives an anonymised account (its tombstone), which
+     * `Gdpr\AdmissionGdprHandler` writes here as well. Not a business rule of
+     * ours: it is how this read model recognises a person who was erased.
+     */
+    public static function erasedEmail(string $userId): string
+    {
+        return 'anonymized-'.$userId.'@invalid';
+    }
+
+    /**
+     * Whether the person was erased (GDPR): nothing about them may be printed.
+     */
+    public function isErased(): bool
+    {
+        return $this->email === self::erasedEmail($this->id);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

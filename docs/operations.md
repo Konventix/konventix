@@ -140,11 +140,11 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other nineteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other twenty — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
 KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
-KonventixResourceHoldSweepStale, KonventixRowTicketWithoutRow,
+KonventixResourceHoldSweepStale, KonventixRowTicketWithoutRow, KonventixLabelStationStalled,
 KonventixClaimInviteMailFailing, KonventixMailQuotaExhausted, KonventixHardBounceSpike, KonventixBounceCollectorStale,
 KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
 by hand for #168; each has a `vmalert-tool` unit test in
@@ -681,6 +681,79 @@ text in the context. Handovers count on the existing
 as a hint (D-COM-23; whoever shows the code collects). Add it to the record of
 processing activities beside the door search above: names on screen, online
 only, never stored on the device, every lookup audited.
+
+### Label stations — badge labels at the entrance (0.38.0, #655, ADR-0098)
+
+A visitor's badge label is printed at a **label station**: a Raspberry Pi with a
+Dymo LabelWriter 550 (label 101 x 54 mm, Dymo 99014; the 550 only takes genuine
+labels, it reads a chip in the roll). Konventix never connects to the Pi: the
+station asks Konventix for work. The client is not in this repository; it lives
+in `konventix/label-station` (setup, CUPS and the Dymo driver, systemd unit,
+versions). Here is the server side.
+
+**Rollout, once per instance after 0.38.0** (dev, staging, prod; both are
+idempotent):
+
+```
+vendor/bin/sail artisan identity:replay-profiles
+vendor/bin/sail artisan media:regenerate-variants --only=w640,w1280,w1920
+```
+
+`identity:replay-profiles` fills Admission's copy of the holders' social
+handles (`Person.social_links`), which the label shows; without it the label
+leaves the handles out for people who had a profile before the release. The
+media backfill is described under
+[Responsive image variants](#responsive-image-variants--run-the-backfill-once-per-instance-after-0380-653-ap2).
+No other post-deploy step is needed; the migrations of Admission and Community
+are additive, and the contact event's read-model columns are backfilled in the
+migration.
+
+**Enrolling a station.** Console, event, **Entrance**, tab **Label stations**,
+**Add station** (needs `manage-checkpoints`, held by the Einlass role). Give it
+a label, where it stands (whole event, a checkpoint for all lanes, or a lane),
+the rotation (90 degrees for the LabelWriter 550) and an optional "valid
+until". The token (`kls_...`) and the address are shown **once**; they go into
+the client's configuration on the Pi. Only a SHA-256 hash is stored, so a lost
+token cannot be read back: revoke the station and enrol a new one. A revoked,
+expired or unknown token answers 401. A station's token can only fetch and
+acknowledge the jobs of that station and load their labels; it reaches nothing
+else, and an entrance device's token cannot call this API. Enrolling, revoking,
+moving a station and the print switch are audited
+(`admission.label-station.{enrolled,revoked,placed,print-on-check-in-changed}`),
+never with the token.
+
+**Jobs.** A job is `pending`, then `fetched`, then `printed` or `failed`. A
+fetched job that is not acknowledged within 60 seconds is delivered again.
+A `pending` or `fetched` job older than 30 minutes becomes `expired` (also
+when read), `admission:expire-label-jobs` runs every minute, and jobs are
+deleted after 30 days. Only the job is stored (admission, station, kind
+`first`, `reprint` or `test`, status, times); the rendered label never is.
+Personal data reaches a station only through a job it fetches, and only the
+fields the holder switched on.
+
+**Looking at a station.** The tab shows, per station, where it stands, "Print
+on check-in", when it was last seen, the **Printer** column (state, client
+version and time of the last report; "Unknown" for a client that never
+reported, such as one older than 0.38.1), open and failed jobs. A red warning
+appears when open jobs wait while the printer reports `stopped` or the station
+was not seen for three minutes. Metrics: counter
+`admission_label_jobs_total{brand,outcome=printed|failed}`, gauges
+`admission_label_jobs_open{brand}` and
+`admission_label_stations_stalled{brand,reason=printer_stopped|not_seen}`, on
+the sale dashboard's "Label stations" row. The alert is
+[KonventixLabelStationStalled](#konventixlabelstationstalled).
+
+**Which station gets a label.** Station, lane and checkpoint are described in
+the guide ([Badges at the entrance](guide/en/10-badges-at-the-entrance.md)).
+Operationally: a label never moves to a printer of another lane or of the whole
+event because its own printer is down; it waits at its own, visible as an open
+job. Moving a stuck label means a reprint at another station from the ticket
+page or the attendee list.
+
+**API contract.** `/api/label-station/` with `ping`, `jobs`, `jobs/{id}/label.png`,
+`jobs/{id}/ack`, `jobs/{id}/fail` and `status`. The `station` object carries
+`api_version` (1). Fields are only added within a version; a change that breaks
+a client raises it.
 
 ### Linking existing orders to their event — the post-deploy step for 0.23.3
 
@@ -3279,6 +3352,33 @@ and refunds the registration. Many at once during a rush point at the
 checkout outliving the clock: raise `RESOURCES_ROW_HOLD_MINUTES` towards the
 checkout grace (70 minutes removes most of it, at the cost of parking rows
 longer).
+
+### KonventixLabelStationStalled
+
+A label station (#655) has labels waiting and is not printing them, for five
+minutes. "Not printing" is one of two things, and the Label stations tab of
+the Einlass page (`admin/events/{event}/entrance/label-stations`) names the
+station and which one: the printer reports `stopped` (out of labels, a
+jammed roll, the printer off or in error, the CUPS queue disabled), or the
+station has not asked for work for three minutes (the Raspberry Pi is off,
+lost its network, or the client crashed). The gauge
+`admission_label_stations_stalled` counts such stations per brand and reason;
+`admission_label_jobs_open` counts the labels waiting. Only active stations
+with open jobs count, and open jobs expire after thirty minutes, so the alert
+clears by itself once nobody needs the labels any more; a quiet station with
+nothing to print never fires it. Fix the printer or the Pi at the door; the
+waiting labels print as soon as it polls again, or an operator reprints them
+from the ticket page or the attendee list at another station. A client older
+than 0.38.1 does not report its printer, so for those stations only "not
+seen" can fire.
+
+Check in this order: the **Printer** column of the station named by the
+warning; the paper and the status light at the printer; on the Pi
+`systemctl status` of the client and its log (setup and client behaviour are in
+the client's repository, `konventix/label-station`); then the network. A 401 in the
+client's log means the token was revoked or expired: enrol the station again.
+The setup is described under
+[Label stations](#label-stations--badge-labels-at-the-entrance-0380-655-adr-0098).
 
 ### KonventixDatabaseBackupMissing
 

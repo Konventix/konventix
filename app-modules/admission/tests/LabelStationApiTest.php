@@ -56,6 +56,7 @@ it('answers ping with the station and stamps last_seen_at', function (): void {
             'event' => ['id' => $scene['eventId'], 'name' => 'SX31'],
             'rotate' => 90,
             'poll_seconds' => 2,
+            'api_version' => 1,
         ]]);
 
     expect($scene['station']->fresh()->last_seen_at)->not->toBeNull();
@@ -64,7 +65,7 @@ it('answers ping with the station and stamps last_seen_at', function (): void {
 it('hands out pending jobs oldest first, at most ten, and marks them fetched', function (): void {
     $scene = labelStationScene($this->withBrand());
 
-    $jobs = collect(range(1, 12))->map(fn (int $i): LabelJob => labelJobFor($scene, ['created_at' => now()->subMinutes(20 - $i)]));
+    $jobs = collect(range(1, 12))->map(fn (int $i): LabelJob => labelJobFor($scene, ['admission_id' => ticketAdmissionFor($scene['eventId'], $scene['person'])->id, 'created_at' => now()->subMinutes(20 - $i)]));
 
     $response = $this->getJson('/api/label-station/jobs?wait=0', labelStationHeaders($scene['token']))->assertOk();
 
@@ -109,8 +110,8 @@ it('adds name and at most the enabled handles when the holder opted in', functio
     expect($fields['name'])->toBe('Max Mustermann')
         ->and($fields['social_handles'][0])->toBe(['network' => 'discord', 'handle' => 'frag0r'])
         ->and($fields)->not->toHaveKeys(['username', 'seat', 'ticket_type'])
-        // The QR stays: it shows whenever a username exists.
-        ->and($fields)->toHaveKey('qr_url')
+        // The QR follows the Username switch (off here).
+        ->and($fields)->not->toHaveKey('qr_url')
         ->and($job->id)->not->toBeEmpty();
 });
 
@@ -143,11 +144,11 @@ it('serves the label as a 1-bit png in the station rotation or the requested one
     $url = "/api/label-station/jobs/{$job->id}/label.png";
 
     $default = $this->get($url, labelStationHeaders($scene['token']))->assertOk()->assertHeader('Content-Type', 'image/png');
-    expect(getimagesizefromstring($default->getContent())[0])->toBe(638)
+    expect(getimagesizefromstring($default->getContent())[0])->toBe(608)
         ->and(ord($default->getContent()[24]))->toBe(1);
 
     $straight = $this->get($url.'?rotate=0', labelStationHeaders($scene['token']))->assertOk();
-    expect(array_slice(getimagesizefromstring($straight->getContent()), 0, 2))->toBe([1193, 638]);
+    expect(array_slice(getimagesizefromstring($straight->getContent()), 0, 2))->toBe([1109, 608]);
 
     $this->get($url.'?rotate=45', labelStationHeaders($scene['token']))->assertStatus(422);
 });

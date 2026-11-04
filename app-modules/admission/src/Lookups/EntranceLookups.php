@@ -12,6 +12,7 @@ use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Models\Person;
 
 /**
@@ -82,6 +83,42 @@ final class EntranceLookups
 
         foreach ($checkIns as $checkpointId => $count) {
             $usage['checkIns'][(string) $checkpointId] = (int) $count;
+        }
+
+        return $usage;
+    }
+
+    /**
+     * Scanners and label stations per lane id, for the lane lists on the
+     * Checkpoints tab (#655, D-BDG-13). A lane without any is absent.
+     *
+     * @param  list<string>  $laneIds
+     * @return array{devices: array<string, int>, stations: array<string, int>}
+     */
+    public function laneUsage(EventSummary $event, array $laneIds): array
+    {
+        $usage = ['devices' => [], 'stations' => []];
+
+        $devices = EntranceDevice::withoutBrandScope()
+            ->where('brand_id', $event->brand_id)
+            ->whereIn('lane_id', $laneIds)
+            ->selectRaw('lane_id, count(*) as n')
+            ->groupBy('lane_id')
+            ->pluck('n', 'lane_id');
+
+        foreach ($devices as $laneId => $count) {
+            $usage['devices'][(string) $laneId] = (int) $count;
+        }
+
+        $stations = LabelStation::withoutBrandScope()
+            ->where('brand_id', $event->brand_id)
+            ->whereIn('lane_id', $laneIds)
+            ->selectRaw('lane_id, count(*) as n')
+            ->groupBy('lane_id')
+            ->pluck('n', 'lane_id');
+
+        foreach ($stations as $laneId => $count) {
+            $usage['stations'][(string) $laneId] = (int) $count;
         }
 
         return $usage;

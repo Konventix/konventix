@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form, Head, router, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import MembershipImageController from '@/actions/Konventix/Identity/Http/Controllers/MembershipImageController';
 import ProfileController from '@/actions/Konventix/Identity/Http/Controllers/ProfileController';
 import DeleteUser from '@/components/DeleteUser.vue';
@@ -68,9 +68,17 @@ const { profile, membershipImages, steamAvatarUrl, slots } = defineProps<{
  * Server-side there is no list at all, only the stored value: node's ICU and
  * the browser's do not ship the same zone table, and rendering one on the
  * server and the other on hydration is a guaranteed mismatch on this page.
+ * The browser's first render has to be that same short list, so the full one
+ * waits for `onMounted` rather than for `window` (#653, SSR).
  */
+const mounted = ref(false);
+
+onMounted(() => {
+    mounted.value = true;
+});
+
 const timezones = computed<string[]>(() => {
-    if (typeof window === 'undefined') {
+    if (!mounted.value) {
         return profile.timezone === null ? [] : [profile.timezone];
     }
 
@@ -97,7 +105,8 @@ const timezone = ref(profile.timezone ?? '');
 
 // Named separately so the template reads it once rather than calling into
 // `Intl` on every re-render.
-const browserZone = computed(() => browserTimezone());
+// Unknown on the server, which has no browser: an ellipsis until mounted.
+const browserZone = computed(() => (mounted.value ? browserTimezone() : '…'));
 
 /**
  * Every field of the profile form tied to its error through `useFormField`

@@ -4237,11 +4237,370 @@
     {
       "id": 83,
       "type": "row",
-      "title": "Tickets and calendars",
+      "title": "Label stations",
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 225,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Open label jobs",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 226
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_admission_label_jobs_open{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Labels waiting for a station right now (#655). They expire after thirty minutes; a number that stays above zero means the printers are not keeping up.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 84
+    },
+    {
+      "type": "stat",
+      "title": "Stations not printing",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 226
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(konventix_admission_label_stations_stalled{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Active label stations with open jobs whose printer reports stopped, or that have not been seen for three minutes. KonventixLabelStationStalled fires after five minutes; the Label stations tab names the station.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 85
+    },
+    {
+      "type": "stat",
+      "title": "Labels printed",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 226
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_admission_label_jobs_total{job=\"$release\", namespace=\"$namespace\", outcome=\"printed\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Label jobs the stations acknowledged in the selected range.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 86
+    },
+    {
+      "type": "stat",
+      "title": "Label print failures",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 12,
+        "y": 226
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_admission_label_jobs_total{job=\"$release\", namespace=\"$namespace\", outcome=\"failed\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Label jobs a station reported as failed in the selected range (printer stopped, out of labels, CUPS error). The console offers a reprint.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 87
+    },
+    {
+      "type": "timeseries",
+      "title": "Label jobs per hour by outcome",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 0,
+        "y": 230
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, outcome) (increase(konventix_admission_label_jobs_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 88
+    },
+    {
+      "type": "timeseries",
+      "title": "Open label jobs and stalled stations",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 230
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand) (konventix_admission_label_jobs_open{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "{{brand}} open jobs",
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, reason) (konventix_admission_label_stations_stalled{job=\"$release\", namespace=\"$namespace\"})",
+          "legendFormat": "{{brand}} stalled: {{reason}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 89
+    },
+    {
+      "id": 90,
+      "type": "row",
+      "title": "Tickets and calendars",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 238,
         "w": 24,
         "h": 1
       },
@@ -4254,7 +4613,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 226
+        "y": 239
       },
       "targets": [
         {
@@ -4300,7 +4659,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 84
+      "id": 91
     },
     {
       "type": "stat",
@@ -4309,7 +4668,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 226
+        "y": 239
       },
       "targets": [
         {
@@ -4354,7 +4713,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 85
+      "id": 92
     },
     {
       "type": "stat",
@@ -4363,7 +4722,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 226
+        "y": 239
       },
       "targets": [
         {
@@ -4409,7 +4768,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 86
+      "id": 93
     },
     {
       "type": "timeseries",
@@ -4418,7 +4777,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 226
+        "y": 239
       },
       "targets": [
         {
@@ -4473,7 +4832,7 @@
           "sort": "desc"
         }
       },
-      "id": 87
+      "id": 94
     },
     {
       "type": "timeseries",
@@ -4482,7 +4841,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 234
+        "y": 247
       },
       "targets": [
         {
@@ -4527,7 +4886,7 @@
           "sort": "desc"
         }
       },
-      "id": 88
+      "id": 95
     }
   ]
 }

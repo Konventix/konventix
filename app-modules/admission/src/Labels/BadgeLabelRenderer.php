@@ -11,7 +11,11 @@ use RuntimeException;
 
 /**
  * Draws the badge label as a 1-bit black and white PNG (#655, D-BDG-08): a
- * Dymo 99014 label, 101 x 54 mm, at 300 dpi = 1193 x 638 px. The same image
+ * Dymo 99014 label (101 x 54 mm) on a LabelWriter 550 at 300 dpi. The printer
+ * cannot reach the label's edge: its PPD gives an imageable area of 145.92 x
+ * 266.16 pt, which is 608 x 1109 px and exactly the size of this image. Filling
+ * that area means no driver has a reason to scale or clip it, either of which
+ * would ruin a 1-bit QR. The same image
  * is the preview in the visitor's badge settings and the print.
  *
  * A thermal printer has no greys, so the canvas is a two-colour palette image
@@ -22,17 +26,20 @@ use RuntimeException;
  * The QR is drawn module by module with filled rectangles at an integer scale,
  * so its edges are exact. Layout: QR on the left (about 30 mm), the username
  * large, then name, seat and up to two handles; the ticket type as a white-on-
- * black band at the bottom right. About 2 mm of margin everywhere.
+ * black band at the bottom right. A small margin on top of the printer's own.
  *
  * Bundled font: DejaVu Sans (resources/fonts, license beside it).
  */
 final class BadgeLabelRenderer
 {
-    public const int WIDTH = 1193;
+    public const int WIDTH = 1109;
 
-    public const int HEIGHT = 638;
+    public const int HEIGHT = 608;
 
-    private const int MARGIN = 24;
+    /** What the label is drawn for: the LabelWriter 550's print head. */
+    public const int DPI = 300;
+
+    private const int MARGIN = 16;
 
     private const int QR_BOX = 354;
 
@@ -56,6 +63,10 @@ final class BadgeLabelRenderer
         if ($rotate === 90) {
             $image = $this->rotated($image);
         }
+
+        // Say what it is drawn for. GD's default of 96 dpi would make a print
+        // path that honours the metadata scale the label to three times its size.
+        imageresolution($image, self::DPI, self::DPI);
 
         ob_start();
         imagepng($image);

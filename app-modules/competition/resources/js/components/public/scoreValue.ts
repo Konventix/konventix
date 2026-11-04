@@ -1,4 +1,4 @@
-import { getActiveLanguage } from 'laravel-vue-i18n';
+import { activeLanguage } from '@/lib/renderContext';
 
 /**
  * The locale to format a score's digits in: the reader's own active
@@ -6,13 +6,13 @@ import { getActiveLanguage } from 'laravel-vue-i18n';
  * brand locale, `.ai/rules/js.md`'s BFSG note) and then to German, the
  * locale this file printed unconditionally before.
  *
- * `getActiveLanguage()` can answer a formal variant (`de_formal`) whose
+ * `activeLanguage()` can answer a formal variant (`de_formal`) whose
  * underscore `Intl.NumberFormat` does not accept as a language tag; the
  * variant itself carries nothing digits care about, so it is enough to
  * turn it into a syntactically valid subtag rather than resolve it away.
  */
 function scoreLocale(): string {
-    const active = getActiveLanguage();
+    const active = activeLanguage();
 
     if (active) {
         return active.replace(/_/g, '-');

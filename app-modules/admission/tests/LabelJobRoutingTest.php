@@ -90,6 +90,35 @@ it('skips revoked and expired stations and creates nothing without any', functio
     expect(LabelJob::query()->count())->toBe(0);
 });
 
+it('prints nothing at a door whose station is switched off, not even from an event-wide one', function (): void {
+    $scene = labelStationScene($this->withBrand());
+    $door = Checkpoint::factory()->forEvent($scene['eventId'])->create();
+    LabelStation::factory()->create(['event_id' => $scene['eventId'], 'checkpoint_id' => $door->id, 'print_on_check_in' => false]);
+
+    labelCheckIn($scene, $door->id);
+
+    expect(LabelJob::query()->count())->toBe(0);
+});
+
+it('skips an event-wide station that is switched off', function (): void {
+    $scene = labelStationScene($this->withBrand(), ['print_on_check_in' => false]);
+    $second = LabelStation::factory()->create(['event_id' => $scene['eventId'], 'created_at' => now()->addMinute()]);
+
+    labelCheckIn($scene);
+
+    expect(LabelJob::query()->sole()->label_station_id)->toBe($second->id);
+});
+
+it('does not reach back when a station is switched on again', function (): void {
+    $scene = labelStationScene($this->withBrand(), ['print_on_check_in' => false]);
+
+    labelCheckIn($scene);
+    $scene['station']->forceFill(['print_on_check_in' => true])->save();
+    labelCheckIn($scene);
+
+    expect(LabelJob::query()->count())->toBe(0);
+});
+
 it('creates nothing on a re-entry or for a check-out', function (): void {
     $scene = labelStationScene($this->withBrand());
 
@@ -103,7 +132,18 @@ it('creates nothing on a re-entry or for a check-out', function (): void {
     expect(LabelJob::query()->count())->toBe(1);
 });
 
-it('does not queue a second first label even when the first one is long gone', function (): void {
+it('does not queue a second first label once the first one printed, even when the visitor comes back', function (): void {
+    $scene = labelStationScene($this->withBrand());
+    labelCheckIn($scene);
+    LabelJob::query()->update(['status' => LabelJobStatus::Printed]);
+
+    CheckIn::query()->update(['cancelled_at' => now()]);
+    labelCheckIn($scene);
+
+    expect(LabelJob::query()->count())->toBe(1);
+});
+
+it('queues a label again when the first one expired unprinted and the check-in was cancelled', function (): void {
     $scene = labelStationScene($this->withBrand());
     labelCheckIn($scene);
     LabelJob::query()->update(['status' => LabelJobStatus::Expired]);
@@ -111,7 +151,7 @@ it('does not queue a second first label even when the first one is long gone', f
     CheckIn::query()->update(['cancelled_at' => now()]);
     labelCheckIn($scene);
 
-    expect(LabelJob::query()->count())->toBe(1);
+    expect(LabelJob::query()->count())->toBe(2);
 });
 
 it('queues a reprint at a chosen station of the event', function (): void {

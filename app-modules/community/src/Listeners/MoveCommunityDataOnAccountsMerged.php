@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Community\Listeners;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Konventix\Community\Enums\ConnectStatus;
 use Konventix\Community\Models\CommunityEventParticipation;
 use Konventix\Community\Models\CommunityMember;
@@ -49,7 +50,7 @@ use Konventix\Platform\Interactions\SubjectPurger;
  * Connections (#655) follow the person. The pair is unique per brand, so a
  * connection between the two merging accounts themselves is dropped (nobody
  * connects with themselves), and when the survivor already has a row with the
- * same third person the stronger one stays (accepted over blocked over
+ * same third person the stronger one stays (blocked over accepted over
  * pending over declined over withdrawn; a tie keeps the survivor's).
  *
  * The closed account's profile row is deleted, its wall purged with it
@@ -269,15 +270,21 @@ final class MoveCommunityDataOnAccountsMerged
                     continue;
                 }
 
-                $survivor->delete();
                 $report->conflict(self::MODULE, 'Connection with the same person', "Kept the stronger of the two; the closed account's connection replaced the surviving account's.");
             }
 
-            $closed->forceFill([
-                'requester_id' => $closed->requester_id === $from ? $to : $closed->requester_id,
-                'addressee_id' => $closed->addressee_id === $from ? $to : $closed->addressee_id,
-                'blocked_by_user_id' => $closed->blocked_by_user_id === $from ? $to : $closed->blocked_by_user_id,
-            ])->save();
+            // The delete frees the pair's unique slot for the save: both or neither.
+            DB::transaction(function () use ($closed, $survivor, $from, $to): void {
+                if ($survivor instanceof ProfileConnection) {
+                    $survivor->delete();
+                }
+
+                $closed->forceFill([
+                    'requester_id' => $closed->requester_id === $from ? $to : $closed->requester_id,
+                    'addressee_id' => $closed->addressee_id === $from ? $to : $closed->addressee_id,
+                    'blocked_by_user_id' => $closed->blocked_by_user_id === $from ? $to : $closed->blocked_by_user_id,
+                ])->save();
+            });
             $moved++;
         }
 
@@ -287,8 +294,8 @@ final class MoveCommunityDataOnAccountsMerged
     private function rank(ProfileConnection $connection): int
     {
         return match ($connection->status) {
-            ConnectStatus::Accepted => 4,
-            ConnectStatus::Blocked => 3,
+            ConnectStatus::Blocked => 4,
+            ConnectStatus::Accepted => 3,
             ConnectStatus::Pending => 2,
             ConnectStatus::Declined => 1,
             ConnectStatus::Withdrawn => 0,

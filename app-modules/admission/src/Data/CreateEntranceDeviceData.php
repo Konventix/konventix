@@ -22,6 +22,7 @@ final class CreateEntranceDeviceData extends Data
         public readonly string $label,
         public readonly ?string $checkpointId,
         public readonly string $expiresAt,
+        public readonly ?string $laneId = null,
     ) {}
 
     /**
@@ -33,6 +34,7 @@ final class CreateEntranceDeviceData extends Data
             'label' => ['required', 'string', 'max:60'],
             'checkpointId' => ['nullable', 'string', 'max:26'],
             'expiresAt' => ['required', 'date'],
+            'laneId' => ['nullable', 'string', 'max:26'],
         ];
     }
 

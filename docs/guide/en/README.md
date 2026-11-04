@@ -13,6 +13,7 @@ introduction to every module and a demo brand to practise on.
 7. [Legal texts and privacy](07-legal-texts-and-privacy.md) — policies, imprint, data requests
 8. [Demo brand and test instance](08-demo-brand-and-test-instance.md) — access, events, demo accounts and exercises on the test instance
 9. [Notifications and on-call](09-notifications-and-on-call.md) — chains, stages, groups, acknowledging, the on-call roster
+10. [Badges at the entrance](10-badges-at-the-entrance.md) — the label, Connect, label stations, lanes, reprints, the pre-printed A6
 
 Each of the 21 modules also has a short introduction: what it is for, who works
 with it, where to find it and how the everyday tasks go. It starts at

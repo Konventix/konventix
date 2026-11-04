@@ -9,19 +9,24 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Admission\Actions\AssignDeviceLane;
 use Konventix\Admission\Actions\CreateEntranceDevice;
 use Konventix\Admission\Actions\RevokeEntranceDevice;
+use Konventix\Admission\Data\AssignLaneData;
 use Konventix\Admission\Data\CheckpointOptionData;
 use Konventix\Admission\Data\CreateEntranceDeviceData;
 use Konventix\Admission\Data\EntranceDeviceRowData;
 use Konventix\Admission\Data\EntranceTabsData;
 use Konventix\Admission\Data\IssuedDevicePairingData;
+use Konventix\Admission\Data\LaneOptionData;
 use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\CheckpointLane;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Queries\CheckpointLanesQuery;
 use Konventix\Admission\Queries\DoorCheckpointsQuery;
 use Konventix\Admission\Queries\EntranceDevicesQuery;
 use Konventix\Admission\Queries\EntranceSetupEventQuery;
@@ -74,6 +79,8 @@ final class EntranceDeviceController
         )))));
 
         $doorNames = $doors->pluck('name', 'id');
+        $lanes = $dispatcher->query(CheckpointLanesQuery::class, $summary)->orderBy('sort_order')->orderBy('id')->get();
+        $laneNames = $lanes->pluck('name', 'id');
         $now = CarbonImmutable::now();
 
         // Flashed by `store()`: the very next request consumes it, whatever it
@@ -92,8 +99,10 @@ final class EntranceDeviceController
                     $doorNames[$device->checkpoint_id] ?? null,
                     $device->created_by_user_id === null ? null : ($creators[$device->created_by_user_id] ?? null),
                     $now,
+                    $device->lane_id === null ? null : ($laneNames[$device->lane_id] ?? null),
                 ))
                 ->all(),
+            'lanes' => $lanes->map(fn (CheckpointLane $lane): LaneOptionData => LaneOptionData::ofLane($lane))->all(),
             'checkpoints' => $doors
                 ->map(fn (Checkpoint $door): CheckpointOptionData => new CheckpointOptionData($door->id, $door->name))
                 ->all(),
@@ -117,6 +126,7 @@ final class EntranceDeviceController
             $data->checkpointId,
             $data->expiresAtInstant(),
             $this->actorId($request),
+            $data->laneId,
         );
 
         $request->session()->flash(self::ISSUED_KEY, [
@@ -125,6 +135,23 @@ final class EntranceDeviceController
             'label' => $issued->device->label,
             'token' => $issued->token,
         ]);
+
+        return to_route('admin.events.entrance.devices', $summary->event_id);
+    }
+
+    /**
+     * Puts a scanner on a lane of its checkpoint, or back on the checkpoint
+     * (D-BDG-13).
+     */
+    public function lane(Request $request, string $event, string $device, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
+        $model = $dispatcher->query(EntranceDevicesQuery::class, $summary)->whereKey($device)->firstOrFail();
+        $data = AssignLaneData::validateAndCreate($request->all());
+
+        $dispatcher->dispatch(AssignDeviceLane::class, $model, $data->laneId);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Lane saved.')]);
 
         return to_route('admin.events.entrance.devices', $summary->event_id);
     }

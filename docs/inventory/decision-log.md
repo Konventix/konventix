@@ -755,6 +755,41 @@ because Pest files declare no namespace. Switching it on would have flagged
 |---|---|---|---|
 | D-PLT-25 | Tests and module boundaries | **Tests are exempt from the ADR-0004 import rules:** integration tests may build state through other modules' factories, models and enums. The exemption is explicit, by path, in `ArchitectureTest`, which takes a file's module from its path; the import guards judge `src/` only, and a guard test fails if any `src/` file is unscanned or mis-attributed. ADR-0004 amended; rule in `.ai/rules/src.md`. | 0.37.0, #321 |
 
+## Round 24 — event badges: a pre-printed A6 and a label on demand (2026-11-04, operator)
+
+Source: operator interview and decisions of 2026-11-04 on GitLab #655. A visitor
+wears a lanyard with two parts: a pre-printed A6, the same for everyone and made
+outside Konventix, and a label with their own details that is printed when they
+arrive and stuck on. Konventix is the data source; a Raspberry Pi with a label
+printer fetches the labels and prints them. D-BDG-01 … D-BDG-10 were settled on
+the day the issue was designed, D-BDG-11 and D-BDG-12 later that day, D-BDG-13
+that evening. Release **0.38.0**; the lanes and the print switch (D-BDG-12,
+D-BDG-13) came with **0.38.1**.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-BDG-01 | What a badge is | **A pre-printed A6 plus a label on demand.** Both are handed out with a lanyard at the entrance. No print-at-home. The pre-printed A6 is produced outside Konventix. | 0.38.0, #655 |
+| D-BDG-02 | Konventix and the printer | **Konventix is the data source; the printer is not part of it.** A client on a Raspberry Pi fetches the labels and prints them. (The client moved into its own repository, `konventix/label-station`, the same day.) | 0.38.0, #655 |
+| D-BDG-03 | What the label shows | **The visitor chooses:** username, name, seat, ticket type, social handles, plus a profile QR to `/u/{username}`. **No entrance token on the badge or the label:** a badge is worn openly, the token stays on the ticket. | 0.38.0, #655 |
+| D-BDG-04 | Connect | **By request and acceptance.** The QR opens the profile with a "Connect" button; the connection exists once the other person accepts. | 0.38.0, #655 |
+| D-BDG-05 | What a connection brings | **A contact list per event and each other's social handles,** visible even where the profile hides them. No direct messages. | 0.38.0, #655 |
+| D-BDG-06 | The back of the badge | **Event information of the organiser and the published agenda,** on the pre-printed A6 (the label sticks on the front only). | 0.38.0, #655 |
+| D-BDG-07 | Release | **0.38.0, together with the load-time work (#653).** | 0.38.0, #655 |
+| D-BDG-08 | Printer and label | **Dymo LabelWriter 550, label 101 x 54 mm** (Dymo 99014, large name badge). | 0.38.0, #655 |
+| D-BDG-09 | Crew | **The same pre-printed A6 and the same label;** only the ticket type differs and shows the role. | 0.38.0, #655 |
+| D-BDG-10 | No print template | **Konventix provides none.** The organiser designs the pre-printed A6 with its back outside Konventix and keeps an area of about 103 x 56 mm free for the label. | 0.38.0, #655 |
+| D-BDG-11 | When the label prints | **Directly at the first check-in.** The staff check in through the entrance PWA, take the label from the printer and hand out the badge. No extra action in the PWA. | 0.38.0, #655 |
+| D-BDG-12 | A switch per station | **"Print on check-in" per station** (console: Entrance, Label stations), on by default. Off means test labels and reprints only. | 0.38.1, #655 |
+| D-BDG-13 | Lanes | **A checkpoint (entrance location) can have lanes.** A scanner can be assigned to a lane; a printer to a lane or to the whole checkpoint (all lanes). Both optional; without an assignment the behaviour stays that of the checkpoint. | 0.38.1, #655 |
+
+ADR-0098 records D-BDG. In the build, the routing of D-BDG-13 is: the printers of
+the scanner's lane, else the checkpoint's all-lanes printers, else its lane
+printers, else the event-wide printers; the least busy online printer of a set
+wins, and a label is never failed over to the next set (the issue text
+said "the failed one gets no new jobs while another is reachable"; the build
+holds the label at its set instead, with one exception: an online all-lanes
+printer of the checkpoint takes over from an offline lane printer).
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

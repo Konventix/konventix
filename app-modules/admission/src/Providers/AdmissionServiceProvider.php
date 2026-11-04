@@ -41,6 +41,7 @@ use Konventix\Admission\Hub\MyTicketLink;
 use Konventix\Admission\Imports\AdmissionImportSummary;
 use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
 use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
+use Konventix\Admission\Listeners\ExpireFirstLabelOnCheckInCancelled;
 use Konventix\Admission\Listeners\FillBuyerOnRegistrationOwnershipAnnounced;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
@@ -70,6 +71,7 @@ use Konventix\Admission\Listeners\RemoveRegistrationProjectionsOnRegistrationPur
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
 use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
+use Konventix\Admission\Metrics\AdmissionGauges;
 use Konventix\Admission\Metrics\AdmissionMetrics;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Queries\EventAdmissionStatsQuery;
@@ -124,6 +126,7 @@ use Konventix\Resources\Events\ResourceBookingStanding;
 use Konventix\Resources\Events\StationChanged;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
+use Spatie\Prometheus\Facades\Prometheus;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -265,6 +268,8 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     protected function registerMetrics(): void
     {
         $this->app->make(MetricCatalog::class)->register(...AdmissionMetrics::definitions());
+
+        Prometheus::registerCollectorClasses([AdmissionGauges::class]);
     }
 
     /**
@@ -439,6 +444,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             AdmissionCheckInCancelled::class,
             ProjectPresenceOnAdmissionCheckInCancelled::class,
         );
+
+        // #655: the label waiting for a visitor whose entry was undone is void.
+        Event::listen(AdmissionCheckInCancelled::class, ExpireFirstLabelOnCheckInCancelled::class);
 
         // D-HUB-01, design §4.2: access ends with the event or with the
         // ticket. A closed event empties every row of it; a revoked

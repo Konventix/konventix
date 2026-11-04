@@ -239,3 +239,57 @@ configuration.
 - The image build needs network access for the Bunny fonts plugin during
   `npm run build` — a hermetic build is not currently possible and is
   accepted.
+
+## Amendment (2026-11-04, 0.38.0, #653): the image can run the ssr role, and a page never waits long for it
+
+Point 6 said the image ships the SSR bundle so that a deployment can turn the
+`ssr` role on without a rebuild. That was not yet true. The runtime stage had
+no `node`, and the SSR bundle left vue, `@inertiajs/*` and the UI libraries as
+bare imports to be resolved from `node_modules`, which the image deletes. The
+role would have crash-looped. Three things changed, and the switch is still
+the deployment's:
+
+1. **The image carries `node`.** Only the interpreter is copied into the
+   runtime stage, from the same pinned Node image as the build stage, so the
+   binary finds its libraries on the same Debian release. There is still no
+   npm and no `node_modules` at run time.
+2. **The SSR bundle is self-contained.** `ssr.noExternal` in `vite.config.ts`
+   inlines the libraries; Node's own modules stay external. The `ssr` role
+   needs `node` and `bootstrap/ssr`, nothing else.
+3. **A page waits at most two seconds for a render.** `BoundedSsrGateway`
+   (Platform, `Frontend`) replaces Inertia's HTTP gateway and gives the request
+   a connect timeout and a total timeout, `INERTIA_SSR_CONNECT_TIMEOUT`
+   (default 0.5 s) and `INERTIA_SSR_TIMEOUT` (default 2 s) in
+   `config/inertia.php`. Laravel's own defaults are 10 s and 30 s: an SSR
+   process that is wedged, or whose Service swallows packets, would have held
+   every page request that long, and an outage of the `ssr` role would have
+   become an outage of the site. When the render does not arrive in time, fails
+   or is refused, the page ships the client-rendering shell, as it does with
+   SSR off. A render itself takes tens to a few hundred milliseconds.
+
+What did not change: SSR is a deployment switch (`INERTIA_SSR_ENABLED`,
+`INERTIA_SSR_URL`, the chart's `roles.ssr` and `inertia.ssrEnabled`) and stays
+off on an instance until its operator switches it on. Which pages render
+cleanly on the server, and the Lighthouse before and after, are the rollout's
+business (#653), not this ADR's.
+
+### Known limits of the ssr role (2026-11-04)
+
+- **The Node process keeps rendering a page the gateway gave up on.** The
+  two-second timeout in `BoundedSsrGateway` closes the PHP side of the request
+  and the page ships the client-rendering shell. It does not cancel the render:
+  the `ssr` process has no notion of an abandoned request and finishes it, so
+  under a burst of slow renders it can spend its time on pages nobody will
+  read. This is accepted for now because a render takes tens to a few hundred
+  milliseconds; the `ssr` role's CPU limit and its replica count are the
+  protection, and the SSR latency metric is how an overload shows. Cancelling
+  renders (an abort signal from the connection) is a separate piece of work.
+- **What a render knows about its visitor travels with the render.** The
+  process serves all visitors concurrently and a render awaits (async blocks,
+  lazily loaded components), so no module-level state may carry a visitor's
+  language or date settings. Dates, numbers and money read both from the Vue
+  app (`renderContext.ts`, provided in `withApp`). Translated strings
+  (`$t()`, `trans()`) still read the translation plugin's process-wide
+  instance: a render that awaits before it translates can read another
+  request's language. The `ssr` role should not be scaled past what the
+  hydration-mismatch rate tolerates until that is closed.

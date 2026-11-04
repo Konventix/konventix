@@ -43,11 +43,15 @@ final class MoveAdmissionDataOnAccountsMerged
         $from = $event->mergedUserId;
         $to = $event->survivingUserId;
 
-        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->where('holder_user_id', $from)->whereNull('assignment_id')->update(['holder_user_id' => $to]));
+        // #655: the label switches a holder chose follow the tickets that
+        // actually move (a crew badge kept on the closed account keeps its
+        // settings with it). The ids are read before the tickets move.
+        $moving = Admission::withoutBrandScope()->where('holder_user_id', $from)->whereNull('assignment_id')->pluck('id')->all();
+
+        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->whereIn('id', $moving)->update(['holder_user_id' => $to]));
         $report->record(self::MODULE, 'Tickets bought', Admission::withoutBrandScope()->where('buyer_user_id', $from)->update(['buyer_user_id' => $to]));
         $report->record(self::MODULE, 'Claimed ticket links', AdmissionClaimLink::withoutBrandScope()->where('claimed_by_user_id', $from)->update(['claimed_by_user_id' => $to]));
-        // #655: the label switches a holder chose follow their tickets to the survivor.
-        $report->record(self::MODULE, 'Badge label settings', BadgeSetting::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
+        $report->record(self::MODULE, 'Badge label settings', BadgeSetting::withoutBrandScope()->where('holder_user_id', $from)->whereIn('admission_id', $moving)->update(['holder_user_id' => $to]));
 
         // Crew badges and the scans on them follow their assignment, which
         // Staffing may have left on the closed account: decided after every
@@ -82,11 +86,15 @@ final class MoveAdmissionDataOnAccountsMerged
         $kept = $report->keptOnClosedAccount('staffing.assignment');
         $keptBadges = $kept === [] ? [] : Admission::withoutBrandScope()->whereIn('assignment_id', $kept)->pluck('id')->all();
 
-        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()
+        $crew = Admission::withoutBrandScope()
             ->where('holder_user_id', $from)
             ->whereNotNull('assignment_id')
             ->when($keptBadges !== [], fn ($query) => $query->whereNotIn('id', $keptBadges))
-            ->update(['holder_user_id' => $to]));
+            ->pluck('id')
+            ->all();
+
+        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->whereIn('id', $crew)->update(['holder_user_id' => $to]));
+        $report->record(self::MODULE, 'Badge label settings', BadgeSetting::withoutBrandScope()->where('holder_user_id', $from)->whereIn('admission_id', $crew)->update(['holder_user_id' => $to]));
 
         $report->record(self::MODULE, 'Ticket scans', CheckIn::withoutBrandScope()
             ->where('holder_user_id', $from)

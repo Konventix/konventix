@@ -158,6 +158,14 @@ groups:
           summary: "A row ticket of {{ $labels.brand }} is paid or awaiting payment and holds no row"
           runbook: "docs/operations.md#konventixrowticketwithoutrow"
 
+      - alert: KonventixLabelStationStalled
+        expr: max by (brand) (konventix_admission_label_stations_stalled{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A label station of {{ $labels.brand }} has labels waiting and is not printing them"
+          runbook: "docs/operations.md#konventixlabelstationstalled"
+
       - alert: KonventixClaimInviteMailFailing
         expr: |
           sum by (brand) (increase(konventix_admission_claim_invites_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome="send_failed"}[30m]))

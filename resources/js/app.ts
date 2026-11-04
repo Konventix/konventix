@@ -4,11 +4,17 @@ import { configureEcho } from '@laravel/echo-vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
 import { followThemeSelection } from '@/lib/brandTheme';
-import { configureDateTime } from '@/lib/datetime';
+import {
+    configureDateTime,
+    dateTimeSettingsOf,
+    deferBrowserZoneUntilHydrated,
+    pinBrowserZoneForServer,
+} from '@/lib/datetime';
 import { brandNameOf, documentTitle } from '@/lib/documentTitle';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { focusOnNavigate } from '@/lib/focusOnNavigate';
 import { followLocale, installI18n, loadCatalogs } from '@/lib/i18n';
+import { provideRenderContext } from '@/lib/renderContext';
 import { resolveReverbEndpoint } from '@/lib/reverbEndpoint';
 import { echoAppKey, reverbAuthOptions } from '@/lib/reverbKey';
 import { sessionPrimer } from '@/lib/sessionPrimer';
@@ -165,15 +171,16 @@ function layoutFor(name: string) {
 /**
  * The viewing person's own time settings, out of the page props (#243, #242):
  * their profile zone, and the date and time conventions the operator sells
- * under.
+ * under (`dateTimeSettingsOf`).
  *
- * Applied in `resolve()`, after the page chunk has been awaited and with
- * nothing asynchronous between that and handing the component back. The order
- * matters under SSR: `settings` is module state shared by every request the
- * render process serves, so assigning it *before* an `await` is an
- * interleaving point — request A assigns, yields at the import, request B
- * assigns, and A renders with B's zone. Assigning after the await closes that
- * window (review finding 8).
+ * In the browser they are module state (`configureDateTime`), applied in
+ * `resolve()` once the page chunk has been awaited, with nothing asynchronous
+ * between that and handing the component back: one visitor, one visit at a
+ * time. Under SSR they are *not* module state. The process renders for many
+ * visitors at once and every render awaits, so a settings object assigned in
+ * `resolve()` could be replaced by another request before this one rendered
+ * (review finding, #653). There they ride on the Vue app instead
+ * (`withApp`, `provideRenderContext`).
  *
  * A page that had to ask for the zone itself is a page that could forget to,
  * which is why this is not a per-page prop.
@@ -181,11 +188,7 @@ function layoutFor(name: string) {
 type SharedProps = InertiaConfig['sharedPageProps'];
 
 function applyDateTimeSettings(props?: Partial<SharedProps>): void {
-    configureDateTime({
-        timezone: props?.auth?.user?.timezone ?? null,
-        dateFormat: props?.dateTimeFormat?.date ?? 'DD.MM.YYYY',
-        timeFormat: props?.dateTimeFormat?.time ?? '24h',
-    });
+    configureDateTime(dateTimeSettingsOf(props));
 }
 
 createInertiaApp({
@@ -217,8 +220,11 @@ createInertiaApp({
             followLocale(localeChain);
         }
 
-        // Last, with no await after it: see `applyDateTimeSettings`.
-        applyDateTimeSettings(visit?.props);
+        // Last, with no await after it: see `applyDateTimeSettings`. Not under
+        // SSR, where the settings belong to the render (`withApp`).
+        if (!import.meta.env.SSR) {
+            applyDateTimeSettings(visit?.props);
+        }
 
         return component;
     },
@@ -227,6 +233,20 @@ createInertiaApp({
     // chain. Once per Vue app — per request under SSR, once in the browser.
     withApp: (app, { ssr, page }) => {
         installI18n(app, { chain: page.props.localeChain ?? ['en'], ssr });
+
+        // Server and browser must agree on the first render (#653).
+        if (ssr) {
+            // The language and the time settings of THIS render, found by the
+            // formatters through the app rather than through module state the
+            // other renders in flight would overwrite.
+            provideRenderContext(app, {
+                language: page.props.localeChain?.[0] ?? 'en',
+                dateTime: dateTimeSettingsOf(page.props),
+            });
+            pinBrowserZoneForServer();
+        } else {
+            deferBrowserZoneUntilHydrated(app);
+        }
     },
     progress: {
         // Semantic token, not a palette value — the brand accent re-colors the

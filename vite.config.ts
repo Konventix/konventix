@@ -10,6 +10,15 @@ import entrancePrecache from './resources/js/entrance/precache.json' with { type
 import entranceManifest from './resources/js/entrance/webmanifest.json' with { type: 'json' };
 
 export default defineConfig({
+    // The SSR bundle (`vite build --ssr`) is self-contained: Vite would
+    // otherwise leave vue, @inertiajs/* and every UI library as bare imports
+    // that the SSR process resolves from `node_modules` at run time, and the
+    // image deletes `node_modules` after the build and carries no npm. With
+    // everything inlined the ssr role needs the `node` binary and the bundle,
+    // nothing else (#653, ADR-0049 §6). Node's own modules stay external.
+    ssr: {
+        noExternal: true,
+    },
     build: {
         modulePreload: {
             // `moduleComponents` lazily imports ~420 components through
@@ -54,6 +63,33 @@ export default defineConfig({
                             name: 'ui',
                             includeDependenciesRecursively: false,
                             test: /resources\/js\/components\/ui\//,
+                        },
+                        // Console-only groups (#653, AP3/AP4). The wayfinder
+                        // barrels of resources/js/routes/admin import every child
+                        // route module, so a page that wanted one route preloaded
+                        // 25 to 30 tiny chunks. One group makes it one request of
+                        // ~35 KB gzip that every console page shares and caches;
+                        // measured median console page: 68 -> 62 chunks, +28 KB
+                        // gzip. No public page imports these paths, so their
+                        // closures are unchanged (contrib/perf/bytes.py). The shell
+                        // leaf `admin/selection` stays out so the shell closure is
+                        // not widened. A group that a public page also uses would
+                        // be a regression: the seating plan components were tried
+                        // and cost seating/Pick +60 KB gzip, so they stay split.
+                        {
+                            name: 'routes-admin',
+                            includeDependenciesRecursively: false,
+                            test: /resources\/js\/routes\/admin\/(?!selection\/)/,
+                        },
+                        {
+                            name: 'console-table',
+                            includeDependenciesRecursively: false,
+                            test: /(resources\/js\/(components\/admin\/(data-table\/|DataTableToolbar)|composables\/(useDataTable|useSelectionListFilters)|lib\/(selectionFilters|columnMeta|sortableColumns))|node_modules\/@tanstack\/)/,
+                        },
+                        {
+                            name: 'console-common',
+                            includeDependenciesRecursively: false,
+                            test: /resources\/js\/(components\/(admin\/AdminPageHeader|InputError)|composables\/useUnsavedChanges|lib\/money)/,
                         },
                         {
                             name: 'vendor-icons',

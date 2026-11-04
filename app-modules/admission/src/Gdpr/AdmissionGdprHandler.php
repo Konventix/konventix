@@ -9,6 +9,7 @@ use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\BadgeSetting;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventPresence;
+use Konventix\Admission\Models\Person;
 use Konventix\Compliance\Enums\DeletionMode;
 use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
@@ -60,6 +61,12 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * rows stay. A free-text label with no user id names nobody this module can
  * identify, so it is kept. The crew member who undid a check-in (#328,
  * `cancelled_by_operator_*`) is exported and forgotten the same way.
+ *
+ * The person read model (`admission_people`: display name, username, email,
+ * social handles) is the fifth: it is scrubbed to the tombstone on erasure
+ * (the label printed at the door reads it, #655). Identity does not list it
+ * among the scrubbed copies because it announces `UserAnonymized` only as a
+ * notice; every module discharges its own copy through its handler.
  *
  * Both methods are idempotent.
  */
@@ -250,6 +257,18 @@ final class AdmissionGdprHandler implements GdprHandler
         BadgeSetting::withoutBrandScope()
             ->where('holder_user_id', $subjectId)
             ->delete();
+
+        // And the copy of their name, handle, address and social handles this
+        // module projected from Identity: a reprint or a pending label job
+        // must not print the real name after erasure. The row stays as the
+        // tombstone Identity keeps (`BadgeFieldsResolver` prints nothing
+        // personal for it, `ProjectPerson` leaves it alone).
+        Person::query()->whereKey($subjectId)->update([
+            'display_name' => 'Deleted account',
+            'username' => null,
+            'email' => Person::erasedEmail($subjectId),
+            'social_links' => null,
+        ]);
 
         // Both modes (D-HUB-01): the row says where *this person* stood at
         // the event, and there is nothing left to say once they are a

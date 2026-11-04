@@ -6,6 +6,7 @@ namespace Konventix\Community\Actions;
 
 use BackedEnum;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Community\Enums\ConnectStatus;
@@ -23,7 +24,8 @@ use Konventix\Platform\Authorization\Capability;
  * The person can no longer ask the blocker to connect, and a connection that
  * existed ends (handles hidden again). They are not told; their further
  * requests read as "not possible right now" (`ConnectRefused::unavailable()`).
- * The blocker lifts it by asking the person themselves.
+ * The blocker lifts it by asking the person themselves. A block by the other
+ * person is never taken over: blocking a row the other side blocked does nothing.
  *
  * Works without a prior request, for the QR-scanning stranger who has not
  * asked yet: the row then names the other person as requester.
@@ -66,12 +68,30 @@ final class BlockConnection implements AuthorizesRows, AuthorizingAction
 
         $now = CarbonImmutable::now()->utc();
 
+        // A request inserted at the same moment trips the pair's unique index;
+        // the second run finds that row and updates it.
+        try {
+            return $this->block($blockerId, $otherUserId, $brandId, $now);
+        } catch (UniqueConstraintViolationException) {
+            return $this->block($blockerId, $otherUserId, $brandId, $now);
+        }
+    }
+
+    private function block(string $blockerId, string $otherUserId, string $brandId, CarbonImmutable $now): ProfileConnection
+    {
         return DB::transaction(function () use ($blockerId, $otherUserId, $brandId, $now): ProfileConnection {
             $row = ProfileConnection::withoutBrandScope()
                 ->forBrand($brandId)
                 ->between($blockerId, $otherUserId)
                 ->lockForUpdate()
                 ->first() ?? new ProfileConnection;
+
+            // Already blocked by the other person: that block stays theirs. The
+            // second block is a quiet no-op, so a blocked person can neither
+            // take the block over nor learn that it exists.
+            if ($row->exists && $row->status === ConnectStatus::Blocked && $row->blocked_by_user_id !== $blockerId) {
+                return $row;
+            }
 
             if (! $row->exists) {
                 $row->forceFill([
@@ -82,6 +102,7 @@ final class BlockConnection implements AuthorizesRows, AuthorizingAction
                 ]);
             }
 
+            // `declined_at` is left alone: the decline cooldown outlives a block.
             $row->forceFill([
                 'status' => ConnectStatus::Blocked,
                 'blocked_by_user_id' => $blockerId,

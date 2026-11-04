@@ -42,7 +42,7 @@ final class ConnectController
 
     public function contacts(Request $request, ActionDispatcher $dispatcher, ContactsPage $page): Response
     {
-        return Inertia::render('community/Contacts', $page->props($dispatcher, (string) $request->user()?->getAuthIdentifier()));
+        return Inertia::render('community/Contacts', $page->props($dispatcher, (string) $request->user()?->getAuthIdentifier(), $request->user()));
     }
 
     public function request(Request $request, string $username, ActionDispatcher $dispatcher): RedirectResponse

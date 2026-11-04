@@ -83,6 +83,12 @@ export function attendeeColumns(handlers: {
      * list offers no such action.
      */
     onShowSeat?: (row: AttendeeListRow) => void;
+    /**
+     * The attendee list's "Reprint label" (#655): given only when the viewer
+     * may print badges and the event has a usable label station. Offered for
+     * a ticket that is still valid.
+     */
+    onReprintLabel?: (row: AttendeeListRow) => void;
 }): ColumnDef<AttendeeListRow>[] {
     const sortable = handlers.sortable ?? true;
 
@@ -189,6 +195,15 @@ export function attendeeColumns(handlers: {
                           {
                               label: trans('Show seat on the plan'),
                               onSelect: () => handlers.onShowSeat?.(row),
+                          },
+                      ]
+                    : []),
+                ...(handlers.onReprintLabel !== undefined &&
+                ['issued', 'assigned'].includes(row.state)
+                    ? [
+                          {
+                              label: trans('Reprint label'),
+                              onSelect: () => handlers.onReprintLabel?.(row),
                           },
                       ]
                     : []),

@@ -35,6 +35,7 @@ import {
     update,
 } from '@/routes/admin/events/entrance/checkpoints';
 import { plan } from '@/routes/admin/events/seating';
+import CheckpointLanes from '../../../components/entrance/CheckpointLanes.vue';
 import {
     stationChoices,
     stationGone,
@@ -232,6 +233,7 @@ function checkpointActions(row: Row): RowAction[] {
                 <TableRow>
                     <TableHead>{{ $t('Name') }}</TableHead>
                     <TableHead>{{ $t('Station') }}</TableHead>
+                    <TableHead>{{ $t('Lanes') }}</TableHead>
                     <TableHead align="right">{{ $t('Devices') }}</TableHead>
                     <TableHead align="right">{{ $t('Check-ins') }}</TableHead>
                     <TableHead align="right">
@@ -319,6 +321,12 @@ function checkpointActions(row: Row): RowAction[] {
                                 {{ $t('Show on plan') }}
                             </Link>
                         </span>
+                    </TableCell>
+                    <TableCell>
+                        <CheckpointLanes
+                            :event-id="tabs.eventId"
+                            :checkpoint="row"
+                        />
                     </TableCell>
                     <TableCell align="right">
                         <TableNumber :value="row.deviceCount" />

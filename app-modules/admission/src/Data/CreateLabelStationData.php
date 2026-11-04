@@ -10,7 +10,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * What the "Add station" dialog posts (#655). `checkpointId` null is an
- * event-wide station; whether it is a door of this event, and whether
+ * event-wide station, `laneId` pins it to one lane (D-BDG-13); whether it is a door of this event, and whether
  * `expiresAt` lies in the future, is `CreateLabelStation`'s to decide.
  */
 #[TypeScript]
@@ -21,6 +21,7 @@ final class CreateLabelStationData extends Data
         public readonly ?string $checkpointId,
         public readonly int $rotate,
         public readonly string $expiresAt,
+        public readonly ?string $laneId = null,
     ) {}
 
     /**
@@ -33,6 +34,7 @@ final class CreateLabelStationData extends Data
             'checkpointId' => ['nullable', 'string', 'max:26'],
             'rotate' => ['required', 'integer', 'in:0,90'],
             'expiresAt' => ['required', 'date'],
+            'laneId' => ['nullable', 'string', 'max:26'],
         ];
     }
 

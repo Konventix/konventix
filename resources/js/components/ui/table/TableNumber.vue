@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { getActiveLanguage } from "laravel-vue-i18n"
 import { computed } from "vue"
 import { numberLocale } from "@/lib/numberLocale"
+import { activeLanguage } from "@/lib/renderContext"
 
 const props = withDefaults(defineProps<{
   value: number | null
@@ -15,7 +15,7 @@ const text = computed(() => {
     props.format === "money" ? { style: "currency", currency: props.currency }
     : props.format === "percent" ? { style: "percent", maximumFractionDigits: 1 }
     : { maximumFractionDigits: 0 }
-  const locale = numberLocale(getActiveLanguage())
+  const locale = numberLocale(activeLanguage())
   try {
     return new Intl.NumberFormat(locale, options).format(props.value)
   } catch {

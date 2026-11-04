@@ -68,4 +68,59 @@ describe('attendeeColumns row menu', () => {
 
         expect(onShowSeat).toHaveBeenCalledWith(row);
     });
+
+    it('offers "Reprint label" only when the page can print, and only for a valid ticket', () => {
+        const onReprintLabel = vi.fn();
+        const labelsOf = (state: string) => {
+            const withState = { ...row, state } as unknown as AttendeeListRow;
+            const actions = attendeeColumns({
+                onCheckIn: vi.fn(),
+                onCheckOut: vi.fn(),
+                onReprintLabel,
+            }).at(-1) as unknown as {
+                cell: (context: { row: { original: AttendeeListRow } }) => {
+                    props: { actions: Action[] };
+                };
+            };
+
+            return actions
+                .cell({ row: { original: withState } })
+                .props.actions.map((action) => action.label);
+        };
+
+        expect(
+            menuOf(
+                attendeeColumns({ onCheckIn: vi.fn(), onCheckOut: vi.fn() }),
+            ).map((a) => a.label),
+        ).not.toContain('Reprint label');
+        expect(labelsOf('assigned')).toContain('Reprint label');
+        expect(labelsOf('issued')).toContain('Reprint label');
+        expect(labelsOf('revoked')).not.toContain('Reprint label');
+        expect(labelsOf('expired')).not.toContain('Reprint label');
+    });
+
+    it('selects the row for the reprint dialog', () => {
+        const onReprintLabel = vi.fn();
+        // The shared row has no state, so give the menu one that qualifies.
+        const withState = {
+            ...row,
+            state: 'assigned',
+        } as unknown as AttendeeListRow;
+        const column = attendeeColumns({
+            onCheckIn: vi.fn(),
+            onCheckOut: vi.fn(),
+            onReprintLabel,
+        }).at(-1) as unknown as {
+            cell: (context: { row: { original: AttendeeListRow } }) => {
+                props: { actions: Action[] };
+            };
+        };
+        const reprint = column
+            .cell({ row: { original: withState } })
+            .props.actions.find((action) => action.label === 'Reprint label');
+
+        reprint?.onSelect?.();
+
+        expect(onReprintLabel).toHaveBeenCalledWith(withState);
+    });
 });

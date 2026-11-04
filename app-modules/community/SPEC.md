@@ -193,8 +193,16 @@ accept (D-BDG-04). There are **no direct messages** (D-BDG-05).
   cannot be asked by someone who cannot open it, and the request is always between
   two accounts of the one brand the page is on. A blocked requester and a person
   declined less than 30 days ago (`RequestConnection::DECLINE_COOLDOWN_DAYS`) get the
-  same quiet "not possible right now"; a block is not announced. If the other person
-  already asked you, asking back accepts at once.
+  same quiet "not possible right now"; a block is not announced. The decline cooldown
+  has its own clock (`declined_at`), so blocking the row and asking again does not skip
+  it. A block by the other person is never taken over: blocking a row the other side
+  blocked does nothing and says nothing. If the other person already asked you, asking
+  back accepts at once; two requests at the same moment end the same way (the loser of
+  the unique index runs once more and accepts).
+- **Notice limit.** At most one "wants to connect" notice per pair and direction in
+  24 hours (`RequestConnection::NOTICE_WINDOW_SECONDS`, a `Cache::add` key), so
+  withdrawing and asking again does not ring the other person's bell again. Withdrawn
+  itself has no cooldown.
 - **Rate limit.** 30 new requests per person and brand in a rolling day
   (`RequestConnection::MAX_PER_DAY`, a `RateLimiter` key, counted when a request is
   stored) plus the route throttle `community-connect` (20 writes a minute per account).
@@ -208,7 +216,10 @@ accept (D-BDG-04). There are **no direct messages** (D-BDG-05).
   account menu): accepted contacts grouped by event ("met at SX31", newest first, the
   group without an event last) with a profile link and the contact's **social handles,
   read straight from their profile whatever its visibility** (only the handles; the rest
-  of a hidden profile stays hidden, and a moderator-blocked profile is left out).
+  of a hidden profile stays hidden, and a moderator-blocked profile is left out). A
+  contact's username, name and avatar always show; their tagline, and the name and
+  avatar of a pending request, only where `ProfileAccess` lets the viewer open that
+  profile (otherwise the username stands in for the name).
   Removing or blocking ends it for both sides. The same page lists requests waiting for
   an answer, incoming (accept, decline, block) and outgoing (withdraw).
 - **Profile button.** `ProfileController` passes `connect` (`guest`, `none`, `pending`,
@@ -218,6 +229,9 @@ accept (D-BDG-04). There are **no direct messages** (D-BDG-05).
   (never a write on a GET). Writes: `POST /u/{username}/connect` and
   `/my/contacts/{connection}/accept|decline|block`, `DELETE .../request` (withdraw) and
   `DELETE /my/contacts/{connection}`.
+  The row-bound URLs (`acceptUrl`, `declineUrl` for `incoming`, `withdrawUrl` for `pending`)
+  are present only in the state where that viewer may act; a blocked viewer reads `none`
+  with no row URL.
 - **Notices** (Messaging, ADR-0041/0048, the module owns its messages): templates
   `community.connect-requested` ("X wants to connect", links to the contacts page to
   accept or decline) and `community.connect-accepted`, under the topics
@@ -230,7 +244,7 @@ accept (D-BDG-04). There are **no direct messages** (D-BDG-05).
   person's handle; never their social handles). Erasure deletes every row the person
   is part of, on both sides. Account merge moves rows to the survivor; a pair between
   the two merging accounts is dropped, and where the survivor already has a row with
-  the same third person the stronger stays (accepted over blocked over pending over
+  the same third person the stronger stays (blocked over accepted over pending over
   declined over withdrawn).
 
 ## Consumes

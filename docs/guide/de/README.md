@@ -14,6 +14,7 @@ Demo-Brand zum Üben.
 7. [Rechtstexte und Datenschutz](07-rechtstexte-und-datenschutz.md) — Richtlinien, Impressum, Datenanfragen
 8. [Demo-Brand und Testumgebung](08-demo-brand-und-testumgebung.md) — Zugang, Veranstaltungen, Demo-Konten und Übungen auf der Test-Instanz
 9. [Benachrichtigungen und Bereitschaft](09-benachrichtigungen-und-bereitschaft.md) — Ketten, Stufen, Gruppen, Quittieren, Bereitschaftsplan
+10. [Badges am Einlass](10-badges-am-einlass.md) — Etikett, Verbinden, Etikettenstationen, Spuren, Nachdrucke, das vorgedruckte A6
 
 Zu jedem der 21 Module gibt es außerdem eine kurze Einführung: wofür es da ist,
 wer damit arbeitet, wo du es findest und wie die Alltagsaufgaben gehen. Sie

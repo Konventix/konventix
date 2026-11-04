@@ -24,6 +24,12 @@ return [
         // runs the ssr role points INERTIA_SSR_URL at its Service.
         'enabled' => env('INERTIA_SSR_ENABLED', true),
         'url' => env('INERTIA_SSR_URL', 'http://127.0.0.1:13714'),
+        // How long a visitor waits for the SSR process before the page falls
+        // back to rendering in the browser (Konventix\Platform\Frontend\
+        // BoundedSsrGateway, #653). A render takes tens to a few hundred ms;
+        // Laravel's own defaults would be 10 s to connect and 30 s in all.
+        'connect_timeout' => (float) env('INERTIA_SSR_CONNECT_TIMEOUT', 0.5),
+        'timeout' => (float) env('INERTIA_SSR_TIMEOUT', 2.0),
         // 'bundle' => base_path('bootstrap/ssr/ssr.mjs'),
 
     ],

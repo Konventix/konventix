@@ -88,6 +88,20 @@ describe('TicketBadgeSettings', () => {
         );
     });
 
+    it('says the QR is gone while the username switch is off', async () => {
+        const wrapper = mountIt();
+        expect(wrapper.find('[data-test="badge-qr-note"]').exists()).toBe(true);
+
+        await wrapper.get('input[id="badge-username"]').setValue(false);
+
+        expect(wrapper.find('[data-test="badge-qr-note"]').exists()).toBe(
+            false,
+        );
+        expect(wrapper.find('[data-test="badge-qr-off-note"]').exists()).toBe(
+            true,
+        );
+    });
+
     it('locks the ticket type for a crew ticket', () => {
         const wrapper = mountIt({ ticketTypeLocked: true });
 
