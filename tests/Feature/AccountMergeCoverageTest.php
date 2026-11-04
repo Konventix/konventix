@@ -29,9 +29,7 @@ use Konventix\Identity\Events\AccountsMerged;
 /** @return array<string, string> module => why it moves nothing */
 function accountMergeCoverageAllowList(): array
 {
-    return [
-        'extensibility' => 'api_tokens holds only issued_by_user_id / revoked_by_user_id — actor columns, which stay on a merge (spec B8 "Stay"); ReportApiTokensOnAccountsMerged lists the live ones as conflicts.',
-    ];
+    return [];
 }
 
 /**
@@ -45,6 +43,7 @@ function accountMergeCoverageAllowList(): array
 function accountMergeSchemaAllowList(): array
 {
     return [
+        'oauth_clients.revoked_by_user_id' => 'Actor column: records which operator admin blocked the client, stays on the closed account (spec B8 Stay).',
         'audit_log_entries.subject_id' => 'The audit log is append-only evidence of what was done to whom (spec B8 Stay); a data-subject request keeps its own `subject_id` handling in Compliance.',
         'api_tokens.issued_by_user_id' => 'Actor column (spec B8 Stay); ReportApiTokensOnAccountsMerged lists the live tokens as conflicts instead of moving them.',
         'api_tokens.revoked_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Extensibility\Providers;
 
+use Carbon\CarbonInterval;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +17,7 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Extensibility\Auth\ApiTokenGuard;
 use Konventix\Extensibility\Auth\McpGuard;
 use Konventix\Extensibility\Console\GenerateOpenApiCommand;
+use Konventix\Extensibility\Console\PruneMcpClientsCommand;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
@@ -30,19 +33,24 @@ use Konventix\Extensibility\Http\Middleware\ResolveApiBrand;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Middleware\ResolveMcpHost;
 use Konventix\Extensibility\Http\Middleware\ResolveMcpScope;
+use Konventix\Extensibility\Listeners\MoveExtensibilityDataOnAccountsMerged;
 use Konventix\Extensibility\Listeners\ReportApiTokensOnAccountsMerged;
 use Konventix\Extensibility\Mcp\McpPrincipal;
 use Konventix\Extensibility\Mcp\McpTokenVerifier;
-use Konventix\Extensibility\Mcp\RejectingTokenVerifier;
 use Konventix\Extensibility\Metrics\ExtensibilityMetrics;
+use Konventix\Extensibility\Models\McpClient;
+use Konventix\Extensibility\OAuth\McpOAuth;
+use Konventix\Extensibility\OAuth\PassportTokenVerifier;
 use Konventix\Extensibility\Queries\ApiTokensQuery;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Laravel\Passport\Passport;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -106,10 +114,26 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
 
         parent::boot();
 
+        // Short-lived access tokens, rotated refresh tokens (D-MCP-02, ADR-0096): numbers are configuration.
+        Passport::useClientModel(McpClient::class);
+        Passport::tokensCan([McpOAuth::SCOPE => 'Use Konventix with your own rights']);
+        Passport::setDefaultScope(McpOAuth::SCOPE);
+        Passport::tokensExpireIn(CarbonInterval::minutes((int) config('extensibility.mcp.access_token_minutes')));
+        Passport::refreshTokensExpireIn(CarbonInterval::days((int) config('extensibility.mcp.refresh_token_days')));
+        Passport::$revokeRefreshTokenAfterUse = true;
+
+        RateLimiter::for('mcp-register', fn (Request $request) => Limit::perHour((int) config('extensibility.mcp.registrations_per_hour'))->by('mcp-register:'.$request->ip()));
+        RateLimiter::for('mcp-token', fn (Request $request) => Limit::perMinute((int) config('extensibility.mcp.token_per_minute'))->by('mcp-token:'.$request->ip()));
+        RateLimiter::for('mcp-authorize', fn (Request $request) => Limit::perMinute((int) config('extensibility.mcp.authorize_per_minute'))->by('mcp-authorize:'.$request->ip()));
+
         Auth::extend('konventix-api-token', fn () => new ApiTokenGuard);
         Auth::extend('konventix-mcp', fn () => new McpGuard);
 
-        $this->commands([GenerateOpenApiCommand::class]);
+        $this->commands([GenerateOpenApiCommand::class, PruneMcpClientsCommand::class]);
+
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(PruneMcpClientsCommand::class)->dailyAt('04:10');
+        });
 
         $this->app->make(MetricCatalog::class)->register(...ExtensibilityMetrics::definitions());
     }
@@ -121,6 +145,12 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
     protected function registerRoutes(): void
     {
         parent::registerRoutes();
+
+        $consent = $this->modulePath('routes/oauth');
+
+        if ($consent !== null && is_dir($consent)) {
+            Route::middleware(['web', EnsureOperatorHost::class, 'auth', 'verified'])->group($consent.'/consent.php');
+        }
 
         $directory = $this->modulePath('routes/mcp');
 
@@ -140,7 +170,13 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
 
     protected function registerBindings(): void
     {
-        $this->app->bindIf(McpTokenVerifier::class, RejectingTokenVerifier::class);
+        // ADR-0096: Passport is the OAuth server's engine, but Konventix owns the routes
+        // (host-bound, on the MCP host), the tables (ULID users, operator-bound clients)
+        // and the consent screen, so Passport's own routes and migrations stay off.
+        // Called here, in register(): Passport's provider reads this flag in boot().
+        Passport::ignoreRoutes();
+
+        $this->app->bind(McpTokenVerifier::class, PassportTokenVerifier::class);
     }
 
     /** The person and client behind an authenticated MCP request, for per-caller limits. */
@@ -163,6 +199,8 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
     {
         // #285: list the closed account's live API tokens in the merge report. Ungated.
         Event::listen(AccountsMerged::class, ReportApiTokensOnAccountsMerged::class);
+        // ADR-0096: the closed account's MCP grants are revoked, not moved.
+        Event::listen(AccountsMerged::class, MoveExtensibilityDataOnAccountsMerged::class);
     }
 
     protected function registerNavigation(): void

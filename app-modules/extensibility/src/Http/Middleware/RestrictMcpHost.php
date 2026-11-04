@@ -6,10 +6,7 @@ namespace Konventix\Extensibility\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Konventix\Platform\Caching\BrandCache;
-use Konventix\Platform\Models\Operator;
 use Symfony\Component\HttpFoundation\Response;
-use Throwable;
 
 /**
  * The MCP host serves MCP and its OAuth endpoints and nothing else
@@ -17,17 +14,17 @@ use Throwable;
  * the console, `/v1`, webhooks and the health endpoints all 404 there.
  * Global, so it runs before route matching and covers unmatched paths.
  *
- * Built like `RestrictApiHost` and for the same reasons: the set of MCP hosts
- * is cached under `BrandCache`'s global version (a change of an operator's
- * `mcp_host` bumps it through `InvalidateBrandCache`), a bare-IP `/up` probe
- * never reads the set, and a failure to load the set fails OPEN — the
- * request passes unchanged. Failing open cannot expose anything: the MCP
- * routes themselves refuse every host that is not an operator's MCP host
+ * The set of MCP hosts is read together with the API hosts by
+ * `RestrictApiHost` (one cached read per request, with its outage handling:
+ * a failure to load the set fails OPEN, a bare-IP `/up` probe never reads it)
+ * and handed over on the request. Failing open cannot expose anything: the
+ * MCP routes refuse every host that is not an operator's MCP host
  * (`ResolveMcpHost`), and the brand and console routes refuse an unknown host.
  */
 final class RestrictMcpHost
 {
-    private const int TTL_SECONDS = 600;
+    /** Request attribute carrying `RestrictApiHost`'s host sets. */
+    public const string SETS = 'konventix.host-sets';
 
     /** The only paths an MCP host answers. */
     private const array PATHS = [
@@ -42,84 +39,21 @@ final class RestrictMcpHost
         'oauth/authorize',
     ];
 
-    /** How long a failed load is remembered (#383 pattern), so a hanging database is asked once. */
-    private const int FAILURE_TTL_SECONDS = 30;
-
-    private static ?int $failedUntil = null;
-
-    /** Test seam: replaces the database lookup. */
-    private static ?Closure $loader = null;
-
-    public static function flush(?Closure $loader = null): void
+    /** Test seam kept for the tests' readability: forgets the cached host sets. */
+    public static function flush(): void
     {
-        self::$loader = $loader;
-        self::$failedUntil = null;
-
-        app(BrandCache::class)->bumpGlobal();
-    }
-
-    public static function isMcpHost(string $host): bool
-    {
-        $hosts = (new self)->mcpHosts();
-
-        return $hosts !== null && in_array($host, $hosts, true);
+        RestrictApiHost::flush();
     }
 
     public function handle(Request $request, Closure $next): Response
     {
         $path = trim($request->path(), '/');
+        $sets = $request->attributes->get(self::SETS);
 
-        if (! in_array($path, self::PATHS, true) && ! self::isProbeRequest($request, $path)) {
-            abort_if(self::isMcpHost($request->getHost()), 404);
+        if (! in_array($path, self::PATHS, true) && is_array($sets)) {
+            abort_if(in_array($request->getHost(), $sets['mcp'], true), 404);
         }
 
         return $next($request);
-    }
-
-    private static function isProbeRequest(Request $request, string $path): bool
-    {
-        return $path === 'up'
-            && filter_var(trim($request->getHost(), '[]'), FILTER_VALIDATE_IP) !== false;
-    }
-
-    /**
-     * @return list<string>|null null when the set cannot be loaded (fail open)
-     */
-    private function mcpHosts(): ?array
-    {
-        if (self::$failedUntil !== null && time() < self::$failedUntil) {
-            return null;
-        }
-
-        try {
-            $loader = self::$loader ?? static fn (): array => Operator::query()
-                ->whereNotNull('mcp_host')
-                ->pluck('mcp_host')
-                ->map(strval(...))
-                ->all();
-
-            /** @var array{hosts: list<string>|null} $cached */
-            $cached = app(BrandCache::class)->rememberGlobal(
-                'mcp-hosts',
-                static function () use ($loader): array {
-                    try {
-                        return ['hosts' => array_values($loader())];
-                    } catch (Throwable) {
-                        return ['hosts' => null];
-                    }
-                },
-                static fn (array $value): int => $value['hosts'] === null ? self::FAILURE_TTL_SECONDS : self::TTL_SECONDS,
-            );
-
-            if ($cached['hosts'] === null) {
-                self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
-            }
-
-            return $cached['hosts'];
-        } catch (Throwable) {
-            self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
-
-            return null;
-        }
     }
 }

@@ -6,6 +6,7 @@ namespace Konventix\Extensibility\Http\Controllers\Mcp;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Konventix\Extensibility\OAuth\McpOAuth;
 
 /**
  * The discovery documents an MCP client starts from (D-MCP-02):
@@ -21,7 +22,7 @@ use Illuminate\Http\Request;
  */
 final class DiscoveryController
 {
-    public const string SCOPE = 'mcp:use';
+    public const string SCOPE = McpOAuth::SCOPE;
 
     public function resource(Request $request): JsonResponse
     {

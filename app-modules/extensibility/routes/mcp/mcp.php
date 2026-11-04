@@ -3,8 +3,12 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Extensibility\Http\Controllers\Mcp\AuthorizeRedirectController;
 use Konventix\Extensibility\Http\Controllers\Mcp\DiscoveryController;
 use Konventix\Extensibility\Http\Controllers\Mcp\McpEndpointController;
+use Konventix\Extensibility\Http\Controllers\Mcp\RegisterClientController;
+use Konventix\Extensibility\Http\Controllers\Mcp\RevokeController;
+use Konventix\Extensibility\Http\Controllers\Mcp\TokenController;
 use Laravel\Mcp\Server\Middleware\ReorderJsonAccept;
 
 /*
@@ -20,8 +24,16 @@ Route::get('.well-known/oauth-protected-resource/mcp', [DiscoveryController::cla
 Route::get('.well-known/oauth-authorization-server', [DiscoveryController::class, 'authorizationServer'])->name('mcp.discovery.server');
 Route::get('.well-known/oauth-authorization-server/mcp', [DiscoveryController::class, 'authorizationServer']);
 
-Route::get('mcp', [McpEndpointController::class, 'notAllowed']);
-Route::delete('mcp', [McpEndpointController::class, 'notAllowed']);
+Route::match(['GET', 'DELETE'], 'mcp', [McpEndpointController::class, 'notAllowed'])->name('mcp.endpoint.not-allowed');
 Route::post('mcp', McpEndpointController::class)
     ->middleware(['mcp-api', ReorderJsonAccept::class])
     ->name('mcp.endpoint');
+
+/*
+ * OAuth 2.1 endpoints of the MCP host (ADR-0096). The authorization endpoint
+ * only hands over to the console host, where the person signs in and consents.
+ */
+Route::get('oauth/authorize', AuthorizeRedirectController::class)->middleware('throttle:mcp-authorize')->name('mcp.oauth.authorize');
+Route::post('oauth/register', RegisterClientController::class)->middleware('throttle:mcp-register')->name('mcp.oauth.register');
+Route::post('oauth/token', TokenController::class)->middleware('throttle:mcp-token')->name('mcp.oauth.token');
+Route::post('oauth/revoke', RevokeController::class)->middleware('throttle:mcp-token')->name('mcp.oauth.revoke');

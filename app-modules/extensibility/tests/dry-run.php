@@ -11,5 +11,8 @@ return [
     'skipped' => [
         'mcp.discovery.resource' => 'OAuth discovery document on the MCP host only (RFC 9728)',
         'mcp.discovery.server' => 'OAuth discovery document on the MCP host only (RFC 8414)',
+        'mcp.oauth.authorize' => 'OAuth authorization endpoint on the MCP host only; hands over to the console host',
+        'mcp.endpoint.not-allowed' => 'MCP endpoint on the MCP host only (answers 405 to GET anyway)',
+        'mcp.consent.show' => 'OAuth consent screen: needs a signed authorization request (client, PKCE) in the query; its own tests cover it',
     ],
 ];

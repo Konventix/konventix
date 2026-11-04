@@ -297,7 +297,10 @@ function submit(): void {
                             <Label for="mcpEnabled">
                                 {{ $t('MCP server enabled') }}
                             </Label>
-                            <p class="text-xs text-text-muted" data-test="mcp-host-hint">
+                            <p
+                                class="text-xs text-text-muted"
+                                data-test="mcp-host-hint"
+                            >
                                 <template v-if="mcpHost">
                                     {{
                                         $t(

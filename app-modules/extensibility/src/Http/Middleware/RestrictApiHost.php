@@ -52,7 +52,18 @@ final class RestrictApiHost
      */
     public static function isApiHost(string $host): bool
     {
-        $hosts = (new self)->apiHosts();
+        $hosts = (new self)->hostSets()['api'] ?? null;
+
+        return $hosts !== null && in_array($host, $hosts, true);
+    }
+
+    /**
+     * Whether $host is an operator's MCP host (D-MCP-06), from the SAME cached
+     * set as the API hosts — one cache read per request answers both questions.
+     */
+    public static function isMcpHost(string $host): bool
+    {
+        $hosts = (new self)->hostSets()['mcp'] ?? null;
 
         return $hosts !== null && in_array($host, $hosts, true);
     }
@@ -61,8 +72,14 @@ final class RestrictApiHost
     {
         $path = $request->path();
 
-        if ($path !== 'v1' && ! str_starts_with($path, 'v1/') && ! self::isProbeRequest($request, $path)) {
-            abort_if(self::isApiHost($request->getHost()), 404);
+        if (! self::isProbeRequest($request, $path)) {
+            $sets = $this->hostSets();
+            // Handed to RestrictMcpHost on this request, so the MCP host check costs no second read.
+            $request->attributes->set(RestrictMcpHost::SETS, $sets);
+
+            if ($path !== 'v1' && ! str_starts_with($path, 'v1/')) {
+                abort_if($sets !== null && in_array($request->getHost(), $sets['api'], true), 404);
+            }
         }
 
         return $next($request);
@@ -81,9 +98,9 @@ final class RestrictApiHost
     }
 
     /**
-     * @return list<string>|null null when the set cannot be loaded (fail open)
+     * @return array{api: list<string>, mcp: list<string>}|null null when the sets cannot be loaded (fail open)
      */
-    private function apiHosts(): ?array
+    private function hostSets(): ?array
     {
         if (self::$failedUntil !== null && time() < self::$failedUntil) {
             return null;
@@ -96,12 +113,15 @@ final class RestrictApiHost
                 ->map(strval(...))
                 ->all();
 
-            /** @var array{hosts: list<string>|null} $cached */
+            /** @var array{hosts: list<string>|null, mcp?: list<string>} $cached */
             $cached = app(BrandCache::class)->rememberGlobal(
                 'api-hosts',
                 static function () use ($loader): array {
                     try {
-                        return ['hosts' => array_values($loader())];
+                        return [
+                            'hosts' => array_values($loader()),
+                            'mcp' => Operator::query()->whereNotNull('mcp_host')->pluck('mcp_host')->map(strval(...))->values()->all(),
+                        ];
                     } catch (Throwable) {
                         // Cached for a short while as "unknown", so the next probes skip the connect timeout.
                         return ['hosts' => null];
@@ -112,9 +132,11 @@ final class RestrictApiHost
 
             if ($cached['hosts'] === null) {
                 self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
+
+                return null;
             }
 
-            return $cached['hosts'];
+            return ['api' => $cached['hosts'], 'mcp' => $cached['mcp'] ?? []];
         } catch (Throwable) {
             self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
 

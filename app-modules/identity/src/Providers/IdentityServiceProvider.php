@@ -23,6 +23,7 @@ use Inertia\Inertia;
 use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectResolver;
+use Konventix\Identity\Accounts\EloquentOpenAccountLookup;
 use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
@@ -94,6 +95,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Accounts\OpenAccountLookup;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
@@ -241,6 +243,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // Scoped, not singleton: a console save must be live on the next
         // request of the same worker (the `StripeCredentials` reasoning).
         $this->app->scoped(ConsoleOidcSettings::class);
+
+        // ADR-0096: the MCP server asks for the person behind a token without importing the User model.
+        $this->app->bind(OpenAccountLookup::class, EloquentOpenAccountLookup::class);
 
         $this->app->singleton(SocialProviderRegistry::class, function ($app): SocialProviderRegistry {
             $registry = new SocialProviderRegistry;
