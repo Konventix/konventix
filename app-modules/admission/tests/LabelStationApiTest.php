@@ -144,11 +144,11 @@ it('serves the label as a 1-bit png in the station rotation or the requested one
     $url = "/api/label-station/jobs/{$job->id}/label.png";
 
     $default = $this->get($url, labelStationHeaders($scene['token']))->assertOk()->assertHeader('Content-Type', 'image/png');
-    expect(getimagesizefromstring($default->getContent())[0])->toBe(638)
+    expect(getimagesizefromstring($default->getContent())[0])->toBe(608)
         ->and(ord($default->getContent()[24]))->toBe(1);
 
     $straight = $this->get($url.'?rotate=0', labelStationHeaders($scene['token']))->assertOk();
-    expect(array_slice(getimagesizefromstring($straight->getContent()), 0, 2))->toBe([1193, 638]);
+    expect(array_slice(getimagesizefromstring($straight->getContent()), 0, 2))->toBe([1109, 608]);
 
     $this->get($url.'?rotate=45', labelStationHeaders($scene['token']))->assertStatus(422);
 });

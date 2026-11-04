@@ -94,7 +94,7 @@ it('serves the preview as the same 1-bit png, honouring unsaved switches', funct
     $saved = $this->actingAs($holder)->get('/my/tickets/'.$admission->id.'/badge-label.png')->assertOk()->assertHeader('Content-Type', 'image/png');
     $png = $saved->getContent();
 
-    expect(array_slice(getimagesizefromstring($png), 0, 2))->toBe([1193, 638])
+    expect(array_slice(getimagesizefromstring($png), 0, 2))->toBe([1109, 608])
         ->and(ord($png[24]))->toBe(1);
 
     $off = $this->actingAs($holder)->get('/my/tickets/'.$admission->id.'/badge-label.png?username=0&name=0&seat=0&ticket_type=0&social_handles=0')->getContent();

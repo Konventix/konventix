@@ -511,8 +511,9 @@ pulls print jobs. Konventix never connects to the Pi.
   never the buyer who merely manages the ticket. GDPR: exported as
   `badge_settings`, deleted with the account.
 - **Rendering.** `Labels\BadgeLabelRenderer` draws a 1-bit PNG with GD and the
-  bundled DejaVu Sans (`resources/fonts`): 1193 x 638 px (300 dpi), or 638 x
-  1193 for `rotate=90` (clockwise). No grey, no anti-aliasing; the QR is drawn
+  bundled DejaVu Sans (`resources/fonts`): 1109 x 608 px (300 dpi, the LabelWriter
+  550's imageable area on the 99014 label), or 608 x 1109 for `rotate=90`
+  (clockwise). No grey, no anti-aliasing; the QR is drawn
   module by module at an integer scale; long names shrink, then get an
   ellipsis. `Labels\BadgeFieldsResolver` builds the fields from Admission's own
   read models: `Person` (now also `social_links`, projected from

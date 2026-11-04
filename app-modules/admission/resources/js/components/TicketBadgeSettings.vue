@@ -146,8 +146,8 @@ function save(): void {
                 :src="previewUrl"
                 :alt="$t('Preview of your badge label')"
                 class="w-full max-w-md rounded-surfaces-inset edge-surfaces border-border"
-                width="1193"
-                height="638"
+                width="1109"
+                height="608"
                 data-test="badge-preview"
             />
         </div>
