@@ -274,6 +274,15 @@ RUN apt-get update \
 # published CI image and keeps taking .gitlab-ci.yml's own 99-ci.ini.
 COPY docker/php.ini /usr/local/etc/php/conf.d/99-production.ini
 
+# The `ssr` role (chart `roles.ssr`, ADR-0049 §6, #653) runs `node
+# bootstrap/ssr/app.js`, and the web role's PHP is not enough for that: the
+# runtime stage had no Node at all, so switching SSR on meant a crash-looping
+# pod. Only the interpreter is copied — the SSR bundle is built with
+# `ssr.noExternal` (vite.config.ts), which inlines vue, @inertiajs and the UI
+# libraries, and `node_modules` is deleted from this image above. Same Debian
+# release as the base (see NODE_IMAGE), so the binary finds its libraries.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+
 RUN useradd --create-home --uid 1000 konventix
 
 # Root owns the artifact; the runtime user owns only what has to be written

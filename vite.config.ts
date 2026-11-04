@@ -10,6 +10,15 @@ import entrancePrecache from './resources/js/entrance/precache.json' with { type
 import entranceManifest from './resources/js/entrance/webmanifest.json' with { type: 'json' };
 
 export default defineConfig({
+    // The SSR bundle (`vite build --ssr`) is self-contained: Vite would
+    // otherwise leave vue, @inertiajs/* and every UI library as bare imports
+    // that the SSR process resolves from `node_modules` at run time, and the
+    // image deletes `node_modules` after the build and carries no npm. With
+    // everything inlined the ssr role needs the `node` binary and the bundle,
+    // nothing else (#653, ADR-0049 §6). Node's own modules stay external.
+    ssr: {
+        noExternal: true,
+    },
     build: {
         modulePreload: {
             // `moduleComponents` lazily imports ~420 components through
