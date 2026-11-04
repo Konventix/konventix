@@ -53,6 +53,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Sales\EventCapacity;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -120,6 +121,7 @@ use Konventix\Registration\Queries\QuotasAdminQuery;
 use Konventix\Registration\Queries\RegistrationsQuery;
 use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
 use Konventix\Registration\Queries\TicketAvailabilityQuery;
+use Konventix\Registration\Reconciliation\RegistrationDriftSource;
 use Konventix\Registration\Seating\RegistrationSeatUnitLedger;
 use Konventix\Registration\Stats\RegistrationEventCapacity;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
@@ -179,6 +181,9 @@ class RegistrationServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        // #172: Registration's side of the read-model reconciliation.
+        $this->app->tag([RegistrationDriftSource::class], DriftSource::TAG);
+
         $this->app->tag([RegistrationImportSummary::class], 'konventix.import-summary');
 
         $this->app->bind(RegistrantAudience::class, RegistrationRegistrantAudience::class);

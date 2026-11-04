@@ -141,6 +141,14 @@ use Konventix\Platform\Queries\StorageBrandsQuery;
 use Konventix\Platform\Queries\ThemeFontsQuery;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
+use Konventix\Platform\Reconciliation\Checks\AdmissionWithoutPaidOrder;
+use Konventix\Platform\Reconciliation\Checks\CheckInReadModelContradictsAdmission;
+use Konventix\Platform\Reconciliation\Checks\ConfirmedRegistrationWithoutAdmission;
+use Konventix\Platform\Reconciliation\Checks\PaidOrderWithoutConfirmedRegistration;
+use Konventix\Platform\Reconciliation\DriftCheck;
+use Konventix\Platform\Reconciliation\DriftSource;
+use Konventix\Platform\Reconciliation\DriftSources;
+use Konventix\Platform\Reconciliation\Reconciler;
 use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
@@ -445,6 +453,17 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
         // D-PLT-23, ADR-0085: "holds a valid ticket" — Admission tags the one
         // contributor; none tagged answers false/null (fail closed).
+        // #172: the read-model reconciliation. Each module tags its own
+        // `DriftSource`; the checks compare their answers and write nothing.
+        $this->app->tag([
+            PaidOrderWithoutConfirmedRegistration::class,
+            ConfirmedRegistrationWithoutAdmission::class,
+            AdmissionWithoutPaidOrder::class,
+            CheckInReadModelContradictsAdmission::class,
+        ], DriftCheck::TAG);
+        $this->app->singleton(DriftSources::class, fn (Application $app): DriftSources => new DriftSources($app->tagged(DriftSource::TAG)));
+        $this->app->singleton(Reconciler::class, fn (Application $app): Reconciler => new Reconciler($app->tagged(DriftCheck::TAG), $app->make(DriftSources::class)));
+
         $this->app->scoped(TicketHolding::class, fn (Application $app): TicketHolding => new TicketHolding($app->tagged(TicketHolding::TAG)));
 
         // ADR-0087 point 6: the entrance app's pickup handover — Commerce tags

@@ -131,6 +131,7 @@ use Konventix\Commerce\Queries\ProductCategoriesQuery;
 use Konventix\Commerce\Queries\ProductsQuery;
 use Konventix\Commerce\Queries\RevenueQuery;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
+use Konventix\Commerce\Reconciliation\CommerceDriftSource;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
@@ -203,6 +204,7 @@ use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\PaymentMethodCatalogue;
 use Konventix\Platform\Pricing\PaymentMethodKeys;
+use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
@@ -685,6 +687,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        // #172: Commerce's side of the read-model reconciliation.
+        $this->app->tag([CommerceDriftSource::class], DriftSource::TAG);
+
         $this->app->tag([CommerceImportSummary::class], 'konventix.import-summary');
 
         // ADR-0087 point 6: the entrance app hands pickups over through
