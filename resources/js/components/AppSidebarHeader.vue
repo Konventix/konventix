@@ -7,7 +7,6 @@ import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
-import { show as showEvent } from '@/routes/admin/events';
 import type { BreadcrumbItem } from '@/types';
 
 withDefaults(
@@ -59,7 +58,7 @@ const runningEvents = computed(() => selection.value?.running ?? []);
                 <Link
                     v-for="event in runningEvents"
                     :key="event.id"
-                    :href="showEvent(event.id).url"
+                    :href="event.url"
                     :data-test="`live-pill-${event.id}`"
                     class="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/10 px-3 py-1 text-sm font-medium text-text hover:bg-accent/20"
                 >

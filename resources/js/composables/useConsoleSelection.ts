@@ -27,7 +27,13 @@ export type ConsoleSelection = {
     applies: boolean;
     // The console header's live pill (#342): every event in `running` state
     // across all of the operator's brands, not narrowed to `brandId`.
-    running: { id: string; name: string; brandId: string; slug: string }[];
+    running: {
+        id: string;
+        name: string;
+        brandId: string;
+        slug: string;
+        url: string;
+    }[];
 };
 
 export function useConsoleSelection() {

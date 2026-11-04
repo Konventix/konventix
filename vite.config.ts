@@ -11,6 +11,21 @@ import entranceManifest from './resources/js/entrance/webmanifest.json' with { t
 
 export default defineConfig({
     build: {
+        modulePreload: {
+            // `moduleComponents` lazily imports ~420 components through
+            // `import.meta.glob`. Vite lists every one of their dependency
+            // chunks in a `__vite__mapDeps` table inside that chunk: 136 KB
+            // of file names that every public and console page loaded
+            // although it renders a handful of blocks (#653, AP4). Without
+            // the JS entries a lazy component still loads, its own imports
+            // just resolve one hop later instead of in parallel. Style
+            // files stay in the table: dropping them would render a lazy
+            // component unstyled until its CSS arrives.
+            resolveDependencies: (_filename, deps, { hostId }) =>
+                /\/moduleComponents[.-]/.test(hostId)
+                    ? deps.filter((dep) => dep.endsWith('.css'))
+                    : deps,
+        },
         rolldownOptions: {
             output: {
                 // Rolldown's automatic splitting gives every shared module its
