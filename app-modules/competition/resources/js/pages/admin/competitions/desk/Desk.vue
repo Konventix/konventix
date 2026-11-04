@@ -22,6 +22,7 @@ import SeedingPanel from '../../../../components/admin/desk/SeedingPanel.vue';
 import ServerResultQueue from '../../../../components/admin/desk/ServerResultQueue.vue';
 import StandingsTable from '../../../../components/admin/desk/StandingsTable.vue';
 import VerificationQueue from '../../../../components/admin/desk/VerificationQueue.vue';
+import GrandPrixStandings from '../../../../components/grandprix/GrandPrixStandings.vue';
 import { consoleStatusLabel } from '../../../../components/public/labels';
 
 /**
@@ -201,6 +202,7 @@ const stage = computed(() => props.desk.stage);
                 :matches="props.desk.matches"
                 :starts-at="props.desk.startsAt"
                 :powers="props.desk.powers"
+                :grand-prix="stage.grandPrix"
                 @result="openResult"
                 @schedule="openSchedule"
                 @start="start"
@@ -232,7 +234,15 @@ const stage = computed(() => props.desk.stage);
                 {{ $t('Close leaderboard') }}
             </button>
 
+            <GrandPrixStandings
+                v-if="stage.grandPrix"
+                :standings="props.desk.standings"
+                :grand-prix="stage.grandPrix"
+                :stage-id="stage.id"
+                :can-decide="props.desk.powers.manageSchedule"
+            />
             <StandingsTable
+                v-else
                 :standings="props.desk.standings"
                 :unit="stage.isLeaderboard ? (stage.unit ?? '') : null"
             />
@@ -242,6 +252,7 @@ const stage = computed(() => props.desk.stage);
             v-model:open="resultOpen"
             :match="selected"
             :mode="resultMode"
+            :grand-prix="stage?.grandPrix ?? null"
         />
         <ScheduleMatchDialog
             v-model:open="scheduleOpen"

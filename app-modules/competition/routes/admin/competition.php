@@ -170,6 +170,9 @@ Route::post('/competition-stages/{stage}/schedule-round', [TournamentDeskControl
     ->name('admin.competition-stages.schedule-round');
 Route::post('/competition-stages/{stage}/close', [TournamentDeskController::class, 'close'])
     ->name('admin.competition-stages.close');
+// The organizers rule on Grand Prix drivers the table cannot separate (D-CMP-55).
+Route::post('/competition-stages/{stage}/decide-tie', [TournamentDeskController::class, 'decideTie'])
+    ->name('admin.competition-stages.decide-tie');
 Route::put('/competition-matches/{match}/schedule', [TournamentDeskController::class, 'scheduleMatch'])
     ->name('admin.competition-matches.schedule');
 Route::post('/competition-matches/{match}/start', [TournamentDeskController::class, 'start'])

@@ -5,6 +5,8 @@ import Heading from '@/components/Heading.vue';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { tournaments } from '@/routes/competition/event';
 import BracketView from '../../components/bracket/BracketView.vue';
+import GrandPrixRaces from '../../components/grandprix/GrandPrixRaces.vue';
+import GrandPrixStandings from '../../components/grandprix/GrandPrixStandings.vue';
 import EntryPanel from '../../components/public/EntryPanel.vue';
 import { formatEventDateTime } from '../../components/public/eventTime';
 import FieldList from '../../components/public/FieldList.vue';
@@ -249,6 +251,40 @@ async function select(tab: Tab, focus = false): Promise<void> {
                         :decimals="props.page.competition.decimals"
                     />
                 </section>
+            </template>
+
+            <template
+                v-else-if="
+                    props.page.competition.format === 'grand_prix' &&
+                    props.page.competition.grandPrix
+                "
+            >
+                <section
+                    class="flex flex-col gap-3"
+                    aria-labelledby="races-heading"
+                >
+                    <h2
+                        id="races-heading"
+                        class="text-lg font-medium text-text"
+                    >
+                        {{ $t('Races') }}
+                    </h2>
+                    <GrandPrixRaces
+                        v-if="props.page.bracket"
+                        :matches="props.page.bracket.matches"
+                        :grand-prix="props.page.competition.grandPrix"
+                        :event-slug="props.page.event.slug"
+                        :competition-slug="props.page.competition.slug"
+                    />
+                    <p v-else class="text-sm text-text-muted">
+                        {{ $t('The lobbies are drawn after signup closes.') }}
+                    </p>
+                </section>
+
+                <GrandPrixStandings
+                    :standings="props.page.standings"
+                    :grand-prix="props.page.competition.grandPrix"
+                />
             </template>
 
             <template v-else>

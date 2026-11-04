@@ -18,6 +18,7 @@ use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Seeding\SignupField;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -56,6 +57,31 @@ final class AddStage implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, $arguments);
     }
 
+    /**
+     * How many drivers a stage holds or will hold: the field it was drawn
+     * from, else what the stage before hands on, else everybody who can race.
+     */
+    private function fieldOf(Stage $stage): int
+    {
+        if ($stage->isGenerated()) {
+            return count($stage->drawn_entrant_ids ?? []);
+        }
+
+        /** @var Stage|null $before */
+        $before = $stage->entry_source === StageEntrySource::PreviousStage
+            ? Stage::withoutBrandScope()
+                ->where('brand_id', $stage->brand_id)
+                ->where('competition_id', $stage->competition_id)
+                ->where('sequence', '<', $stage->sequence)
+                ->orderByDesc('sequence')
+                ->first()
+            : null;
+
+        $handedOn = $before instanceof Stage ? $before->advance_count : null;
+
+        return $handedOn ?? count(app(SignupField::class)->entrantIds($stage));
+    }
+
     public function handle(Competition $competition, StageData $data): Stage
     {
         return DB::transaction(function () use ($competition, $data): Stage {
@@ -86,9 +112,7 @@ final class AddStage implements AuthorizesRows, AuthorizingAction
                 $advance = $data->advanceCount;
 
                 if ($previous->isGrandPrix() && $previous->grandPrixSettings()->advancePerLobby + $previous->grandPrixSettings()->advanceFill > 0) {
-                    $field = $previous->isGenerated()
-                        ? count($previous->drawn_entrant_ids ?? [])
-                        : (int) $locked->max_entrants;
+                    $field = $this->fieldOf($previous);
                     $advance = $field > 0 ? $previous->grandPrixSettings()->advanceCount($field) : $advance;
                 }
 

@@ -20,6 +20,7 @@ use Konventix\Competition\Data\DeskStandingData;
 use Konventix\Competition\Data\EnteredTeamData;
 use Konventix\Competition\Data\EventRefData;
 use Konventix\Competition\Data\EventTournamentsPageData;
+use Konventix\Competition\Data\GrandPrixDetailData;
 use Konventix\Competition\Data\InterestedPersonData;
 use Konventix\Competition\Data\MatchConnectData;
 use Konventix\Competition\Data\MatchHistoryRowData;
@@ -58,6 +59,7 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Prizes\PrizeShowcase;
 use Konventix\Competition\Rooms\MatchRoomSubject;
+use Konventix\Competition\Standings\GrandPrixAdvancement;
 use Konventix\Competition\Support\ParticipantHandles;
 use Konventix\Competition\Teams\UnnamedTicketOffer;
 use Konventix\Platform\Caching\BrandCache;
@@ -535,6 +537,7 @@ final class TournamentPages
             heats: $settings?->heats,
             requiredLinkedAccount: $discipline?->requires_linked_provider?->label(),
             decimals: $settings?->decimals,
+            grandPrix: $stage === null ? null : GrandPrixDetailData::ofStage($stage),
         );
     }
 
@@ -663,13 +666,17 @@ final class TournamentPages
     {
         $teamOf = $entrants->keyBy('id');
 
-        return array_values(Standing::query()
+        $rows = Standing::query()
             ->where('stage_id', $stage->id)
             ->orderBy('group')
             ->orderByRaw('placement IS NULL')
             ->orderBy('placement')
-            ->get()
-            ->map(function (Standing $row) use ($teamOf, $teams): DeskStandingData {
+            ->get();
+
+        $marks = GrandPrixAdvancement::marksFor($stage, $rows);
+
+        return array_values($rows
+            ->map(function (Standing $row) use ($teamOf, $teams, $marks): DeskStandingData {
                 /** @var Entrant|null $entrant */
                 $entrant = $teamOf->get($row->entrant_id);
 
@@ -683,6 +690,7 @@ final class TournamentPages
                     draws: $row->draws,
                     points: $row->points,
                     tiebreaker: $row->tiebreaker,
+                    advance: $marks[$row->entrant_id] ?? null,
                 );
             })
             ->all());

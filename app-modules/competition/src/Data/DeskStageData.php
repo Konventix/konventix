@@ -31,5 +31,7 @@ final class DeskStageData extends Data
         public readonly string $entrySource = 'signup',
         public readonly bool $closed = false,
         public readonly bool $done = false,
+        /** A Grand Prix stage's ruleset (D-CMP-52), null on every other format. */
+        public readonly ?GrandPrixDetailData $grandPrix = null,
     ) {}
 }

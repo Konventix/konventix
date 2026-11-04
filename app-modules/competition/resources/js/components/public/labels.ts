@@ -25,6 +25,7 @@ function formats(): Record<string, string> {
         round_robin: trans('Round robin'),
         group_stage: trans('Group stage'),
         swiss: trans('Swiss'),
+        grand_prix: trans('Grand Prix'),
         leaderboard: trans('Leaderboard'),
     };
 }

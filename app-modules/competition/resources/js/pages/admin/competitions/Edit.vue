@@ -26,6 +26,7 @@ import {
     update as updateCompetition,
 } from '@/routes/admin/competitions';
 import CompetitionDeadlineField from '../../../components/admin/CompetitionDeadlineField.vue';
+import GrandPrixSettingsFields from '../../../components/admin/GrandPrixSettingsFields.vue';
 import PrizesPanel from '../../../components/admin/PrizesPanel.vue';
 import SignupCloseSuggestion from '../../../components/admin/SignupCloseSuggestion.vue';
 import StagesPanel from '../../../components/admin/StagesPanel.vue';
@@ -516,6 +517,12 @@ function move(status: string): void {
                             </p>
                             <InputError :message="form.errors.stageFormat" />
                         </div>
+                        <GrandPrixSettingsFields
+                            v-if="form.stageFormat === 'grand_prix'"
+                            v-model="form.stageSettings"
+                            :errors="form.errors"
+                            error-prefix="stageSettings"
+                        />
                         <div class="grid gap-2">
                             <Label for="competition-max">
                                 {{ $t('Participant limit') }}

@@ -13,6 +13,7 @@ use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
+use Konventix\Competition\Data\GrandPrixSettings;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Enums\StageFormat;
@@ -211,6 +212,8 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
             ]);
         }
 
+        $this->guardGrandPrixShape($stage, $data);
+
         $formatChanged = $stage->format !== $data->stageFormat;
         $oldFormat = $stage->stageFormat() ?? StageFormat::SingleElimination;
         $oldFlat = TurnaroundDefaults::flatFor($oldFormat);
@@ -226,6 +229,11 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
             'settings' => $data->stageSettings,
         ])->save();
 
+        // A new points table or advancement rule changes the table that exists.
+        if ($stage->isGrandPrix() && $stage->isGenerated()) {
+            app(CalculateStandings::class)->handle($stage);
+        }
+
         if ($formatChanged && $planUnedited) {
             $defaults = EnsureStagePlan::defaultsFor($stage);
             $plan->forceFill([
@@ -233,6 +241,29 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
                 'reserve_minutes' => $defaults['reserve_minutes'],
                 'leaderboard_minutes' => $defaults['leaderboard_minutes'],
             ])->save();
+        }
+    }
+
+    /**
+     * Once a Grand Prix stage is drawn its lobbies exist: the settings that
+     * shaped them (lobby size, races, unit, mode, draw) are frozen. The points
+     * table and who advances stay editable — the table is recomputed.
+     */
+    private function guardGrandPrixShape(Stage $stage, CompetitionData $data): void
+    {
+        if (! $stage->isGrandPrix() || ! $stage->isGenerated() || $data->stageFormat !== $stage->format) {
+            return;
+        }
+
+        $before = $stage->grandPrixSettings()->toStageSettings();
+        $after = GrandPrixSettings::ofStageSettings($data->stageSettings)->toStageSettings();
+
+        foreach (['lobby_size', 'races', 'result_unit', 'lobby_mode', 'lobby_draw'] as $key) {
+            if ($before[$key] !== $after[$key]) {
+                throw ValidationException::withMessages([
+                    'stageSettings.'.$key => __('The lobbies are drawn; this setting is frozen.'),
+                ]);
+            }
         }
     }
 

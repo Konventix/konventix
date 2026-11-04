@@ -272,6 +272,7 @@ declare namespace Konventix {
                 readonly requiredLinkedAccount: string | null;
                 readonly decimals: number | null;
                 readonly proofAccepted: boolean;
+                readonly grandPrix: Konventix.Competition.Data.GrandPrixDetailData | null;
             };
             export type CompetitionPageData = {
                 readonly event: Konventix.Competition.Data.EventRefData;
@@ -437,6 +438,7 @@ declare namespace Konventix {
                 readonly entrySource: string;
                 readonly closed: boolean;
                 readonly done: boolean;
+                readonly grandPrix: Konventix.Competition.Data.GrandPrixDetailData | null;
             };
             export type DeskStandingData = {
                 readonly entrantId: string;
@@ -448,6 +450,7 @@ declare namespace Konventix {
                 readonly draws: number;
                 readonly points: number;
                 readonly tiebreaker: number | null;
+                readonly advance: string | null;
             };
             export type DisciplineData = {
                 readonly kind: Konventix.Competition.Enums.DisciplineKind;
@@ -502,6 +505,15 @@ declare namespace Konventix {
                 readonly engine: string;
                 readonly retired: boolean;
                 readonly modes: Konventix.Competition.Data.GameCatalogueModeData[];
+            };
+            export type GrandPrixDetailData = {
+                readonly lobbySize: number;
+                readonly races: number;
+                readonly resultUnit: Konventix.Competition.Enums.GrandPrixResultUnit;
+                readonly lobbyMode: Konventix.Competition.Enums.GrandPrixLobbyMode;
+                readonly pointsTable: number[];
+                readonly advancePerLobby: number;
+                readonly advanceFill: number;
             };
             export type InterestedPersonData = {
                 readonly username: string | null;

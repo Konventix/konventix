@@ -49,6 +49,8 @@ const open = defineModel<boolean>('open', { required: true });
 const props = defineProps<{
     match: Konventix.Competition.Data.DeskMatchData | null;
     mode: ResultMode;
+    /** A Grand Prix stage's ruleset: the line is a finishing order or cup points, and nobody names a winner. */
+    grandPrix?: Konventix.Competition.Data.GrandPrixDetailData | null;
 }>();
 
 const title = computed(
@@ -175,18 +177,35 @@ function submit(): void {
                 >
                     <Label :for="`desk-score-${side.position}`">
                         {{ side.teamName }}
+                        <template v-if="props.grandPrix">
+                            ·
+                            {{
+                                props.grandPrix.resultUnit === 'placement'
+                                    ? $t('Place (empty: did not finish)')
+                                    : $t('Points')
+                            }}
+                        </template>
                     </Label>
                     <Input
                         :id="`desk-score-${side.position}`"
                         v-model.number="form.scores[String(side.position)]"
                         type="number"
-                        min="0"
+                        :min="
+                            props.grandPrix?.resultUnit === 'placement'
+                                ? 1
+                                : 0
+                        "
+                        :max="
+                            props.grandPrix?.resultUnit === 'placement'
+                                ? sides.length
+                                : undefined
+                        "
                         inputmode="numeric"
                     />
                 </div>
                 <InputError :message="form.errors.scores" />
 
-                <div class="grid gap-2">
+                <div v-if="!props.grandPrix" class="grid gap-2">
                     <Label for="desk-winner">{{ $t('Winner') }}</Label>
                     <NativeSelect
                         id="desk-winner"

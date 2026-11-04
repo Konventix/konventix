@@ -504,6 +504,13 @@ describe('a stage in the database', function (): void {
         expect($tied)->toEqualCanonicalizing($runnersUp)
             ->and(fn () => app(GenerateBracket::class)->handle($second))->toThrow(StageDrawRefusedException::class);
 
+        // The tables mark the tie and the decided: winners advance, the level runners-up are tied.
+        $marks = GrandPrixAdvancement::marksFor($first, Standing::query()->where('stage_id', $first->id)->get());
+
+        expect($marks[$winners[0]])->toBe('advances')
+            ->and($marks[$runnersUp[0]])->toBe('tie')
+            ->and($marks[$runnersUp[1]])->toBe('tie');
+
         app(DecideStageTie::class)->handle($first, [$runnersUp[1], $runnersUp[0]]);
 
         expect(app(PreviousStageField::class)->tiedAtTheCut($first->refresh()))->toBe([]);

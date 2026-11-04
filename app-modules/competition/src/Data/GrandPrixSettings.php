@@ -226,8 +226,8 @@ final class GrandPrixSettings extends Data
 
         $table = $settings['points_table'] ?? null;
 
-        if ($table !== null) {
-            $valid = is_array($table) && $table !== [] && count($table) <= self::MAX_LOBBY;
+        if ($table !== null && $table !== []) {
+            $valid = is_array($table) && count($table) <= self::MAX_LOBBY;
 
             foreach ($valid ? $table : [] as $points) {
                 $valid = $valid && is_int($points) && $points >= 0 && $points <= 1000;

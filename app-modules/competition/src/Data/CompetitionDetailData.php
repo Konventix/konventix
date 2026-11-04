@@ -49,5 +49,7 @@ final class CompetitionDetailData extends Data
         public readonly ?int $decimals = null,
         /** Whether a proof may be attached at all (`ProofPolicy::acceptsProof()`). */
         public readonly bool $proofAccepted = false,
+        /** A Grand Prix stage's ruleset (D-CMP-52), null on every other format. */
+        public readonly ?GrandPrixDetailData $grandPrix = null,
     ) {}
 }

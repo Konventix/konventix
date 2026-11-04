@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Competition\Standings;
 
 use Konventix\Competition\Data\GrandPrixSettings;
+use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Models\Standing;
 
 /**
  * Who a Grand Prix stage hands on (D-CMP-55, ADR-0097): the best k of every
@@ -41,6 +43,47 @@ final readonly class GrandPrixAdvancement
         public array $fillers,
         public array $tied,
     ) {}
+
+    /**
+     * The marks the tables print, `entrant => advances | filler | tie`, for a
+     * Grand Prix stage that hands drivers on and has a result to show; empty
+     * for everything else.
+     *
+     * @param  iterable<Standing>  $rows
+     * @return array<string, string>
+     */
+    public static function marksFor(Stage $stage, iterable $rows): array
+    {
+        if (! $stage->isGrandPrix()) {
+            return [];
+        }
+
+        $rules = $stage->grandPrixSettings();
+        $lines = [];
+        $scored = false;
+
+        foreach ($rows as $row) {
+            $lines[] = ['entrant_id' => (string) $row->entrant_id, 'group' => $row->group, 'placement' => $row->placement];
+            $scored = $scored || $row->points > 0;
+        }
+
+        if (! $scored || $rules->advancePerLobby + $rules->advanceFill === 0) {
+            return [];
+        }
+
+        $verdict = self::resolve($rules, $lines);
+        $marks = [];
+
+        foreach ($verdict->advancing as $id) {
+            $marks[$id] = in_array($id, $verdict->fillers, true) ? 'filler' : 'advances';
+        }
+
+        foreach ($verdict->tied as $id) {
+            $marks[$id] = 'tie';
+        }
+
+        return $marks;
+    }
 
     public function isDecided(): bool
     {

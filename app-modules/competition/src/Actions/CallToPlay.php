@@ -111,7 +111,7 @@ final class CallToPlay implements AuthorizesRows, AuthorizingAction
                 ->get()
                 ->groupBy('competition_match_id');
 
-            $bothSidesKnown = $openMatches->filter(fn (CompetitionMatch $match): bool => ($slots->get($match->id) ?? collect())->count() === 2);
+            $bothSidesKnown = $openMatches->filter(fn (CompetitionMatch $match): bool => ($slots->get($match->id) ?? collect())->count() >= 2);
 
             // Ruling P9: earliest open match first, then earliest scheduled,
             // then the id for a deterministic tie-break — the first match

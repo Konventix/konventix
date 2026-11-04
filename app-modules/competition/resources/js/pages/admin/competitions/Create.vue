@@ -16,6 +16,7 @@ import {
     index as competitionsIndex,
     store as storeCompetition,
 } from '@/routes/admin/competitions';
+import GrandPrixSettingsFields from '../../../components/admin/GrandPrixSettingsFields.vue';
 import { prefillSignupClose } from '../../../components/admin/signupCloseSuggestion';
 import SignupCloseSuggestion from '../../../components/admin/SignupCloseSuggestion.vue';
 import { formatLabel } from '../../../components/public/labels';
@@ -337,6 +338,12 @@ function submit(): void {
                             </p>
                             <InputError :message="form.errors.stageFormat" />
                         </div>
+                        <GrandPrixSettingsFields
+                            v-if="form.stageFormat === 'grand_prix'"
+                            v-model="form.stageSettings"
+                            :errors="form.errors"
+                            error-prefix="stageSettings"
+                        />
                         <div class="grid gap-2">
                             <Label for="competition-max">{{
                                 $t('Participant limit')

@@ -29,6 +29,26 @@ Competition is the tournament module. You decide what is played, open signup, dr
 3. **Match day:** On the desk you schedule matches (**Set time**, **Schedule round**), start them and enter results (**Record**). If the teams report themselves, the other side confirms; on disagreement a dispute arises and you decide it with a reason. **Finish** makes the standings final.
 4. **Keep an eye on the schedule:** The **Competition board** lays all of an event's competitions on one time axis, with **Pauses** and the **Call to play**, which calls players to their match.
 
+## Grand Prix: races with several drivers
+
+For racing and party games such as Mario Kart, go-karting or F1, choose **Grand Prix** as the stage's **Format**. All drivers of a stage run several races in lobbies of n drivers; the finishing places are scored with a points table and added into one standings table. The field shrinks from stage to stage (for example 24 → 12 → 4) until the final decides the winner.
+
+**Setting up a stage.** On the first stage of a new competition, or with **Add stage**, choose the format **Grand Prix** and set:
+
+- **Drivers per race** (2 to 16) and **Races per stage**, or the number of **Grand Prix cups per stage** when results are points per Grand Prix. If the field does not divide evenly, the lobbies hold at most n drivers and differ in size by at most one.
+- **A result is reported as**: **Placement per race** (the finishing order; the points come from the table) or **Points per Grand Prix** (each driver's total of a cup, as on the Mario Kart result screen).
+- **Lobbies**: **Fixed groups** (formed at the draw, every race of the stage in the same lobby) or **Reshuffled for every race**. **Who races together**: **By seeding (snake)** or **Random**, and for reshuffled stages also **By current standings**, so equally strong drivers race together. The lobbies of a reshuffled race are formed as soon as the previous race is fully reported.
+- **Points table**: **Linear**, **Mario Kart 8** (15, 12, 10 … 1), **Formula 1** (25, 18, 15 …) or **Custom**. Places beyond the list, and drivers who did not finish, score 0.
+- **Advancing from each lobby** and **Fill-ups from the best of the rest**: the best k of every lobby advance, topped up with the best of the rest, so the next stage has full lobbies. With reshuffled lobbies the overall table decides.
+
+Once the lobbies are drawn, drivers per race, races, result unit and lobby mode are frozen; you can still change the points table and who advances, and the table is recomputed.
+
+**On the day.** The desk shows every race as **Lobby A, B …**. A driver of the lobby, or you, reports the finishing place of every driver (1 to n without gaps or repeats; an empty place means "did not finish") or the points of every driver. The others in the lobby agree with **Confirm result** or report something else, and the desk decides as with any dispute. Whoever withdraws or is disqualified leaves the lobby; if only one driver is left, they win the race.
+
+**The standings** rank by points, then wins, then the places (more second places, then third places …), then the result of the last race. If that does not decide it, both stand on the same place, and the table marks **Tie at the cut** as soon as the cut to the next stage runs through the level drivers. Konventix never decides this by an ID: under the table you put the drivers in the order you decide with **Move up** and **Move down**, and save it with **Decide this order**. Until then the next stage cannot be drawn.
+
+**Publicly** everyone sees the races with their finishing order and points, the overall table, the table per lobby, and the marks **Advances** and **Advances (fill-up)**. A competition's page shows its first stage.
+
 ## Good to know
 
 - As long as someone is entered in a team, their ticket is locked and cannot be reassigned. If the person loses the ticket, they drop out of the team.
@@ -42,7 +62,7 @@ Competition is the tournament module. You decide what is played, open signup, dr
 ## Try it on the demo brand
 
 - **Demo-LAN Vorverkauf**: pre-signup for the **CS2 5on5 Cup** is open (with a ticket only) and **David Demo** is already in. **Rocket League 2on2** is collecting interest (only someone with a ticket can register interest), the **Zeitrennen** is still a **Draft**. There are prizes, one is provided by Hexatech.
-- **Demo-LAN Live**: the **CS2 5on5 Cup** is half played: a quarter-final is running on **Demo-CS2 Server 1**, the semi-final is set for tomorrow, and one match waits for the result report of David, captain of **Team David**, because the other side has reported already. **Rocket League 2on2** runs as a group stage with a dispute and a call to play, and there is the leaderboard **Zeitrennen** (seven confirmed times, two waiting for the tournament desk, one entry without a time). **Bens Clan** is on the team lists too. In the **Competition board** look at two night pauses and the **Call to play**, and on the desk at the dispute.
+- **Demo-LAN Live**: the **CS2 5on5 Cup** is half played: a quarter-final is running on **Demo-CS2 Server 1**, the semi-final is set for tomorrow, and one match waits for the result report of David, captain of **Team David**, because the other side has reported already. **Rocket League 2on2** runs as a group stage with a dispute and a call to play, and there is the leaderboard **Zeitrennen** (seven confirmed times, two waiting for the tournament desk, one entry without a time) and the **Mario Kart Grand-Prix-Meisterschaft** (a Grand Prix of 24 drivers in six lobbies, cup four half played, a tie in lobby A that the tournament desk has to rule on). **Bens Clan** is on the team lists too. In the **Competition board** look at two night pauses and the **Call to play**, and on the desk at the dispute.
 - **Demo-LAN Rückblick** shows finished competitions with standings next to the prize list (the prizes are display only), **Demo-LAN Archiv** a finished tournament, **Demo-Turniertag (abgesagt)** a called-off competition.
 - **Demo-LAN Ankündigung** has the **CS2 5on5 Cup**, whose signup opens eight weeks before the event; nobody can register interest there yet, because that takes a ticket.
 
