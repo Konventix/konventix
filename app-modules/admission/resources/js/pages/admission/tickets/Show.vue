@@ -7,8 +7,8 @@ import TicketDownloadController from '@/actions/Konventix/Admission/Http/Control
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { calendar } from '@/routes/event';
 import { show as showRegistration } from '@/routes/registration/mine';
-import TicketEventBand from '../../../components/TicketEventBand.vue';
 import TicketBadgeSettings from '../../../components/TicketBadgeSettings.vue';
+import TicketEventBand from '../../../components/TicketEventBand.vue';
 import TicketHolderBand from '../../../components/TicketHolderBand.vue';
 import TicketManagerRow from '../../../components/TicketManagerRow.vue';
 

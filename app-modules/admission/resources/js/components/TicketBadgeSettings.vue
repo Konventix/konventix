@@ -145,7 +145,7 @@ function save(): void {
             <img
                 :src="previewUrl"
                 :alt="$t('Preview of your badge label')"
-                class="w-full max-w-md rounded-surfaces-inset edge-surfaces border-border bg-white"
+                class="w-full max-w-md rounded-surfaces-inset edge-surfaces border-border"
                 width="1193"
                 height="638"
                 data-test="badge-preview"

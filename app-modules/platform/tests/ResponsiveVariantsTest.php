@@ -134,8 +134,12 @@ it('backfills the width set for a row uploaded before it, and a re-run writes no
     expect($item->variants)->toHaveKeys(['thumb', 'w640', 'w1280', 'w1920']);
     Storage::disk('media')->assertExists($item->variants['w1920']);
 
+    // The same backfill again, a few seconds later, so a rewrite would show in
+    // the stamp: the row is complete for these widths and must be left alone.
+    // (A bare re-run would rightly cut the `ticket_banner` this fixture lacks.)
     $stamp = $item->variants_generated_at;
-    $this->artisan('media:regenerate-variants')->assertSuccessful();
+    $this->travel(5)->seconds();
+    $this->artisan('media:regenerate-variants', ['--only' => ['w640,w1280,w1920']])->assertSuccessful();
 
     expect($item->refresh()->variants_generated_at->equalTo($stamp))->toBeTrue();
 });

@@ -6,6 +6,7 @@ namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Models\BadgeSetting;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventPresence;
 use Konventix\Identity\Events\AccountsMerged;
@@ -45,6 +46,8 @@ final class MoveAdmissionDataOnAccountsMerged
         $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->where('holder_user_id', $from)->whereNull('assignment_id')->update(['holder_user_id' => $to]));
         $report->record(self::MODULE, 'Tickets bought', Admission::withoutBrandScope()->where('buyer_user_id', $from)->update(['buyer_user_id' => $to]));
         $report->record(self::MODULE, 'Claimed ticket links', AdmissionClaimLink::withoutBrandScope()->where('claimed_by_user_id', $from)->update(['claimed_by_user_id' => $to]));
+        // #655: the label switches a holder chose follow their tickets to the survivor.
+        $report->record(self::MODULE, 'Badge label settings', BadgeSetting::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
 
         // Crew badges and the scans on them follow their assignment, which
         // Staffing may have left on the closed account: decided after every
