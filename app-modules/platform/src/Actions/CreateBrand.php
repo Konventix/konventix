@@ -96,9 +96,13 @@ final class CreateBrand implements AuthorizesRows, AuthorizingAction
             throw ValidationException::withMessages(['slug' => __('This slug is already taken.')]);
         }
 
+        // A host is exactly one of brand, console, API or MCP host (ADR-0073, ADR-0096).
+        $hosts = array_map(mb_strtolower(...), $data->hosts);
+
         $taken = BrandDomain::query()
-            ->whereIn('host', array_map(mb_strtolower(...), $data->hosts))
-            ->pluck('host');
+            ->whereIn('host', $hosts)
+            ->pluck('host')
+            ->merge(Operator::reservedHosts($hosts));
 
         if ($taken->isNotEmpty()) {
             throw ValidationException::withMessages([

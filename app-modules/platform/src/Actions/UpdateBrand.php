@@ -18,6 +18,7 @@ use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\MediaItem;
+use Konventix\Platform\Models\Operator;
 
 /**
  * Updates a brand's identity fields and syncs its hosts. The first host in
@@ -162,10 +163,14 @@ final class UpdateBrand implements AuthorizesRows, AuthorizingAction
             throw ValidationException::withMessages(['slug' => __('This slug is already taken.')]);
         }
 
+        // A host is exactly one of brand, console, API or MCP host (ADR-0073, ADR-0096).
+        $hosts = array_map(mb_strtolower(...), $data->hosts);
+
         $taken = BrandDomain::query()
-            ->whereIn('host', array_map(mb_strtolower(...), $data->hosts))
+            ->whereIn('host', $hosts)
             ->where('brand_id', '!=', $brand->getKey())
-            ->pluck('host');
+            ->pluck('host')
+            ->merge(Operator::reservedHosts($hosts));
 
         if ($taken->isNotEmpty()) {
             throw ValidationException::withMessages([

@@ -755,6 +755,21 @@ because Pest files declare no namespace. Switching it on would have flagged
 |---|---|---|---|
 | D-PLT-25 | Tests and module boundaries | **Tests are exempt from the ADR-0004 import rules:** integration tests may build state through other modules' factories, models and enums. The exemption is explicit, by path, in `ArchitectureTest`, which takes a file's module from its path; the import guards judge `src/` only, and a guard test fails if any `src/` file is unscanned or mis-attributed. ADR-0004 amended; rule in `.ai/rules/src.md`. | 0.37.0, #321 |
 
+## Round 22 — an MCP server for AI clients (2026-11-04, operator)
+
+Source: operator decisions of 2026-11-04 on GitLab #651 (ADR-0096). Moved from
+0.38.0 to 0.39.0 the same day.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-MCP-01 | Scope | **Everything the token API covers, reading and writing, without a mandatory dry run.** Where `/v1` knows a dry run or an idempotency key, the tool takes the same as an optional argument. | 0.39.0, #651 |
+| D-MCP-02 | Authorization | **OAuth 2.1 from the start**, per the MCP authorization specification: PKCE, dynamic client registration (RFC 7591), authorization server metadata (RFC 8414), protected resource metadata (RFC 9728). Claude Desktop, Claude Code and claude.ai connectors connect without a hand-copied token. | 0.39.0, #651 |
+| D-MCP-03 | Authorization server | **Konventix is the authorization server itself** (Laravel Passport, as `laravel/mcp` foresees). Sign-in through the normal Konventix sign-in, console OIDC included; the consent page lives in Konventix. | 0.39.0, #651 |
+| D-MCP-04 | Principal | **The consenting person, with exactly their roles per brand and operator.** A removed role takes effect at once. The audit trail names the person and the OAuth client. | 0.39.0, #651 |
+| D-MCP-05 | Tool registration | **Explicit release per module.** Each module registers its tools itself (like `routes/api`): name, description, Data class as schema, the Action or Query called. Nothing is released automatically. | 0.39.0, #651 |
+| D-MCP-06 | Host | **A separate MCP host per operator** (`operators.mcp_host`, like `api_host`). A host is exactly one of brand, console, API or MCP. Transport is Streamable HTTP. | 0.39.0, #651 |
+| D-MCP-07 | Release | **0.39.0.** (Moved from 0.38.0 on 2026-11-04; 0.38.0 belongs to the load-time work following #460.) | 0.39.0, #651 |
+
 ## Round 23 — Grand Prix: races with n drivers (2026-11-04, operator)
 
 Source: operator decisions of 2026-11-04 on GitLab #652, made while the Mario
