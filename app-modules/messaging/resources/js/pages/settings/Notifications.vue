@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
+import { computed, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -83,8 +84,21 @@ const {
     disable: disablePush,
 } = usePushSubscription();
 
-const browserSupports = browserSupportsPush();
-const pushSupported = browserSupports && props.vapidPublicKey !== null;
+// What the browser can do is only known once there is one: the server render
+// and the first client render must agree, so the block that depends on it
+// appears on mount and the one reason that is settled by props alone (no VAPID
+// keys on this deployment) is told from the start (#653, SSR).
+const mounted = ref(false);
+const browserSupports = ref(false);
+
+onMounted(() => {
+    browserSupports.value = browserSupportsPush();
+    mounted.value = true;
+});
+
+const pushSupported = computed(
+    () => browserSupports.value && props.vapidPublicKey !== null,
+);
 
 // Runs from the click itself, with no await before the prompt.
 function enablePush(): Promise<void> {
@@ -252,11 +266,14 @@ function enablePush(): Promise<void> {
             cutover does not read "no VAPID keys on this deployment" as "my
             browser cannot do this" — or the other way round.
         -->
-        <p v-else-if="!browserSupports" class="text-xs text-text-muted">
-            {{ $t('This browser does not support push notifications.') }}
-        </p>
-        <p v-else class="text-xs text-text-muted">
+        <p
+            v-else-if="props.vapidPublicKey === null"
+            class="text-xs text-text-muted"
+        >
             {{ $t('Push notifications are not set up on this installation.') }}
+        </p>
+        <p v-else-if="mounted" class="text-xs text-text-muted">
+            {{ $t('This browser does not support push notifications.') }}
         </p>
     </div>
 </template>

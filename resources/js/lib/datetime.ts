@@ -1,4 +1,6 @@
 import { getActiveLanguage } from 'laravel-vue-i18n';
+import type { App } from 'vue';
+import { ref } from 'vue';
 import { numberLocale } from '@/lib/numberLocale';
 
 /**
@@ -115,6 +117,19 @@ export function viewerTimezone(): string {
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * `Intl` text with its exotic spaces made plain. CLDR 42 put a narrow
+ * no-break space before the am/pm marker and thin spaces around a range's dash;
+ * engines disagree on whether to ship them — Node and Safari do, Chrome patches
+ * them back to a plain space — so the same instant read back differently on
+ * the server that rendered it and in the browser that hydrates it, and Vue
+ * logs a text mismatch on every English 12-hour date (#653, SSR). Plain spaces
+ * everywhere give both sides the same string, and read the same.
+ */
+function plain(text: string): string {
+    return text.replace(/[\u202f\u2009\u00a0]/g, ' ');
+}
 
 /**
  * The locale every worded date is written in: the one the page is translated
@@ -421,10 +436,12 @@ export function formatDateTime(
             : formatCalendarDate(value);
     }
 
-    return formatter(
-        inViewerZone({ ...defaults, ...options }),
-        dateLocale(),
-    ).format(instant);
+    return plain(
+        formatter(
+            inViewerZone({ ...defaults, ...options }),
+            dateLocale(),
+        ).format(instant),
+    );
 }
 
 /**
@@ -468,8 +485,10 @@ export function formatCalendarDate(
     // Deliberately *not* `inViewerZone()`: the parts above were read into a
     // local `Date`, and rendering that in another zone would undo exactly
     // the day-shift this function exists to prevent.
-    return formatter({ ...options, timeStyle: undefined }, dateLocale()).format(
-        date,
+    return plain(
+        formatter({ ...options, timeStyle: undefined }, dateLocale()).format(
+            date,
+        ),
     );
 }
 
@@ -578,6 +597,15 @@ export function toInstant(
     ).toISOString();
 }
 
+let resolvedBrowserTimezone: string | null = null;
+
+/**
+ * True while the browser zone has to read UTC: in the SSR process for good
+ * (`pinBrowserZoneForServer`), and in a browser from the moment it starts
+ * hydrating server markup until it is done.
+ */
+const hydrating = ref(false);
+
 /**
  * The zone the reader's browser is in, for a hint that has to name it —
  * "Times in your timezone (Europe/Berlin)".
@@ -587,22 +615,62 @@ export function toInstant(
  * captured at import is a value frozen before any request exists. Memoised
  * only in the browser, where it cannot change without a reload.
  *
- * On the server it is the render host's zone and not the reader's — there is
- * no way for it to be otherwise, since the request has not reached a browser
- * yet — so a page that renders it for a reader with no zone of their own gets
- * corrected on hydration. That is the same behaviour every timestamp on the
- * site had before #243 and is why a *stated* zone (`users.timezone`) is the
- * only thing that makes a server-rendered timestamp right.
+ * On the SSR server there is no reader yet, so it answers UTC — a fixed value
+ * rather than the render host's own zone, which would make the markup depend
+ * on where the SSR process happens to run. The browser answers the same while
+ * it hydrates that markup (`deferBrowserZoneUntilHydrated`), so server and
+ * client agree on the first render, and then switches to its own zone: the
+ * reactive flag below re-renders every date that read it. A *stated* zone
+ * (`users.timezone`) is what makes a server-rendered timestamp right from the
+ * first byte; a reader with none sees UTC until the page is interactive.
  */
-let resolvedBrowserTimezone: string | null = null;
-
 export function browserTimezone(): string {
+    if (hydrating.value) {
+        return 'UTC';
+    }
+
     if (typeof window === 'undefined') {
         return Intl.DateTimeFormat().resolvedOptions().timeZone;
     }
 
     return (resolvedBrowserTimezone ??=
         Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+
+/**
+ * Called from `withApp` under SSR: the process renders for readers it knows
+ * nothing about, so their zone reads UTC whatever zone the host runs in.
+ */
+export function pinBrowserZoneForServer(): void {
+    hydrating.value = true;
+}
+
+/**
+ * Called from `withApp` in the browser. When the page arrived server-rendered,
+ * the browser's zone stays out of the first render (see `browserTimezone`) and
+ * comes in once `mount` — which hydrates synchronously — has returned. A page
+ * the client renders from scratch has nothing to agree with and reads its zone
+ * at once.
+ */
+export function deferBrowserZoneUntilHydrated(app: App): void {
+    if (
+        typeof document === 'undefined' ||
+        !document.getElementById('app')?.hasAttribute('data-server-rendered')
+    ) {
+        return;
+    }
+
+    hydrating.value = true;
+
+    const mount = app.mount.bind(app);
+
+    app.mount = ((...args: Parameters<App['mount']>) => {
+        try {
+            return mount(...args);
+        } finally {
+            hydrating.value = false;
+        }
+    }) as App['mount'];
 }
 
 /**
@@ -781,9 +849,11 @@ export function formatEventRange(
     try {
         text =
             start !== null && end !== null
-                ? formatter(inViewerZone(zoned), dateLocale()).formatRange(
-                      start,
-                      end,
+                ? plain(
+                      formatter(inViewerZone(zoned), dateLocale()).formatRange(
+                          start,
+                          end,
+                      ),
                   )
                 : joined();
     } catch {

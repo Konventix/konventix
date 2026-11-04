@@ -16,6 +16,7 @@ import {
     formatEventDateTime,
     formatEventRange,
     formatTime,
+    pinBrowserZoneForServer,
     toInstant,
     toLocalDateTimeInput,
     viewerTimezone,
@@ -844,5 +845,37 @@ describe('formatEventRange', () => {
                 ),
             ),
         ).toContain('Nov 22, 2026');
+    });
+});
+
+describe('server and browser agree on the markup (#653, SSR)', () => {
+    it('writes no narrow no-break or thin spaces, which engines disagree on', () => {
+        language.value = 'en';
+        configureDateTime({ timeFormat: 'automatic' });
+
+        const written = [
+            formatDateTime('2026-11-03T10:00:00Z', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+                timeZone: 'UTC',
+            }),
+            formatEventRange(
+                '2026-11-03T10:00:00+00:00',
+                '2026-11-05T18:00:00+00:00',
+                'UTC',
+            ),
+        ];
+
+        for (const text of written) {
+            expect(text).not.toMatch(/[\u202f\u2009\u00a0]/);
+        }
+
+        expect(written[0]).toContain('10:00 AM');
+    });
+
+    it('answers UTC for the reader’s zone once the process is pinned to render for the server', () => {
+        pinBrowserZoneForServer();
+
+        expect(browserTimezone()).toBe('UTC');
     });
 });

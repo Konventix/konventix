@@ -4,7 +4,11 @@ import { configureEcho } from '@laravel/echo-vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
 import { followThemeSelection } from '@/lib/brandTheme';
-import { configureDateTime } from '@/lib/datetime';
+import {
+    configureDateTime,
+    deferBrowserZoneUntilHydrated,
+    pinBrowserZoneForServer,
+} from '@/lib/datetime';
 import { brandNameOf, documentTitle } from '@/lib/documentTitle';
 import { initializeFlashToast } from '@/lib/flashToast';
 import { focusOnNavigate } from '@/lib/focusOnNavigate';
@@ -227,6 +231,13 @@ createInertiaApp({
     // chain. Once per Vue app — per request under SSR, once in the browser.
     withApp: (app, { ssr, page }) => {
         installI18n(app, { chain: page.props.localeChain ?? ['en'], ssr });
+
+        // Server and browser must agree on the first render (#653).
+        if (ssr) {
+            pinBrowserZoneForServer();
+        } else {
+            deferBrowserZoneUntilHydrated(app);
+        }
     },
     progress: {
         // Semantic token, not a palette value — the brand accent re-colors the
