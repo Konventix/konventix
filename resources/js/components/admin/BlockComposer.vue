@@ -163,7 +163,7 @@ function editorFor(block: Block) {
 </script>
 
 <template>
-    <div class="flex flex-col gap-4">
+    <div class="flex flex-col" :class="compact ? 'gap-2' : 'gap-4'">
         <p :id="reorderHintId" class="sr-only">
             {{
                 $t(
@@ -198,7 +198,10 @@ function editorFor(block: Block) {
             :id="`${blockIdPrefix}-${index}`"
             :key="index"
             draggable="true"
-            :class="draggingIndex === index && 'opacity-60'"
+            :class="[
+                draggingIndex === index && 'opacity-60',
+                compact && 'gap-0 py-0',
+            ]"
             @dragstart="onDragStart(index, $event)"
             @dragenter.prevent="onDragEnter(index)"
             @dragover.prevent
@@ -206,8 +209,12 @@ function editorFor(block: Block) {
             @dragend="onDragEnd"
         >
             <CardHeader
-                class="flex flex-row items-center gap-2"
-                :class="compact && 'py-2'"
+                class="flex flex-row items-center"
+                :class="
+                    compact
+                        ? 'gap-1 px-2 py-1.5 sm:gap-2 sm:px-4'
+                        : 'gap-2 px-3 sm:px-6'
+                "
             >
                 <button
                     type="button"
@@ -227,11 +234,16 @@ function editorFor(block: Block) {
                         }}
                     </span>
                 </button>
-                <CardTitle class="min-w-0 flex-1 truncate text-base">
-                    {{ typesByKey[block.type]?.label ?? block.type }}
+                <CardTitle
+                    class="min-w-0 flex-1"
+                    :class="compact ? 'text-sm leading-tight' : 'text-base'"
+                >
+                    <span class="block truncate">{{
+                        typesByKey[block.type]?.label ?? block.type
+                    }}</span>
                     <span
                         v-if="compact && summaryFor(block)"
-                        class="ml-2 text-sm font-normal text-text-muted"
+                        class="block truncate text-xs font-normal text-text-muted"
                         >{{ summaryFor(block) }}</span
                     >
                 </CardTitle>
@@ -239,7 +251,8 @@ function editorFor(block: Block) {
                     v-if="compact"
                     type="button"
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
+                    class="hidden sm:inline-flex"
                     :aria-label="
                         $t('Edit block :number', { number: String(index + 1) })
                     "
@@ -252,7 +265,7 @@ function editorFor(block: Block) {
                         <Button
                             type="button"
                             variant="ghost"
-                            size="icon"
+                            :size="compact ? 'icon-sm' : 'icon'"
                             :aria-label="
                                 $t('Move block :number', {
                                     number: String(index + 1),
@@ -309,12 +322,31 @@ function editorFor(block: Block) {
                                 </DropdownMenuItem>
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
+                        <template v-if="compact">
+                            <DropdownMenuItem
+                                class="sm:hidden"
+                                data-test="menu-edit"
+                                @select="edit(index)"
+                            >
+                                <Pencil class="size-4" />
+                                {{ $t('Edit') }}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                class="text-danger sm:hidden"
+                                data-test="menu-remove"
+                                @select="remove(index)"
+                            >
+                                <Trash2 class="size-4" />
+                                {{ $t('Remove') }}
+                            </DropdownMenuItem>
+                        </template>
                     </DropdownMenuContent>
                 </DropdownMenu>
                 <Button
                     type="button"
                     variant="ghost"
-                    size="icon"
+                    :size="compact ? 'icon-sm' : 'icon'"
+                    :class="compact && 'hidden sm:inline-flex'"
                     :aria-label="
                         $t('Remove block :number', {
                             number: String(index + 1),
