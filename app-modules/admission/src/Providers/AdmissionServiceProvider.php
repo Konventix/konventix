@@ -17,6 +17,7 @@ use Konventix\Admission\Audience\AdmissionHolderAudience;
 use Konventix\Admission\Audience\AdmissionTicketHolding;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
+use Konventix\Admission\Console\ExpireLabelJobsCommand;
 use Konventix\Admission\Console\ReleaseAdmissionLocksCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
@@ -62,6 +63,7 @@ use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckInCancelled;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\ProjectRegistrationSummary;
+use Konventix\Admission\Listeners\QueueLabelOnFirstCheckIn;
 use Konventix\Admission\Listeners\ReleaseAdmissionLocksOnLockReleased;
 use Konventix\Admission\Listeners\ReleaseLocksOnAdmissionRevoked;
 use Konventix\Admission\Listeners\RemoveRegistrationProjectionsOnRegistrationPurged;
@@ -167,6 +169,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         $this->commands([
             AnnounceAdmissionOwnershipCommand::class,
             CloseExpiredPresenceWindowsCommand::class,
+            ExpireLabelJobsCommand::class,
             ReleaseAdmissionLocksCommand::class,
             ReplayPresenceCommand::class,
             RotateEntranceSigningKeyCommand::class,
@@ -208,6 +211,8 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             // Design §4.2: a flip per row plus one event each; a run that falls
             // behind must not stack a second pass and emit twice.
             $schedule->command(CloseExpiredPresenceWindowsCommand::class)->everyMinute()->withoutOverlapping();
+            // #655: label jobs expire after 30 minutes and are pruned after 30 days.
+            $schedule->command(ExpireLabelJobsCommand::class)->everyMinute()->withoutOverlapping();
         });
     }
 
@@ -426,6 +431,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             AdmissionCheckedIn::class,
             ProjectPresenceOnAdmissionCheckedIn::class,
         );
+
+        // #655, D-BDG-01: the first check-in of a visitor queues their label.
+        Event::listen(AdmissionCheckedIn::class, QueueLabelOnFirstCheckIn::class);
 
         Event::listen(
             AdmissionCheckInCancelled::class,

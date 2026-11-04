@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Admission\Actions;
+
+use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Enums\LabelJobStatus;
+use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\LabelJob;
+use Konventix\Admission\Support\RecordBadgeIssuance;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\SystemOnly;
+
+/**
+ * The station says a label is out (#655). Marks the job `printed` and, for a
+ * job with an admission, writes the `BadgeIssuance` the reprint flag is
+ * derived from. Idempotent: a second ack changes nothing and writes no second
+ * ledger line. A late ack for an expired job still counts: the label did
+ * print.
+ */
+final class AcknowledgeLabelJob implements AuthorizesRows, AuthorizingAction
+{
+    use SystemOnly;
+
+    public function __construct(private readonly RecordBadgeIssuance $ledger) {}
+
+    public function handle(LabelJob $job): void
+    {
+        DB::transaction(function () use ($job): void {
+            $locked = LabelJob::withoutBrandScope()->whereKey($job->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status === LabelJobStatus::Printed) {
+                return;
+            }
+
+            $locked->forceFill(['status' => LabelJobStatus::Printed, 'printed_at' => now(), 'failure_reason' => null])->save();
+
+            if ($locked->admission_id === null) {
+                return;
+            }
+
+            $admission = Admission::withoutBrandScope()
+                ->where('brand_id', $locked->brand_id)
+                ->whereKey($locked->admission_id)
+                ->first();
+
+            if ($admission !== null) {
+                $this->ledger->handle($admission, null, $locked->requested_by_user_id);
+            }
+        });
+    }
+}

@@ -16,6 +16,10 @@ return [
         'entrance.delta' => 'device-token API',
         'entrance.signing-keys' => 'device-token API',
         'entrance.search' => 'device-token API',
+        // The label station API (#655) authenticates with a station token too.
+        'label-station.ping' => 'station-token API',
+        'label-station.jobs' => 'station-token API',
+        'label-station.jobs.label' => 'station-token API',
         // Reached from an emailed link and nowhere else: it carries a
         // one-time credential in the URL that seeded data cannot produce.
         // Its own test mints one.

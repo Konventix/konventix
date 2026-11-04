@@ -11,6 +11,7 @@ import {
     checkpoints,
     devices,
     doorChecks,
+    labelStations,
     log,
 } from '@/routes/admin/events/entrance';
 
@@ -46,6 +47,10 @@ const definitions: Record<
     devices: {
         label: () => trans('Devices'),
         href: (eventId) => devices(eventId).url,
+    },
+    'label-stations': {
+        label: () => trans('Label stations'),
+        href: (eventId) => labelStations(eventId).url,
     },
     log: {
         label: () => trans('Log'),

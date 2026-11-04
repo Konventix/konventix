@@ -6,9 +6,11 @@ namespace Konventix\Admission\Models;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Konventix\Admission\Database\Factories\LabelStationFactory;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 use SensitiveParameter;
 
@@ -35,7 +37,9 @@ use SensitiveParameter;
 class LabelStation extends Model
 {
     use BelongsToBrand;
-    use HasUlids;
+
+    /** @use HasFactory<LabelStationFactory> */
+    use HasFactory, HasUlids;
 
     /** Recognisable in a config file or a leaked log. */
     public const string TOKEN_PREFIX = 'kls_';
@@ -92,5 +96,10 @@ class LabelStation extends Model
             'revoked_at' => 'datetime',
             'expires_at' => 'datetime',
         ];
+    }
+
+    protected static function newFactory(): LabelStationFactory
+    {
+        return LabelStationFactory::new();
     }
 }

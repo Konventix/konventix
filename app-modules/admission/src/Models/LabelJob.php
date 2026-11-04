@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Konventix\Admission\Database\Factories\LabelJobFactory;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
@@ -36,7 +39,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
 class LabelJob extends Model
 {
     use BelongsToBrand;
-    use HasUlids;
+
+    /** @use HasFactory<LabelJobFactory> */
+    use HasFactory, HasUlids;
 
     /** Minutes after which an unfinished job is no longer worth printing. */
     public const int EXPIRES_AFTER_MINUTES = 30;
@@ -63,10 +68,10 @@ class LabelJob extends Model
         'expired_at',
     ];
 
-    public function isExpiredAt(Carbon $now): bool
+    public function isExpiredAt(CarbonInterface $now): bool
     {
         return $this->status === LabelJobStatus::Expired
-            || ($this->status->isOpen() && $this->created_at !== null && $this->created_at->lessThanOrEqualTo($now->copy()->subMinutes(self::EXPIRES_AFTER_MINUTES)));
+            || ($this->status->isOpen() && $this->created_at !== null && $this->created_at->lessThanOrEqualTo($now->toImmutable()->subMinutes(self::EXPIRES_AFTER_MINUTES)));
     }
 
     /**
@@ -83,5 +88,10 @@ class LabelJob extends Model
             'failed_at' => 'datetime',
             'expired_at' => 'datetime',
         ];
+    }
+
+    protected static function newFactory(): LabelJobFactory
+    {
+        return LabelJobFactory::new();
     }
 }

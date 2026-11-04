@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Konventix\Admission\Data\AttendeeRowData;
 use Konventix\Admission\Data\CheckInHistoryRowData;
+use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Data\TicketDetailData;
 use Konventix\Admission\Data\TicketDoorCheckData;
 use Konventix\Admission\Enums\CheckInRejectionReason;
@@ -39,7 +40,10 @@ use Konventix\Admission\Models\RegistrationSummary;
  */
 final class BuildTicketDetail
 {
-    public function build(Admission $admission, CarbonInterface $now, bool $canPrintBadge): TicketDetailData
+    /**
+     * @param  list<LabelStationOptionData>  $labelStations
+     */
+    public function build(Admission $admission, CarbonInterface $now, bool $canPrintBadge, array $labelStations = []): TicketDetailData
     {
         $brandId = $admission->brand_id;
 
@@ -118,6 +122,7 @@ final class BuildTicketDetail
             canCheckOut: $actions['canCheckOut'],
             owedDoorChecks: $actions['owedDoorChecks'],
             locks: AdmissionLocks::dataFor($brandId, [$admission->id])[$admission->id] ?? [],
+            labelStations: $labelStations,
         );
     }
 

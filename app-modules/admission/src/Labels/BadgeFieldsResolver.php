@@ -6,6 +6,7 @@ namespace Konventix\Admission\Labels;
 
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeSetting;
+use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Models\RegistrationSummary;
 use Konventix\Admission\Support\SeatWording;
@@ -58,6 +59,25 @@ final class BadgeFieldsResolver
     public function isCrew(Admission $admission): bool
     {
         return $admission->registration_id === null;
+    }
+
+    /**
+     * What a station's job prints: a test job's stored sample, otherwise the
+     * admission's current fields (resolved at fetch and render time, so a
+     * change the holder made before the visitor arrives is honoured).
+     */
+    public function forJob(LabelJob $job): BadgeFields
+    {
+        if ($job->admission_id === null) {
+            return BadgeFields::fromArray($job->test_fields ?? []);
+        }
+
+        $admission = Admission::withoutBrandScope()
+            ->where('brand_id', $job->brand_id)
+            ->whereKey($job->admission_id)
+            ->first();
+
+        return $admission === null ? new BadgeFields : $this->resolve($admission);
     }
 
     public function resolve(Admission $admission, ?BadgeFieldSelection $selection = null): BadgeFields

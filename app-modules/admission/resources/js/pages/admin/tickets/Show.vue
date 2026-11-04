@@ -1,12 +1,28 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft, Lock } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { formatDateTime } from '@/lib/datetime';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
+import { labelReprint } from '@/routes/admin/tickets';
 import { show as showRegistration } from '@/routes/admin/registrations';
 import { edit as editUser } from '@/routes/admin/users';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
@@ -36,6 +52,21 @@ const props = defineProps<{ ticket: Ticket }>();
 
 const checkingIn = ref(false);
 const checkingOut = ref(false);
+const reprinting = ref(false);
+
+// The label reprint (#655): one of the event's label stations.
+const reprintForm = useForm<{ stationId: string | null }>({
+    stationId: props.ticket.labelStations[0]?.id ?? null,
+});
+
+function reprint(): void {
+    reprintForm.post(labelReprint(props.ticket.admissionId).url, {
+        preserveScroll: true,
+        onSuccess: () => {
+            reprinting.value = false;
+        },
+    });
+}
 
 const validity = computed(() => {
     const { validFrom, validUntil } = props.ticket;
@@ -78,6 +109,15 @@ const validity = computed(() => {
                 <a :href="ticket.badgeUrl" target="_blank" rel="noopener">
                     {{ $t('Print badge') }}
                 </a>
+            </Button>
+            <Button
+                v-if="ticket.badgeUrl !== null && ticket.labelStations.length > 0"
+                variant="outline"
+                size="sm"
+                data-test="reprint-label"
+                @click="reprinting = true"
+            >
+                {{ $t('Reprint label') }}
             </Button>
             <Button
                 size="sm"
@@ -272,6 +312,61 @@ const validity = computed(() => {
         </section>
     </div>
 
-    <CheckInDialog v-model:open="checkingIn" :ticket="ticket" />
+    <Dialog v-model:open="reprinting">
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>{{ $t('Reprint label') }}</DialogTitle>
+                    <DialogDescription>
+                        {{
+                            $t(
+                                'The label is printed at the chosen station with what the holder has chosen to show.',
+                            )
+                        }}
+                    </DialogDescription>
+                </DialogHeader>
+                <div class="grid gap-2">
+                    <Label for="reprint-station">{{
+                        $t('Label station')
+                    }}</Label>
+                    <Select v-model="reprintForm.stationId">
+                        <SelectTrigger id="reprint-station">
+                            <SelectValue
+                                :placeholder="$t('Choose a label station')"
+                            />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="station in ticket.labelStations"
+                                :key="station.id"
+                                :value="station.id"
+                            >
+                                {{ station.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+                <div class="flex items-center gap-3">
+                    <Button
+                        type="button"
+                        variant="secondary"
+                        @click="reprinting = false"
+                    >
+                        {{ $t('Cancel') }}
+                    </Button>
+                    <Button
+                        type="button"
+                        :disabled="
+                            reprintForm.processing ||
+                            reprintForm.stationId === null
+                        "
+                        @click="reprint"
+                    >
+                        {{ $t('Print label') }}
+                    </Button>
+                </div>
+            </DialogContent>
+        </Dialog>
+
+        <CheckInDialog v-model:open="checkingIn" :ticket="ticket" />
     <CheckOutDialog v-model:open="checkingOut" :ticket="ticket" />
 </template>

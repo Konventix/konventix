@@ -34,6 +34,7 @@ final class TicketDetailData extends Data
      * @param  list<CheckInHistoryRowData>  $history
      * @param  list<DoorCheckData>  $owedDoorChecks
      * @param  list<AdmissionLockData>  $locks
+     * @param  list<LabelStationOptionData>  $labelStations
      */
     public function __construct(
         public readonly string $admissionId,
@@ -66,5 +67,8 @@ final class TicketDetailData extends Data
         public readonly array $owedDoorChecks,
         #[DataCollectionOf(AdmissionLockData::class)]
         public readonly array $locks = [],
+        /** Usable label stations of the event for the reprint button (#655); empty without `print-badge`. */
+        #[DataCollectionOf(LabelStationOptionData::class)]
+        public readonly array $labelStations = [],
     ) {}
 }

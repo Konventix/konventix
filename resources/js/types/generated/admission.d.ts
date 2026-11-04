@@ -134,6 +134,12 @@ declare namespace Konventix {
                 readonly checkpointId: string | null;
                 readonly expiresAt: string;
             };
+            export type CreateLabelStationData = {
+                readonly label: string;
+                readonly checkpointId: string | null;
+                readonly rotate: number;
+                readonly expiresAt: string;
+            };
             export type DoorCheckData = {
                 readonly key: string;
                 readonly label: string;
@@ -210,6 +216,30 @@ declare namespace Konventix {
                 readonly pairUrl: string | null;
                 readonly qrSvg: string | null;
             };
+            export type IssuedLabelStationData = {
+                readonly stationId: string;
+                readonly label: string;
+                readonly token: string;
+                readonly apiBase: string | null;
+            };
+            export type LabelStationOptionData = {
+                readonly id: string;
+                readonly label: string;
+            };
+            export type LabelStationRowData = {
+                readonly id: string;
+                readonly label: string;
+                readonly checkpointName: string | null;
+                readonly status: 'active' | 'revoked' | 'expired';
+                readonly rotate: number;
+                readonly lastSeenAt: string | null;
+                readonly expiresAt: string | null;
+                readonly createdByName: string | null;
+                readonly createdAt: string;
+                readonly openJobs: number;
+                readonly failedJobs: number;
+                readonly lastFailure: string | null;
+            };
             export type ManagedAdmissionData = {
                 readonly id: string;
                 readonly role: string;
@@ -271,6 +301,7 @@ declare namespace Konventix {
                 readonly canCheckOut: boolean;
                 readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
                 readonly locks: Konventix.Admission.Data.AdmissionLockData[];
+                readonly labelStations: Konventix.Admission.Data.LabelStationOptionData[];
             };
             export type TicketDoorCheckData = {
                 readonly key: string;
@@ -359,6 +390,9 @@ declare namespace Konventix {
                 'station_without_switch' | 'switch_without_station';
             export type HubAccessEndReason =
                 'day_ended' | 'concluded' | 'cancelled' | 'revoked';
+            export type LabelJobKind = 'first' | 'reprint' | 'test';
+            export type LabelJobStatus =
+                'pending' | 'fetched' | 'printed' | 'failed' | 'expired';
             export type Permission =
                 | 'admission.view-admissions'
                 | 'admission.assign-holder'

@@ -19,6 +19,8 @@ use Konventix\Admission\Http\Controllers\Admin\DoorCheckController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceCheckInController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceConsoleController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
+use Konventix\Admission\Http\Controllers\Admin\LabelReprintController;
+use Konventix\Admission\Http\Controllers\Admin\LabelStationController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
 use Konventix\Admission\Http\Controllers\BadgeController;
 
@@ -48,6 +50,11 @@ Route::get('/events/{event}/attendees/export', [AttendeeListController::class, '
 // budget (AdmissionServiceProvider::configureRateLimiting()).
 Route::get('/tickets/{admission}', [TicketDetailController::class, 'show'])
     ->name('admin.tickets.show');
+
+// Reprint the ticket's label at one of the event's label stations (#655).
+Route::post('/tickets/{admission}/label-reprint', [LabelReprintController::class, 'store'])
+    ->middleware('throttle:admission-console-check-in')
+    ->name('admin.tickets.label-reprint');
 
 Route::post('/tickets/{admission}/check-in', [ConsoleCheckInController::class, 'checkIn'])
     ->middleware('throttle:admission-console-check-in')
@@ -79,6 +86,18 @@ Route::post('/events/{event}/entrance/devices', [EntranceDeviceController::class
     ->name('admin.events.entrance.devices.store');
 Route::post('/events/{event}/entrance/devices/{device}/revoke', [EntranceDeviceController::class, 'revoke'])
     ->name('admin.events.entrance.devices.revoke');
+
+// Einlass → Label stations (#655, D-BDG-02): the Raspberry Pi label printers.
+// Same capability as the Devices tab; the token is shown once, through the
+// session, after `store`.
+Route::get('/events/{event}/entrance/label-stations', [LabelStationController::class, 'index'])
+    ->name('admin.events.entrance.label-stations');
+Route::post('/events/{event}/entrance/label-stations', [LabelStationController::class, 'store'])
+    ->name('admin.events.entrance.label-stations.store');
+Route::post('/events/{event}/entrance/label-stations/{station}/revoke', [LabelStationController::class, 'revoke'])
+    ->name('admin.events.entrance.label-stations.revoke');
+Route::post('/events/{event}/entrance/label-stations/{station}/test-label', [LabelStationController::class, 'testLabel'])
+    ->name('admin.events.entrance.label-stations.test-label');
 
 // Einlass → Checkpoints (entrance PWA design §4.3): needs
 // `admission.manage-checkpoints`; doors only, never the console checkpoint.
