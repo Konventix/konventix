@@ -45,6 +45,7 @@ The grouping follows the [module map](../../../architecture/module-map.md). Whet
 | Topic | what for |
 | --- | --- |
 | [Abandoned checkouts](abandoned-checkouts.md) | what an abandoned checkout is, where to find it and why it sends no mails any more (Commerce and Registration) |
+| [Badges at the entrance](../10-badges-at-the-entrance.md) | the pre-printed A6 and the label printed on demand, label stations, lanes, reprints, Connect (Admission and Community) |
 | [Notifications and on-call](../09-notifications-and-on-call.md) | chains, stages, acknowledging and the on-call roster for operational notices (Messaging, operators only) |
 
 ## Which role sees what

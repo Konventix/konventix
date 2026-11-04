@@ -46,6 +46,10 @@ Open **Entrance** on the event's dashboard.
 
 In **Entrance** the tab **Check-in**: scan a ticket or search by name, email or ticket reference. The same works in the **Attendees** list with **Check in** and **Check out**; **Export CSV** and **Print list** are there too.
 
+**Badges, labels and lanes**
+
+The label printed at first check-in, label stations, lanes and reprints are described in [Badges at the entrance](../10-badges-at-the-entrance.md). Tabs **Label stations** and, in **Checkpoints**, the lanes belong to **Entrance**; a ticket's page has **Your badge label** for the holder.
+
 ## Good to know
 
 - The door asks whether a ticket is valid, never whether it is paid.

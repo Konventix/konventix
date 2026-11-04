@@ -28,6 +28,7 @@ Community ist der Ort, an dem sich die Teilnehmenden einer Brand begegnen: Profi
 1. **Shoutbox moderieren:** Öffne **Shoutbox** an der Veranstaltung. **Wall sperren** (mit Notiz) hält alles lesbar, aber niemand kann schreiben; **Wall entsperren** hebt das auf. Bei einer Nachricht entfernst du sie mit **Entfernen** (Begründung nur für die Moderation) oder schaltest die Person mit **Stummschalten** für eine Dauer stumm. Der Grund wird der Person gezeigt. **Stummschaltung aufheben** beendet das.
 2. **Gemeldetes Profil bearbeiten:** In **Plattform › Moderation** (Reiter **Meldungen**) wählst du bei einer gemeldeten Profilseite **Profil sperren** oder **Felder zurücksetzen …**; mit **Verwerfen** schließt du eine unbegründete Meldung. Die Sperre hebst du unter **Community › Gesperrte Profile** mit **Entsperren** wieder auf.
 3. **Im Turnier mitreden:** Im **Chat-Postfach** eines Wettbewerbs antwortet die Turnierleitung auf Wettbewerbs- und Match-Chats, sperrt einen Raum oder schaltet jemanden stumm.
+4. **Sich verbinden:** Tippe auf einem Profil (zum Beispiel über den QR-Code auf einem Badge) auf **Verbinden**; die andere Person antwortet unter **Meine Kontakte**. Siehe [Badges am Einlass](../10-badges-am-einlass.md#verbinden).
 
 ## Gut zu wissen
 

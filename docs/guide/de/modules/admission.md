@@ -46,6 +46,10 @@ Einlass regelt, wer vor Ort sein darf. Aus jeder bestätigten Anmeldung entstehe
 
 In **Einlass** der Reiter **Check-in**: Ticket scannen oder per Name, E-Mail oder Ticketnummer suchen. Dasselbe geht in der Liste **Teilnehmende** mit **Einchecken** und **Auschecken**; dort gibt es auch **Als CSV exportieren** und **Liste drucken**.
 
+**Badges, Etiketten und Spuren**
+
+Das beim ersten Check-in gedruckte Etikett, Etikettenstationen, Spuren und Nachdrucke stehen in [Badges am Einlass](../10-badges-am-einlass.md). Der Reiter **Etikettenstationen** und, unter **Kontrollpunkte**, die Spuren gehören zu **Einlass**; die Ticketseite hat für den Inhaber **Dein Badge-Etikett**.
+
 ## Gut zu wissen
 
 - Der Einlass fragt, ob ein Ticket gültig ist, nie, ob es bezahlt ist.

@@ -45,6 +45,7 @@ Die Gliederung folgt der [Modulübersicht](../../../architecture/module-map.md).
 | Thema | wofür |
 | --- | --- |
 | [Abgebrochene Checkouts](abandoned-checkouts.md) | was ein abgebrochener Bezahlvorgang ist, wo du ihn findest und warum es dazu keine Mails mehr gibt (Verkauf und Anmeldung) |
+| [Badges am Einlass](../10-badges-am-einlass.md) | vorgedrucktes A6 und Etikett auf Abruf, Etikettenstationen, Spuren, Nachdrucke, Verbinden (Einlass und Community) |
 | [Benachrichtigungen und Bereitschaft](../09-benachrichtigungen-und-bereitschaft.md) | Ketten, Stufen, Quittieren und Bereitschaftsplan für Betriebsmeldungen (Nachrichten, nur Betreiber) |
 
 ## Welche Rolle sieht was

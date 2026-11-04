@@ -11,6 +11,7 @@ für die Entwicklung (dafür `docs/architecture/` und `docs/decisions/`).
 | Start | [de/README.md](de/README.md) | [en/README.md](en/README.md) |
 | Module introductions | [de/modules/README.md](de/modules/README.md) | [en/modules/README.md](en/modules/README.md) |
 | Demo brand and test instance | [de/08-demo-brand-und-testumgebung.md](de/08-demo-brand-und-testumgebung.md) | [en/08-demo-brand-and-test-instance.md](en/08-demo-brand-and-test-instance.md) |
+| Badges at the entrance | [de/10-badges-am-einlass.md](de/10-badges-am-einlass.md) | [en/10-badges-at-the-entrance.md](en/10-badges-at-the-entrance.md) |
 
 **Scope of this edition:** for operators and admins, the path from a fresh
 install to a brand that is ready for its first event (pages 1 to 7). For event

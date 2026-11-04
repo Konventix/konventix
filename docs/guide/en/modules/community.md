@@ -28,6 +28,7 @@ Community is where a brand's attendees meet: profile pages with a wall, the shou
 1. **Moderate the shoutbox:** Open **Shoutbox** on the event. **Lock the wall** (with a note) keeps everything readable but nobody can post; **Unlock the wall** undoes it. On a message you take it down with **Remove** (the reason is for the moderation only) or silence the person for a while with **Mute**. The reason is shown to the person. **Lift mute** ends it.
 2. **Handle a reported profile:** In **Platform › Moderation** (tab **Reports**) you pick **Block profile** or **Reset fields…** on a reported profile page; **Dismiss** closes a report that has no merit. You lift a block under **Community › Blocked profiles** with **Unblock**.
 3. **Join in at a tournament:** In a competition's **Chat inbox** the tournament desk answers competition and match chats, locks a room or mutes someone.
+4. **Connect with someone:** On a profile (for example from the QR code on a badge) tap **Connect**; the other person answers under **My contacts**. See [Badges at the entrance](../10-badges-at-the-entrance.md#connect).
 
 ## Good to know
 
