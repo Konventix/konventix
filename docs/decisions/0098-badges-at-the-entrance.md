@@ -56,7 +56,7 @@ Konventix cannot reach it.
    print switch followed in 0.38.1.
 
 7. **Printer and label (D-BDG-08).** Dymo LabelWriter 550, label 101 by 54 mm
-   (Dymo 99014). Konventix renders a one-bit PNG, 1193 by 638 px (300 dpi), or
+   (Dymo 99014). Konventix renders a one-bit PNG, 1109 by 608 px (300 dpi, the printer's imageable area on the 99014 label), or
    rotated by 90 degrees for the printer's head (the station's `rotate`
    setting, 90 by default). The same data are also delivered as JSON `fields`
    for a client that wants its own layout; the JSON carries only what the holder
