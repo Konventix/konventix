@@ -587,6 +587,38 @@ pulls print jobs. Konventix never connects to the Pi.
   expired); `POST jobs/{id}/ack` (204, idempotent); `POST jobs/{id}/fail`
   (`reason` max 200, 204). `fields` carries only what the holder enabled. The
   client on the Raspberry Pi lives in its own repo, `konventix/label-station`.
+- **API version and status report** (0.38.1, label-station#3 and #4). The
+  `station` object of `ping` and `jobs` carries `api_version` (integer, 1;
+  `LabelStationPayload::API_VERSION`). Fields are only ever added within a
+  version; a change that breaks a client raises it. A client treats a missing
+  value (0.38.0) as 1 and a higher major version as a warning, not a stop.
+  `POST /api/label-station/status` (same auth, 204, `Actions\RecordLabelStationStatus`)
+  takes `client_version` (required, max 40), `printer_state`
+  (`idle|printing|stopped|unknown`, `Enums\PrinterState`), `labels_remaining`
+  (nullable integer >= 0; the CUPS client sends null) and `detail` (nullable,
+  max 200, no personal data). Only the latest report is kept, as nullable
+  columns on `admission_label_stations` (`client_version`, `printer_state`,
+  `labels_remaining`, `status_detail`, `status_reported_at`); no history.
+  A client reports every 30 s and when the state changes; a server without the
+  endpoint answers 404 and the client backs off. Console (Label stations tab):
+  a **Printer** column with state, client version and report time, unknown for
+  a station that never reported, and a red warning when the station has open
+  jobs while its printer is `stopped` or it was not seen for 3 minutes
+  (`LabelStation::stallReasonAt()`, `STALE_AFTER_SECONDS`).
+- **Audit, reprint and metrics** (0.38.1). Enrolling, revoking, moving (placing)
+  a station and switching print-on-check-in write audit entries
+  `admission.label-station.{enrolled,revoked,placed,print-on-check-in-changed}`
+  with the acting user (events in `Events\LabelStation*`; the token is never part
+  of them; a repeated revoke or an unchanged placement or switch writes none).
+  Lanes, checkpoints and devices' lane assignment are not audited, as for
+  devices and checkpoints. The attendee list has a row action **Reprint label**
+  (for issued and assigned tickets, `print-badge`, when the event has a usable
+  station) reusing `RequestLabelReprint` and `ReprintStationsQuery`, and
+  returning to the list. Metrics: counter `admission_label_jobs_total{brand,outcome=printed|failed}`
+  (once per job), snapshot gauges `admission_label_jobs_open{brand}` and
+  `admission_label_stations_stalled{brand,reason=printer_stopped|not_seen}`
+  (`Metrics\AdmissionGauges`), on the sale dashboard's "Label stations" row;
+  alert `KonventixLabelStationStalled` (warning, 5 minutes).
 
 ## Does not own
 

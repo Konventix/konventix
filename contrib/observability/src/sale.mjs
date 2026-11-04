@@ -847,6 +847,82 @@ export default dashboard({
                 },
             ),
         ]),
+        row('Label stations', [
+            stat(
+                'Open label jobs',
+                [
+                    prom(
+                        `sum(konventix_admission_label_jobs_open{${J}})`,
+                    ),
+                ],
+                {
+                    description:
+                        'Labels waiting for a station right now (#655). They expire after thirty minutes; a number that stays above zero means the printers are not keeping up.',
+                },
+            ),
+            stat(
+                'Stations not printing',
+                [
+                    prom(
+                        `sum(konventix_admission_label_stations_stalled{${J}})`,
+                    ),
+                ],
+                {
+                    description:
+                        'Active label stations with open jobs whose printer reports stopped, or that have not been seen for three minutes. KonventixLabelStationStalled fires after five minutes; the Label stations tab names the station.',
+                    thresholds: thresholds('green', [1, 'red']),
+                },
+            ),
+            stat(
+                'Labels printed',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_label_jobs_total{${J}, outcome="printed"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Label jobs the stations acknowledged in the selected range.',
+                },
+            ),
+            stat(
+                'Label print failures',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_label_jobs_total{${J}, outcome="failed"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Label jobs a station reported as failed in the selected range (printer stopped, out of labels, CUPS error). The console offers a reprint.',
+                    thresholds: thresholds('green', [1, 'orange']),
+                },
+            ),
+            timeseries(
+                'Label jobs per hour by outcome',
+                [
+                    prom(
+                        `sum by (brand, outcome) (increase(konventix_admission_label_jobs_total{${J}}[1h]))`,
+                        '{{brand}} {{outcome}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
+            timeseries(
+                'Open label jobs and stalled stations',
+                [
+                    prom(
+                        `sum by (brand) (konventix_admission_label_jobs_open{${J}})`,
+                        '{{brand}} open jobs',
+                    ),
+                    prom(
+                        `sum by (brand, reason) (konventix_admission_label_stations_stalled{${J}})`,
+                        '{{brand}} stalled: {{reason}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
+        ]),
         row('Tickets and calendars', [
             stat(
                 'Tickets rendered',

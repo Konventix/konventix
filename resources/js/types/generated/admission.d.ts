@@ -252,6 +252,13 @@ declare namespace Konventix {
                 readonly openJobs: number;
                 readonly failedJobs: number;
                 readonly lastFailure: string | null;
+                readonly clientVersion: string | null;
+                readonly printerState:
+                    'idle' | 'printing' | 'stopped' | 'unknown' | null;
+                readonly labelsRemaining: number | null;
+                readonly statusDetail: string | null;
+                readonly statusReportedAt: string | null;
+                readonly warning: 'printer_stopped' | 'not_seen' | null;
             };
             export type LaneData = {
                 readonly id: string;
@@ -442,6 +449,8 @@ declare namespace Konventix {
                 | 'admission.view-check-in-log'
                 | 'admission.print-badge'
                 | 'admission.check-in-attendees';
+            export type PrinterState =
+                'idle' | 'printing' | 'stopped' | 'unknown';
             export type ReentryPolicy =
                 'once_only' | 'once_per_day' | 'unlimited';
             export type StationType =

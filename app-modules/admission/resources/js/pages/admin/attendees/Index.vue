@@ -29,6 +29,7 @@ import type {
     AttendeeListRow,
     AttendeeRow,
 } from '../../../components/attendees/columns';
+import ReprintLabelDialog from '../../../components/attendees/ReprintLabelDialog.vue';
 
 /**
  * The attendee list of one event (attendee-list design §4.1, §4.2, #329):
@@ -59,6 +60,8 @@ const props = defineProps<{
     ticketTypes: string[];
     seatTypes: { id: string; name: string }[];
     canPrintBadge: boolean;
+    /** The event's usable label stations for "Reprint label"; empty without `print-badge` (#655). */
+    labelStations: Konventix.Admission.Data.LabelStationOptionData[];
     /**
      * No day of the event's calendar covers now: every check-in state is the
      * last one known, not today's, and nobody can be checked in or out.
@@ -124,10 +127,15 @@ const emptyMessage = computed(() =>
 // menu (`col.actions`) only says which ticket.
 const checkingIn = ref<AttendeeListRow | null>(null);
 const checkingOut = ref<AttendeeListRow | null>(null);
+const reprinting = ref<AttendeeListRow | null>(null);
 
 const columns = attendeeColumns({
     onCheckIn: (row) => (checkingIn.value = row),
     onCheckOut: (row) => (checkingOut.value = row),
+    // Only with a printer to send it to (#655).
+    ...(props.canPrintBadge && props.labelStations.length > 0
+        ? { onReprintLabel: (row: AttendeeListRow) => (reprinting.value = row) }
+        : {}),
 });
 
 const rows = computed(() => attendeeListRows(props.attendees.data));
@@ -280,6 +288,16 @@ const pagination = computed(() => ({
             :open="true"
             :ticket="checkingOut"
             @update:open="checkingOut = null"
+        />
+        <ReprintLabelDialog
+            v-if="reprinting !== null"
+            :open="true"
+            :ticket="{
+                admissionId: reprinting.admissionId,
+                name: reprinting.name,
+            }"
+            :stations="labelStations"
+            @update:open="reprinting = null"
         />
     </div>
 </template>

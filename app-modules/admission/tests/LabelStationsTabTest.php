@@ -196,3 +196,38 @@ it('refuses a reprint without print-badge', function (): void {
     $this->actingAs($admin)->post(attendeeTicketUrl($operator, $ticket->id, 'label-reprint'), ['stationId' => $station->id])->assertForbidden();
     expect(LabelJob::withoutBrandScope()->count())->toBe(0);
 });
+
+it('offers the event\'s usable label stations on the attendee list, and none without print-badge', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    $station = LabelStation::factory()->create(['event_id' => $eventId, 'label' => 'Einlass Nord']);
+    LabelStation::factory()->revoked()->create(['event_id' => $eventId]);
+    LabelStation::factory()->create();
+
+    [$operator, $admin] = attendeeConsoleOperator($brand, ['platform.access-admin', 'admission.check-in-attendees', 'admission.print-badge']);
+
+    $this->actingAs($admin)->get(attendeeListUrl($operator, $eventId))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('canPrintBadge', true)
+        ->has('labelStations', 1)
+        ->where('labelStations.0.id', $station->id)
+        ->where('labelStations.0.label', 'Einlass Nord'));
+
+    $this->app->forgetScopedInstances();
+    [$operator, $viewer] = attendeeConsoleOperator($brand, ['platform.access-admin', 'admission.check-in-attendees']);
+
+    $this->actingAs($viewer)->get(attendeeListUrl($operator, $eventId))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('canPrintBadge', false)
+        ->where('labelStations', []));
+});
+
+it('sends the operator back to the attendee list after a reprint from there', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    $ticket = attendeeTicket($brand, $eventId);
+    $station = LabelStation::factory()->create(['event_id' => $eventId]);
+    [$operator, $admin] = entranceConsole($brand, ['platform.access-admin', 'admission.print-badge', 'admission.check-in-attendees']);
+    $list = attendeeListUrl($operator, $eventId);
+
+    $this->actingAs($admin)->from($list)->post(attendeeTicketUrl($operator, $ticket->id, 'label-reprint'), ['stationId' => $station->id])->assertRedirect($list);
+    expect(LabelJob::withoutBrandScope()->where('label_station_id', $station->id)->count())->toBe(1);
+});

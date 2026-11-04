@@ -350,6 +350,26 @@ tests:
 
   - interval: 1m
     input_series:
+      - series: 'konventix_admission_label_stations_stalled{job="konventix", namespace="konventix", brand="sxlan", reason="printer_stopped"}'
+        values: '1x10'
+      - series: 'konventix_admission_label_stations_stalled{job="konventix", namespace="konventix", brand="sxlan", reason="not_seen"}'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixLabelStationStalled
+        exp_alerts: []
+      - eval_time: 8m
+        groupname: konventix.app
+        alertname: KonventixLabelStationStalled
+        exp_alerts:
+          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "A label station of sxlan has labels waiting and is not printing them"
+              runbook: "docs/operations.md#konventixlabelstationstalled"
+
+  - interval: 1m
+    input_series:
       - series: 'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp{namespace="konventix", pod="konventix-db-1"}'
         values: '0x60'
     alert_rule_test:

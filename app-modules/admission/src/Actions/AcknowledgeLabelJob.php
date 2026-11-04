@@ -12,6 +12,8 @@ use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\SystemOnly;
+use Konventix\Platform\Brands\BrandSlugs;
+use Konventix\Platform\Observability\Metrics;
 
 /**
  * The station says a label is out (#655). Marks the job `printed` and, for a
@@ -36,6 +38,8 @@ final class AcknowledgeLabelJob implements AuthorizesRows, AuthorizingAction
             }
 
             $locked->forceFill(['status' => LabelJobStatus::Printed, 'printed_at' => now(), 'failure_reason' => null])->save();
+
+            app(Metrics::class)->increment('admission_label_jobs_total', ['brand' => BrandSlugs::of($locked->brand_id), 'outcome' => 'printed']);
 
             if ($locked->admission_id === null) {
                 return;

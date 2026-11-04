@@ -37,6 +37,7 @@ final class LabelReprintController
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Label sent to :station.', ['station' => $station->label])]);
 
-        return to_route('admin.tickets.show', $model->id);
+        // Back to where the operator asked: the ticket page, or a row of the attendee list.
+        return back(fallback: route('admin.tickets.show', $model->id));
     }
 }

@@ -8,9 +8,11 @@ use BackedEnum;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Admission\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Actions\Concerns\FindsLanes;
 use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Events\LabelStationEnrolled;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Support\IssuedLabelStation;
@@ -24,12 +26,15 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `IssuedLabelStation`. Mirrors `CreateEntranceDevice` (ADR-0033) with the
  * same capability, `manage-checkpoints`.
  *
+ * Audited as `admission.label-station.enrolled`; the token is never part of it.
+ *
  * Placed on the whole event, on all lanes of a door checkpoint, or on one lane
  * (D-BDG-13); a lane implies its checkpoint. See `QueueFirstLabel` for how
  * labels are routed.
  */
 final class CreateLabelStation implements AuthorizesRows, AuthorizingAction
 {
+    use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
     use FindsLanes;
 
@@ -80,6 +85,17 @@ final class CreateLabelStation implements AuthorizesRows, AuthorizingAction
             'created_by_user_id' => $actorUserId,
         ]);
         $station->forceFill(['brand_id' => $event->brand_id])->save();
+
+        $this->announce(new LabelStationEnrolled(
+            stationId: $station->id,
+            eventId: $event->event_id,
+            brandId: $event->brand_id,
+            actorUserId: $actorUserId,
+            label: $station->label,
+            checkpointId: $checkpointId,
+            laneId: $laneId,
+            expiresAt: $expiresAt->toIso8601String(),
+        ));
 
         return new IssuedLabelStation($station, $token);
     }

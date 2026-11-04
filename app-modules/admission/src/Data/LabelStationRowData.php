@@ -13,7 +13,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * One row of the Label stations tab (#655): label, checkpoint (or event-wide),
  * status as the API would say it right now, liveness, and how many jobs are
- * open and failed (with the last failure's reason).
+ * open and failed (with the last failure's reason), and what the client last
+ * reported about its printer, with a warning when open jobs are not being
+ * printed.
  */
 #[TypeScript]
 final class LabelStationRowData extends Data
@@ -36,6 +38,16 @@ final class LabelStationRowData extends Data
         public readonly int $openJobs,
         public readonly int $failedJobs,
         public readonly ?string $lastFailure,
+        /** What the client last reported (label-station#3); null from an older client or before its first report. */
+        public readonly ?string $clientVersion = null,
+        #[LiteralTypeScriptType("'idle' | 'printing' | 'stopped' | 'unknown' | null")]
+        public readonly ?string $printerState = null,
+        public readonly ?int $labelsRemaining = null,
+        public readonly ?string $statusDetail = null,
+        public readonly ?string $statusReportedAt = null,
+        /** Open jobs that are not being printed: the printer is stopped, or the station has gone quiet. */
+        #[LiteralTypeScriptType("'printer_stopped' | 'not_seen' | null")]
+        public readonly ?string $warning = null,
     ) {}
 
     public static function ofStation(LabelStation $station, ?string $checkpointName, ?string $createdByName, CarbonInterface $now, int $openJobs, int $failedJobs, ?string $lastFailure, ?string $laneName = null): self
@@ -63,6 +75,12 @@ final class LabelStationRowData extends Data
             openJobs: $openJobs,
             failedJobs: $failedJobs,
             lastFailure: $lastFailure,
+            clientVersion: $station->client_version,
+            printerState: $station->printer_state?->value,
+            labelsRemaining: $station->labels_remaining,
+            statusDetail: $station->status_detail,
+            statusReportedAt: $station->status_reported_at?->toIso8601String(),
+            warning: $station->stallReasonAt($now, $openJobs),
         );
     }
 }

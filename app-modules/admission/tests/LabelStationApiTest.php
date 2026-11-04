@@ -56,6 +56,7 @@ it('answers ping with the station and stamps last_seen_at', function (): void {
             'event' => ['id' => $scene['eventId'], 'name' => 'SX31'],
             'rotate' => 90,
             'poll_seconds' => 2,
+            'api_version' => 1,
         ]]);
 
     expect($scene['station']->fresh()->last_seen_at)->not->toBeNull();

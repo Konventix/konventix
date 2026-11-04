@@ -7,9 +7,12 @@ namespace Konventix\Admission\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
 use Konventix\Admission\Actions\AcknowledgeLabelJob;
 use Konventix\Admission\Actions\FailLabelJob;
 use Konventix\Admission\Actions\FetchLabelJobs;
+use Konventix\Admission\Actions\RecordLabelStationStatus;
+use Konventix\Admission\Enums\PrinterState;
 use Konventix\Admission\Http\Middleware\EnsureLabelStation;
 use Konventix\Admission\Labels\BadgeFieldsResolver;
 use Konventix\Admission\Labels\BadgeLabelRenderer;
@@ -31,7 +34,8 @@ use Konventix\Platform\Authorization\Actor;
  *
  * The contract is the one the Pi client was written against: ping, jobs
  * (long-poll accepted, answered at once), label.png (404 for another
- * station's job, 410 for an expired one), ack (idempotent) and fail.
+ * station's job, 410 for an expired one), ack (idempotent) and fail; since
+ * 0.38.1 also `api_version` on the station object and the status report.
  */
 final class LabelStationController
 {
@@ -93,6 +97,32 @@ final class LabelStationController
         $model = $this->job($dispatcher, $this->station($request), $job);
 
         $this->asStation($dispatcher)->dispatch(FailLabelJob::class, $model, $validated['reason']);
+
+        return response()->noContent();
+    }
+
+    /**
+     * The client's own report on itself and its printer (label-station#3).
+     * Free text is limited to `detail` (200 characters); the client sends
+     * nothing about visitors and the server stores nothing else.
+     */
+    public function status(Request $request, ActionDispatcher $dispatcher): Response
+    {
+        $validated = $request->validate([
+            'client_version' => ['required', 'string', 'max:40'],
+            'printer_state' => ['required', 'string', Rule::enum(PrinterState::class)],
+            'labels_remaining' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'detail' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $this->asStation($dispatcher)->dispatch(
+            RecordLabelStationStatus::class,
+            $this->station($request),
+            $validated['client_version'],
+            PrinterState::from($validated['printer_state']),
+            isset($validated['labels_remaining']) ? (int) $validated['labels_remaining'] : null,
+            $validated['detail'] ?? null,
+        );
 
         return response()->noContent();
     }

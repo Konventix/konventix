@@ -140,11 +140,11 @@ repo — not a change this repo can make.
 - KonventixDatabaseBackupMissing fires on its own on an instance that never
   completed a backup.
 
-The other nineteen — KonventixMetricsDown, KonventixHealthCheckFailed,
+The other twenty — KonventixMetricsDown, KonventixHealthCheckFailed,
 KonventixQueueJobsFailing, KonventixWaitingRoomStuck, KonventixWebhookSilence,
 KonventixStripeWebhookRejected, KonventixPaymentFailureRate, KonventixHttp5xxRate, KonventixCheckoutSlow,
 KonventixWalArchivingFailing, KonventixPodsRestarting,
-KonventixResourceHoldSweepStale, KonventixRowTicketWithoutRow,
+KonventixResourceHoldSweepStale, KonventixRowTicketWithoutRow, KonventixLabelStationStalled,
 KonventixClaimInviteMailFailing, KonventixMailQuotaExhausted, KonventixHardBounceSpike, KonventixBounceCollectorStale,
 KonventixLowQueueBacklog and KonventixMigrateJobFailed — are not triggered
 by hand for #168; each has a `vmalert-tool` unit test in
@@ -3279,6 +3279,25 @@ and refunds the registration. Many at once during a rush point at the
 checkout outliving the clock: raise `RESOURCES_ROW_HOLD_MINUTES` towards the
 checkout grace (70 minutes removes most of it, at the cost of parking rows
 longer).
+
+### KonventixLabelStationStalled
+
+A label station (#655) has labels waiting and is not printing them, for five
+minutes. "Not printing" is one of two things, and the Label stations tab of
+the Einlass page (`admin/events/{event}/entrance/label-stations`) names the
+station and which one: the printer reports `stopped` (out of labels, a
+jammed roll, the printer off or in error, the CUPS queue disabled), or the
+station has not asked for work for three minutes (the Raspberry Pi is off,
+lost its network, or the client crashed). The gauge
+`admission_label_stations_stalled` counts such stations per brand and reason;
+`admission_label_jobs_open` counts the labels waiting. Only active stations
+with open jobs count, and open jobs expire after thirty minutes, so the alert
+clears by itself once nobody needs the labels any more; a quiet station with
+nothing to print never fires it. Fix the printer or the Pi at the door; the
+waiting labels print as soon as it polls again, or an operator reprints them
+from the ticket page or the attendee list at another station. A client older
+than 0.38.1 does not report its printer, so for those stations only "not
+seen" can fire.
 
 ### KonventixDatabaseBackupMissing
 

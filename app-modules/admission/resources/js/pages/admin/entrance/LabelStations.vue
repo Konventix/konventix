@@ -49,6 +49,14 @@ import {
 } from '@/routes/admin/events/entrance/label-stations';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 import {
+    printerStateClass,
+    printerStateLabel,
+    showsPrinter,
+    statusClass,
+    statusLabel,
+    warningText,
+} from '../../../components/entrance/labelStationStatus';
+import {
     placementOptions,
     placementPayload,
     placementValue,
@@ -211,22 +219,6 @@ async function copy(key: string, text: string): Promise<void> {
         copied.value = null;
     }
 }
-
-function statusClass(status: Row['status']): string {
-    return status === 'active'
-        ? 'text-success'
-        : status === 'revoked'
-          ? 'text-danger'
-          : 'text-text-muted';
-}
-
-function statusLabel(status: Row['status']): string {
-    return status === 'active'
-        ? trans('Active')
-        : status === 'revoked'
-          ? trans('Revoked')
-          : trans('Expired');
-}
 </script>
 
 <template>
@@ -267,6 +259,7 @@ function statusLabel(status: Row['status']): string {
                     <TableHead>{{ $t('Status') }}</TableHead>
                     <TableHead>{{ $t('Print on check-in') }}</TableHead>
                     <TableHead>{{ $t('Last seen') }}</TableHead>
+                    <TableHead>{{ $t('Printer') }}</TableHead>
                     <TableHead>{{ $t('Open jobs') }}</TableHead>
                     <TableHead>{{ $t('Failed jobs') }}</TableHead>
                     <TableHead>{{ $t('Valid until') }}</TableHead>
@@ -342,6 +335,45 @@ function statusLabel(status: Row['status']): string {
                                 ? $t('Never')
                                 : formatDateTime(row.lastSeenAt)
                         }}
+                    </TableCell>
+                    <TableCell data-test="station-printer">
+                        <template v-if="showsPrinter(row)">
+                            <span
+                                :class="printerStateClass(row.printerState)"
+                                data-test="station-printer-state"
+                            >
+                                {{ printerStateLabel(row.printerState) }}
+                            </span>
+                            <span
+                                v-if="row.statusReportedAt !== null"
+                                class="block text-xs text-text-muted"
+                                data-test="station-report"
+                            >
+                                {{
+                                    $t('Client :version · reported :time', {
+                                        version: row.clientVersion ?? '?',
+                                        time: formatDateTime(
+                                            row.statusReportedAt,
+                                        ),
+                                    })
+                                }}
+                            </span>
+                            <span
+                                v-if="row.statusDetail"
+                                class="block text-xs text-text-muted"
+                            >
+                                {{ row.statusDetail }}
+                            </span>
+                            <span
+                                v-if="warningText(row) !== null"
+                                role="alert"
+                                class="mt-1 block max-w-64 text-xs font-medium text-danger"
+                                data-test="station-warning"
+                            >
+                                {{ warningText(row) }}
+                            </span>
+                        </template>
+                        <span v-else>—</span>
                     </TableCell>
                     <TableCell>{{ row.openJobs }}</TableCell>
                     <TableCell>
