@@ -509,7 +509,11 @@ pulls print jobs. Konventix never connects to the Pi.
   D-STF-01) always shows its role as the ticket type (D-BDG-09). Only the
   holder edits (`Actions\SaveBadgeSettings`, `PUT /my/tickets/{admission}/badge`),
   never the buyer who merely manages the ticket. GDPR: exported as
-  `badge_settings`, deleted with the account.
+  `badge_settings`, deleted with the account; the `Person` copy (name, username,
+  email, social handles) is scrubbed to the tombstone by `AdmissionGdprHandler`
+  (`Person::isErased()`: the resolver then prints no name, handle or QR, and
+  `ProjectPerson` leaves the row alone). On an account merge the settings move
+  only with the tickets that moved.
 - **Rendering.** `Labels\BadgeLabelRenderer` draws a 1-bit PNG with GD and the
   bundled DejaVu Sans (`resources/fonts`): 1109 x 608 px (300 dpi, the LabelWriter
   550's imageable area on the 99014 label), or 608 x 1109 for `rotate=90`
@@ -520,9 +524,10 @@ pulls print jobs. Konventix never connects to the Pi.
   `UserProfileUpdated`, backfilled by `identity:replay-profiles`),
   `RegistrationSummary.type_name`, the ticket's seat wording. The QR URL is
   built from the brand's host (`BrandUrl`) because Admission may not import
-  Community (ADR-0004). The preview `GET /my/tickets/{admission}/badge-label.png`
-  (holder only; unsaved switches in the query string) is the same renderer, so
-  the preview IS the print. The image is never stored.
+  Community (ADR-0004). **The QR follows the Username switch**: Username off
+  means no QR and no `qr_url` (the operator may change this later). The preview `GET /my/tickets/{admission}/badge-label.png`
+  (holder only; unsaved switches in the query string; `throttle:60,1`) is the same
+  renderer, so the preview IS the print. The image is never stored.
 - **Stations.** `admission_label_stations` (`Models\LabelStation`): brand, event,
   nullable checkpoint (null = event-wide), nullable `lane_id` (a station on a
   lane always carries the lane's checkpoint; D-BDG-13), label, `kls_` token (SHA-256 hash,
@@ -538,7 +543,9 @@ pulls print jobs. Konventix never connects to the Pi.
   (`lane_id` null) or the whole event (`checkpoint_id` null). Everything is
   optional; with no lane assigned the routing is the checkpoint's. Deleting a
   lane sets `lane_id` to null on its devices and stations (they fall back to
-  the checkpoint); deleting a checkpoint takes its lanes with it. Actions
+  the checkpoint); deleting a checkpoint takes its lanes with it, and is refused while it has a
+  non-revoked label station (`checkpoint_id` is `nullOnDelete`; the station would
+  turn event-wide). Actions
   (`manage-checkpoints`): `SaveCheckpointLane`, `DeleteCheckpointLane`,
   `AssignDeviceLane` (the lane must belong to the device's checkpoint),
   `PlaceLabelStation` and `CreateLabelStation` (a lane implies its checkpoint,
@@ -547,7 +554,7 @@ pulls print jobs. Konventix never connects to the Pi.
   select), Label stations (one "Assigned to" select: whole event, checkpoint
   (all lanes), checkpoint -> lane; changeable on the row).
   **Routing** (`QueueFirstLabel::stationFor`): the lane is the first check-in's
-  device's `lane_id` (a console check-in has none). *Active* = not revoked, not
+  device's `lane_id` (a console check-in has none and follows its own rule, below). *Active* = not revoked, not
   expired; *online* = `last_seen_at` within `LabelStation::ONLINE_WITHIN_SECONDS`
   (60); *least busy* = fewest jobs pending or fetched, ties to the oldest
   enrolled. To pick from a set: all `print_on_check_in` off -> no label;
@@ -556,12 +563,16 @@ pulls print jobs. Konventix never connects to the Pi.
   scanner's lane has active stations: pick from them; if none is online, an
   online enabled all-lanes station of the checkpoint, else hold at the lane's
   least busy enabled one - never another lane's printer; (2) else the
-  checkpoint's all-lanes stations; (3) else its lane stations (console
-  check-in, unassigned scanner, a lane without printer); (4) else the
+  checkpoint's all-lanes stations; (3) else its lane stations (unassigned
+  scanner, a lane without printer); (4) else the
   event-wide stations (the checkpoint has no active station at all, or the
   check-in has no checkpoint); (5) else none. A set is never failed over to the
   next: an event-wide printer may stand at the info point, and a label there is
-  worse than an open job at the door. Out of scope: the Entrance PWA and its
+  worse than an open job at the door. **A console check-in** (the event's console
+  checkpoint) uses none of (1)-(4): the event-wide stations with
+  `print_on_check_in` on first; with none, any enabled active station of the
+  event by the usual pick (least busy online, else hold); a station with the
+  switch off is never chosen. Out of scope: the Entrance PWA and its
   delta feed (devices stay PII-free), the `/api/label-station` contract, per-lane
   check-in statistics.
 - **Jobs.** `admission_label_jobs` (`Models\LabelJob`), kinds `first`, `reprint`,
@@ -571,13 +582,24 @@ pulls print jobs. Konventix never connects to the Pi.
   again; jobs are pruned after 30 days (`admission:expire-label-jobs`, every
   minute). `Listeners\QueueLabelOnFirstCheckIn` (queued, after commit) runs
   `Actions\QueueFirstLabel` on `AdmissionCheckedIn` direction `in`: only the
-  first standing check-in of an admission and only without an earlier `first`
-  job; routed as described under **Lanes** below, else none (logged). A station can
+  first standing check-in of an admission - the one with the least
+  `(scanned_at, id)`, decided under a lock on the admission row - and only
+  without a live (pending, fetched, printed) `first` job; a partial unique index
+  (`admission_label_jobs_one_live_first`) enforces it and a violation reads as
+  "already queued". A cancelled check-in queues nothing, and
+  `Listeners\ExpireFirstLabelOnCheckInCancelled` expires the admission's pending
+  `first` job when no other standing check-in remains (a fetched or printed one
+  stays); expired and failed jobs do not block the next first check-in; routed as described under **Lanes** below, else none (logged). A station can
   switch this off (`print_on_check_in`, D-BDG-12, Einlass → Label stations): a
   set of stations that are all off prints nothing (an explicit off decides, it
   does not fall through), and an off station is never picked from a set that has
   an enabled one. Test labels and reprints still work. Reprint:
-  `Actions\RequestLabelReprint` from the ticket page (`print-badge`). An ack
+  `Actions\RequestLabelReprint` from the ticket page (`print-badge`; refused
+  unless the ticket is issued or assigned; audited as
+  `admission.label-station.reprint-requested`, a test label as `test-requested`).
+  Fail and ack take the same row lock; a fail never overwrites `printed`, and a
+  job counts once in `admission_label_jobs_total` (an ack after a fail is not
+  counted again). An ack
   writes the `BadgeIssuance` (`Support\RecordBadgeIssuance`, shared with the PDF
   badge), so the reprint flag stays derived from the ledger.
 - **API** (`/api/label-station/...`, `EnsureLabelStation`, bearer token, 401 for
@@ -608,7 +630,7 @@ pulls print jobs. Konventix never connects to the Pi.
   (`LabelStation::stallReasonAt()`, `STALE_AFTER_SECONDS`).
 - **Audit, reprint and metrics** (0.38.1). Enrolling, revoking, moving (placing)
   a station and switching print-on-check-in write audit entries
-  `admission.label-station.{enrolled,revoked,placed,print-on-check-in-changed}`
+  `admission.label-station.{enrolled,revoked,placed,print-on-check-in-changed,reprint-requested,test-requested}`
   with the acting user (events in `Events\LabelStation*`; the token is never part
   of them; a repeated revoke or an unchanged placement or switch writes none).
   Lanes, checkpoints and devices' lane assignment are not audited, as for

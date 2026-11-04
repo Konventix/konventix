@@ -37,8 +37,9 @@ Konventix cannot reach it.
 3. **The visitor chooses what the label shows (D-BDG-03).** Five switches per
    ticket: username, name, seat, ticket type, social handles. Until they choose,
    username, seat and ticket type are on; name and handles are opt-in. A
-   **profile QR** to `/u/{username}` is on the label whenever the holder has a
-   username (it has no switch). **There is no entrance token on the badge or the
+   **profile QR** to `/u/{username}` is on the label whenever the username is
+   shown and the holder has one: it follows the Username switch (0.38.1; the
+   operator can decide otherwise later). **There is no entrance token on the badge or the
    label.** A label can be changed until the moment it prints; there is no
    deadline. The preview on the ticket page is the very image that is printed.
 
@@ -136,11 +137,20 @@ fall through to the next set). The sets, in order, for a first check-in:
    all-lanes printer of the checkpoint takes over, else the label waits at the
    lane's own printer;
 2. else the checkpoint's **all-lanes** printers;
-3. else the checkpoint's **lane** printers (a console check-in, an unassigned
-   scanner, or a lane without a printer);
+3. else the checkpoint's **lane** printers (an unassigned scanner, or a lane
+   without a printer);
 4. else the **event-wide** printers (the checkpoint has no active printer at
    all, or the check-in has no checkpoint);
 5. else none; that is logged, and a reprint is still possible.
+
+A **console check-in** has no door and takes none of these (0.38.1): the
+event-wide printers that print on check-in first; with none, any enabled active
+printer of the event, picked as above (online and least busy, else it holds). A
+printer with "Print on check-in" off is never chosen for it. Which check-in is
+"first" is decided under a lock on the admission: the standing `in` check-in with
+the least `(scanned_at, id)`; a database index allows one live `first` job per
+admission. Undoing that check-in expires its still-pending job, and an expired or
+failed job does not stop the next first check-in from printing.
 
 A set is **never failed over to the next**, apart from the one step in 1. The
 reason is where printers stand. A whole-event printer is likely at the info

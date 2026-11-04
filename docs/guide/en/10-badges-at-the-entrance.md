@@ -33,8 +33,9 @@ Good to know:
 
 - Until you choose, the label shows your username, seat and ticket type. Your
   name and social handles stay off; you have to switch them on.
-- The label also carries a **QR code to your profile**. It is always there as
-  long as you have a username; without one the label has no QR code. Set a
+- The label also carries a **QR code to your profile**. It follows the
+  **Username** switch: with Username on and a username set, the label has the
+  QR code; with Username off, or without a username, it has none. Set a
   username in your profile.
 - The QR code on the label does **not** open the door. Your entry code stays on
   your ticket; do not show your ticket on the badge.
@@ -103,7 +104,8 @@ checkpoint go to the checkpoint's printers.
 
 - Tab **Checkpoints**: on a door checkpoint, **Add lane** (and rename or delete
   it). Deleting a lane deletes neither scanners nor printers; they fall back to
-  the checkpoint as a whole.
+  the checkpoint as a whole. A checkpoint that still has a label station cannot
+  be deleted; move or revoke the station first.
 - Tab **Devices**: each scanner has a **Lane** you can choose (from the lanes of
   its checkpoint).
 - Tab **Label stations**: **Assigned to** has three kinds of answer: **Whole
@@ -118,9 +120,18 @@ scanner they were scanned at decides where it goes:
 1. A printer on **the scanner's lane**, if the lane has one.
 2. If it has none: a printer for **all lanes of that checkpoint**.
 3. If there is none either: a printer on any lane of that checkpoint (this is
-   also what a check-in at the console desk, or at a scanner without a lane, gets).
+   also what a check-in at a scanner without a lane gets).
 4. If the checkpoint has no printer at all: a printer for the **whole event**.
 5. If there is none, no label is printed. You can still reprint.
+
+A check-in at the **console desk** has no door. It goes to a printer for the
+**whole event** first; if the event has none, to any printer of the event that
+has "Print on check-in" on, with the same choice among them (online and least
+busy, else it waits). A printer with the switch off is never chosen.
+
+A check-in that is **undone** at the door before its label was fetched voids
+that label. When the person is checked in again, the label is made then. A label
+that was already fetched or printed stays.
 
 Within one of these steps, the printer that is **online** (it has asked for work
 in the last minute) and has the fewest labels waiting gets it; on a tie, the

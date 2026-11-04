@@ -34,9 +34,10 @@ Gut zu wissen:
 
 - Solange du nichts wählst, zeigt das Etikett Benutzername, Platz und Tickettyp.
   Name und Social-Media-Namen sind aus; du musst sie einschalten.
-- Auf dem Etikett steht außerdem ein **QR-Code zu deinem Profil**. Er ist immer
-  da, solange du einen Benutzernamen hast; ohne Benutzernamen gibt es keinen
-  QR-Code. Lege den Benutzernamen in deinem Profil fest.
+- Auf dem Etikett steht außerdem ein **QR-Code zu deinem Profil**. Er folgt dem
+  Schalter **Benutzername**: Mit Benutzername an und gesetztem Benutzernamen hat
+  das Etikett den QR-Code; mit Benutzername aus oder ohne Benutzernamen hat es
+  keinen. Lege den Benutzernamen in deinem Profil fest.
 - Der QR-Code auf dem Etikett **öffnet keine Tür**. Dein Einlass-Code bleibt auf
   deinem Ticket; er steht nicht auf dem Badge.
 - Nur der Inhaber des Tickets kann wählen, nicht jemand, der es nur gekauft hat
@@ -105,7 +106,9 @@ eines Kontrollpunkts an dessen Drucker.
 
 - Reiter **Kontrollpunkte**: an einem Tür-Kontrollpunkt **Spur hinzufügen** (und
   umbenennen oder löschen). Beim Löschen bleiben Scanner und Drucker bestehen; sie
-  gehören danach wieder zum Kontrollpunkt als Ganzem.
+  gehören danach wieder zum Kontrollpunkt als Ganzem. Ein Kontrollpunkt, an dem
+  noch eine Etikettenstation steht, lässt sich nicht löschen; verschiebe oder
+  widerrufe die Station zuerst.
 - Reiter **Geräte**: Jeder Scanner hat eine **Spur**, die du aus den Spuren seines
   Kontrollpunkts wählst.
 - Reiter **Etikettenstationen**: **Zugeordnet zu** kennt drei Antworten: **Ganze
@@ -120,11 +123,20 @@ an dem die Person gescannt wurde, entscheidet, wohin er geht:
 1. Ein Drucker auf **der Spur des Scanners**, falls die Spur einen hat.
 2. Sonst ein Drucker für **alle Spuren dieses Kontrollpunkts**.
 3. Gibt es auch den nicht: ein Drucker auf irgendeiner Spur dieses Kontrollpunkts
-   (das bekommt auch ein Check-in am Konsolen-Schalter oder an einem Scanner ohne
-   Spur).
+   (das bekommt auch ein Check-in an einem Scanner ohne Spur).
 4. Hat der Kontrollpunkt gar keinen Drucker: ein Drucker für die **ganze
    Veranstaltung**.
 5. Gibt es keinen, wird nichts gedruckt. Ein Nachdruck bleibt möglich.
+
+Ein Check-in am **Konsolen-Schalter** hat keine Tür. Er geht zuerst an einen
+Drucker für die **ganze Veranstaltung**; hat die Veranstaltung keinen, an irgendeinen
+Drucker der Veranstaltung, bei dem „Beim Check-in drucken“ an ist, mit derselben
+Auswahl unter ihnen (online und am wenigsten belastet, sonst wartet er). Ein Drucker
+mit ausgeschaltetem Schalter wird nie gewählt.
+
+Wird ein Check-in an der Tür **rückgängig gemacht**, bevor sein Etikett abgeholt
+wurde, verfällt dieses Etikett. Wird die Person erneut eingecheckt, entsteht es
+dann. Ein Etikett, das schon abgeholt oder gedruckt wurde, bleibt.
 
 Innerhalb eines dieser Schritte bekommt der Drucker das Etikett, der **online** ist
 (er hat in der letzten Minute nach Arbeit gefragt) und die wenigsten Etiketten
