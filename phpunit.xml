@@ -60,6 +60,10 @@
         <env name="MEDIA_DISK" value="media"/>
         <env name="INVOICES_DISK" value="invoices"/>
         <env name="EXPORTS_DISK" value="exports"/>
+        <!-- The production bound on the SSR process (2 s, config/inertia.php) is for
+             a visitor; a busy CI runner rendering a page next to five other
+             workers must not fall back to the empty shell and fail an assertion. -->
+        <env name="INERTIA_SSR_TIMEOUT" value="30"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <!-- The guest page cache (0.24.0 §4b) is on in every deployment, off

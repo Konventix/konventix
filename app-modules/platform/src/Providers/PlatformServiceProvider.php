@@ -15,7 +15,10 @@ use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Inertia\Ssr\HttpGateway;
+use Inertia\Ssr\SsrRenderFailed;
 use Konventix\Admission\Events\ParticipantAdmissionReplaced;
 use Konventix\Admission\Events\ParticipantAdmitted;
 use Konventix\Admission\Events\ParticipantHubAccessEnded;
@@ -61,6 +64,7 @@ use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
+use Konventix\Platform\Frontend\BoundedSsrGateway;
 use Konventix\Platform\Frontend\MemoizedVite;
 use Konventix\Platform\Fulfillment\PickupHandover;
 use Konventix\Platform\Gdpr\HubAccessGdprHandler;
@@ -217,6 +221,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->registerThemeAssetRoutes();
         $this->registerMetrics();
         $this->registerOperatorBroadcasting();
+        $this->registerSsrGateway();
         $this->configureRateLimiting();
         // ImportClock restores its own state; this is the net under it for a
         // worker whose request died mid-import (Octane keeps the process).
@@ -224,6 +229,27 @@ class PlatformServiceProvider extends ModuleServiceProvider
             Event::listen(RequestTerminated::class, fn () => Carbon::setTestNow());
         }
         $this->app->make(PropagatesBrandContextToQueue::class)->register();
+    }
+
+    /**
+     * Inertia's SSR gateway, bounded in time (#653, ADR-0049 §6): a missing or
+     * stuck SSR process costs a visitor `inertia.ssr.timeout` seconds at most,
+     * not Laravel's 30. Bound in `boot()`, after Inertia's own provider has
+     * registered `HttpGateway` (`Gateway` and the `Inertia::ssr*` helpers both
+     * resolve it by that name). A render that fails or times out is logged as a
+     * warning, one line per page, so a log alert can watch the ssr role.
+     */
+    private function registerSsrGateway(): void
+    {
+        $this->app->singleton(HttpGateway::class, BoundedSsrGateway::class);
+
+        Event::listen(SsrRenderFailed::class, function (SsrRenderFailed $failed): void {
+            Log::warning('inertia.ssr.render_failed', [
+                'component' => $failed->page['component'] ?? null,
+                'type' => $failed->type->value,
+                'error' => $failed->error,
+            ]);
+        });
     }
 
     /**

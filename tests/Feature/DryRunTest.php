@@ -7,6 +7,10 @@ use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use Inertia\Ssr\Gateway;
+use Inertia\Ssr\HasHealthCheck;
+use Inertia\Ssr\SsrRenderFailed;
 use Konventix\Admission\Actions\ClaimAdmission;
 use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Enums\AdmissionState;
@@ -89,7 +93,87 @@ beforeEach(function (): void {
     // and shares it (#585): three seeds of the same answers were two thirds
     // of this file's time.
     dryRunSeed($this);
+
+    dryRunSsrWatch()->exchangeArray([]);
+    Illuminate\Support\Facades\Event::listen(SsrRenderFailed::class, function (SsrRenderFailed $failed): void {
+        dryRunSsrWatch()[] = "{$failed->page['component']} ({$failed->page['url']}): {$failed->type->value} {$failed->error}";
+    });
 });
+
+/**
+ * The SSR render failures the sweep has seen, one line each (#653 AP1).
+ *
+ * Inertia answers a failed or unreachable SSR render with the client-rendering
+ * shell and nothing else, so a page that cannot render on the server would sail
+ * through every status check below and only show up as a slow first paint once
+ * SSR is switched on in a deployment (ADR-0049 §6). The sweep listens for
+ * `SsrRenderFailed`, which the gateway dispatches for a render error and for an
+ * unreachable server alike, and fails on any. Where no SSR process runs (a
+ * local run usually has none) the sweep checks what it always did; the
+ * merge-request pipeline starts one (`test:php`) and is the gate, and there a
+ * missing process is itself a failure.
+ */
+function dryRunSsrWatch(): ArrayObject
+{
+    static $failures = new ArrayObject;
+
+    return $failures;
+}
+
+/**
+ * Whether an SSR process answers. In CI one must: `CI` is set by GitLab, and a
+ * pipeline whose SSR process did not start would pass this guard vacuously.
+ */
+function dryRunSsrIsUp(): bool
+{
+    static $up = null;
+
+    if ($up === null) {
+        $gateway = app(Gateway::class);
+        // A run with `INERTIA_SSR_ENABLED=false` asks for no server rendering,
+        // however many SSR processes happen to be listening.
+        $up = config('inertia.ssr.enabled') === true
+            && $gateway instanceof HasHealthCheck
+            && $gateway->isHealthy();
+
+        if (! $up && getenv('CI') !== false && getenv('CI') !== '') {
+            throw new LogicException('The SSR process did not answer in CI; test:php starts it with `inertia:start-ssr` (#653).');
+        }
+    }
+
+    return $up;
+}
+
+/**
+ * One full-page GET, the way a browser makes it, as `$user` or as a guest.
+ * Inertia's `SsrState` is scoped and dispatches once, and a test's requests
+ * share one container, so without the flush every page after the first would
+ * carry the first page's server-rendered body and never reach the SSR process
+ * (`.ai/rules/tests.md`, "A second full-page GET in one test gets the first
+ * one's SSR body").
+ *
+ * Where an SSR process runs, a page that answers 200 with an Inertia shell
+ * has to carry markup in it: `data-server-rendered` is what Vue's
+ * `createSSRApp` leaves on the root, and a shell without it is the empty
+ * client-rendering one the gateway falls back to when it hit no failure it
+ * could report.
+ */
+function dryRunVisit(TestCase $test, ?User $user, string $url): TestResponse
+{
+    app()->forgetScopedInstances();
+
+    $response = ($user === null ? $test : $test->actingAs($user))->get($url);
+
+    if (dryRunSsrIsUp() && $response->getStatusCode() === 200) {
+        $html = (string) $response->getContent();
+
+        if (str_contains($html, 'data-page="app"') && ! str_contains($html, 'data-server-rendered')) {
+            dryRunSsrWatch()[] = "{$url}: an Inertia page answered without server-rendered markup";
+        }
+    }
+
+    return $response;
+}
 
 /**
  * What each module declares about its own routes, in
@@ -941,12 +1025,12 @@ it('serves every operator console screen on seeded data', function () {
 
         // getStatusCode(), not status(): the document and export routes
         // answer with a StreamedResponse, which TestResponse forwards to.
-        $status = $this->actingAs($admin)->get($url)->getStatusCode();
+        $status = dryRunVisit($this, $admin, $url)->getStatusCode();
 
         $target = dryRunConsoleRedirectTargets()[(string) $route->getName()] ?? null;
 
         if ($target !== null) {
-            $response = $this->actingAs($admin)->get($url);
+            $response = dryRunVisit($this, $admin, $url);
             $response->assertRedirect(dryRunUrl(app('router')->getRoutes()->getByName($target), $parameters, 'admin.localhost'));
 
             continue;
@@ -968,6 +1052,10 @@ it('serves every operator console screen on seeded data', function () {
     // Every console screen must have had seeded data to render: a screen the
     // demo cannot fill is a screen the dry run never actually tried.
     expect($unresolved)->toBe([]);
+
+    if (dryRunSsrIsUp()) {
+        expect(dryRunSsrWatch()->getArrayCopy())->toBe([]);
+    }
 });
 
 /**
@@ -1042,7 +1130,7 @@ it('serves every public and account screen for both archetypes', function (strin
 
         $url = dryRunUrl($route, [...$parameters, ...dryRunQueryDefaults($route)], $host);
 
-        $status = $this->actingAs($member)->get($url)->getStatusCode();
+        $status = dryRunVisit($this, $member, $url)->getStatusCode();
 
         // Not pinned to 200 the way the console is: a signed-in visitor is
         // *meant* to be redirected away from the login and registration
@@ -1051,4 +1139,50 @@ it('serves every public and account screen for both archetypes', function (strin
     }
 
     expect($unresolved)->toBe([]);
+
+    if (dryRunSsrIsUp()) {
+        expect(dryRunSsrWatch()->getArrayCopy())->toBe([]);
+    }
+})->with(['sxlan', 'xpertise']);
+
+/**
+ * The same walk as a guest, which is who server-side rendering is for: the
+ * first paint of a visitor with no session, on the public, auth and static
+ * screens of both archetypes. A route that needs a signed-in person answers
+ * with a redirect and is not a render. The auth forms are named outright, as
+ * a signed-in walk is redirected away from them, and the reset form takes
+ * any token (it only reads the address from the query string).
+ */
+it('server-renders the public and auth screens for a guest', function (string $slug) {
+    $brand = Brand::query()->firstWhere('slug', $slug);
+    $host = $brand->domains()->value('host');
+
+    $urls = collect(['login', 'register', 'forgot-password', 'reset-password/dry-run-token?email=guest@example.test'])
+        ->map(fn (string $path): string => "http://{$host}/{$path}");
+
+    foreach (dryRunRoutes()->reject(dryRunIsConsoleRoute(...))->filter(fn (RoutingRoute $route): bool => dryRunIsReachableForBrand($route, $brand)) as $route) {
+        $parameters = dryRunParameters($route, $brand);
+
+        if ($parameters !== null) {
+            $urls->push(dryRunUrl($route, [...$parameters, ...dryRunQueryDefaults($route)], $host));
+        }
+    }
+
+    $rendered = 0;
+
+    foreach ($urls->unique() as $url) {
+        $response = dryRunVisit($this, null, $url);
+
+        if ($response->getStatusCode() === 200 && str_contains((string) $response->getContent(), 'data-page="app"')) {
+            $rendered++;
+        }
+    }
+
+    // A walk that reached no page proves nothing; the public site alone has
+    // a dozen.
+    expect($rendered)->toBeGreaterThanOrEqual(8);
+
+    if (dryRunSsrIsUp()) {
+        expect(dryRunSsrWatch()->getArrayCopy())->toBe([]);
+    }
 })->with(['sxlan', 'xpertise']);
