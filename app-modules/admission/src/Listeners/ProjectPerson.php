@@ -24,9 +24,14 @@ final class ProjectPerson
 {
     public function handle(UserRegistered|UserProfileUpdated $event): void
     {
-        Person::query()->updateOrCreate(
-            ['id' => $event->userId],
-            ['display_name' => $event->displayName, 'username' => $event->username, 'email' => $event->email],
-        );
+        $attributes = ['display_name' => $event->displayName, 'username' => $event->username, 'email' => $event->email];
+
+        // Only the profile event carries the handles (#655): a registration
+        // leaves a row's existing ones alone.
+        if ($event instanceof UserProfileUpdated) {
+            $attributes['social_links'] = $event->socialLinks;
+        }
+
+        Person::query()->updateOrCreate(['id' => $event->userId], $attributes);
     }
 }

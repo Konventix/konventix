@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Admission\Labels;
+
+use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\BadgeSetting;
+use Konventix\Admission\Models\Person;
+use Konventix\Admission\Models\RegistrationSummary;
+use Konventix\Admission\Support\SeatWording;
+use Konventix\Admission\Support\TicketSeats;
+use Konventix\Platform\Brands\BrandUrl;
+use Konventix\Platform\Locales\LocaleResolver;
+use Konventix\Platform\Locales\Locales;
+use Konventix\Platform\Models\Brand;
+
+/**
+ * Turns an admission and its holder's badge settings into what the label
+ * shows (#655, D-BDG-03, D-BDG-09). Everything comes from Admission's own
+ * read models (ADR-0004): the holder's `Person`, the registration summary's
+ * ticket type, the seat the ticket itself shows.
+ *
+ * **The QR target is built from the brand's host, not from Community.**
+ * Admission must not import Community (ADR-0004), and `/u/{username}` is a
+ * fixed public path of the profile page (ADR-0051/0052), so the URL is the
+ * brand's origin (`BrandUrl`) plus that path. A brand without a host has no
+ * QR.
+ *
+ * The ticket type of a crew admission (a role, no registration, D-STF-01) is
+ * its role and is always shown (D-BDG-09). The words (seat) are the holder's
+ * own language.
+ */
+final class BadgeFieldsResolver
+{
+    public function __construct(
+        private readonly TicketSeats $seats,
+        private readonly BrandUrl $brandUrl,
+        private readonly LocaleResolver $localeResolver,
+        private readonly Locales $locales,
+    ) {}
+
+    /**
+     * What the holder chose, or the defaults when they never did or the
+     * holder has changed since (settings reset with the holder).
+     */
+    public function selectionFor(Admission $admission): BadgeFieldSelection
+    {
+        $setting = BadgeSetting::withoutBrandScope()->where('admission_id', $admission->id)->first();
+
+        $selection = $setting !== null && $setting->holder_user_id === $admission->holder_user_id
+            ? BadgeFieldSelection::fromArray($setting->fields)
+            : BadgeFieldSelection::defaults();
+
+        return $this->isCrew($admission) ? $selection->withTicketTypeForced() : $selection;
+    }
+
+    public function isCrew(Admission $admission): bool
+    {
+        return $admission->registration_id === null;
+    }
+
+    public function resolve(Admission $admission, ?BadgeFieldSelection $selection = null): BadgeFields
+    {
+        $selection ??= $this->selectionFor($admission);
+        $person = $admission->holder_user_id === null ? null : Person::query()->find($admission->holder_user_id);
+        $username = $person?->username;
+        $locale = $this->localeResolver->forUserId($admission->holder_user_id ?? $admission->buyer_user_id, $admission->brand_id);
+
+        return $this->locales->within($locale, function () use ($admission, $selection, $person, $username): BadgeFields {
+            $seat = $selection->seat ? $this->seatOf($admission) : null;
+
+            return new BadgeFields(
+                username: $selection->username && $username !== null && $username !== '' ? $username : null,
+                name: $selection->name ? ($person?->display_name ?: null) : null,
+                seat: $seat,
+                seatLine: $seat === null ? null : (str_contains($seat, ',') || str_contains($seat, '–') ? $seat : (string) __('Seat :seat', ['seat' => $seat])),
+                ticketType: $selection->ticketType ? $this->ticketTypeOf($admission) : null,
+                socialHandles: $selection->socialHandles ? $this->handlesOf($person) : [],
+                qrUrl: $this->qrUrlFor($admission->brand_id, $username),
+            );
+        });
+    }
+
+    public function ticketTypeOf(Admission $admission): ?string
+    {
+        $name = null;
+
+        if ($admission->registration_id !== null) {
+            $name = RegistrationSummary::withoutBrandScope()
+                ->where('brand_id', $admission->brand_id)
+                ->where('registration_id', $admission->registration_id)
+                ->value('type_name');
+        }
+
+        $label = $name ?? str_replace('_', ' ', $admission->role);
+
+        return $label === '' ? null : $label;
+    }
+
+    private function seatOf(Admission $admission): ?string
+    {
+        $fact = $this->seats->facts([$admission])[$admission->id] ?? null;
+
+        return $fact === null ? null : SeatWording::of($fact['rowLabel'], $fact['placeLabel']);
+    }
+
+    /**
+     * @return list<array{network: string, handle: string}>
+     */
+    private function handlesOf(?Person $person): array
+    {
+        if ($person === null) {
+            return [];
+        }
+
+        $handles = [];
+
+        foreach ($person->social_links ?? [] as $network => $handle) {
+            if ($handle !== '') {
+                $handles[] = ['network' => (string) $network, 'handle' => $handle];
+            }
+        }
+
+        return $handles;
+    }
+
+    /**
+     * The profile `/u/{username}` on the brand's host; null without a
+     * username or a host. Always built, whatever the field switches say: the
+     * QR shows automatically when a username exists.
+     */
+    public function qrUrlFor(string $brandId, ?string $username): ?string
+    {
+        if ($username === null || $username === '') {
+            return null;
+        }
+
+        $brand = Brand::query()->find($brandId);
+        $base = $brand === null ? null : $this->brandUrl->baseFor($brand);
+
+        return $base === null ? null : rtrim($base, '/').'/u/'.rawurlencode($username);
+    }
+}

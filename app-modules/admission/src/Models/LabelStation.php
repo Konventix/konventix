@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Admission\Models;
+
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use Konventix\Platform\Models\Concerns\BelongsToBrand;
+use SensitiveParameter;
+
+/**
+ * One enrolled label printer station (#655, D-BDG-02): a Raspberry Pi that
+ * pulls print jobs. Hashed bearer token, shown once, like `EntranceDevice`
+ * (ADR-0033) but a class of its own: a station receives personal data, an
+ * entrance device never does.
+ *
+ * @property string $id
+ * @property string $brand_id
+ * @property string $event_id
+ * @property string|null $checkpoint_id
+ * @property string $label
+ * @property string $token_hash
+ * @property int $rotate
+ * @property Carbon|null $last_seen_at
+ * @property Carbon|null $revoked_at
+ * @property Carbon|null $expires_at
+ * @property string|null $created_by_user_id
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ */
+class LabelStation extends Model
+{
+    use BelongsToBrand;
+    use HasUlids;
+
+    /** Recognisable in a config file or a leaked log. */
+    public const string TOKEN_PREFIX = 'kls_';
+
+    protected $table = 'admission_label_stations';
+
+    protected $fillable = [
+        'event_id',
+        'checkpoint_id',
+        'label',
+        'token_hash',
+        'rotate',
+        'last_seen_at',
+        'revoked_at',
+        'expires_at',
+        'created_by_user_id',
+    ];
+
+    public static function hashToken(#[SensitiveParameter] string $plainToken): string
+    {
+        return hash('sha256', $plainToken);
+    }
+
+    /**
+     * @return BelongsTo<Checkpoint, $this>
+     */
+    public function checkpoint(): BelongsTo
+    {
+        return $this->belongsTo(Checkpoint::class);
+    }
+
+    public function isRevoked(): bool
+    {
+        return $this->revoked_at !== null;
+    }
+
+    public function isUsableAt(CarbonInterface $at): bool
+    {
+        if ($this->isRevoked()) {
+            return false;
+        }
+
+        return $this->expires_at === null || $this->expires_at->greaterThan($at);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'rotate' => 'integer',
+            'last_seen_at' => 'datetime',
+            'revoked_at' => 'datetime',
+            'expires_at' => 'datetime',
+        ];
+    }
+}
