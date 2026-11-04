@@ -8,7 +8,6 @@ use BackedEnum;
 use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
-use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Enums\Permission;
@@ -16,6 +15,7 @@ use Konventix\Admission\Events\LabelReprintRequested;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
+use Konventix\Admission\Support\EvaluateAdmissionValidity;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -55,9 +55,11 @@ final class RequestLabelReprint implements AuthorizesRows, AuthorizingAction
             ]);
         }
 
-        // The same states the attendee list offers the action for: a revoked or
-        // expired ticket gets no badge, whatever the client posts.
-        if (! in_array($admission->state, [AdmissionState::Issued, AdmissionState::Assigned], true)) {
+        // A revoked or expired ticket gets no badge, whatever the client posts.
+        // The single validity authority decides, so a crew badge outside its
+        // shift window (#134) is refused like a revoked one (D-BDG-09: crew
+        // wear the same badge as visitors).
+        if (! (new EvaluateAdmissionValidity)->handle($admission)) {
             throw ValidationException::withMessages([
                 'stationId' => __('Only a valid ticket can have its label printed.'),
             ]);

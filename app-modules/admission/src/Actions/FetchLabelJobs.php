@@ -6,7 +6,9 @@ namespace Konventix\Admission\Actions;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\LabelJobStatus;
+use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -36,6 +38,18 @@ final class FetchLabelJobs implements AuthorizesRows, AuthorizingAction
                 ->where('label_station_id', $station->id)
                 ->whereIn('status', [LabelJobStatus::Pending, LabelJobStatus::Fetched])
                 ->where('created_at', '<=', now()->subMinutes(LabelJob::EXPIRES_AFTER_MINUTES))
+                ->update(['status' => LabelJobStatus::Expired, 'expired_at' => now()]);
+
+            // A badge for someone whose admission was revoked after the job was
+            // queued (a released crew shift, a cancelled registration) is never
+            // handed to the printer (#134).
+            LabelJob::withoutBrandScope()
+                ->where('label_station_id', $station->id)
+                ->whereIn('status', [LabelJobStatus::Pending, LabelJobStatus::Fetched])
+                ->whereIn('admission_id', Admission::withoutBrandScope()
+                    ->select('id')
+                    ->where('event_id', $station->event_id)
+                    ->where('state', AdmissionState::Revoked->value))
                 ->update(['status' => LabelJobStatus::Expired, 'expired_at' => now()]);
 
             $jobs = LabelJob::withoutBrandScope()

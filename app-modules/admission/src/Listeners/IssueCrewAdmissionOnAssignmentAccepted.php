@@ -38,6 +38,9 @@ final class IssueCrewAdmissionOnAssignmentAccepted
             brandId: $event->brandId,
             userId: $event->userId,
             role: $event->role,
+            shiftId: $event->shiftId,
+            startsAt: $event->startsAt,
+            endsAt: $event->endsAt,
         );
     }
 }
