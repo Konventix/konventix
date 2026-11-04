@@ -6,6 +6,7 @@ namespace Konventix\Competition\Actions\Concerns;
 
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Data\CompetitionData;
+use Konventix\Competition\Data\GrandPrixSettings;
 use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
@@ -83,6 +84,31 @@ trait GuardsCompetitionIdentity
             throw ValidationException::withMessages([
                 'stageFormat' => __('No stage format is known under that name.'),
             ]);
+        }
+
+        $this->guardGrandPrixSettings($data->stageFormat, $data->stageSettings, 'stageSettings');
+    }
+
+    /**
+     * A Grand Prix stage's ruleset has to be one a field can race under
+     * (D-CMP-52, `GrandPrixSettings::errors()`); other formats keep the
+     * forgiving reading they always had.
+     *
+     * @param  array<string, mixed>|null  $settings
+     */
+    private function guardGrandPrixSettings(string $format, ?array $settings, string $prefix): void
+    {
+        if ($format !== StageFormat::GrandPrix->value) {
+            return;
+        }
+
+        $errors = GrandPrixSettings::errors($settings);
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages(array_combine(
+                array_map(static fn (string $key): string => $prefix === 'settings' ? $key : $prefix.substr($key, strlen('settings')), array_keys($errors)),
+                array_values($errors),
+            ));
         }
     }
 }

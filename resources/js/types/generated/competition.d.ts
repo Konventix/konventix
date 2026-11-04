@@ -847,6 +847,9 @@ declare namespace Konventix {
                 | 'disqualified';
             export type GameServerResultMode =
                 'automatic' | 'sides_confirm' | 'desk_confirm' | 'off';
+            export type GrandPrixLobbyDraw = 'seeded' | 'random' | 'standings';
+            export type GrandPrixLobbyMode = 'fixed' | 'reshuffled';
+            export type GrandPrixResultUnit = 'placement' | 'cup_points';
             export type LeaderboardAggregate = 'best' | 'sum' | 'average';
             export type LeaderboardDirection = 'higher' | 'lower';
             export type LinkedProvider = 'steam' | 'discord';
@@ -911,6 +914,7 @@ declare namespace Konventix {
                 | 'round_robin'
                 | 'group_stage'
                 | 'swiss'
+                | 'grand_prix'
                 | 'leaderboard';
             export type TeamRole = 'captain' | 'member';
             export type WithdrawalReason =

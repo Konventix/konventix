@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
@@ -33,6 +34,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 final class AddStage implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
+    use GuardsCompetitionIdentity;
     use GuardsCompetitionLifecycle;
 
     public function __construct(
@@ -78,8 +80,22 @@ final class AddStage implements AuthorizesRows, AuthorizingAction
                     ]);
                 }
 
-                $previous->forceFill(['advance_count' => $data->advanceCount])->save();
+                // A Grand Prix hands on k per lobby plus its fill-ups
+                // (D-CMP-55); `advance_count` mirrors that for the board's
+                // field estimate, from the field it holds or will hold.
+                $advance = $data->advanceCount;
+
+                if ($previous->isGrandPrix() && $previous->grandPrixSettings()->advancePerLobby + $previous->grandPrixSettings()->advanceFill > 0) {
+                    $field = $previous->isGenerated()
+                        ? count($previous->drawn_entrant_ids ?? [])
+                        : (int) $locked->max_entrants;
+                    $advance = $field > 0 ? $previous->grandPrixSettings()->advanceCount($field) : $advance;
+                }
+
+                $previous->forceFill(['advance_count' => $advance])->save();
             }
+
+            $this->guardGrandPrixSettings($data->format, $data->settings, 'settings');
 
             $stage = new Stage;
             $stage->forceFill([

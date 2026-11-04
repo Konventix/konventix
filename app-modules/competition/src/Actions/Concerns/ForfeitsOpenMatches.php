@@ -6,6 +6,7 @@ namespace Konventix\Competition\Actions\Concerns;
 
 use Konventix\Competition\Actions\AdvanceBracket;
 use Konventix\Competition\Actions\CalculateStandings;
+use Konventix\Competition\Actions\DrawNextRace;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\StageFormat;
@@ -82,6 +83,35 @@ trait ForfeitsOpenMatches
             $scores = [];
             $winnerId = null;
 
+            // A Grand Prix race is not a duel (D-CMP-52): the retired driver
+            // just leaves the lobby and the others race on. Only a lobby left
+            // with one driver or none is over, and its last driver takes the
+            // win (ADR-0097).
+            if ($this->isGrandPrixMatch($match)) {
+                MatchSlot::withoutBrandScope()
+                    ->where('brand_id', $match->brand_id)
+                    ->where('competition_match_id', $match->id)
+                    ->where('entrant_id', $entrantId)
+                    ->update(['entrant_id' => null]);
+
+                $sides = array_values(array_filter($sides, static fn (string $sideId): bool => $sideId !== $entrantId));
+
+                if (count($sides) >= 2) {
+                    continue;
+                }
+
+                $this->closeDispute($match, $sides[0] ?? null, null, __('A team is no longer in the tournament; the match is decided by forfeit.'));
+
+                $winnerId = $sides[0] ?? null;
+                $scores = $winnerId === null ? [] : [$winnerId => $this->stageOf($match)?->grandPrixSettings()->scoresPlacements() ? 1 : 0];
+
+                app(RecordMatchResult::class)->handle($match, $scores, $winnerId);
+
+                $forfeited[] = $match->id;
+
+                continue;
+            }
+
             foreach ($sides as $sideId) {
                 $isForfeiting = $sideId === $entrantId;
                 $scores[$sideId] = $isForfeiting ? 0 : 1;
@@ -103,6 +133,16 @@ trait ForfeitsOpenMatches
         }
 
         return $forfeited;
+    }
+
+    private function stageOf(CompetitionMatch $match): ?Stage
+    {
+        return $match->stage_id === null ? null : Stage::withoutBrandScope()->whereKey($match->stage_id)->first();
+    }
+
+    private function isGrandPrixMatch(CompetitionMatch $match): bool
+    {
+        return $this->stageOf($match)?->isGrandPrix() === true;
     }
 
     /**
@@ -147,6 +187,9 @@ trait ForfeitsOpenMatches
 
         foreach ($stages as $stage) {
             app(CalculateStandings::class)->handle($stage);
+
+            // A retirement can be what finishes a reshuffled Grand Prix race.
+            app(DrawNextRace::class)->handle($stage);
         }
     }
 

@@ -12,7 +12,7 @@ namespace Konventix\Competition\Enums;
  * competition is one or more stages, and each stage names the engine that
  * runs it.
  *
- * Five of the six generate a bracket and are registered with `FormatRegistry`
+ * Six of the seven generate a bracket and are registered with `FormatRegistry`
  * (ADR-0019). `Leaderboard` deliberately is not: a leaderboard stage has **no
  * matches at all** (§7.2), only scored entries, so there is nothing for a
  * generator to plan and nothing for `GenerateBracket` to write. That is why
@@ -27,6 +27,13 @@ enum StageFormat: string
     case RoundRobin = 'round_robin';
     case GroupStage = 'group_stage';
     case Swiss = 'swiss';
+
+    /**
+     * Races with n drivers per heat, scored by a points table (D-CMP-52,
+     * ADR-0097): a match with n slots instead of two sides, a table summing
+     * every race, a field that shrinks from stage to stage.
+     */
+    case GrandPrix = 'grand_prix';
 
     /**
      * Scored entries instead of matches (§7.2): a best time, a points total
@@ -55,6 +62,7 @@ enum StageFormat: string
             self::RoundRobin => __('Round robin'),
             self::GroupStage => __('Group stage'),
             self::Swiss => __('Swiss'),
+            self::GrandPrix => __('Grand Prix'),
             self::Leaderboard => __('Leaderboard'),
         };
     }

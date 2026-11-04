@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Actions\Concerns;
 
 use Konventix\Competition\Actions\AdvanceBracket;
+use Konventix\Competition\Actions\DrawNextRace;
 use Konventix\Competition\Actions\ForfeitRetiredEntrants;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Enums\MatchState;
@@ -13,6 +14,9 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Standings\MatchSide;
+use Konventix\Competition\Standings\RaceResult;
 
 /**
  * The three things that always happen together once a head-to-head result is
@@ -37,6 +41,7 @@ trait SettlesAMatch
 {
     use ClosesADispute;
     use GuardsMatchOutcome;
+    use ReadsRaceResults;
     use RecomputesStageStandings;
 
     /**
@@ -63,6 +68,13 @@ trait SettlesAMatch
         ?string $winnerEntrantId,
         ?string $recordedByUserId = null,
     ): CompetitionMatch {
+        // A race has no winner to name: place one is read off the line
+        // (`ReadsRaceResults`), whatever a stale form sent along.
+        if ($this->raceRulesOf($match) !== null) {
+            $this->guardRaceLineIsValid($match, $scoresByPosition);
+            $winnerEntrantId = $this->winnerFromScores($match, $scoresByPosition);
+        }
+
         $this->guardWinnerIsASide($match, $winnerEntrantId, $this->entrantIdsByPosition($match));
         $this->guardDrawIsPossible($match, $winnerEntrantId);
 
@@ -84,7 +96,24 @@ trait SettlesAMatch
 
         $this->recomputeStandings($settled);
 
+        // The last race of a reshuffled Grand Prix round draws the next one.
+        $this->drawNextRaceAfter($settled);
+
         return $settled->refresh();
+    }
+
+    private function drawNextRaceAfter(CompetitionMatch $match): void
+    {
+        if ($match->stage_id === null) {
+            return;
+        }
+
+        /** @var Stage|null $stage */
+        $stage = Stage::withoutBrandScope()->whereKey($match->stage_id)->first();
+
+        if ($stage?->isGrandPrix() === true) {
+            app(DrawNextRace::class)->handle($stage);
+        }
     }
 
     /**
@@ -147,6 +176,21 @@ trait SettlesAMatch
     protected function winnerFromScores(CompetitionMatch $match, array $scoresByPosition): ?string
     {
         $entrants = $this->entrantIdsByPosition($match);
+
+        $rules = $this->raceRulesOf($match);
+
+        if ($rules !== null) {
+            $sides = [];
+
+            foreach ($scoresByPosition as $position => $score) {
+                if (isset($entrants[$position])) {
+                    $sides[] = new MatchSide($entrants[$position], $score);
+                }
+            }
+
+            return RaceResult::winner($sides, $rules);
+        }
+
         $best = null;
         $leaders = [];
 

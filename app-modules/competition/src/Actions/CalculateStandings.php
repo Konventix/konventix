@@ -9,6 +9,7 @@ use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
@@ -80,7 +81,7 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
                     // cannot reveal: a half-played bracket and a finished one
                     // look the same to a calculator that only sees results.
                     'final_round' => $this->finalRound($stage),
-                ]),
+                ], $stage->isGrandPrix() ? ['_lobbies' => $this->lobbies($stage)] : []),
             );
 
         $this->persist($stage, $entries);
@@ -150,10 +151,44 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
                 sides: $sides,
                 bracket: $match->bracket,
                 winnerEntrantId: $match->winner_entrant_id,
+                position: $match->position,
             );
         }
 
         return $outcomes;
+    }
+
+    /**
+     * Which lobby each driver of a fixed Grand Prix stage races in, read from
+     * every match of the stage including those not raced yet, so the table
+     * names the lobbies from the first minute (D-CMP-54).
+     *
+     * @return array<string, int> entrant ULID => lobby position
+     */
+    private function lobbies(Stage $stage): array
+    {
+        $lobbies = [];
+
+        $slots = MatchSlot::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
+            ->whereNotNull('entrant_id')
+            ->whereIn('competition_match_id', CompetitionMatch::withoutBrandScope()
+                ->select('id')
+                ->where('brand_id', $stage->brand_id)
+                ->where('stage_id', $stage->id)
+                ->where('round', 1))
+            ->get(['competition_match_id', 'entrant_id']);
+
+        $positions = CompetitionMatch::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
+            ->whereIn('id', $slots->pluck('competition_match_id'))
+            ->pluck('position', 'id');
+
+        foreach ($slots as $slot) {
+            $lobbies[(string) $slot->entrant_id] = (int) $positions[$slot->competition_match_id];
+        }
+
+        return $lobbies;
     }
 
     private function finalRound(Stage $stage): int
@@ -182,10 +217,16 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
             ? $this->field->seedableStates($stage)
             : [EntrantState::Registered->value, EntrantState::CheckedIn->value];
 
+        // A Grand Prix table ranks the stage's own field: the drivers it was
+        // drawn from, not everybody who is entered in the competition — the
+        // second stage of a tournament holds twelve of twenty-four.
+        $field = $stage->isGrandPrix() ? array_map(strval(...), $stage->drawn_entrant_ids ?? []) : null;
+
         return array_values(Entrant::withoutBrandScope()
             ->where('brand_id', $stage->brand_id)
             ->where('competition_id', $stage->competition_id)
             ->whereIn('state', $states)
+            ->when($field !== null, fn ($query) => $query->whereIn('id', $field))
             ->orderByRaw('seed IS NULL')
             ->orderBy('seed')
             ->orderBy('created_at')

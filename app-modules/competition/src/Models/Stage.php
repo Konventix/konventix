@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Konventix\Competition\Data\GrandPrixSettings;
 use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Database\Factories\StageFactory;
 use Konventix\Competition\Enums\StageEntrySource;
@@ -91,6 +92,22 @@ class Stage extends Model
     public function isLeaderboard(): bool
     {
         return $this->format === StageFormat::Leaderboard->value;
+    }
+
+    /**
+     * Whether this stage runs races with n drivers (D-CMP-52, ADR-0097).
+     */
+    public function isGrandPrix(): bool
+    {
+        return $this->format === StageFormat::GrandPrix->value;
+    }
+
+    /**
+     * This stage's Grand Prix ruleset, defaults filled in (ADR-0009).
+     */
+    public function grandPrixSettings(): GrandPrixSettings
+    {
+        return GrandPrixSettings::ofStageSettings($this->settings);
     }
 
     /**

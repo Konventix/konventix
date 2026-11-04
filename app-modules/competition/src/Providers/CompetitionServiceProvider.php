@@ -34,6 +34,7 @@ use Konventix\Competition\Board\Events\MatchStarted;
 use Konventix\Competition\Board\Listeners\RefreshBoard;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Formats\DoubleEliminationGenerator;
+use Konventix\Competition\Brackets\Formats\GrandPrixGenerator;
 use Konventix\Competition\Brackets\Formats\GroupStageGenerator;
 use Konventix\Competition\Brackets\Formats\RoundRobinGenerator;
 use Konventix\Competition\Brackets\Formats\SingleEliminationGenerator;
@@ -99,6 +100,7 @@ use Konventix\Competition\Seeding\RandomSeedSource;
 use Konventix\Competition\Seeding\SeedSourceRegistry;
 use Konventix\Competition\Seeding\SignupField;
 use Konventix\Competition\Standings\Calculators\DoubleEliminationStandingsCalculator;
+use Konventix\Competition\Standings\Calculators\GrandPrixStandingsCalculator;
 use Konventix\Competition\Standings\Calculators\GroupStandingsCalculator;
 use Konventix\Competition\Standings\Calculators\PointsStandingsCalculator;
 use Konventix\Competition\Standings\Calculators\SingleEliminationStandingsCalculator;
@@ -352,6 +354,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             $registry->register(new RoundRobinGenerator);
             $registry->register(new SwissGenerator);
             $registry->register(new GroupStageGenerator);
+            $registry->register(new GrandPrixGenerator);
 
             return $registry;
         });
@@ -364,6 +367,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             $registry->register(new PointsStandingsCalculator);
             $registry->register(new SwissStandingsCalculator);
             $registry->register(new GroupStandingsCalculator);
+            $registry->register(new GrandPrixStandingsCalculator);
 
             return $registry;
         });

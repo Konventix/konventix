@@ -7,6 +7,7 @@ namespace Konventix\Competition\Board\Estimation;
 use Konventix\Competition\Brackets\FormatRegistry;
 use Konventix\Competition\Brackets\Formats\DoubleEliminationGenerator;
 use Konventix\Competition\Brackets\Formats\SwissGenerator;
+use Konventix\Competition\Data\GrandPrixSettings;
 use Konventix\Competition\Enums\StageFormat;
 
 /**
@@ -37,6 +38,10 @@ final class RoundShapeReader
             return $this->swiss($settings, $entrantCount);
         }
 
+        if ($format === StageFormat::GrandPrix) {
+            return $this->grandPrix($settings, $entrantCount);
+        }
+
         $generator = $this->formats->get($format->value);
         $placeholders = array_map(static fn (int $i): string => 'p'.$i, range(1, $entrantCount));
         $plan = $generator->generate($placeholders, array_merge($generator->defaults(), $settings));
@@ -62,7 +67,38 @@ final class RoundShapeReader
             return $fieldSize < 2 ? [] : $this->swiss($settings, $fieldSize);
         }
 
+        if ($format === StageFormat::GrandPrix) {
+            return $fieldSize < 2 ? [] : $this->grandPrix($settings, $fieldSize);
+        }
+
         return $this->shape($matches);
+    }
+
+    /**
+     * A Grand Prix always holds `races` rounds of one race per lobby, drawn up
+     * front or, for a reshuffled stage, one round at a time (D-CMP-54).
+     *
+     * @param  array<string, mixed>  $settings
+     * @return list<RoundShape>
+     */
+    private function grandPrix(array $settings, int $entrantCount): array
+    {
+        $rules = GrandPrixSettings::ofStageSettings($settings);
+        $shapes = [];
+
+        for ($round = 1; $round <= $rules->races; $round++) {
+            $shapes[] = new RoundShape(
+                key: RoundShape::keyFor(null, $round),
+                bracket: null,
+                brackets: [null],
+                round: $round,
+                wave: $round,
+                matchCount: $rules->lobbyCount($entrantCount),
+                distanceFromFinal: $rules->races - $round,
+            );
+        }
+
+        return $shapes;
     }
 
     /**
