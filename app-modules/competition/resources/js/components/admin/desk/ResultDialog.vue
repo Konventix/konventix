@@ -191,9 +191,7 @@ function submit(): void {
                         v-model.number="form.scores[String(side.position)]"
                         type="number"
                         :min="
-                            props.grandPrix?.resultUnit === 'placement'
-                                ? 1
-                                : 0
+                            props.grandPrix?.resultUnit === 'placement' ? 1 : 0
                         "
                         :max="
                             props.grandPrix?.resultUnit === 'placement'

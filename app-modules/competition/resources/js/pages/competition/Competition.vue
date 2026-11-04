@@ -181,7 +181,10 @@ async function select(tab: Tab, focus = false): Promise<void> {
                 <span v-if="stage.current" class="text-xs text-text-muted">
                     ({{ $t('running') }})
                 </span>
-                <span v-else-if="!stage.started" class="text-xs text-text-muted">
+                <span
+                    v-else-if="!stage.started"
+                    class="text-xs text-text-muted"
+                >
                     ({{ $t('not started') }})
                 </span>
             </Link>
@@ -277,10 +280,7 @@ async function select(tab: Tab, focus = false): Promise<void> {
 
             <template v-if="props.page.competition.format === 'leaderboard'">
                 <ScoreEntryForm
-                    v-if="
-                        props.page.viewer.canSubmitScore &&
-                        shownIsCurrent
-                    "
+                    v-if="props.page.viewer.canSubmitScore && shownIsCurrent"
                     :competition="props.page.competition"
                     :entrant-id="props.page.viewer.entrantId"
                 />

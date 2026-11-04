@@ -18,7 +18,10 @@ const props = defineProps<{
 }>();
 
 const races = computed(() => {
-    const byRound = new Map<number, Konventix.Competition.Data.BracketMatchData[]>();
+    const byRound = new Map<
+        number,
+        Konventix.Competition.Data.BracketMatchData[]
+    >();
 
     for (const match of props.matches) {
         byRound.set(match.round, [...(byRound.get(match.round) ?? []), match]);
@@ -67,21 +70,42 @@ function href(matchId: string): string {
                             :href="href(match.id)"
                             class="font-medium text-text underline-offset-4 hover:underline"
                         >
-                            {{ $t('Lobby :name', { name: lobbyLetter(match.position) }) }}
+                            {{
+                                $t('Lobby :name', {
+                                    name: lobbyLetter(match.position),
+                                })
+                            }}
                         </Link>
                         <span class="text-text-muted">
-                            {{ match.disputed ? $t('In dispute') : matchStateLabel(match.state) }}
+                            {{
+                                match.disputed
+                                    ? $t('In dispute')
+                                    : matchStateLabel(match.state)
+                            }}
                         </span>
                     </header>
-                    <ol v-if="match.state === 'finished'" class="flex flex-col gap-0.5">
+                    <ol
+                        v-if="match.state === 'finished'"
+                        class="flex flex-col gap-0.5"
+                    >
                         <li
-                            v-for="row in finishingOrder(match.sides, props.grandPrix)"
+                            v-for="row in finishingOrder(
+                                match.sides,
+                                props.grandPrix,
+                            )"
                             :key="row.position"
                             class="flex justify-between gap-2"
                         >
-                            <span>{{ placeText(row.place) }}. {{ row.teamName }}</span>
-                            <span class="tabular-nums text-text-muted">
-                                {{ row.points === null ? $t('DNF') : `${row.points} ${$t('pts')}` }}
+                            <span
+                                >{{ placeText(row.place) }}.
+                                {{ row.teamName }}</span
+                            >
+                            <span class="text-text-muted tabular-nums">
+                                {{
+                                    row.points === null
+                                        ? $t('DNF')
+                                        : `${row.points} ${$t('pts')}`
+                                }}
                             </span>
                         </li>
                     </ol>

@@ -38,7 +38,9 @@ const props = defineProps<{
 }>();
 
 const fixed = computed(() => props.grandPrix.lobbyMode === 'fixed');
-const lobbies = computed(() => (fixed.value ? lobbyTables(props.standings) : []));
+const lobbies = computed(() =>
+    fixed.value ? lobbyTables(props.standings) : [],
+);
 
 /** The drivers level across a cut, grouped by the placement they share. */
 const ties = computed(() => {
@@ -76,7 +78,10 @@ function move(tie: Standing[], index: number, by: number): void {
 }
 
 function nameOf(entrantId: string): string {
-    return props.standings.find((row) => row.entrantId === entrantId)?.teamName ?? '—';
+    return (
+        props.standings.find((row) => row.entrantId === entrantId)?.teamName ??
+        '—'
+    );
 }
 
 function save(tie: Standing[]): void {
@@ -125,7 +130,9 @@ function save(tie: Standing[]): void {
                     :key="row.entrantId"
                     :data-advance="row.advance ?? undefined"
                 >
-                    <TableCell><TableNumber :value="row.placement" /></TableCell>
+                    <TableCell
+                        ><TableNumber :value="row.placement"
+                    /></TableCell>
                     <TableCell>{{ row.teamName }}</TableCell>
                     <TableCell v-if="fixed">{{ row.group ?? '' }}</TableCell>
                     <TableCell><TableNumber :value="row.wins" /></TableCell>
@@ -133,7 +140,11 @@ function save(tie: Standing[]): void {
                     <TableCell>
                         <Badge
                             v-if="advanceLabel(row.advance)"
-                            :variant="row.advance === 'tie' ? 'destructive' : 'outline'"
+                            :variant="
+                                row.advance === 'tie'
+                                    ? 'destructive'
+                                    : 'outline'
+                            "
                         >
                             {{ advanceLabel(row.advance) }}
                         </Badge>
@@ -186,7 +197,9 @@ function save(tie: Standing[]): void {
                 </li>
             </ol>
             <div>
-                <Button type="submit" size="sm">{{ $t('Decide this order') }}</Button>
+                <Button type="submit" size="sm">{{
+                    $t('Decide this order')
+                }}</Button>
             </div>
         </form>
         <InputError :message="error" role="alert" />
@@ -209,12 +222,17 @@ function save(tie: Standing[]): void {
                         </TableRow>
                     </TableHeader>
                     <TableBody>
-                        <TableRow v-for="row in table.rows" :key="row.entrantId">
+                        <TableRow
+                            v-for="row in table.rows"
+                            :key="row.entrantId"
+                        >
                             <TableCell>
                                 <TableNumber :value="row.lobbyPlace" />
                             </TableCell>
                             <TableCell>{{ row.teamName }}</TableCell>
-                            <TableCell><TableNumber :value="row.points" /></TableCell>
+                            <TableCell
+                                ><TableNumber :value="row.points"
+                            /></TableCell>
                         </TableRow>
                     </TableBody>
                 </Table>

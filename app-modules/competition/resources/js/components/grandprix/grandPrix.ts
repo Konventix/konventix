@@ -84,7 +84,10 @@ export function finishingOrder(
     return rows;
 }
 
-export type LobbyTable = { lobby: string; rows: (Standing & { lobbyPlace: number })[] };
+export type LobbyTable = {
+    lobby: string;
+    rows: (Standing & { lobbyPlace: number })[];
+};
 
 /**
  * The table of every lobby of a fixed stage, best first. A driver's lobby

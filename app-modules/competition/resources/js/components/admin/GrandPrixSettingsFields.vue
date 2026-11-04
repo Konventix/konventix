@@ -47,12 +47,19 @@ const value = computed(() => ({ ...defaults(), ...(props.modelValue ?? {}) }));
 
 onMounted(() => {
     if (props.modelValue?.lobby_size === undefined) {
-        emit('update:modelValue', { ...(props.modelValue ?? {}), ...defaults() });
+        emit('update:modelValue', {
+            ...(props.modelValue ?? {}),
+            ...defaults(),
+        });
     }
 });
 
 function patch(changes: Record<string, any>): void {
-    emit('update:modelValue', { ...(props.modelValue ?? {}), ...value.value, ...changes });
+    emit('update:modelValue', {
+        ...(props.modelValue ?? {}),
+        ...value.value,
+        ...changes,
+    });
 }
 
 function asNumber(raw: string | number | null): number {
@@ -62,7 +69,11 @@ function asNumber(raw: string | number | null): number {
 }
 
 function tableFor(preset: string, size: number): number[] {
-    return preset === 'mario_kart_8' ? MARIO_KART_8 : preset === 'f1' ? F1 : linear(size);
+    return preset === 'mario_kart_8'
+        ? MARIO_KART_8
+        : preset === 'f1'
+          ? F1
+          : linear(size);
 }
 
 function setLobbySize(raw: string | number | null): void {
@@ -72,7 +83,9 @@ function setLobbySize(raw: string | number | null): void {
     patch({
         lobby_size: size,
         // A linear table follows the lobby; a template or a hand-made one stays.
-        ...(preset === 'linear' && size >= 2 && size <= 16 ? { points_table: linear(size) } : {}),
+        ...(preset === 'linear' && size >= 2 && size <= 16
+            ? { points_table: linear(size) }
+            : {}),
     });
 }
 
@@ -83,19 +96,27 @@ function setMode(mode: string): void {
         lobby_mode: mode,
         lobby_draw:
             mode === 'fixed'
-                ? draw === 'standings' ? 'seeded' : draw
-                : draw === 'seeded' ? 'random' : draw,
+                ? draw === 'standings'
+                    ? 'seeded'
+                    : draw
+                : draw === 'seeded'
+                  ? 'random'
+                  : draw,
     });
 }
 
 function setPreset(preset: string): void {
     patch({
         points_preset: preset,
-        ...(preset === 'custom' ? {} : { points_table: tableFor(preset, value.value.lobby_size) }),
+        ...(preset === 'custom'
+            ? {}
+            : { points_table: tableFor(preset, value.value.lobby_size) }),
     });
 }
 
-const tableText = computed(() => (value.value.points_table as number[]).join(', '));
+const tableText = computed(() =>
+    (value.value.points_table as number[]).join(', '),
+);
 
 function setTable(text: string): void {
     patch({
@@ -132,7 +153,9 @@ function error(key: string): string | undefined {
         </div>
         <div class="grid gap-1">
             <Label for="gp-races">{{
-                placement ? $t('Races per stage') : $t('Grand Prix cups per stage')
+                placement
+                    ? $t('Races per stage')
+                    : $t('Grand Prix cups per stage')
             }}</Label>
             <Input
                 id="gp-races"
@@ -150,10 +173,16 @@ function error(key: string): string | undefined {
                 id="gp-unit"
                 class="h-8 px-2"
                 :model-value="value.result_unit"
-                @update:model-value="(raw) => patch({ result_unit: String(raw) })"
+                @update:model-value="
+                    (raw) => patch({ result_unit: String(raw) })
+                "
             >
-                <option value="placement">{{ $t('Placement per race') }}</option>
-                <option value="cup_points">{{ $t('Points per Grand Prix') }}</option>
+                <option value="placement">
+                    {{ $t('Placement per race') }}
+                </option>
+                <option value="cup_points">
+                    {{ $t('Points per Grand Prix') }}
+                </option>
             </NativeSelect>
             <InputError :message="error('result_unit')" />
         </div>
@@ -166,7 +195,9 @@ function error(key: string): string | undefined {
                 @update:model-value="(raw) => setMode(String(raw))"
             >
                 <option value="fixed">{{ $t('Fixed groups') }}</option>
-                <option value="reshuffled">{{ $t('Reshuffled for every race') }}</option>
+                <option value="reshuffled">
+                    {{ $t('Reshuffled for every race') }}
+                </option>
             </NativeSelect>
         </div>
         <div class="grid gap-1">
@@ -175,11 +206,17 @@ function error(key: string): string | undefined {
                 id="gp-draw"
                 class="h-8 px-2"
                 :model-value="value.lobby_draw"
-                @update:model-value="(raw) => patch({ lobby_draw: String(raw) })"
+                @update:model-value="
+                    (raw) => patch({ lobby_draw: String(raw) })
+                "
             >
-                <option v-if="!reshuffled" value="seeded">{{ $t('By seeding (snake)') }}</option>
+                <option v-if="!reshuffled" value="seeded">
+                    {{ $t('By seeding (snake)') }}
+                </option>
                 <option value="random">{{ $t('Random') }}</option>
-                <option v-if="reshuffled" value="standings">{{ $t('By current standings') }}</option>
+                <option v-if="reshuffled" value="standings">
+                    {{ $t('By current standings') }}
+                </option>
             </NativeSelect>
             <InputError :message="error('lobby_draw')" />
         </div>
@@ -198,7 +235,9 @@ function error(key: string): string | undefined {
             </NativeSelect>
         </div>
         <div v-if="placement" class="grid gap-1 sm:col-span-2">
-            <Label for="gp-table">{{ $t('Points by place, first place first') }}</Label>
+            <Label for="gp-table">{{
+                $t('Points by place, first place first')
+            }}</Label>
             <Input
                 id="gp-table"
                 :model-value="tableText"
@@ -210,24 +249,32 @@ function error(key: string): string | undefined {
             <InputError :message="error('points_table')" />
         </div>
         <div class="grid gap-1">
-            <Label for="gp-advance">{{ $t('Advancing from each lobby') }}</Label>
+            <Label for="gp-advance">{{
+                $t('Advancing from each lobby')
+            }}</Label>
             <Input
                 id="gp-advance"
                 type="number"
                 min="0"
                 :model-value="value.advance_per_lobby"
-                @update:model-value="(raw) => patch({ advance_per_lobby: asNumber(raw) })"
+                @update:model-value="
+                    (raw) => patch({ advance_per_lobby: asNumber(raw) })
+                "
             />
             <InputError :message="error('advance_per_lobby')" />
         </div>
         <div class="grid gap-1">
-            <Label for="gp-fill">{{ $t('Fill-ups from the best of the rest') }}</Label>
+            <Label for="gp-fill">{{
+                $t('Fill-ups from the best of the rest')
+            }}</Label>
             <Input
                 id="gp-fill"
                 type="number"
                 min="0"
                 :model-value="value.advance_fill"
-                @update:model-value="(raw) => patch({ advance_fill: asNumber(raw) })"
+                @update:model-value="
+                    (raw) => patch({ advance_fill: asNumber(raw) })
+                "
             />
             <InputError :message="error('advance_fill')" />
         </div>
