@@ -149,6 +149,37 @@ describe('BlockComposer reordering (#647)', () => {
         ).toBe(4);
     });
 
+    it('keeps the sort view rows usable on a phone: edit and remove move into the row menu (#647)', async () => {
+        const wrapper = mountComposer();
+        const toggle = wrapper.get('[data-test="sort-view-toggle"]');
+
+        await toggle.trigger('click');
+
+        const row = wrapper.findAll('[draggable="true"]')[1];
+        const iconButton = (label: string) =>
+            row
+                .findAll('button')
+                .find((b) => b.attributes('aria-label') === label);
+
+        // The icons are desktop-only in the sort view; the menu carries both.
+        expect(iconButton('Edit block :number')?.classes()).toContain('hidden');
+        expect(iconButton('Remove block :number')?.classes()).toContain(
+            'hidden',
+        );
+        expect(row.get('[data-test="menu-edit"]').classes()).toContain(
+            'sm:hidden',
+        );
+
+        await row.get('[data-test="menu-remove"]').trigger('click');
+        expect(lastOrder(wrapper)).toEqual(['a', 'c', 'd']);
+
+        await wrapper
+            .findAll('[draggable="true"]')[0]
+            .get('[data-test="menu-edit"]')
+            .trigger('click');
+        expect(toggle.attributes('aria-pressed')).toBe('false');
+    });
+
     it('offers no sort view for a single block', () => {
         const wrapper = mountComposer(['a']);
 

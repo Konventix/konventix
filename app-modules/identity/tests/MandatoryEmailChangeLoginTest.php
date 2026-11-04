@@ -167,6 +167,32 @@ it('swaps the address: link to the new one, mark gone, new address is the login 
         ->and($resets->first()->message->recipientEmail)->toBe('new.mail@example.test');
 });
 
+/**
+ * #648: a marked account that had confirmed its old address is changing an
+ * address, not signing up — the link says so (`SetAccountEmail`).
+ */
+it('sends the change wording when a marked account that confirmed its old address sets a new one', function (): void {
+    $this->withBrand();
+    Queue::fake();
+    $user = mandatoryEmailMarkedAccount(['email_first_verified_at' => now()->subYear()]);
+
+    $this->actingAs($user)
+        ->from(route('verification.notice'))
+        ->post(route('account-email.store'), ['email' => 'new.mail@example.test'])
+        ->assertRedirect(route('verification.notice'));
+
+    $links = Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.verify-email-change',
+    );
+    expect($links)->toHaveCount(1)
+        ->and($links->first()->message->recipientEmail)->toBe('new.mail@example.test');
+    Queue::assertNotPushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.verify-email',
+    );
+});
+
 it('refuses the marked address, whatever its case', function (string $typed): void {
     $this->withBrand();
     Queue::fake();

@@ -27,7 +27,7 @@ return new class extends Migration
      * `(notice_id, stage_position)`.
      *
      * Additive only: Support's `support_escalation_*` tables stay until AP4
-     * has moved Support onto these and 0.38.0 drops them.
+     * has moved Support onto these and 0.39.0 drops them.
      */
     public function up(): void
     {

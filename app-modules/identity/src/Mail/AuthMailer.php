@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use Konventix\Identity\Data\AccountMergedClosedMailData;
 use Konventix\Identity\Data\AccountMergedSurvivorMailData;
+use Konventix\Identity\Data\EmailChangedMailData;
 use Konventix\Identity\Data\EmailMissingNoticeData;
 use Konventix\Identity\Data\EmailUndeliverableNoticeData;
 use Konventix\Identity\Data\PasswordResetMailData;
 use Konventix\Identity\Data\RegistrationAttemptMailData;
+use Konventix\Identity\Data\VerifyEmailChangeMailData;
 use Konventix\Identity\Data\VerifyEmailMailData;
 use Konventix\Identity\Data\WelcomeMailData;
 use Konventix\Identity\Models\BrandMembership;
@@ -79,6 +81,15 @@ final class AuthMailer
      * that will validate it, and the whole send runs inside
      * `BrandContext::withBrand()` because `BrandScope` reads zero rows on the
      * admin host. A brand without a domain falls back to the ordinary URL.
+     *
+     * #648: which words go with the link depends on the account, not on the
+     * caller. An account that has had a confirmed address before
+     * (`User::hasConfirmedAnAddressBefore()`) is confirming a *changed*
+     * address — the profile form, the console, the mandatory change, or the
+     * resend button for any of them — and gets `identity.verify-email-change`,
+     * naming the brand; every other account is confirming its first address
+     * and gets the sign-up wording, `identity.verify-email`. Both are
+     * contractual and urgent.
      */
     public function sendVerification(User $user): void
     {
@@ -92,22 +103,37 @@ final class AuthMailer
 
         $validMinutes = (int) config('auth.verification.expire', 60);
 
-        $brand = app(OperatorContext::class)->hasOperator() ? Brand::query()->find($brandId) : null;
+        $onConsole = app(OperatorContext::class)->hasOperator();
+        $addressChange = $user->hasConfirmedAnAddressBefore();
+        $brand = $onConsole || $addressChange ? Brand::query()->find($brandId) : null;
+        $signingBrand = $onConsole ? $brand : null;
 
-        $deliver = function () use ($user, $brandId, $validMinutes, $brand): void {
+        $deliver = function () use ($user, $brandId, $validMinutes, $addressChange, $brand, $signingBrand): void {
+            $verifyUrl = $this->signedVerificationUrl($user, $validMinutes, $signingBrand);
+
+            if ($addressChange) {
+                $this->send($user, $brandId, 'identity.verify-email-change', new VerifyEmailChangeMailData(
+                    verifyUrl: $verifyUrl,
+                    validMinutes: $validMinutes,
+                    brandName: $brand === null ? (string) config('app.name') : $brand->name,
+                ), urgent: true);
+
+                return;
+            }
+
             $this->send($user, $brandId, 'identity.verify-email', new VerifyEmailMailData(
-                verifyUrl: $this->signedVerificationUrl($user, $validMinutes, $brand),
+                verifyUrl: $verifyUrl,
                 validMinutes: $validMinutes,
             ), urgent: true);
         };
 
-        if ($brand === null) {
+        if ($signingBrand === null) {
             $deliver();
 
             return;
         }
 
-        app(BrandContext::class)->withBrand($brand, $deliver);
+        app(BrandContext::class)->withBrand($signingBrand, $deliver);
     }
 
     private function signedVerificationUrl(User $user, int $validMinutes, ?Brand $brand): string
@@ -266,6 +292,38 @@ final class AuthMailer
     }
 
     /**
+     * #648: what follows the confirmation of a *changed* address instead of
+     * the welcome — the account is not new, only its address is
+     * (`Listeners\SendWelcomeOnVerified` decides which). Contractual, so no
+     * topic: a preference must not hide that the account's address changed.
+     * Not urgent; like the welcome it waits for the brand's mail budget. The
+     * profile settings are linked on the brand's own host when it has one,
+     * and left out otherwise rather than pointing at whatever host this runs
+     * on. `$brandId` is resolved by the caller, as for `sendWelcome()`.
+     */
+    public function sendEmailChanged(User $user, string $brandId): void
+    {
+        $brand = Brand::query()->find($brandId);
+
+        if ($brand === null) {
+            Log::warning('Address-changed mail skipped: brand no longer exists.', [
+                'user_id' => $user->id,
+                'brand_id' => $brandId,
+            ]);
+
+            return;
+        }
+
+        $base = $this->brandUrl->baseFor($brand);
+
+        $this->send($user, $brandId, 'identity.email-changed', new EmailChangedMailData(
+            brandName: $brand->name,
+            email: $user->email,
+            settingsUrl: $base === null ? null : rtrim($base, '/').route('profile.edit', [], absolute: false),
+        ));
+    }
+
+    /**
      * The in-app nudge for an account on a placeholder address (#293): a
      * row in its inbox pointing at the page that collects a real one. Not a
      * mail — there is nowhere to send one — so the topic carries the in-app
@@ -360,15 +418,15 @@ final class AuthMailer
 
     /**
      * `$urgent` (#355) is true for the mails a person needs to get back into
-     * an account — verification, password reset, the registration-attempt
-     * notice, and the missing-address nudge (in-app only today, where the
-     * flag changes nothing; it stays urgent should a mail channel join it).
-     * Someone locked out during an announcement wave cannot wait for the
-     * brand's mail budget (`Messaging\Mail\MailQuota`) to reopen an hour
-     * later, or at the next midnight. Urgent bypasses the hold and quiet hours
-     * but still counts against the budget, so the wave behind it is held one
-     * mail sooner. The
-     * welcome and the two account-merged notices are courtesy mails and wait
+     * an account — verification (either wording, #648), password reset, the
+     * registration-attempt notice, and the missing-address nudge (in-app only
+     * today, where the flag changes nothing; it stays urgent should a mail
+     * channel join it). Someone locked out during an announcement wave cannot
+     * wait for the brand's mail budget (`Messaging\Mail\MailQuota`) to reopen
+     * an hour later, or at the next midnight. Urgent bypasses the hold and
+     * quiet hours but still counts against the budget, so the wave behind it
+     * is held one mail sooner. The welcome, the address-changed confirmation
+     * (#648) and the two account-merged notices are courtesy mails and wait
      * like any other.
      */
     private function send(User $user, string $brandId, string $templateKey, Data $payload, ?string $topicKey = null, bool $urgent = false): void

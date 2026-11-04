@@ -48,6 +48,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $name
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $email_first_verified_at
  * @property Carbon|null $email_undeliverable_at
  * @property string|null $email_undeliverable_reason
  * @property string|null $password
@@ -97,6 +98,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     {
         return [
             'email_verified_at' => 'datetime',
+            'email_first_verified_at' => 'datetime',
             'email_undeliverable_at' => 'datetime',
             'password' => 'hashed',
             'social_links' => 'array',
@@ -202,6 +204,21 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     /**
+     * Whether this account has had a confirmed address before (#648): an
+     * address waiting for confirmation on such an account is a *changed*
+     * address, which gets `identity.verify-email-change` instead of the
+     * sign-up wording, and `identity.email-changed` instead of the welcome
+     * once it is confirmed.
+     */
+    public function hasConfirmedAnAddressBefore(): bool
+    {
+        // Read off the raw attributes: an instance built in memory without the
+        // column (`new User`, a test's `actingAs()`) answers "no" instead of
+        // tripping `Model::shouldBeStrict()`.
+        return ($this->getAttributes()['email_first_verified_at'] ?? null) !== null;
+    }
+
+    /**
      * The one place an address change ends the undeliverable state (#529,
      * U4): the profile form, `SetAccountEmail`, `UpdateUserAccount`, the
      * console and any future writer all go through `save()`. A save that sets
@@ -209,10 +226,22 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
      * (U6), so it keeps the mark too. `saveQuietly()` and mass updates bypass
      * the hook; no writer of `email` uses them. Silent on purpose: the change
      * is announced by `UserProfileUpdated`, not by a Cleared event.
+     *
+     * The same hook stamps `email_first_verified_at` (#648) the first time a
+     * save writes a non-null `email_verified_at`, with that confirmation's
+     * own time, on create as on update: Fortify's `markEmailAsVerified()`,
+     * the console marking a new address verified, social and console-SSO
+     * sign-ups, the seeders. It is never moved afterwards. `ImportAccount`
+     * writes `email_verified_at` with `saveQuietly()`, which skips this hook,
+     * so it stamps the column itself.
      */
     protected static function booted(): void
     {
         static::saving(static function (User $user): void {
+            if ($user->isDirty('email_verified_at') && $user->email_verified_at !== null && ! $user->hasConfirmedAnAddressBefore()) {
+                $user->email_first_verified_at = $user->email_verified_at;
+            }
+
             if (! $user->exists || ! $user->isDirty('email') || $user->isDirty('email_undeliverable_at')) {
                 return;
             }

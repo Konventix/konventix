@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Konventix\Identity\Data\EmailChangedMailData;
 use Konventix\Identity\Data\PasswordResetMailData;
+use Konventix\Identity\Data\VerifyEmailChangeMailData;
 use Konventix\Identity\Data\VerifyEmailMailData;
 use Konventix\Identity\Data\WelcomeMailData;
 use Konventix\Messaging\Data\SendMessageData;
@@ -15,7 +17,7 @@ use Laravel\Fortify\Features;
 use Spatie\LaravelData\Data;
 
 /**
- * ADR-0048 point 5: the three templates Identity registers
+ * ADR-0048 point 5: the auth templates Identity registers
  * (`IdentityServiceProvider::registerMessageTemplates()`), rendered through
  * Messaging's own `TemplateRenderer` — the same instrument
  * `RegistrationMailsTest.php`'s `regMailsRender()` uses — in both registered
@@ -55,6 +57,68 @@ it('renders identity.verify-email with the link and the validity, in both locale
     expect($subjectEn)->toBe('Please confirm your email address');
     expect($bodyEn)->toContain('href="'.$payload->verifyUrl.'"')
         ->and($bodyEn)->toContain('minutes');
+});
+
+/**
+ * #648: the link for a changed address says the address changed and names
+ * the brand — never the sign-up wording ("activate your account", "if you
+ * did not create an account").
+ */
+it('renders identity.verify-email-change as an address change, with the brand, the link and the validity, in both locales', function (): void {
+    $payload = new VerifyEmailChangeMailData(
+        verifyUrl: 'https://brand.example.test/email/verify/01ABC/deadbeef?signature=abc123',
+        validMinutes: 60,
+        brandName: 'Konventix Con',
+    );
+
+    [$subjectDe, $bodyDe] = authMailRender('identity.verify-email-change', $payload, 'de');
+    expect($subjectDe)->toBe('Bitte bestätige deine neue E-Mail-Adresse');
+    expect($bodyDe)->toContain('deines Kontos bei Konventix Con wurde')
+        ->and($bodyDe)->toContain('href="'.$payload->verifyUrl.'"')
+        ->and($bodyDe)->toContain('Neue E-Mail-Adresse bestätigen')
+        ->and($bodyDe)->toContain('60 Minuten gültig')
+        ->and($bodyDe)->toContain('Falls du diese Änderung nicht veranlasst hast')
+        ->and($bodyDe)->not->toContain('aktivieren')
+        ->and($bodyDe)->not->toContain('kein Konto angelegt');
+
+    [$subjectEn, $bodyEn] = authMailRender('identity.verify-email-change', $payload, 'en');
+    expect($subjectEn)->toBe('Please confirm your new email address');
+    expect($bodyEn)->toContain('your account at Konventix Con has')
+        ->and($bodyEn)->toContain('href="'.$payload->verifyUrl.'"')
+        ->and($bodyEn)->toContain('Confirm new email address')
+        ->and($bodyEn)->toContain('60 minutes')
+        ->and($bodyEn)->toContain('If you did not ask for this change')
+        ->and($bodyEn)->not->toContain('activate')
+        ->and($bodyEn)->not->toContain('did not create an account');
+});
+
+it('renders identity.email-changed with the new address and the settings link when there is one, in both locales', function (): void {
+    $payload = new EmailChangedMailData(
+        brandName: 'Konventix Con',
+        email: 'new-address@example.test',
+        settingsUrl: 'https://brand.example.test/settings/profile',
+    );
+
+    [$subjectDe, $bodyDe] = authMailRender('identity.email-changed', $payload, 'de');
+    expect($subjectDe)->toBe('Deine neue E-Mail-Adresse ist bestätigt');
+    expect($bodyDe)->toContain('Konto bei Konventix Con ist')
+        ->and($bodyDe)->toContain('new-address@example.test')
+        ->and($bodyDe)->toContain('href="https://brand.example.test/settings/profile"')
+        ->and($bodyDe)->not->toContain('Willkommen');
+
+    [$subjectEn, $bodyEn] = authMailRender('identity.email-changed', $payload, 'en');
+    expect($subjectEn)->toBe('Your new email address is confirmed');
+    expect($bodyEn)->toContain('account at Konventix Con is')
+        ->and($bodyEn)->toContain('new-address@example.test')
+        ->and($bodyEn)->toContain('href="https://brand.example.test/settings/profile"')
+        ->and($bodyEn)->not->toContain('Welcome');
+
+    $withoutLink = new EmailChangedMailData(brandName: 'Konventix Con', email: 'new-address@example.test', settingsUrl: null);
+
+    [, $bodyDeNoLink] = authMailRender('identity.email-changed', $withoutLink, 'de');
+    [, $bodyEnNoLink] = authMailRender('identity.email-changed', $withoutLink, 'en');
+    expect($bodyDeNoLink)->not->toContain('Profileinstellungen')
+        ->and($bodyEnNoLink)->not->toContain('profile settings');
 });
 
 it('renders identity.password-reset with the link and the validity, in both locales', function (): void {

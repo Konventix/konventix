@@ -53,6 +53,9 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             // Explicit nulls for the strict model (see the two-factor block below).
+            // `email_first_verified_at` is stamped from `email_verified_at` by
+            // `User::booted()` on create (#648).
+            'email_first_verified_at' => null,
             'email_undeliverable_at' => null,
             'email_undeliverable_reason' => null,
             'password' => static::$password ??= Hash::make('password'),

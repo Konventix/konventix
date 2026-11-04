@@ -202,6 +202,48 @@ it('mails the confirmation link to the new address on the brand host, and openin
     expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
 });
 
+/**
+ * #648: the console changes an address on the person's behalf. On an account
+ * that had a confirmed address, the link says the address was changed and
+ * names the brand, like the profile form's; following it sends no welcome.
+ */
+it('sends the change wording for an address the console changes on a confirmed account, and no welcome once confirmed', function (): void {
+    $admin = undeliverableOperator();
+    $user = User::factory()->create(['email' => 'confirmed-old@undeliv.test']);
+    $brand = undeliverableBrandMember($user);
+    Queue::fake();
+
+    $this->actingAs($admin)
+        ->put(UNDELIVERABLE_BASE.$user->getKey(), [
+            'name' => $user->name,
+            'email' => 'confirmed-new@undeliv.test',
+            'locale' => '',
+            'timezone' => '',
+        ])
+        ->assertRedirect(UNDELIVERABLE_BASE.$user->getKey().'/edit');
+
+    $byKey = fn (string $key) => Queue::pushed(
+        SendQueuedMessage::class,
+        fn (SendQueuedMessage $job): bool => $job->message->templateKey === $key,
+    );
+
+    expect($byKey('identity.verify-email'))->toHaveCount(0);
+
+    $links = $byKey('identity.verify-email-change');
+    expect($links)->toHaveCount(1)
+        ->and($links->first()->message->recipientEmail)->toBe('confirmed-new@undeliv.test')
+        ->and($links->first()->message->payload->brandName)->toBe($brand->name)
+        ->and(parse_url($links->first()->message->payload->verifyUrl, PHP_URL_HOST))->toBe('sxlan.undeliv.test');
+
+    $this->travel(5)->minutes();
+    $this->app->forgetScopedInstances();
+    $this->actingAs($user->fresh())->get($links->first()->message->payload->verifyUrl)->assertRedirect();
+
+    expect($user->fresh()->hasVerifiedEmail())->toBeTrue()
+        ->and($byKey('identity.welcome'))->toHaveCount(0)
+        ->and($byKey('identity.email-changed'))->toHaveCount(1);
+});
+
 it('marks the new address verified without mail when the operator ticks the box', function (): void {
     $admin = undeliverableOperator();
     $user = User::factory()->create(['email' => 'old@undeliv.test']);

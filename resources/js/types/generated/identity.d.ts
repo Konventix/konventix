@@ -110,6 +110,11 @@ declare namespace Konventix {
                 readonly secret: boolean;
                 readonly source: Konventix.Identity.Enums.ValueSource;
             };
+            export type EmailChangedMailData = {
+                readonly brandName: string;
+                readonly email: string;
+                readonly settingsUrl: string | null;
+            };
             export type LinkedAccountData = {
                 readonly provider: string;
                 readonly label: string;
@@ -214,6 +219,11 @@ declare namespace Konventix {
                 readonly inherited: boolean;
                 readonly effective: boolean;
                 readonly source: Konventix.Identity.Enums.SwitchSource;
+            };
+            export type VerifyEmailChangeMailData = {
+                readonly verifyUrl: string;
+                readonly validMinutes: number;
+                readonly brandName: string;
             };
             export type VerifyEmailMailData = {
                 readonly verifyUrl: string;

@@ -98,7 +98,7 @@ plan has one list per operator and the targets stay in-app and mail.
 
 - A module that wants to tell the orga calls `RaiseNotice` and registers a type;
   a hand-written loop over role holders is a defect.
-- Support's old escalation tables stay until 0.38.0 for a rollback; the data
+- Support's old escalation tables stay until 0.39.0 for a rollback; the data
   moves to Messaging's, the history stays visible, and the old admin page
   redirects.
 - A misconfigured chain can reach nobody. The chain page warns about it and the
