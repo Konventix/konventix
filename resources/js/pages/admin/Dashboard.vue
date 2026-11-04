@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Deferred, Head, router } from '@inertiajs/vue3';
+import { Deferred, Head, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import AttentionList from '@/components/dashboard/AttentionList.vue';
@@ -9,7 +9,6 @@ import type { DashboardPeriodQuery } from '@/components/dashboard/period';
 import PeriodPicker from '@/components/dashboard/PeriodPicker.vue';
 import { Skeleton } from '@/components/ui/skeleton';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
-import { dashboard } from '@/routes/admin';
 
 /**
  * The console dashboard (#503, spec "Page"): on top what needs attention
@@ -63,8 +62,18 @@ const showsOperatorZone = computed(
     () => props.operatorUser || cardsIn('operator').length > 0,
 );
 
+// The server shares this page's own URL, so the page imports no wayfinder
+// `admin` barrel (it would pull every admin route module in, #653).
+const page = usePage();
+
 function changePeriod(query: DashboardPeriodQuery): void {
-    router.get(dashboard({ query }).url, {}, { preserveScroll: true });
+    const base = (page.props.admin as { dashboardUrl: string }).dashboardUrl;
+
+    router.get(
+        `${base}?${periodQueryString(query)}`,
+        {},
+        { preserveScroll: true },
+    );
 }
 </script>
 

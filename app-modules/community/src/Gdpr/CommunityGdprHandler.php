@@ -10,6 +10,7 @@ use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
+use Konventix\Community\Models\ProfileConnection;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Models\RoomRead;
@@ -73,6 +74,9 @@ use Throwable;
  * tied to a person here, and a line that does carry an `author_user_id` is
  * covered by that key already.
  *
+ * **Connections** (0.38.0, #655) are exported by role, state and the other
+ * person's handle, and erased outright, on both sides of the pair.
+ *
  * The connection state — online, away, active in a room — is never on
  * disk (ADR-0067 decision 3), so there is nothing here for it: it is a
  * Redis key with a TTL and lapses on its own.
@@ -129,8 +133,36 @@ final class CommunityGdprHandler implements GdprHandler
                     'confirmed' => $participation->confirmed,
                 ])
                 ->all(),
+            'connections' => $this->exportConnections($subjectId),
             ...$this->exportShoutbox($subjectId),
         ];
+    }
+
+    /**
+     * The subject's Connect rows (#655): who asked whom, the state and when.
+     * The other person appears by their public handle (`username`) only; their
+     * social handles, which an accepted connection shows, are theirs and are
+     * not part of this export.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function exportConnections(string $subjectId): array
+    {
+        $rows = ProfileConnection::withoutBrandScope()->involving($subjectId)->orderBy('id')->get();
+        $handles = CommunityProfile::usernamesFor($rows->map(fn (ProfileConnection $row): string => $row->otherUserId($subjectId))->all());
+
+        return $rows
+            ->map(fn (ProfileConnection $row): array => [
+                'brand_id' => $row->brand_id,
+                'role' => $row->requester_id === $subjectId ? 'requester' : 'addressee',
+                'other_username' => $handles[$row->otherUserId($subjectId)] ?? null,
+                'event_id' => $row->event_id,
+                'status' => $row->status->value,
+                'blocked_by_me' => $row->blocked_by_user_id === $subjectId,
+                'requested_at' => $row->requested_at->toIso8601String(),
+                'responded_at' => $row->responded_at?->toIso8601String(),
+            ])
+            ->all();
     }
 
     /**
@@ -244,6 +276,11 @@ final class CommunityGdprHandler implements GdprHandler
         app(SubjectPurger::class)->purge('community', 'profile', [$subjectId]);
 
         $this->eraseShoutbox($subjectId);
+
+        // Connect (#655): every row the person is part of goes, a request they
+        // sent or got, a contact, a block either way. The other side's contact
+        // list simply loses them.
+        ProfileConnection::withoutBrandScope()->involving($subjectId)->delete();
 
         CommunityEventParticipation::withoutBrandScope()->where('user_id', $subjectId)->delete();
         // A moderator's own ULID on somebody else's blocked membership is nulled, the

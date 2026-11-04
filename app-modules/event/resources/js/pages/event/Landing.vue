@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { CalendarDays, MapPin } from '@lucide/vue';
 import { computed } from 'vue';
+import ResponsiveImage from '@/components/ResponsiveImage.vue';
 import { formatCalendarDate, formatEventRange } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { show as showVenue } from '@/routes/venue';
@@ -59,9 +60,12 @@ const when = computed(() =>
             <!-- The hero (#292): the same picture the ticket and the mails
                  wear. A plain <img>, not a background, so it has alt text
                  and prints. -->
-            <img
+            <ResponsiveImage
                 v-if="props.event.bannerUrl"
                 :src="props.event.bannerUrl"
+                :srcset="props.event.bannerSrcset"
+                sizes="(min-width: 768px) 768px, 100vw"
+                priority
                 :alt="props.event.bannerAlt ?? props.event.name"
                 class="aspect-[3/1] w-full rounded-surfaces object-cover"
             />

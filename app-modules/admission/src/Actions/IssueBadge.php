@@ -5,14 +5,12 @@ declare(strict_types=1);
 namespace Konventix\Admission\Actions;
 
 use BackedEnum;
-use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Documents\BadgeDocumentRenderer;
 use Konventix\Admission\Enums\Permission;
-use Konventix\Admission\Events\BadgeIssued;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\BadgeTemplate;
+use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -74,36 +72,7 @@ final class IssueBadge implements AuthorizesRows, AuthorizingAction
             holderName: $holderName,
         );
 
-        $issuance = DB::transaction(function () use ($admission, $template, $issuedByUserId): BadgeIssuance {
-            // Reprint is a fact read from the ledger, not a caller's claim.
-            $reprint = BadgeIssuance::withoutBrandScope()
-                ->where('brand_id', $admission->brand_id)
-                ->where('admission_id', $admission->id)
-                ->exists();
-
-            $issuance = new BadgeIssuance([
-                'admission_id' => $admission->id,
-                'badge_template_id' => $template?->id,
-                'issued_by_user_id' => $issuedByUserId,
-                'reprint' => $reprint,
-                'issued_at' => now(),
-            ]);
-            // brand_id from the admission, not ambient context (ADR-0010).
-            $issuance->forceFill(['brand_id' => $admission->brand_id])->save();
-
-            return $issuance;
-        });
-
-        event(new BadgeIssued(
-            issuanceId: $issuance->id,
-            admissionId: $admission->id,
-            eventId: $admission->event_id,
-            brandId: $admission->brand_id,
-            badgeTemplateId: $template?->id,
-            issuedByUserId: $issuedByUserId,
-            reprint: $issuance->reprint,
-            issuedAt: $issuance->issued_at->toIso8601String(),
-        ));
+        app(RecordBadgeIssuance::class)->handle($admission, $template?->id, $issuedByUserId);
 
         return $bytes;
     }

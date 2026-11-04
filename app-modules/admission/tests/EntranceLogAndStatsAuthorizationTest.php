@@ -131,7 +131,7 @@ it('offers the Einlass tabs whose page Query the person may run, in display orde
     admissionConsoleSignIn($operator, $desk);
 
     expect($logTabs)->toBe(['log'])
-        ->and(EntranceTabs::visible())->toBe(['check-in', 'devices', 'checkpoints', 'door-checks', 'log'])
+        ->and(EntranceTabs::visible())->toBe(['check-in', 'devices', 'label-stations', 'checkpoints', 'door-checks', 'log'])
         ->and(EntranceTabs::eventQueryOf('log'))->toBe(CheckInLogEventQuery::class)
         ->and(EntranceTabs::eventQueryOf('devices'))->toBe(EntranceSetupEventQuery::class);
 });

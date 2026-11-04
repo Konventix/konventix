@@ -79,7 +79,9 @@ final class EventHeroBlock implements BlockType, HasBlockEditor, ResolvesBlockPr
             ? null
             : app(MediaLibrary::class)->referenceFor((string) $event->banner_media_id, absolute: false);
 
-        return EventHeroResolvedData::forEvent($event, $banner, $this->capacityPercent($payload, $event))->toArray();
+        $srcset = $banner === null ? null : app(MediaLibrary::class)->srcsetFor((string) $event->banner_media_id, absolute: false);
+
+        return EventHeroResolvedData::forEvent($event, $banner, $this->capacityPercent($payload, $event), $srcset)->toArray();
     }
 
     /**

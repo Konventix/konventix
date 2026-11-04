@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Community\Listeners;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Community\Enums\ConnectStatus;
 use Konventix\Community\Models\CommunityEventParticipation;
 use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Models\CommunityProfile;
 use Konventix\Community\Models\EventPresence;
 use Konventix\Community\Models\Message;
+use Konventix\Community\Models\ProfileConnection;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Models\RoomRead;
 use Konventix\Identity\Events\AccountsMerged;
@@ -44,6 +46,12 @@ use Konventix\Platform\Interactions\SubjectPurger;
  * still in force is never lost to the merge — `strongestInForce()` picks the
  * strongest — and a room both accounts were muted in is flagged.
  *
+ * Connections (#655) follow the person. The pair is unique per brand, so a
+ * connection between the two merging accounts themselves is dropped (nobody
+ * connects with themselves), and when the survivor already has a row with the
+ * same third person the stronger one stays (accepted over blocked over
+ * pending over declined over withdrawn; a tie keeps the survivor's).
+ *
  * The closed account's profile row is deleted, its wall purged with it
  * exactly as on erasure (`CommunityGdprHandler::delete()`), so
  * `/u/{old username}` answers 404. A later replay of the closed account's
@@ -69,6 +77,7 @@ final class MoveCommunityDataOnAccountsMerged
 
         $this->moveParticipations($from, $to, $report);
         $this->moveMutes($from, $to, $report);
+        $this->moveConnections($from, $to, $report);
         $report->record(self::MODULE, 'Chat lines', Message::withoutBrandScope()->where('author_user_id', $from)->update(['author_user_id' => $to]));
 
         if (CommunityProfile::query()->whereKey($from)->exists()) {
@@ -231,5 +240,58 @@ final class MoveCommunityDataOnAccountsMerged
         }
 
         $report->record(self::MODULE, 'Room mutes', RoomMute::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
+    }
+
+    /**
+     * @see self::class for the rule; each pair keeps one row.
+     */
+    private function moveConnections(string $from, string $to, AccountMergeReport $report): void
+    {
+        $moved = 0;
+
+        foreach (ProfileConnection::withoutBrandScope()->involving($from)->get() as $closed) {
+            $other = $closed->otherUserId($from);
+
+            if ($other === $to) {
+                $closed->delete();
+                $report->conflict(self::MODULE, 'Connection between the two merged accounts', 'Removed: a person cannot be connected with themselves.');
+
+                continue;
+            }
+
+            $survivor = ProfileConnection::withoutBrandScope()->forBrand($closed->brand_id)->between($to, $other)->first();
+
+            if ($survivor instanceof ProfileConnection) {
+                if ($this->rank($closed) <= $this->rank($survivor)) {
+                    $closed->delete();
+                    $report->conflict(self::MODULE, 'Connection with the same person', self::KEPT);
+
+                    continue;
+                }
+
+                $survivor->delete();
+                $report->conflict(self::MODULE, 'Connection with the same person', "Kept the stronger of the two; the closed account's connection replaced the surviving account's.");
+            }
+
+            $closed->forceFill([
+                'requester_id' => $closed->requester_id === $from ? $to : $closed->requester_id,
+                'addressee_id' => $closed->addressee_id === $from ? $to : $closed->addressee_id,
+                'blocked_by_user_id' => $closed->blocked_by_user_id === $from ? $to : $closed->blocked_by_user_id,
+            ])->save();
+            $moved++;
+        }
+
+        $report->record(self::MODULE, 'Connections', $moved);
+    }
+
+    private function rank(ProfileConnection $connection): int
+    {
+        return match ($connection->status) {
+            ConnectStatus::Accepted => 4,
+            ConnectStatus::Blocked => 3,
+            ConnectStatus::Pending => 2,
+            ConnectStatus::Declined => 1,
+            ConnectStatus::Withdrawn => 0,
+        };
     }
 }

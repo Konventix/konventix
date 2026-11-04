@@ -7,7 +7,11 @@ namespace Konventix\Community\Http\Controllers;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Community\Enums\ConnectStatus;
 use Konventix\Community\Models\CommunityMember;
+use Konventix\Community\Models\CommunityProfile;
+use Konventix\Community\Models\ProfileConnection;
+use Konventix\Community\Queries\ConnectionsQuery;
 use Konventix\Community\Queries\ProfileQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -86,6 +90,58 @@ final class ProfileController
             // may use it (ADR-0065). Never offered on one's own page.
             'canReport' => $canReport,
             'reportSubjectId' => $canReport ? $profile->getKey() : null,
+            'connect' => $this->connect($profile, $viewerId, $viewerIsMember, $isSelf, $dispatcher),
         ]);
+    }
+
+    /**
+     * The "Connect" button's state (#655, D-BDG-04): `guest` sends a signed-out
+     * viewer to the login and back; `none`, `pending` (I asked), `incoming`
+     * (they asked me), `connected` and `blocked` (I ignore them) are a member's.
+     * Null where there is no button: one's own page, and a viewer who is not
+     * a member of the brand (only members connect). A person who blocked me
+     * reads as `none`: ignoring is quiet.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function connect(CommunityProfile $profile, ?string $viewerId, bool $viewerIsMember, bool $isSelf, ActionDispatcher $dispatcher): ?array
+    {
+        if ($isSelf) {
+            return null;
+        }
+
+        $username = $profile->username;
+
+        if ($viewerId === null) {
+            return ['state' => 'guest', 'loginUrl' => route('community.connect.start', ['username' => $username], absolute: false)];
+        }
+
+        if (! $viewerIsMember) {
+            return null;
+        }
+
+        $row = $dispatcher->query(ConnectionsQuery::class, $profile->getKey())->first();
+        $state = 'none';
+
+        if ($row instanceof ProfileConnection) {
+            $state = match ($row->status) {
+                ConnectStatus::Accepted => 'connected',
+                ConnectStatus::Pending => $row->requester_id === $viewerId ? 'pending' : 'incoming',
+                ConnectStatus::Blocked => $row->blocked_by_user_id === $viewerId ? 'blocked' : 'none',
+                default => 'none',
+            };
+        }
+
+        $id = $row?->getKey();
+        $withId = fn (string $route): ?string => is_string($id) ? route($route, ['connection' => $id], absolute: false) : null;
+
+        return [
+            'state' => $state,
+            'requestUrl' => route('community.connect.request', ['username' => $username], absolute: false),
+            'acceptUrl' => $withId('community.contacts.accept'),
+            'declineUrl' => $withId('community.contacts.decline'),
+            'withdrawUrl' => $withId('community.contacts.withdraw'),
+            'contactsUrl' => route('community.contacts.index', absolute: false),
+        ];
     }
 }

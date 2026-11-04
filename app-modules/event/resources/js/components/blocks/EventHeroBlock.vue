@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { computed, useId } from 'vue';
+import ResponsiveImage from '@/components/ResponsiveImage.vue';
 import { formatEventRange } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 import EventCapacityBar from '../EventCapacityBar.vue';
@@ -37,6 +38,7 @@ const props = defineProps<{
     slug: string | null;
     bannerUrl?: string | null;
     bannerAlt?: string | null;
+    bannerSrcset?: string | null;
     capacityPercent?: number | null;
 }>();
 
@@ -63,9 +65,14 @@ const linkAttributes = computed(() =>
         class="relative block min-h-64 overflow-hidden rounded-surfaces edge-surfaces border-border shadow-surfaces-flat"
         :class="slug ? 'transition hover:border-accent' : ''"
     >
-        <img
+        <!-- The hero is the page's largest paint (#653): high priority, never
+             lazy, and a width-matched variant instead of the original. -->
+        <ResponsiveImage
             :src="bannerUrl"
+            :srcset="bannerSrcset"
+            sizes="(min-width: 1024px) 960px, 100vw"
             :alt="bannerAlt ?? name ?? ''"
+            priority
             class="absolute inset-0 size-full object-cover"
         />
         <div

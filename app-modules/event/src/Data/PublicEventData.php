@@ -32,12 +32,14 @@ final class PublicEventData extends Data
         public readonly string $startsAt,
         public readonly string $endsAt,
         public readonly string $timezone,
+        /** The banner's `srcset` (`MediaLibrary::srcsetFor()`, #653); null renders the plain `bannerUrl`. */
+        public readonly ?string $bannerSrcset = null,
     ) {}
 
     /**
      * @param  array{url: string, altText: string|null}|null  $banner
      */
-    public static function forEvent(Event $event, ?array $banner): self
+    public static function forEvent(Event $event, ?array $banner, ?string $bannerSrcset = null): self
     {
         return new self(
             name: $event->name,
@@ -48,6 +50,7 @@ final class PublicEventData extends Data
             startsAt: $event->startsAtInstant()->toIso8601String(),
             endsAt: $event->endsAtInstant()->toIso8601String(),
             timezone: $event->timezone,
+            bannerSrcset: $banner === null ? null : $bannerSrcset,
         );
     }
 }

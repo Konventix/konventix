@@ -190,6 +190,10 @@ class HandleInertiaRequests extends Middleware
             // operator's.
             'admin' => fn (): ?array => app(OperatorContext::class)->hasOperator() ? [
                 'operatorName' => app(OperatorContext::class)->current()?->name,
+                // The shell links its logo here. Shared instead of imported from
+                // the wayfinder `admin` barrel, which pulls every admin route
+                // module into the console's preload closure (#653, AP3).
+                'dashboardUrl' => route('admin.dashboard', absolute: false),
                 'navigation' => app(NavigationRegistry::class)
                     ->visible(NavigationItem::AREA_ADMIN)
                     ->map(fn (NavigationItem $item): array => $item->toArray())
@@ -345,7 +349,7 @@ class HandleInertiaRequests extends Middleware
      * the operator's own brands (there is no ambient brand to scope it with
      * on the admin host, ADR-0029).
      *
-     * @return array{kind: string|null, allBrandsAllowed: bool, brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool, running: list<array{id: string, name: string, brandId: string, slug: string}>, applies: bool}
+     * @return array{kind: string|null, allBrandsAllowed: bool, brandId: string|null, eventId: string|null, brands: list<array{id: string, name: string}>, events: list<array{id: string, name: string, brandId: string}>, eventsAvailable: bool, running: list<array{id: string, name: string, brandId: string, slug: string, url: string}>, applies: bool}
      */
     private function consoleSelection(): array
     {
@@ -369,7 +373,14 @@ class HandleInertiaRequests extends Middleware
             'brands' => $scope->heldBrandOptions(),
             'events' => $sources->hasAny() ? $sources->eventsFor($selection->brandId()) : [],
             'eventsAvailable' => $sources->hasAny(),
-            'running' => $sources->runningFor(null),
+            // Each pill carries its own console URL: the header links it without
+            // importing the wayfinder `admin/events` module, which drags the
+            // route modules of every event sub-area into every console page
+            // (#653, AP3).
+            'running' => array_map(
+                fn (array $event): array => $event + ['url' => route('admin.events.show', $event['id'], absolute: false)],
+                $sources->runningFor(null),
+            ),
             'applies' => $this->selectionApplies(),
         ];
     }

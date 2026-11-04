@@ -28,6 +28,7 @@ final class EntranceTabs
     private const array TABS = [
         'check-in' => AttendeeEventQuery::class,
         'devices' => EntranceSetupEventQuery::class,
+        'label-stations' => EntranceSetupEventQuery::class,
         'checkpoints' => EntranceSetupEventQuery::class,
         'door-checks' => EntranceSetupEventQuery::class,
         'log' => CheckInLogEventQuery::class,

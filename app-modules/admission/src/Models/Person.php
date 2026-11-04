@@ -24,6 +24,8 @@ use Illuminate\Support\Carbon;
  * and Messaging's `Recipient`. No factory: rows exist only through the
  * projection — tests emit the Identity event instead.
  *
+ * `social_links` (network => handle) feeds the badge label (#655, D-BDG-03).
+ *
  * `username` is what the participant pages print (ADR-0065); the display
  * name stays for the ticket PDF and the console. Null until the replay
  * reaches a row projected before the column existed.
@@ -31,6 +33,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string $display_name
  * @property string|null $username
+ * @property array<string, string>|null $social_links
  * @property string $email
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -43,5 +46,13 @@ class Person extends Model
 
     protected $keyType = 'string';
 
-    protected $fillable = ['id', 'display_name', 'username', 'email'];
+    protected $fillable = ['id', 'display_name', 'username', 'email', 'social_links'];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return ['social_links' => 'array'];
+    }
 }

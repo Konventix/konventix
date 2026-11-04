@@ -1,4 +1,4 @@
-import { Ban } from '@lucide/vue';
+import { Ban, Contact } from '@lucide/vue';
 import type { Component } from 'vue';
 
 /**
@@ -8,4 +8,5 @@ import type { Component } from 'vue';
  */
 export const navIcons: Record<string, Component> = {
     ban: Ban,
+    contact: Contact,
 };

@@ -167,7 +167,9 @@ final class EventLandingController
             ->map(strval(...))
             ->all()), absolute: false);
 
-        return EventLandingData::forEvent($event, $banner, $pictures)->toArray();
+        $bannerSrcset = $banner === null ? null : $media->srcsetFor((string) $event->banner_media_id, absolute: false);
+
+        return EventLandingData::forEvent($event, $banner, $pictures, $bannerSrcset)->toArray();
     }
 
     /**

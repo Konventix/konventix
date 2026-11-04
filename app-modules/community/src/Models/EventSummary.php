@@ -23,6 +23,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $id
  * @property string $brand_id
  * @property string $event_id
+ * @property string|null $name
+ * @property CarbonImmutable|null $starts_at
+ * @property CarbonImmutable|null $ends_at
  * @property CarbonImmutable|null $closed_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -34,7 +37,7 @@ class EventSummary extends Model
 
     protected $table = 'community_event_summaries';
 
-    // `brand_id` and `closed_at` are written through `forceFill()` by the
+    // `brand_id`, `name`, the window and `closed_at` are written through `forceFill()` by the
     // projection only (BelongsToBrand's invariant, `.ai/rules/models.md`).
     protected $fillable = ['event_id'];
 
@@ -43,6 +46,6 @@ class EventSummary extends Model
      */
     protected function casts(): array
     {
-        return ['closed_at' => 'immutable_datetime'];
+        return ['closed_at' => 'immutable_datetime', 'starts_at' => 'immutable_datetime', 'ends_at' => 'immutable_datetime'];
     }
 }

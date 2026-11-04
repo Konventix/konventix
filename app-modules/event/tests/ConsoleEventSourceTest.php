@@ -62,7 +62,10 @@ it('lists a running event of the operator in the console shell props', function 
             ->where('admin.selection.running.0.id', $event->getKey())
             ->where('admin.selection.running.0.name', 'SXLan 2026')
             ->where('admin.selection.running.0.brandId', $brand->getKey())
-            ->where('admin.selection.running.0.slug', $event->slug));
+            ->where('admin.selection.running.0.slug', $event->slug)
+            // The header links the pill without a wayfinder import (#653).
+            ->where('admin.selection.running.0.url', route('admin.events.show', $event->getKey(), absolute: false))
+            ->where('admin.dashboardUrl', route('admin.dashboard', absolute: false)));
 });
 
 it('lists nothing when no event is running', function (): void {

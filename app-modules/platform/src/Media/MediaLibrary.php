@@ -84,6 +84,47 @@ class MediaLibrary
     }
 
     /**
+     * The `srcset` attribute value for a media ULID: the URLs of its
+     * width-bound variants (`ThumbnailGenerator::SRCSET_WIDTHS`) with their
+     * widths, narrowest first — `"/media/x/thumb 480w, /media/x/w640 640w"`.
+     * Null when there is nothing to choose from: unknown ULID, protected or
+     * gallery media (the same answer `referenceFor()` gives — a gallery
+     * original is never linked), or an item that carries none of the
+     * variants (a picture narrower than 480px, an SVG, a row uploaded before
+     * the set existed and not yet backfilled). The caller then renders the
+     * plain `url` from `referenceFor()`, which is the original and so the
+     * fallback.
+     *
+     * The URLs come from the same `deliveryUrl()` as `urlFor()`, so a
+     * `public_direct` disk hands out its own bucket URL for every candidate.
+     * The original is deliberately not a candidate: its width is not stored
+     * and a `w` descriptor needs one; the largest variant covers any slot up
+     * to 1920 CSS pixels.
+     *
+     * @see ThumbnailGenerator
+     */
+    public function srcsetFor(string $mediaId, bool $absolute = true): ?string
+    {
+        $item = $this->item($mediaId);
+
+        if ($item === null || $item->access !== MediaAccess::Library) {
+            return null;
+        }
+
+        $candidates = [];
+
+        foreach (ThumbnailGenerator::SRCSET_WIDTHS as $variant => $width) {
+            $path = $item->variants[$variant] ?? null;
+
+            if ($path !== null) {
+                $candidates[] = sprintf('%s %dw', $this->deliveryUrl($item, $path, $variant, $absolute), $width);
+            }
+        }
+
+        return $candidates === [] ? null : implode(', ', $candidates);
+    }
+
+    /**
      * `referenceFor()` for many items: one query for the ids this request has
      * not read yet. For a page that loops over pictures (venues, galleries).
      *

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Heart } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import ResponsiveImage from '@/components/ResponsiveImage.vue';
 import { columnsFor, rowOf } from '../lib/gridRow';
 
 /**
@@ -94,11 +95,11 @@ const panelRow = computed(() =>
                         "
                         @click="emit('open', image.id)"
                     >
-                        <img
+                        <ResponsiveImage
                             :src="image.thumbUrl"
                             alt=""
-                            loading="lazy"
-                            decoding="async"
+                            :width="360"
+                            :height="360"
                             class="size-full object-cover"
                         />
                         <span

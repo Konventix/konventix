@@ -7,6 +7,7 @@ import TicketDownloadController from '@/actions/Konventix/Admission/Http/Control
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { calendar } from '@/routes/event';
 import { show as showRegistration } from '@/routes/registration/mine';
+import TicketBadgeSettings from '../../../components/TicketBadgeSettings.vue';
 import TicketEventBand from '../../../components/TicketEventBand.vue';
 import TicketHolderBand from '../../../components/TicketHolderBand.vue';
 import TicketManagerRow from '../../../components/TicketManagerRow.vue';
@@ -48,6 +49,8 @@ type Props = {
     venueLabel: string | null;
     bannerUrl: string | null;
     bannerAlt: string | null;
+    bannerSrcset?: string | null;
+    badge?: Konventix.Admission.Data.TicketBadgeData | null;
     role: string;
     state: string;
     validRange: string;
@@ -107,6 +110,7 @@ const assignError = computed(
                 :venue-label="props.venueLabel"
                 :banner-url="props.bannerUrl"
                 :banner-alt="props.bannerAlt"
+                :banner-srcset="props.bannerSrcset"
             />
 
             <TicketHolderBand
@@ -117,6 +121,12 @@ const assignError = computed(
                 :valid-range="props.validRange"
                 :seat-label="props.seat?.wording ?? null"
                 :checked-in="props.checkedIn"
+            />
+
+            <TicketBadgeSettings
+                v-if="props.badge"
+                :admission-id="props.id"
+                :badge="props.badge"
             />
 
             <footer

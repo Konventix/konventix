@@ -30,7 +30,6 @@ import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { closeOnNavigate } from '@/lib/closeOnNavigate';
 import { iconFor } from '@/lib/navIcons';
 import { filterNavGroups } from '@/lib/navSearch';
-import { dashboard } from '@/routes/admin';
 
 type AdminNavItem = {
     module: string;
@@ -66,6 +65,8 @@ const admin = computed(
     () =>
         page.props.admin as {
             operatorName: string | null;
+            /** Shared by the server so the shell needs no wayfinder barrel (#653). */
+            dashboardUrl: string;
             navigation: AdminNavItem[];
             /** The exact build; null unless a signed-in console user is looking. */
             instance: Konventix.Platform.Data.InstanceVersionData | null;
@@ -150,7 +151,7 @@ const groups = computed(() => {
                             text lines hide rather than show a letter each
                             through the button's overflow.
                         -->
-                        <Link :href="dashboard().url">
+                        <Link :href="admin?.dashboardUrl ?? '/admin'">
                             <div
                                 class="flex aspect-square size-8 shrink-0 items-center justify-center"
                             >

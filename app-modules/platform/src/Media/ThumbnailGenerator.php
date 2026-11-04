@@ -9,12 +9,11 @@ use Illuminate\Contracts\Filesystem\Filesystem;
 
 /**
  * Generates the library's variants (ADR-0035 "generated variants") with
- * bare GD — deliberately no imaging dependency for a 480px thumbnail and
- * one cover-cropped strip; responsive variant sets can grow here later
- * behind the same variants map. Non-raster uploads (SVG, PDF) simply get
- * no variants.
+ * bare GD — deliberately no imaging dependency for a 480px thumbnail, one
+ * cover-cropped strip and a responsive width set. Non-raster uploads (SVG,
+ * PDF) simply get no variants.
  *
- * Two variants today, both webp, both cut from one decode of the original:
+ * Every variant is webp and cut from one decode of the original:
  *
  * - `thumb`: the original scaled to 480px wide, for pickers and previews.
  *   Skipped when the original is no wider than that.
@@ -28,6 +27,19 @@ use Illuminate\Contracts\Filesystem\Filesystem;
  *   even a one-pixel strip gets none — the renderer falls back to the
  *   original in that case, exactly as it does for a row uploaded before
  *   this variant existed.
+ * - `w640`, `w1280`, `w1920` (#653 AP2): the original scaled to that width,
+ *   aspect kept, for `srcset` (`MediaLibrary::srcsetFor()`). A hero served
+ *   at original size was 1.8 MB on a phone; the browser now picks the
+ *   smallest candidate that covers its slot. Each is skipped when the
+ *   original is narrower than the width — never upscaled — so a small
+ *   picture simply carries fewer candidates (or none, and renders from the
+ *   original). Together with `thumb` (480) they are `SRCSET_WIDTHS`.
+ *
+ * Memory: GD holds a decoded image as 4 bytes a pixel, so a 24-megapixel
+ * camera original is about 100 MB before the first resample. `generate()`
+ * measures the header first and returns no variants for a picture that would
+ * not fit the memory limit, rather than letting the decode kill the worker
+ * (a fatal PHP cannot catch); the original keeps being served as before.
  */
 class ThumbnailGenerator
 {
@@ -54,7 +66,18 @@ class ThumbnailGenerator
      *
      * @var list<string>
      */
-    public const array VARIANTS = ['thumb', 'ticket_banner'];
+    public const array VARIANTS = ['thumb', 'ticket_banner', 'w640', 'w1280', 'w1920'];
+
+    /**
+     * The width-bound variants `srcset` is built from: variant name => its
+     * width in pixels. `thumb` is a member by being 480px wide.
+     *
+     * @var array<string, int>
+     */
+    public const array SRCSET_WIDTHS = ['thumb' => self::THUMB_WIDTH, 'w640' => 640, 'w1280' => 1280, 'w1920' => 1920];
+
+    /** Bytes GD needs per decoded pixel (truecolor + alpha), plus headroom for the resampled copy. */
+    private const int BYTES_PER_PIXEL = 5;
 
     /** The mime types a variant can be cut from at all. */
     public const array RASTER_MIMES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
@@ -80,7 +103,14 @@ class ThumbnailGenerator
             return [];
         }
 
-        $source = imagecreatefromstring((string) $disk->get($path));
+        $bytes = (string) $disk->get($path);
+
+        if (! $this->fitsInMemory($bytes)) {
+            return [];
+        }
+
+        $source = imagecreatefromstring($bytes);
+        unset($bytes);
 
         if ($source === false) {
             return [];
@@ -92,6 +122,7 @@ class ThumbnailGenerator
             $image = match ($name) {
                 'thumb' => $this->thumb($source),
                 'ticket_banner' => $this->ticketBanner($source),
+                default => $this->width($source, self::SRCSET_WIDTHS[$name]),
             };
 
             if ($image === null) {
@@ -108,19 +139,65 @@ class ThumbnailGenerator
         return $variants;
     }
 
+    /**
+     * Whether decoding these bytes stays inside PHP's memory limit. An
+     * unreadable header answers true: the decode then fails softly and
+     * `generate()` returns no variants as it always did.
+     */
+    private function fitsInMemory(string $bytes): bool
+    {
+        $limit = $this->memoryLimit();
+        $size = @getimagesizefromstring($bytes);
+
+        if ($limit === null || $size === false) {
+            return true;
+        }
+
+        return $limit > $size[0] * $size[1] * self::BYTES_PER_PIXEL + memory_get_usage() + strlen($bytes);
+    }
+
+    /** Null for no limit. */
+    private function memoryLimit(): ?int
+    {
+        $raw = trim((string) ini_get('memory_limit'));
+
+        if ($raw === '' || $raw === '-1') {
+            return null;
+        }
+
+        $number = (int) $raw;
+
+        return match (strtolower(substr($raw, -1))) {
+            'g' => $number * 1024 ** 3,
+            'm' => $number * 1024 ** 2,
+            'k' => $number * 1024,
+            default => $number,
+        };
+    }
+
     private function thumb(GdImage $source): ?GdImage
+    {
+        return $this->width($source, self::THUMB_WIDTH, allowEqual: false);
+    }
+
+    /**
+     * The original scaled to `$targetWidth`, aspect kept; null when the
+     * original is narrower (never upscaled). `thumb` keeps its historical
+     * "no wider than" rule; a responsive width is also cut from an original
+     * of exactly that width, which re-encodes it to webp for fewer bytes.
+     */
+    private function width(GdImage $source, int $targetWidth, bool $allowEqual = true): ?GdImage
     {
         $width = imagesx($source);
         $height = imagesy($source);
 
-        if ($width <= self::THUMB_WIDTH) {
+        if ($allowEqual ? $width < $targetWidth : $width <= $targetWidth) {
             return null;
         }
 
-        $thumbWidth = self::THUMB_WIDTH;
-        $thumbHeight = max(1, (int) round($height * ($thumbWidth / $width)));
+        $targetHeight = max(1, (int) round($height * ($targetWidth / $width)));
 
-        return $this->resample($source, $thumbWidth, $thumbHeight, 0, 0, $width, $height);
+        return $this->resample($source, max(1, $targetWidth), $targetHeight, 0, 0, $width, $height);
     }
 
     /**

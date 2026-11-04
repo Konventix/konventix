@@ -21,6 +21,7 @@ use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Models\Person;
 use Konventix\Admission\Models\RegistrationSummary;
 use Konventix\Admission\Queries\EntranceAdmissionSearchQuery;
@@ -620,4 +621,35 @@ function entranceSearchFor(EntranceDevice $device, string $term): array
         ->get();
 
     return app(EntranceSearchResults::class)->of($admissions);
+}
+
+/**
+ * A label station (#655) for the brand, its plaintext token, and one admission
+ * of the same event held by a person with a username and two social handles.
+ * Tests for the station API and for the job routing share it.
+ *
+ * @return array{station: LabelStation, token: string, eventId: string, admission: Admission, person: Person}
+ */
+function labelStationScene(Brand $brand, array $stationAttributes = [], array $admissionAttributes = []): array
+{
+    $eventId = (string) Str::ulid();
+    ticketEventSummary($brand, $eventId, ['name' => 'SX31']);
+
+    $plain = LabelStation::TOKEN_PREFIX.Str::random(48);
+    $station = LabelStation::factory()->withToken($plain)->create(array_merge(['event_id' => $eventId], $stationAttributes));
+
+    $person = ticketPerson([
+        'display_name' => 'Max Mustermann',
+        'username' => 'Frag0r',
+        'social_links' => ['discord' => 'frag0r', 'steam' => 'fragsteam', 'x' => 'thirdone'],
+    ]);
+    $admission = ticketAdmissionFor($eventId, $person, $admissionAttributes);
+
+    return ['station' => $station, 'token' => $plain, 'eventId' => $eventId, 'admission' => $admission, 'person' => $person];
+}
+
+/** @return array<string, string> */
+function labelStationHeaders(string $plainToken): array
+{
+    return ['Authorization' => 'Bearer '.$plainToken, 'Accept' => 'application/json'];
 }

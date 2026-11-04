@@ -491,6 +491,64 @@ reading either.
   only that one, so an archived event closes through `EventArchived` alone);
   until then those events stay open. A repeat is harmless.
 
+### Badge labels and label stations (#655, 0.38.0)
+
+D-BDG-01..10: the badge is a pre-printed A6 (made outside Konventix) plus a
+**label printed on demand** at the entrance and stuck on. Konventix is the data
+source; a Raspberry Pi with a Dymo LabelWriter 550 (101 x 54 mm, Dymo 99014)
+pulls print jobs. Konventix never connects to the Pi.
+
+- **Settings.** `admission_badge_settings` (`Models\BadgeSetting`), one row per
+  admission with the holder who chose and five switches: username, name, seat,
+  ticket type, social handles. The profile QR (`/u/{username}` on the brand's
+  host, no Einlass token, D-BDG-03) shows whenever a username exists, with no
+  switch. Defaults while the visitor never chose: username, seat, ticket type
+  on; name and handles off. A row whose `holder_user_id` is no longer the
+  admission's holder is ignored: **the settings reset when the holder
+  changes**, without a listener. A crew admission (role, no registration,
+  D-STF-01) always shows its role as the ticket type (D-BDG-09). Only the
+  holder edits (`Actions\SaveBadgeSettings`, `PUT /my/tickets/{admission}/badge`),
+  never the buyer who merely manages the ticket. GDPR: exported as
+  `badge_settings`, deleted with the account.
+- **Rendering.** `Labels\BadgeLabelRenderer` draws a 1-bit PNG with GD and the
+  bundled DejaVu Sans (`resources/fonts`): 1193 x 638 px (300 dpi), or 638 x
+  1193 for `rotate=90` (clockwise). No grey, no anti-aliasing; the QR is drawn
+  module by module at an integer scale; long names shrink, then get an
+  ellipsis. `Labels\BadgeFieldsResolver` builds the fields from Admission's own
+  read models: `Person` (now also `social_links`, projected from
+  `UserProfileUpdated`, backfilled by `identity:replay-profiles`),
+  `RegistrationSummary.type_name`, the ticket's seat wording. The QR URL is
+  built from the brand's host (`BrandUrl`) because Admission may not import
+  Community (ADR-0004). The preview `GET /my/tickets/{admission}/badge-label.png`
+  (holder only; unsaved switches in the query string) is the same renderer, so
+  the preview IS the print. The image is never stored.
+- **Stations.** `admission_label_stations` (`Models\LabelStation`): brand, event,
+  nullable checkpoint (null = event-wide), label, `kls_` token (SHA-256 hash,
+  shown once), `rotate` (0|90, default 90), `last_seen_at`, `revoked_at`,
+  `expires_at`. A device class of its own: entrance devices stay PII-free
+  (ADR-0033). Console: Einlass -> Label stations (`manage-checkpoints`):
+  enrol, revoke, liveness, open and failed jobs, **Print test label**.
+- **Jobs.** `admission_label_jobs` (`Models\LabelJob`), kinds `first`, `reprint`,
+  `test` (sample fields, no admission). Lifecycle: `pending` -> `fetched` ->
+  `printed` | `failed`; `pending`/`fetched` older than 30 minutes -> `expired`
+  (also checked on read); a fetched job unacknowledged for 60 s is delivered
+  again; jobs are pruned after 30 days (`admission:expire-label-jobs`, every
+  minute). `Listeners\QueueLabelOnFirstCheckIn` (queued, after commit) runs
+  `Actions\QueueFirstLabel` on `AdmissionCheckedIn` direction `in`: only the
+  first standing check-in of an admission and only without an earlier `first`
+  job; routed to the oldest active station of the check-in's checkpoint, else
+  the oldest active event-wide station, else none (logged). Reprint:
+  `Actions\RequestLabelReprint` from the ticket page (`print-badge`). An ack
+  writes the `BadgeIssuance` (`Support\RecordBadgeIssuance`, shared with the PDF
+  badge), so the reprint flag stays derived from the ledger.
+- **API** (`/api/label-station/...`, `EnsureLabelStation`, bearer token, 401 for
+  unknown/revoked/expired, `last_seen_at` on every call, runs as the system
+  actor `admission:label-station`): `GET ping`; `GET jobs?wait=0..25` (up to 10
+  pending jobs oldest first, marked fetched; the server answers at once);
+  `GET jobs/{id}/label.png?rotate=0|90` (404 for another station's job, 410
+  expired); `POST jobs/{id}/ack` (204, idempotent); `POST jobs/{id}/fail`
+  (`reason` max 200, 204). `fields` carries only what the holder enabled.
+
 ## Does not own
 
 | Nearby concept | Owned by |

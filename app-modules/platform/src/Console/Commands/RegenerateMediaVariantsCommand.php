@@ -49,7 +49,7 @@ use Throwable;
 class RegenerateMediaVariantsCommand extends Command
 {
     protected $signature = 'media:regenerate-variants
-        {--only=* : Generate only these variants (thumb, ticket_banner); comma-separated or repeated. Defaults to all}
+        {--only=* : Generate only these variants (thumb, ticket_banner, w640, w1280, w1920); comma-separated or repeated. Defaults to all}
         {--brand= : Restrict the walk to one brand, by ULID or slug}
         {--missing=true : Only cut the variants an item does not have; --missing=false rewrites them}';
 
@@ -125,6 +125,10 @@ class RegenerateMediaVariantsCommand extends Command
                     $written[$variant] = ($written[$variant] ?? 0) + 1;
                 }
             }
+
+            // Decoded rasters are the heavy part: do not let a long sweep
+            // over camera originals pile up garbage between chunks.
+            gc_collect_cycles();
         });
 
         $this->components->twoColumnDetail('Items walked', (string) $scanned);

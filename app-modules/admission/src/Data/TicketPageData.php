@@ -56,5 +56,9 @@ final class TicketPageData extends Data
          * offer "This one is mine" / "Invite"; null for a holder, a held ticket or no registration.
          */
         public readonly ?TicketManagerData $assign = null,
+        /** The banner's `srcset` (`MediaLibrary::srcsetFor()`, #653); null renders the plain `bannerUrl`. */
+        public readonly ?string $bannerSrcset = null,
+        /** The holder's label settings (#655); null for a manager who is not the holder. */
+        public readonly ?TicketBadgeData $badge = null,
     ) {}
 }

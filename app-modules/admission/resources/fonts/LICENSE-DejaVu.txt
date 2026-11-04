@@ -1,0 +1,7 @@
+DejaVu Sans and DejaVu Sans Bold, copied unmodified from dompdf's lib/fonts.
+
+Fonts are (c) Bitstream (Bitstream Vera Fonts Copyright); changes by Tavmjong Bah
+and the DejaVu authors are in the public domain. The fonts are free to use, copy,
+embed and redistribute, bundled or not, provided the copyright notice and this
+permission notice stay with them and the fonts are not sold on their own.
+Full text: https://dejavu-fonts.github.io/License.html

@@ -16,6 +16,7 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
+use Konventix\Admission\Http\Controllers\BadgeSettingsController;
 use Konventix\Admission\Http\Controllers\ClaimController;
 use Konventix\Admission\Http\Controllers\EntranceClientAssetController;
 use Konventix\Admission\Http\Controllers\HolderController;
@@ -111,6 +112,12 @@ Route::middleware(['auth'])->group(function (): void {
     // and for the buyer who manages it.
     Route::get('/my/tickets/{admission}', [TicketPageController::class, 'show'])
         ->name('admission.tickets.show');
+
+    // The holder's label settings and their live preview (#655, D-BDG-03).
+    Route::get('/my/tickets/{admission}/badge-label.png', [BadgeSettingsController::class, 'preview'])
+        ->name('admission.tickets.badge-label');
+    Route::put('/my/tickets/{admission}/badge', [BadgeSettingsController::class, 'update'])
+        ->name('admission.tickets.badge.update');
 });
 
 /*

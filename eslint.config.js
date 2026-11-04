@@ -307,6 +307,44 @@ export default defineConfigWithVueTs(
     },
     {
         /*
+          #653 AP3: the shell is on every page of its layout. A wayfinder
+          route module imports the modules of its sub-routes, so one barrel
+          import (`@/routes/admin` alone pulled 100 chunks) put the route
+          definitions of the whole console into every console page's preload
+          closure. Shell files take URLs from shared props (`admin.dashboardUrl`,
+          the nav items) or import a small leaf module from the allow-list
+          below; add to it only after `npm run layout:manifest-check` still
+          passes. Pages and lazily loaded components are not shell and may
+          import what they need.
+        */
+        files: [
+            'resources/js/app.ts',
+            'resources/js/layouts/**/*.{vue,ts}',
+            'resources/js/components/{AppTopbar,AppSidebarHeader,AppContent,AppFooter,NavUser,UserMenuContent,Breadcrumbs,EmailVerificationBanner,OperatorPresenceNotice}.vue',
+            'resources/js/components/admin/{AdminSidebar,AdminSidebarSearch,AdminNavGroup,AdminNavLink,AdminFavoritesNav,AdminSelectionBar,AdminInstanceVersion}.vue',
+            'resources/js/lib/settingsSections.ts',
+        ],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            // A regex, not globs: gitignore-style negation
+                            // cannot re-include below an excluded parent.
+                            // The root module `@/routes` has no sub-route
+                            // imports and stays allowed.
+                            regex: '^@/(routes|actions)/(?!(home|profile|settings|platform/session|admin/selection|appearance|linked-accounts|notification-preferences|privacy|security|verification)$).+$',
+                            message:
+                                'Shell files must not import wayfinder route modules: they pull sub-route modules into every page of the layout (#653). Use URLs from shared props, or add a small leaf module to the allow-list in eslint.config.js.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        /*
           Vendored shadcn-vue components. They are deliberately NOT ignored, so
           that `konventix/no-palette-colors` covers them — they are the largest
           surface where a palette utility could sneak in via `shadcn-vue add`.

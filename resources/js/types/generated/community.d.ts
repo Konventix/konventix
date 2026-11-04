@@ -144,6 +144,8 @@ declare namespace Konventix {
             };
         }
         namespace Enums {
+            export type ConnectStatus =
+                'pending' | 'accepted' | 'declined' | 'withdrawn' | 'blocked';
             export type ConnectionStatus = 'online' | 'away' | 'offline';
             export type MessageSource = 'web' | 'game' | 'system';
             export type Permission = 'community.moderate-community';
