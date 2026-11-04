@@ -14,6 +14,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\OperatorSettingsData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\OperatorApiSwitched;
+use Konventix\Platform\Events\OperatorMcpSwitched;
 use Konventix\Platform\Models\Operator;
 
 /**
@@ -48,6 +49,7 @@ final class UpdateOperatorSettings implements AuthorizesRows, AuthorizingAction
     {
         return DB::transaction(function () use ($operator, $data): Operator {
             $wasEnabled = (bool) $operator->api_enabled;
+            $mcpWasEnabled = (bool) $operator->mcp_enabled;
 
             $operator->update([
                 'name' => $data->name,
@@ -65,12 +67,21 @@ final class UpdateOperatorSettings implements AuthorizesRows, AuthorizingAction
                 'time_format' => $data->timeFormat->value,
                 'locale' => $data->locale,
                 'api_enabled' => $data->apiEnabled,
+                'mcp_enabled' => $data->mcpEnabled ?? $mcpWasEnabled,
             ]);
 
             if ($wasEnabled !== $data->apiEnabled) {
                 event(new OperatorApiSwitched(
                     operatorId: (string) $operator->getKey(),
                     enabled: $data->apiEnabled,
+                    actorUserId: Auth::id() === null ? null : (string) Auth::id(),
+                ));
+            }
+
+            if ($data->mcpEnabled !== null && $mcpWasEnabled !== $data->mcpEnabled) {
+                event(new OperatorMcpSwitched(
+                    operatorId: (string) $operator->getKey(),
+                    enabled: $data->mcpEnabled,
                     actorUserId: Auth::id() === null ? null : (string) Auth::id(),
                 ));
             }

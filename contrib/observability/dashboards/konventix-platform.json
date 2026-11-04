@@ -3435,11 +3435,247 @@
     {
       "id": 67,
       "type": "row",
-      "title": "Tournaments",
+      "title": "MCP server",
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 152,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "MCP requests refused (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_extensibility_mcp_requests_total{job=\"$release\", namespace=\"$namespace\", outcome=\"refused\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "MCP endpoint requests without a valid access token (ADR-0096): a client with an expired or revoked grant, or someone guessing. A client that cannot connect tells its user at once, so there is no alert.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 68
+    },
+    {
+      "type": "stat",
+      "title": "MCP tool calls failed (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_extensibility_mcp_tool_calls_total{job=\"$release\", namespace=\"$namespace\", outcome=~\"internal_error|other\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Tool calls that ended in an internal error (a bug, the log line names it) or an unclassified refusal. forbidden, validation_failed and not_found are the caller's doing and are on the chart below.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 69
+    },
+    {
+      "type": "timeseries",
+      "title": "MCP tool calls per hour by outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (outcome) (increase(konventix_extensibility_mcp_tool_calls_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{outcome}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 70
+    },
+    {
+      "type": "timeseries",
+      "title": "MCP OAuth events per hour",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (event) (increase(konventix_extensibility_mcp_oauth_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{event}}",
+          "range": true
+        }
+      ],
+      "description": "Clients registered, codes issued, tokens issued, refreshed or refused, grants revoked.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 71
+    },
+    {
+      "id": 72,
+      "type": "row",
+      "title": "Tournaments",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 161,
         "w": 24,
         "h": 1
       },
@@ -3452,7 +3688,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 153
+        "y": 162
       },
       "targets": [
         {
@@ -3502,7 +3738,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 68
+      "id": 73
     },
     {
       "type": "stat",
@@ -3511,7 +3747,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 153
+        "y": 162
       },
       "targets": [
         {
@@ -3557,7 +3793,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 69
+      "id": 74
     },
     {
       "type": "stat",
@@ -3566,7 +3802,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 153
+        "y": 162
       },
       "targets": [
         {
@@ -3612,7 +3848,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 70
+      "id": 75
     },
     {
       "type": "stat",
@@ -3621,7 +3857,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 153
+        "y": 162
       },
       "targets": [
         {
@@ -3667,7 +3903,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 71
+      "id": 76
     },
     {
       "type": "timeseries",
@@ -3676,7 +3912,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 153
+        "y": 162
       },
       "targets": [
         {
@@ -3721,7 +3957,7 @@
           "sort": "desc"
         }
       },
-      "id": 72
+      "id": 77
     },
     {
       "type": "timeseries",
@@ -3730,7 +3966,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 161
+        "y": 170
       },
       "targets": [
         {
@@ -3776,7 +4012,7 @@
           "sort": "desc"
         }
       },
-      "id": 73
+      "id": 78
     },
     {
       "type": "timeseries",
@@ -3785,7 +4021,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 161
+        "y": 170
       },
       "targets": [
         {
@@ -3831,7 +4067,7 @@
           "sort": "desc"
         }
       },
-      "id": 74
+      "id": 79
     },
     {
       "type": "timeseries",
@@ -3840,7 +4076,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 161
+        "y": 170
       },
       "targets": [
         {
@@ -3886,7 +4122,7 @@
           "sort": "desc"
         }
       },
-      "id": 75
+      "id": 80
     },
     {
       "type": "timeseries",
@@ -3895,7 +4131,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -3940,7 +4176,7 @@
           "sort": "desc"
         }
       },
-      "id": 76
+      "id": 81
     },
     {
       "type": "timeseries",
@@ -3949,7 +4185,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -3994,7 +4230,7 @@
           "sort": "desc"
         }
       },
-      "id": 77
+      "id": 82
     },
     {
       "type": "stat",
@@ -4003,7 +4239,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 169
+        "y": 178
       },
       "targets": [
         {
@@ -4053,7 +4289,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 78
+      "id": 83
     },
     {
       "type": "timeseries",
@@ -4062,7 +4298,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 177
+        "y": 186
       },
       "targets": [
         {
@@ -4108,16 +4344,16 @@
           "sort": "desc"
         }
       },
-      "id": 79
+      "id": 84
     },
     {
-      "id": 80,
+      "id": 85,
       "type": "row",
       "title": "GameOps",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 185,
+        "y": 194,
         "w": 24,
         "h": 1
       },
@@ -4130,7 +4366,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 186
+        "y": 195
       },
       "targets": [
         {
@@ -4176,7 +4412,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 81
+      "id": 86
     },
     {
       "type": "stat",
@@ -4185,7 +4421,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 186
+        "y": 195
       },
       "targets": [
         {
@@ -4235,7 +4471,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 82
+      "id": 87
     },
     {
       "type": "stat",
@@ -4244,7 +4480,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 186
+        "y": 195
       },
       "targets": [
         {
@@ -4294,7 +4530,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 83
+      "id": 88
     },
     {
       "type": "stat",
@@ -4303,7 +4539,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 186
+        "y": 195
       },
       "targets": [
         {
@@ -4349,7 +4585,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 84
+      "id": 89
     },
     {
       "type": "timeseries",
@@ -4358,7 +4594,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 186
+        "y": 195
       },
       "targets": [
         {
@@ -4403,7 +4639,7 @@
           "sort": "desc"
         }
       },
-      "id": 85
+      "id": 90
     },
     {
       "type": "timeseries",
@@ -4412,7 +4648,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 194
+        "y": 203
       },
       "targets": [
         {
@@ -4458,7 +4694,7 @@
           "sort": "desc"
         }
       },
-      "id": 86
+      "id": 91
     },
     {
       "type": "timeseries",
@@ -4467,7 +4703,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 194
+        "y": 203
       },
       "targets": [
         {
@@ -4512,7 +4748,7 @@
           "sort": "desc"
         }
       },
-      "id": 87
+      "id": 92
     },
     {
       "type": "timeseries",
@@ -4521,7 +4757,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 194
+        "y": 203
       },
       "targets": [
         {
@@ -4567,7 +4803,7 @@
           "sort": "desc"
         }
       },
-      "id": 88
+      "id": 93
     },
     {
       "type": "timeseries",
@@ -4576,7 +4812,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 202
+        "y": 211
       },
       "targets": [
         {
@@ -4622,7 +4858,7 @@
           "sort": "desc"
         }
       },
-      "id": 89
+      "id": 94
     },
     {
       "type": "timeseries",
@@ -4631,7 +4867,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 202
+        "y": 211
       },
       "targets": [
         {
@@ -4677,7 +4913,7 @@
           "sort": "desc"
         }
       },
-      "id": 90
+      "id": 95
     },
     {
       "type": "timeseries",
@@ -4686,7 +4922,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 202
+        "y": 211
       },
       "targets": [
         {
@@ -4732,7 +4968,7 @@
           "sort": "desc"
         }
       },
-      "id": 91
+      "id": 96
     },
     {
       "type": "timeseries",
@@ -4741,7 +4977,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 210
+        "y": 219
       },
       "targets": [
         {
@@ -4787,16 +5023,16 @@
           "sort": "desc"
         }
       },
-      "id": 92
+      "id": 97
     },
     {
-      "id": 93,
+      "id": 98,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 218,
+        "y": 227,
         "w": 24,
         "h": 1
       },
@@ -4809,7 +5045,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 219
+        "y": 228
       },
       "targets": [
         {
@@ -4854,7 +5090,7 @@
           "sort": "desc"
         }
       },
-      "id": 94
+      "id": 99
     },
     {
       "type": "timeseries",
@@ -4863,7 +5099,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 219
+        "y": 228
       },
       "targets": [
         {
@@ -4908,7 +5144,7 @@
           "sort": "desc"
         }
       },
-      "id": 95
+      "id": 100
     },
     {
       "type": "timeseries",
@@ -4917,7 +5153,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 227
+        "y": 236
       },
       "targets": [
         {
@@ -4962,7 +5198,7 @@
           "sort": "desc"
         }
       },
-      "id": 96
+      "id": 101
     },
     {
       "type": "timeseries",
@@ -4971,7 +5207,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 227
+        "y": 236
       },
       "targets": [
         {
@@ -5016,16 +5252,16 @@
           "sort": "desc"
         }
       },
-      "id": 97
+      "id": 102
     },
     {
-      "id": 98,
+      "id": 103,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 235,
+        "y": 244,
         "w": 24,
         "h": 1
       },
@@ -5038,7 +5274,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 236
+        "y": 245
       },
       "targets": [
         {
@@ -5092,7 +5328,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 99
+      "id": 104
     },
     {
       "type": "stat",
@@ -5101,7 +5337,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 236
+        "y": 245
       },
       "targets": [
         {
@@ -5151,7 +5387,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 100
+      "id": 105
     },
     {
       "type": "timeseries",
@@ -5160,7 +5396,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 236
+        "y": 245
       },
       "targets": [
         {
@@ -5205,7 +5441,7 @@
           "sort": "desc"
         }
       },
-      "id": 101
+      "id": 106
     }
   ]
 }

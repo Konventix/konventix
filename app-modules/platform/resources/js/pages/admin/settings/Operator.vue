@@ -32,6 +32,8 @@ const props = defineProps<{
      * re-open them — so the page says so beside it.
      */
     signupsForcedClosed: boolean;
+    /** The operator's MCP host (D-MCP-06), set at install; null means no MCP. */
+    mcpHost: string | null;
 }>();
 
 // Nullable columns arrive as null and bind to text inputs as empty strings —
@@ -51,6 +53,7 @@ const form = useForm({
     smallBusinessScheme: props.operator.smallBusinessScheme,
     signupsOpen: props.operator.signupsOpen,
     apiEnabled: props.operator.apiEnabled,
+    mcpEnabled: props.operator.mcpEnabled ?? false,
     dateFormat: props.operator.dateFormat,
     timeFormat: props.operator.timeFormat,
     locale: props.operator.locale,
@@ -287,6 +290,32 @@ function submit(): void {
                             </p>
                         </div>
                         <InputError :message="form.errors.apiEnabled" />
+                    </div>
+                    <div class="flex items-start gap-3">
+                        <Checkbox id="mcpEnabled" v-model="form.mcpEnabled" />
+                        <div class="grid gap-1">
+                            <Label for="mcpEnabled">
+                                {{ $t('MCP server enabled') }}
+                            </Label>
+                            <p class="text-xs text-text-muted" data-test="mcp-host-hint">
+                                <template v-if="mcpHost">
+                                    {{
+                                        $t(
+                                            'AI clients such as Claude connect at :host and act with the rights of the person who approves them. Switched off, the host answers with an error.',
+                                            { host: mcpHost },
+                                        )
+                                    }}
+                                </template>
+                                <template v-else>
+                                    {{
+                                        $t(
+                                            'No MCP host is configured for this instance, so the switch has no effect. The host is set at install.',
+                                        )
+                                    }}
+                                </template>
+                            </p>
+                        </div>
+                        <InputError :message="form.errors.mcpEnabled" />
                     </div>
                 </CardContent>
             </Card>

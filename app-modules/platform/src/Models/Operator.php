@@ -32,6 +32,7 @@ use Konventix\Platform\Database\Factories\OperatorFactory;
  * @property string|null $contact_email
  * @property string|null $admin_host
  * @property string|null $api_host
+ * @property string|null $mcp_host
  * @property string|null $address_line
  * @property string|null $postal_code
  * @property string|null $city
@@ -41,6 +42,7 @@ use Konventix\Platform\Database\Factories\OperatorFactory;
  * @property bool $small_business_scheme
  * @property bool $signups_open
  * @property bool $api_enabled
+ * @property bool $mcp_enabled
  * @property string $date_format
  * @property string $time_format
  * @property string $locale
@@ -65,6 +67,7 @@ class Operator extends Model
         'small_business_scheme',
         'signups_open',
         'api_enabled',
+        'mcp_enabled',
         'date_format',
         'time_format',
         'locale',
@@ -79,6 +82,7 @@ class Operator extends Model
             'small_business_scheme' => 'boolean',
             'signups_open' => 'boolean',
             'api_enabled' => 'boolean',
+            'mcp_enabled' => 'boolean',
         ];
     }
 

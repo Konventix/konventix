@@ -12,6 +12,7 @@ use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
+use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 
 /**
@@ -56,6 +57,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerRoutes();
         $this->registerListeners();
         $this->registerNavigation();
+        $this->registerMcpTools($this->app->make(McpToolRegistry::class));
         $this->registerHub();
         $this->registerFeatures();
         $this->registerBrandFeatures();
@@ -243,6 +245,16 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * filters by active feature at render time.
      */
     protected function registerNavigation(): void {}
+
+    /**
+     * The tools this module offers the MCP server (D-MCP-05, ADR-0096): one
+     * `McpToolSpec` per `/v1` endpoint of the module, registered with
+     * Platform's `McpToolRegistry`. Unconditional at boot like navigation;
+     * whether anything is reachable is the operator's MCP host and switch.
+     * A test compares the registry with the `/v1` route list, so an endpoint
+     * added without a tool fails the build.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void {}
 
     /**
      * Cards and links this module contributes to the live hub (design §5.2,

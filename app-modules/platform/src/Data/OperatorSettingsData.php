@@ -44,6 +44,12 @@ final class OperatorSettingsData extends Data
         public readonly TimeFormat $timeFormat,
         public readonly string $locale,
         public readonly bool $apiEnabled = true,
+        /**
+         * D-MCP-06: null leaves the switch where it is, so a caller that does
+         * not know about MCP (an older form, a script) can never turn the
+         * server on — or off — by omission. Off by default everywhere.
+         */
+        public readonly ?bool $mcpEnabled = null,
     ) {}
 
     public static function ofModel(Operator $operator): self
@@ -64,6 +70,7 @@ final class OperatorSettingsData extends Data
             timeFormat: TimeFormat::tryFrom($operator->time_format) ?? TimeFormat::TwentyFourHour,
             locale: $operator->locale,
             apiEnabled: $operator->api_enabled,
+            mcpEnabled: $operator->mcp_enabled,
         );
     }
 
@@ -104,6 +111,8 @@ final class OperatorSettingsData extends Data
             'locale' => ['required', Rule::in(app(Locales::class)->supported())],
             // ADR-0073 point 5: off, every token API request is refused.
             'apiEnabled' => ['required', 'boolean'],
+            // D-MCP-06: the MCP server's switch; the host itself is set at install.
+            'mcpEnabled' => ['nullable', 'boolean'],
         ];
     }
 }

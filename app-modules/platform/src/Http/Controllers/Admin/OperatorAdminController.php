@@ -36,6 +36,9 @@ class OperatorAdminController
             // read-only here, and the page names it so a switch that has
             // no effect is explained rather than mysterious.
             'signupsForcedClosed' => $settings->signupsForcedClosed(),
+            // D-MCP-06: the MCP host is set at install (like the API host),
+            // so the page only names it; an empty host means no MCP at all.
+            'mcpHost' => $this->operator($dispatcher)->mcp_host,
         ]);
     }
 

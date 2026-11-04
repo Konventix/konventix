@@ -124,6 +124,23 @@ final class OpenApiGenerator
     }
 
     /**
+     * One route's operation and the component schemas it references, for the
+     * MCP tool that stands for it (ADR-0096): the tool's input schema is
+     * built from the very description `/v1` publishes, so the two cannot
+     * disagree about a parameter.
+     *
+     * @return array{method: string, operation: array<string, mixed>, schemas: array<string, mixed>}
+     */
+    public function describe(Route $route): array
+    {
+        $method = strtolower(collect($route->methods())->first(fn (string $m): bool => $m !== 'HEAD'));
+        $builder = new DataSchemaBuilder;
+        [$operation] = $this->operation($route, $method, $builder);
+
+        return ['method' => $method, 'operation' => $operation, 'schemas' => $builder->schemas()];
+    }
+
+    /**
      * @return array{0: array<string, mixed>, 1: string}
      */
     private function operation(Route $route, string $method, DataSchemaBuilder $builder): array

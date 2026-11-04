@@ -29,6 +29,7 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Audience\TicketHolding;
+use Konventix\Platform\Authorization\ActingClient;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -96,6 +97,8 @@ use Konventix\Platform\Listeners\ProjectHubLayout;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Locales\VariantAwareLoader;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Metrics\PlatformMetrics;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
@@ -424,6 +427,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+        $this->app->scoped(ActingClient::class);
 
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
         // scoped all the same, so nothing it ever holds can outlive a request.
@@ -479,6 +483,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);
+        $this->app->singleton(McpToolRegistry::class);
         $this->app->singleton(HubRegistry::class);
 
         // Stateless readers over the registry and the cache (design §6): the
@@ -738,6 +743,18 @@ class PlatformServiceProvider extends ModuleServiceProvider
      * Operator-console entries (ADR-0029). Modules add their own admin-area
      * items the same way; the registry filters by capability at render time.
      */
+    /**
+     * D-MCP-05: Platform's `/v1` endpoints as tools. Nothing here is automatic;
+     * each line is a decision about one endpoint; the registry is the inventory
+     * and `McpToolCoverageTest` compares it with the `/v1` route list.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_brands', 'platform', 'api.v1.brands.index', 'List brands', 'Lists the brands you may work in, with their slug, name and domains'),
+        );
+    }
+
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(

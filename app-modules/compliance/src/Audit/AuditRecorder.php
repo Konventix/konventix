@@ -6,6 +6,7 @@ namespace Konventix\Compliance\Audit;
 
 use Illuminate\Support\Facades\Auth;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Platform\Authorization\ActingClient;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
@@ -45,6 +46,9 @@ final class AuditRecorder
         ?string $actorId = null,
         ?string $onBehalfOfUserId = null,
     ): AuditLogEntry {
+        // D-MCP-04: a person acting through an AI client is recorded with the client beside them.
+        $context += app(ActingClient::class)->context() ?? [];
+
         [$type, $id, $userId, $onBehalf] = $this->actorFor($actorUserId, $actorType, $actorId, $onBehalfOfUserId);
 
         return AuditLogEntry::create([

@@ -52,6 +52,16 @@ final class BrandHostResolver
         return Operator::query()->where('api_host', $host)->first();
     }
 
+    /**
+     * D-MCP-06: the operator whose MCP host this is. Only the host decides —
+     * the switch is checked by the MCP middleware, so a switched-off host
+     * answers its clear "MCP is off" error instead of a bare 404.
+     */
+    public function operatorForMcpHost(string $host): ?Operator
+    {
+        return Operator::query()->where('mcp_host', $host)->first();
+    }
+
     public function brandForHost(string $host): ?Brand
     {
         $id = $this->idFor("host:brand:{$host}", fn (): ?string => Brand::query()

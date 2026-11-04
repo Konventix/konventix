@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Testing\TestResponse;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
+use Konventix\Extensibility\Mcp\McpPrincipal;
+use Konventix\Extensibility\Mcp\McpTokenVerifier;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -184,4 +188,64 @@ function extensibilityAssertDenied(string $action, mixed ...$arguments): void
         ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
 
     assertAuthorizationDeniedLogged($action);
+}
+
+/**
+ * An operator with an MCP host and the switch ON, and a person holding
+ * exactly $permissions at operator scope (ADR-0096 tests). The token verifier
+ * is replaced by one that accepts the literal bearer `valid` as that person
+ * through client `client-1`; any other token is refused.
+ *
+ * @param  list<string>  $permissions
+ * @return array{0: Operator, 1: User}
+ */
+function mcpPersonFor(array $permissions, bool $enabled = true): array
+{
+    $operator = instanceOperator();
+    $operator->forceFill(['admin_host' => 'admin.mcp.test', 'mcp_host' => 'mcp.mcp.test', 'mcp_enabled' => $enabled])->save();
+
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $user = User::factory()->create();
+
+    if ($permissions !== []) {
+        $role = Role::query()->create(['name' => 'MCP '.uniqid(), 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+        $role->givePermissionTo($permissions);
+        $user->assignRole($role);
+    }
+
+    $registrar->setPermissionsTeamId(null);
+    RestrictMcpHost::flush();
+
+    app()->instance(McpTokenVerifier::class, new class($user) implements McpTokenVerifier
+    {
+        public function __construct(private readonly User $user) {}
+
+        public function verify(Request $request, Operator $operator): ?McpPrincipal
+        {
+            return $request->bearerToken() === 'valid'
+                ? new McpPrincipal($this->user, 'client-1', 'Test client', 'token-1')
+                : null;
+        }
+    });
+
+    return [$operator, $user];
+}
+
+/**
+ * One JSON-RPC call to the MCP endpoint as the person of mcpPersonFor().
+ *
+ * @param  array<string, mixed>  $params
+ */
+function mcpCall(string $method, array $params = [], string $token = 'valid'): TestResponse
+{
+    return test()->postJson('https://mcp.mcp.test/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => $method, 'params' => (object) $params], [
+        'Authorization' => 'Bearer '.$token,
+        'Accept' => 'application/json, text/event-stream',
+    ]);
 }

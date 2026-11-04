@@ -61,6 +61,7 @@ class InstallCommand extends Command
         {--operator-name= : Legal-entity name of the operator}
         {--admin-host= : Host the operator console answers on}
         {--api-host= : Host the token API answers on (ADR-0073), optional}
+        {--mcp-host= : Host the MCP server and its OAuth endpoints answer on (D-MCP-06), optional; never switches MCP on}
         {--admin-email= : Email of the first operator-admin user}
         {--admin-name=Operator Admin : Display name of the first admin}
         {--admin-password-env=KONVENTIX_ADMIN_PASSWORD : Environment variable holding the admin password}
@@ -101,8 +102,16 @@ class InstallCommand extends Command
 
         $apiHost = trim((string) $this->option('api-host'));
 
-        if ($apiHost !== '' && $this->apiHostCollides($apiHost, $adminHost, $operatorName)) {
-            $this->error('--api-host must differ from --admin-host, every operator admin host, every other operator\'s API host and every brand domain.');
+        if ($apiHost !== '' && $this->hostCollides($apiHost, $adminHost, $operatorName, 'api_host')) {
+            $this->error('--api-host must differ from --admin-host, every operator admin host, every API and MCP host of another operator and every brand domain.');
+
+            return self::FAILURE;
+        }
+
+        $mcpHost = trim((string) $this->option('mcp-host'));
+
+        if ($mcpHost !== '' && ($mcpHost === $apiHost || $this->hostCollides($mcpHost, $adminHost, $operatorName, 'mcp_host'))) {
+            $this->error('--mcp-host must differ from --admin-host, --api-host, every operator admin host, every API and MCP host of another operator and every brand domain.');
 
             return self::FAILURE;
         }
@@ -157,6 +166,14 @@ class InstallCommand extends Command
         if ($apiHost !== '' && $operator->api_host === null) {
             $operator->forceFill(['api_host' => $apiHost])->save();
             $this->info("API host: {$apiHost}");
+        }
+
+        // D-MCP-06: a host only — the operator's switch (`mcp_enabled`) stays
+        // off until someone turns it on in the console, so installing or
+        // upgrading never makes MCP reachable by itself.
+        if ($mcpHost !== '' && $operator->mcp_host === null) {
+            $operator->forceFill(['mcp_host' => $mcpHost])->save();
+            $this->info("MCP host: {$mcpHost} (switch stays off until enabled in the console)");
         }
 
         // Created with every capability, and re-granted on every later
@@ -304,16 +321,21 @@ class InstallCommand extends Command
     }
 
     /**
-     * The API host is its own routing key (ADR-0073): equal to any other
-     * host the instance answers on, one of the two would shadow the other.
-     * The operator being installed may repeat its own stored API host.
+     * The API host and the MCP host are each their own routing key (ADR-0073,
+     * D-MCP-06): equal to any other host the instance answers on, one of the
+     * two would shadow the other. The operator being installed may repeat its
+     * own stored host. `$column` is the host being checked, so the API host
+     * is also checked against every MCP host and the other way round.
      */
-    private function apiHostCollides(string $apiHost, string $adminHost, string $operatorName): bool
+    private function hostCollides(string $host, string $adminHost, string $operatorName, string $column): bool
     {
-        return $apiHost === $adminHost
-            || Operator::query()->where('admin_host', $apiHost)->exists()
-            || Operator::query()->where('api_host', $apiHost)->where('name', '!=', $operatorName)->exists()
-            || BrandDomain::query()->where('host', $apiHost)->exists();
+        $other = $column === 'api_host' ? 'mcp_host' : 'api_host';
+
+        return $host === $adminHost
+            || Operator::query()->where('admin_host', $host)->exists()
+            || Operator::query()->where($column, $host)->where('name', '!=', $operatorName)->exists()
+            || Operator::query()->where($other, $host)->exists()
+            || BrandDomain::query()->where('host', $host)->exists();
     }
 
     private function passwordFromEnvironment(): ?string

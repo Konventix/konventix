@@ -24,6 +24,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
 use Konventix\Extensibility\Http\Problems\ProblemRenderer;
 use Konventix\Identity\Http\Middleware\EnsureAccountIsActive;
 use Konventix\Identity\Http\Middleware\RedirectMandatoryEmailChange;
@@ -78,6 +79,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // The API host serves /v1 only (ADR-0073); global so /up, webhooks
         // and unmatched paths 404 there too.
         $middleware->append(RestrictApiHost::class);
+
+        // The MCP host serves MCP and OAuth only (D-MCP-06), the same way.
+        $middleware->append(RestrictMcpHost::class);
 
         // Security headers on every PHP response, for the same reason the
         // correlation ID is global (#251): the surfaces that need them most —
