@@ -108,7 +108,8 @@ function openAdd(): void {
 function submit(): void {
     form.transform((data) => ({
         label: data.label,
-        checkpointId: data.checkpointId === EVENT_WIDE ? null : data.checkpointId,
+        checkpointId:
+            data.checkpointId === EVENT_WIDE ? null : data.checkpointId,
         rotate: Number(data.rotate),
         expiresAt: toInstant(data.expiresAt),
     })).post(store(props.tabs.eventId).url, {
@@ -130,7 +131,8 @@ function stationActions(row: Row): RowAction[] {
             label: trans('Print test label'),
             onSelect: () =>
                 actionForm.post(
-                    testLabel({ event: props.tabs.eventId, station: row.id }).url,
+                    testLabel({ event: props.tabs.eventId, station: row.id })
+                        .url,
                     { preserveScroll: true },
                 ),
         },
@@ -209,7 +211,11 @@ function statusLabel(status: Row['status']): string {
             class="rounded-lg border border-border bg-subtle px-3 py-2 text-sm text-text-muted"
             data-test="stations-empty"
         >
-            {{ $t('No label stations yet. Add one to print labels at the door.') }}
+            {{
+                $t(
+                    'No label stations yet. Add one to print labels at the door.',
+                )
+            }}
         </p>
 
         <Table v-else sticky-first data-test="stations-table">
@@ -440,7 +446,9 @@ function statusLabel(status: Row['status']): string {
                             :is="copied === 'token' ? Check : Copy"
                             class="size-4"
                         />
-                        {{ copied === 'token' ? $t('Copied') : $t('Copy token') }}
+                        {{
+                            copied === 'token' ? $t('Copied') : $t('Copy token')
+                        }}
                     </Button>
                     <Button type="button" @click="closeIssued">
                         {{ $t('Done') }}

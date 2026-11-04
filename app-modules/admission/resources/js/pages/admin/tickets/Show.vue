@@ -111,7 +111,9 @@ const validity = computed(() => {
                 </a>
             </Button>
             <Button
-                v-if="ticket.badgeUrl !== null && ticket.labelStations.length > 0"
+                v-if="
+                    ticket.badgeUrl !== null && ticket.labelStations.length > 0
+                "
                 variant="outline"
                 size="sm"
                 data-test="reprint-label"
@@ -313,60 +315,57 @@ const validity = computed(() => {
     </div>
 
     <Dialog v-model:open="reprinting">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{ $t('Reprint label') }}</DialogTitle>
-                    <DialogDescription>
-                        {{
-                            $t(
-                                'The label is printed at the chosen station with what the holder has chosen to show.',
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <div class="grid gap-2">
-                    <Label for="reprint-station">{{
-                        $t('Label station')
-                    }}</Label>
-                    <Select v-model="reprintForm.stationId">
-                        <SelectTrigger id="reprint-station">
-                            <SelectValue
-                                :placeholder="$t('Choose a label station')"
-                            />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem
-                                v-for="station in ticket.labelStations"
-                                :key="station.id"
-                                :value="station.id"
-                            >
-                                {{ station.label }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
-                </div>
-                <div class="flex items-center gap-3">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        @click="reprinting = false"
-                    >
-                        {{ $t('Cancel') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        :disabled="
-                            reprintForm.processing ||
-                            reprintForm.stationId === null
-                        "
-                        @click="reprint"
-                    >
-                        {{ $t('Print label') }}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>{{ $t('Reprint label') }}</DialogTitle>
+                <DialogDescription>
+                    {{
+                        $t(
+                            'The label is printed at the chosen station with what the holder has chosen to show.',
+                        )
+                    }}
+                </DialogDescription>
+            </DialogHeader>
+            <div class="grid gap-2">
+                <Label for="reprint-station">{{ $t('Label station') }}</Label>
+                <Select v-model="reprintForm.stationId">
+                    <SelectTrigger id="reprint-station">
+                        <SelectValue
+                            :placeholder="$t('Choose a label station')"
+                        />
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem
+                            v-for="station in ticket.labelStations"
+                            :key="station.id"
+                            :value="station.id"
+                        >
+                            {{ station.label }}
+                        </SelectItem>
+                    </SelectContent>
+                </Select>
+            </div>
+            <div class="flex items-center gap-3">
+                <Button
+                    type="button"
+                    variant="secondary"
+                    @click="reprinting = false"
+                >
+                    {{ $t('Cancel') }}
+                </Button>
+                <Button
+                    type="button"
+                    :disabled="
+                        reprintForm.processing || reprintForm.stationId === null
+                    "
+                    @click="reprint"
+                >
+                    {{ $t('Print label') }}
+                </Button>
+            </div>
+        </DialogContent>
+    </Dialog>
 
-        <CheckInDialog v-model:open="checkingIn" :ticket="ticket" />
+    <CheckInDialog v-model:open="checkingIn" :ticket="ticket" />
     <CheckOutDialog v-model:open="checkingOut" :ticket="ticket" />
 </template>
