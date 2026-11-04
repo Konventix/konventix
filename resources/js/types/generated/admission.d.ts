@@ -309,6 +309,7 @@ declare namespace Konventix {
                 readonly seat: Konventix.Admission.Data.TicketSeatData | null;
                 readonly registrationId: string | null;
                 readonly assign: Konventix.Admission.Data.TicketManagerData | null;
+                readonly bannerSrcset: string | null;
             };
             export type TicketSeatData = {
                 readonly bookingId: string | null;

@@ -27,5 +27,7 @@ final class HeroResolvedData extends Data
         public readonly ?string $imageUrl,
         /** The media item's own alt text; the component falls back to the heading. */
         public readonly ?string $imageAlt,
+        /** The image's `srcset` (`MediaLibrary::srcsetFor()`, #653); null renders the plain `imageUrl`. */
+        public readonly ?string $imageSrcset = null,
     ) {}
 }

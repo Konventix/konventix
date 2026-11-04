@@ -61,6 +61,7 @@ declare namespace Konventix {
                 readonly startsAt: string;
                 readonly endsAt: string;
                 readonly timezone: string;
+                readonly bannerSrcset: string | null;
             };
             export type PublicEventDayData = {
                 readonly date: string;
@@ -142,6 +143,7 @@ declare namespace Konventix {
                     readonly bannerUrl: string | null;
                     readonly bannerAlt: string | null;
                     readonly capacityPercent: number | null;
+                    readonly bannerSrcset: string | null;
                 };
             }
         }

@@ -73,6 +73,7 @@ final class BuildTicketPage
             venueLabel: $event?->venue_label,
             bannerUrl: $banner['url'] ?? null,
             bannerAlt: $banner['altText'] ?? $event?->name,
+            bannerSrcset: $bannerMediaId === null ? null : $this->media->srcsetFor($bannerMediaId),
             role: str_replace('_', ' ', $admission->role),
             state: $admission->state->value,
             validRange: $this->validRangeFor($admission),

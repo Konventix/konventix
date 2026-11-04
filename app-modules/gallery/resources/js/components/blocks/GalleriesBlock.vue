@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ResponsiveImage from '@/components/ResponsiveImage.vue';
+
 /**
  * The "Galleries" page block (#412): preview cards of the galleries
  * `GalleriesBlock::resolve()` let this viewer see. Renders nothing when there
@@ -24,12 +26,10 @@ defineProps<{
                     <div
                         class="aspect-video w-full overflow-hidden rounded-controls bg-surface-muted"
                     >
-                        <img
+                        <ResponsiveImage
                             v-if="gallery.coverUrl"
                             :src="gallery.coverUrl"
                             :alt="gallery.coverAlt"
-                            loading="lazy"
-                            decoding="async"
                             class="size-full object-cover transition-transform group-hover:scale-105"
                         />
                     </div>
@@ -48,11 +48,9 @@ defineProps<{
                         :key="index"
                         class="aspect-square min-w-0 flex-1 overflow-hidden rounded-controls bg-surface-muted"
                     >
-                        <img
+                        <ResponsiveImage
                             :src="thumb.url"
                             :alt="thumb.alt"
-                            loading="lazy"
-                            decoding="async"
                             class="size-full object-cover"
                         />
                     </li>

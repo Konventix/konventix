@@ -45,6 +45,8 @@ final class EventHeroResolvedData extends Data
         public readonly ?string $bannerUrl = null,
         public readonly ?string $bannerAlt = null,
         public readonly ?int $capacityPercent = null,
+        /** The banner's `srcset` (`MediaLibrary::srcsetFor()`, #653); null renders the plain `bannerUrl`. */
+        public readonly ?string $bannerSrcset = null,
     ) {}
 
     /**
@@ -56,7 +58,7 @@ final class EventHeroResolvedData extends Data
     /**
      * @param  array{url: string, altText: string|null}|null  $banner
      */
-    public static function forEvent(?Event $event, ?array $banner = null, ?int $capacityPercent = null): self
+    public static function forEvent(?Event $event, ?array $banner = null, ?int $capacityPercent = null, ?string $bannerSrcset = null): self
     {
         if ($event === null) {
             return new self(
@@ -81,6 +83,7 @@ final class EventHeroResolvedData extends Data
             bannerUrl: $banner['url'] ?? null,
             bannerAlt: $banner['altText'] ?? null,
             capacityPercent: $capacityPercent,
+            bannerSrcset: $banner === null ? null : $bannerSrcset,
         );
     }
 }

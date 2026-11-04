@@ -48,6 +48,7 @@ type Props = {
     venueLabel: string | null;
     bannerUrl: string | null;
     bannerAlt: string | null;
+    bannerSrcset?: string | null;
     role: string;
     state: string;
     validRange: string;
@@ -107,6 +108,7 @@ const assignError = computed(
                 :venue-label="props.venueLabel"
                 :banner-url="props.bannerUrl"
                 :banner-alt="props.bannerAlt"
+                :banner-srcset="props.bannerSrcset"
             />
 
             <TicketHolderBand

@@ -37,10 +37,10 @@ final class EventLandingData extends Data
      * @param  array{url: string, altText: string|null}|null  $banner
      * @param  array<string, array{url: string, altText?: string|null}|null>  $pictures  by media id
      */
-    public static function forEvent(Event $event, ?array $banner, array $pictures): self
+    public static function forEvent(Event $event, ?array $banner, array $pictures, ?string $bannerSrcset = null): self
     {
         return new self(
-            event: PublicEventData::forEvent($event, $banner),
+            event: PublicEventData::forEvent($event, $banner, $bannerSrcset),
             days: array_values($event->days->map(PublicEventDayData::forDay(...))->all()),
             venues: array_values($event->venues->map(
                 fn (Venue $venue): PublicEventVenueData => PublicEventVenueData::forVenue(

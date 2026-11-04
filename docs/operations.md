@@ -1128,6 +1128,32 @@ so a typo stops the run instead of quietly backfilling nothing.
 not a backfill, and it invalidates whatever a reader has cached, so it is
 for a changed generator and nothing else.
 
+### Responsive image variants — run the backfill once per instance after 0.38.0 (#653, AP2)
+
+0.38.0 adds the width variants `w640`, `w1280` and `w1920` (webp, never
+upscaled) next to `thumb` and `ticket_banner`. The event hero, the landing
+page, the ticket band, the page builder's hero and the gallery previews build
+a `srcset` from them (`MediaLibrary::srcsetFor()`), so a phone fetches a 640px
+file instead of the original (the start page's 1.8 MB hero was its largest
+paint). A picture uploaded before 0.38.0 carries none of them and keeps being
+served at original size, with no `srcset`, until the backfill has run. Run it
+once per instance (dev, staging, prod) after the release:
+
+```
+vendor/bin/sail artisan media:regenerate-variants --only=w640,w1280,w1920
+```
+
+It is safe on production-sized data: the walk is chunked (100 rows at a time,
+ordered by id), a row is decoded once for all missing widths, and it is
+idempotent — only missing variants are cut, a row whose map does not change is
+not written, and a second pass reports "Nothing to backfill". It can be
+interrupted and resumed, and `--brand=<ulid|slug>` spreads it over several
+runs. A picture that would not fit the PHP memory limit once decoded (GD needs
+about 5 bytes a pixel) is skipped instead of killing the process; it keeps its
+original. Run it from a pod with a `memory_limit` of at least 512M if the
+library holds camera originals. Pictures narrower than 480px get no variants
+by design and are looked at again on every pass (a decode, no write).
+
 ### Uploads nobody attached — `media:prune-unattached` (0.37.0, #426)
 
 A person can upload a protected file (a competition proof) and never attach

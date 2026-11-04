@@ -543,6 +543,7 @@ declare namespace Konventix {
                     readonly ctaUrl: string | null;
                     readonly imageUrl: string | null;
                     readonly imageAlt: string | null;
+                    readonly imageSrcset: string | null;
                 };
                 export type InstanceVersionBlockData = {
                     readonly prefix: string | null;

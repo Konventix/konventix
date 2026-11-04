@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import ResponsiveImage from '@/components/ResponsiveImage.vue';
 import { show } from '@/routes/gallery';
 
 /** One gallery on the index: square cover, name, event, image count. */
@@ -14,12 +15,11 @@ defineProps<{ tile: Konventix.Gallery.Data.GalleryTileData }>();
         <div
             class="aspect-square w-full overflow-hidden rounded-controls bg-surface-muted"
         >
-            <img
+            <ResponsiveImage
                 v-if="tile.coverUrl"
                 :src="tile.coverUrl"
                 :alt="tile.coverAlt"
-                loading="lazy"
-                decoding="async"
+                aspect-ratio="1 / 1"
                 class="size-full object-cover transition-transform group-hover:scale-105"
             />
         </div>

@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { CalendarDays, MapPin } from '@lucide/vue';
 import { computed, useId } from 'vue';
+import ResponsiveImage from '@/components/ResponsiveImage.vue';
 import { formatEventRange } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 
@@ -31,6 +32,7 @@ const props = defineProps<{
     venueLabel: string | null;
     bannerUrl: string | null;
     bannerAlt: string | null;
+    bannerSrcset?: string | null;
 }>();
 
 const when = computed(() =>
@@ -65,9 +67,12 @@ const linkAttributes = computed(() =>
             class="relative block"
             :class="props.bannerUrl ? 'min-h-48' : 'min-h-28'"
         >
-            <img
+            <ResponsiveImage
                 v-if="props.bannerUrl"
                 :src="props.bannerUrl"
+                :srcset="props.bannerSrcset"
+                sizes="(min-width: 768px) 672px, 100vw"
+                priority
                 :alt="props.bannerAlt ?? props.eventName ?? ''"
                 class="absolute inset-0 size-full object-cover"
             />

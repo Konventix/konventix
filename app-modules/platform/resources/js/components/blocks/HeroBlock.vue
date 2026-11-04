@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import ResponsiveImage from '@/components/ResponsiveImage.vue';
 
 const props = defineProps<{
     heading: string;
@@ -9,6 +10,7 @@ const props = defineProps<{
     ctaUrl: string | null;
     imageUrl: string | null;
     imageAlt: string | null;
+    imageSrcset?: string | null;
 }>();
 
 // The media item's own alt text when the library has one; the heading is the
@@ -42,9 +44,12 @@ const imageAltText = computed(() => props.imageAlt ?? props.heading);
                     </Link>
                 </div>
             </div>
-            <img
+            <ResponsiveImage
                 v-if="imageUrl"
                 :src="imageUrl"
+                :srcset="imageSrcset"
+                sizes="(min-width: 1024px) 50vw, 100vw"
+                priority
                 :alt="imageAltText"
                 class="aspect-video w-full rounded-surfaces-panel edge-surfaces border-border object-cover"
             />

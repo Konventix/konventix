@@ -70,6 +70,7 @@ class HeroBlock implements BlockType, HasBlockEditor, ResolvesBlockProps, Viewer
             ctaUrl: $payload->ctaUrl,
             imageUrl: $image['url'] ?? null,
             imageAlt: $image['altText'] ?? null,
+            imageSrcset: $image === null ? null : app(MediaLibrary::class)->srcsetFor((string) $payload->imageMediaId),
         ))->toArray();
     }
 
