@@ -1,0 +1,108 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Community\Connections;
+
+use Illuminate\Support\Collection;
+use Konventix\Community\Enums\ConnectStatus;
+use Konventix\Community\Models\CommunityProfile;
+use Konventix\Community\Models\EventSummary;
+use Konventix\Community\Models\ProfileConnection;
+use Konventix\Community\Queries\ConnectionsQuery;
+use Konventix\Platform\Authorization\ActionDispatcher;
+
+/**
+ * The props of "My contacts" (#655, D-BDG-05): requests waiting for an answer
+ * (incoming and outgoing) and the accepted contacts grouped by the event they
+ * were made at ("met at SX31"), newest event first, the group without an
+ * event last.
+ *
+ * The contact's social handles come straight from their profile, whatever its
+ * visibility: that is what an accepted connection unlocks, and it is only the
+ * handles, not the rest of a profile the person keeps hidden. A contact whose
+ * profile a moderator blocked on this brand is left out entirely.
+ */
+final class ContactsPage
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function props(ActionDispatcher $dispatcher, string $userId): array
+    {
+        /** @var Collection<int, ProfileConnection> $rows */
+        $rows = $dispatcher->query(ConnectionsQuery::class)
+            ->whereIn('status', [ConnectStatus::Pending->value, ConnectStatus::Accepted->value])
+            ->orderByDesc('responded_at')
+            ->orderByDesc('requested_at')
+            ->get();
+
+        $incoming = [];
+        $outgoing = [];
+        $accepted = [];
+
+        foreach ($rows as $row) {
+            $other = $row->requester_id === $userId ? $row->addressee : $row->requester;
+
+            if (! $other instanceof CommunityProfile || $other->member === null || $other->member->isHidden()) {
+                continue;
+            }
+
+            if ($row->status === ConnectStatus::Accepted) {
+                $accepted[] = [$row, $other];
+            } elseif ($row->addressee_id === $userId) {
+                $incoming[] = $this->person($row, $other) + ['requestedAt' => $row->requested_at->toIso8601String()];
+            } else {
+                $outgoing[] = $this->person($row, $other) + ['requestedAt' => $row->requested_at->toIso8601String()];
+            }
+        }
+
+        return [
+            'incoming' => $incoming,
+            'outgoing' => $outgoing,
+            'groups' => $this->groups($accepted),
+        ];
+    }
+
+    /**
+     * @param  list<array{0: ProfileConnection, 1: CommunityProfile}>  $accepted
+     * @return list<array<string, mixed>>
+     */
+    private function groups(array $accepted): array
+    {
+        $eventIds = array_values(array_unique(array_filter(array_map(fn (array $pair): ?string => $pair[0]->event_id, $accepted))));
+        $events = $eventIds === [] ? collect() : EventSummary::query()->whereIn('event_id', $eventIds)->get()->keyBy('event_id');
+
+        $groups = [];
+
+        foreach ($accepted as [$row, $other]) {
+            $key = $row->event_id ?? '';
+            $groups[$key] ??= ['eventId' => $row->event_id, 'eventName' => $events->get($key)?->name, 'contacts' => []];
+            $groups[$key]['contacts'][] = $this->person($row, $other) + [
+                'tagline' => $other->tagline,
+                'socialLinks' => $other->social_links ?? (object) [],
+                'since' => $row->responded_at?->toIso8601String(),
+            ];
+        }
+
+        $startsAt = fn (array $group): int => $events->get((string) $group['eventId'])?->starts_at?->getTimestamp() ?? 0;
+
+        return array_values(collect($groups)
+            ->sortByDesc(fn (array $group): int => $group['eventId'] === null ? PHP_INT_MIN : $startsAt($group))
+            ->all());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function person(ProfileConnection $row, CommunityProfile $other): array
+    {
+        return [
+            'id' => $row->getKey(),
+            'username' => $other->username,
+            'displayName' => $other->display_name,
+            'avatarUrl' => $other->member?->avatar_url,
+            'profileUrl' => route('community.profile.show', ['username' => $other->username], absolute: false),
+        ];
+    }
+}

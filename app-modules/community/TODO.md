@@ -14,6 +14,12 @@ starting point for that phase.
 
 ## Next
 
+- [x] **Connect (0.38.0, #655, D-BDG-04/05)** — request and accept from a profile,
+      contact list per event with social handles, in-app notices, GDPR and merge.
+      Follow-ups: an explicit unblock (today the blocker lifts a block by asking the
+      person), the "met at" event for a connection made before both confirmed, and a
+      count badge of open requests on the account menu entry.
+
 - [ ] **A word filter for chat lines** — a later follow-up, not 0.35.0
       (decision log Round 12, D-RES-14 answer): `PostMessage::guardBody()`
       checks length only, and the row tickets' group name ships with a length

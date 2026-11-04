@@ -11,6 +11,11 @@ declare(strict_types=1);
 */
 return [
     'skipped' => [
+        // Connect's login hop (#655): `/u/{username}/connect` is where a
+        // signed-out viewer's button goes and it only redirects back to the
+        // profile; the dry run has no profile username to give it.
+        // `ConnectTest` walks it signed out and signed in.
+        'community.connect.start' => 'redirect to the profile for a username the walk does not have; covered by ConnectTest',
         // The event shoutbox (design §8, D-COM-03) is for a member admitted
         // to the running event, and both screens answer 404 to anyone else
         // by design — not a redirect, because the room is derived from the

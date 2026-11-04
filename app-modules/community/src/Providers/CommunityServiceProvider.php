@@ -48,6 +48,7 @@ use Konventix\Community\Presence\ConnectionState;
 use Konventix\Community\Presence\RoomPresence;
 use Konventix\Community\Profiles\CommunityProfileLinks;
 use Konventix\Community\Queries\CommunityActivityQuery;
+use Konventix\Community\Queries\ConnectionsQuery;
 use Konventix\Community\Queries\HiddenProfilesQuery;
 use Konventix\Community\Queries\OwnMembershipQuery;
 use Konventix\Community\Rooms\AnnounceRoomStateChanges;
@@ -222,6 +223,11 @@ class CommunityServiceProvider extends ModuleServiceProvider
             ->response(static fn (Request $request, array $headers): JsonResponse => ShoutboxWriteException::tooManyMessages(
                 (int) ($headers['Retry-After'] ?? PostMessage::WINDOW_SECONDS),
             )->toJsonResponse(429)->withHeaders($headers)));
+
+        // Connect's writes (#655): a coarse per-minute net per account. The
+        // real budget, 30 new requests a day, is `RequestConnection`'s.
+        RateLimiter::for('community-connect', fn (Request $request): Limit => Limit::perMinute(20)
+            ->by('community-connect:'.(string) ($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
         // The presence heartbeat: one a minute, plus a flip when a tab is
         // hidden or shown (#324). Per account — two tabs and a hub card share
@@ -411,11 +417,30 @@ class CommunityServiceProvider extends ModuleServiceProvider
      */
     protected function registerMessageTopics(): void
     {
-        $this->app->make(TopicRegistry::class)->register(new Topic(
+        $topics = $this->app->make(TopicRegistry::class);
+
+        $topics->register(new Topic(
             key: 'community.profile-moderated',
             label: 'Moderation of my profile',
             defaultChannels: [Channel::InApp],
             suppressible: false,
+        ));
+
+        // Connect (#655, ADR-0041/0048). In-app by default; mail is offered on
+        // the preferences page and stays off until the person turns it on, the
+        // conservative reading for a notice a stranger can trigger. Both can be
+        // muted.
+        $topics->register(new Topic(
+            key: 'community.connect-request',
+            label: 'Connection requests',
+            defaultChannels: [Channel::InApp],
+            optInChannels: [Channel::Mail],
+        ));
+        $topics->register(new Topic(
+            key: 'community.connect-accepted',
+            label: 'Accepted connection requests',
+            defaultChannels: [Channel::InApp],
+            optInChannels: [Channel::Mail],
         ));
     }
 
@@ -470,6 +495,63 @@ class CommunityServiceProvider extends ModuleServiceProvider
             defaultLocale: 'en',
             sample: self::noticeSample(),
         ));
+
+        $registry->register(new MessageTemplate(
+            key: 'community.connect-requested',
+            subjects: [
+                'de' => '{{ $handle }} möchte sich mit dir vernetzen',
+                'en' => '{{ $handle }} wants to connect',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>{{ $handle }} möchte sich bei {{ $brandName }} mit dir vernetzen. Wenn du annimmst, seht ihr gegenseitig eure Social-Media-Namen und findet euch in der Kontaktliste.</p>
+                    <p><a href="{{ $url }}">Anfrage beantworten: annehmen oder ablehnen</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>{{ $handle }} wants to connect with you on {{ $brandName }}. If you accept, you both see each other's social handles and find each other in your contact lists.</p>
+                    <p><a href="{{ $url }}">Answer the request: accept or decline</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: self::connectSample(),
+        ));
+
+        $registry->register(new MessageTemplate(
+            key: 'community.connect-accepted',
+            subjects: [
+                'de' => '{{ $handle }} hat deine Anfrage angenommen',
+                'en' => '{{ $handle }} accepted your request',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Hallo,</p>
+                    <p>{{ $handle }} hat deine Vernetzungsanfrage bei {{ $brandName }} angenommen. Ihr seht jetzt gegenseitig eure Social-Media-Namen.</p>
+                    <p><a href="{{ $url }}">Zu deinen Kontakten</a></p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>Hello,</p>
+                    <p>{{ $handle }} accepted your connection request on {{ $brandName }}. You now see each other's social handles.</p>
+                    <p><a href="{{ $url }}">Open your contacts</a></p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: self::connectSample(),
+        ));
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function connectSample(): array
+    {
+        return [
+            'brandName' => 'SXLan',
+            'brandUrl' => 'https://sxlan.example',
+            'url' => 'https://sxlan.example/my/contacts',
+            'handle' => '@ada',
+        ];
     }
 
     /**
@@ -508,15 +590,27 @@ class CommunityServiceProvider extends ModuleServiceProvider
      */
     protected function registerNavigation(): void
     {
-        $this->app->make(NavigationRegistry::class)->add(new NavigationItem(
-            module: 'community',
-            label: 'Blocked profiles',
-            url: '/admin/community/profiles',
-            icon: 'ban',
-            order: 23,
-            query: HiddenProfilesQuery::class,
-            area: NavigationItem::AREA_ADMIN,
-        ));
+        $this->app->make(NavigationRegistry::class)->add(
+            new NavigationItem(
+                module: 'community',
+                label: 'Blocked profiles',
+                url: '/admin/community/profiles',
+                icon: 'ban',
+                order: 23,
+                query: HiddenProfilesQuery::class,
+                area: NavigationItem::AREA_ADMIN,
+            ),
+            // The person's own contacts and requests (#655), in the account menu.
+            new NavigationItem(
+                module: 'community',
+                label: 'My contacts',
+                url: '/my/contacts',
+                icon: 'contact',
+                order: 30,
+                query: ConnectionsQuery::class,
+                area: NavigationItem::AREA_ACCOUNT,
+            ),
+        );
     }
 
     /**

@@ -170,6 +170,69 @@ are left out when the person has no membership on that brand (and with nothing
 else chosen there is no notice). The notice is registered before the event, so
 an Identity listener that throws cannot skip it.
 
+### Connect (0.38.0, #655, D-BDG-04/05)
+
+A badge's QR opens the holder's profile `/u/{username}`; a member of the brand
+taps **Connect** and the other person answers. Nothing is connected until they
+accept (D-BDG-04). There are **no direct messages** (D-BDG-05).
+
+- **Model.** `community_profile_connections` (`Models\ProfileConnection`, brand-owned):
+  requester, addressee, nullable `event_id`, `status` (`pending`, `accepted`,
+  `declined`, `withdrawn`, `blocked`, `Enums\ConnectStatus`), `blocked_by_user_id`,
+  `requested_at`, `responded_at`. One row per **unordered pair and brand** (a unique
+  index on `least()`/`greatest()` of the two ids): asking again after a decline or a
+  withdrawal moves the same row back to `pending`, so a pair never holds two live
+  connections. User columns are plain ULIDs (ADR-0014).
+- **Actions** (ADR-0015, `Capability::Authenticated`, row rules in `authorize()`):
+  `RequestConnection`, `AcceptConnection` and `DeclineConnection` (addressee),
+  `WithdrawConnection` (requester), `RemoveConnection` (either side; deletes the
+  row), `BlockConnection` (ignores a person; works without a prior request).
+  Reads go through `Queries\ConnectionsQuery` (own rows only, a foreign row is a 404).
+- **Who may ask.** A member of the brand who can see the profile under the visibility
+  rules (`ProfileAccess::resolveById()`, ADR-0052): an `internal` or `event` profile
+  cannot be asked by someone who cannot open it, and the request is always between
+  two accounts of the one brand the page is on. A blocked requester and a person
+  declined less than 30 days ago (`RequestConnection::DECLINE_COOLDOWN_DAYS`) get the
+  same quiet "not possible right now"; a block is not announced. If the other person
+  already asked you, asking back accepts at once.
+- **Rate limit.** 30 new requests per person and brand in a rolling day
+  (`RequestConnection::MAX_PER_DAY`, a `RateLimiter` key, counted when a request is
+  stored) plus the route throttle `community-connect` (20 writes a minute per account).
+- **Contact event.** When a connection is accepted the event is stored
+  (`Connections\ContactEvent`): of the events where **both** hold a confirmed
+  participation (`community_event_participations`), an ongoing one (not closed, `now`
+  inside its window), else the one that starts last, else `null`. For this
+  `community_event_summaries` gained `name`, `starts_at`, `ends_at`, projected from
+  `EventCreated` / `EventRescheduled` (backfilled from `events` in the migration).
+- **What it unlocks.** "My contacts" (`/my/contacts`, `community.contacts.index`,
+  account menu): accepted contacts grouped by event ("met at SX31", newest first, the
+  group without an event last) with a profile link and the contact's **social handles,
+  read straight from their profile whatever its visibility** (only the handles; the rest
+  of a hidden profile stays hidden, and a moderator-blocked profile is left out).
+  Removing or blocking ends it for both sides. The same page lists requests waiting for
+  an answer, incoming (accept, decline, block) and outgoing (withdraw).
+- **Profile button.** `ProfileController` passes `connect` (`guest`, `none`, `pending`,
+  `incoming`, `connected`, `blocked`; null on one's own page and for a non-member). A
+  signed-out viewer's button is a link to `GET /u/{username}/connect`, behind `auth`:
+  the login stores it as the intended URL and the GET redirects back to the profile
+  (never a write on a GET). Writes: `POST /u/{username}/connect` and
+  `/my/contacts/{connection}/accept|decline|block`, `DELETE .../request` (withdraw) and
+  `DELETE /my/contacts/{connection}`.
+- **Notices** (Messaging, ADR-0041/0048, the module owns its messages): templates
+  `community.connect-requested` ("X wants to connect", links to the contacts page to
+  accept or decline) and `community.connect-accepted`, under the topics
+  `community.connect-request` and `community.connect-accepted`. **In-app by default;
+  mail is an opt-in channel** the person can switch on in their preferences (both topics
+  are suppressible), the conservative choice for a notice a stranger can trigger. The
+  person appears as `@username` (ADR-0065). Declining, withdrawing, removing and blocking
+  send nothing.
+- **Personal data.** Export: `connections` (role, state, event, times, the other
+  person's handle; never their social handles). Erasure deletes every row the person
+  is part of, on both sides. Account merge moves rows to the survivor; a pair between
+  the two merging accounts is dropped, and where the survivor already has a row with
+  the same third person the stronger stays (accepted over blocked over pending over
+  declined over withdrawn).
+
 ## Consumes
 
 Events from other modules that this module listens to, and the read models it
@@ -273,7 +336,7 @@ community history unless the projections are backfilled (see open questions).
 
 ## Rate limits
 
-Three named limiters, configured in
+Four named limiters, configured in
 `CommunityServiceProvider::configureRateLimiting()` and keyed on the account
 with the IP as the fallback:
 
@@ -284,6 +347,8 @@ with the IP as the fallback:
   rooms: 120 per minute per account across rooms (a desk answering into many
   rooms must not share the participants' 5 / 10 seconds; `PostMessage`'s
   per-room half still applies).
+- `community-connect` — Connect's writes, 20 per minute per account; the real budget
+  (30 new requests a day) is `RequestConnection`'s (#655).
 - `community-presence` — the presence heartbeat, 6 per minute per account
   (`RoomPresence::MAX_BEATS_PER_MINUTE`); the page beats once a minute and
   again when its tab is hidden or shown, and a 429 is ignored by the client.

@@ -8,6 +8,9 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useInitials } from '@/composables/useInitials';
 import { formatCalendarDate } from '@/lib/datetime';
+import type { ConnectProp } from '../../components/connect/connect';
+import { socialEntries as toSocialEntries } from '../../components/connect/connect';
+import ConnectButton from '../../components/connect/ConnectButton.vue';
 
 /**
  * `u/{username}` — Community's first routed page (ADR-0051 §7, ADR-0052).
@@ -41,6 +44,7 @@ type Props = {
     commentSubjectId: string | null;
     canReport: boolean;
     reportSubjectId: string | null;
+    connect: ConnectProp | null;
 };
 
 const props = defineProps<Props>();
@@ -58,31 +62,8 @@ const reportUrl = computed(() =>
           }).url,
 );
 
-/**
- * Where each social key resolves to on the open web. `discord` has no
- * canonical profile URL, so it renders as copyable text instead of a link
- * (brief's own note). Only keys this map recognizes render at all — "filling
- * a field is choosing to show it" applies to the fields Community's settings
- * form actually offers, not to arbitrary keys a payload might carry.
- */
-const socialHref: Record<string, (value: string) => string | null> = {
-    steam: (v) => `https://steamcommunity.com/id/${v}`,
-    discord: () => null,
-    twitch: (v) => `https://twitch.tv/${v}`,
-    youtube: (v) => `https://youtube.com/@${v.replace(/^@/, '')}`,
-    x: (v) => `https://x.com/${v}`,
-    instagram: (v) => `https://instagram.com/${v}`,
-    website: (v) => v,
-};
-
 const socialEntries = computed(() =>
-    Object.entries(props.profile.socialLinks)
-        .filter(([key]) => key in socialHref)
-        .map(([key, value]) => ({
-            key,
-            value,
-            href: socialHref[key](value),
-        })),
+    toSocialEntries(props.profile.socialLinks),
 );
 
 // A calendar date (`member_since->toDateString()`), not an instant: read as
@@ -137,12 +118,19 @@ const memberSinceLabel = computed(() =>
                 </p>
             </div>
 
+            <ConnectButton
+                v-if="connect"
+                :connect="connect"
+                class="self-start sm:ml-auto sm:self-end"
+            />
+
             <Button
                 v-if="canReport"
                 type="button"
                 variant="ghost"
                 size="sm"
-                class="self-start sm:ml-auto sm:self-end"
+                class="self-start sm:self-end"
+                :class="connect ? '' : 'sm:ml-auto'"
                 @click="reporting = true"
             >
                 {{ $t('Report') }}

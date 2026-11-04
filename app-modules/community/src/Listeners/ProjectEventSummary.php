@@ -36,14 +36,14 @@ final class ProjectEventSummary
 {
     public function handleCreated(EventCreated $event): void
     {
-        $this->project($event->brandId, $event->eventId);
+        $this->project($event->brandId, $event->eventId, null, $event->name, $event->startsAt, $event->endsAt, $event->timezone);
     }
 
     /** A payload without a brand has no row it could safely create; the replay always carries one. */
     public function handleRescheduled(EventRescheduled $event): void
     {
         if ($event->brandId !== null) {
-            $this->project($event->brandId, $event->eventId);
+            $this->project($event->brandId, $event->eventId, null, null, $event->startsAt, $event->endsAt, $event->timezone);
         }
     }
 
@@ -62,7 +62,12 @@ final class ProjectEventSummary
         $this->project($event->brandId, $event->eventId, $event->cancelledAt);
     }
 
-    private function project(string $brandId, string $eventId, ?string $closedAt = null): void
+    /**
+     * `$startsAt` / `$endsAt` are the payload's wall-clock strings and become
+     * instants through the event's own timezone (ADR-0027); the name and the
+     * window are what a contact list prints and prefers (#655, D-BDG-05).
+     */
+    private function project(string $brandId, string $eventId, ?string $closedAt = null, ?string $name = null, ?string $startsAt = null, ?string $endsAt = null, ?string $timezone = null): void
     {
         $summary = EventSummary::withoutBrandScope()
             ->where('brand_id', $brandId)
@@ -70,6 +75,17 @@ final class ProjectEventSummary
             ->first() ?? new EventSummary(['event_id' => $eventId]);
 
         $summary->forceFill(['brand_id' => $brandId]);
+
+        if ($name !== null) {
+            $summary->forceFill(['name' => $name]);
+        }
+
+        if ($startsAt !== null && $endsAt !== null && $timezone !== null) {
+            $summary->forceFill([
+                'starts_at' => CarbonImmutable::parse($startsAt, $timezone)->utc(),
+                'ends_at' => CarbonImmutable::parse($endsAt, $timezone)->utc(),
+            ]);
+        }
 
         if ($closedAt !== null && $summary->closed_at === null) {
             $summary->forceFill(['closed_at' => CarbonImmutable::parse($closedAt)->utc()]);
