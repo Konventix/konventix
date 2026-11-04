@@ -28,7 +28,7 @@ use Konventix\Platform\Permissions\DeclaresOperatorOnlyCapabilities;
  * stages are Messaging's chains (`messaging.manage-notice-chains`, granted
  * by migration to every role holding this one) and no page asks for it any
  * more; it stays the capability of the system-only retention purge and the
- * permission a rollback to 0.36 needs, until 0.38.0.
+ * permission a rollback to 0.36 needs, until 0.39.0.
  */
 enum Permission: string implements DeclaresOperatorOnlyCapabilities
 {

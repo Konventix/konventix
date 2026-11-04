@@ -452,7 +452,7 @@ function supportSignIn(Operator $operator, User $user, ?string $activeBrandId = 
 
 /*
 | The escalation's rollback copy (#649 AP4): 0.36's `support_escalation_*`
-| tables and `support_request_escalations` stay until 0.38.0 and are written
+| tables and `support_request_escalations` stay until 0.39.0 and are written
 | only by the data migration's source data, the account merge and the GDPR
 | erasure. These helpers write them as 0.36 did, with the query builder.
 */
