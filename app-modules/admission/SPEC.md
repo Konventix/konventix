@@ -547,7 +547,8 @@ pulls print jobs. Konventix never connects to the Pi.
   pending jobs oldest first, marked fetched; the server answers at once);
   `GET jobs/{id}/label.png?rotate=0|90` (404 for another station's job, 410
   expired); `POST jobs/{id}/ack` (204, idempotent); `POST jobs/{id}/fail`
-  (`reason` max 200, 204). `fields` carries only what the holder enabled.
+  (`reason` max 200, 204). `fields` carries only what the holder enabled. The
+  client on the Raspberry Pi lives in its own repo, `konventix/label-station`.
 
 ## Does not own
 

@@ -63,6 +63,16 @@ it('is a 1-bit black and white png', function (int $rotate): void {
     expect(array_keys($seen))->each->toBeIn([0x000000, 0xFFFFFF]);
 })->with([0, 90]);
 
+it('states 300 dpi in the png, so a print path can take it dot for dot', function (int $rotate): void {
+    $png = (new BadgeLabelRenderer)->png(new BadgeFields(username: 'Frag0r'), $rotate);
+
+    $chunk = strpos($png, 'pHYs');
+
+    expect($chunk)->not->toBeFalse()
+        // 300 dpi in pixels per metre, the unit PNG stores.
+        ->and(unpack('Nx/Ny', substr($png, (int) $chunk + 4, 8)))->toBe(['x' => 11811, 'y' => 11811]);
+})->with([0, 90]);
+
 it('draws the QR on the left only when it has a url', function (): void {
     $renderer = new BadgeLabelRenderer;
     $with = labelImage($renderer->png(new BadgeFields(username: 'Frag0r', qrUrl: 'https://sxlan.de/u/Frag0r')));

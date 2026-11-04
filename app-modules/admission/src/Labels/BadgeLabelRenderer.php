@@ -32,6 +32,9 @@ final class BadgeLabelRenderer
 
     public const int HEIGHT = 638;
 
+    /** What the label is drawn for: the LabelWriter 550's print head. */
+    public const int DPI = 300;
+
     private const int MARGIN = 24;
 
     private const int QR_BOX = 354;
@@ -56,6 +59,10 @@ final class BadgeLabelRenderer
         if ($rotate === 90) {
             $image = $this->rotated($image);
         }
+
+        // Say what it is drawn for. GD's default of 96 dpi would make a print
+        // path that honours the metadata scale the label to three times its size.
+        imageresolution($image, self::DPI, self::DPI);
 
         ob_start();
         imagepng($image);
