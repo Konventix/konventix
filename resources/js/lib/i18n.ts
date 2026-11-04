@@ -155,9 +155,13 @@ let installedInBrowser = false;
 
 /**
  * Installed from `createInertiaApp`'s `withApp` hook, once per Vue app.
- * The plugin's shared I18n instance is module state under SSR, exactly
- * like `configureDateTime` in app.ts: it is set here, synchronously, with
- * nothing awaited between this and the render.
+ * The plugin's shared I18n instance is module state under SSR: it is set
+ * here, synchronously, and every `$t()` / `trans()` reads it. That is still
+ * a process-wide singleton, so a render that awaits (an async component)
+ * can read another request's language after the await. Dates, numbers and
+ * money no longer depend on it (`activeLanguage()` in `renderContext.ts`
+ * reads the render's own language); translated strings still do (#653,
+ * ADR-0049 amendment, known limit).
  */
 export function installI18n(
     app: App,

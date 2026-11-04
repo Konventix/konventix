@@ -1,7 +1,7 @@
-import { getActiveLanguage } from 'laravel-vue-i18n';
 import type { App } from 'vue';
 import { ref } from 'vue';
 import { numberLocale } from '@/lib/numberLocale';
+import { activeLanguage, renderContext } from '@/lib/renderContext';
 
 /**
  * One shared way to put a timestamp on screen.
@@ -11,7 +11,7 @@ import { numberLocale } from '@/lib/numberLocale';
  *
  * - **Words follow the language.** A `dateStyle`, a month name, a weekday is
  *   worded in the language the page is translated into
- *   (`getActiveLanguage()`, the locale the server resolved for the viewer —
+ *   (`activeLanguage()`, the locale the server resolved for the viewer —
  *   `de_formal` reads as `de`), never in the one the operator's numeric
  *   pattern happens to belong to. An English reader of a German operator's
  *   site gets "Nov 20, 2026", not "20.11.2026".
@@ -52,7 +52,7 @@ export type DateFormat =
 
 export type TimeFormat = '24h' | '12h' | 'automatic';
 
-type DateTimeSettings = {
+export type DateTimeSettings = {
     timezone: string | null;
     dateFormat: DateFormat;
     timeFormat: TimeFormat;
@@ -65,12 +65,51 @@ const settings: DateTimeSettings = {
 };
 
 /**
- * Applied once per Inertia visit from `app.ts`, out of the page props.
+ * What a preview is rendering under right now (`withDateTimeSettings`), set
+ * for the duration of one synchronous call and nothing longer.
+ */
+let preview: DateTimeSettings | null = null;
+
+/**
+ * The settings every formatter below reads, in order of precedence:
  *
- * Under SSR this module is shared by every request the render process
- * serves, the same way `app.ts`'s document-title suffix is: the settings are
- * assigned before the page component is awaited and read synchronously while
- * it renders, so the window is empty in practice.
+ * 1. a preview in progress (`withDateTimeSettings`);
+ * 2. the settings of the render the caller is part of. Under SSR the process
+ *    serves many visitors at once and each render has awaits in it, so the
+ *    settings travel with the Vue app (`provideRenderContext`, `withApp`) and
+ *    are found through `inject`, never through state the process shares: one
+ *    visitor's HTML cannot be written in another's zone (#653);
+ * 3. the module settings, which `configureDateTime` sets from the page props
+ *    on every visit in the browser, where there is one visitor. Under SSR
+ *    nothing writes them, so a caller that reaches them without a render
+ *    context (after an `await` in an async `setup`) gets the defaults,
+ *    never somebody else's.
+ */
+function current(): DateTimeSettings {
+    return preview ?? renderContext()?.dateTime ?? settings;
+}
+
+/**
+ * The settings a page's shared props describe: the viewing person's zone
+ * (`auth.user.timezone`, #243) and the operator's date and time conventions
+ * (#242). A page that had to ask for them itself is a page that could forget
+ * to, which is why this is not a per-page prop.
+ */
+export function dateTimeSettingsOf(props?: {
+    auth?: { user?: { timezone?: string | null } | null } | null;
+    dateTimeFormat?: { date?: DateFormat; time?: TimeFormat } | null;
+}): DateTimeSettings {
+    return {
+        timezone: props?.auth?.user?.timezone ?? null,
+        dateFormat: props?.dateTimeFormat?.date ?? 'DD.MM.YYYY',
+        timeFormat: props?.dateTimeFormat?.time ?? '24h',
+    };
+}
+
+/**
+ * Applied once per Inertia visit from `app.ts`, out of the page props, in
+ * the browser only. Under SSR the settings are per render and never written
+ * here (see `current`).
  */
 export function configureDateTime(next: Partial<DateTimeSettings>): void {
     if (next.timezone !== undefined) {
@@ -88,23 +127,23 @@ export function configureDateTime(next: Partial<DateTimeSettings>): void {
 
 /**
  * Renders something under settings other than the ones in force, and puts
- * them back afterwards — the operator settings page previewing a format it
+ * them back afterwards: the operator settings page previewing a format it
  * has not saved yet, and nothing else. Synchronous by construction: the
- * settings are module state, so a preview that awaited anything would leak
- * its own choice into whatever rendered next.
+ * preview is module state for the length of the call, so one that awaited
+ * anything would leak its own choice into whatever rendered next.
  */
 export function withDateTimeSettings<T>(
     overrides: Partial<DateTimeSettings>,
     render: () => T,
 ): T {
-    const previous = { ...settings };
+    const previous = preview;
 
-    configureDateTime(overrides);
+    preview = { ...current(), ...overrides };
 
     try {
         return render();
     } finally {
-        configureDateTime(previous);
+        preview = previous;
     }
 }
 
@@ -113,7 +152,7 @@ export function withDateTimeSettings<T>(
  * setting when they have one, their browser's when they do not.
  */
 export function viewerTimezone(): string {
-    return settings.timezone ?? browserTimezone();
+    return current().timezone ?? browserTimezone();
 }
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -143,7 +182,7 @@ function plain(text: string): string {
  * under SSR the module is shared by every request the process serves.
  */
 export function dateLocale(): string {
-    const active = getActiveLanguage();
+    const active = activeLanguage();
     let locale = locales.get(active);
 
     if (locale === undefined) {
@@ -191,7 +230,7 @@ function inViewerZone(
     // knob to `Intl`, so setting ours over a caller's `hourCycle` would
     // silently override it.
     if (
-        settings.timeFormat === 'automatic' ||
+        current().timeFormat === 'automatic' ||
         zoned.hour12 !== undefined ||
         zoned.hourCycle !== undefined
     ) {
@@ -200,7 +239,7 @@ function inViewerZone(
 
     return {
         ...zoned,
-        hourCycle: settings.timeFormat === '12h' ? 'h12' : 'h23',
+        hourCycle: current().timeFormat === '12h' ? 'h12' : 'h23',
     };
 }
 
@@ -218,7 +257,7 @@ const pad = (part: number): string => String(part).padStart(2, '0');
  * (`08.09.2026` in German, `09/08/2026` in English).
  */
 function writeDate(year: number, month: number, day: number): string {
-    switch (settings.dateFormat) {
+    switch (current().dateFormat) {
         case 'MM/DD/YYYY':
             return `${pad(month)}/${pad(day)}/${year}`;
         case 'YYYY-MM-DD':
@@ -245,7 +284,7 @@ function writeDate(year: number, month: number, day: number): string {
  * `g:i A` on the server does not write one either.
  */
 function writeTime(hour: number, minute: number): string {
-    if (settings.timeFormat === 'automatic') {
+    if (current().timeFormat === 'automatic') {
         // The language's own clock (`14:05` in German, `2:05 PM` in English).
         // `Intl` separates the am/pm marker with a narrow no-break space; the
         // 12-hour pattern above writes a plain one, and the two read alike.
@@ -262,7 +301,7 @@ function writeTime(hour: number, minute: number): string {
             .replace(/[\u202f\u00a0]/g, ' ');
     }
 
-    if (settings.timeFormat === '12h') {
+    if (current().timeFormat === '12h') {
         const period = hour < 12 ? 'AM' : 'PM';
 
         return `${hour % 12 === 0 ? 12 : hour % 12}:${pad(minute)} ${period}`;

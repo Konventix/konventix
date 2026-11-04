@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { CalendarDays } from '@lucide/vue';
-import { getActiveLanguage } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -15,6 +14,7 @@ import {
 import { fromCalendarValue, toCalendarValue } from '@/lib/calendarDate';
 import { formatDate } from '@/lib/datetime';
 import { numberLocale } from '@/lib/numberLocale';
+import { activeLanguage } from '@/lib/renderContext';
 
 /**
  * A calendar date, typed once and the same way everywhere (#242).
@@ -74,7 +74,7 @@ const echo = computed(() => formatDate(model.value));
 // mobile pickers) and reads and writes the same `YYYY-MM-DD` string.
 const pickerOpen = ref(false);
 const calendarValue = computed(() => toCalendarValue(model.value));
-const calendarLocale = computed(() => numberLocale(getActiveLanguage()));
+const calendarLocale = computed(() => numberLocale(activeLanguage()));
 const minValue = computed(() =>
     props.min === undefined ? undefined : toCalendarValue(props.min),
 );

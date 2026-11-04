@@ -272,3 +272,24 @@ What did not change: SSR is a deployment switch (`INERTIA_SSR_ENABLED`,
 off on an instance until its operator switches it on. Which pages render
 cleanly on the server, and the Lighthouse before and after, are the rollout's
 business (#653), not this ADR's.
+
+### Known limits of the ssr role (2026-11-04)
+
+- **The Node process keeps rendering a page the gateway gave up on.** The
+  two-second timeout in `BoundedSsrGateway` closes the PHP side of the request
+  and the page ships the client-rendering shell. It does not cancel the render:
+  the `ssr` process has no notion of an abandoned request and finishes it, so
+  under a burst of slow renders it can spend its time on pages nobody will
+  read. This is accepted for now because a render takes tens to a few hundred
+  milliseconds; the `ssr` role's CPU limit and its replica count are the
+  protection, and the SSR latency metric is how an overload shows. Cancelling
+  renders (an abort signal from the connection) is a separate piece of work.
+- **What a render knows about its visitor travels with the render.** The
+  process serves all visitors concurrently and a render awaits (async blocks,
+  lazily loaded components), so no module-level state may carry a visitor's
+  language or date settings. Dates, numbers and money read both from the Vue
+  app (`renderContext.ts`, provided in `withApp`). Translated strings
+  (`$t()`, `trans()`) still read the translation plugin's process-wide
+  instance: a render that awaits before it translates can read another
+  request's language. The `ssr` role should not be scaled past what the
+  hydration-mismatch rate tolerates until that is closed.

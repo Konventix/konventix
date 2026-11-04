@@ -1186,3 +1186,55 @@ it('server-renders the public and auth screens for a guest', function (string $s
         expect(dryRunSsrWatch()->getArrayCopy())->toBe([]);
     }
 })->with(['sxlan', 'xpertise']);
+
+/**
+ * A German brand's server HTML is written in German formats (#653).
+ *
+ * The render process serves every visitor at once, and a date, a number or an
+ * amount reads the language and the date settings of the render it is part of.
+ * When those came from state the process shares, a German visitor's HTML came
+ * out in English formats and then flashed to German when the browser
+ * hydrated it, while every status check above stayed green. This reads what
+ * the server wrote, with the page object (ISO dates and decimal strings by
+ * design) taken out: no month name before the day, no US numeric date, no
+ * euro sign before the digits, and at least one German date or amount, so a
+ * walk that rendered nothing localised cannot pass.
+ */
+it('writes German formats into the server HTML of a German brand', function (): void {
+    if (! dryRunSsrIsUp()) {
+        $this->markTestSkipped('No SSR process answers; the merge-request pipeline runs this one.');
+    }
+
+    $brand = Brand::query()->firstWhere('slug', 'sxlan');
+    $brand->forceFill(['locale' => 'de'])->save();
+    $host = $brand->domains()->value('host');
+
+    $english = [];
+    $german = 0;
+
+    foreach (['', 'events', 'shop', 'news'] as $path) {
+        $response = dryRunVisit($this, null, "http://{$host}/{$path}");
+
+        expect($response->getStatusCode())->toBe(200);
+
+        $markup = preg_replace('/\sdata-page="[^"]*"/', '', (string) $response->getContent()) ?? '';
+        $markup = preg_replace('#<script[^>]*type="application/json"[^>]*>.*?</script>#s', '', $markup) ?? $markup;
+
+        if (preg_match('/\b\d{1,2}\.\d{1,2}\.\d{4}\b|\d,\d{2}\s€/u', $markup) === 1) {
+            $german++;
+        }
+
+        foreach ([
+            '/\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}, \d{4}/',
+            '#(?<![\d./])\d{1,2}/\d{1,2}/\d{4}\b#',
+            '/€\d/u',
+        ] as $pattern) {
+            if (preg_match($pattern, $markup, $match) === 1) {
+                $english[] = "/{$path}: {$match[0]}";
+            }
+        }
+    }
+
+    expect($english)->toBe([]);
+    expect($german)->toBeGreaterThanOrEqual(1);
+});
