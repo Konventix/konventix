@@ -88,13 +88,16 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
             ->orderBy('id');
 
         if ($checkpointId !== null) {
-            $own = (clone $active)->where('checkpoint_id', $checkpointId)->first();
+            $own = (clone $active)->where('checkpoint_id', $checkpointId)->get();
 
-            if ($own !== null) {
-                return $own;
+            // A door with a station of its own decides for itself (D-BDG-12):
+            // switched off there means no label, not one from the event-wide
+            // station at another door.
+            if ($own->isNotEmpty()) {
+                return $own->first(fn (LabelStation $station): bool => $station->print_on_check_in);
             }
         }
 
-        return $active->whereNull('checkpoint_id')->first();
+        return $active->whereNull('checkpoint_id')->where('print_on_check_in', true)->first();
     }
 }

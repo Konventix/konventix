@@ -96,6 +96,8 @@ Route::post('/events/{event}/entrance/label-stations', [LabelStationController::
     ->name('admin.events.entrance.label-stations.store');
 Route::post('/events/{event}/entrance/label-stations/{station}/revoke', [LabelStationController::class, 'revoke'])
     ->name('admin.events.entrance.label-stations.revoke');
+Route::post('/events/{event}/entrance/label-stations/{station}/print-on-check-in', [LabelStationController::class, 'printOnCheckIn'])
+    ->name('admin.events.entrance.label-stations.print-on-check-in');
 Route::post('/events/{event}/entrance/label-stations/{station}/test-label', [LabelStationController::class, 'testLabel'])
     ->name('admin.events.entrance.label-stations.test-label');
 

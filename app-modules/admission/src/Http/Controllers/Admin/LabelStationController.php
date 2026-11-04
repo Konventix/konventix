@@ -12,6 +12,7 @@ use Inertia\Response;
 use Konventix\Admission\Actions\CreateLabelStation;
 use Konventix\Admission\Actions\RequestTestLabel;
 use Konventix\Admission\Actions\RevokeLabelStation;
+use Konventix\Admission\Actions\SetLabelStationPrintOnCheckIn;
 use Konventix\Admission\Data\CheckpointOptionData;
 use Konventix\Admission\Data\CreateLabelStationData;
 use Konventix\Admission\Data\EntranceTabsData;
@@ -124,6 +125,21 @@ final class LabelStationController
         $dispatcher->dispatch(RevokeLabelStation::class, $model);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Label station revoked.')]);
+
+        return to_route('admin.events.entrance.label-stations', $summary->event_id);
+    }
+
+    public function printOnCheckIn(Request $request, string $event, string $station, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
+        $model = $dispatcher->query(LabelStationsQuery::class, $summary)->whereKey($station)->firstOrFail();
+        $enabled = $request->boolean('enabled');
+
+        $dispatcher->dispatch(SetLabelStationPrintOnCheckIn::class, $model, $enabled);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $enabled
+            ? __(':station prints a label on check-in.', ['station' => $model->label])
+            : __(':station no longer prints on check-in.', ['station' => $model->label])]);
 
         return to_route('admin.events.entrance.label-stations', $summary->event_id);
     }

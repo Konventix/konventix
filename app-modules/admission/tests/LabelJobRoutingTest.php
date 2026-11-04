@@ -90,6 +90,35 @@ it('skips revoked and expired stations and creates nothing without any', functio
     expect(LabelJob::query()->count())->toBe(0);
 });
 
+it('prints nothing at a door whose station is switched off, not even from an event-wide one', function (): void {
+    $scene = labelStationScene($this->withBrand());
+    $door = Checkpoint::factory()->forEvent($scene['eventId'])->create();
+    LabelStation::factory()->create(['event_id' => $scene['eventId'], 'checkpoint_id' => $door->id, 'print_on_check_in' => false]);
+
+    labelCheckIn($scene, $door->id);
+
+    expect(LabelJob::query()->count())->toBe(0);
+});
+
+it('skips an event-wide station that is switched off', function (): void {
+    $scene = labelStationScene($this->withBrand(), ['print_on_check_in' => false]);
+    $second = LabelStation::factory()->create(['event_id' => $scene['eventId'], 'created_at' => now()->addMinute()]);
+
+    labelCheckIn($scene);
+
+    expect(LabelJob::query()->sole()->label_station_id)->toBe($second->id);
+});
+
+it('does not reach back when a station is switched on again', function (): void {
+    $scene = labelStationScene($this->withBrand(), ['print_on_check_in' => false]);
+
+    labelCheckIn($scene);
+    $scene['station']->forceFill(['print_on_check_in' => true])->save();
+    labelCheckIn($scene);
+
+    expect(LabelJob::query()->count())->toBe(0);
+});
+
 it('creates nothing on a re-entry or for a check-out', function (): void {
     $scene = labelStationScene($this->withBrand());
 

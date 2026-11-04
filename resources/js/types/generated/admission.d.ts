@@ -232,6 +232,7 @@ declare namespace Konventix {
                 readonly checkpointName: string | null;
                 readonly status: 'active' | 'revoked' | 'expired';
                 readonly rotate: number;
+                readonly printOnCheckIn: boolean;
                 readonly lastSeenAt: string | null;
                 readonly expiresAt: string | null;
                 readonly createdByName: string | null;

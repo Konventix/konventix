@@ -27,6 +27,7 @@ use SensitiveParameter;
  * @property string $label
  * @property string $token_hash
  * @property int $rotate
+ * @property bool $print_on_check_in
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $revoked_at
  * @property Carbon|null $expires_at
@@ -52,6 +53,7 @@ class LabelStation extends Model
         'label',
         'token_hash',
         'rotate',
+        'print_on_check_in',
         'last_seen_at',
         'revoked_at',
         'expires_at',
@@ -92,6 +94,7 @@ class LabelStation extends Model
     {
         return [
             'rotate' => 'integer',
+            'print_on_check_in' => 'boolean',
             'last_seen_at' => 'datetime',
             'revoked_at' => 'datetime',
             'expires_at' => 'datetime',

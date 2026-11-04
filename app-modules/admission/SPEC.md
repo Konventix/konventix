@@ -537,7 +537,10 @@ pulls print jobs. Konventix never connects to the Pi.
   `Actions\QueueFirstLabel` on `AdmissionCheckedIn` direction `in`: only the
   first standing check-in of an admission and only without an earlier `first`
   job; routed to the oldest active station of the check-in's checkpoint, else
-  the oldest active event-wide station, else none (logged). Reprint:
+  the oldest active event-wide station, else none (logged). A station can
+  switch this off (`print_on_check_in`, D-BDG-12, Einlass → Label stations): a
+  door whose own stations are all off prints nothing, and event-wide stations
+  that are off are skipped. Test labels and reprints still work. Reprint:
   `Actions\RequestLabelReprint` from the ticket page (`print-badge`). An ack
   writes the `BadgeIssuance` (`Support\RecordBadgeIssuance`, shared with the PDF
   badge), so the reprint flag stays derived from the ledger.

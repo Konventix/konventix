@@ -25,6 +25,7 @@ final class LabelStationRowData extends Data
         #[LiteralTypeScriptType("'active' | 'revoked' | 'expired'")]
         public readonly string $status,
         public readonly int $rotate,
+        public readonly bool $printOnCheckIn,
         public readonly ?string $lastSeenAt,
         public readonly ?string $expiresAt,
         public readonly ?string $createdByName,
@@ -48,6 +49,7 @@ final class LabelStationRowData extends Data
             checkpointName: $checkpointName,
             status: $status,
             rotate: $station->rotate,
+            printOnCheckIn: $station->print_on_check_in,
             lastSeenAt: $station->last_seen_at?->toIso8601String(),
             expiresAt: $station->expires_at?->toIso8601String(),
             createdByName: $createdByName,

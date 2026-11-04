@@ -115,6 +115,27 @@ it('revokes a station and answers 404 for another event\'s', function (): void {
     expect($mine->fresh()->isRevoked())->toBeTrue()->and($theirs->fresh()->isRevoked())->toBeFalse();
 });
 
+it('switches printing on check-in per station and answers 404 for another event\'s', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    ['eventId' => $otherId] = attendeeFixture($brand);
+    $mine = LabelStation::factory()->create(['event_id' => $eventId]);
+    $theirs = LabelStation::factory()->create(['event_id' => $otherId]);
+    [$operator, $admin] = entranceConsole($brand);
+
+    expect($mine->print_on_check_in)->toBeTrue();
+
+    $this->actingAs($admin)->post(entranceConsoleUrl($operator, $eventId, "label-stations/{$theirs->id}/print-on-check-in"), ['enabled' => false])->assertNotFound();
+    $this->actingAs($admin)->post(entranceConsoleUrl($operator, $eventId, "label-stations/{$mine->id}/print-on-check-in"), ['enabled' => false])->assertRedirect();
+
+    expect($mine->fresh()->print_on_check_in)->toBeFalse()
+        ->and($theirs->fresh()->print_on_check_in)->toBeTrue();
+
+    $this->actingAs($admin)->post(entranceConsoleUrl($operator, $eventId, "label-stations/{$mine->id}/print-on-check-in"), ['enabled' => true])->assertRedirect();
+
+    expect($mine->fresh()->print_on_check_in)->toBeTrue();
+});
+
 it('queues a test label for a station', function (): void {
     $brand = $this->withBrand();
     ['eventId' => $eventId] = attendeeFixture($brand);

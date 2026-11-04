@@ -6,6 +6,7 @@ import { ref, watch } from 'vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -39,6 +40,7 @@ import {
 } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
 import {
+    printOnCheckIn,
     revoke,
     store,
     testLabel,
@@ -156,6 +158,14 @@ function stationActions(row: Row): RowAction[] {
     ];
 }
 
+function setPrintOnCheckIn(row: Row, enabled: boolean): void {
+    router.post(
+        printOnCheckIn({ event: props.tabs.eventId, station: row.id }).url,
+        { enabled },
+        { preserveScroll: true },
+    );
+}
+
 /** Closing the dialog drops the token from the page as well as from the screen. */
 function closeIssued(): void {
     issuedOpen.value = false;
@@ -224,6 +234,7 @@ function statusLabel(status: Row['status']): string {
                     <TableHead>{{ $t('Label') }}</TableHead>
                     <TableHead>{{ $t('Checkpoint') }}</TableHead>
                     <TableHead>{{ $t('Status') }}</TableHead>
+                    <TableHead>{{ $t('Print on check-in') }}</TableHead>
                     <TableHead>{{ $t('Last seen') }}</TableHead>
                     <TableHead>{{ $t('Open jobs') }}</TableHead>
                     <TableHead>{{ $t('Failed jobs') }}</TableHead>
@@ -242,6 +253,22 @@ function statusLabel(status: Row['status']): string {
                     }}</TableCell>
                     <TableCell :class="statusClass(row.status)">
                         {{ statusLabel(row.status) }}
+                    </TableCell>
+                    <TableCell>
+                        <Checkbox
+                            v-if="row.status === 'active'"
+                            :model-value="row.printOnCheckIn"
+                            :aria-label="
+                                $t('Print on check-in: :station', {
+                                    station: row.label,
+                                })
+                            "
+                            data-test="print-on-check-in"
+                            @update:model-value="
+                                setPrintOnCheckIn(row, $event === true)
+                            "
+                        />
+                        <span v-else>—</span>
                     </TableCell>
                     <TableCell>
                         {{
@@ -279,6 +306,18 @@ function statusLabel(status: Row['status']): string {
                 </TableRow>
             </TableBody>
         </Table>
+
+        <p
+            v-if="stations.length > 0"
+            class="text-sm text-text-muted"
+            data-test="print-on-check-in-hint"
+        >
+            {{
+                $t(
+                    'With “Print on check-in”, a visitor’s label prints as soon as they are first checked in. Without it, the station only prints test labels and reprints.',
+                )
+            }}
+        </p>
 
         <!-- Add station -->
         <Dialog v-model:open="adding">
