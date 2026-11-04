@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Actions;
 
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Models\CheckIn;
+use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -17,15 +21,29 @@ use Konventix\Platform\Authorization\SystemOnly;
 
 /**
  * A visitor's FIRST check-in at the event creates one label job (#655,
- * D-BDG-01). Routed to
+ * D-BDG-01), routed by D-BDG-13. The scanner's lane comes from the check-in's
+ * device (a console check-in has none). In order:
  *
- * 1. an active station of the check-in's checkpoint,
- * 2. else an active event-wide station,
- * 3. else to none: logged, and the console's reprint is the way to make one.
+ * 1. The scanner has a lane with active stations: pick from them; if none is
+ *    online, an online station for all lanes of the checkpoint; else hold at
+ *    the lane's least busy printer. Never another lane's printer.
+ * 2. Else the checkpoint's stations for all lanes.
+ * 3. Else the checkpoint's lane stations (a console check-in, an unassigned
+ *    scanner, a scanner on a lane without a printer).
+ * 4. Else the event-wide stations (the checkpoint has none, or there is none).
+ * 5. Else none: logged, and the console's reprint is the way to make one.
  *
- * With several matches the oldest enrolled wins. Re-entries create nothing:
- * the admission has an earlier standing `in` check-in, or already a `first`
- * job (a printed badge hangs around the neck; an expired one is a reprint).
+ * A set is never failed over to the next one: an event-wide printer may stand
+ * at the info point, and a label there is worse than an open job at the door.
+ * Picking from a set: if every station in it has `print_on_check_in` off, the
+ * result is no label (D-BDG-12, an explicit off decides); otherwise the least
+ * busy online enabled station (jobs pending or fetched, ties to the oldest
+ * enrolled); with none online, the least busy enabled one gets the job and
+ * holds it until it returns.
+ *
+ * Re-entries create nothing: the admission has an earlier standing `in`
+ * check-in, or already a `first` job (a printed badge hangs around the neck;
+ * an expired one is a reprint).
  */
 final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
 {
@@ -52,7 +70,7 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
                 return null;
             }
 
-            $station = $this->stationFor($brandId, $eventId, $checkpointId);
+            $station = $this->stationFor($brandId, $eventId, $checkpointId, $this->laneOf($brandId, $checkInId));
 
             if ($station === null) {
                 Log::info('No label station for the first check-in; no label queued.', [
@@ -77,27 +95,137 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
         });
     }
 
-    private function stationFor(string $brandId, string $eventId, ?string $checkpointId): ?LabelStation
+    /**
+     * The lane of the scanner that recorded the check-in; null for a console
+     * check-in, an unassigned scanner, or a check-in that is gone.
+     */
+    private function laneOf(string $brandId, string $checkInId): ?string
     {
-        $active = LabelStation::withoutBrandScope()
+        $deviceId = CheckIn::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereKey($checkInId)
+            ->value('device_id');
+
+        if (! is_string($deviceId)) {
+            return null;
+        }
+
+        $laneId = EntranceDevice::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereKey($deviceId)
+            ->value('lane_id');
+
+        return is_string($laneId) ? $laneId : null;
+    }
+
+    private function stationFor(string $brandId, string $eventId, ?string $checkpointId, ?string $laneId): ?LabelStation
+    {
+        $active = fn (): Builder => LabelStation::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
             ->whereNull('revoked_at')
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->orderBy('created_at')
             ->orderBy('id');
+        $now = now();
 
         if ($checkpointId !== null) {
-            $own = (clone $active)->where('checkpoint_id', $checkpointId)->get();
+            if ($laneId !== null) {
+                $lane = $active()->where('checkpoint_id', $checkpointId)->where('lane_id', $laneId)->get();
 
-            // A door with a station of its own decides for itself (D-BDG-12):
-            // switched off there means no label, not one from the event-wide
-            // station at another door.
-            if ($own->isNotEmpty()) {
-                return $own->first(fn (LabelStation $station): bool => $station->print_on_check_in);
+                if ($lane->isNotEmpty()) {
+                    $enabled = $lane->filter(fn (LabelStation $station): bool => $station->print_on_check_in);
+
+                    if ($enabled->isEmpty()) {
+                        return null;
+                    }
+
+                    $busy = $this->openJobs($brandId, $enabled);
+
+                    return $this->leastBusy($enabled->filter(fn (LabelStation $station): bool => $station->isOnlineAt($now)), $busy)
+                        ?? $this->onlineAmong($active()->where('checkpoint_id', $checkpointId)->whereNull('lane_id')->get(), $brandId, $now)
+                        ?? $this->leastBusy($enabled, $busy);
+                }
+            }
+
+            $wide = $active()->where('checkpoint_id', $checkpointId)->whereNull('lane_id')->get();
+
+            if ($wide->isNotEmpty()) {
+                return $this->pick($wide, $brandId, $now);
+            }
+
+            $lanes = $active()->where('checkpoint_id', $checkpointId)->whereNotNull('lane_id')->get();
+
+            if ($lanes->isNotEmpty()) {
+                return $this->pick($lanes, $brandId, $now);
             }
         }
 
-        return $active->whereNull('checkpoint_id')->where('print_on_check_in', true)->first();
+        return $this->pick($active()->whereNull('checkpoint_id')->get(), $brandId, $now);
+    }
+
+    /**
+     * @param  Collection<int, LabelStation>  $set
+     */
+    private function pick(Collection $set, string $brandId, CarbonInterface $now): ?LabelStation
+    {
+        $enabled = $set->filter(fn (LabelStation $station): bool => $station->print_on_check_in);
+
+        if ($enabled->isEmpty()) {
+            return null;
+        }
+
+        $busy = $this->openJobs($brandId, $enabled);
+
+        return $this->leastBusy($enabled->filter(fn (LabelStation $station): bool => $station->isOnlineAt($now)), $busy)
+            ?? $this->leastBusy($enabled, $busy);
+    }
+
+    /**
+     * The least busy online, enabled station of a set; no hold.
+     *
+     * @param  Collection<int, LabelStation>  $set
+     */
+    private function onlineAmong(Collection $set, string $brandId, CarbonInterface $now): ?LabelStation
+    {
+        $enabled = $set->filter(fn (LabelStation $station): bool => $station->print_on_check_in && $station->isOnlineAt($now));
+
+        return $this->leastBusy($enabled, $this->openJobs($brandId, $enabled));
+    }
+
+    /**
+     * @param  Collection<int, LabelStation>  $stations
+     * @param  array<string, int>  $busy
+     */
+    private function leastBusy(Collection $stations, array $busy): ?LabelStation
+    {
+        // The input is ordered oldest enrolled first and `sortBy` is stable,
+        // so a tie goes to the oldest.
+        return $stations->sortBy(fn (LabelStation $station): int => $busy[$station->id] ?? 0)->first();
+    }
+
+    /**
+     * Jobs waiting at or being fetched by each station.
+     *
+     * @param  Collection<int, LabelStation>  $stations
+     * @return array<string, int>
+     */
+    private function openJobs(string $brandId, Collection $stations): array
+    {
+        $counts = LabelJob::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereIn('label_station_id', $stations->pluck('id')->all())
+            ->whereIn('status', [LabelJobStatus::Pending, LabelJobStatus::Fetched])
+            ->selectRaw('label_station_id, count(*) as n')
+            ->groupBy('label_station_id')
+            ->pluck('n', 'label_station_id');
+
+        $busy = [];
+
+        foreach ($counts as $stationId => $count) {
+            $busy[(string) $stationId] = (int) $count;
+        }
+
+        return $busy;
     }
 }

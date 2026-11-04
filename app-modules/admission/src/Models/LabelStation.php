@@ -24,6 +24,7 @@ use SensitiveParameter;
  * @property string $brand_id
  * @property string $event_id
  * @property string|null $checkpoint_id
+ * @property string|null $lane_id
  * @property string $label
  * @property string $token_hash
  * @property int $rotate
@@ -45,11 +46,18 @@ class LabelStation extends Model
     /** Recognisable in a config file or a leaked log. */
     public const string TOKEN_PREFIX = 'kls_';
 
+    /**
+     * "Online" for routing (#655, D-BDG-13): the station asked for work within
+     * this many seconds. The Pi polls far more often than that.
+     */
+    public const int ONLINE_WITHIN_SECONDS = 60;
+
     protected $table = 'admission_label_stations';
 
     protected $fillable = [
         'event_id',
         'checkpoint_id',
+        'lane_id',
         'label',
         'token_hash',
         'rotate',
@@ -71,6 +79,23 @@ class LabelStation extends Model
     public function checkpoint(): BelongsTo
     {
         return $this->belongsTo(Checkpoint::class);
+    }
+
+    /**
+     * The lane this printer is paired with; it implies the lane's checkpoint.
+     * Null is every lane of `checkpoint_id` (or the whole event without one).
+     *
+     * @return BelongsTo<CheckpointLane, $this>
+     */
+    public function lane(): BelongsTo
+    {
+        return $this->belongsTo(CheckpointLane::class, 'lane_id');
+    }
+
+    public function isOnlineAt(CarbonInterface $at): bool
+    {
+        return $this->last_seen_at !== null
+            && $this->last_seen_at->greaterThanOrEqualTo($at->copy()->subSeconds(self::ONLINE_WITHIN_SECONDS));
     }
 
     public function isRevoked(): bool

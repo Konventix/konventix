@@ -9,8 +9,8 @@ use Carbon\CarbonInterface;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Admission\Actions\Concerns\FindsLanes;
 use Konventix\Admission\Enums\Permission;
-use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Support\IssuedLabelStation;
@@ -24,12 +24,14 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `IssuedLabelStation`. Mirrors `CreateEntranceDevice` (ADR-0033) with the
  * same capability, `manage-checkpoints`.
  *
- * Bound to a door checkpoint of the event, or to none: an event-wide station
- * takes the labels of every door that has no station of its own.
+ * Placed on the whole event, on all lanes of a door checkpoint, or on one lane
+ * (D-BDG-13); a lane implies its checkpoint. See `QueueFirstLabel` for how
+ * labels are routed.
  */
 final class CreateLabelStation implements AuthorizesRows, AuthorizingAction
 {
     use ChecksConsoleBrand;
+    use FindsLanes;
 
     public static function capability(): BackedEnum
     {
@@ -51,6 +53,7 @@ final class CreateLabelStation implements AuthorizesRows, AuthorizingAction
         int $rotate,
         CarbonInterface $expiresAt,
         string $actorUserId,
+        ?string $laneId = null,
     ): IssuedLabelStation {
         if ($expiresAt->lessThanOrEqualTo(now())) {
             throw ValidationException::withMessages([
@@ -62,26 +65,14 @@ final class CreateLabelStation implements AuthorizesRows, AuthorizingAction
             throw ValidationException::withMessages(['rotate' => __('Choose 0 or 90 degrees.')]);
         }
 
-        if ($checkpointId !== null) {
-            $exists = Checkpoint::withoutBrandScope()
-                ->doors()
-                ->where('brand_id', $event->brand_id)
-                ->where('event_id', $event->event_id)
-                ->whereKey($checkpointId)
-                ->exists();
-
-            if (! $exists) {
-                throw ValidationException::withMessages([
-                    'checkpointId' => __('Choose a door checkpoint of this event.'),
-                ]);
-            }
-        }
+        [$checkpointId, $laneId] = $this->resolvePlacement($event->brand_id, $event->event_id, $checkpointId, $laneId);
 
         $token = LabelStation::TOKEN_PREFIX.Str::random(48);
 
         $station = new LabelStation([
             'event_id' => $event->event_id,
             'checkpoint_id' => $checkpointId,
+            'lane_id' => $laneId,
             'label' => trim($label),
             'token_hash' => LabelStation::hashToken($token),
             'rotate' => $rotate,

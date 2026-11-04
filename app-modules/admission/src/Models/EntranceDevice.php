@@ -28,6 +28,7 @@ use SensitiveParameter;
  * @property string $id
  * @property string $brand_id
  * @property string $checkpoint_id
+ * @property string|null $lane_id
  * @property string $label
  * @property string $token_hash
  * @property Carbon|null $last_seen_at
@@ -48,6 +49,7 @@ class EntranceDevice extends Model
 
     protected $fillable = [
         'checkpoint_id',
+        'lane_id',
         'label',
         'token_hash',
         'last_seen_at',
@@ -73,6 +75,17 @@ class EntranceDevice extends Model
     public function checkpoint(): BelongsTo
     {
         return $this->belongsTo(Checkpoint::class);
+    }
+
+    /**
+     * The lane of the checkpoint the scanner stands on (#655, D-BDG-13); null
+     * is the checkpoint as a whole.
+     *
+     * @return BelongsTo<CheckpointLane, $this>
+     */
+    public function lane(): BelongsTo
+    {
+        return $this->belongsTo(CheckpointLane::class, 'lane_id');
     }
 
     public function isRevoked(): bool

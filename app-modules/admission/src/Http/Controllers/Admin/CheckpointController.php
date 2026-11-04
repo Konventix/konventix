@@ -12,13 +12,16 @@ use Konventix\Admission\Actions\DeleteCheckpoint;
 use Konventix\Admission\Actions\SaveCheckpoint;
 use Konventix\Admission\Data\CheckpointRowData;
 use Konventix\Admission\Data\EntranceTabsData;
+use Konventix\Admission\Data\LaneData;
 use Konventix\Admission\Data\SaveCheckpointData;
 use Konventix\Admission\Data\StationData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\CheckpointLane;
 use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Models\EventSummary;
+use Konventix\Admission\Queries\CheckpointLanesQuery;
 use Konventix\Admission\Queries\DoorCheckpointsQuery;
 use Konventix\Admission\Queries\EntranceSetupEventQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -32,7 +35,8 @@ use Konventix\Platform\Operators\SelectionClass;
  * it, then 404 outside the console scope), the doors through
  * `DoorCheckpointsQuery`, the event's stations through `EntranceLookups` (the
  * event row is the authorization, D-ADM-09), and the writes go through
- * `SaveCheckpoint` / `DeleteCheckpoint`. Only doors are reachable: a URL
+ * `SaveCheckpoint` / `DeleteCheckpoint`; its lanes (D-BDG-13) are
+ * `CheckpointLaneController`'s. Only doors are reachable: a URL
  * naming the console checkpoint, or a checkpoint of another event, reads 404
  * and is never confirmed to exist.
  */
@@ -57,6 +61,16 @@ final class CheckpointController
 
         $stations = $lookups->stations($summary);
 
+        $lanes = $dispatcher->query(CheckpointLanesQuery::class, $summary)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+        $laneUsage = $lookups->laneUsage($summary, array_values(array_map(
+            static fn (CheckpointLane $lane): string => $lane->id,
+            $lanes->all(),
+        )));
+        $lanesByDoor = $lanes->groupBy('checkpoint_id');
+
         return Inertia::render('admin/entrance/Checkpoints', [
             'tabs' => EntranceTabsData::ofEvent($summary, 'checkpoints'),
             'checkpoints' => $doors
@@ -65,6 +79,11 @@ final class CheckpointController
                     $usage['devices'][$door->id] ?? 0,
                     $usage['checkIns'][$door->id] ?? 0,
                     $door->station_id === null ? null : $stations->get($door->station_id),
+                    array_values(($lanesByDoor[$door->id] ?? collect())->map(fn (CheckpointLane $lane): LaneData => LaneData::ofLane(
+                        $lane,
+                        $laneUsage['devices'][$lane->id] ?? 0,
+                        $laneUsage['stations'][$lane->id] ?? 0,
+                    ))->all()),
                 ))
                 ->all(),
             // What the Station select offers: the plan's stations that are on

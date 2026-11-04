@@ -15,6 +15,7 @@ use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\EntranceDeviceCreated;
 use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\CheckpointLane;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\IssuedDevice;
@@ -61,6 +62,7 @@ final class CreateEntranceDevice implements AuthorizesRows, AuthorizingAction
         ?string $checkpointId,
         CarbonInterface $expiresAt,
         string $actorUserId,
+        ?string $laneId = null,
     ): IssuedDevice {
         if ($expiresAt->lessThanOrEqualTo(now())) {
             throw ValidationException::withMessages([
@@ -71,15 +73,27 @@ final class CreateEntranceDevice implements AuthorizesRows, AuthorizingAction
         $brandId = $event->brand_id;
         $eventId = $event->event_id;
 
-        return DB::transaction(function () use ($brandId, $eventId, $label, $checkpointId, $expiresAt, $actorUserId): IssuedDevice {
+        return DB::transaction(function () use ($brandId, $eventId, $label, $checkpointId, $laneId, $expiresAt, $actorUserId): IssuedDevice {
             $checkpoint = $checkpointId === null
                 ? $this->firstOrCreateDoor($brandId, $eventId)
                 : $this->door($brandId, $eventId, $checkpointId);
+
+            // The lane must be one of the chosen checkpoint (D-BDG-13).
+            if ($laneId !== null && ! CheckpointLane::withoutBrandScope()
+                ->where('brand_id', $brandId)
+                ->where('checkpoint_id', $checkpoint->id)
+                ->whereKey($laneId)
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'laneId' => __('Choose a lane of this device’s checkpoint.'),
+                ]);
+            }
 
             $token = Str::random(48);
 
             $device = new EntranceDevice([
                 'checkpoint_id' => $checkpoint->id,
+                'lane_id' => $laneId,
                 'label' => trim($label),
                 'token_hash' => EntranceDevice::hashToken($token),
                 'expires_at' => $expiresAt,

@@ -22,6 +22,9 @@ final class LabelStationRowData extends Data
         public readonly string $id,
         public readonly string $label,
         public readonly ?string $checkpointName,
+        public readonly ?string $checkpointId,
+        public readonly ?string $laneId,
+        public readonly ?string $laneName,
         #[LiteralTypeScriptType("'active' | 'revoked' | 'expired'")]
         public readonly string $status,
         public readonly int $rotate,
@@ -35,7 +38,7 @@ final class LabelStationRowData extends Data
         public readonly ?string $lastFailure,
     ) {}
 
-    public static function ofStation(LabelStation $station, ?string $checkpointName, ?string $createdByName, CarbonInterface $now, int $openJobs, int $failedJobs, ?string $lastFailure): self
+    public static function ofStation(LabelStation $station, ?string $checkpointName, ?string $createdByName, CarbonInterface $now, int $openJobs, int $failedJobs, ?string $lastFailure, ?string $laneName = null): self
     {
         $status = match (true) {
             $station->isRevoked() => 'revoked',
@@ -47,6 +50,9 @@ final class LabelStationRowData extends Data
             id: $station->id,
             label: $station->label,
             checkpointName: $checkpointName,
+            checkpointId: $station->checkpoint_id,
+            laneId: $station->lane_id,
+            laneName: $laneName,
             status: $status,
             rotate: $station->rotate,
             printOnCheckIn: $station->print_on_check_in,

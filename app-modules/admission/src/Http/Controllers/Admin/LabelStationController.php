@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Admission\Actions\CreateLabelStation;
+use Konventix\Admission\Actions\PlaceLabelStation;
 use Konventix\Admission\Actions\RequestTestLabel;
 use Konventix\Admission\Actions\RevokeLabelStation;
 use Konventix\Admission\Actions\SetLabelStationPrintOnCheckIn;
@@ -18,12 +19,16 @@ use Konventix\Admission\Data\CreateLabelStationData;
 use Konventix\Admission\Data\EntranceTabsData;
 use Konventix\Admission\Data\IssuedLabelStationData;
 use Konventix\Admission\Data\LabelStationRowData;
+use Konventix\Admission\Data\LaneOptionData;
+use Konventix\Admission\Data\PlaceLabelStationData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Lookups\LabelStationLookups;
 use Konventix\Admission\Models\Checkpoint;
+use Konventix\Admission\Models\CheckpointLane;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\LabelStation;
+use Konventix\Admission\Queries\CheckpointLanesQuery;
 use Konventix\Admission\Queries\DoorCheckpointsQuery;
 use Konventix\Admission\Queries\EntranceSetupEventQuery;
 use Konventix\Admission\Queries\LabelStationsQuery;
@@ -61,6 +66,8 @@ final class LabelStationController
         )))));
         $stats = $jobs->jobStats($summary->brand_id, array_values(array_map(static fn (LabelStation $station): string => $station->id, $stations->all())));
         $doorNames = $doors->pluck('name', 'id');
+        $lanes = $dispatcher->query(CheckpointLanesQuery::class, $summary)->orderBy('sort_order')->orderBy('id')->get();
+        $laneNames = $lanes->pluck('name', 'id');
         $now = CarbonImmutable::now();
 
         /** @var array{station_id: string, label: string, token: string, event_id: string}|null $issued */
@@ -79,8 +86,10 @@ final class LabelStationController
                     $stats[$station->id]['open'],
                     $stats[$station->id]['failed'],
                     $stats[$station->id]['lastFailure'],
+                    $station->lane_id === null ? null : ($laneNames[$station->lane_id] ?? null),
                 ))
                 ->all(),
+            'lanes' => $lanes->map(fn (CheckpointLane $lane): LaneOptionData => LaneOptionData::ofLane($lane))->all(),
             'checkpoints' => $doors
                 ->map(fn (Checkpoint $door): CheckpointOptionData => new CheckpointOptionData($door->id, $door->name))
                 ->all(),
@@ -105,6 +114,7 @@ final class LabelStationController
             $data->rotate,
             $data->expiresAtInstant(),
             $this->actorId($request),
+            $data->laneId,
         );
 
         $request->session()->flash(self::ISSUED_KEY, [
@@ -125,6 +135,23 @@ final class LabelStationController
         $dispatcher->dispatch(RevokeLabelStation::class, $model);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Label station revoked.')]);
+
+        return to_route('admin.events.entrance.label-stations', $summary->event_id);
+    }
+
+    /**
+     * Moves a station: the whole event, all lanes of a door, or one lane
+     * (D-BDG-13).
+     */
+    public function place(Request $request, string $event, string $station, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
+        $model = $dispatcher->query(LabelStationsQuery::class, $summary)->whereKey($station)->firstOrFail();
+        $data = PlaceLabelStationData::validateAndCreate($request->all());
+
+        $dispatcher->dispatch(PlaceLabelStation::class, $summary, $model, $data->checkpointId, $data->laneId);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Placement saved.')]);
 
         return to_route('admin.events.entrance.label-stations', $summary->event_id);
     }

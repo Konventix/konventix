@@ -108,6 +108,14 @@ class Checkpoint extends Model
     }
 
     /**
+     * @return HasMany<CheckpointLane, $this>
+     */
+    public function lanes(): HasMany
+    {
+        return $this->hasMany(CheckpointLane::class);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

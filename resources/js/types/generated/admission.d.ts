@@ -7,6 +7,9 @@ declare namespace Konventix {
                 readonly label: string;
                 readonly lockedAt: string | null;
             };
+            export type AssignLaneData = {
+                readonly laneId: string | null;
+            };
             export type AttendeeCheckInStateData = {
                 readonly direction: 'in' | 'out' | null;
                 readonly at: string | null;
@@ -111,6 +114,7 @@ declare namespace Konventix {
                 readonly stationId: string | null;
                 readonly station: Konventix.Admission.Data.StationData | null;
                 readonly pickupHint: Konventix.Admission.Enums.CheckpointPickupHint | null;
+                readonly lanes: Konventix.Admission.Data.LaneData[];
             };
             export type ClaimLandingData = {
                 readonly linkId: string;
@@ -133,12 +137,14 @@ declare namespace Konventix {
                 readonly label: string;
                 readonly checkpointId: string | null;
                 readonly expiresAt: string;
+                readonly laneId: string | null;
             };
             export type CreateLabelStationData = {
                 readonly label: string;
                 readonly checkpointId: string | null;
                 readonly rotate: number;
                 readonly expiresAt: string;
+                readonly laneId: string | null;
             };
             export type DoorCheckData = {
                 readonly key: string;
@@ -157,6 +163,9 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly label: string;
                 readonly checkpointName: string | null;
+                readonly checkpointId: string | null;
+                readonly laneId: string | null;
+                readonly laneName: string | null;
                 readonly status: 'active' | 'revoked' | 'expired';
                 readonly lastSeenAt: string | null;
                 readonly expiresAt: string | null;
@@ -230,6 +239,9 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly label: string;
                 readonly checkpointName: string | null;
+                readonly checkpointId: string | null;
+                readonly laneId: string | null;
+                readonly laneName: string | null;
                 readonly status: 'active' | 'revoked' | 'expired';
                 readonly rotate: number;
                 readonly printOnCheckIn: boolean;
@@ -240,6 +252,17 @@ declare namespace Konventix {
                 readonly openJobs: number;
                 readonly failedJobs: number;
                 readonly lastFailure: string | null;
+            };
+            export type LaneData = {
+                readonly id: string;
+                readonly name: string;
+                readonly deviceCount: number;
+                readonly stationCount: number;
+            };
+            export type LaneOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly checkpointId: string;
             };
             export type ManagedAdmissionData = {
                 readonly id: string;
@@ -263,10 +286,17 @@ declare namespace Konventix {
                 readonly holderUsername: string | null;
                 readonly assignable: boolean;
             };
+            export type PlaceLabelStationData = {
+                readonly checkpointId: string | null;
+                readonly laneId: string | null;
+            };
             export type SaveCheckpointData = {
                 readonly name: string;
                 readonly handsOverPickups: boolean | null;
                 readonly stationId: string | null;
+            };
+            export type SaveLaneData = {
+                readonly name: string;
             };
             export type StationData = {
                 readonly id: string;

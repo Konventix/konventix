@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { RowActions } from '@/components/ui/row-actions';
 import {
     Select,
@@ -38,17 +39,26 @@ import {
     toLocalDateTimeInput,
 } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
-import { revoke, store } from '@/routes/admin/events/entrance/devices';
+import { lane, revoke, store } from '@/routes/admin/events/entrance/devices';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
+import {
+    lanePayload,
+    lanesOf,
+    NO_LANE,
+} from '../../../components/entrance/lanePlacement';
 
 type Tabs = Konventix.Admission.Data.EntranceTabsData;
 type Row = Konventix.Admission.Data.EntranceDeviceRowData;
 type Option = Konventix.Admission.Data.CheckpointOptionData;
+type LaneOption = Konventix.Admission.Data.LaneOptionData;
 type Issued = Konventix.Admission.Data.IssuedDevicePairingData;
 
 /**
  * Einlass → Devices (entrance PWA design §4.2, D-ENT-01). The list of the
  * event's door devices, "Add device", the pairing QR shown once, and Revoke.
+ * A device may stand on one lane of its checkpoint (#655, D-BDG-13), chosen
+ * when it is added and changeable on the row; only that checkpoint's lanes
+ * are offered.
  *
  * The pairing token reaches this page once, in `issued`; closing the dialog
  * reloads that prop away, so the token is gone from the page too. No
@@ -59,6 +69,7 @@ const props = defineProps<{
     tabs: Tabs;
     devices: Row[];
     checkpoints: Option[];
+    lanes: LaneOption[];
     defaultExpiresAt: string;
     issued: Issued | null;
 }>();
@@ -72,10 +83,12 @@ const labelField = useFormField('label', { scope: 'device' });
 const form = useForm<{
     label: string;
     checkpointId: string | null;
+    laneId: string;
     expiresAt: string;
 }>({
     label: '',
     checkpointId: props.checkpoints[0]?.id ?? null,
+    laneId: NO_LANE,
     expiresAt: toLocalDateTimeInput(props.defaultExpiresAt),
 });
 
@@ -91,10 +104,21 @@ watch(
 
 const hasDoors = computed(() => props.checkpoints.length > 0);
 
+/** The lanes of the checkpoint chosen in the dialog. */
+const formLanes = computed(() => lanesOf(props.lanes, form.checkpointId));
+
+watch(
+    () => form.checkpointId,
+    () => {
+        form.laneId = NO_LANE;
+    },
+);
+
 function openAdd(): void {
     form.reset();
     form.clearErrors();
     form.checkpointId = props.checkpoints[0]?.id ?? null;
+    form.laneId = NO_LANE;
     form.expiresAt = toLocalDateTimeInput(props.defaultExpiresAt);
     adding.value = true;
 }
@@ -102,6 +126,7 @@ function openAdd(): void {
 function submit(): void {
     form.transform((data) => ({
         ...data,
+        laneId: lanePayload(data.laneId),
         expiresAt: toInstant(data.expiresAt),
     })).post(store(props.tabs.eventId).url, {
         preserveScroll: true,
@@ -110,6 +135,15 @@ function submit(): void {
         },
         onError: () => void focusFirstInvalid(),
     });
+}
+
+/** Moves a scanner to a lane of its checkpoint, or back to the checkpoint. */
+function setLane(row: Row, value: string): void {
+    router.post(
+        lane({ event: props.tabs.eventId, device: row.id }).url,
+        { laneId: lanePayload(value) },
+        { preserveScroll: true },
+    );
 }
 
 function deviceActions(row: Row): RowAction[] {
@@ -201,6 +235,7 @@ function statusLabel(status: Row['status']): string {
                 <TableRow>
                     <TableHead>{{ $t('Label') }}</TableHead>
                     <TableHead>{{ $t('Checkpoint') }}</TableHead>
+                    <TableHead>{{ $t('Lane') }}</TableHead>
                     <TableHead>{{ $t('Status') }}</TableHead>
                     <TableHead>{{ $t('Last seen') }}</TableHead>
                     <TableHead>{{ $t('Valid until') }}</TableHead>
@@ -215,6 +250,37 @@ function statusLabel(status: Row['status']): string {
                 <TableRow v-for="row in devices" :key="row.id">
                     <TableCell class="font-medium">{{ row.label }}</TableCell>
                     <TableCell>{{ row.checkpointName ?? '—' }}</TableCell>
+                    <TableCell data-test="device-lane-cell">
+                        <NativeSelect
+                            v-if="
+                                row.status === 'active' &&
+                                lanesOf(lanes, row.checkpointId).length > 0
+                            "
+                            :model-value="row.laneId ?? NO_LANE"
+                            :aria-label="
+                                $t('Lane: :device', { device: row.label })
+                            "
+                            data-test="device-lane"
+                            @update:model-value="
+                                (value: unknown) => setLane(row, String(value))
+                            "
+                        >
+                            <option :value="NO_LANE">
+                                {{ $t('Whole checkpoint') }}
+                            </option>
+                            <option
+                                v-for="option in lanesOf(
+                                    lanes,
+                                    row.checkpointId,
+                                )"
+                                :key="option.id"
+                                :value="option.id"
+                            >
+                                {{ option.name }}
+                            </option>
+                        </NativeSelect>
+                        <span v-else>{{ row.laneName ?? '—' }}</span>
+                    </TableCell>
                     <TableCell :class="statusClass(row.status)">
                         {{ statusLabel(row.status) }}
                     </TableCell>
@@ -299,7 +365,28 @@ function statusLabel(status: Row['status']): string {
                         </Select>
                         <InputError :message="form.errors.checkpointId" />
                     </div>
-                    <p v-else class="text-sm text-text-muted">
+                    <div v-if="formLanes.length > 0" class="grid gap-2">
+                        <Label for="device-lane">{{ $t('Lane') }}</Label>
+                        <Select v-model="form.laneId">
+                            <SelectTrigger id="device-lane">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem :value="NO_LANE">
+                                    {{ $t('Whole checkpoint') }}
+                                </SelectItem>
+                                <SelectItem
+                                    v-for="option in formLanes"
+                                    :key="option.id"
+                                    :value="option.id"
+                                >
+                                    {{ option.name }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <InputError :message="form.errors.laneId" />
+                    </div>
+                    <p v-else-if="!hasDoors" class="text-sm text-text-muted">
                         {{
                             $t(
                                 'This event has no door checkpoint yet, so “Haupteingang” is created with the device.',

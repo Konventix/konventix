@@ -14,6 +14,7 @@ use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
 use Konventix\Admission\Http\Controllers\Admin\CheckInLogController;
 use Konventix\Admission\Http\Controllers\Admin\CheckpointController;
+use Konventix\Admission\Http\Controllers\Admin\CheckpointLaneController;
 use Konventix\Admission\Http\Controllers\Admin\ConsoleCheckInController;
 use Konventix\Admission\Http\Controllers\Admin\DoorCheckController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceCheckInController;
@@ -84,6 +85,8 @@ Route::get('/events/{event}/entrance/devices', [EntranceDeviceController::class,
     ->name('admin.events.entrance.devices');
 Route::post('/events/{event}/entrance/devices', [EntranceDeviceController::class, 'store'])
     ->name('admin.events.entrance.devices.store');
+Route::post('/events/{event}/entrance/devices/{device}/lane', [EntranceDeviceController::class, 'lane'])
+    ->name('admin.events.entrance.devices.lane');
 Route::post('/events/{event}/entrance/devices/{device}/revoke', [EntranceDeviceController::class, 'revoke'])
     ->name('admin.events.entrance.devices.revoke');
 
@@ -96,6 +99,8 @@ Route::post('/events/{event}/entrance/label-stations', [LabelStationController::
     ->name('admin.events.entrance.label-stations.store');
 Route::post('/events/{event}/entrance/label-stations/{station}/revoke', [LabelStationController::class, 'revoke'])
     ->name('admin.events.entrance.label-stations.revoke');
+Route::post('/events/{event}/entrance/label-stations/{station}/place', [LabelStationController::class, 'place'])
+    ->name('admin.events.entrance.label-stations.place');
 Route::post('/events/{event}/entrance/label-stations/{station}/print-on-check-in', [LabelStationController::class, 'printOnCheckIn'])
     ->name('admin.events.entrance.label-stations.print-on-check-in');
 Route::post('/events/{event}/entrance/label-stations/{station}/test-label', [LabelStationController::class, 'testLabel'])
@@ -122,3 +127,11 @@ Route::put('/events/{event}/entrance/door-checks', [DoorCheckController::class, 
 // `admission.view-check-in-log`, then scoped to the host's operator.
 Route::get('/events/{event}/entrance/log', [CheckInLogController::class, 'index'])
     ->name('admin.events.entrance.log');
+
+// Lanes of a checkpoint (#655, D-BDG-13), managed on the Checkpoints tab.
+Route::post('/events/{event}/entrance/checkpoints/{checkpoint}/lanes', [CheckpointLaneController::class, 'store'])
+    ->name('admin.events.entrance.checkpoints.lanes.store');
+Route::put('/events/{event}/entrance/checkpoints/{checkpoint}/lanes/{lane}', [CheckpointLaneController::class, 'update'])
+    ->name('admin.events.entrance.checkpoints.lanes.update');
+Route::delete('/events/{event}/entrance/checkpoints/{checkpoint}/lanes/{lane}', [CheckpointLaneController::class, 'destroy'])
+    ->name('admin.events.entrance.checkpoints.lanes.destroy');

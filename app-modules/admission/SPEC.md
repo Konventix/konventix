@@ -523,11 +523,46 @@ pulls print jobs. Konventix never connects to the Pi.
   (holder only; unsaved switches in the query string) is the same renderer, so
   the preview IS the print. The image is never stored.
 - **Stations.** `admission_label_stations` (`Models\LabelStation`): brand, event,
-  nullable checkpoint (null = event-wide), label, `kls_` token (SHA-256 hash,
+  nullable checkpoint (null = event-wide), nullable `lane_id` (a station on a
+  lane always carries the lane's checkpoint; D-BDG-13), label, `kls_` token (SHA-256 hash,
   shown once), `rotate` (0|90, default 90), `last_seen_at`, `revoked_at`,
   `expires_at`. A device class of its own: entrance devices stay PII-free
   (ADR-0033). Console: Einlass -> Label stations (`manage-checkpoints`):
   enrol, revoke, liveness, open and failed jobs, **Print test label**.
+- **Lanes** (D-BDG-13, `admission_checkpoint_lanes`, `Models\CheckpointLane`:
+  brand, `checkpoint_id` (cascade), name unique per checkpoint, `sort_order`).
+  A scanner (`entrance_devices.lane_id`) and a label station
+  (`admission_label_stations.lane_id`) may each stand on one lane of their
+  checkpoint; a printer may instead serve all lanes of a checkpoint
+  (`lane_id` null) or the whole event (`checkpoint_id` null). Everything is
+  optional; with no lane assigned the routing is the checkpoint's. Deleting a
+  lane sets `lane_id` to null on its devices and stations (they fall back to
+  the checkpoint); deleting a checkpoint takes its lanes with it. Actions
+  (`manage-checkpoints`): `SaveCheckpointLane`, `DeleteCheckpointLane`,
+  `AssignDeviceLane` (the lane must belong to the device's checkpoint),
+  `PlaceLabelStation` and `CreateLabelStation` (a lane implies its checkpoint,
+  a contradicting checkpoint is refused); another event's lane reads as unknown.
+  Console: Einlass -> Checkpoints (lanes per door), Devices (lane column and
+  select), Label stations (one "Assigned to" select: whole event, checkpoint
+  (all lanes), checkpoint -> lane; changeable on the row).
+  **Routing** (`QueueFirstLabel::stationFor`): the lane is the first check-in's
+  device's `lane_id` (a console check-in has none). *Active* = not revoked, not
+  expired; *online* = `last_seen_at` within `LabelStation::ONLINE_WITHIN_SECONDS`
+  (60); *least busy* = fewest jobs pending or fetched, ties to the oldest
+  enrolled. To pick from a set: all `print_on_check_in` off -> no label;
+  otherwise the least busy online enabled station; with none online, the least
+  busy enabled one holds the label until it returns. In order: (1) the
+  scanner's lane has active stations: pick from them; if none is online, an
+  online enabled all-lanes station of the checkpoint, else hold at the lane's
+  least busy enabled one - never another lane's printer; (2) else the
+  checkpoint's all-lanes stations; (3) else its lane stations (console
+  check-in, unassigned scanner, a lane without printer); (4) else the
+  event-wide stations (the checkpoint has no active station at all, or the
+  check-in has no checkpoint); (5) else none. A set is never failed over to the
+  next: an event-wide printer may stand at the info point, and a label there is
+  worse than an open job at the door. Out of scope: the Entrance PWA and its
+  delta feed (devices stay PII-free), the `/api/label-station` contract, per-lane
+  check-in statistics.
 - **Jobs.** `admission_label_jobs` (`Models\LabelJob`), kinds `first`, `reprint`,
   `test` (sample fields, no admission). Lifecycle: `pending` -> `fetched` ->
   `printed` | `failed`; `pending`/`fetched` older than 30 minutes -> `expired`
@@ -536,11 +571,11 @@ pulls print jobs. Konventix never connects to the Pi.
   minute). `Listeners\QueueLabelOnFirstCheckIn` (queued, after commit) runs
   `Actions\QueueFirstLabel` on `AdmissionCheckedIn` direction `in`: only the
   first standing check-in of an admission and only without an earlier `first`
-  job; routed to the oldest active station of the check-in's checkpoint, else
-  the oldest active event-wide station, else none (logged). A station can
+  job; routed as described under **Lanes** below, else none (logged). A station can
   switch this off (`print_on_check_in`, D-BDG-12, Einlass → Label stations): a
-  door whose own stations are all off prints nothing, and event-wide stations
-  that are off are skipped. Test labels and reprints still work. Reprint:
+  set of stations that are all off prints nothing (an explicit off decides, it
+  does not fall through), and an off station is never picked from a set that has
+  an enabled one. Test labels and reprints still work. Reprint:
   `Actions\RequestLabelReprint` from the ticket page (`print-badge`). An ack
   writes the `BadgeIssuance` (`Support\RecordBadgeIssuance`, shared with the PDF
   badge), so the reprint flag stays derived from the ledger.

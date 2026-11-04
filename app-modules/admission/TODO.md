@@ -13,6 +13,8 @@
       `jobs?wait=`, a reprint button in the attendee list (today: the ticket
       page), and carrying a holder's settings through an account merge (today
       they reset, like any holder change).
+- [x] **Lanes for scanners and label printers** (#655, D-BDG-13): see SPEC
+      "Lanes". Follow-up: check-in statistics per lane.
 
 - [x] **Tickets of a closed event are locked for self-service, 0.35.1**
       (#621, D-ADM-10, ADR-0092; the seats half is D-RES-15 in Resources):

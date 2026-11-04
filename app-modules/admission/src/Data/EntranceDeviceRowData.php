@@ -23,6 +23,9 @@ final class EntranceDeviceRowData extends Data
         public readonly string $id,
         public readonly string $label,
         public readonly ?string $checkpointName,
+        public readonly ?string $checkpointId,
+        public readonly ?string $laneId,
+        public readonly ?string $laneName,
         #[LiteralTypeScriptType("'active' | 'revoked' | 'expired'")]
         public readonly string $status,
         public readonly ?string $lastSeenAt,
@@ -31,7 +34,7 @@ final class EntranceDeviceRowData extends Data
         public readonly string $createdAt,
     ) {}
 
-    public static function ofDevice(EntranceDevice $device, ?string $checkpointName, ?string $createdByName, CarbonInterface $now): self
+    public static function ofDevice(EntranceDevice $device, ?string $checkpointName, ?string $createdByName, CarbonInterface $now, ?string $laneName = null): self
     {
         $status = match (true) {
             $device->isRevoked() => 'revoked',
@@ -43,6 +46,9 @@ final class EntranceDeviceRowData extends Data
             id: $device->id,
             label: $device->label,
             checkpointName: $checkpointName,
+            checkpointId: $device->checkpoint_id,
+            laneId: $device->lane_id,
+            laneName: $laneName,
             status: $status,
             lastSeenAt: $device->last_seen_at?->toIso8601String(),
             expiresAt: $device->expires_at?->toIso8601String(),
