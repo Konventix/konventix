@@ -54,7 +54,7 @@ Console: stage settings on the competition form and **Add stage**
 place or points per driver, the standings with marks and the ruling form
 (`GrandPrixStandings`). Public: races with their finishing order
 (`GrandPrixRaces`), overall table, table per lobby, marks; the match page takes
-place or points per driver. The page of a competition shows its first stage.
+place or points per driver. The page of a competition shows the running stage (the latest started) and a switcher (`?stage=<id>`) to the others, for every format.
 
 ## Showcase (#646)
 

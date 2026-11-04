@@ -47,7 +47,7 @@ Once the lobbies are drawn, drivers per race, races, result unit and lobby mode 
 
 **The standings** rank by points, then wins, then the places (more second places, then third places …), then the result of the last race. If that does not decide it, both stand on the same place, and the table marks **Tie at the cut** as soon as the cut to the next stage runs through the level drivers. Konventix never decides this by an ID: under the table you put the drivers in the order you decide with **Move up** and **Move down**, and save it with **Decide this order**. Until then the next stage cannot be drawn.
 
-**Publicly** everyone sees the races with their finishing order and points, the overall table, the table per lobby, and the marks **Advances** and **Advances (fill-up)**. A competition's page shows its first stage.
+**Publicly** everyone sees the races with their finishing order and points, the overall table, the table per lobby, and the marks **Advances** and **Advances (fill-up)**. If a competition has several stages, the page shows the running one (the latest started) with a bar on top to switch to earlier and later stages; this holds for every format.
 
 ## Good to know
 

@@ -10,8 +10,19 @@ import Competition from './Competition.vue';
  */
 vi.mock('@inertiajs/vue3', () => ({
     Head: { render: () => null },
-    Link: { render: () => null },
+    Link: defineComponent({
+        props: { href: { type: String, default: '' } },
+        setup(props, { slots }) {
+            return () => h('a', { href: props.href }, slots.default?.());
+        },
+    }),
     usePoll: () => ({ start: vi.fn(), stop: vi.fn() }),
+}));
+
+vi.mock('@/routes/competition', () => ({
+    page: (_args: unknown, options?: { query?: { stage?: string } }) => ({
+        url: `/c?stage=${options?.query?.stage ?? ''}`,
+    }),
 }));
 
 vi.mock('@/routes/competition/event', () => ({
@@ -62,12 +73,17 @@ function pageProps() {
         prizes: [],
         sponsors: [],
         pollSeconds: null,
+        stages: [] as unknown[],
+        stageId: null as string | null,
     };
 }
 
-function render(chat: unknown[]) {
+function render(chat: unknown[], page: Record<string, unknown> = {}) {
     return mount(Competition, {
-        props: { page: pageProps() as never, chat: chat as never },
+        props: {
+            page: { ...pageProps(), ...page } as never,
+            chat: chat as never,
+        },
         global: {
             stubs,
             mocks: {
@@ -160,5 +176,60 @@ describe('Competition page Chat tab', () => {
             wrapper.find('#competition-panel-overview').attributes('style') ??
                 '',
         ).not.toContain('display: none');
+    });
+});
+
+describe('Competition page stage switcher', () => {
+    const stages = [
+        {
+            id: 's1',
+            name: 'Groups',
+            format: 'group_stage',
+            sequence: 1,
+            current: false,
+            started: true,
+        },
+        {
+            id: 's2',
+            name: 'Playoffs',
+            format: 'single_elimination',
+            sequence: 2,
+            current: true,
+            started: true,
+        },
+        {
+            id: 's3',
+            name: 'Final',
+            format: 'single_elimination',
+            sequence: 3,
+            current: false,
+            started: false,
+        },
+    ];
+
+    it('has no switcher for a single stage', () => {
+        const wrapper = render([], {
+            stages: stages.slice(0, 1),
+            stageId: 's1',
+        });
+
+        expect(wrapper.find('[data-testid="stage-switcher"]').exists()).toBe(
+            false,
+        );
+    });
+
+    it('lists every stage, marks the shown one and the running one, and links by stage', () => {
+        const wrapper = render([], { stages, stageId: 's2' });
+        const links = wrapper.findAll('[data-testid="stage-switcher"] a');
+
+        expect(links.map((link) => link.attributes('href'))).toEqual([
+            '/c?stage=s1',
+            '/c?stage=s2',
+            '/c?stage=s3',
+        ]);
+        expect(links[1].attributes('aria-current')).toBe('page');
+        expect(links[0].attributes('aria-current')).toBeUndefined();
+        expect(links[1].text()).toContain('running');
+        expect(links[2].text()).toContain('not started');
     });
 });

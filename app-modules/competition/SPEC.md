@@ -308,6 +308,13 @@ written the organizers' ruling) are described in ADR-0097 and
 `docs/superpowers/specs/2026-11-04-grand-prix-stage-design.md`. Reporting uses
 the head-to-head path unchanged except that the winner is read off the line.
 
+**The public competition page shows one stage at a time** (`TournamentPages::stageOf()`):
+the stage asked for with `?stage=<id>` when it belongs to the competition, else
+the running one — the latest stage that has started (drawn, or a leaderboard
+whose predecessor is done; the first stage always counts). A switcher lists
+every stage when there are several. Score entry is offered only on the running
+stage. The page cache is keyed by the shown stage.
+
 ### Known limitations — standings
 
 - **Calculators see finished matches only**, so a half-played bracket and a

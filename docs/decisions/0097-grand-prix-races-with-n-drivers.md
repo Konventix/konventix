@@ -92,8 +92,10 @@ the advancing.
 - `MatchOutcome` carries the match position, because a lobby is a position.
 - The calculators still skip every match that is not head-to-head; the Grand
   Prix calculator is the first that ranks n sides.
-- The public competition page shows only the first stage of a competition, as
-  it did for group stage plus playoffs. The desk switches between stages.
+- The public competition page shows one stage at a time for every format with
+  several stages: the running one (the latest started) by default, the others
+  through a switcher (`?stage=<id>`). Added after the first cut, which showed
+  only the first stage.
 - Reshuffled lobbies are drawn when a race is settled. A correction of an
   earlier race after that does not redraw lobbies that already exist.
 - Out of scope: results taken from games or servers (GameOps, TMT2), lap

@@ -285,6 +285,8 @@ declare namespace Konventix {
                 readonly pollSeconds: number | null;
                 readonly prizes: Konventix.Competition.Data.PrizeData[];
                 readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+                readonly stages: Konventix.Competition.Data.PublicStageData[];
+                readonly stageId: string | null;
             };
             export type CompetitionPrizeInput = {
                 readonly placement: string;
@@ -650,6 +652,14 @@ declare namespace Konventix {
                 readonly prizes: Konventix.Competition.Data.PrizeRowData[];
                 readonly sponsors: Konventix.Platform.Data.SponsorChoiceData[];
                 readonly media: Konventix.Platform.Data.MediaItemData[];
+            };
+            export type PublicStageData = {
+                readonly id: string;
+                readonly name: string;
+                readonly format: string;
+                readonly sequence: number;
+                readonly current: boolean;
+                readonly started: boolean;
             };
             export type RosterMemberData = {
                 readonly username: string | null;

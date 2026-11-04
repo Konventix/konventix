@@ -47,7 +47,7 @@ Nach der Auslosung sind Lobbygröße, Rennen, Ergebniseinheit und Lobbymodus ein
 
 **Die Tabelle** sortiert nach Punkten, dann nach Siegen, dann nach den Platzierungen (mehr zweite, dann dritte Plätze …), dann nach dem Ergebnis im letzten Rennen. Ist danach noch nichts entschieden, steht beides auf demselben Platz und die Tabelle markiert **Gleichstand an der Grenze**, sobald die Grenze zur nächsten Runde durch die Gleichen läuft. Konventix entscheidet das nie nach einer ID: Du bringst die Fahrer unter der Tabelle mit **Nach oben** und **Nach unten** in die Reihenfolge, die ihr entscheidet, und speicherst sie mit **Diese Reihenfolge festlegen**. Bis dahin lässt sich die nächste Runde nicht auslosen.
 
-**Öffentlich** sehen alle die Rennen mit Einlauf und Punkten, die Gesamttabelle, die Tabelle je Lobby und die Markierungen **Kommt weiter** und **Kommt weiter (Auffüller)**. Die Seite eines Wettbewerbs zeigt dabei die erste Runde.
+**Öffentlich** sehen alle die Rennen mit Einlauf und Punkten, die Gesamttabelle, die Tabelle je Lobby und die Markierungen **Kommt weiter** und **Kommt weiter (Auffüller)**. Hat der Wettbewerb mehrere Runden, zeigt die Seite die laufende (die zuletzt gestartete) und oben eine Leiste, mit der Besucher zu früheren und späteren Runden wechseln; das gilt für jeden Modus.
 
 ## Gut zu wissen
 

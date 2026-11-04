@@ -47,7 +47,8 @@ final class CompetitionPageController
         $reader = $this->reader($request, $dispatcher);
         $event = $this->publicEvent($reader, $slug);
         $model = $this->publicCompetition($reader, $event, $competition);
-        $page = $pages->competitionPageProps($event, $model, $this->viewerId($request));
+        $stage = $request->query('stage');
+        $page = $pages->competitionPageProps($event, $model, $this->viewerId($request), is_string($stage) ? $stage : null);
 
         // A running competition's page polls every POLL_SECONDS, faster than
         // the guest page cache expires: a guest would reload stale brackets.
