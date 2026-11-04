@@ -926,7 +926,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
      * ADR-0048 point 3/5: `identity.verify-email` and `identity.password-
      * reset` carry no topic — contractual, un-mutable, the suppression list
      * is the only gate — `identity.welcome` and `identity.email-missing`
-     * declare one each (`registerMessageTopics()` below).
+     * declare one each (`registerMessageTopics()` below). #648's two
+     * address-change keys, `identity.verify-email-change` and
+     * `identity.email-changed`, are contractual too.
      */
     protected function registerMessageTemplates(): void
     {
@@ -954,6 +956,40 @@ class IdentityServiceProvider extends ModuleServiceProvider
             ],
             defaultLocale: 'en',
             sample: ['verifyUrl' => 'https://example.test/verify/abc123', 'validMinutes' => 60],
+        ));
+
+        // #648: the link for a CHANGED address, on an account that has had a
+        // confirmed one before (`AuthMailer::sendVerification()` picks the
+        // key). Its own key rather than an `@if` in the one above, so a
+        // brand's override of either stays branch-free. Contractual and
+        // urgent like the sign-up link. Worded without "you changed": the
+        // console changes an address on the person's behalf with this mail.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'identity.verify-email-change',
+            subjects: [
+                'de' => 'Bitte bestätige deine neue E-Mail-Adresse',
+                'en' => 'Please confirm your new email address',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Die E-Mail-Adresse deines Kontos bei {{ $brandName }} wurde
+                    geändert. Bitte bestätige die neue Adresse:
+                    <a href="{{ $verifyUrl }}">Neue E-Mail-Adresse bestätigen</a>.</p>
+                    <p>Der Link ist {{ $validMinutes }} Minuten gültig.</p>
+                    <p>Falls du diese Änderung nicht veranlasst hast, melde dich
+                    bitte bei uns.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>The email address of your account at {{ $brandName }} has
+                    been changed. Please confirm the new address:
+                    <a href="{{ $verifyUrl }}">Confirm new email address</a>.</p>
+                    <p>The link is valid for {{ $validMinutes }} minutes.</p>
+                    <p>If you did not ask for this change, please get in touch
+                    with us.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: ['verifyUrl' => 'https://example.test/verify/abc123', 'validMinutes' => 60, 'brandName' => 'SXLan'],
         ));
 
         $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
@@ -1114,6 +1150,44 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 'brandName' => 'SXLan',
                 'homeUrl' => 'https://example.test/',
                 'shopUrl' => 'https://example.test/shop',
+            ],
+        ));
+
+        // #648: what follows the confirmation of a changed address instead of
+        // the welcome above (`Listeners\SendWelcomeOnVerified` decides). No
+        // topic: that an account's address changed is not something a
+        // preference may hide.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'identity.email-changed',
+            subjects: [
+                'de' => 'Deine neue E-Mail-Adresse ist bestätigt',
+                'en' => 'Your new email address is confirmed',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Deine E-Mail-Adresse für dein Konto bei {{ $brandName }} ist
+                    jetzt {{ $email }}. Ab sofort erreichen dich alle Nachrichten
+                    unter dieser Adresse.</p>
+                    @if ($settingsUrl)
+                    <p>Deine Kontodaten findest du jederzeit in den
+                    <a href="{{ $settingsUrl }}">Profileinstellungen</a>.</p>
+                    @endif
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>The email address for your account at {{ $brandName }} is
+                    now {{ $email }}. From now on, all messages reach you at this
+                    address.</p>
+                    @if ($settingsUrl)
+                    <p>You can review your account details at any time in your
+                    <a href="{{ $settingsUrl }}">profile settings</a>.</p>
+                    @endif
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'brandName' => 'SXLan',
+                'email' => 'new-address@example.test',
+                'settingsUrl' => 'https://example.test/settings/profile',
             ],
         ));
 

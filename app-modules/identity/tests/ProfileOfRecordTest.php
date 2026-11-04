@@ -178,13 +178,15 @@ it('explains the expected shape of a malformed social handle', function (): void
 
 /**
  * #648: the account holder changing their own address gets the confirmation
- * link on the new address, like the console path since #529.
+ * link on the new address, like the console path since #529. Either wording
+ * counts as "a link": `identity.verify-email-change` for an account that had
+ * a confirmed address, `identity.verify-email` for one that never had.
  */
 function profileVerifyLinks(): Collection
 {
     return Queue::pushed(
         SendQueuedMessage::class,
-        fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.verify-email',
+        fn (SendQueuedMessage $job): bool => in_array($job->message->templateKey, ['identity.verify-email', 'identity.verify-email-change'], true),
     );
 }
 
@@ -203,6 +205,7 @@ it('mails one confirmation link to the new address on the brand host when the pr
 
     $links = profileVerifyLinks();
     expect($links)->toHaveCount(1)
+        ->and($links->first()->message->templateKey)->toBe('identity.verify-email-change')
         ->and($links->first()->message->recipientEmail)->toBe('new@profile.test')
         ->and(parse_url($links->first()->message->payload->verifyUrl, PHP_URL_HOST))->toBe('sxlan.profile.test');
 });
@@ -248,6 +251,7 @@ it('treats a change of letter case alone as the same address: stored, still veri
     expect($user->email)->toBe('Soul@profile.test')
         ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and(profileVerifyLinks())->toHaveCount(0);
+    Queue::assertNotPushed(SendQueuedMessage::class);
 });
 
 it('lifts the undeliverable mark on a new address and sends exactly one link to it', function (): void {

@@ -382,11 +382,25 @@ delivery moves. `identity.verify-email` and `identity.password-reset` are
 contractual — no topic, only the suppression list applies; `identity.welcome`
 is the one key with a topic, following the first verification.
 
+#648: an address change is not a sign-up. `users.email_first_verified_at`
+records when the account first had a confirmed address (stamped once by
+`User::booted()`'s saving hook, backfilled from `email_verified_at`). While
+it is set, the confirmation link goes out as `identity.verify-email-change`
+("your address was changed, confirm the new one", naming the brand) — from
+the profile form, the console, the mandatory change and the resend button
+alike — and following it sends `identity.email-changed` instead of the
+welcome. Both are contractual (no topic). `SendWelcomeOnVerified` tells the
+first confirmation from a later one by `wasChanged('email_first_verified_at')`
+on the instance Fortify just saved, falling back to "the stamp predates
+`email_verified_at`" (its docblock has the rule).
+
 | Key | Trigger | Recipient | Topic |
 |---|---|---|---|
-| `identity.verify-email` | `User::sendEmailVerificationNotification()`, called by Laravel's own `Registered` handling (registration) and the `verification.send` resend route | The account, by id + explicit email/locale (independent of Messaging's recipient projection, which may not exist yet at registration time) | — |
+| `identity.verify-email` | `User::sendEmailVerificationNotification()`, called by Laravel's own `Registered` handling (registration) and the `verification.send` resend route, for an account that has never had a confirmed address | The account, by id + explicit email/locale (independent of Messaging's recipient projection, which may not exist yet at registration time) | — |
 | `identity.password-reset` | `User::sendPasswordResetNotification($token)`, called by Fortify's password-reset-link flow | The account, by id + explicit email/locale | — |
-| `identity.welcome` | `Listeners\SendWelcomeOnVerified` on `Illuminate\Auth\Events\Verified` | The account, by id + explicit email/locale | `identity.welcome` |
+| `identity.verify-email-change` | Same as `identity.verify-email`, for an account with `email_first_verified_at` set: a changed address (#648) | The account, by id + explicit email/locale; urgent | — |
+| `identity.welcome` | `Listeners\SendWelcomeOnVerified` on `Illuminate\Auth\Events\Verified`, the account's first confirmation only | The account, by id + explicit email/locale | `identity.welcome` |
+| `identity.email-changed` | `Listeners\SendWelcomeOnVerified` on `Verified` when a changed address was confirmed (#648); links the profile settings on the brand host when the brand has one | The account, by id + explicit email/locale | — |
 | `identity.email-undeliverable` | `AuthMailer::sendEmailUndeliverableNotice()`, called by `Actions\MarkEmailUndeliverable` on the transition unmarked -> marked | The account, in-app only, urgent, not suppressible; links `verification.notice` | `identity.email-undeliverable` |
 
 `AuthMailer::resolveBrandId()` prefers the ambient `BrandContext` (the

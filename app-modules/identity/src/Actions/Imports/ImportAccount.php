@@ -77,7 +77,15 @@ final class ImportAccount implements AuthorizingAction, DryRunSafe
             'password' => $data->passwordHash,
             'locale' => null,
         ]);
-        $user->forceFill(['email_verified_at' => $isPlaceholder ? null : $data->createdAt->utc()])->saveQuietly();
+        // `saveQuietly()` skips `User::booted()`'s hook, so the first
+        // confirmation is stamped here as well (#648): an imported account
+        // whose address was confirmed at the source counts as confirmed
+        // before, and a later address change reads as one.
+        $verifiedAt = $isPlaceholder ? null : $data->createdAt->utc();
+        $user->forceFill([
+            'email_verified_at' => $verifiedAt,
+            'email_first_verified_at' => $verifiedAt,
+        ])->saveQuietly();
 
         // Without this row RecordBrandMembership would stamp now() at the
         // first login and announce a first contact that never happened (ADR-0054).
