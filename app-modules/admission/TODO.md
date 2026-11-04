@@ -6,6 +6,14 @@
 
 ## Next (Phase 1 PoC — admissions produced by the one registration flow)
 
+- [x] **Badge labels and label stations, 0.38.0** (#655, D-BDG-01..10): see
+      SPEC "Badge labels and label stations". Follow-ups: audit-log entries
+      for enrolling and revoking a station (the Devices tab has them through
+      events), metrics for open jobs and print failures, a true long-poll for
+      `jobs?wait=`, a reprint button in the attendee list (today: the ticket
+      page), and carrying a holder's settings through an account merge (today
+      they reset, like any holder change).
+
 - [x] **Tickets of a closed event are locked for self-service, 0.35.1**
       (#621, D-ADM-10, ADR-0092; the seats half is D-RES-15 in Resources):
       `admission_event_summaries.closed_at`, stamped by

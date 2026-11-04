@@ -6,6 +6,7 @@ namespace Konventix\Admission\Gdpr;
 
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
+use Konventix\Admission\Models\BadgeSetting;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventPresence;
 use Konventix\Compliance\Enums\DeletionMode;
@@ -123,6 +124,18 @@ final class AdmissionGdprHandler implements GdprHandler
                     'state' => $admission->state->value,
                 ])
                 ->all(),
+            // What this person chose to show on the label printed at the door
+            // (#655, D-BDG-03): their own choice, as they made it.
+            'badge_settings' => BadgeSetting::withoutBrandScope()
+                ->where('holder_user_id', $subjectId)
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (BadgeSetting $setting): array => [
+                    'admission_id' => $setting->admission_id,
+                    'fields' => $setting->fields,
+                    'updated_at' => $setting->updated_at?->toIso8601String(),
+                ])
+                ->all(),
             'claim_links' => AdmissionClaimLink::withoutBrandScope()
                 ->where(function ($query) use ($subjectId, $admissions): void {
                     $query->where('claimed_by_user_id', $subjectId)
@@ -232,6 +245,11 @@ final class AdmissionGdprHandler implements GdprHandler
         AdmissionClaimLink::withoutBrandScope()
             ->where('claimed_by_user_id', $subjectId)
             ->update(['claimed_by_user_id' => null]);
+
+        // Their label choices go with them (#655).
+        BadgeSetting::withoutBrandScope()
+            ->where('holder_user_id', $subjectId)
+            ->delete();
 
         // Both modes (D-HUB-01): the row says where *this person* stood at
         // the event, and there is nothing left to say once they are a

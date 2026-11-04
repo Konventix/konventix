@@ -43,8 +43,8 @@ it('renders 1193 x 638 in reading orientation and 638 x 1193 rotated', function 
         ->and([$rw, $rh])->toBe([638, 1193]);
 });
 
-it('is a 1-bit black and white png', function (): void {
-    $png = (new BadgeLabelRenderer)->png(BadgeFields::sample(), 90);
+it('is a 1-bit black and white png', function (int $rotate): void {
+    $png = (new BadgeLabelRenderer)->png(BadgeFields::sample(), $rotate);
 
     // IHDR: width(4) height(4) bit depth(1) colour type(1) at bytes 16..25.
     expect(substr($png, 0, 8))->toBe("\x89PNG\r\n\x1a\n")
@@ -61,7 +61,7 @@ it('is a 1-bit black and white png', function (): void {
     }
 
     expect(array_keys($seen))->each->toBeIn([0x000000, 0xFFFFFF]);
-});
+})->with([0, 90]);
 
 it('draws the QR on the left only when it has a url', function (): void {
     $renderer = new BadgeLabelRenderer;

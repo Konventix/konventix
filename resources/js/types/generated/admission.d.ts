@@ -274,6 +274,15 @@ declare namespace Konventix {
                 readonly typeLabel: string;
                 readonly onPlan: boolean;
             };
+            export type TicketBadgeData = {
+                readonly username: boolean;
+                readonly name: boolean;
+                readonly seat: boolean;
+                readonly ticketType: boolean;
+                readonly socialHandles: boolean;
+                readonly hasUsername: boolean;
+                readonly ticketTypeLocked: boolean;
+            };
             export type TicketDetailData = {
                 readonly admissionId: string;
                 readonly reference: string;
@@ -341,6 +350,7 @@ declare namespace Konventix {
                 readonly registrationId: string | null;
                 readonly assign: Konventix.Admission.Data.TicketManagerData | null;
                 readonly bannerSrcset: string | null;
+                readonly badge: Konventix.Admission.Data.TicketBadgeData | null;
             };
             export type TicketSeatData = {
                 readonly bookingId: string | null;

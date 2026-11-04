@@ -58,5 +58,7 @@ final class TicketPageData extends Data
         public readonly ?TicketManagerData $assign = null,
         /** The banner's `srcset` (`MediaLibrary::srcsetFor()`, #653); null renders the plain `bannerUrl`. */
         public readonly ?string $bannerSrcset = null,
+        /** The holder's label settings (#655); null for a manager who is not the holder. */
+        public readonly ?TicketBadgeData $badge = null,
     ) {}
 }

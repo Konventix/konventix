@@ -80,8 +80,12 @@ final class BadgeLabelRenderer
         if ($fields->ticketType !== null && $fields->ticketType !== '') {
             $bandHeight = 112;
             $top = self::HEIGHT - self::MARGIN - $bandHeight;
-            imagefilledrectangle($image, $left, $top, $right - 1, $top + $bandHeight - 1, $black);
-            $this->textLine($image, $fields->ticketType, true, 64, 40, $left + 24, $top, $width - 48, $bandHeight, -$white, centre: true);
+            // White on black without anti-aliasing: GD switches it off for a
+            // NEGATIVE colour index, and white is index 0, whose negative is
+            // 0 again. So the text is drawn black on white and the band is
+            // inverted pixel by pixel.
+            $this->textLine($image, $fields->ticketType, true, 64, 40, $left + 24, $top, $width - 48, $bandHeight, -$black, centre: true);
+            $this->invert($image, $left, $top, $right - 1, $top + $bandHeight - 1, $white, $black);
         }
 
         $y = self::MARGIN;
@@ -103,6 +107,15 @@ final class BadgeLabelRenderer
         foreach (array_slice($fields->socialHandles, 0, self::MAX_HANDLES) as $handle) {
             if ($y + 52 <= $limit) {
                 $y += $this->textLine($image, ucfirst($handle['network']).': '.$handle['handle'], false, 38, 22, $left, $y, $width, 52, -$black);
+            }
+        }
+    }
+
+    private function invert(GdImage $image, int $x0, int $y0, int $x1, int $y1, int $white, int $black): void
+    {
+        for ($y = $y0; $y <= $y1; $y++) {
+            for ($x = $x0; $x <= $x1; $x++) {
+                imagesetpixel($image, $x, $y, imagecolorat($image, $x, $y) === $black ? $white : $black);
             }
         }
     }

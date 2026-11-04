@@ -508,5 +508,14 @@
     "Token": "Token",
     "Copy token": "Token kopieren",
     "Print test label": "Testetikett drucken",
-    ":device stops printing with its next request. Labels it has not fetched yet are not printed.": ":device druckt ab der nächsten Anfrage nicht mehr. Etiketten, die noch nicht abgeholt wurden, werden nicht gedruckt."
+    ":device stops printing with its next request. Labels it has not fetched yet are not printed.": ":device druckt ab der nächsten Anfrage nicht mehr. Etiketten, die noch nicht abgeholt wurden, werden nicht gedruckt.",
+    "Badge label": "Badge-Etikett",
+    "Your badge label": "Dein Badge-Etikett",
+    "At the entrance you get a printed label for your badge. Choose what it shows.": "Am Einlass bekommst du ein gedrucktes Etikett für dein Badge. Wähle, was darauf steht.",
+    "Without a username there is no profile QR code on the label.": "Ohne Benutzernamen gibt es keinen Profil-QR-Code auf dem Etikett.",
+    "The label also shows a QR code to your profile.": "Auf dem Etikett steht außerdem ein QR-Code zu deinem Profil.",
+    "Crew labels always show the role.": "Crew-Etiketten zeigen immer die Rolle.",
+    "Preview of your badge label": "Vorschau deines Badge-Etiketts",
+    "Badge label saved.": "Badge-Etikett gespeichert.",
+    "Social handles": "Social-Media-Namen"
 }
