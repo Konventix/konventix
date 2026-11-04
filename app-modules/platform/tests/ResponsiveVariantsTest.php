@@ -62,11 +62,14 @@ it('cuts a width from an original of exactly that width', function (): void {
 it('returns no variants for a picture that cannot fit the memory limit', function (): void {
     Storage::fake('media');
     $disk = Storage::disk('media');
-    $file = UploadedFile::fake()->image('big.png', 3000, 2000);
+    // Big enough that its decode cannot fit whatever gap there is between the
+    // allocated (`true`) and the used memory of a busy test worker: the limit is
+    // set off the allocated figure, which ini_set refuses to go below.
+    $file = UploadedFile::fake()->image('big.png', 5000, 4000);
     $disk->put('big.png', (string) file_get_contents($file->getPathname()));
 
     $limit = ini_get('memory_limit');
-    ini_set('memory_limit', (string) (memory_get_usage() + 22 * 1024 * 1024));
+    ini_set('memory_limit', (string) (memory_get_usage(true) + 22 * 1024 * 1024));
 
     try {
         $cut = (new ThumbnailGenerator)->generate($disk, 'big.png', 'image/png');
