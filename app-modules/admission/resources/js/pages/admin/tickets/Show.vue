@@ -22,8 +22,8 @@ import {
 } from '@/components/ui/select';
 import { formatDateTime } from '@/lib/datetime';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
-import { labelReprint } from '@/routes/admin/tickets';
 import { show as showRegistration } from '@/routes/admin/registrations';
+import { labelReprint } from '@/routes/admin/tickets';
 import { edit as editUser } from '@/routes/admin/users';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';

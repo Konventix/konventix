@@ -52,6 +52,8 @@ function accountMergeSchemaAllowList(): array
         'audit_log_entries.actor_user_id' => 'The audit log is append-only evidence of who did what (spec B8 Stay).',
         'audit_log_entries.on_behalf_of_user_id' => 'The audit log is append-only evidence (spec B8 Stay).',
         'badge_issuances.issued_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
+        'admission_label_jobs.requested_by_user_id' => 'Actor column: records who asked for a reprint or a test label, stays on the closed account (spec B8 Stay).',
+        'admission_label_stations.created_by_user_id' => 'Actor column: records who enrolled the label station, stays on the closed account (spec B8 Stay).',
         'check_ins.actor_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'check_ins.cancelled_by_operator_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'check_ins.operator_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
