@@ -51,7 +51,8 @@ final class DeclineConnection implements AuthorizesRows, AuthorizingAction
                 throw ConnectRefused::notOpen();
             }
 
-            $fresh->forceFill(['status' => ConnectStatus::Declined, 'responded_at' => CarbonImmutable::now()->utc()])->save();
+            $now = CarbonImmutable::now()->utc();
+            $fresh->forceFill(['status' => ConnectStatus::Declined, 'responded_at' => $now, 'declined_at' => $now])->save();
             $connection->setRawAttributes($fresh->getAttributes(), true);
         });
 

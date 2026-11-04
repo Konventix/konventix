@@ -132,15 +132,18 @@ final class ProfileController
             };
         }
 
+        // Row-bound URLs only where this viewer may act on the row: the person who
+        // asked may withdraw, the person asked may accept or decline. A blocked
+        // viewer (state `none`) gets none, so the block and the row id stay hidden.
         $id = $row?->getKey();
-        $withId = fn (string $route): ?string => is_string($id) ? route($route, ['connection' => $id], absolute: false) : null;
+        $withId = fn (string $route, string $forState): ?string => is_string($id) && $state === $forState ? route($route, ['connection' => $id], absolute: false) : null;
 
         return [
             'state' => $state,
             'requestUrl' => route('community.connect.request', ['username' => $username], absolute: false),
-            'acceptUrl' => $withId('community.contacts.accept'),
-            'declineUrl' => $withId('community.contacts.decline'),
-            'withdrawUrl' => $withId('community.contacts.withdraw'),
+            'acceptUrl' => $withId('community.contacts.accept', 'incoming'),
+            'declineUrl' => $withId('community.contacts.decline', 'incoming'),
+            'withdrawUrl' => $withId('community.contacts.withdraw', 'pending'),
             'contactsUrl' => route('community.contacts.index', absolute: false),
         ];
     }

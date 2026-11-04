@@ -32,6 +32,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $blocked_by_user_id
  * @property CarbonImmutable $requested_at
  * @property CarbonImmutable|null $responded_at
+ * @property CarbonImmutable|null $declined_at
  */
 class ProfileConnection extends Model
 {
@@ -104,6 +105,7 @@ class ProfileConnection extends Model
             'status' => ConnectStatus::class,
             'requested_at' => 'immutable_datetime',
             'responded_at' => 'immutable_datetime',
+            'declined_at' => 'immutable_datetime',
         ];
     }
 }
