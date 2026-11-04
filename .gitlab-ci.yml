@@ -654,6 +654,23 @@ verify:observability:
     expire_in: 1 day
     paths: [rendered-rules/]
 
+verify:label-station:
+  stage: verify
+  image: python:3.12-alpine
+  # The Raspberry Pi label station script (#655) is stdlib-only Python with its
+  # own unittest suite against a fake server; it needs no toolchain, so it runs
+  # only when it changes.
+  rules:
+    - if: $PIPELINE_SHAPE == "docs"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: [contrib/label-station/**/*]
+    - if: $CI_COMMIT_BRANCH == "develop"
+      changes: [contrib/label-station/**/*]
+  needs: []
+  script:
+    - python3 -m unittest discover -s contrib/label-station/tests -v
+
 ########## analyse ##########
 
 analyse:php:
