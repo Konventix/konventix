@@ -29,12 +29,19 @@ final class RestrictApiHost
 {
     private const int TTL_SECONDS = 600;
 
+    /** How long a failed load is remembered (#383), so a hanging database is asked once, not by every probe. */
+    private const int FAILURE_TTL_SECONDS = 30;
+
+    /** In-process memo of the failure, for when the cache cannot hold it either. */
+    private static ?int $failedUntil = null;
+
     /** Test seam: replaces the database lookup. */
     private static ?Closure $loader = null;
 
     public static function flush(?Closure $loader = null): void
     {
         self::$loader = $loader;
+        self::$failedUntil = null;
 
         app(BrandCache::class)->bumpGlobal();
     }
@@ -78,6 +85,10 @@ final class RestrictApiHost
      */
     private function apiHosts(): ?array
     {
+        if (self::$failedUntil !== null && time() < self::$failedUntil) {
+            return null;
+        }
+
         try {
             $loader = self::$loader ?? static fn (): array => Operator::query()
                 ->whereNotNull('api_host')
@@ -85,15 +96,28 @@ final class RestrictApiHost
                 ->map(strval(...))
                 ->all();
 
-            /** @var array{hosts: list<string>} $cached */
+            /** @var array{hosts: list<string>|null} $cached */
             $cached = app(BrandCache::class)->rememberGlobal(
                 'api-hosts',
-                static fn (): array => ['hosts' => array_values($loader())],
-                self::TTL_SECONDS,
+                static function () use ($loader): array {
+                    try {
+                        return ['hosts' => array_values($loader())];
+                    } catch (Throwable) {
+                        // Cached for a short while as "unknown", so the next probes skip the connect timeout.
+                        return ['hosts' => null];
+                    }
+                },
+                static fn (array $value): int => $value['hosts'] === null ? self::FAILURE_TTL_SECONDS : self::TTL_SECONDS,
             );
+
+            if ($cached['hosts'] === null) {
+                self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
+            }
 
             return $cached['hosts'];
         } catch (Throwable) {
+            self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
+
             return null;
         }
     }

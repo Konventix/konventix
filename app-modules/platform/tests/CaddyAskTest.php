@@ -29,3 +29,9 @@ it('matches hosts case-insensitively', function (): void {
 
     $this->get('/caddy/ask?domain=SXLan.TEST')->assertOk();
 });
+
+it('approves an operator\'s API host (#383)', function (): void {
+    instanceOperator()->forceFill(['api_host' => 'api.sxlan.test'])->save();
+
+    $this->get('/caddy/ask?domain=api.sxlan.test')->assertOk();
+});

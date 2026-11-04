@@ -131,8 +131,8 @@ it('answers a 5xx HttpException with fixed text outside debug and keeps a 4xx me
         ->assertStatus(503)->assertJson(['code' => 'http_503', 'detail' => 'Something went wrong.']);
     $this->getJson(apiUrl('probe-418'), apiHeaders($secret))
         ->assertStatus(418)->assertJson(['code' => 'http_418', 'detail' => 'short and stout']);
-    // 405 keeps the framework's message
-    $this->postJson(apiUrl('me'), [], apiHeaders($secret))->assertStatus(405)->assertJsonPath('code', 'http_405')->assertJsonPath('detail', fn (string $detail): bool => str_contains($detail, 'not supported'));
+    // 405 carries fixed copy, not the route text (#383)
+    $this->postJson(apiUrl('me'), [], apiHeaders($secret))->assertStatus(405)->assertJsonPath('code', 'http_405')->assertJsonPath('detail', 'Method not allowed.');
 
     config(['app.debug' => true]);
     $this->getJson(apiUrl('probe-503'), apiHeaders($secret))->assertStatus(503)->assertJsonPath('detail', 'db host 10.0.0.7 down');

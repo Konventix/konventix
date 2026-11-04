@@ -568,6 +568,99 @@ it('keeps /v1 controllers on the dispatcher', function (): void {
         ->and($violations)->toBe([]);
 });
 
+/**
+ * #383: a /v1 controller's every public method goes through the dispatcher
+ * (ADR-0015), not merely "does not call Gate". A method with no
+ * `ActionDispatcher` in its signature or body is a way to answer a request
+ * with no capability check at all, so each one must be named in $allowed as
+ * `Controller::method`, with the reason beside it.
+ *
+ * @param  array<string, string>  $sources  path => contents
+ * @param  list<string>  $allowed
+ * @return list<string>
+ */
+function v1ControllerDispatcherViolations(array $sources, array $allowed): array
+{
+    $violations = [];
+
+    foreach ($sources as $path => $source) {
+        $code = authorizationCode($source);
+        $class = basename($path, '.php');
+
+        preg_match_all('/public\s+(?:static\s+)?function\s+(\w+)\s*\(/', $code, $methods, PREG_OFFSET_CAPTURE);
+
+        foreach ($methods[1] as [$name, $offset]) {
+            if ($name === '__construct' || in_array("{$class}::{$name}", $allowed, true)) {
+                continue;
+            }
+
+            $open = strpos($code, '{', $offset);
+            $end = $open;
+
+            for ($depth = 0, $i = (int) $open; $i < strlen($code); $i++) {
+                $depth += match ($code[$i]) {
+                    '{' => 1,
+                    '}' => -1,
+                    default => 0,
+                };
+
+                if ($depth === 0) {
+                    $end = $i;
+
+                    break;
+                }
+            }
+
+            if (! str_contains(substr($code, $offset, $end - $offset + 1), 'ActionDispatcher')) {
+                $violations[] = "{$path}: {$class}::{$name}() never uses the ActionDispatcher";
+            }
+        }
+    }
+
+    return $violations;
+}
+
+it('sends every public /v1 controller method through the ActionDispatcher', function (): void {
+    $sources = [];
+
+    foreach (glob(projectPath('app-modules/*/routes/api/v1/*.php')) ?: [] as $routeFile) {
+        preg_match_all('/^use\s+Konventix\\\\\w+\\\\(Http\\\\Controllers\\\\[\w\\\\]+);/m', (string) file_get_contents($routeFile), $matches);
+
+        foreach ($matches[1] as $class) {
+            foreach (glob(projectPath('app-modules/*/src/'.str_replace('\\', '/', $class).'.php')) ?: [] as $path) {
+                $sources[$path] = (string) file_get_contents($path);
+            }
+        }
+    }
+
+    // /v1/me and the OpenAPI document read no module data: the token's own identity and a static document.
+    $allowed = ['MeController::__invoke', 'OpenApiController::__invoke'];
+
+    expect($sources)->not->toBe([])
+        ->and(v1ControllerDispatcherViolations($sources, $allowed))->toBe([]);
+});
+
+it('flags a /v1 controller method that answers without the dispatcher', function (): void {
+    $planted = <<<'PHP'
+        <?php
+        final class Sneaky
+        {
+            public function __construct(private readonly Thing $thing) {}
+
+            public function fine(Request $r, ActionDispatcher $dispatcher): array { return $dispatcher->query(X::class)->get(); }
+
+            public function leaks(Request $r): array { return Order::query()->get(); }
+
+            // $dispatcher is only mentioned here
+            public function sneaky(): void { if (true) { return; } }
+        }
+        PHP;
+
+    expect(v1ControllerDispatcherViolations(['app-modules/x/src/Http/Controllers/Sneaky.php' => $planted], []))
+        ->toHaveCount(2)
+        ->and(v1ControllerDispatcherViolations(['app-modules/x/src/Http/Controllers/Sneaky.php' => $planted], ['Sneaky::leaks', 'Sneaky::sneaky']))->toBe([]);
+});
+
 /*
 |--------------------------------------------------------------------------
 | ADR-0015 everywhere: the authorization guard

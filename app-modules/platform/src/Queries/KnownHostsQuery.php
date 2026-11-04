@@ -31,6 +31,8 @@ final class KnownHostsQuery implements Query
 
         return Operator::query()
             ->where('admin_host', $host)
+            // #383: the token API host needs a certificate too (on-demand TLS installations).
+            ->orWhere('api_host', $host)
             ->orWhereHas('brands', fn (Builder $brands) => $brands->whereHas('domains', fn (Builder $domains) => $domains->where('host', $host)));
     }
 }

@@ -17,6 +17,7 @@ use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
@@ -54,7 +55,9 @@ final class ProblemRenderer
             $e instanceof ThrottleRequestsException => [429, 'rate_limited', 'Too many requests.', [], $e->getHeaders()],
             // Includes ResolveConsoleScope's 'no-role' marker, which is not copy.
             $e instanceof HttpExceptionInterface && $e->getStatusCode() === 403 => [403, 'forbidden', 'This token may not do that.', [], $e->getHeaders()],
-            // A 5xx message is internal copy: fixed text outside debug. 4xx (405 included) keep theirs.
+            // The framework's 405 text names the route and its methods (#383): fixed copy; `Allow` stays in the headers.
+            $e instanceof MethodNotAllowedHttpException => [405, 'http_405', 'Method not allowed.', [], $e->getHeaders()],
+            // A 5xx message is internal copy: fixed text outside debug. Other 4xx keep theirs.
             $e instanceof HttpExceptionInterface => [$e->getStatusCode(), 'http_'.$e->getStatusCode(), $e->getStatusCode() >= 500 && ! config('app.debug') ? 'Something went wrong.' : $e->getMessage(), [], $e->getHeaders()],
             default => [500, 'internal_error', config('app.debug') ? $e->getMessage() : 'Something went wrong.', [], []],
         };
