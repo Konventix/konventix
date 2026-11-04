@@ -6,12 +6,16 @@ namespace Konventix\Admission\Actions;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
+use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
+use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
@@ -33,6 +37,12 @@ use Konventix\Platform\Authorization\SystemOnly;
  * 4. Else the event-wide stations (the checkpoint has none, or there is none).
  * 5. Else none: logged, and the console's reprint is the way to make one.
  *
+ * A console check-in (the console checkpoint, no scanner) has no door, so it
+ * does not follow 1-5: it takes the event-wide stations that print on check-in;
+ * with none, any enabled active station of the event by the usual pick (a
+ * door-bound printer is better than no label). A station with the switch off
+ * is never chosen for it.
+ *
  * A set is never failed over to the next one: an event-wide printer may stand
  * at the info point, and a label there is worse than an open job at the door.
  * Picking from a set: if every station in it has `print_on_check_in` off, the
@@ -41,9 +51,11 @@ use Konventix\Platform\Authorization\SystemOnly;
  * enrolled); with none online, the least busy enabled one gets the job and
  * holds it until it returns.
  *
- * Re-entries create nothing: the admission has an earlier standing `in`
- * check-in, or already a `first` job (a printed badge hangs around the neck;
- * an expired one is a reprint).
+ * Re-entries create nothing: "first" is the standing `in` check-in with the
+ * least `(scanned_at, id)` (decided under a lock on the admission row), and
+ * the admission has no live `first` job yet (a printed badge hangs around the
+ * neck). A cancelled check-in is none, and its pending job is expired by
+ * `ExpireFirstLabelOnCheckInCancelled`, so the next check-in prints.
  */
 final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
 {
@@ -51,48 +63,81 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
 
     public function handle(string $brandId, string $eventId, string $admissionId, ?string $checkpointId, string $checkInId): ?LabelJob
     {
-        return DB::transaction(function () use ($brandId, $eventId, $admissionId, $checkpointId, $checkInId): ?LabelJob {
-            $earlier = CheckIn::withoutBrandScope()
-                ->where('brand_id', $brandId)
-                ->where('admission_id', $admissionId)
-                ->where('direction', 'in')
-                ->standing()
-                ->where('id', '!=', $checkInId)
-                ->exists();
+        try {
+            return DB::transaction(fn (): ?LabelJob => $this->queue($brandId, $eventId, $admissionId, $checkpointId, $checkInId));
+        } catch (UniqueConstraintViolationException) {
+            // The partial unique index on live `first` jobs caught a second
+            // worker: the label is already queued.
+            return null;
+        }
+    }
 
-            $alreadyQueued = LabelJob::withoutBrandScope()
-                ->where('brand_id', $brandId)
-                ->where('admission_id', $admissionId)
-                ->where('kind', LabelJobKind::First)
-                ->exists();
+    private function queue(string $brandId, string $eventId, string $admissionId, ?string $checkpointId, string $checkInId): ?LabelJob
+    {
+        // One admission at a time: two check-ins of it (two doors, two
+        // workers) decide "first" one after the other, never both on a
+        // snapshot that lacks the other.
+        $admission = Admission::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->whereKey($admissionId)
+            ->lockForUpdate()
+            ->first();
 
-            if ($earlier || $alreadyQueued) {
-                return null;
-            }
+        if ($admission === null) {
+            return null;
+        }
 
-            $station = $this->stationFor($brandId, $eventId, $checkpointId, $this->laneOf($brandId, $checkInId));
+        $first = CheckIn::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('admission_id', $admissionId)
+            ->where('direction', 'in')
+            ->standing()
+            ->orderBy('scanned_at')
+            ->orderBy('id')
+            ->value('id');
 
-            if ($station === null) {
-                Log::info('No label station for the first check-in; no label queued.', [
-                    'admission_id' => $admissionId,
-                    'event_id' => $eventId,
-                    'checkpoint_id' => $checkpointId,
-                ]);
+        // "First" is the standing `in` check-in with the least
+        // `(scanned_at, id)`; a cancelled check-in is none at all.
+        if ($first !== $checkInId) {
+            return null;
+        }
 
-                return null;
-            }
+        // A job that expired or failed never put a label on the visitor, so
+        // it does not stop the next first check-in (after a cancel) from
+        // printing; a pending, fetched or printed one does.
+        $alreadyQueued = LabelJob::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('admission_id', $admissionId)
+            ->where('kind', LabelJobKind::First)
+            ->whereNotIn('status', [LabelJobStatus::Expired, LabelJobStatus::Failed])
+            ->exists();
 
-            $job = new LabelJob([
-                'label_station_id' => $station->id,
-                'event_id' => $eventId,
+        if ($alreadyQueued) {
+            return null;
+        }
+
+        $station = $this->stationFor($brandId, $eventId, $checkpointId, $this->laneOf($brandId, $checkInId));
+
+        if ($station === null) {
+            Log::info('No label station for the first check-in; no label queued.', [
                 'admission_id' => $admissionId,
-                'kind' => LabelJobKind::First,
-                'status' => LabelJobStatus::Pending,
+                'event_id' => $eventId,
+                'checkpoint_id' => $checkpointId,
             ]);
-            $job->forceFill(['brand_id' => $brandId])->save();
 
-            return $job;
-        });
+            return null;
+        }
+
+        $job = new LabelJob([
+            'label_station_id' => $station->id,
+            'event_id' => $eventId,
+            'admission_id' => $admissionId,
+            'kind' => LabelJobKind::First,
+            'status' => LabelJobStatus::Pending,
+        ]);
+        $job->forceFill(['brand_id' => $brandId])->save();
+
+        return $job;
     }
 
     /**
@@ -128,6 +173,13 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
             ->orderBy('created_at')
             ->orderBy('id');
         $now = now();
+
+        if ($checkpointId !== null && Checkpoint::withoutBrandScope()->whereKey($checkpointId)->value('kind') === CheckpointKind::Console) {
+            $enabled = fn (Collection $set): Collection => $set->filter(fn (LabelStation $station): bool => $station->print_on_check_in);
+            $wide = $enabled($active()->whereNull('checkpoint_id')->get());
+
+            return $this->pick($wide->isNotEmpty() ? $wide : $enabled($active()->get()), $brandId, $now);
+        }
 
         if ($checkpointId !== null) {
             if ($laneId !== null) {

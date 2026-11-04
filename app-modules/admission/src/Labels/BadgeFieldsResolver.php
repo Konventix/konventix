@@ -84,6 +84,13 @@ final class BadgeFieldsResolver
     {
         $selection ??= $this->selectionFor($admission);
         $person = $admission->holder_user_id === null ? null : Person::query()->find($admission->holder_user_id);
+
+        // An erased holder (GDPR) has nothing personal to print: no name, no
+        // handle, no social handles, no QR. The ticket facts stay.
+        if ($person?->isErased()) {
+            $person = null;
+        }
+
         $username = $person?->username;
         $locale = $this->localeResolver->forUserId($admission->holder_user_id ?? $admission->buyer_user_id, $admission->brand_id);
 
@@ -97,7 +104,10 @@ final class BadgeFieldsResolver
                 seatLine: $seat === null ? null : (str_contains($seat, ',') || str_contains($seat, '–') ? $seat : (string) __('Seat :seat', ['seat' => $seat])),
                 ticketType: $selection->ticketType ? $this->ticketTypeOf($admission) : null,
                 socialHandles: $selection->socialHandles ? $this->handlesOf($person) : [],
-                qrUrl: $this->qrUrlFor($admission->brand_id, $username),
+                // The QR points at the profile, so it follows the Username
+                // switch: Username off, no QR (the operator may decide
+                // otherwise later; D-BDG-03).
+                qrUrl: $selection->username ? $this->qrUrlFor($admission->brand_id, $username) : null,
             );
         });
     }
@@ -147,8 +157,8 @@ final class BadgeFieldsResolver
 
     /**
      * The profile `/u/{username}` on the brand's host; null without a
-     * username or a host. Always built, whatever the field switches say: the
-     * QR shows automatically when a username exists.
+     * username or a host. The caller decides whether the holder's Username
+     * switch allows it (`resolve()` only asks when it is on).
      */
     public function qrUrlFor(string $brandId, ?string $username): ?string
     {

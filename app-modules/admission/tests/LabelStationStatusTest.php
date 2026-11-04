@@ -8,6 +8,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\CreateLabelStation;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Enums\PrinterState;
+use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
@@ -232,6 +233,24 @@ it('exposes open jobs and stalled stations per brand, zero included', function (
     expect($scrape)->toContain('konventix_admission_label_jobs_open{brand="'.$slug.'"} 3')
         ->and($scrape)->toContain('konventix_admission_label_stations_stalled{brand="'.$slug.'",reason="printer_stopped"} 1')
         ->and($scrape)->toContain('konventix_admission_label_stations_stalled{brand="'.$slug.'",reason="not_seen"} 1');
+});
+
+it('counts a job once when it is acknowledged after it failed and keeps the ledger line', function (): void {
+    $scene = labelStationScene($this->withBrand());
+    $job = LabelJob::factory()->create(['label_station_id' => $scene['station']->id, 'event_id' => $scene['eventId'], 'admission_id' => $scene['admission']->id]);
+    $headers = labelStationHeaders($scene['token']);
+
+    $this->postJson("/api/label-station/jobs/{$job->id}/fail", ['reason' => 'jam'], $headers)->assertNoContent();
+    $this->postJson("/api/label-station/jobs/{$job->id}/ack", [], $headers)->assertNoContent();
+    $this->postJson("/api/label-station/jobs/{$job->id}/fail", ['reason' => 'jam again'], $headers)->assertNoContent();
+
+    $scrape = labelStationMetricsScrape();
+    $slug = $scene['station']->brand->slug;
+
+    expect($job->fresh()->status)->toBe(LabelJobStatus::Printed)
+        ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->count())->toBe(1)
+        ->and($scrape)->toContain('konventix_admission_label_jobs_total{brand="'.$slug.'",outcome="failed"} 1')
+        ->and($scrape)->not->toContain('outcome="printed"');
 });
 
 function labelStationMetricsScrape(): string

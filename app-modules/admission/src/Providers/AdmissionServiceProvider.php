@@ -41,6 +41,7 @@ use Konventix\Admission\Hub\MyTicketLink;
 use Konventix\Admission\Imports\AdmissionImportSummary;
 use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
 use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
+use Konventix\Admission\Listeners\ExpireFirstLabelOnCheckInCancelled;
 use Konventix\Admission\Listeners\FillBuyerOnRegistrationOwnershipAnnounced;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
@@ -443,6 +444,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             AdmissionCheckInCancelled::class,
             ProjectPresenceOnAdmissionCheckInCancelled::class,
         );
+
+        // #655: the label waiting for a visitor whose entry was undone is void.
+        Event::listen(AdmissionCheckInCancelled::class, ExpireFirstLabelOnCheckInCancelled::class);
 
         // D-HUB-01, design §4.2: access ends with the event or with the
         // ticket. A closed event empties every row of it; a revoked

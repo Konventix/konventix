@@ -119,11 +119,22 @@ function save(): void {
                     }}
                 </p>
                 <p
-                    v-else
+                    v-else-if="fields.username"
                     class="text-sm text-text-muted"
                     data-test="badge-qr-note"
                 >
                     {{ $t('The label also shows a QR code to your profile.') }}
+                </p>
+                <p
+                    v-else
+                    class="text-sm text-text-muted"
+                    data-test="badge-qr-off-note"
+                >
+                    {{
+                        $t(
+                            'With the username switched off, the label has no QR code to your profile either.',
+                        )
+                    }}
                 </p>
                 <p
                     v-if="badge.ticketTypeLocked"

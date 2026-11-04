@@ -114,7 +114,10 @@ Route::middleware(['auth'])->group(function (): void {
         ->name('admission.tickets.show');
 
     // The holder's label settings and their live preview (#655, D-BDG-03).
+    // Each switch the holder flips draws a PNG, so the preview is throttled
+    // (60 a minute is a lively session, not a loop).
     Route::get('/my/tickets/{admission}/badge-label.png', [BadgeSettingsController::class, 'preview'])
+        ->middleware('throttle:60,1')
         ->name('admission.tickets.badge-label');
     Route::put('/my/tickets/{admission}/badge', [BadgeSettingsController::class, 'update'])
         ->name('admission.tickets.badge.update');

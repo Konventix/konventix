@@ -6,10 +6,12 @@ namespace Konventix\Admission\Actions;
 
 use BackedEnum;
 use Illuminate\Validation\ValidationException;
+use Konventix\Admission\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Events\TestLabelRequested;
 use Konventix\Admission\Labels\BadgeFields;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
@@ -24,6 +26,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  */
 final class RequestTestLabel implements AuthorizesRows, AuthorizingAction
 {
+    use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
 
     public static function capability(): BackedEnum
@@ -57,6 +60,15 @@ final class RequestTestLabel implements AuthorizesRows, AuthorizingAction
             'requested_by_user_id' => $requestedByUserId,
         ]);
         $job->forceFill(['brand_id' => $station->brand_id])->save();
+
+        $this->announce(new TestLabelRequested(
+            stationId: $station->id,
+            jobId: $job->id,
+            eventId: $station->event_id,
+            brandId: $station->brand_id,
+            actorUserId: $requestedByUserId,
+            label: $station->label,
+        ));
 
         return $job;
     }

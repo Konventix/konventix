@@ -65,7 +65,7 @@ it('answers ping with the station and stamps last_seen_at', function (): void {
 it('hands out pending jobs oldest first, at most ten, and marks them fetched', function (): void {
     $scene = labelStationScene($this->withBrand());
 
-    $jobs = collect(range(1, 12))->map(fn (int $i): LabelJob => labelJobFor($scene, ['created_at' => now()->subMinutes(20 - $i)]));
+    $jobs = collect(range(1, 12))->map(fn (int $i): LabelJob => labelJobFor($scene, ['admission_id' => ticketAdmissionFor($scene['eventId'], $scene['person'])->id, 'created_at' => now()->subMinutes(20 - $i)]));
 
     $response = $this->getJson('/api/label-station/jobs?wait=0', labelStationHeaders($scene['token']))->assertOk();
 
@@ -110,8 +110,8 @@ it('adds name and at most the enabled handles when the holder opted in', functio
     expect($fields['name'])->toBe('Max Mustermann')
         ->and($fields['social_handles'][0])->toBe(['network' => 'discord', 'handle' => 'frag0r'])
         ->and($fields)->not->toHaveKeys(['username', 'seat', 'ticket_type'])
-        // The QR stays: it shows whenever a username exists.
-        ->and($fields)->toHaveKey('qr_url')
+        // The QR follows the Username switch (off here).
+        ->and($fields)->not->toHaveKey('qr_url')
         ->and($job->id)->not->toBeEmpty();
 });
 
