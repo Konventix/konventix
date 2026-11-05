@@ -1,4 +1,4 @@
-import { dashboard, row, timeseries, logs, logsql, textbox } from './lib.mjs';
+import { dashboard, row, timeseries, logs, logsql, namespacePicker, textbox } from './lib.mjs';
 
 // LogsQL stream and field selectors. Field names with dots or slashes are
 // quoted. Query-time only: VictoriaLogs already parsed the JSON at ingest.
@@ -11,7 +11,7 @@ export default dashboard({
     description: 'Errors, request records and one correlation id end to end, from VictoriaLogs. No local backend on sail. Source: konventix-poc contrib/observability (ADR-0059).',
     tags: ['konventix', 'logs'],
     variables: [
-        textbox('namespace', 'konventix', 'Namespace'),
+        namespacePicker(),
         textbox('release', 'konventix', 'Helm release'),
         textbox('correlation_id', 'paste-an-id', 'Correlation id'),
     ],

@@ -19,21 +19,28 @@
   "templating": {
     "list": [
       {
-        "type": "textbox",
+        "type": "query",
         "name": "namespace",
         "label": "Namespace",
-        "query": "konventix",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "VictoriaMetrics"
+        },
+        "definition": "label_values(konventix_build_info, namespace)",
+        "query": {
+          "qryType": 1,
+          "query": "label_values(konventix_build_info, namespace)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
         "current": {
           "text": "konventix",
           "value": "konventix"
         },
-        "options": [
-          {
-            "text": "konventix",
-            "value": "konventix",
-            "selected": true
-          }
-        ],
+        "options": [],
+        "refresh": 2,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
         "hide": 0
       },
       {
