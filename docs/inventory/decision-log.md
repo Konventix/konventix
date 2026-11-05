@@ -905,7 +905,7 @@ independent review of #661 and is open to revision.
 ## Round 28 — searching the console: a command palette over every module (2026-11-05, operator)
 
 Source: GitLab #677, decided by the operator on 2026-11-05 with a clickable prototype. An inventory of the modules
-found no shared search, only each module's own `ilike` queries. Nothing is built yet; the ADR comes with the build. D-SRC-14 records the reading of "profiles on the Operator Brand", since no such term exists in the code.
+found no shared search, only each module's own `ilike` queries. Nothing is built yet; the design is ADR-0099. D-SRC-14 records the reading of "profiles on the Operator Brand", since no such term exists in the code.
 
 | ID | Decision | Chosen | Status |
 |---|---|---|---|
