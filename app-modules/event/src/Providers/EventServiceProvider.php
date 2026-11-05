@@ -221,6 +221,7 @@ class EventServiceProvider extends ModuleServiceProvider
                 order: 15,
                 query: EventsAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'e',
             ),
             new NavigationItem(
                 module: 'event',

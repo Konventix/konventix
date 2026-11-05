@@ -422,6 +422,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 order: 20,
                 query: UsersAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'u',
             ),
             new NavigationItem(
                 module: 'identity',

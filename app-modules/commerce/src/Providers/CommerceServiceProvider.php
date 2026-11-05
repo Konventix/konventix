@@ -2592,6 +2592,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 order: 25,
                 query: OrdersQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'o',
             ),
         );
 

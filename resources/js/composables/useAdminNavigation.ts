@@ -16,6 +16,8 @@ export type AdminNavItem = {
     external: boolean;
     /** Resolved per request by the backend's `NavigationItem` (D-SUP-13). */
     badge: number | null;
+    /** The letter after `g` that opens the entry; declared by its module (D-SRC-12). */
+    shortcut: string | null;
 };
 
 /**
@@ -46,6 +48,8 @@ export function useAdminNavigation() {
                 operatorName: string | null;
                 /** Shared by the server so the shell needs no wayfinder barrel (#653). */
                 dashboardUrl: string;
+                /** The account's switch for plain-key shortcuts (D-SRC-13); on unless it was turned off. */
+                shortcuts?: boolean;
                 navigation: AdminNavItem[];
                 /** The exact build; null unless a signed-in console user is looking. */
                 instance: Konventix.Platform.Data.InstanceVersionData | null;

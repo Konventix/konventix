@@ -455,5 +455,17 @@
     "This link opens a program on the visitor's computer (:scheme), not a web page.": "Dieser Link öffnet ein Programm auf dem Rechner der Besucher (:scheme), keine Webseite.",
     "Use a path starting with /, an http(s) or mailto: link, or a ts3server://, teamspeak://, discord://, steam:// or mumble:// link.": "Verwende einen Pfad, der mit / beginnt, einen http(s)- oder mailto:-Link oder einen ts3server://-, teamspeak://-, discord://-, steam://- oder mumble://-Link.",
     "Read the privacy policy": "Datenschutzerklärung lesen",
-    "Pre-ordered goods cannot be handed over here.": "Vorbestellte Ware kann hier nicht übergeben werden."
+    "Pre-ordered goods cannot be handed over here.": "Vorbestellte Ware kann hier nicht übergeben werden.",
+    "Keyboard shortcuts": "Tastenkürzel",
+    "Keys you may know from other sites. They open pages and dialogs and never change anything.": "Tasten, die du von anderen Seiten kennst. Sie öffnen Seiten und Dialoge und ändern nie etwas.",
+    "Everywhere": "Überall",
+    "Show or hide the sidebar": "Seitenleiste ein- oder ausblenden",
+    "Go to the search field": "Zum Suchfeld springen",
+    "Show this list": "Diese Liste anzeigen",
+    "Close a dialog": "Dialog schließen",
+    "Go to, press g and then": "Gehe zu: erst g, dann",
+    "Single-key shortcuts are switched off.": "Tastenkürzel mit einer einzelnen Taste sind ausgeschaltet.",
+    "Switch them on in your profile settings": "In den Profileinstellungen einschalten",
+    "You can switch the single-key shortcuts off in your profile settings.": "In den Profileinstellungen kannst du die Tastenkürzel mit einer einzelnen Taste ausschalten.",
+    "Ctrl": "Strg"
 }

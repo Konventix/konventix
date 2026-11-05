@@ -28,6 +28,7 @@ import { useAdminFavorites } from '@/composables/useAdminFavorites';
 import { useAdminNavigation } from '@/composables/useAdminNavigation';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { useSearchPalette } from '@/composables/useSearchPalette';
+import { useShortcutHelp } from '@/composables/useShortcutHelp';
 import { closeOnNavigate } from '@/lib/closeOnNavigate';
 import { iconFor } from '@/lib/navIcons';
 
@@ -80,6 +81,10 @@ const searchActive = computed(() => searchQuery.value.trim().length > 0);
 const groups = computed(() => groupsFor(searchQuery.value));
 
 const searchPalette = useSearchPalette();
+const shortcutHelp = useShortcutHelp();
+
+/** D-SRC-13: the keys are shown only while they work. */
+const plainKeys = computed(() => admin.value?.shortcuts !== false);
 
 /**
  * The palette opens over the sheet on a phone and leaves it open: Esc then
@@ -194,6 +199,7 @@ function searchEverything(): void {
                         :icon="iconFor(item.icon)"
                         :external="item.external"
                         :badge="item.badge"
+                        :shortcut="plainKeys ? item.shortcut : null"
                         :pinned="isPinned(item.url)"
                         @toggle-pin="toggle(item)"
                         @activate="closeMobileSheetFromTap"
@@ -211,6 +217,22 @@ function searchEverything(): void {
                 @click="openCookieSettings()"
             >
                 {{ $t('Cookie settings') }}
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="justify-start text-text-muted"
+                data-test="shortcut-help-button"
+                @click="shortcutHelp.open()"
+            >
+                {{ $t('Keyboard shortcuts') }}
+                <kbd
+                    v-if="plainKeys"
+                    class="ml-auto rounded border border-sidebar-border px-1 text-[11px]"
+                    aria-hidden="true"
+                    >?</kbd
+                >
             </Button>
             <AdminInstanceVersion
                 v-if="admin?.instance"

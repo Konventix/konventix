@@ -42,7 +42,10 @@ import { searchableTerm } from '@/lib/userSearch';
 const MENU_ROWS = 5;
 
 const palette = useSearchPalette();
-const { groupsFor } = useAdminNavigation();
+const { admin, groupsFor } = useAdminNavigation();
+
+/** D-SRC-13: a menu hit shows its `g` key only while plain keys work. */
+const plainKeys = computed(() => admin.value?.shortcuts !== false);
 const scopes = useSearchScopes();
 const search = useConsoleSearch(scopes.defaultScope.value);
 
@@ -63,7 +66,13 @@ const stale = computed(
                 search.answeredTerm.value !== trimmed.value)),
 );
 
-type MenuHit = { key: string; label: string; group: string; url: string };
+type MenuHit = {
+    key: string;
+    label: string;
+    group: string;
+    url: string;
+    shortcut: string | null;
+};
 
 const menuHits = computed<MenuHit[]>(() => {
     if (trimmed.value === '') {
@@ -77,6 +86,7 @@ const menuHits = computed<MenuHit[]>(() => {
                 label: item.label,
                 group: group.label,
                 url: item.url,
+                shortcut: plainKeys.value ? item.shortcut : null,
             })),
         )
         .slice(0, MENU_ROWS);
@@ -378,9 +388,17 @@ onUnmounted(() => off?.());
                                 class="min-w-0 font-medium [overflow-wrap:anywhere]"
                                 >{{ hit.label }}</span
                             >
-                            <span class="shrink-0 text-xs text-text-muted">{{
-                                hit.group
-                            }}</span>
+                            <span
+                                class="flex shrink-0 items-center gap-2 text-xs text-text-muted"
+                                >{{ hit.group }}
+                                <kbd
+                                    v-if="hit.shortcut"
+                                    class="rounded border border-border px-1"
+                                    data-test="menu-hit-shortcut"
+                                    aria-hidden="true"
+                                    >{{ `g ${hit.shortcut}` }}</kbd
+                                ></span
+                            >
                         </ListboxItem>
                     </ListboxGroup>
 

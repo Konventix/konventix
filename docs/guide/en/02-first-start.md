@@ -80,6 +80,35 @@ your next search. **Open as a page** shows the same results as a page
 The audit log records, without the search text, who searched, when, and how many
 results came back whenever personal data was among them (for example users).
 
+## Keyboard shortcuts
+
+The console uses the keys other sites use, such as GitHub and GitLab. They only
+open a page or a dialog, and never change anything. Press **?** to see the list
+that applies to you.
+
+| Keys | What it does |
+|---|---|
+| **?** | Shows the list of shortcuts |
+| **/** or **s** | Puts focus in the search field of the sidebar (or opens the search palette when the sidebar is collapsed or closed) |
+| **Ctrl+K** (**Cmd+K** on a Mac) | Opens the search palette |
+| **Ctrl+B** (**Cmd+B** on a Mac) | Shows or hides the sidebar |
+| **Esc** | Closes the dialog or palette that is open |
+| **g**, then a letter | Goes to an area: **g d** Dashboard, **g e** Events, **g o** Orders, **g r** Registrations, **g s** Staffing, **g c** Competitions, **g u** Users, **g n** Content |
+
+The letters are shown next to the menu entries in the sidebar and in the
+palette's menu hits. An entry you cannot open has no key. After **g** you have
+one second to press the letter.
+
+Single keys stay silent while you type in a field, while a dialog is open, with
+Ctrl, Alt or Cmd held, and on the seat plan editor, which has keys of its own.
+They follow the letters printed on your keyboard, so other layouts work.
+
+**Switching the single keys off:** in the console open your account menu, then
+**Account** (the profile settings), and untick **Use single-key shortcuts in
+the admin console**. This is saved per account and is on by default. The switch
+is not shown on brand sites. **Ctrl/Cmd+K** keeps working when the single keys
+are off.
+
 ## Operator settings
 
 Under **Platform › Operator** (`/admin/settings/operator`) you maintain what

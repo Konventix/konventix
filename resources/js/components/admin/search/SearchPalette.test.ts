@@ -7,6 +7,7 @@ import { useSearchPalette } from '@/composables/useSearchPalette';
 import SearchPalette from './SearchPalette.vue';
 
 const visit = vi.fn();
+const consoleState = vi.hoisted(() => ({ shortcuts: true }));
 
 vi.mock('@inertiajs/vue3', () => ({
     router: {
@@ -16,6 +17,9 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({
         props: {
             admin: {
+                get shortcuts() {
+                    return consoleState.shortcuts;
+                },
                 navigation: [
                     {
                         module: 'commerce',
@@ -27,6 +31,7 @@ vi.mock('@inertiajs/vue3', () => ({
                         order: 1,
                         external: false,
                         badge: null,
+                        shortcut: 'o',
                     },
                 ],
                 selection: null,
@@ -366,6 +371,26 @@ describe('SearchPalette', () => {
         expect(q('[data-test=group-menu]')?.textContent).toContain('Orders');
         // The exact hit is listed once, not again in its group.
         expect(q('[data-test=group-order]')?.textContent).not.toContain('K7F2');
+    });
+
+    it('shows the g key beside a menu entry that has one (D-SRC-12)', async () => {
+        consoleState.shortcuts = true;
+        useSearchPalette().open('orders');
+        mountPalette();
+        await flushPromises();
+
+        expect(q('[data-test=menu-hit-shortcut]')?.textContent).toBe('g o');
+    });
+
+    it('hides the g key when the account switched plain keys off (D-SRC-13)', async () => {
+        consoleState.shortcuts = false;
+        useSearchPalette().open('orders');
+        mountPalette();
+        await flushPromises();
+
+        expect(q('[data-test=menu-hit]')?.textContent).toContain('Orders');
+        expect(q('[data-test=menu-hit-shortcut]')).toBeNull();
+        consoleState.shortcuts = true;
     });
 
     it('says the search failed, keeps the term and searches again on retry', async () => {

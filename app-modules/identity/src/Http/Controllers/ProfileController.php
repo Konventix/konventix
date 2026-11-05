@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Identity\Actions\DeleteOwnAccount;
+use Konventix\Identity\Actions\SetConsoleShortcuts;
 use Konventix\Identity\Actions\UpdateOwnProfile;
+use Konventix\Identity\Data\ConsoleShortcutsData;
 use Konventix\Identity\Data\ProfileUpdateData;
 use Konventix\Identity\Http\Requests\ProfileDeleteRequest;
 use Konventix\Identity\Models\User;
@@ -19,6 +21,7 @@ use Konventix\Identity\Queries\MyMembershipQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Media\MediaLibrary;
+use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Slots\SlotRegistry;
 
 class ProfileController
@@ -54,6 +57,13 @@ class ProfileController
                 // select's "Default (…)" option.
                 'locale' => $user->locale,
             ],
+            // D-SRC-13/14, #677: the switch for the console's plain-key
+            // shortcuts. Offered only where the console lives: the admin host,
+            // which resolves an operator and no brand (the same test that
+            // shares the `admin` prop). Brand hosts show no such control.
+            'consoleShortcuts' => app(OperatorContext::class)->hasOperator()
+                ? ['enabled' => $user->preferences->consoleShortcuts]
+                : null,
             'membershipImages' => $this->membershipImages($dispatcher, $media),
             'steamAvatarUrl' => $this->steamAvatarUrl($user),
             // Modules contribute to the settings page without Identity knowing
@@ -123,6 +133,23 @@ class ProfileController
         Inertia::flash('toast', ['type' => 'success', 'message' => $addressChanged
             ? __('Profile updated. We sent a confirmation link to your new address.')
             : __('Profile updated.')]);
+
+        return to_route('profile.edit');
+    }
+
+    /**
+     * Switch the console's plain-key shortcuts on or off (D-SRC-13, #677).
+     */
+    public function updateShortcuts(Request $request, ConsoleShortcutsData $data, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $dispatcher->dispatch(SetConsoleShortcuts::class, $user, $data->enabled);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => $data->enabled
+            ? __('Keyboard shortcuts are on.')
+            : __('Keyboard shortcuts are off.')]);
 
         return to_route('profile.edit');
     }

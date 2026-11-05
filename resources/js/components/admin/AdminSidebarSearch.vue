@@ -25,6 +25,7 @@ const emit = defineEmits<{
         />
         <input
             v-model="model"
+            data-console-search-field
             type="text"
             :placeholder="$t('Search admin…')"
             :aria-label="

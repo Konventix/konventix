@@ -147,6 +147,7 @@ class StaffingServiceProvider extends ModuleServiceProvider
                 order: 45,
                 query: StaffingEventsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 's',
             ),
         );
     }

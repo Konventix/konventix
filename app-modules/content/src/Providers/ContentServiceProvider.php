@@ -180,6 +180,7 @@ class ContentServiceProvider extends ModuleServiceProvider
                 order: 20,
                 query: EntriesQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'n',
             ),
         );
     }

@@ -18,8 +18,10 @@ import RouteAnnouncer from '@/components/RouteAnnouncer.vue';
 import SkipToContent from '@/components/SkipToContent.vue';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
+import { useConsoleShortcuts } from '@/composables/useConsoleShortcuts';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { useSearchPalette } from '@/composables/useSearchPalette';
+import { useShortcutHelp } from '@/composables/useShortcutHelp';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { toasterOffsets } from '@/lib/toasterOffset';
 import type { BreadcrumbItem } from '@/types';
@@ -48,6 +50,27 @@ watch(
     (open) => {
         if (open) {
             paletteWanted.value = true;
+        }
+    },
+    { immediate: true },
+);
+
+// Keyboard shortcuts (#677, D-SRC-12): `?`, `/`, `s`, `g` + letter, Ctrl/Cmd+K.
+// Installed here and nowhere else, so brand pages and the door app have none.
+useConsoleShortcuts();
+
+// The list of them opens on `?` or from the sidebar, and loads then, like the palette.
+const KeyboardShortcutsDialog = defineAsyncComponent(
+    () => import('@/components/admin/KeyboardShortcutsDialog.vue'),
+);
+const shortcutHelp = useShortcutHelp();
+const helpWanted = ref(false);
+
+watch(
+    shortcutHelp.isOpen,
+    (open) => {
+        if (open) {
+            helpWanted.value = true;
         }
     },
     { immediate: true },
@@ -85,6 +108,7 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
         <Toaster v-bind="toasterOffsets(supportLauncher !== null)" />
         <ConfirmHost />
         <SearchPalette v-if="paletteWanted" />
+        <KeyboardShortcutsDialog v-if="helpWanted" />
         <component
             :is="cookieSettingsDialog"
             v-if="cookieSettingsDialog"

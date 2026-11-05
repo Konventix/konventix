@@ -194,6 +194,11 @@ class HandleInertiaRequests extends Middleware
                 // the wayfinder `admin` barrel, which pulls every admin route
                 // module into the console's preload closure (#653, AP3).
                 'dashboardUrl' => route('admin.dashboard', absolute: false),
+                // D-SRC-13, #677: whether the account wants plain-key
+                // shortcuts, read off Identity's typed preference by name (the
+                // host imports no domain model, ArchitectureTest). An account
+                // that never stored a value reads as on.
+                'shortcuts' => (bool) data_get($request->user(), 'preferences.consoleShortcuts', true),
                 'navigation' => app(NavigationRegistry::class)
                     ->visible(NavigationItem::AREA_ADMIN)
                     ->map(fn (NavigationItem $item): array => $item->toArray())

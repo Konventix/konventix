@@ -365,6 +365,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 order: 20,
                 query: RegistrationsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'r',
             ),
             new NavigationItem(
                 module: 'registration',

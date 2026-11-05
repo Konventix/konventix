@@ -436,6 +436,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 order: 50,
                 query: CompetitionsAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'c',
             ),
             new NavigationItem(
                 module: 'competition',

@@ -84,6 +84,36 @@ Das Audit-Log hält ohne den Suchtext fest, wer wann gesucht hat und wie viele
 Ergebnisse es waren, sobald personenbezogene Daten darunter waren (etwa
 Benutzer).
 
+## Tastenkürzel
+
+Die Konsole nutzt die Tasten, die auch andere Seiten wie GitHub und GitLab
+verwenden. Sie öffnen nur eine Seite oder einen Dialog und ändern nie etwas.
+Mit **?** siehst du die Liste, die für dich gilt.
+
+| Tasten | Wirkung |
+|---|---|
+| **?** | Zeigt die Liste der Tastenkürzel |
+| **/** oder **s** | Setzt den Fokus ins Suchfeld der Seitenleiste (oder öffnet die Such-Palette, wenn die Seitenleiste eingeklappt oder geschlossen ist) |
+| **Strg+K** (**Cmd+K** auf dem Mac) | Öffnet die Such-Palette |
+| **Strg+B** (**Cmd+B** auf dem Mac) | Blendet die Seitenleiste ein oder aus |
+| **Esc** | Schließt den geöffneten Dialog oder die Palette |
+| **g**, dann ein Buchstabe | Springt zu einem Bereich: **g d** Übersicht, **g e** Events, **g o** Bestellungen, **g r** Anmeldungen, **g s** Einsatzplanung, **g c** Wettbewerbe, **g u** Benutzer, **g n** Inhalte |
+
+Die Buchstaben stehen in der Seitenleiste neben den Menüpunkten und bei den
+Menü-Treffern der Palette. Was du nicht öffnen darfst, hat keine Taste. Nach
+**g** hast du eine Sekunde für den Buchstaben.
+
+Einzelne Tasten schweigen, solange du in ein Feld tippst, ein Dialog offen ist,
+Strg, Alt oder Cmd gedrückt ist und im Sitzplan-Editor, der eigene Tasten hat.
+Sie folgen den Buchstaben, die auf deiner Tastatur stehen, andere
+Tastaturbelegungen funktionieren also.
+
+**Einzelne Tasten ausschalten:** Öffne in der Konsole dein Konto-Menü, dann
+**Konto** (die Profileinstellungen), und entferne das Häkchen bei
+**Tastenkürzel mit einer einzelnen Taste in der Admin-Konsole verwenden**. Das
+wird pro Konto gespeichert und ist standardmäßig an. Auf Brand-Seiten erscheint
+der Schalter nicht. **Strg/Cmd+K** funktioniert auch dann weiter.
+
 ## Betreibereinstellungen
 
 Unter **Plattform › Betreiber** (`/admin/settings/operator`) pflegst du, was

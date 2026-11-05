@@ -792,6 +792,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 icon: 'layout-dashboard',
                 order: 0,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'd',
             ),
             new NavigationItem(
                 module: 'platform',

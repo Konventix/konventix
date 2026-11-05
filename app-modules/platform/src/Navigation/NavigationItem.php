@@ -6,6 +6,7 @@ namespace Konventix\Platform\Navigation;
 
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 use Konventix\Platform\Authorization\Query;
 
 /**
@@ -61,6 +62,11 @@ class NavigationItem
      *                                           with a published product, ADR-0080). A closure for the same reason as
      *                                           `$badge`: resolved per request, after every other filter, and it must
      *                                           resolve its own scoped bindings when it runs
+     * @param  string|null  $shortcut  one lowercase letter that opens the entry after `g` ("g e" for Events), the
+     *                                 way GitHub and GitLab do (D-SRC-12, #677). Declared by the owning module and
+     *                                 offered only while the entry is visible, so a person never has a key for a
+     *                                 page the menu hides. Two admin entries must not share a letter: a test over
+     *                                 the whole registry fails on it, the more used area keeps the letter
      */
     public function __construct(
         public readonly string $module,
@@ -76,7 +82,12 @@ class NavigationItem
         public readonly ?string $group = null,
         public readonly bool $operatorLevel = false,
         public readonly ?Closure $visible = null,
-    ) {}
+        public readonly ?string $shortcut = null,
+    ) {
+        if ($shortcut !== null && preg_match('/^[a-z]$/', $shortcut) !== 1) {
+            throw new InvalidArgumentException("A navigation shortcut is one lowercase letter, got \"{$shortcut}\" for \"{$label}\".");
+        }
+    }
 
     /**
      * Whether this request should see the entry, on top of module,
@@ -107,7 +118,7 @@ class NavigationItem
      * request knows its locale (ADR-0068). `labelSource` is the untranslated
      * key — the English text — which the console's sidebar search matches too.
      *
-     * @return array{module: string, group: string, label: string, labelSource: string, url: string, icon: string|null, order: int, external: bool, badge: int|null}
+     * @return array{module: string, group: string, label: string, labelSource: string, url: string, icon: string|null, order: int, external: bool, badge: int|null, shortcut: string|null}
      */
     public function toArray(): array
     {
@@ -121,6 +132,7 @@ class NavigationItem
             'order' => $this->order,
             'external' => $this->external,
             'badge' => $this->badgeCount(),
+            'shortcut' => $this->shortcut,
         ];
     }
 }
