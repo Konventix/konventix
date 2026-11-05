@@ -24,6 +24,13 @@
 > is audited (device, name tag, result count). Offline search covers only ticket references from the device's own
 > scan history. Option B — a full attendee list on the device — stays rejected for the reasons below.
 
+> **Amended 2026-11-05 by the door PIN lock** (#657, D-LCK-01 … D-LCK-10 in `docs/inventory/decision-log.md`).
+> A device may have a PIN lock for the door app. The server keeps only a salt, an iteration count and a PBKDF2 hash
+> (never the PIN) and sends them to that device in the delta feed. A PIN hash is no personal data, so the feed stays
+> PII-free; it is not logged. The tablet checks the PIN itself, offline, which makes the lock a barrier against
+> accidents and casual misuse and not a security boundary: whoever holds the tablet holds the hash. It changes
+> nothing about the token, the trust model or what a device may do. Everything below stands unchanged.
+
 ## Context
 
 D-COM-06 is the last decision the inventory log carried as explicitly open,

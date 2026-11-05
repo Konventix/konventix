@@ -42,6 +42,20 @@ Open **Entrance** on the event's dashboard.
 2. Tab **Devices**, **Add device**: **Label**, **Checkpoint**, **Valid until**, **Create device**. You scan the pairing code with the tablet; it is shown only once.
 3. In the tab **Door checks** you set questions for all guests.
 
+**Lock the door app with a PIN**
+
+A device can have a PIN lock for its door app, for tablets that sit unattended or pass through many hands.
+
+1. In **Entrance**, tab **Devices**, open the row's menu and choose **PIN lock…**.
+2. Enter a **PIN** of 4 to 8 digits and choose the idle time (**Never**, 1, 5 or 15 minutes, 5 by default). **Save**. Without a PIN the device has no lock at all.
+3. On the tablet a **Lock door** button appears on the scan screen, and the door locks by itself when nobody touches, types or scans for the idle time. A locked door shows only the PIN pad: no camera, no search, no scanner input. The door keeps syncing, so queued scans still upload.
+
+- **Everyone who works that door needs the PIN.** There is one PIN per device, not per person.
+- After 5 wrong tries the pad waits 30 seconds. The lock stays on after a reload or a restart of the browser.
+- **Forgotten PIN:** set a new one or choose **Remove PIN** in the same dialog. The door picks it up the next time it syncs; a removed PIN unlocks the door by itself. A tablet without a connection keeps the old PIN until then.
+- The tablet checks the PIN itself, also offline. That keeps accidents and casual misuse away, but it is **not strong security**: someone who is determined and holds the tablet can get past it. It also cannot stop anyone from leaving the browser; use the tablet's own screen pinning for that.
+- The PIN lock needs the door app to be opened over HTTPS (as in normal operation). On a page that is not secure it cannot check the PIN, so the door works unlocked and says so on the scan screen.
+
 **Check in by hand**
 
 In **Entrance** the tab **Check-in**: scan a ticket or search by name, email or ticket reference. The same works in the **Attendees** list with **Check in** and **Check out**; **Export CSV** and **Print list** are there too.

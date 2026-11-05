@@ -87,6 +87,8 @@ Route::post('/events/{event}/entrance/devices', [EntranceDeviceController::class
     ->name('admin.events.entrance.devices.store');
 Route::post('/events/{event}/entrance/devices/{device}/lane', [EntranceDeviceController::class, 'lane'])
     ->name('admin.events.entrance.devices.lane');
+Route::put('/events/{event}/entrance/devices/{device}/lock', [EntranceDeviceController::class, 'lock'])
+    ->name('admin.events.entrance.devices.lock');
 Route::post('/events/{event}/entrance/devices/{device}/revoke', [EntranceDeviceController::class, 'revoke'])
     ->name('admin.events.entrance.devices.revoke');
 

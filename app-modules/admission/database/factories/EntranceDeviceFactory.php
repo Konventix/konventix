@@ -7,6 +7,7 @@ namespace Konventix\Admission\Database\Factories;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
+use Konventix\Admission\Doors\DeviceLockHash;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 
@@ -50,6 +51,19 @@ class EntranceDeviceFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'token_hash' => EntranceDevice::hashToken($plainToken),
+        ]);
+    }
+
+    /**
+     * A device with a PIN lock (#657); the PIN defaults to 1234.
+     */
+    public function withLockPin(string $pin = '1234', int $idleMinutes = 5): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'lock_pin_salt' => ($hashed = DeviceLockHash::make($pin))['salt'],
+            'lock_pin_hash' => $hashed['hash'],
+            'lock_pin_iterations' => $hashed['iterations'],
+            'lock_idle_minutes' => $idleMinutes,
         ]);
     }
 

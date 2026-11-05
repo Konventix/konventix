@@ -1,4 +1,5 @@
 import type { EventDoorCheck } from './checks';
+import type { LockConfig } from './doorLock';
 import type { EventDay, ReentryPolicy } from './evaluate';
 import type { CrewMember } from './nameTag';
 import type { CancelSubmission } from './queue';
@@ -59,6 +60,11 @@ export type DeltaResponse = DeviceContext & {
     /** Absent from a server older than 0.13; the app then keeps what it has stored. */
     door_checks?: EventDoorCheck[];
     crew?: CrewMember[];
+    /**
+     * The door's PIN lock (#657): `null` = none, absent from a server older
+     * than the lock, which then leaves the stored lock as it is.
+     */
+    lock?: LockConfig | null;
 };
 
 export type CancelReason =

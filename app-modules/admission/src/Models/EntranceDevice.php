@@ -34,6 +34,10 @@ use SensitiveParameter;
  * @property Carbon|null $last_seen_at
  * @property Carbon|null $revoked_at
  * @property Carbon|null $expires_at
+ * @property string|null $lock_pin_salt
+ * @property string|null $lock_pin_hash
+ * @property int|null $lock_pin_iterations
+ * @property int $lock_idle_minutes
  * @property string|null $created_by_user_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -46,6 +50,21 @@ class EntranceDevice extends Model
     use HasFactory, HasUlids;
 
     protected $table = 'entrance_devices';
+
+    /**
+     * The PIN lock's salt and hash go to the device and nowhere else (#657):
+     * not into a console page, a log line or a serialised model.
+     *
+     * @var list<string>
+     */
+    protected $hidden = ['lock_pin_salt', 'lock_pin_hash'];
+
+    /**
+     * The database default, so a model that was just created reads the same.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = ['lock_idle_minutes' => 5];
 
     protected $fillable = [
         'checkpoint_id',
@@ -67,6 +86,36 @@ class EntranceDevice extends Model
     public static function hashToken(#[SensitiveParameter] string $plainToken): string
     {
         return hash('sha256', $plainToken);
+    }
+
+    /**
+     * Whether the door client of this device has a PIN lock (#657).
+     */
+    public function hasLockPin(): bool
+    {
+        return $this->lock_pin_hash !== null && $this->lock_pin_salt !== null && $this->lock_pin_iterations !== null;
+    }
+
+    /**
+     * What the delta tells the door about its lock (#657, D-LCK-03): null for
+     * a device without a PIN, which the door reads as "remove the lock and
+     * unlock". `idle_seconds` 0 means it never locks by itself. Salt and hash
+     * are no personal data (ADR-0033 stays PII-free) but are never logged.
+     *
+     * @return array{salt: string, iterations: int, hash: string, idle_seconds: int}|null
+     */
+    public function lockPayload(): ?array
+    {
+        if (! $this->hasLockPin()) {
+            return null;
+        }
+
+        return [
+            'salt' => (string) $this->lock_pin_salt,
+            'iterations' => (int) $this->lock_pin_iterations,
+            'hash' => (string) $this->lock_pin_hash,
+            'idle_seconds' => $this->lock_idle_minutes * 60,
+        ];
     }
 
     /**

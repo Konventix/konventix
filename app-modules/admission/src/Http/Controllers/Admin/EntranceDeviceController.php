@@ -12,6 +12,7 @@ use Inertia\Response;
 use Konventix\Admission\Actions\AssignDeviceLane;
 use Konventix\Admission\Actions\CreateEntranceDevice;
 use Konventix\Admission\Actions\RevokeEntranceDevice;
+use Konventix\Admission\Actions\SetEntranceDeviceLock;
 use Konventix\Admission\Data\AssignLaneData;
 use Konventix\Admission\Data\CheckpointOptionData;
 use Konventix\Admission\Data\CreateEntranceDeviceData;
@@ -19,6 +20,7 @@ use Konventix\Admission\Data\EntranceDeviceRowData;
 use Konventix\Admission\Data\EntranceTabsData;
 use Konventix\Admission\Data\IssuedDevicePairingData;
 use Konventix\Admission\Data\LaneOptionData;
+use Konventix\Admission\Data\SetDeviceLockData;
 use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\EntranceLookups;
@@ -152,6 +154,23 @@ final class EntranceDeviceController
         $dispatcher->dispatch(AssignDeviceLane::class, $model, $data->laneId);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Lane saved.')]);
+
+        return to_route('admin.events.entrance.devices', $summary->event_id);
+    }
+
+    /**
+     * Sets, changes or removes the door's PIN lock and its idle time (#657).
+     * The PIN is hashed in the Action and never flashed back.
+     */
+    public function lock(Request $request, string $event, string $device, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $summary = $this->resolveEvent($dispatcher, EntranceSetupEventQuery::class, $event);
+        $model = $dispatcher->query(EntranceDevicesQuery::class, $summary)->whereKey($device)->firstOrFail();
+        $data = SetDeviceLockData::validateAndCreate($request->all());
+
+        $dispatcher->dispatch(SetEntranceDeviceLock::class, $model, $data->pin, $data->removePin, $data->idleMinutes, $this->actorId($request));
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('PIN lock saved. The door applies it with its next sync.')]);
 
         return to_route('admin.events.entrance.devices', $summary->event_id);
     }
