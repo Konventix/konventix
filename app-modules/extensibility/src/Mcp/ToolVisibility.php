@@ -7,6 +7,7 @@ namespace Konventix\Extensibility\Mcp;
 use Illuminate\Contracts\Auth\Access\Authorizable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\OperatorContext;
@@ -85,6 +86,7 @@ final class ToolVisibility
             }
         }
 
+        $actor = Actor::fromPrincipal($user);
         $held = [];
 
         foreach (array_keys($groups) as $team) {
@@ -96,7 +98,7 @@ final class ToolVisibility
             }
 
             foreach (array_keys($wanted) as $capability) {
-                $held[$team][$capability] = $user->can($capability);
+                $held[$team][$capability] = $actor->can($capability);
             }
         }
 
