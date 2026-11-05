@@ -756,6 +756,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
             new McpToolSpec('get_operator', 'platform', 'api.v1.operator', 'Show the operator'),
             new McpToolSpec('run_backfill', 'platform', 'api.v1.brands.backfills', 'Run a named backfill', null, true, true),
             new McpToolSpec('set_footer_links', 'platform', 'api.v1.brands.footer-links', 'Set the footer links of a brand', null, true, true),
+            new McpToolSpec('list_media', 'platform', 'api.v1.brands.media', 'List a brand\'s media library', 'Files of the brand\'s library to pick by id, e.g. a sponsor logo (landscape: true). Uploading is done in the console.'),
             new McpToolSpec('get_import_summary', 'platform', 'api.v1.imports.summary', 'Summarise imported data'),
             new McpToolSpec('sync_roles', 'platform', 'api.v1.brands.roles.sync', 'Synchronise the roles of a brand', null, true, true),
             new McpToolSpec('set_static_page', 'platform', 'api.v1.brands.static-pages', 'Set a static page of a brand', null, true, true),

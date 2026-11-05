@@ -8,11 +8,14 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Sponsoring\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Sponsoring\Enums\Permission;
+use Konventix\Sponsoring\Events\SponsoringActionRecorded;
 use Konventix\Sponsoring\Models\EventSponsor;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
@@ -29,8 +32,11 @@ use Konventix\Sponsoring\Models\Sponsor;
  * same moment waits and then sees the selection, so `event_sponsors`' cascade
  * can never remove it unseen. The event's summary row is locked first, so two
  * saves of one event take turns instead of merging their rows.
+ *
+ * The `sponsoring.event-sponsors-saved` audit entry follows the commit (#664), with the
+ * chosen ids in order; a dry run of the token API discards it.
  */
-final class SyncEventSponsors implements AuthorizesRows, AuthorizingAction
+final class SyncEventSponsors implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -90,6 +96,8 @@ final class SyncEventSponsors implements AuthorizesRows, AuthorizingAction
                 $row->brand_id = $summary->brand_id;
                 $row->save();
             }
+
+            AfterCommit::dispatch(new SponsoringActionRecorded('sponsoring.event-sponsors-saved', $summary->event_id, $summary->brand_id, ['sponsor_ids' => implode(',', $sponsorIds)]));
         });
     }
 }

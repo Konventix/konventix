@@ -11,14 +11,18 @@ use Konventix\Event\Events\EventCreated;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\StoreMediaUpload;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Sponsoring\Actions\CreateSponsor;
 use Konventix\Sponsoring\Data\SponsorInput;
 use Konventix\Sponsoring\Enums\Permission as SponsoringPermission;
+use Konventix\Sponsoring\Models\CompetitionSponsor;
 use Konventix\Sponsoring\Models\EventSponsor;
+use Konventix\Sponsoring\Models\Sponsor;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -196,4 +200,64 @@ function sponsoringCompetition(Brand $brand, string $eventId, string $name = 'Ma
     }
 
     return $competitionId;
+}
+
+/**
+ * A token API world for Sponsoring (#664): an operator with an API host and a
+ * token holding `$permissions` (every Sponsoring capability by default), the
+ * brand `sxlan` with the module on, and an event of it. Prefixed
+ * `sponsoringApi`: Pest helpers are process-global (.ai/rules/tests.md). The
+ * caller fakes the media disk first (`Storage::fake('media')`).
+ *
+ * @param  list<string>|null  $permissions
+ * @return array{secret: string, brand: Brand, event: string}
+ */
+function sponsoringApiWorld(?array $permissions = null): array
+{
+    $permissions ??= array_map(static fn (SponsoringPermission $case): string => $case->value, SponsoringPermission::cases());
+    [$operator, , $secret] = apiTokenFor($permissions);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    app(BrandContext::class)->set($brand);
+    test()->activateModule('sponsoring', $brand);
+
+    return ['secret' => $secret, 'brand' => $brand, 'event' => sponsoringEvent($brand)];
+}
+
+/**
+ * A sponsor of the brand in the ambient context, with a landscape logo.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function sponsoringApiSponsor(Brand $brand, string $name = 'Hexatech', array $overrides = []): Sponsor
+{
+    return app(CreateSponsor::class)->handle((string) $brand->getKey(), sponsoringInput(sponsoringLogo($brand), ['name' => $name, ...$overrides]));
+}
+
+/**
+ * The `sponsoring.*` audit entries written so far, by action.
+ *
+ * @return list<string>
+ */
+function sponsoringApiAudited(): array
+{
+    return DB::table('audit_log_entries')->where('action', 'like', 'sponsoring.%')->orderBy('occurred_at')->orderBy('id')->pluck('action')->all();
+}
+
+/**
+ * What a dry run or a refused call must leave untouched: every sponsor row,
+ * selection row, logo usage and `sponsoring.*` audit entry, as one comparable
+ * value.
+ *
+ * @return array<string, mixed>
+ */
+function sponsoringApiSnapshot(): array
+{
+    return [
+        'sponsors' => Sponsor::withoutBrandScope()->orderBy('id')->get()->toArray(),
+        'event' => EventSponsor::withoutBrandScope()->orderBy('id')->get()->toArray(),
+        'competition' => CompetitionSponsor::withoutBrandScope()->orderBy('id')->get()->toArray(),
+        'usages' => DB::table('media_usages')->orderBy('id')->get()->map(fn (object $row): array => (array) $row)->all(),
+        // A refused call is itself audited (`authorization.denied`); only our own entries count.
+        'audit' => DB::table('audit_log_entries')->where('action', 'like', 'sponsoring.%')->count(),
+    ];
 }

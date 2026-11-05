@@ -38,6 +38,15 @@ Sponsoring verwaltet die Sponsoren einer Brand und zeigt sie dort, wo Besucher:i
 - Ein Logo muss ein Bild sein und breiter als hoch.
 - Ein abgesagter Wettbewerb zeigt seine Sponsoren auf seiner Seite weiter.
 
+## Sponsoren per Skript oder mit Claude pflegen
+
+Die Token-API (`/v1`) und die Claude-Verbindung können Sponsoren auflisten, anlegen, ändern und löschen sowie die Sponsoren einer Veranstaltung oder eines Wettbewerbs anzeigen und ersetzen. Die Rollen sind die der Konsole: **Sponsor Manager** (`sponsoring.manage-sponsors`) für die Sponsoren selbst, **Event Sponsors** (`sponsoring.select-event-sponsors`) für die Auswahl.
+
+- Ein Logo wird **ausgewählt, nicht hochgeladen**: Die API listet die Medienbibliothek der Marke (`platform.view-media`, auf Wunsch nur Bilder) mit Größe und Querformat-Angabe jeder Datei, und du nennst die ID der Datei. Dateien kommen weiterhin über die Konsole in die Bibliothek.
+- Eine Auswahl wird **als Ganzes ersetzt**: Die Sponsoren, die du nennst, in dieser Reihenfolge, sind die Auswahl; jeder nicht genannte Sponsor fliegt aus ihr heraus (der Sponsor selbst bleibt). Lies die Auswahl zuerst und sende die vollständige Liste.
+- Ein Sponsor, den noch eine Veranstaltung, ein Wettbewerb, ein Preis oder ein Seitenblock nutzt, lässt sich nicht löschen: Die API antwortet 409 `in_use`. Deaktiviere ihn stattdessen.
+- Jeder Schreibzugriff steht im Prüfprotokoll, mit dem Token oder der Person als Akteur. Mit `dryRun` wird ein Schreibzugriff probiert und zurückgerollt: nichts wird gespeichert und nichts protokolliert.
+
 ## Auf der Demo-Brand ausprobieren
 
 - Unter **Sponsoring › Sponsoren** stehen vier Sponsoren, **Hexatech**, **Northwind Energy**, **Byteforge** und **Pixelwerk**, das **Inaktiv** ist, alle mit Logo für hellen und dunklen Modus. Die **Vorschau** zeigt beide. Die Startseite zeigt sie im Block **Sponsoren**.

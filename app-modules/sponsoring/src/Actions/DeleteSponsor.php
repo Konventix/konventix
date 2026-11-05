@@ -6,14 +6,17 @@ namespace Konventix\Sponsoring\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Sponsoring\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Sponsoring\Actions\Concerns\GuardsSponsorLogos;
 use Konventix\Sponsoring\Enums\Permission;
+use Konventix\Sponsoring\Events\SponsoringActionRecorded;
+use Konventix\Sponsoring\Exceptions\SponsorInUse;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Support\SponsorReferences;
 
@@ -32,8 +35,12 @@ use Konventix\Sponsoring\Support\SponsorReferences;
  * sponsor. A page
  * saved at the same moment is not locked: it may keep a dangling id, which
  * renders nothing and shows as an unknown sponsor in the block editor.
+ *
+ * The refusal is `SponsorInUse`: a form error in the console, a 409 `in_use`
+ * on the token API (#664). The `sponsoring.sponsor-deleted` audit entry
+ * follows the commit.
  */
-final class DeleteSponsor implements AuthorizesRows, AuthorizingAction
+final class DeleteSponsor implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsSponsorLogos;
@@ -59,9 +66,7 @@ final class DeleteSponsor implements AuthorizesRows, AuthorizingAction
             $locked = Sponsor::withoutBrandScope()->whereKey($sponsor->getKey())->lockForUpdate()->first() ?? $sponsor;
 
             if ($this->references->isReferenced($sponsor)) {
-                throw ValidationException::withMessages([
-                    'sponsor' => __('This sponsor is still chosen for an event or a competition, named by a prize or shown in a page block. Deactivate it instead.'),
-                ]);
+                throw SponsorInUse::make();
             }
 
             foreach ($this->logosOf($locked) as $mediaId) {
@@ -69,6 +74,8 @@ final class DeleteSponsor implements AuthorizesRows, AuthorizingAction
             }
 
             $sponsor->delete();
+
+            AfterCommit::dispatch(new SponsoringActionRecorded('sponsoring.sponsor-deleted', (string) $sponsor->getKey(), $sponsor->brand_id, ['name' => $sponsor->name]));
         });
     }
 }

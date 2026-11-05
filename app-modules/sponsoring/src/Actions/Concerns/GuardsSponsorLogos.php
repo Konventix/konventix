@@ -39,7 +39,9 @@ trait GuardsSponsorLogos
                 throw ValidationException::withMessages([$field => __('This file belongs to a different brand.')]);
             }
 
-            $size = $this->media->dimensionsOf($mediaId);
+            // What the library's picker (and the token API's media list) offers:
+            // a gallery or protected image of the brand is not a library picture.
+            $size = $this->media->isLibraryImageOf($mediaId, $brandId) ? $this->media->dimensionsOf($mediaId) : null;
 
             if ($size === null) {
                 throw ValidationException::withMessages([$field => __('A logo must be an image.')]);

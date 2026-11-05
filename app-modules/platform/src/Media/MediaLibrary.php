@@ -292,7 +292,21 @@ class MediaLibrary
 
         // `@`: getimagesizefromstring() raises a notice on bytes that are no
         // image before it answers false, and false is the answer we want.
-        $size = @getimagesizefromstring((string) $disk->get($item->path));
+        // The size sits in the first bytes of every format we store, so a
+        // list of many pictures (the token API's media list, #664) reads a
+        // head, not up to 10 MB each from a remote disk; a file whose size is
+        // not in its head (a JPEG with a large preview first) is read whole.
+        $size = false;
+        $head = $disk->readStream($item->path);
+
+        if (is_resource($head)) {
+            $size = @getimagesizefromstring((string) stream_get_contents($head, 262144));
+            fclose($head);
+        }
+
+        if ($size === false) {
+            $size = @getimagesizefromstring((string) $disk->get($item->path));
+        }
 
         if ($size === false || $size[0] < 1 || $size[1] < 1) {
             return null;

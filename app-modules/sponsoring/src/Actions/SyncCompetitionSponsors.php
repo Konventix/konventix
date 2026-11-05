@@ -8,10 +8,13 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Sponsoring\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Sponsoring\Enums\Permission;
+use Konventix\Sponsoring\Events\SponsoringActionRecorded;
 use Konventix\Sponsoring\Models\CompetitionSponsor;
 use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Models\Sponsor;
@@ -27,8 +30,11 @@ use Konventix\Sponsoring\Models\Sponsor;
  * is locked first so two saves take turns, and the chosen sponsors are
  * locked for the write so a `DeleteSponsor` at the same moment either sees
  * the selection or finds the id gone.
+ *
+ * The `sponsoring.competition-sponsors-saved` audit entry follows the commit (#664), with the
+ * chosen ids in order; a dry run of the token API discards it.
  */
-final class SyncCompetitionSponsors implements AuthorizesRows, AuthorizingAction
+final class SyncCompetitionSponsors implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -82,6 +88,8 @@ final class SyncCompetitionSponsors implements AuthorizesRows, AuthorizingAction
                 $row->brand_id = $summary->brand_id;
                 $row->save();
             }
+
+            AfterCommit::dispatch(new SponsoringActionRecorded('sponsoring.competition-sponsors-saved', $summary->competition_id, $summary->brand_id, ['sponsor_ids' => implode(',', $sponsorIds)]));
         });
     }
 }
