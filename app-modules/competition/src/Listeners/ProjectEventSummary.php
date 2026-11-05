@@ -14,6 +14,7 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 
 /**
@@ -90,11 +91,11 @@ final class ProjectEventSummary
      * the state, so a new event stays null — refused, like the draft it is.
      */
     public function handleLifecycle(
-        EventAnnounced|EventArchived|EventCancelled|EventConcluded|EventPublished|EventStarted|EventUnpublished $event,
+        EventAnnounced|EventArchived|EventCancelled|EventConcluded|EventPublished|EventStarted|EventStartUndone|EventUnpublished $event,
     ): void {
         $this->project($event->eventId, $event->brandId, state: match ($event::class) {
             EventAnnounced::class, EventUnpublished::class => 'announced',
-            EventPublished::class => 'published',
+            EventPublished::class, EventStartUndone::class => 'published',
             EventStarted::class => 'running',
             EventConcluded::class => 'concluded',
             EventCancelled::class => 'cancelled',

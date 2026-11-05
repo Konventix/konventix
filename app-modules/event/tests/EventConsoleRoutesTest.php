@@ -37,6 +37,7 @@ function eventRoutesLifecycleCases(): array
         'publish' => ['publish', 'draft', 'event.publish-event', EventLifecycleState::Published, []],
         'unpublish' => ['unpublish', 'published', 'event.publish-event', EventLifecycleState::Announced, []],
         'start' => ['start', 'published', 'event.publish-event', EventLifecycleState::Running, []],
+        'undo start' => ['undo-start', 'running', 'event.publish-event', EventLifecycleState::Published, []],
         'conclude' => ['conclude', 'running', 'event.publish-event', EventLifecycleState::Concluded, []],
         'cancel' => ['cancel', 'published', 'event.cancel-event', EventLifecycleState::Cancelled, ['reason_code' => 'weather']],
         'archive' => ['archive', 'concluded', 'event.archive-event', EventLifecycleState::Archived, []],
@@ -142,6 +143,7 @@ it('offers only the lifecycle transitions the user may run, and never a reschedu
     $this->withBrand(Brand::factory()->for($operator)->create());
     $draft = Event::factory()->create();
     $published = Event::factory()->published()->create();
+    $running = Event::factory()->running()->create();
     $concluded = Event::factory()->concluded()->create();
 
     $transitions = fn (Event $event): array => $this->actingAs($publisher)
@@ -151,6 +153,8 @@ it('offers only the lifecycle transitions the user may run, and never a reschedu
 
     expect($transitions($draft))->toBe(['announce', 'publish'])
         ->and($transitions($published))->toBe(['start', 'unpublish'])
+        // #672: a running event can take its start back; conclude and cancel stay one-way.
+        ->and($transitions($running))->toBe(['undo-start', 'conclude'])
         ->and($transitions($concluded))->toBe([]);
 
     $everything = eventRoutesUserWith($operator, ['platform.access-admin', 'event.view-events', 'event.publish-event', 'event.cancel-event', 'event.archive-event']);

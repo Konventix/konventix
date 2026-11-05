@@ -35,6 +35,7 @@ export function eventTransitionLabel(transition: string): string {
         publish: trans('Publish'),
         unpublish: trans('Unpublish'),
         start: trans('Start'),
+        'undo-start': trans('Undo start'),
         conclude: trans('Conclude'),
         cancel: trans('Cancel event'),
         archive: trans('Archive'),

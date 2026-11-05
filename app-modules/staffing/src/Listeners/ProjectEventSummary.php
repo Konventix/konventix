@@ -15,6 +15,7 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Staffing\Models\EventSummary;
 
@@ -68,11 +69,11 @@ final class ProjectEventSummary
      * Each of these events is a state rather than carrying one; unpublishing
      * returns an event to `announced`.
      */
-    public function handleLifecycle(EventAnnounced|EventArchived|EventCancelled|EventConcluded|EventPublished|EventStarted|EventUnpublished $event): void
+    public function handleLifecycle(EventAnnounced|EventArchived|EventCancelled|EventConcluded|EventPublished|EventStarted|EventStartUndone|EventUnpublished $event): void
     {
         $this->project($event->eventId, $event->brandId, state: match ($event::class) {
             EventAnnounced::class, EventUnpublished::class => 'announced',
-            EventPublished::class => 'published',
+            EventPublished::class, EventStartUndone::class => 'published',
             EventStarted::class => 'running',
             EventConcluded::class => 'concluded',
             EventCancelled::class => 'cancelled',

@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Inertia\Testing\AssertableInertia;
+use Konventix\Event\Actions\StartEvent;
+use Konventix\Event\Actions\UndoStartEvent;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Brands\BrandContext;
@@ -133,4 +135,27 @@ it('never puts another operator\'s event into an operator\'s cached all-events l
 
     expect($names)->toBe(['Mine'])
         ->and(array_column($stored, 'name'))->toBe(['Mine']);
+});
+
+/**
+ * #672: starting and undoing a start both write the event row, and the row's
+ * observer bumps the console shell's cache for the brand, so the pill never
+ * shows a stale running event for up to the 120 s TTL.
+ */
+it('moves the cached running list at once on a start and on its undo', function (): void {
+    [$operator] = eventsAdminOperator();
+    $brand = Brand::factory()->for($operator)->create();
+    app(BrandContext::class)->set($brand);
+    app(OperatorContext::class)->set($operator);
+    app(ConsoleScope::class)->resolve($operator, null);
+    $event = Event::factory()->published()->create(['name' => 'SX31']);
+    $sources = app(ConsoleEventSources::class);
+
+    expect($sources->runningFor(null))->toBe([]);
+
+    (new StartEvent)->handle($event);
+    expect(array_column($sources->runningFor(null), 'name'))->toBe(['SX31']);
+
+    (new UndoStartEvent)->handle($event->refresh());
+    expect($sources->runningFor(null))->toBe([]);
 });

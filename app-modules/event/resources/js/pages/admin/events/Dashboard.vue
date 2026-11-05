@@ -32,6 +32,7 @@ import { index as posIndex } from '@/routes/admin/events/pos';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
 import { edit as editEventSponsors } from '@/routes/admin/events/sponsors';
 import { index as staffingIndex } from '@/routes/admin/events/staffing';
+import EventTransitionDialog from '../../../components/EventTransitionDialog.vue';
 import { deskLinks } from '../../../lib/deskNavigation';
 import { eventStateLabel, eventTransitionLabel } from '../../../lib/labels';
 
@@ -92,26 +93,36 @@ const props = defineProps<{
 /**
  * The server sends exactly the transitions legal from the current state;
  * each maps to one lifecycle endpoint (one Action each — the guards live
- * there). Cancel additionally asks for a reason code.
+ * there). Nothing is posted from the button itself (#672): it opens
+ * `EventTransitionDialog`, and only that dialog's confirmation sends the one
+ * request. Cancel's reason code is asked there too.
  */
-function runTransition(transition: string): void {
-    const payload: Record<string, string> = {};
+const pending = ref<string | null>(null);
+let posting = false;
 
-    if (transition === 'cancel') {
-        const reason = window.prompt(
-            trans('Reason code for the cancellation:'),
-        );
-
-        if (!reason) {
-            return;
-        }
-
-        payload.reason_code = reason;
+function runTransition(
+    transition: string,
+    payload: Record<string, string>,
+): void {
+    if (posting) {
+        return;
     }
+
+    posting = true;
+    pending.value = null;
 
     router.post(`/admin/events/${props.event.id}/${transition}`, payload, {
         preserveScroll: true,
+        onFinish: () => {
+            posting = false;
+        },
     });
+}
+
+function confirmTransition(payload: { reason_code?: string }): void {
+    if (pending.value !== null) {
+        runTransition(pending.value, payload as Record<string, string>);
+    }
 }
 
 const links = computed(() =>
@@ -220,7 +231,7 @@ function refresh(): void {
                         transition === 'cancel' ? 'destructive' : 'secondary'
                     "
                     size="sm"
-                    @click="runTransition(transition)"
+                    @click="pending = transition"
                 >
                     {{ eventTransitionLabel(transition) }}
                 </Button>
@@ -300,5 +311,12 @@ function refresh(): void {
                 />
             </template>
         </div>
+
+        <EventTransitionDialog
+            :transition="pending"
+            :event="event"
+            @cancel="pending = null"
+            @confirm="confirmTransition"
+        />
     </div>
 </template>

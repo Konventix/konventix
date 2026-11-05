@@ -1059,6 +1059,31 @@ it('serves every operator console screen on seeded data', function () {
 });
 
 /**
+ * #672: the one console route that is a write rather than a screen. A seeded
+ * event is started and its start undone through the real endpoints, as the
+ * operator admin, and the dashboard offers the way back while it runs.
+ */
+it('starts a seeded event and takes the start back from the console', function () {
+    $brand = Brand::query()->firstWhere('slug', 'sxlan');
+    $admin = User::query()->firstWhere('email', 'admin@konventix.test');
+    $event = Event::withoutBrandScope()->where('brand_id', $brand->getKey())->firstOrFail();
+    $event->forceFill(['state' => 'published'])->save();
+
+    $post = fn (string $name) => $this->actingAs($admin)->post(
+        dryRunUrl(app('router')->getRoutes()->getByName($name), ['event' => $event->getKey()], 'admin.localhost'),
+    );
+
+    $post('admin.events.start')->assertRedirect();
+    expect($event->refresh()->state->value)->toBe('running');
+
+    $dashboard = dryRunUrl(app('router')->getRoutes()->getByName('admin.events.show'), ['event' => $event->getKey()], 'admin.localhost');
+    expect(dryRunVisit($this, $admin, $dashboard)->viewData('page')['props']['transitions'])->toContain('undo-start');
+
+    $post('admin.events.undo-start')->assertRedirect();
+    expect($event->refresh()->state->value)->toBe('published');
+});
+
+/**
  * The public site and the account area, once per archetype — these screens
  * are brand-scoped, and a LAN and a fair do not carry the same things.
  */

@@ -116,6 +116,7 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\GameOps\Events\DeploymentDestroyed;
 use Konventix\GameOps\Events\GameCatalogued;
@@ -648,6 +649,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(EventPublished::class, [ProjectEventSummary::class, 'handleLifecycle']);
         Event::listen(EventUnpublished::class, [ProjectEventSummary::class, 'handleLifecycle']);
         Event::listen(EventStarted::class, [ProjectEventSummary::class, 'handleLifecycle']);
+        Event::listen(EventStartUndone::class, [ProjectEventSummary::class, 'handleLifecycle']);
         Event::listen(EventConcluded::class, [ProjectEventSummary::class, 'handleLifecycle']);
         Event::listen(EventCancelled::class, [ProjectEventSummary::class, 'handleLifecycle']);
         Event::listen(EventArchived::class, [ProjectEventSummary::class, 'handleLifecycle']);

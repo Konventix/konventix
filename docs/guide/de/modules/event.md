@@ -35,7 +35,9 @@ Eine Veranstaltung ist der Termin, auf den bei euch alles hinausläuft: mit Name
 
 **Durch die Veranstaltung führen**
 
-Zum Beginn **Starten**, danach **Abschließen**, später **Archivieren**. Die Übersicht zeigt nur die Knöpfe, die im aktuellen Status möglich sind und die deine Rolle erlaubt. **Veranstaltung absagen** fragt nach einem Grundcode.
+Zum Beginn **Starten**, danach **Abschließen**, später **Archivieren**. Die Übersicht zeigt nur die Knöpfe, die im aktuellen Status möglich sind und die deine Rolle erlaubt. Jeder Wechsel öffnet erst einen Dialog, der die Veranstaltung, ihr Datum und die Folgen nennt; der Fokus liegt auf **Abbrechen**, ein versehentliches Enter oder ein zweiter Klick löst also nichts aus. Bei **Abschließen**, **Veranstaltung absagen** und **Archivieren** musst du zusätzlich den Namen der Veranstaltung eintippen (Groß- und Kleinschreibung und Leerzeichen am Rand zählen nicht); **Veranstaltung absagen** fragt dort auch nach dem Grundcode. Liegt der Beginn beim **Starten** mehr als einen Tag entfernt, warnt der Dialog mit dem Datum auf der Uhr der Veranstaltung („beginnt am 20. November, in 15 Tagen“); die Warnung hindert dich nicht, absichtlich früher zu starten. Kein Wechsel verschickt eine Mail.
+
+Ein versehentlicher Start lässt sich mit **Start zurücknehmen** (bei **Läuft**) zurücknehmen: Die Veranstaltung ist wieder **Veröffentlicht**, bereits erfasste Check-ins bleiben. **Abschließen**, **Absagen** und **Archivieren** lassen sich nicht zurücknehmen.
 
 **Einen Veranstaltungsort pflegen**
 
