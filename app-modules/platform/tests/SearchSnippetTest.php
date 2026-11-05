@@ -78,3 +78,23 @@ it('builds a tsquery that every word-only term survives, a half-typed last word 
     expect($bindings)->toBe(['zebra stripes ', 'pin'])
         ->and($sql)->toContain(':*');
 });
+
+it('prefers a word that starts with the term over an earlier hit inside a word, and counts characters, not bytes', function (): void {
+    $text = str_repeat('Ünïcödé ', 30).'banana bar anabel';
+
+    expect(Snippet::around($text, 'ana', 10))->toContain('anabel')
+        ->and(Snippet::around('Rhabarber und Barbara', 'bar', 400))->toBe('Rhabarber und Barbara')
+        ->and(Snippet::around(str_repeat('Ünï ', 80).'x banana', 'nan', 5))->toContain('banana');
+});
+
+it('scans a long text with the term only inside words in linear time', function (): void {
+    // "ana" is never at the start of a word here: the old scan stepped from hit
+    // to hit and re-counted the text each time (0.45 s per row at this size).
+    $text = str_repeat('banana ', 2900);
+
+    $started = microtime(true);
+    $snippet = Snippet::around($text, 'ana');
+    $took = microtime(true) - $started;
+
+    expect($snippet)->toContain('banana')->and($took)->toBeLessThan(0.15);
+});

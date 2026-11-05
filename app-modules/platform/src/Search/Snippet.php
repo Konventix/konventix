@@ -137,17 +137,14 @@ final class Snippet
      */
     private static function findWord(string $folded, string $word): ?int
     {
-        $offset = 0;
-        $length = mb_strlen($folded);
+        // One pass with a look-behind. Stepping `mb_strpos()` from hit to hit
+        // and cutting out the character before each re-counts the text from
+        // its start every time: a term that occurs only inside words, over
+        // 20,000 characters, took half a second per row.
+        $matched = preg_match('/(?<![\p{L}\p{N}])'.preg_quote($word, '/').'/u', $folded, $match, PREG_OFFSET_CAPTURE);
 
-        while ($offset < $length && ($at = mb_strpos($folded, $word, $offset)) !== false) {
-            $before = $at === 0 ? ' ' : mb_substr($folded, $at - 1, 1);
-
-            if (preg_match('/[\p{L}\p{N}]/u', $before) !== 1) {
-                return $at;
-            }
-
-            $offset = $at + 1;
+        if ($matched === 1) {
+            return mb_strlen(substr($folded, 0, $match[0][1]));
         }
 
         $inside = mb_strpos($folded, $word);
