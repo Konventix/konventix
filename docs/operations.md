@@ -1653,18 +1653,26 @@ before the doors open, nobody told. A person put on a shift lands on the list
 by themselves. Reading takes `staffing.view-roster`, writing
 `staffing.manage-assignments`.
 
-**After deploying 0.40.0, run the crew data migration, in either order.** Both
-commands are idempotent, safe to interrupt, say what they would do with
+**After deploying 0.40.0, run the crew data migration, the ticket command first.**
+Both commands are idempotent, safe to interrupt, say what they would do with
 `--dry-run` (the real numbers, nothing written), send nothing to anybody and
 delete nothing. Run the dry runs first and read the numbers.
 
 ```
-vendor/bin/sail artisan staffing:backfill-crew-list --dry-run
 vendor/bin/sail artisan admission:normalize-crew-tickets --dry-run
-# then, without --dry-run (optionally --brand=<id> --event=<id> --chunk=<n>)
+vendor/bin/sail artisan staffing:backfill-crew-list --dry-run
+# then, without --dry-run and in this order (optionally --brand=<id> --event=<id> --chunk=<n>)
 ```
 
-`staffing:backfill-crew-list` turns every accepted or completed assignment into
+**The order matters for what you get to see, not for the result.** For an event
+that is not over, the backfill tells Admission about each person, and Admission
+collapses their duplicates on the spot, without a word in the backfill's output
+(seen on staging, 2026-11-05: the backfill revoked the one duplicate, and its
+dry run had not counted it). Only the ticket command names a revoked duplicate
+that held a tournament lock and warns about check-ins on duplicates, so let it do
+the revoking.
+
+`staffing:backfill-crew-list` turns every accepted assignment into
 a list row with a cell per team (released and declined ones make nobody crew)
 and, for events that are not over, tells Admission so. `admission:normalize-crew-tickets`
 clears the windows #134 gave crew tickets and, for a person with several crew
