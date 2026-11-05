@@ -39,7 +39,12 @@ import {
     toLocalDateTimeInput,
 } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
-import { lane, revoke, store } from '@/routes/admin/events/entrance/devices';
+import {
+    lane,
+    lock,
+    revoke,
+    store,
+} from '@/routes/admin/events/entrance/devices';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 import {
     lanePayload,
@@ -59,6 +64,12 @@ type Issued = Konventix.Admission.Data.IssuedDevicePairingData;
  * A device may stand on one lane of its checkpoint (#655, D-BDG-13), chosen
  * when it is added and changeable on the row; only that checkpoint's lanes
  * are offered.
+ *
+ * Each device can carry a PIN lock for its door app (#657, D-LCK-01): set,
+ * changed or removed in a dialog, together with the idle time. The PIN is
+ * checked on the tablet itself, offline, so the dialog says it is a barrier
+ * against accidents and casual misuse and not strong security (D-LCK-02);
+ * the server never sends the PIN or its hash back.
  *
  * The pairing token reaches this page once, in `issued`; closing the dialog
  * reloads that prop away, so the token is gone from the page too. No
@@ -93,6 +104,61 @@ const form = useForm<{
 });
 
 const revokeForm = useForm({});
+
+/** The idle times the door offers; 0 = it only locks with the button. */
+const IDLE_CHOICES = [0, 1, 5, 15];
+
+const lockRow = ref<Row | null>(null);
+const lockForm = useForm<{
+    pin: string;
+    removePin: boolean;
+    idleMinutes: number;
+}>({ pin: '', removePin: false, idleMinutes: 5 });
+
+function openLock(row: Row): void {
+    lockForm.reset();
+    lockForm.clearErrors();
+    lockForm.idleMinutes = row.lockIdleMinutes;
+    lockRow.value = row;
+}
+
+function submitLock(removePin = false): void {
+    const row = lockRow.value;
+
+    if (row === null) {
+        return;
+    }
+
+    lockForm
+        .transform((data) => ({
+            ...data,
+            removePin,
+            pin: removePin ? '' : data.pin,
+        }))
+        .put(lock({ event: props.tabs.eventId, device: row.id }).url, {
+            preserveScroll: true,
+            onSuccess: () => {
+                lockRow.value = null;
+                lockForm.reset();
+            },
+        });
+}
+
+function idleLabel(minutes: number): string {
+    return minutes === 0
+        ? trans('Never')
+        : trans(':count minute(s)', { count: String(minutes) });
+}
+
+function lockSummary(row: Row): string {
+    if (row.status === 'revoked') {
+        return '—';
+    }
+
+    return row.hasLockPin
+        ? `${trans('PIN set')} · ${idleLabel(row.lockIdleMinutes)}`
+        : trans('No PIN');
+}
 
 watch(
     () => props.issued,
@@ -152,6 +218,10 @@ function deviceActions(row: Row): RowAction[] {
     }
 
     return [
+        {
+            label: trans('PIN lock…'),
+            onSelect: () => openLock(row),
+        },
         {
             label: trans('Revoke'),
             destructive: true,
@@ -236,6 +306,7 @@ function statusLabel(status: Row['status']): string {
                     <TableHead>{{ $t('Label') }}</TableHead>
                     <TableHead>{{ $t('Checkpoint') }}</TableHead>
                     <TableHead>{{ $t('Lane') }}</TableHead>
+                    <TableHead>{{ $t('PIN lock') }}</TableHead>
                     <TableHead>{{ $t('Status') }}</TableHead>
                     <TableHead>{{ $t('Last seen') }}</TableHead>
                     <TableHead>{{ $t('Valid until') }}</TableHead>
@@ -280,6 +351,9 @@ function statusLabel(status: Row['status']): string {
                             </option>
                         </NativeSelect>
                         <span v-else>{{ row.laneName ?? '—' }}</span>
+                    </TableCell>
+                    <TableCell data-test="device-lock-cell">
+                        {{ lockSummary(row) }}
                     </TableCell>
                     <TableCell :class="statusClass(row.status)">
                         {{ statusLabel(row.status) }}
@@ -418,6 +492,117 @@ function statusLabel(status: Row['status']): string {
                         </Button>
                         <Button type="submit" :disabled="form.processing">
                             {{ $t('Create device') }}
+                        </Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+
+        <!-- PIN lock (#657) -->
+        <Dialog
+            :open="lockRow !== null"
+            @update:open="(open: boolean) => !open && (lockRow = null)"
+        >
+            <DialogContent v-if="lockRow">
+                <DialogHeader>
+                    <DialogTitle>
+                        {{ $t('PIN lock: :device', { device: lockRow.label }) }}
+                    </DialogTitle>
+                    <DialogDescription>
+                        {{
+                            $t(
+                                'With a PIN the door app locks after the idle time and with its Lock button. Nothing works until the PIN is entered, so everyone working this door needs it.',
+                            )
+                        }}
+                    </DialogDescription>
+                </DialogHeader>
+                <form
+                    class="flex flex-col gap-4"
+                    novalidate
+                    @submit.prevent="submitLock(false)"
+                >
+                    <p
+                        class="rounded-lg border border-border bg-subtle px-3 py-2 text-sm text-text-muted"
+                    >
+                        {{
+                            $t(
+                                'The tablet checks the PIN itself, also offline. That keeps accidents and casual misuse away; it is not strong security.',
+                            )
+                        }}
+                    </p>
+                    <div class="grid gap-2">
+                        <Label for="device-lock-pin">
+                            {{
+                                lockRow.hasLockPin
+                                    ? $t(
+                                          'New PIN (empty keeps the current one)',
+                                      )
+                                    : $t('PIN (4 to 8 digits)')
+                            }}
+                        </Label>
+                        <Input
+                            id="device-lock-pin"
+                            v-model="lockForm.pin"
+                            type="password"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            maxlength="8"
+                            autocomplete="off"
+                            data-test="device-lock-pin"
+                        />
+                        <InputError :message="lockForm.errors.pin" />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="device-lock-idle">{{
+                            $t('Lock after being idle for')
+                        }}</Label>
+                        <NativeSelect
+                            id="device-lock-idle"
+                            v-model="lockForm.idleMinutes"
+                            data-test="device-lock-idle"
+                        >
+                            <option
+                                v-for="minutes in IDLE_CHOICES"
+                                :key="minutes"
+                                :value="minutes"
+                            >
+                                {{ idleLabel(minutes) }}
+                            </option>
+                        </NativeSelect>
+                        <InputError :message="lockForm.errors.idleMinutes" />
+                    </div>
+                    <p class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'Changes reach the door with its next sync; a door that is offline keeps the old PIN. If the PIN is forgotten, set a new one or remove it here: the door unlocks itself once it has synced.',
+                            )
+                        }}
+                    </p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            :disabled="lockForm.processing"
+                            @click="lockRow = null"
+                        >
+                            {{ $t('Cancel') }}
+                        </Button>
+                        <Button
+                            v-if="lockRow.hasLockPin"
+                            type="button"
+                            variant="secondary"
+                            :disabled="lockForm.processing"
+                            data-test="device-lock-remove"
+                            @click="submitLock(true)"
+                        >
+                            {{ $t('Remove PIN') }}
+                        </Button>
+                        <Button
+                            type="submit"
+                            :disabled="lockForm.processing"
+                            data-test="device-lock-save"
+                        >
+                            {{ $t('Save') }}
                         </Button>
                     </div>
                 </form>

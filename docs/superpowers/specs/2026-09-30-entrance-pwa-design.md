@@ -28,7 +28,7 @@ verification in TypeScript, delta feed, idempotent batch sync). Door staff canno
 | # | Decision |
 |---|---|
 | D-ENT-01 | Pairing is **console-side only**: the console creates a device and shows its token once as a QR; the tablet scans it. No login or pairing from a session on the device. |
-| D-ENT-02 | Authentication stays **device-only**. Who operates the device is a **name tag** for audit, chosen from the event's crew list or typed as free text, changed in two steps (tap, confirm). No PIN, no personal login. |
+| D-ENT-02 | Authentication stays **device-only**. Who operates the device is a **name tag** for audit, chosen from the event's crew list or typed as free text, changed in two steps (tap, confirm). No personal login. *(Amended 2026-11-05, #657: "no PIN" meant no per-person PIN. A shared PIN lock for the door app is added per device, D-LCK-01 … D-LCK-10: the tablet checks it offline, it is a barrier against accidents and casual misuse, and it does not change who operates the device.)* |
 | D-ENT-03 | #98/#99 get their UX: camera scan, check-in **and** check-out, undo, manual search as fallback, traffic-light verdict readable from two metres, event-wide checks. |
 | D-ENT-04 | **Search is online** (option A): the device asks the server; attendee names appear on screen only and are never stored on the device. Offline, search matches only ticket codes from the device's own scan history. A full offline attendee list (ADR-0033 option B) stays rejected. |
 | D-ENT-05 | **Event-wide door checks**: one list per event, each check with a label and a scope, `first_entry` (wristband, deposit) or `every_entry`. Answered like ADR-0066 checks; "not done" is recorded and still admits. |

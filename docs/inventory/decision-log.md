@@ -832,6 +832,31 @@ said "the failed one gets no new jobs while another is reachable"; the build
 holds the label at its set instead, with one exception: an online all-lanes
 printer of the checkpoint takes over from an offline lane printer).
 
+## Round 25 — the door app's own PIN lock (2026-11-05, operator)
+
+Source: GitLab #657, decided by the operator on 2026-11-05 after a field test on
+a Galaxy Tab A6. Door tablets run unattended and pass through many hands. The
+door app gets its own lock screen. D-LCK-01 … D-LCK-04 are the operator's
+decisions; D-LCK-05 … D-LCK-10 are the defaults taken for the build and are open
+to revision. Not in 0.39.1 (frozen); it ships in a later release.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-LCK-01 | What is locked | **Everything.** A full lock screen: nothing in the door app works until the PIN is entered. Everyone working the door knows the PIN. Leaving the browser is not preventable by a web app; the tablet's screen pinning covers that. | #657 |
+| D-LCK-02 | How strong | **A barrier against accidents and casual misuse, not strong security.** The tablet checks the PIN itself, offline, so whoever holds the tablet also holds the salt and the hash. Console, guide and lock screen say so and do not claim more. | #657 |
+| D-LCK-03 | Where the PIN lives | **Per device, set in the console** on the Devices tab. The server stores only a random salt, an iteration count and a PBKDF2-HMAC-SHA256 hash (100 000 rounds, chosen to stay at or under about a second on a 2016 tablet), never the PIN. They travel to the device in the authenticated delta (`lock`), so a later change of the count works. Older door clients ignore the key. Neither PIN nor hash is logged or audited. | #657 |
+| D-LCK-04 | Triggers | **A lock button on the scan screen and the idle time.** | #657 |
+| D-LCK-05 | Optional, shape and idle time | **The PIN is optional per device;** without one there is no lock button and the door never locks. 4 to 8 digits. Idle time per device next to the PIN: off, 1, 5 or 15 minutes, default 5. A touch, a key or a scan counts as activity. | #657 |
+| D-LCK-06 | Authorization and audit | **Like the Devices tab's other actions** (`manage-checkpoints`); setting, changing, removing the PIN or changing the idle time is audited (`admission.entrance-device.lock-changed`) without the PIN, salt or hash. | #657 |
+| D-LCK-07 | Console changes reach the door | **At its next sync.** A removed PIN unlocks the door by itself, a changed PIN applies from then on, an offline door keeps the old PIN. That is also the answer to a forgotten PIN: change or remove it in the console. | #657 |
+| D-LCK-08 | While locked | **Camera rests, keyboard-wedge input is ignored (a scanner's burst on the lock screen is thrown away, not counted as a try), no sheet, search, undo, reset or update is reachable.** Background sync keeps running, so queued scans upload and PIN changes arrive. | #657 |
+| D-LCK-09 | Persistence and wrong tries | **The locked state is kept in the door's IndexedDB** and survives a reload, a browser restart and the update reload. The wipe (revocation, Reset device) clears it; the pairing screen is never locked. **After 5 wrong tries a 30-second wait,** persisted; the count starts again after the wait. | #657 |
+| D-LCK-10 | No secure context | **If a PIN is configured but `crypto.subtle` is missing (a page that is not HTTPS or localhost), the door behaves as if it had no lock** and says so on the scan screen. Chosen so that staff can never be locked out for good by something they cannot fix at the door. A door locked before it lost `crypto.subtle` unlocks. | #657 |
+
+ADR-0033 and the entrance PWA design carry short amendments (D-ENT-02 said "no
+PIN" about who operates the device; the lock is a shared device lock, not a
+personal login).
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

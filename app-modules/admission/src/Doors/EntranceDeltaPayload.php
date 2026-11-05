@@ -67,6 +67,9 @@ final class EntranceDeltaPayload
                 EventDoorCheckData::ofProfile($profile),
             ),
             'crew' => EventCrew::for($device->brand_id, $checkpoint->event_id),
+            // The door's own PIN lock (#657): null removes it. A door older
+            // than the lock ignores the key.
+            'lock' => $device->lockPayload(),
         ];
     }
 

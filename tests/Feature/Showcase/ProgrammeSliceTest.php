@@ -797,11 +797,17 @@ it('rolls the live edition over: a fresh programme, news and shoutbox, and the t
     $next = Event::query()->where('slug', 'like', ShowcaseStage::LIVE_SLUG_PREFIX.'%')->orderByDesc('starts_at')->first();
     $prefix = 'live-'.CarbonImmutable::instance($next->startsAtInstant())->setTimezone('Europe/Berlin')->format('Ymd');
 
+    // Only what the seed guarantees, as in the now-and-next test above: which
+    // title runs depends on the hour (from 12:00 to 12:30 "Mittagspause" began
+    // after the anchor, which starts half an hour before the current half hour).
+    $nowAndNext = app(NowNext::class)->forEvent($next->getKey(), $next->brand_id, now()->setTimezone('Europe/Berlin'), $next->slug);
+
     expect($exitCode)->toBe(0)
         ->and($next->getKey())->not->toBe($previous->getKey())
         // The new edition has its own programme, now and next included.
         ->and(AgendaItem::query()->where('event_id', $next->getKey())->count())->toBe(19)
-        ->and(app(NowNext::class)->forEvent($next->getKey(), $next->brand_id, now()->setTimezone('Europe/Berlin'), $next->slug)['now']?->title)->toBe('Offenes Spielen und Setup-Rundgang')
+        ->and($nowAndNext['now'])->not->toBeNull()
+        ->and($nowAndNext['next'])->not->toBeNull()
         // Its news carry the new date in their slug, so nothing collides with the old edition's.
         ->and(ContentEntry::query()->whereIn('slug', ["{$prefix}-willkommen", "{$prefix}-dringend-halbfinale"])->count())->toBe(2)
         ->and(Gallery::query()->where('slug', "{$prefix}-eindruecke")->exists())->toBeTrue()

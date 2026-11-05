@@ -171,6 +171,8 @@ declare namespace Konventix {
                 readonly expiresAt: string | null;
                 readonly createdByName: string | null;
                 readonly createdAt: string;
+                readonly hasLockPin: boolean;
+                readonly lockIdleMinutes: number;
             };
             export type EntranceOwedCheckData = {
                 readonly key: string;
@@ -304,6 +306,11 @@ declare namespace Konventix {
             };
             export type SaveLaneData = {
                 readonly name: string;
+            };
+            export type SetDeviceLockData = {
+                readonly pin: string | null;
+                readonly removePin: boolean;
+                readonly idleMinutes: number;
             };
             export type StationData = {
                 readonly id: string;

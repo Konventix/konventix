@@ -32,6 +32,10 @@ final class EntranceDeviceRowData extends Data
         public readonly ?string $expiresAt,
         public readonly ?string $createdByName,
         public readonly string $createdAt,
+        /** Whether the door has a PIN lock (#657); the PIN, its salt and its hash never leave the server. */
+        public readonly bool $hasLockPin = false,
+        /** Minutes of idleness before the door locks itself; 0 is never. */
+        public readonly int $lockIdleMinutes = 5,
     ) {}
 
     public static function ofDevice(EntranceDevice $device, ?string $checkpointName, ?string $createdByName, CarbonInterface $now, ?string $laneName = null): self
@@ -54,6 +58,8 @@ final class EntranceDeviceRowData extends Data
             expiresAt: $device->expires_at?->toIso8601String(),
             createdByName: $createdByName,
             createdAt: $device->created_at?->toIso8601String() ?? $now->toIso8601String(),
+            hasLockPin: $device->hasLockPin(),
+            lockIdleMinutes: $device->lock_idle_minutes,
         );
     }
 }

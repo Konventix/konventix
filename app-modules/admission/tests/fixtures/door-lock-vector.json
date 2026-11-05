@@ -1,0 +1,17 @@
+{
+    "note": "Shared by Pest (DeviceLockHashTest) and vitest (doorLock.test.ts): PBKDF2-HMAC-SHA256, 32 bytes, salt as hex-decoded bytes, PIN as UTF-8 digits. Do not edit one side.",
+    "vectors": [
+        {
+            "pin": "123456",
+            "salt": "000102030405060708090a0b0c0d0e0f",
+            "iterations": 1000,
+            "hash": "6e3849111be8d3070634220666e93c55dbfd75e923f34d35716805464c0a7eaf"
+        },
+        {
+            "pin": "0042",
+            "salt": "ffeeddccbbaa99887766554433221100",
+            "iterations": 100000,
+            "hash": "4c7ac20d90ab0a62099a607ea695ea9031a7b41780036a59ab80d7eac4b7235b"
+        }
+    ]
+}

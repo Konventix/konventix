@@ -3,12 +3,14 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { unlockAudio } from './lib/feedback';
 import { useAppUpdate } from './lib/useAppUpdate';
 import { useDoorLists } from './lib/useDoorLists';
+import { useDoorLock } from './lib/useDoorLock';
 import { useDoorPickup } from './lib/useDoorPickup';
 import { useDoorSearch } from './lib/useDoorSearch';
 import { useDoorSession } from './lib/useDoorSession';
 import { useDoorUndo } from './lib/useDoorUndo';
 import { useResetDevice } from './lib/useResetDevice';
 import { useScanPipeline } from './lib/useScanPipeline';
+import LockScreen from './screens/LockScreen.vue';
 import NameTagSheet from './screens/NameTagSheet.vue';
 import PairingScreen from './screens/PairingScreen.vue';
 import PickupSheet from './screens/PickupSheet.vue';
@@ -46,6 +48,9 @@ const pickup = useDoorPickup(pipeline, lists);
 const { onUndo } = useDoorUndo(session, pipeline, lists);
 const reset = useResetDevice(session);
 const appUpdate = useAppUpdate(session);
+const doorLock = useDoorLock(session);
+const lockWrong = ref(false);
+const isLocked = doorLock.locked;
 const { crew, nameTag, nameTagOpen } = lists;
 
 const {
@@ -96,6 +101,37 @@ const screen = computed<'pairing' | 'name' | 'scan'>(() => {
     return nameTag.value === null ? 'name' : 'scan';
 });
 
+/**
+ * The PIN lock (#657): every way into the door goes through here, so a code
+ * that arrives while it is locked (a late camera frame, a wedge burst) is
+ * dropped, and one that is accepted counts as activity for the idle timer.
+ */
+function onCodeUnlocked(code: string): void {
+    if (doorLock.locked.value) {
+        return;
+    }
+
+    doorLock.touch();
+    void onCode(code);
+}
+
+function onOverlayCodeUnlocked(code: string): void {
+    if (doorLock.locked.value) {
+        return;
+    }
+
+    doorLock.touch();
+    void onOverlayCode(code);
+}
+
+async function onUnlock(pin: string): Promise<void> {
+    lockWrong.value = false;
+
+    const result = await doorLock.submit(pin);
+
+    lockWrong.value = result === 'wrong' || result === 'wait';
+}
+
 /** The operator's own pairing (camera or paste field): a real tap, so audio may start. */
 function onPairRequested(token: string): void {
     unlockAudio();
@@ -114,10 +150,12 @@ onMounted(async () => {
     });
     await pipeline.loadSound();
     await session.start();
+    doorLock.start();
 });
 
 onUnmounted(() => {
     document.removeEventListener('pointerdown', unlockOnFirstTouch);
+    doorLock.stop();
     session.stop();
 });
 </script>
@@ -127,7 +165,7 @@ onUnmounted(() => {
         <!-- In flow above every screen, so it never covers the top bar (reset
              button) or the verdict; the scan screen shrinks by its height. -->
         <div
-            v-if="ready && appUpdate.updateAvailable.value"
+            v-if="ready && !isLocked && appUpdate.updateAvailable.value"
             class="update"
             role="status"
             data-test="update-banner"
@@ -173,13 +211,17 @@ onUnmounted(() => {
                 :queued="pendingCount"
                 :rejected-unseen="rejectedUnseen"
                 :rejected-total="rejected.length"
-                :sheet-open="rejectedOpen || reset.open.value"
+                :sheet-open="rejectedOpen || reset.open.value || isLocked"
                 :verdict="verdict"
                 :sound-on="soundOn"
-                :overlay-open="overlayOpen || reset.open.value"
+                :overlay-open="overlayOpen || reset.open.value || isLocked"
                 :history="scanHistory"
+                :locked="isLocked"
+                :lock-available="doorLock.canLock.value"
+                :lock-unavailable="doorLock.unavailable.value"
+                @lock="doorLock.lock"
                 @undo="(id, settled) => void onUndo(id).then(settled)"
-                @code="onCode"
+                @code="onCodeUnlocked"
                 @open-rejected="openRejected"
                 @toggle-sound="toggleSound"
                 @open-reset="reset.openDialog"
@@ -222,7 +264,7 @@ onUnmounted(() => {
                 </template>
             </ScanScreen>
             <NameTagSheet
-                v-if="screen === 'name' || nameTagOpen"
+                v-if="(screen === 'name' || nameTagOpen) && !isLocked"
                 :crew="crew"
                 :current="nameTag"
                 :required="screen === 'name'"
@@ -230,7 +272,7 @@ onUnmounted(() => {
                 @close="lists.closeNameTag"
             />
             <SearchSheet
-                v-if="searchOpen && screen === 'scan'"
+                v-if="searchOpen && screen === 'scan' && !isLocked"
                 :api="api"
                 :online="syncState !== 'offline'"
                 :operator="search.operatorTag.value"
@@ -242,7 +284,7 @@ onUnmounted(() => {
                 @device-rejected="session.handleRevoked"
             />
             <PickupSheet
-                v-if="pickupOpen && screen === 'scan'"
+                v-if="pickupOpen && screen === 'scan' && !isLocked"
                 :api="api"
                 :online="syncState !== 'offline'"
                 :operator="pickup.operatorTag.value"
@@ -254,7 +296,7 @@ onUnmounted(() => {
             <!-- The click reaches the overlay's own handler too (fallthrough):
                  the first tap on any verdict unlocks the audio context. -->
             <VerdictOverlay
-                v-if="verdict && screen === 'scan'"
+                v-if="verdict && screen === 'scan' && !isLocked"
                 :key="verdict.clientScanId"
                 :verdict="verdict"
                 :answers="answers"
@@ -262,10 +304,10 @@ onUnmounted(() => {
                 @answer="answerCheck"
                 @continue="closeVerdict"
                 @close="closeVerdict"
-                @code="onOverlayCode"
+                @code="onOverlayCodeUnlocked"
             />
             <ResetDeviceSheet
-                v-if="reset.open.value && screen === 'scan'"
+                v-if="reset.open.value && screen === 'scan' && !isLocked"
                 :unsynced="reset.unsynced.value"
                 :syncing="reset.syncing.value"
                 :busy="reset.busy.value"
@@ -276,9 +318,17 @@ onUnmounted(() => {
                 @close="reset.close"
             />
             <RejectedList
-                v-if="rejectedOpen && screen === 'scan'"
+                v-if="rejectedOpen && screen === 'scan' && !isLocked"
                 :items="rejected"
                 @close="closeRejected"
+            />
+            <!-- Last, and above every sheet: nothing behind it is reachable (#657). -->
+            <LockScreen
+                v-if="isLocked && screen !== 'pairing'"
+                :busy="doorLock.checking.value"
+                :wait-seconds="doorLock.waitSeconds.value"
+                :wrong="lockWrong"
+                @submit="onUnlock"
             />
         </template>
     </div>

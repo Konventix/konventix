@@ -42,6 +42,20 @@ Einlass regelt, wer vor Ort sein darf. Aus jeder bestätigten Anmeldung entstehe
 2. Reiter **Geräte**, **Gerät hinzufügen**: **Bezeichnung**, **Kontrollpunkt**, **Gültig bis**, **Gerät anlegen**. Den Kopplungscode scannst du mit dem Tablet; er wird nur einmal gezeigt.
 3. Im Reiter **Einlassprüfungen** legst du Fragen für alle Gäste fest.
 
+**Die Tür-App mit einer PIN sperren**
+
+Ein Gerät kann für seine Tür-App eine PIN-Sperre bekommen, gedacht für Tablets, die unbeaufsichtigt stehen oder durch viele Hände gehen.
+
+1. In **Einlass**, Reiter **Geräte**, das Menü der Zeile öffnen und **PIN-Sperre …** wählen.
+2. Eine **PIN** aus 4 bis 8 Ziffern eingeben und die Leerlaufzeit wählen (**Nie**, 1, 5 oder 15 Minuten, standardmäßig 5). **Speichern**. Ohne PIN hat das Gerät gar keine Sperre.
+3. Auf dem Tablet erscheint im Scan-Bildschirm der Knopf **Einlass sperren**, und der Einlass sperrt sich selbst, wenn für die Leerlaufzeit niemand etwas berührt, tippt oder scannt. Ein gesperrter Einlass zeigt nur das PIN-Feld: keine Kamera, keine Suche, keine Scanner-Eingabe. Die Synchronisierung läuft weiter, wartende Scans werden also noch hochgeladen.
+
+- **Alle, die an diesem Einlass arbeiten, brauchen die PIN.** Es gibt eine PIN pro Gerät, nicht pro Person.
+- Nach 5 falschen Eingaben wartet das PIN-Feld 30 Sekunden. Die Sperre bleibt nach einem Neuladen oder einem Neustart des Browsers bestehen.
+- **PIN vergessen:** Im selben Dialog eine neue PIN setzen oder **PIN entfernen** wählen. Der Einlass übernimmt das bei der nächsten Synchronisierung; eine entfernte PIN entsperrt den Einlass von selbst. Ein Tablet ohne Verbindung behält bis dahin die alte PIN.
+- Das Tablet prüft die PIN selbst, auch offline. Das hält Versehen und gelegentliche Fehlbedienung fern, ist aber **kein starker Schutz**: Wer entschlossen ist und das Tablet in der Hand hat, kommt daran vorbei. Auch das Verlassen des Browsers kann die App nicht verhindern; dafür gibt es die Bildschirmfixierung des Tablets.
+- Die PIN-Sperre setzt voraus, dass die Tür-App über HTTPS geöffnet wird (wie im normalen Betrieb). Auf einer nicht gesicherten Seite kann sie die PIN nicht prüfen; der Einlass arbeitet dann ungesperrt und sagt das im Scan-Bildschirm.
+
 **Von Hand einchecken**
 
 In **Einlass** der Reiter **Check-in**: Ticket scannen oder per Name, E-Mail oder Ticketnummer suchen. Dasselbe geht in der Liste **Teilnehmende** mit **Einchecken** und **Auschecken**; dort gibt es auch **Als CSV exportieren** und **Liste drucken**.

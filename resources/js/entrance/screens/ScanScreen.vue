@@ -43,6 +43,15 @@ const props = defineProps<{
     overlayOpen: boolean;
     /** The device's scan history: the undo strip offers its newest check-in. */
     history: ScanHistoryEntry[];
+    /**
+     * The PIN lock is on (#657): the camera rests, the wedge input is ignored
+     * and nothing behind the lock screen can be reached or focused.
+     */
+    locked?: boolean;
+    /** The device has a PIN lock that works: the lock button is offered. */
+    lockAvailable?: boolean;
+    /** A PIN is configured but this page cannot check it (no secure context). */
+    lockUnavailable?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -51,6 +60,7 @@ const emit = defineEmits<{
     'open-rejected': [];
     'toggle-sound': [];
     'open-reset': [];
+    lock: [];
     /** `settled(true)` once the undo is recorded; the strip confirms only then. */
     undo: [clientScanId: string, settled: (ok: boolean) => void];
 }>();
@@ -77,6 +87,13 @@ const wedgeDeduper = createDeduper();
 
 function focusWedge(): void {
     wedge.value?.focus({ preventScroll: true });
+}
+
+function onCode(code: string): void {
+    // A frame decoded just as the lock came down must not become a scan.
+    if (!props.locked) {
+        emit('code', code);
+    }
 }
 
 function onWedgeBlur(event: FocusEvent): void {
@@ -111,6 +128,10 @@ function submitWedge(): void {
 
     if (wedge.value !== null) {
         wedge.value.value = '';
+    }
+
+    if (props.locked) {
+        return;
     }
 
     if (value !== '' && wedgeDeduper.accept(value)) {
@@ -262,7 +283,12 @@ watch(
 </script>
 
 <template>
-    <section ref="section" class="scan">
+    <section
+        ref="section"
+        class="scan"
+        :inert="locked ? true : undefined"
+        :aria-hidden="locked ? 'true' : undefined"
+    >
         <header class="top">
             <div class="where">
                 <strong class="event">{{ eventName }}</strong>
@@ -320,6 +346,24 @@ watch(
             >
                 {{ $t('Camera') }}
             </button>
+            <span
+                v-if="lockUnavailable"
+                class="queued"
+                data-test="lock-unavailable"
+            >
+                {{
+                    $t('PIN lock unavailable: this page is not secure (HTTPS).')
+                }}
+            </span>
+            <button
+                v-if="lockAvailable"
+                type="button"
+                class="chip"
+                data-test="lock-button"
+                @click="emit('lock')"
+            >
+                {{ $t('Lock door') }}
+            </button>
             <button
                 type="button"
                 class="chip"
@@ -334,9 +378,9 @@ watch(
             <CameraView
                 :key="cameraKey"
                 ref="camera"
-                :active="!sheetOpen && !pickerOpen"
+                :active="!sheetOpen && !pickerOpen && !locked"
                 :camera-id="chosenCamera"
-                @code="emit('code', $event)"
+                @code="onCode"
                 @ready="onCameraReady"
                 @error="onCameraError"
             />
