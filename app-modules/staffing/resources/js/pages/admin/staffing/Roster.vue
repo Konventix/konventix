@@ -229,6 +229,8 @@ function applyFilters(next: Partial<RosterFilters>): void {
             :open="editing !== null"
             :shift="editing === 'new' ? null : editing"
             :roster="roster"
+            :shown-day-id="filters.day"
+            :shown-team-id="filters.team"
             @update:open="
                 (open: boolean) => {
                     if (!open) editing = null;

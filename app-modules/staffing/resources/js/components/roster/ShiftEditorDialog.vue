@@ -23,6 +23,7 @@ import {
     formatNightEnd,
     newRole,
     shiftBody,
+    suggestShiftDay,
     wallClockTime,
 } from '../../lib/roster';
 import type { EditableRole } from '../../lib/roster';
@@ -45,13 +46,25 @@ type Shift = Konventix.Staffing.Data.RosterShiftData;
  * roles show read-only and go back unchanged, and a new shift has none.
  * There is no badge-role field: every crew ticket is `crew` (#661), so a new
  * role sends that and a stored one sends back what it had.
+ *
+ * A new shift opens with the likely day already chosen (#668): the day the
+ * roster shows, else the team's first free day, else the last one. It follows
+ * the team while nobody has touched the day, and never replaces a day the
+ * person picked.
  */
-const props = defineProps<{
-    open: boolean;
-    /** Null creates a shift. */
-    shift: Shift | null;
-    roster: Konventix.Staffing.Data.RosterData;
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        /** Null creates a shift. */
+        shift: Shift | null;
+        roster: Konventix.Staffing.Data.RosterData;
+        /** The roster's day filter: the day it is showing, if it shows one. */
+        shownDayId?: string | null;
+        /** The roster's team filter. */
+        shownTeamId?: string | null;
+    }>(),
+    { shownDayId: null, shownTeamId: null },
+);
 
 const emit = defineEmits<{ 'update:open': [boolean] }>();
 
@@ -74,6 +87,9 @@ const form = useForm<{
 });
 
 useUnsavedChanges(() => props.open && form.isDirty);
+
+/** Set once the person picks a day: from then on no suggestion replaces it. */
+const dayChosen = ref(false);
 
 const canEditRoles = computed(() => props.roster.can.manageShiftRoles);
 const formRoot = ref<HTMLFormElement | null>(null);
@@ -101,14 +117,40 @@ const nightEnd = computed(() =>
     ),
 );
 
-function seed(shift: Shift | null): void {
-    const tz = props.roster.event.timezone;
+function suggestedDay(teamId: string): string {
+    return suggestShiftDay({
+        days: props.roster.event.days,
+        shifts: props.roster.shifts,
+        teamId,
+        shownDayId: props.shownDayId,
+    });
+}
+
+function teamFor(shift: Shift | null): string {
+    if (shift !== null) {
+        return shift.teamId;
+    }
+
     const teams = props.roster.teams;
 
+    if (teams.length === 1) {
+        return teams[0].id;
+    }
+
+    return teams.some((team) => team.id === props.shownTeamId)
+        ? (props.shownTeamId ?? '')
+        : '';
+}
+
+function seed(shift: Shift | null): void {
+    const tz = props.roster.event.timezone;
+    const teamId = teamFor(shift);
+
+    dayChosen.value = false;
     form.defaults({
-        teamId: shift?.teamId ?? (teams.length === 1 ? teams[0].id : ''),
+        teamId,
         title: shift?.title ?? '',
-        day: shift?.dayId ?? '',
+        day: shift === null ? suggestedDay(teamId) : (shift.dayId ?? ''),
         startTime: shift ? wallClockTime(shift.startsAt, tz) : '',
         endTime: shift ? wallClockTime(shift.endsAt, tz) : '',
         roles: shift
@@ -139,6 +181,16 @@ watch(
         }
     },
     { immediate: true },
+);
+
+// A team picked after the dialog opened can have a different first free day.
+watch(
+    () => form.teamId,
+    (teamId) => {
+        if (props.open && props.shift === null && !dayChosen.value) {
+            form.day = suggestedDay(teamId);
+        }
+    },
 );
 
 /** After a version conflict: the fresh shift, or close when a filter hid it. */
@@ -299,6 +351,7 @@ function submit(): void {
                         <NativeSelect
                             v-model="form.day"
                             v-bind="fields.day.inputAttrs(errors.day)"
+                            @change="dayChosen = true"
                         >
                             <option value="" disabled>
                                 {{ $t('Choose a day') }}

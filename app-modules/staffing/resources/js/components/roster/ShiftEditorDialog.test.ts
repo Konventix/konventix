@@ -215,12 +215,86 @@ describe('ShiftEditorDialog (#660)', () => {
         const wrapper = mountEditor();
 
         await wrapper.findAll('select')[0].setValue('t1');
-        await daySelect(wrapper).setValue('d1');
         await wrapper.find('input[maxlength="120"]').setValue('Door');
         await wrapper.findAll('input[type="time"]')[0].setValue('18:00');
         await wrapper.findAll('input[type="time"]')[1].setValue('22:00');
         await wrapper.find('form').trigger('submit');
 
         expect((posted.body as { roles: unknown[] }).roles).toEqual([]);
+    });
+});
+
+describe('ShiftEditorDialog default day (#668)', () => {
+    it('opens a new shift on the day the roster shows', () => {
+        const wrapper = mountEditor({ shownDayId: 'd2' });
+
+        expect(daySelect(wrapper).element.value).toBe('d2');
+    });
+
+    it('falls back to the first day the team has no shift on', () => {
+        const wrapper = mountEditor({
+            roster: roster({
+                teams: [team('t1')],
+                shifts: [{ teamId: 't1', dayId: 'd1', state: 'published' }],
+            }),
+        });
+
+        expect(daySelect(wrapper).element.value).toBe('d2');
+    });
+
+    it('follows the team until the day has been picked by hand', async () => {
+        const wrapper = mountEditor({
+            roster: roster({
+                shifts: [
+                    { teamId: 't1', dayId: 'd1', state: 'published' },
+                    { teamId: 't2', dayId: 'd1', state: 'published' },
+                    { teamId: 't2', dayId: 'd2', state: 'published' },
+                ],
+            }),
+        });
+
+        expect(daySelect(wrapper).element.value).toBe('d3');
+
+        await wrapper.findAll('select')[0].setValue('t1');
+        expect(daySelect(wrapper).element.value).toBe('d2');
+
+        await daySelect(wrapper).setValue('d1');
+        await daySelect(wrapper).trigger('change');
+        await wrapper.findAll('select')[0].setValue('t2');
+        expect(daySelect(wrapper).element.value).toBe('d1');
+    });
+
+    it('never moves the day of a shift that is being edited', () => {
+        const wrapper = mountEditor({
+            shownDayId: 'd3',
+            shift: {
+                id: 's1',
+                teamId: 't1',
+                title: 'Door',
+                startsAt: '2026-11-21T18:00:00+01:00',
+                endsAt: '2026-11-21T22:00:00+01:00',
+                dayId: 'd2',
+                version: 1,
+                roles: [],
+            },
+        });
+
+        expect(daySelect(wrapper).element.value).toBe('d2');
+    });
+
+    it('leaves the day empty for an event without days', () => {
+        const wrapper = mountEditor({
+            roster: roster({
+                event: {
+                    id: 'e1',
+                    name: 'LAN',
+                    slug: 'lan',
+                    timezone: 'Europe/Berlin',
+                    days: [],
+                },
+            }),
+        });
+
+        expect(daySelect(wrapper).element.value).toBe('');
     });
 });
