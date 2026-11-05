@@ -217,6 +217,8 @@ the console reports they filed). It is registered as a closure, resolved when Pl
 serialises the entry for one request. Never at boot: a number captured at
 registration would be frozen for an Octane worker's whole life.
 
+**Console search (#677).** `Search\SupportRequestSearchSource` finds requests by reference, message and external reference through the inbox's `SupportRequestsQuery`, so `VisibleRequests` decides who finds what; the reporter's address stays unsearchable and a row shows only the masked reporter (`j***@example.com`, "Account", "Guest"), never the unmasked contact. A hit in the message carries a short plain-text excerpt, every row is `personal`, and a search narrowed to one brand repeats the inbox's brand filter (that brand's reports plus a brand user's own console reports); the missing operator filter (#676) is inherited.
+
 ## Known issues
 
 `GET /support/known-issues` (brand host, no authentication, cached 60

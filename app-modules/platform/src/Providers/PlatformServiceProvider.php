@@ -157,6 +157,7 @@ use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Sales\EventCapacity;
 use Konventix\Platform\Sales\NoEventCapacity;
+use Konventix\Platform\Search\MediaSearchSource;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Search\StaticPageSearchSource;
 use Konventix\Platform\Seating\NoRowSeating;
@@ -748,12 +749,13 @@ class PlatformServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * Static pages in the console search (#677, D-SRC-09), read through the
-     * page list's own Query.
+     * Static pages and media library files in the console search (#677,
+     * D-SRC-09), each read through its list's own Query.
      */
     protected function registerSearchSources(SearchRegistry $registry): void
     {
         $registry->add(new StaticPageSearchSource);
+        $registry->add(new MediaSearchSource);
     }
 
     /**

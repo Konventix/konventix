@@ -332,6 +332,8 @@ request and response bodies — hidden keys alone miss list responses such as
 TMT2's `GET /api/matches` — while an event's password- or secret-named
 properties (`MatchSessionLive::$serverPassword`) are masked.
 
+Console search (#677): `Search\GameSearchSource` (name, slug), `Search\ServerSearchSource` (name, host; no secrets, links to the filtered servers list) and `Search\SessionSearchSource` read through the three lists' Queries. Sessions are found by the `name` of each side in the snapshot (`jsonb_array_elements(sides)`), not by `sides::text`, which also matches JSON keys and member ids; a row never carries member ids, and a picked event narrows sessions.
+
 ## Capabilities
 
 `src/Enums/Permission.php`; roles are per-brand data (ADR-0013). Default role

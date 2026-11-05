@@ -23,6 +23,7 @@ use Konventix\Gallery\Media\GalleryUploadReferences;
 use Konventix\Gallery\Metrics\GalleryMetrics;
 use Konventix\Gallery\Queries\GalleriesQuery;
 use Konventix\Gallery\Queries\GalleryImagesQuery;
+use Konventix\Gallery\Search\GallerySearchSource;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
@@ -33,6 +34,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -68,6 +70,14 @@ class GalleryServiceProvider extends ModuleServiceProvider
     public function defaultRoles(): array
     {
         return [DefaultRole::of('gallery.gallery-editor', 'Gallery Editor', ...Permission::cases())];
+    }
+
+    /**
+     * Galleries in the console search (#677).
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new GallerySearchSource);
     }
 
     protected function registerNavigation(): void
