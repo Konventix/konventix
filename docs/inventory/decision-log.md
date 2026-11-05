@@ -882,6 +882,48 @@ reads "a ticket with no registration" instead of "a ticket with an assignment".
 ADR-0033 carries the door's side (crew are not held to the event days; the delta
 carries `crew_admissions`).
 
+## Round 27 — 0.40.0: confirming event state changes, crew re-entry, the token API's reach (2026-11-05, operator)
+
+Source: GitLab #659, #661 to #666, #672, decided by the operator on 2026-11-05. #672 followed a misclick that
+started SX31 on staging 15 days early, with no way back in the console. D-CRW-11 is a default taken after an
+independent review of #661 and is open to revision; D-V1-04 still waits for the operator's word on ADR-0045.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-EVL-01 | Confirming a state change | **Every event state change opens a dialog** naming the event, its date and what will happen. Focus starts on Cancel, so a second click or Enter does nothing. | #672 |
+| D-EVL-02 | The one-way changes | **Conclude, Cancel and Archive also need the event's name typed.** Cancel's reason code moves into the same dialog. | #672 |
+| D-EVL-03 | Starting early | **Start warns when the event begins more than a day away**, and does not block it. | #672 |
+| D-EVL-04 | Undoing a start | **A running event can go back to published**, with a confirmation and an audit entry. Check-ins already recorded stay. Conclude, Cancel and Archive stay one-way. | #672 |
+| D-CRW-10 | Crew and the re-entry rule | **Crew are exempt.** Under `once_only` and `once_per_day` a crew member can step out and back in. Check-ins are still recorded, revoked tickets are still refused, guests keep the rule. A door that has not synced behaves as before. | #661 |
+| D-CRW-11 | Who is crew, narrowed | **Only an accepted assignment makes crew,** not a completed one, so a removed person cannot come back through a finished shift. Narrows D-CRW-02; nothing sets `Completed` today. | #661, default |
+| D-V1-01 | State-change paths in `/v1` | **The colon form, `shifts/{shift}:publish`,** in every module. Commerce's `coupons/{coupon}/disable` stays, because it has been released since 0.23.0. | #659, #662 |
+| D-V1-02 | Who may list disciplines through the API | **`manage-competitions` may read them too,** so that role can create a competition on its own. Writes and the console pages keep `manage-disciplines`. | #666 |
+| D-V1-03 | Which modules join `/v1` and MCP, and how far | **Agenda, Content, Sponsoring, Competition's planning, Messaging read-only.** Publishing content mails nobody unless the call says `notify: true`. Logos are uploaded in the console, the API picks from a media list. Messaging never returns mail text. Competition's tournament desk stays out. Newsletter is dropped, its module is empty. Access follows roles only. | #662 to #667 |
+| D-V1-04 | Sponsor Manager and media | **The default role gets `platform.view-media`,** so it can pick a logo through MCP. `DefaultRole::of()` now accepts `platform.*` for this, which ADR-0045 does not yet say. | #664, ADR open |
+
+## Round 28 — searching the console: a command palette over every module (2026-11-05, operator)
+
+Source: GitLab #677, decided by the operator on 2026-11-05 with a clickable prototype. An inventory of the modules
+found no shared search and one reachable per person in the existing Queries. Nothing is built yet; the ADR comes
+with the build. D-SRC-14 records the reading of "profiles on the Operator Brand", since no such term exists in the code.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-SRC-01 | The sidebar field | **Typing filters the menu, Enter or a new button in the field searches.** | #677 |
+| D-SRC-02 | The look | **A command palette, with an option to open the search as a page.** | #677 |
+| D-SRC-03 | Inside the palette | **Results follow typing:** a 300 ms pause, from 2 characters, limited per person. | #677 |
+| D-SRC-04 | An external engine | **Not in the first version, it can come later.** The interface only knows result rows, so what is behind them can be replaced. | #677 |
+| D-SRC-05 | First delivery | **In 0.41.0, all together:** per-module search, `pg_trgm` for typos and parts of words, Postgres full text for long text. | #677 |
+| D-SRC-06 | Finding people | **As on the list pages:** name, username and email for whoever may read that list, and a result shows what that list shows. Support stays unsearchable by reporter address. | #677 |
+| D-SRC-07 | Logging | **Who, when and how many, when personal data came back. Never the search term.** | #677 |
+| D-SRC-08 | Default scope | **Everything the person may see.** An operator-level person searches all brands, a brand-level person the active brand. Filters narrow it. | #677 |
+| D-SRC-09 | First version covers | **Core, planning and content, support and assets** (the list is in #677). Logs come later. | #677 |
+| D-SRC-10 | Token API and MCP | **Later.** The sources can serve a tool once the production MCP decisions are made. | #677 |
+| D-SRC-11 | Orders of erased accounts | **As on the Orders page.** The legal question stays with the operator. | #677 |
+| D-SRC-12 | Keyboard shortcuts | **The keys other sites use, so people recognise them:** `?`, `/` and `s`, `Ctrl/Cmd+K`, `Esc`, `g` plus a letter; later `j`/`k`, `e`, `n`. Plain keys are silent in fields, dialogs and the seat plan editor. A shortcut only opens something, it never changes a state. | #677 |
+| D-SRC-13 | Switching shortcuts off | **A setting, on by default and saved per account** (WCAG 2.1.4). | #677 |
+| D-SRC-14 | Where the switch lives | **In the profile settings reached from the operator console,** not on brand profile pages. | #677 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the
