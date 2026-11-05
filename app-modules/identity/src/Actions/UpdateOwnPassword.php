@@ -7,6 +7,7 @@ namespace Konventix\Identity\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Actions\Concerns\ActsOnOwnAccount;
+use Konventix\Identity\Events\UserCredentialsChanged;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -35,5 +36,7 @@ final class UpdateOwnPassword implements AuthorizesRows, AuthorizingAction
     public function handle(User $user, string $password): void
     {
         DB::transaction(fn () => $user->update(['password' => $password]));
+
+        event(new UserCredentialsChanged((string) $user->getKey(), UserCredentialsChanged::PASSWORD_CHANGED, now()->toIso8601String()));
     }
 }

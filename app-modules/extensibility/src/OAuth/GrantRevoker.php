@@ -53,6 +53,26 @@ final class GrantRevoker
         });
     }
 
+    /**
+     * Every grant anyone made to any client of one operator (review item L3).
+     * The clients stay usable: people approve again. Returns how many grants
+     * (person and client pairs) were live.
+     */
+    public function revokeAllForOperator(string $operatorId): int
+    {
+        return DB::transaction(function () use ($operatorId): int {
+            $clients = DB::table('oauth_clients')->where('operator_id', $operatorId)->pluck('id');
+            $grants = DB::table('oauth_access_tokens')->whereIn('client_id', $clients)->where('revoked', false)->distinct()->count(DB::raw("user_id || ':' || client_id"));
+            $ids = DB::table('oauth_access_tokens')->whereIn('client_id', $clients)->pluck('id');
+
+            DB::table('oauth_access_tokens')->whereIn('id', $ids)->update(['revoked' => true]);
+            DB::table('oauth_refresh_tokens')->whereIn('access_token_id', $ids)->update(['revoked' => true]);
+            DB::table('oauth_auth_codes')->whereIn('client_id', $clients)->update(['revoked' => true]);
+
+            return $grants;
+        });
+    }
+
     /** The operator blocks a client: the client itself, and every grant made to it. */
     public function blockClient(McpClient $client, ?string $byUserId): void
     {

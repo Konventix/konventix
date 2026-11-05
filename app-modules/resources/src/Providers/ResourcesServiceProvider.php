@@ -829,7 +829,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
     {
         $tools->register(
             new McpToolSpec('list_resource_types', 'resources', 'api.v1.resource-types.index', 'List resource types'),
-            new McpToolSpec('create_resource_type', 'resources', 'api.v1.resource-types.store', 'Create a resource type'),
+            new McpToolSpec('create_resource_type', 'resources', 'api.v1.resource-types.store', 'Create a resource type, or update the one with the same slug', null, true, true),
             new McpToolSpec('create_seating_plan', 'resources', 'api.v1.plans.store', 'Create a seating plan'),
             new McpToolSpec('get_seating_plan_document', 'resources', 'api.v1.plans.document', 'Show a seating plan document'),
             new McpToolSpec('publish_seating_plan', 'resources', 'api.v1.plans.publish', 'Publish a seating plan', null, true, false),

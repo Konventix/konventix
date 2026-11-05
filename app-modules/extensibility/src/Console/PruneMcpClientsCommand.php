@@ -11,9 +11,12 @@ use Illuminate\Support\Facades\DB;
  * Dynamic registration is open to anyone who can reach the MCP host
  * (ADR-0096), and an MCP client registers again on every fresh connection.
  * This removes the registrations nobody ever consented to — no token was
- * ever issued — once they are a few days old, and expired authorization codes
- * and tokens that were revoked or lapsed long ago. Nothing a person can still
- * see in their connected applications is touched.
+ * ever issued — once they are a day old (review item 4: an abandoned
+ * registration has nothing a person could still see, and the sooner it goes the
+ * less room an attacker's batch takes), and expired authorization codes and
+ * tokens that were revoked or lapsed long ago. Runs hourly. Nothing a person
+ * can still see in their connected applications is touched, and neither is a
+ * client whose consent is open right now (an unexpired authorization code).
  */
 final class PruneMcpClientsCommand extends Command
 {
@@ -23,11 +26,12 @@ final class PruneMcpClientsCommand extends Command
 
     public function handle(): int
     {
-        $cutoff = now()->subDays((int) config('extensibility.mcp.unused_client_days'));
+        $cutoff = now()->subHours((int) config('extensibility.mcp.unused_client_hours'));
 
         $clients = DB::table('oauth_clients')
             ->where('created_at', '<', $cutoff)
             ->whereNotIn('id', DB::table('oauth_access_tokens')->select('client_id'))
+            ->whereNotIn('id', DB::table('oauth_auth_codes')->where('expires_at', '>', now())->select('client_id'))
             ->delete();
 
         DB::table('oauth_auth_codes')->where('expires_at', '<', now()->subDay())->delete();

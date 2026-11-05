@@ -34,6 +34,6 @@ Route::post('mcp', McpEndpointController::class)
  * only hands over to the console host, where the person signs in and consents.
  */
 Route::get('oauth/authorize', AuthorizeRedirectController::class)->middleware('throttle:mcp-authorize')->name('mcp.oauth.authorize');
-Route::post('oauth/register', RegisterClientController::class)->middleware('throttle:mcp-register')->name('mcp.oauth.register');
+Route::post('oauth/register', RegisterClientController::class)->middleware(['throttle:mcp-register', 'throttle:mcp-register-operator'])->name('mcp.oauth.register');
 Route::post('oauth/token', TokenController::class)->middleware('throttle:mcp-token')->name('mcp.oauth.token');
 Route::post('oauth/revoke', RevokeController::class)->middleware('throttle:mcp-token')->name('mcp.oauth.revoke');

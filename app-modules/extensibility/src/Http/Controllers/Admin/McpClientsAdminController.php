@@ -9,6 +9,7 @@ use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Extensibility\Actions\BlockMcpClient;
+use Konventix\Extensibility\Actions\RevokeAllMcpGrants;
 use Konventix\Extensibility\Models\McpClient;
 use Konventix\Extensibility\OAuth\RedirectUriPolicy;
 use Konventix\Extensibility\Queries\McpClientsQuery;
@@ -38,6 +39,16 @@ final class McpClientsAdminController
                 'lastUsedAt' => ($used = $client->getAttribute('last_used_at')) === null ? null : Carbon::parse($used)->utc()->toIso8601String(),
             ])->all(),
         ]);
+    }
+
+    /** Ends every connection of every person to every client; the clients stay, people approve again. */
+    public function revokeAll(ConsoleScope $scope, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $grants = (int) $dispatcher->dispatch(RevokeAllMcpGrants::class, (string) $scope->operatorId());
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => trans_choice('{0} No connection was active.|{1} :count connection ended.|[2,*] :count connections ended.', $grants, ['count' => $grants])]);
+
+        return back();
     }
 
     public function block(McpClient $client, ActionDispatcher $dispatcher): RedirectResponse

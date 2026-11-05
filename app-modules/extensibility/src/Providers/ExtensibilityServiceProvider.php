@@ -18,6 +18,7 @@ use Konventix\Extensibility\Auth\ApiTokenGuard;
 use Konventix\Extensibility\Auth\McpGuard;
 use Konventix\Extensibility\Console\GenerateOpenApiCommand;
 use Konventix\Extensibility\Console\PruneMcpClientsCommand;
+use Konventix\Extensibility\Events\McpTokenIssued;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
@@ -35,16 +36,22 @@ use Konventix\Extensibility\Http\Middleware\ResolveMcpHost;
 use Konventix\Extensibility\Http\Middleware\ResolveMcpScope;
 use Konventix\Extensibility\Listeners\MoveExtensibilityDataOnAccountsMerged;
 use Konventix\Extensibility\Listeners\ReportApiTokensOnAccountsMerged;
+use Konventix\Extensibility\Listeners\RevokeMcpGrantsOnCredentialsChanged;
 use Konventix\Extensibility\Mcp\McpPrincipal;
 use Konventix\Extensibility\Mcp\McpTokenVerifier;
 use Konventix\Extensibility\Metrics\ExtensibilityMetrics;
 use Konventix\Extensibility\Models\McpClient;
+use Konventix\Extensibility\OAuth\Bridge\GrantAwareAccessTokenRepository;
+use Konventix\Extensibility\OAuth\Bridge\GuardedAuthCodeRepository;
+use Konventix\Extensibility\OAuth\Bridge\GuardedRefreshTokenRepository;
+use Konventix\Extensibility\OAuth\GrantContext;
 use Konventix\Extensibility\OAuth\McpOAuth;
 use Konventix\Extensibility\OAuth\PassportTokenVerifier;
 use Konventix\Extensibility\Queries\ApiTokensQuery;
 use Konventix\Extensibility\Queries\McpClientsQuery;
 use Konventix\Extensibility\Queries\MyMcpGrantsQuery;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Events\UserCredentialsChanged;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
@@ -54,6 +61,9 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
+use Konventix\Platform\Operators\OperatorContext;
+use Laravel\Passport\Bridge;
+use Laravel\Passport\Events\AccessTokenCreated;
 use Laravel\Passport\Passport;
 
 /**
@@ -127,6 +137,9 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         Passport::$revokeRefreshTokenAfterUse = true;
 
         RateLimiter::for('mcp-register', fn (Request $request) => Limit::perHour((int) config('extensibility.mcp.registrations_per_hour'))->by('mcp-register:'.$request->ip()));
+        // Review item 4: many addresses together cannot fill the registration table either.
+        RateLimiter::for('mcp-register-operator', fn () => Limit::perHour((int) config('extensibility.mcp.registrations_per_hour_operator'))
+            ->by('mcp-register-operator:'.(app(OperatorContext::class)->current()?->getKey() ?? 'none')));
         RateLimiter::for('mcp-token', fn (Request $request) => Limit::perMinute((int) config('extensibility.mcp.token_per_minute'))->by('mcp-token:'.$request->ip()));
         RateLimiter::for('mcp-authorize', fn (Request $request) => Limit::perMinute((int) config('extensibility.mcp.authorize_per_minute'))->by('mcp-authorize:'.$request->ip()));
 
@@ -136,7 +149,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         $this->commands([GenerateOpenApiCommand::class, PruneMcpClientsCommand::class]);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(PruneMcpClientsCommand::class)->dailyAt('04:10');
+            $schedule->command(PruneMcpClientsCommand::class)->hourlyAt(10);
         });
 
         $this->app->make(MetricCatalog::class)->register(...ExtensibilityMetrics::definitions());
@@ -192,6 +205,12 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         Passport::ignoreRoutes();
 
         $this->app->bind(McpTokenVerifier::class, PassportTokenVerifier::class);
+
+        // Replay detection, the absolute grant lifetime, the real code lifetime (review items 2, L2).
+        $this->app->scoped(GrantContext::class);
+        $this->app->bind(Bridge\AccessTokenRepository::class, GrantAwareAccessTokenRepository::class);
+        $this->app->bind(Bridge\RefreshTokenRepository::class, GuardedRefreshTokenRepository::class);
+        $this->app->bind(Bridge\AuthCodeRepository::class, GuardedAuthCodeRepository::class);
     }
 
     /** The person and client behind an authenticated MCP request, for per-caller limits. */
@@ -216,6 +235,12 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         Event::listen(AccountsMerged::class, ReportApiTokensOnAccountsMerged::class);
         // ADR-0096: the closed account's MCP grants are revoked, not moved.
         Event::listen(AccountsMerged::class, MoveExtensibilityDataOnAccountsMerged::class);
+        // ADR-0096 (L4): a changed or reset password, or "log out other sessions", ends the person's MCP grants.
+        Event::listen(UserCredentialsChanged::class, RevokeMcpGrantsOnCredentialsChanged::class);
+        // Review item 6: every access token issued is recorded, beside the consent and the registration.
+        Event::listen(AccessTokenCreated::class, function (AccessTokenCreated $created): void {
+            event(new McpTokenIssued((string) $created->userId, (string) $created->clientId, (string) request()->input('grant_type')));
+        });
     }
 
     protected function registerNavigation(): void

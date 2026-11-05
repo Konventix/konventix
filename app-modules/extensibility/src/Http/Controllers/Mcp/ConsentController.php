@@ -8,9 +8,13 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Konventix\Extensibility\Events\McpConsentDecided;
+use Konventix\Extensibility\OAuth\ClientDirectory;
 use Konventix\Extensibility\OAuth\ConsentRequest;
+use Konventix\Extensibility\OAuth\McpOAuth;
 use Konventix\Extensibility\OAuth\RedirectUriPolicy;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Observability\Metrics;
@@ -37,12 +41,37 @@ use Symfony\Component\HttpFoundation\Response;
  * session entry is single-use, bound to the signed-in person, and expires.
  * Declining answers the client `access_denied`. An invalid client or redirect
  * URI never redirects: the person sees an error page instead.
+ *
+ * Against a look-alike client (review item 5): the redirect host is shown in
+ * its punycode form beside the decoded one, an internationalised or
+ * mixed-script host and a mixed-script client name are flagged, and so is a
+ * redirect host this person has not approved before. A person with an
+ * operator-level role, whose client would act on the whole instance, must
+ * have confirmed their sign-in in the last fifteen minutes: with their password
+ * (Fortify's `password.confirm`), or, when they sign in through the console's
+ * single sign-on and have no password, by signing in at the identity provider
+ * again (`prompt=login`). A person with neither way — a social-login-only
+ * account — is not locked out of the consent, since a gate nobody can pass is
+ * not a stronger gate; their role check and the screen itself still apply.
+ * There is deliberately no allowlist of domains: that is the operator's
+ * product decision.
+ *
+ * Every decision, approve or decline, is recorded (`McpConsentDecided`), and
+ * the code is returned with the issuer (`iss`, RFC 9207).
  */
 final class ConsentController
 {
     private const string SESSION_KEY = 'mcp_consent';
 
     private const int TTL_SECONDS = 600;
+
+    /** How recent an operator-level person's sign-in confirmation must be. */
+    private const int CONFIRMATION_SECONDS = 900;
+
+    /** Set by Fortify when a password is confirmed; by the console SSO callback after a fresh sign-in. */
+    private const string PASSWORD_CONFIRMED = 'auth.password_confirmed_at';
+
+    private const string OIDC_SIGNED_IN = 'auth.console_oidc_at';
 
     public function show(Request $request, ConsentRequest $consent): Response
     {
@@ -59,6 +88,10 @@ final class ConsentController
             return $this->refusal('You do not hold a role at this organisation, so there is nothing a client could act with.');
         }
 
+        if (($confirm = $this->confirmation($request, $user)) !== null) {
+            return $confirm;
+        }
+
         $nonce = Str::random(40);
         $request->session()->put(self::SESSION_KEY, [
             'nonce' => hash('sha256', $nonce),
@@ -68,10 +101,20 @@ final class ConsentController
         ]);
 
         $redirectUri = (string) $authRequest->getRedirectUri();
+        $host = RedirectUriPolicy::host($redirectUri);
+        $display = RedirectUriPolicy::displayHost($redirectUri);
 
         return Inertia::render('auth/McpConsent', [
-            'client' => ['name' => $client->name, 'firstConnection' => ! $client->tokens()->exists()],
-            'redirectHost' => RedirectUriPolicy::host($redirectUri),
+            'client' => [
+                'name' => $client->name,
+                'firstConnection' => ! $client->tokens()->exists(),
+                'nameMixesScripts' => RedirectUriPolicy::mixesScripts($client->name),
+            ],
+            'redirectHost' => $host,
+            'redirectHostDisplay' => $display,
+            'redirectInternational' => RedirectUriPolicy::isInternational($redirectUri),
+            'redirectMixesScripts' => RedirectUriPolicy::mixesScripts($display),
+            'redirectNewForYou' => ! $this->hasApprovedHost($user, $operator, $host),
             'redirectLoopback' => RedirectUriPolicy::isLoopback($redirectUri),
             'organisation' => $operator->name,
             'person' => ['name' => $this->attribute($user, 'name'), 'email' => $this->attribute($user, 'email')],
@@ -93,7 +136,7 @@ final class ConsentController
         }
 
         try {
-            [$authRequest] = $consent->validate((array) $stored['query'], $operator);
+            [$authRequest, $client] = $consent->validate((array) $stored['query'], $operator);
         } catch (OAuthServerException $e) {
             return $this->failure($e);
         }
@@ -102,12 +145,19 @@ final class ConsentController
             return $this->refusal('You do not hold a role at this organisation, so there is nothing a client could act with.');
         }
 
-        if ($request->input('decision') !== 'approve') {
+        if ($this->confirmationDue($request, $user)) {
+            return $this->refusal('Your sign-in confirmation expired. Start the connection again from your application.');
+        }
+
+        $approved = $request->input('decision') === 'approve';
+        event(new McpConsentDecided((string) $user->getAuthIdentifier(), (string) $client->getKey(), $client->name, RedirectUriPolicy::host((string) $authRequest->getRedirectUri()), $approved));
+
+        if (! $approved) {
             app(Metrics::class)->increment('extensibility_mcp_oauth_total', ['event' => 'consent_denied']);
-            // The state travels back with the refusal (RFC 6749 §4.1.2.1); the library only adds the error.
+            // The state and the issuer travel back with the refusal (RFC 6749 §4.1.2.1, RFC 9207); the library only adds the error.
             $redirect = (string) $authRequest->getRedirectUri();
-            $state = $authRequest->getState();
-            $redirect .= $state === null ? '' : (str_contains($redirect, '?') ? '&' : '?').http_build_query(['state' => $state]);
+            $params = array_filter(['state' => $authRequest->getState(), 'iss' => McpOAuth::issuer($operator)], static fn (?string $v): bool => $v !== null);
+            $redirect .= (str_contains($redirect, '?') ? '&' : '?').http_build_query($params);
             $denied = OAuthServerException::accessDenied('The person declined.', $redirect);
 
             return $this->location($denied->generateHttpResponse(new PsrResponse));
@@ -124,7 +174,56 @@ final class ConsentController
 
         app(Metrics::class)->increment('extensibility_mcp_oauth_total', ['event' => 'code_issued']);
 
-        return $this->location($response);
+        return $this->location($response, $operator);
+    }
+
+    /**
+     * Operator-level people confirm their sign-in first (see the class
+     * comment); everyone else goes straight on. Answers the redirect to the
+     * confirmation, which comes back to this very request (`url.intended`).
+     */
+    private function confirmation(Request $request, Authenticatable $user): ?Response
+    {
+        if (! $this->confirmationDue($request, $user)) {
+            return null;
+        }
+
+        // Signed in through the console's single sign-on: sign in at the identity provider again, forcing its login prompt.
+        if ($request->session()->has(self::OIDC_SIGNED_IN) && Route::has('console-oidc.redirect')) {
+            return redirect()->guest(route('console-oidc.redirect', ['reauth' => 1]));
+        }
+
+        // A password the person has: Fortify's own confirmation (rate limited, 2FA-aware).
+        return redirect()->guest(route('password.confirm'));
+    }
+
+    /**
+     * True when the person holds an operator-level role, a way to confirm exists
+     * for them, and they have not confirmed within `CONFIRMATION_SECONDS`.
+     */
+    private function confirmationDue(Request $request, Authenticatable $user): bool
+    {
+        if (! app(ConsoleScope::class)->isOperatorUser()) {
+            return false;
+        }
+
+        $session = $request->session();
+        $recent = fn (string $key): bool => now()->getTimestamp() - (int) $session->get($key, 0) <= self::CONFIRMATION_SECONDS;
+
+        if ($recent(self::PASSWORD_CONFIRMED) || $recent(self::OIDC_SIGNED_IN)) {
+            return false;
+        }
+
+        return (string) $user->getAuthPassword() !== '' || ($session->has(self::OIDC_SIGNED_IN) && Route::has('console-oidc.redirect'));
+    }
+
+    /**
+     * Has this person approved a client returning to this host before? Read from
+     * the grants they hold or held (a token row exists), compared by punycode host.
+     */
+    private function hasApprovedHost(Authenticatable $user, Operator $operator, string $host): bool
+    {
+        return in_array($host, app(ClientDirectory::class)->redirectHostsApprovedBy((string) $user->getAuthIdentifier(), (string) $operator->getKey()), true);
     }
 
     /**
@@ -155,13 +254,18 @@ final class ConsentController
      * location visit: the page's CSP allows form posts to this site only, and
      * the browser must navigate to the client's host itself.
      */
-    private function location(ResponseInterface $psr): Response
+    private function location(ResponseInterface $psr, ?Operator $issuer = null): Response
     {
         $response = (new HttpFoundationFactory)->createResponse($psr);
         $target = $response->headers->get('Location');
 
         if ($target === null || $target === '') {
             return $this->refusal('The client could not be answered.');
+        }
+
+        if ($issuer !== null) {
+            // RFC 9207: the response says which authorization server it comes from, against mix-up attacks.
+            $target .= (str_contains($target, '?') ? '&' : '?').http_build_query(['iss' => McpOAuth::issuer($issuer)]);
         }
 
         return Inertia::location($target);

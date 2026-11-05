@@ -114,6 +114,17 @@ it('runs the whole flow: consent, code with PKCE, token, MCP call as the person,
     expect($refreshed->json('refresh_token'))->not->toBe($tokens['refresh']);
     $this->postJson('https://mcp.mcp.test/oauth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh'], 'client_id' => $tokens['client']])->assertStatus(400);
 
+    // ... and presenting it again is a replay: the whole grant ends, including the token that replaced it (item 2).
+    mcpAs($refreshed->json('access_token'))->assertUnauthorized();
+    $this->postJson('https://mcp.mcp.test/oauth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $refreshed->json('refresh_token'), 'client_id' => $tokens['client']])->assertStatus(400);
+});
+
+it('revokes a token on the client\'s request (RFC 7009)', function (): void {
+    [, $user] = mcpOAuthWorld();
+    $tokens = mcpConnect($user);
+
+    $refreshed = $this->postJson('https://mcp.mcp.test/oauth/token', ['grant_type' => 'refresh_token', 'refresh_token' => $tokens['refresh'], 'client_id' => $tokens['client']])->assertOk();
+
     // Revocation (RFC 7009) by the client ends the access token at once.
     mcpAs($refreshed->json('access_token'))->assertOk();
     $this->postJson('https://mcp.mcp.test/oauth/revoke', ['token' => $refreshed->json('refresh_token'), 'client_id' => $tokens['client']])->assertOk();

@@ -354,8 +354,8 @@ class EventServiceProvider extends ModuleServiceProvider
             new McpToolSpec('list_events', 'event', 'api.v1.events.index', 'List events'),
             new McpToolSpec('get_event', 'event', 'api.v1.events.show', 'Show an event'),
             new McpToolSpec('assign_event_venue', 'event', 'api.v1.events.venues', 'Assign a venue to an event', null, true, true),
-            new McpToolSpec('import_events', 'event', 'api.v1.imports.events', 'Import events', null, false, true),
-            new McpToolSpec('create_venue', 'event', 'api.v1.venues.store', 'Create a venue'),
+            new McpToolSpec('import_events', 'event', 'api.v1.imports.events', 'Import events', null, true, true),
+            new McpToolSpec('create_venue', 'event', 'api.v1.venues.store', 'Create a venue, or update the one with the same slug', null, true, true),
         );
     }
 }

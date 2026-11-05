@@ -272,6 +272,9 @@ function mcpOAuthWorld(array $permissions = ['platform.view-brands']): array
     app()->forgetInstance(McpTokenVerifier::class);
     app()->bind(McpTokenVerifier::class, PassportTokenVerifier::class);
 
+    // The consent screen asks an operator-level person for a fresh sign-in confirmation; these tests are past it.
+    test()->withSession(['auth.password_confirmed_at' => time()]);
+
     return [$operator, $user];
 }
 

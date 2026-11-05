@@ -80,9 +80,9 @@ class FaqServiceProvider extends ModuleServiceProvider
     {
         $tools->register(
             new McpToolSpec('list_faq_categories', 'faq', 'api.v1.faq.categories.index', 'List FAQ categories'),
-            new McpToolSpec('create_faq_category', 'faq', 'api.v1.faq.categories.store', 'Create an FAQ category'),
+            new McpToolSpec('create_faq_category', 'faq', 'api.v1.faq.categories.store', 'Create an FAQ category, or update the one with the same reference', null, true, true),
             new McpToolSpec('list_faq_entries', 'faq', 'api.v1.faq.entries.index', 'List FAQ entries'),
-            new McpToolSpec('create_faq_entry', 'faq', 'api.v1.faq.entries.store', 'Create an FAQ entry'),
+            new McpToolSpec('create_faq_entry', 'faq', 'api.v1.faq.entries.store', 'Create an FAQ entry, or update the one with the same reference', null, true, true),
         );
     }
 }

@@ -2691,8 +2691,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
             new McpToolSpec('add_coupon_codes', 'commerce', 'api.v1.coupons.codes.store', 'Add coupon codes'),
             new McpToolSpec('disable_coupon', 'commerce', 'api.v1.coupons.disable', 'Disable a coupon', null, true, true),
             new McpToolSpec('list_coupon_redemptions', 'commerce', 'api.v1.coupons.redemptions.index', 'List coupon redemptions'),
-            new McpToolSpec('list_imported_orders', 'commerce', 'api.v1.imports.orders.index', 'List imported orders'),
-            new McpToolSpec('import_orders', 'commerce', 'api.v1.imports.orders.store', 'Import orders', null, false, true),
+            new McpToolSpec('list_imported_orders', 'commerce', 'api.v1.imports.orders.index', 'List imported orders', personalData: true),
+            new McpToolSpec('import_orders', 'commerce', 'api.v1.imports.orders.store', 'Import orders', null, true, true),
         );
     }
 }

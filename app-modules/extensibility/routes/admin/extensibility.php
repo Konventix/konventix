@@ -29,5 +29,7 @@ Route::prefix('settings/connected-apps')->name('admin.connected-apps.')->group(f
 
 Route::prefix('settings/mcp-clients')->name('admin.mcp-clients.')->group(function (): void {
     Route::get('/', [McpClientsAdminController::class, 'index'])->name('index');
+    // L3: the switch alone revokes nothing; this ends every grant (shown beside the switch in the operator settings).
+    Route::post('revoke-all', [McpClientsAdminController::class, 'revokeAll'])->name('revoke-all');
     Route::post('{client}/block', [McpClientsAdminController::class, 'block'])->name('block');
 });

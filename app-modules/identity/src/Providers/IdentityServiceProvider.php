@@ -1270,10 +1270,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
     protected function registerMcpTools(McpToolRegistry $tools): void
     {
         $tools->register(
-            new McpToolSpec('list_imported_accounts', 'identity', 'api.v1.imports.accounts.index', 'List imported accounts'),
-            new McpToolSpec('import_accounts', 'identity', 'api.v1.imports.accounts.store', 'Import accounts', null, false, true),
+            new McpToolSpec('list_imported_accounts', 'identity', 'api.v1.imports.accounts.index', 'List imported accounts', personalData: true),
+            new McpToolSpec('import_accounts', 'identity', 'api.v1.imports.accounts.store', 'Import accounts', null, true, true),
             new McpToolSpec('set_imported_account_roles', 'identity', 'api.v1.imports.accounts.roles', 'Set the roles of an imported account', null, true, true),
-            new McpToolSpec('link_imported_account_social_identity', 'identity', 'api.v1.imports.accounts.social', 'Link a social identity to an imported account', null, false, true),
+            new McpToolSpec('link_imported_account_social_identity', 'identity', 'api.v1.imports.accounts.social', 'Link a social identity to an imported account', null, true, true),
         );
     }
 }

@@ -787,13 +787,13 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     protected function registerMcpTools(McpToolRegistry $tools): void
     {
         $tools->register(
-            new McpToolSpec('create_policy', 'compliance', 'api.v1.policies.store', 'Create a policy'),
+            new McpToolSpec('create_policy', 'compliance', 'api.v1.policies.store', 'Create a policy, or update the one with the same slug', null, true, true),
             new McpToolSpec('set_policy_bindings', 'compliance', 'api.v1.policies.bindings', 'Set where a policy applies', null, true, true),
             new McpToolSpec('create_policy_version', 'compliance', 'api.v1.policies.versions.store', 'Create a policy version'),
             new McpToolSpec('publish_policy_version', 'compliance', 'api.v1.policies.versions.publish', 'Publish a policy version', null, true, false),
             new McpToolSpec('get_consent_summary', 'compliance', 'api.v1.consents.summary', 'Summarise consents'),
-            new McpToolSpec('grant_imported_consents', 'compliance', 'api.v1.consents.grant-imported', 'Grant imported consents', null, false, true),
-            new McpToolSpec('import_consents', 'compliance', 'api.v1.imports.consents', 'Import consents', null, false, true),
+            new McpToolSpec('grant_imported_consents', 'compliance', 'api.v1.consents.grant-imported', 'Grant imported consents', null, true, true),
+            new McpToolSpec('import_consents', 'compliance', 'api.v1.imports.consents', 'Import consents', null, true, true),
         );
     }
 }

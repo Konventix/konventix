@@ -27,6 +27,12 @@ use Symfony\Bridge\PsrHttpMessage\Factory\PsrHttpFactory;
  * - `response_type=code` only (the library would also accept `token` if the
  *   implicit grant were enabled; it is not);
  * - PKCE with `S256` only — `plain` is refused, and a challenge is mandatory;
+ * - `redirect_uri` is mandatory, though the library would fall back to the
+ *   client's single registered URI: the consent screen must name the place the
+ *   person is sent to, and a request that does not say is not shown (review
+ *   item 1; OAuth 2.1 §4.1.1 asks for it too);
+ * - every parameter is a plain string: `scope[]=x` is a refused request, not a
+ *   server error;
  * - `resource` (RFC 8707), when sent, must name this operator's MCP endpoint:
  *   a request for a token for another resource is refused.
  */
@@ -42,6 +48,16 @@ final class ConsentRequest
      */
     public function validate(array $query, Operator $operator): array
     {
+        foreach (['response_type', 'client_id', 'redirect_uri', 'scope', 'state', 'code_challenge', 'code_challenge_method', 'resource'] as $name) {
+            if (isset($query[$name]) && ! is_string($query[$name])) {
+                throw OAuthServerException::invalidRequest($name, 'The parameter must be a single value.');
+            }
+        }
+
+        if (! is_string($query['redirect_uri'] ?? null) || $query['redirect_uri'] === '') {
+            throw OAuthServerException::invalidRequest('redirect_uri', 'The redirect URI is required.');
+        }
+
         if (! (bool) $operator->mcp_enabled || ! is_string($operator->mcp_host) || $operator->mcp_host === '') {
             throw OAuthServerException::invalidRequest('client_id', 'The MCP server is not enabled.');
         }
@@ -71,7 +87,7 @@ final class ConsentRequest
 
         $resource = $query['resource'] ?? null;
 
-        if ($resource !== null && (! is_string($resource) || rtrim($resource, '/') !== 'https://'.$operator->mcp_host.'/mcp' && rtrim($resource, '/') !== 'https://'.$operator->mcp_host)) {
+        if ($resource !== null && ! McpOAuth::isThisResource($resource, $operator)) {
             throw OAuthServerException::invalidRequest('resource', 'The resource is not this server.');
         }
 

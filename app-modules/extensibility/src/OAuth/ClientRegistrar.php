@@ -4,23 +4,36 @@ declare(strict_types=1);
 
 namespace Konventix\Extensibility\OAuth;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Extensibility\Models\McpClient;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Observability\Metrics;
 
 /**
  * Dynamic client registration (RFC 7591, D-MCP-02) for one operator's MCP
  * host. Open to anyone who can reach the host, by design of the MCP
  * authorization flow — so it grants nothing: the client created here is a
  * public client with the authorization-code and refresh-token grants and no
- * privileges until a person consents to it. Rate limits and a ceiling on
- * not-yet-used clients keep the endpoint from being used to fill the table.
+ * privileges until a person consents to it.
+ *
+ * Keeping the endpoint from being used to fill the table (review item 4):
+ * a rate per address AND one per operator (`mcp-register`,
+ * `mcp-register-operator`), a day's lifetime for a client that never got a
+ * token (`mcp:prune`, hourly), and a ceiling on such clients that makes ROOM
+ * instead of refusing: when it is reached the oldest unused registrations are
+ * dropped. The table stays bounded, registration keeps working for everyone,
+ * and the clients that go are those older than the operator rate allows an
+ * attacker to have filled the ceiling with in a few minutes, never one whose
+ * person is still on the consent screen. Each eviction is counted
+ * (`extensibility_mcp_oauth_total{event="registration_cap_evicted"}`), so a
+ * ceiling under pressure is visible.
  */
 final class ClientRegistrar
 {
     public const int MAX_REDIRECT_URIS = 5;
 
-    /** Registrations nobody has consented to yet, per operator, before registration answers 503. */
+    /** Registrations that never got a token, per operator, before the oldest make room. */
     public const int MAX_UNUSED = 500;
 
     /**
@@ -55,9 +68,7 @@ final class ClientRegistrar
             throw new InvalidClientMetadata('invalid_client_metadata', 'The only scope is mcp:use.');
         }
 
-        if (McpClient::query()->where('operator_id', $operator->getKey())->where('created_at', '>', now()->subDay())->whereNotIn('id', fn ($q) => $q->select('client_id')->from('oauth_access_tokens'))->count() >= self::MAX_UNUSED) {
-            throw new InvalidClientMetadata('temporarily_unavailable', 'Too many clients are waiting for approval. Try again later.', 503);
-        }
+        $this->makeRoom($operator);
 
         $client = new McpClient;
         $client->forceFill([
@@ -70,6 +81,31 @@ final class ClientRegistrar
         ])->save();
 
         return $client;
+    }
+
+    /**
+     * Drops the oldest registrations without a token until there is room for one more.
+     */
+    private function makeRoom(Operator $operator): void
+    {
+        $unused = fn () => McpClient::query()
+            ->where('operator_id', $operator->getKey())
+            ->whereNotIn('id', fn ($q) => $q->select('client_id')->from('oauth_access_tokens'));
+
+        $excess = $unused()->count() - (self::MAX_UNUSED - 1);
+
+        if ($excess <= 0) {
+            return;
+        }
+
+        $ids = $unused()->orderBy('created_at')->limit($excess)->pluck('id');
+
+        DB::transaction(function () use ($ids): void {
+            DB::table('oauth_auth_codes')->whereIn('client_id', $ids)->delete();
+            DB::table('oauth_clients')->whereIn('id', $ids)->delete();
+        });
+
+        app(Metrics::class)->increment('extensibility_mcp_oauth_total', ['event' => 'registration_cap_evicted'], $ids->count());
     }
 
     /**
@@ -97,7 +133,8 @@ final class ClientRegistrar
             return;
         }
 
-        if (! is_array($metadata[$key]) || array_diff($metadata[$key], $allowed) !== []) {
+        // Every member must be a string first: array_diff() casts, and a nested array is not castable (a 500, not a 400).
+        if (! is_array($metadata[$key]) || array_filter($metadata[$key], static fn (mixed $v): bool => ! is_string($v)) !== [] || array_diff($metadata[$key], $allowed) !== []) {
             throw new InvalidClientMetadata('invalid_client_metadata', "{$key} may only contain: ".implode(', ', $allowed).'.');
         }
     }

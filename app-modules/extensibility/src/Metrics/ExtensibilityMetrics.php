@@ -35,7 +35,7 @@ final class ExtensibilityMetrics
             new MetricDefinition(
                 'extensibility_mcp_oauth_total',
                 MetricKind::Counter,
-                'MCP OAuth events: client_registered, code_issued, consent_denied, token_issued, token_refreshed, token_refused, revoked.',
+                'MCP OAuth events: client_registered, registration_cap_evicted (unused registrations dropped to make room: the ceiling is under pressure), code_issued, consent_denied, token_issued, token_refreshed, token_refused, revoked, refresh_replay, code_replay, grant_expired.',
                 ['event'],
             ),
         ];

@@ -51,11 +51,66 @@ final class RedirectUriPolicy
     }
 
     /**
-     * The host shown on the consent screen: where the person lands after approving.
+     * The host shown on the consent screen: where the person lands after
+     * approving, in its ASCII (punycode) form, so a look-alike made of other
+     * scripts cannot read as the real thing. An address that cannot be
+     * converted is shown as it is, flagged by `isInternational()`.
      */
     public static function host(string $uri): string
     {
-        return strtolower((string) (parse_url($uri, PHP_URL_HOST) ?? ''));
+        $host = mb_strtolower((string) (parse_url($uri, PHP_URL_HOST) ?? ''));
+
+        if ($host === '' || preg_match('/^[\x21-\x7e]+$/', $host) === 1) {
+            return $host;
+        }
+
+        $ascii = function_exists('idn_to_ascii') ? idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII, INTL_IDNA_VARIANT_UTS46) : false;
+
+        return is_string($ascii) && $ascii !== '' ? $ascii : $host;
+    }
+
+    /** The host as people read it (decoded from punycode), for showing beside `host()`. */
+    public static function displayHost(string $uri): string
+    {
+        $host = self::host($uri);
+
+        if (! str_contains($host, 'xn--') || ! function_exists('idn_to_utf8')) {
+            return $host;
+        }
+
+        $unicode = idn_to_utf8($host, IDNA_NONTRANSITIONAL_TO_UNICODE, INTL_IDNA_VARIANT_UTS46);
+
+        return is_string($unicode) && $unicode !== '' ? $unicode : $host;
+    }
+
+    /** True when the host uses anything beyond plain ASCII letters (an internationalised name). */
+    public static function isInternational(string $uri): bool
+    {
+        $host = mb_strtolower((string) (parse_url($uri, PHP_URL_HOST) ?? ''));
+
+        return preg_match('/[^\x00-\x7f]/', $host) === 1 || str_contains($host, 'xn--');
+    }
+
+    /**
+     * True when one label (or text) mixes letters of more than one of the
+     * scripts that are commonly swapped for look-alikes — Latin, Cyrillic,
+     * Greek — the classic homograph. Also used on the client's name.
+     */
+    public static function mixesScripts(string $text): bool
+    {
+        foreach (preg_split('/[.\s]+/u', $text) ?: [] as $word) {
+            $scripts = array_filter([
+                preg_match('/\p{Latin}/u', $word) === 1,
+                preg_match('/\p{Cyrillic}/u', $word) === 1,
+                preg_match('/\p{Greek}/u', $word) === 1,
+            ]);
+
+            if (count($scripts) > 1) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static function isLoopback(string $uri): bool

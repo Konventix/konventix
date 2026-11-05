@@ -33,7 +33,9 @@ final class KnownHostsQuery implements Query
             ->where('admin_host', $host)
             // #383: the token API host needs a certificate too (on-demand TLS installations).
             ->orWhere('api_host', $host)
-            // D-MCP-06: the MCP host needs a certificate too (reachable only once the operator switches MCP on).
+            // D-MCP-06: the MCP host needs a certificate too. Deliberately NOT gated on `mcp_enabled` (L7): a certificate
+            // issued before the operator flips the switch means the switch takes effect at once, and a disabled host
+            // only ever answers 403 `mcp_disabled` (EnsureMcpEnabled), so there is nothing to protect by withholding it.
             ->orWhere('mcp_host', $host)
             ->orWhereHas('brands', fn (Builder $brands) => $brands->whereHas('domains', fn (Builder $domains) => $domains->where('host', $host)));
     }

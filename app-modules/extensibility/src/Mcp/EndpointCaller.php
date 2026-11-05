@@ -15,6 +15,7 @@ use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route as Routes;
 use Illuminate\Validation\ValidationException;
+use Konventix\Extensibility\Events\McpPersonalDataRead;
 use Konventix\Extensibility\Events\McpToolCalled;
 use Konventix\Extensibility\Http\Middleware\AuthenticateMcpToken;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
@@ -76,6 +77,9 @@ final class EndpointCaller
 
         if (strtoupper($description->method) !== 'GET') {
             event(new McpToolCalled($principal->userId(), $spec->name, $outcome->status, $outcome->dryRun, $outcome->brandId));
+        } elseif ($spec->personalData) {
+            // A read of people's data (review item 6): who asked, through which client, not what came back.
+            event(new McpPersonalDataRead($principal->userId(), $spec->name, $outcome->brandId));
         }
 
         app(Metrics::class)->increment('extensibility_mcp_tool_calls_total', ['outcome' => ExtensibilityMetrics::toolOutcome($outcome->status)]);

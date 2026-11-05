@@ -24,7 +24,14 @@ use InvalidArgumentException;
  *
  * - `readOnly`  — true for a GET, never for anything else;
  * - `destructive` — the call deletes or irreversibly changes existing data;
- * - `idempotent` — repeating the call with the same arguments has no further effect.
+ * - `idempotent` — repeating the call with the same arguments has no further effect;
+ * - `personalData` — a read that returns people's personal data (the
+ *   `list_imported_*` tools): the call is recorded in the audit trail with the
+ *   person, the client and the tool, though reads are not otherwise.
+ *
+ * `destructive` also covers an upsert or an import that may overwrite what is
+ * already stored: an MCP client may skip its confirmation prompt for a
+ * non-destructive tool, and "create or update by reference" is not that.
  */
 final readonly class McpToolSpec
 {
@@ -36,6 +43,7 @@ final readonly class McpToolSpec
         public ?string $description = null,
         public bool $destructive = false,
         public ?bool $idempotent = null,
+        public bool $personalData = false,
     ) {
         if (preg_match('/^[a-z][a-z0-9_]{2,63}$/', $name) !== 1) {
             throw new InvalidArgumentException("MCP tool name [{$name}] must be snake_case, 3-64 characters.");

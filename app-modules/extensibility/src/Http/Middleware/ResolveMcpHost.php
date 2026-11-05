@@ -30,6 +30,12 @@ final class ResolveMcpHost
 
     public function handle(Request $request, Closure $next): Response
     {
+        // L6: the cached host set (read by `RestrictMcpHost`) answers a host that is nobody's MCP host
+        // before any query is made, so a flood of arbitrary `Host` headers costs the database nothing.
+        $sets = $request->attributes->get(RestrictMcpHost::SETS);
+
+        abort_if(is_array($sets) && ! in_array($request->getHost(), $sets['mcp'], true), 404);
+
         $operator = $this->hosts->operatorForMcpHost($request->getHost());
 
         abort_if($operator === null, 404);

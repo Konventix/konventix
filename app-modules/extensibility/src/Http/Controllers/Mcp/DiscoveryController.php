@@ -15,7 +15,8 @@ use Konventix\Extensibility\OAuth\McpOAuth;
  *   protected resource, and its authorization server is the same host;
  * - RFC 8414 authorization server metadata: the endpoints, PKCE (S256 only),
  *   public clients only (`token_endpoint_auth_methods_supported: none`),
- *   the authorization-code and refresh-token grants only. No implicit, no
+ *   the authorization-code and refresh-token grants only, and the `iss`
+ *   authorization-response parameter (RFC 9207). No implicit, no
  *   password, no client-credentials grant is offered, because none is served.
  *
  * Every URL is built from the request's own host: the operator's MCP host.
@@ -53,6 +54,8 @@ final class DiscoveryController
             'token_endpoint_auth_methods_supported' => ['none'],
             'revocation_endpoint_auth_methods_supported' => ['none'],
             'scopes_supported' => [self::SCOPE],
+            // RFC 9207: the authorization response carries `iss`, which the client checks against this issuer.
+            'authorization_response_iss_parameter_supported' => true,
         ]);
     }
 

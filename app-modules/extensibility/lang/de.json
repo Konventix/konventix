@@ -70,5 +70,15 @@
     "You hold no operator-wide role, so you cannot hand any to a token.": "Du hast keine Rolle für den ganzen Betreiber, also kannst du einem Token keine geben.",
     "You will be sent back to": "Danach geht es zurück zu",
     "Your new token": "Dein neuer Token",
-    "Roles you do not hold yourself stay on the token; only someone who holds them can change them.": "Rollen, die du selbst nicht hast, bleiben am Token; nur wer sie hat, kann sie ändern."
+    "Roles you do not hold yourself stay on the token; only someone who holds them can change them.": "Rollen, die du selbst nicht hast, bleiben am Token; nur wer sie hat, kann sie ändern.",
+    "Written out:": "Ausgeschrieben:",
+    "Warning: this address mixes letters from different alphabets, which is how look-alike addresses are made. Only continue if you know it.": "Achtung: Diese Adresse mischt Buchstaben aus verschiedenen Alphabeten, so entstehen täuschend ähnliche Adressen. Fahre nur fort, wenn du sie kennst.",
+    "This address uses special characters. Check the address above carefully: it is the one your browser will open.": "Diese Adresse enthält Sonderzeichen. Prüfe die Adresse oben genau: Sie ist die, die dein Browser öffnet.",
+    "The application name mixes letters from different alphabets. The name is chosen by whoever registered the application and proves nothing.": "Der Name der Anwendung mischt Buchstaben aus verschiedenen Alphabeten. Den Namen wählt, wer die Anwendung registriert hat; er beweist nichts.",
+    "You have not connected an application that returns to this address before.": "Du hast noch keine Anwendung verbunden, die zu dieser Adresse zurückkehrt.",
+    "Your sign-in confirmation expired. Start the connection again from your application.": "Deine Anmeldebestätigung ist abgelaufen. Starte die Verbindung noch einmal in deiner Anwendung.",
+    "Switching the MCP server off does not end any connection: every approval stays stored and works again when the switch is turned back on. To end all connections now, revoke them here; each person then approves again.": "Das Ausschalten des MCP-Servers beendet keine Verbindung: Jede Freigabe bleibt gespeichert und gilt wieder, sobald der Schalter eingeschaltet wird. Um alle Verbindungen jetzt zu beenden, widerrufe sie hier; danach muss jede Person erneut freigeben.",
+    "Revoke all MCP connections": "Alle MCP-Verbindungen widerrufen",
+    "Yes, end all connections": "Ja, alle Verbindungen beenden",
+    "{0} No connection was active.|{1} :count connection ended.|[2,*] :count connections ended.": "{0} Es war keine Verbindung aktiv.|{1} :count Verbindung beendet.|[2,*] :count Verbindungen beendet."
 }
