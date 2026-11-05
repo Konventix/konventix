@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -18,6 +19,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Announces a competition: `Draft → Published` (D-CMP-15, design §4).
@@ -37,9 +39,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * projected end can reach Agenda, and this is where that call goes, after
  * the event that creates the row it lands on.
  */
-final class PublishCompetition implements AuthorizesRows, AuthorizingAction
+final class PublishCompetition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
+    use RecordsPlanning;
     use TransitionsCompetitionStatus;
 
     public static function capability(): BackedEnum
@@ -72,6 +75,8 @@ final class PublishCompetition implements AuthorizesRows, AuthorizingAction
                 $competition->forceFill(['signup_opened_at' => now()])->save();
             }
             $entrantCount = Entrant::countSlotHolders($competition->brand_id, $competition->id);
+
+            $this->recordPlanning('competition.published', (string) $competition->getKey(), $competition->brand_id, ['name' => $competition->name, 'signup_open' => $signupIsOpen]);
 
             DB::afterCommit(static function () use ($competition, $signupIsOpen, $entrantCount): void {
                 event(new CompetitionPublished(

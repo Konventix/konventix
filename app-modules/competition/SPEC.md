@@ -729,6 +729,42 @@ desk account without Resources' `view-resources` gets no panel and no button.
 
 **Dates** are instants, printed on the event's clock (ADR-0027) through `formatEventDateTime` with the event's `timezone` in the props. The demo seed ships a `tournaments` page holding all four (`DemoCompetitionSeeder::seedTournamentsPage()`).
 
+## Token API and MCP tools (#666, ADR-0073, ADR-0096)
+
+The planning half under `/v1/brands/{brand}/…` (`routes/api/v1/competition.php`),
+over the console's finder Queries, `CompetitionData` / `DisciplineData` /
+`CompetitionPrizesInput` and Actions, so a refusal is the console's:
+`disciplines` (list, create, update), `competitions` (list with `event`,
+`status`, `search`; read; create; update), `competitions/{id}:publish`,
+`:unpublish`, `:cancel`, and `competitions/{id}/prizes` (read, whole-list
+replace). The console's `/transition` is not offered: each arrow is its own
+route, a refused one is a 409 naming where the competition stands. Start,
+signup closing and reopening, finish, stages, pauses, the plan, entrants, the
+check-in, tournament and chat desks (results, brackets, call to play) and the
+self-service routes have no endpoint and no tool; that is an operator decision.
+Reading takes `view-competitions` (disciplines: `manage-disciplines`), writing
+`manage-competitions` / `manage-disciplines`; each endpoint checks `ModuleGate`
+itself. A competition read carries every field of the form (an update takes it
+back whole) plus `entrantCount`; no read returns an entrant, so no tool is
+`personalData`. The event of a write is checked by `Support\BrandEvents`
+(Platform's `ConsoleEventSources`, as the console's picker), shared with the
+console.
+
+What a call does, and does not: every write leaves a `competition.*` audit entry
+(`CompetitionPlanningRecorded`, after commit; the console's writes leave it
+too, since #666): `discipline-created`, `discipline-updated`, `created`,
+`updated`, `published`, `unpublished`, `cancelled`, `prizes-saved`. **No planning
+write mails anyone.** `SignupOpened` (publishing into an open window, the tick,
+a reopen) has no listener in any module. `:publish` makes the page public and
+Agenda, Sponsoring and Resources project it; `:cancel` (also on a running
+competition) strikes the Agenda block, closes the Community room, ends every
+entrant's ticket lock (Admission), retracts announced matches (`MatchCancelled`:
+GameOps ends the session and returns its server, the room and the badge follow);
+entrants and the drawn bracket stay. Publishing does arm the scheduled "signup
+closes soon" mail (`competition:signup-tick`, D-CMP-43) for a window that closes
+within a day, exactly as in the console. All of it follows the commit (`DB::afterCommit`), so every
+write is `dryRun`-safe: the rollback drops it all.
+
 ## Pre-signup (0.34.0, Round 11, D-CMP-37 to D-CMP-48)
 
 Signing up **before** the event is the ordinary signup window, nothing new:

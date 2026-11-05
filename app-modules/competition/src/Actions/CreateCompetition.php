@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Actions\Concerns\ReadsArguments;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
@@ -18,6 +19,7 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Creates a competition **and its first stage** from the console form
@@ -36,11 +38,12 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *
  * Emits `CompetitionCreated` after commit (competition sponsors and prizes design, R1).
  */
-final class CreateCompetition implements AuthorizesRows, AuthorizingAction
+final class CreateCompetition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsCompetitionIdentity;
     use ReadsArguments;
+    use RecordsPlanning;
 
     public function __construct(
         private readonly EnsureStagePlan $plans,
@@ -107,6 +110,8 @@ final class CreateCompetition implements AuthorizesRows, AuthorizingAction
             ])->save();
 
             $this->plans->handle($stage);
+
+            $this->recordPlanning('competition.created', (string) $competition->getKey(), $brandId, ['event_id' => $competition->event_id, 'name' => $competition->name, 'slug' => $competition->slug]);
 
             // R1: read models of every competition learn the draft at once —
             // after commit, so a refused create announces nothing.

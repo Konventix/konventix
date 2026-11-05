@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsDisciplineGame;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Data\DisciplineData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Competition;
@@ -16,6 +17,7 @@ use Konventix\Competition\Models\Discipline;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Edits a discipline (design §9, ADR-0024/ADR-0062).
@@ -30,10 +32,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * switching it changes nothing that exists. No entrant or roster is
  * touched, and the rule applies at the next entry or join.
  */
-final class UpdateDiscipline implements AuthorizesRows, AuthorizingAction
+final class UpdateDiscipline implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsDisciplineGame;
+    use RecordsPlanning;
 
     public static function capability(): BackedEnum
     {
@@ -71,6 +74,8 @@ final class UpdateDiscipline implements AuthorizesRows, AuthorizingAction
                 'requires_linked_provider' => $data->requiresLinkedProvider,
                 'game_server_results' => $data->gameServerResults,
             ])->save();
+
+            $this->recordPlanning('competition.discipline-updated', (string) $discipline->getKey(), $discipline->brand_id, ['name' => $discipline->name, 'slug' => $discipline->slug]);
 
             return $discipline;
         });

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Data\CompetitionPrizeInput;
 use Konventix\Competition\Data\CompetitionPrizesInput;
 use Konventix\Competition\Enums\Permission;
@@ -17,6 +18,7 @@ use Konventix\Competition\Models\CompetitionPrize;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\SponsorChoiceData;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Sponsors\SponsorDisplay;
@@ -41,9 +43,10 @@ use Konventix\Platform\Sponsors\SponsorDisplay;
  * reach): the prize may then keep a dangling id, which renders as a prize
  * without a sponsor.
  */
-final class SaveCompetitionPrizes implements AuthorizesRows, AuthorizingAction
+final class SaveCompetitionPrizes implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
+    use RecordsPlanning;
 
     public const string MEDIA_ENTITY = 'competition-prizes';
 
@@ -113,6 +116,8 @@ final class SaveCompetitionPrizes implements AuthorizesRows, AuthorizingAction
                 array_map(static fn (CompetitionPrizeInput $row): ?string => $row->imageMediaId, $input->prizes),
                 is_string(...),
             )));
+
+            $this->recordPlanning('competition.prizes-saved', (string) $competition->getKey(), $competition->brand_id, ['prizes' => count($input->prizes)]);
 
             foreach (array_diff($worn, $after) as $released) {
                 $this->media->releaseUsage($released, 'competition', self::MEDIA_ENTITY, (string) $competition->getKey());

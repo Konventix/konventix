@@ -59,6 +59,15 @@ Once the lobbies are drawn, drivers per race, races, result unit and lobby mode 
 - **Swiss** can be chosen but generates only the first round; the interface does not pair later rounds yet. Do not plan a real tournament day on it.
 - **Cancel competition** leaves the page online, marked as called off, and cannot be undone.
 
+## Planning by script or with Claude
+
+The token API (`/v1`) and the Claude connection can plan competitions: list, create and change disciplines; list, read, create and change competitions (settings and first stage); publish, take back to a draft and cancel; read and replace the prizes. A token or a person needs the Competition roles, exactly as in the console: `competition.view-competitions` to read, `competition.manage-competitions` and `competition.manage-disciplines` to write. The tournament desk (results, brackets, call to play), entrants, check-in, stages and starting or finishing a competition are not offered.
+
+- **Publish** puts the page on the public pages and into the programme; **cancel** is final and also works on a running competition: the page stays, marked as cancelled, the programme strikes it, the chat room closes, players' ticket locks end and announced matches are called off. Entrants stay on record. **Nobody is mailed** by either call.
+- Saving prizes replaces the whole list: prizes that are not sent are removed.
+- Every write is in the audit log; with `dryRun` it is tried and rolled back, and nothing is saved, announced or recorded.
+- A read shows how many entrants a competition has, never who they are.
+
 ## Try it on the demo brand
 
 - **Demo-LAN Vorverkauf**: pre-signup for the **CS2 5on5 Cup** is open (with a ticket only) and **David Demo** is already in. **Rocket League 2on2** is collecting interest (only someone with a ticket can register interest), the **Zeitrennen** is still a **Draft**. There are prizes, one is provided by Hexatech.

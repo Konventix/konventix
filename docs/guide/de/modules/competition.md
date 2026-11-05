@@ -59,6 +59,15 @@ Nach der Auslosung sind Lobbygröße, Rennen, Ergebniseinheit und Lobbymodus ein
 - **Schweizer System** ist wählbar, erzeugt aber nur die erste Runde; spätere Runden paart die Oberfläche noch nicht. Plane damit keinen echten Turniertag.
 - **Wettbewerb absagen** lässt die Seite online, als abgesagt markiert, und lässt sich nicht zurücknehmen.
 
+## Planen per Skript oder mit Claude
+
+Die Token-API (`/v1`) und die Claude-Verbindung können Wettbewerbe planen: Disziplinen auflisten, anlegen und ändern; Wettbewerbe auflisten, lesen, anlegen und ändern (Einstellungen und erste Stufe); veröffentlichen, zurück in den Entwurf nehmen und absagen; Preise lesen und ersetzen. Gebraucht werden dieselben Competition-Rollen wie in der Konsole: `competition.view-competitions` zum Lesen, `competition.manage-competitions` und `competition.manage-disciplines` zum Schreiben. Der Turnier-Schreibtisch (Ergebnisse, Turnierbäume, Call to play), Teilnehmende, Check-in, Stufen sowie Starten und Beenden eines Wettbewerbs gehören nicht dazu.
+
+- **Veröffentlichen** bringt die Seite auf die öffentlichen Seiten und ins Programm; **Absagen** ist endgültig und geht auch bei einem laufenden Wettbewerb: Die Seite bleibt als abgesagt markiert, das Programm streicht ihn, der Chat-Raum schließt, die Ticket-Sperren der Spielenden enden und angekündigte Matches werden abgesagt. Die Anmeldungen bleiben erhalten. **Keiner der beiden Aufrufe verschickt Mails.**
+- Preise speichern ersetzt die ganze Liste: Preise, die nicht mitgeschickt werden, fallen weg.
+- Jede Änderung steht im Prüfprotokoll; mit `dryRun` wird sie probiert und zurückgerollt, nichts wird gespeichert, angekündigt oder protokolliert.
+- Ein Lesezugriff zeigt, wie viele Anmeldungen ein Wettbewerb hat, nie wer sich angemeldet hat.
+
 ## Auf der Demo-Brand ausprobieren
 
 - **Demo-LAN Vorverkauf**: Die Voranmeldung zum **CS2 5on5 Cup** ist offen (nur mit Ticket), **David Demo** steht schon drin. **Rocket League 2on2** sammelt Interessierte (vormerken kann sich nur, wer ein Ticket hat), das **Zeitrennen** ist noch **Entwurf**. Es gibt Preise, einer ist von Hexatech gestiftet.

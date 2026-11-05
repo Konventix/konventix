@@ -41,6 +41,7 @@ use Konventix\Competition\Queries\CompetitionPrizesQuery;
 use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\ConsoleCompetitionsQuery;
 use Konventix\Competition\Queries\DisciplineChoicesQuery;
+use Konventix\Competition\Support\BrandEvents;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -138,14 +139,14 @@ class CompetitionAdminController
         ]);
     }
 
-    public function store(Request $request, ConsoleEventSources $sources, ActionDispatcher $dispatcher): RedirectResponse
+    public function store(Request $request, ActionDispatcher $dispatcher): RedirectResponse
     {
         $brandId = $request->validate(['brand_id' => ['required', 'ulid', new VisibleBrand]])['brand_id'];
         $this->ensureOperatorOwns($brandId);
 
         $data = CompetitionData::validateAndCreate($request->all());
 
-        $this->guardEvent($sources, $brandId, $data->eventId);
+        app(BrandEvents::class)->ensureKnown($brandId, $data->eventId);
 
         $competition = $dispatcher->dispatch(CreateCompetition::class, $brandId, $data);
 
@@ -213,12 +214,12 @@ class CompetitionAdminController
         ]);
     }
 
-    public function update(Request $request, string $competition, ConsoleEventSources $sources, ActionDispatcher $dispatcher): RedirectResponse
+    public function update(Request $request, string $competition, ActionDispatcher $dispatcher): RedirectResponse
     {
         $model = $this->competitionRow($dispatcher, $competition);
         $data = CompetitionData::validateAndCreate($request->all());
 
-        $this->guardEvent($sources, $model->brand_id, $data->eventId);
+        app(BrandEvents::class)->ensureKnown($model->brand_id, $data->eventId);
 
         $dispatcher->dispatch(UpdateCompetition::class, $model, $data);
 
@@ -272,21 +273,6 @@ class CompetitionAdminController
             $target === CompetitionStatus::Finished => FinishCompetition::class,
             $target === CompetitionStatus::Cancelled => CancelCompetition::class,
         };
-    }
-
-    /**
-     * The event has to be one the console knows for that brand: the same
-     * source the picker was rendered from is the authority (ADR-0004).
-     */
-    private function guardEvent(ConsoleEventSources $sources, string $brandId, string $eventId): void
-    {
-        $known = collect($sources->eventsFor($brandId))->firstWhere('id', $eventId);
-
-        if ($known === null || $known['brandId'] !== $brandId) {
-            throw ValidationException::withMessages([
-                'eventId' => __('That event is not one of this brand\'s.'),
-            ]);
-        }
     }
 
     /**

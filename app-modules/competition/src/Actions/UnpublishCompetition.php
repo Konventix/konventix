@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
@@ -15,6 +16,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Takes an announced competition back off the public pages:
@@ -38,9 +40,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * otherwise survive and block a republish's own fresh end from looking like
  * a change.
  */
-final class UnpublishCompetition implements AuthorizesRows, AuthorizingAction
+final class UnpublishCompetition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
+    use RecordsPlanning;
     use TransitionsCompetitionStatus;
 
     public static function capability(): BackedEnum
@@ -68,6 +71,8 @@ final class UnpublishCompetition implements AuthorizesRows, AuthorizingAction
                 // announced again when its window is open (`AnnounceSignupOpened`).
                 ['published_at' => null, 'signup_opened_at' => null, 'projected_ends_at_announced' => null],
             );
+
+            $this->recordPlanning('competition.unpublished', (string) $competition->getKey(), $competition->brand_id, ['name' => $competition->name]);
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new CompetitionUnpublished(

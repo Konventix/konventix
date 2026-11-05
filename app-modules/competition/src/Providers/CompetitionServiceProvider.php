@@ -143,6 +143,8 @@ use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Media\UploadReferences;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -502,6 +504,37 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 payload: static fn (ActiveEventData $event, Authenticatable $user): ?PrizesCardData => app(PrizesCard::class)($event, $user),
                 order: 42,
             ),
+        );
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the planning half of this module's `/v1` endpoints
+     * as MCP tools (#666): disciplines, competitions, the three lifecycle
+     * arrows that are an organizer's and the prizes. Results, brackets, call
+     * to play, entrants, the desks and stages have neither endpoint nor tool.
+     *
+     * Hints: an update overwrites, publishing and unpublishing change what the
+     * public sees and what Agenda and Sponsoring hold, cancelling cannot be
+     * undone, and a prize save drops every prize it does not name, so each of
+     * those is `destructive`; a create is neither. A repeat of a lifecycle
+     * call is refused and changes nothing, so those are `idempotent`. No read
+     * returns a person (an entrant is a count), so none is `personalData`.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_competition_disciplines', 'competition', 'api.v1.competition.disciplines.index', 'List the brand\'s disciplines'),
+            new McpToolSpec('create_competition_discipline', 'competition', 'api.v1.competition.disciplines.store', 'Create a discipline: what is contested, and the defaults its competitions inherit'),
+            new McpToolSpec('update_competition_discipline', 'competition', 'api.v1.competition.disciplines.update', 'Replace a discipline\'s settings', 'Send every field (read it first). The team size is frozen once a competition runs the discipline.', true, true),
+            new McpToolSpec('list_competitions', 'competition', 'api.v1.competition.competitions.index', 'List the brand\'s competitions, filtered by event, status or name'),
+            new McpToolSpec('get_competition', 'competition', 'api.v1.competition.competitions.show', 'Read a competition with its first stage'),
+            new McpToolSpec('create_competition', 'competition', 'api.v1.competition.competitions.store', 'Create a draft competition with its first stage', 'Starts as a draft: nobody sees it until it is published.'),
+            new McpToolSpec('update_competition', 'competition', 'api.v1.competition.competitions.update', 'Replace a competition\'s settings and first stage', 'Send every field (read it first). The first stage\'s format is frozen once its bracket is drawn.', true, true),
+            new McpToolSpec('publish_competition', 'competition', 'api.v1.competition.competitions.publish', 'Publish a draft competition', 'Its page goes public and Agenda and Sponsoring pick it up; signup then follows its window. The call itself mails nobody.', true, true),
+            new McpToolSpec('unpublish_competition', 'competition', 'api.v1.competition.competitions.unpublish', 'Take a published competition back to a draft', 'Its page and its Agenda entry go away; entrants stay.', true, true),
+            new McpToolSpec('cancel_competition', 'competition', 'api.v1.competition.competitions.cancel', 'Call a competition off', 'Final, and allowed while it runs (not once finished). The page stays, marked cancelled; Agenda strikes it, its chat room closes, entrants\' ticket locks end and announced matches are retracted. Entrants stay on record; nobody is mailed.', true, true),
+            new McpToolSpec('get_competition_prizes', 'competition', 'api.v1.competition.prizes.show', 'List a competition\'s prizes in display order'),
+            new McpToolSpec('replace_competition_prizes', 'competition', 'api.v1.competition.prizes.update', 'Replace the whole prize list', 'Prizes not in the list are removed. Send an empty list to clear them.', true, true),
         );
     }
 

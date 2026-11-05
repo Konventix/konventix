@@ -10,12 +10,14 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsDisciplineGame;
 use Konventix\Competition\Actions\Concerns\ReadsArguments;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Data\DisciplineData;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Creates a discipline from the console (design §9, ADR-0024/ADR-0062).
@@ -24,11 +26,12 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * resolves none (ADR-0029), so `brand_id` is force-filled before the save
  * and `BelongsToBrand`'s creating hook finds it already set.
  */
-final class CreateDiscipline implements AuthorizesRows, AuthorizingAction
+final class CreateDiscipline implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsDisciplineGame;
     use ReadsArguments;
+    use RecordsPlanning;
 
     public static function capability(): BackedEnum
     {
@@ -69,6 +72,8 @@ final class CreateDiscipline implements AuthorizesRows, AuthorizingAction
                 'requires_linked_provider' => $data->requiresLinkedProvider,
                 'game_server_results' => $data->gameServerResults,
             ])->save();
+
+            $this->recordPlanning('competition.discipline-created', (string) $discipline->getKey(), $brandId, ['name' => $discipline->name, 'slug' => $discipline->slug]);
 
             return $discipline;
         });

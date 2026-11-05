@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\RetractsAnnouncement;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -20,6 +21,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Calls a competition off (D-CMP-15, design §4). Reachable from `Draft`,
@@ -31,10 +33,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * and the drawn bracket stay too. Agenda strikes the block from the
  * published programme when it hears this (timetable design §4).
  */
-final class CancelCompetition implements AuthorizesRows, AuthorizingAction
+final class CancelCompetition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use LocksEntryTickets;
+    use RecordsPlanning;
     use RetractsAnnouncement, TransitionsCompetitionStatus;
 
     public static function capability(): BackedEnum
@@ -55,7 +58,10 @@ final class CancelCompetition implements AuthorizesRows, AuthorizingAction
     public function handle(Competition $competition): Competition
     {
         return DB::transaction(function () use ($competition): Competition {
+            $from = $competition->status->value;
             $competition = $this->transition($competition, CompetitionStatus::Cancelled);
+
+            $this->recordPlanning('competition.cancelled', (string) $competition->getKey(), $competition->brand_id, ['name' => $competition->name, 'from' => $from]);
 
             // D-CMP-39, ADR-0085: locks end at the latest with the
             // competition — nothing rests on a player's ticket any more.
