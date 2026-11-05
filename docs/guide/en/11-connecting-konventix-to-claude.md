@@ -42,9 +42,9 @@ A grant also ends on its own when you do not use the application for two weeks (
 
 - **Exactly your rights, checked again on every call.** If someone takes a role from you, it takes effect on the next call. Whatever you may not do fails with an error and nothing is written.
 - **Brands:** most tools take the brand as an argument. Claude first asks `list_brands` which ones you may see. A brand where you hold no role does not exist for the application.
-- **Everything the token API (`/v1`) can do,** reading and writing, with the same checks: events, venues, registration types, quotas, coupons, legal texts, FAQ, seating plans, imports and a brand's page settings. What `/v1` cannot do, Claude cannot do either.
+- **Everything the token API (`/v1`) can do,** reading and writing, with the same checks: events, venues, registration types, quotas, coupons, legal texts, FAQ, seating plans, imports, a brand's page settings and the crew planning of Staffing (teams, shifts, who is on which shift, assigning, confirming, declining and releasing; not taking or giving back a shift, which are the helper's own). What `/v1` cannot do, Claude cannot do either.
 - **Dry run:** where the API offers it, the tool takes `dryRun: true`. It then shows what would happen and saves nothing. Writing tools also take an `idempotencyKey`, so a repeated call does not act twice.
-- **Record:** every writing call is in the audit log, with you as the person and the application beside you. Reads are not recorded. No access key and no content is ever logged there.
+- **Record:** every writing call is in the audit log, with you as the person and the application beside you. Reads are not recorded, except those that return people (the imported lists, the Staffing roster and the member search): for those the call is recorded with you and the application, not with the data. No access key and no content is ever logged there.
 - **Limits:** 120 calls per minute per person and application. Access keys (access tokens) live 30 minutes and are renewed automatically.
 
 Whether Claude asks you before a write is Claude's decision per tool, based on the hints Konventix sends (read only, changes existing data, safe to repeat). Do not rely on it: only give applications rights you would trust them with without asking. If you want less risk, connect with an account that has only the roles needed.

@@ -64,6 +64,6 @@ final class ClaimShiftRole implements AuthorizesRows, AuthorizingAction
 
     public function handle(ShiftRole $shiftRole, string $userId): Assignment
     {
-        return $this->place($shiftRole, $userId, assignedByUserId: null);
+        return $this->place($shiftRole, $userId, direct: false, assignedByUserId: null);
     }
 }

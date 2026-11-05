@@ -48,4 +48,29 @@ final class ShiftInput extends Data
             'roles' => ['present', 'array'],
         ];
     }
+
+    /**
+     * The rules a request is validated by, console and token API alike:
+     * `rules()` with `ShiftRoleInput`'s lifted onto `roles.*.` (ADR-0009,
+     * Agenda's pattern), so an error keys to the row it belongs to. A key
+     * both define keeps both lists.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function requestRules(): array
+    {
+        $rules = self::rules();
+        // Role names are unique per shift (`shift_roles_shift_id_name_unique`).
+        // It lives here, not in `rules()`: `distinct` on a wildcard key only
+        // means something in the lifted form rules, and would be a trap for
+        // anything validating the Data class on its own.
+        $rules['roles.*.name'] = ['distinct'];
+
+        foreach (ShiftRoleInput::rules() as $field => $rule) {
+            $key = "roles.*.{$field}";
+            $rules[$key] = [...$rule, ...($rules[$key] ?? [])];
+        }
+
+        return $rules;
+    }
 }

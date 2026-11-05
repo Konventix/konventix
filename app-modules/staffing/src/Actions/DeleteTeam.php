@@ -9,18 +9,23 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\Permission;
+use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Exceptions\TeamHasShifts;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
 
 /**
  * Deletes an empty team. A team with shifts — drafts included — is refused:
- * the lead moves or deletes them first.
+ * the lead moves or deletes them first. The `staffing.team-deleted` audit
+ * entry follows the commit.
  */
-final class DeleteTeam implements AuthorizesRows, AuthorizingAction
+final class DeleteTeam implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
 
     public static function capability(): BackedEnum
@@ -35,7 +40,7 @@ final class DeleteTeam implements AuthorizesRows, AuthorizingAction
 
     public function handle(Team $team): void
     {
-        DB::transaction(static function () use ($team): void {
+        DB::transaction(function () use ($team): void {
             // The team row is locked so a `CreateShift` (which takes it shared)
             // cannot slip a shift in between the check and the delete.
             $locked = Team::withoutBrandScope()
@@ -58,6 +63,14 @@ final class DeleteTeam implements AuthorizesRows, AuthorizingAction
             }
 
             $locked->delete();
+
+            $this->announce(new RosterActionRecorded(
+                action: 'staffing.team-deleted',
+                subjectId: $locked->id,
+                brandId: $locked->brand_id,
+                actorUserId: null,
+                context: ['event_id' => $locked->event_id, 'name' => $locked->name],
+            ));
         });
     }
 }

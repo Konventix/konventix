@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\Permission;
@@ -23,7 +24,7 @@ use Konventix\Staffing\Models\Shift;
  * cancelled. `ShiftPublished` and the `staffing.shift-published` audit entry
  * follow the commit.
  */
-final class PublishShift implements AuthorizesRows, AuthorizingAction
+final class PublishShift implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AnnouncesAfterCommit;
     use ChecksConsoleBrand;

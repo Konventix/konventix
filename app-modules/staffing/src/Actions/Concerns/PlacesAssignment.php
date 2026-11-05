@@ -30,11 +30,13 @@ trait PlacesAssignment
     use AnnouncesAfterCommit;
 
     /**
-     * @param  string|null  $assignedByUserId  the lead placing the person; null for a self-service claim
+     * @param  bool  $direct  a lead places the person (accepted outright), not a self-service claim
+     * @param  string|null  $assignedByUserId  the lead placing the person; null for a self-service claim, and for a
+     *                                         token (an API token is no user: the audit entry names it from the ambient actor)
      */
-    private function place(ShiftRole $shiftRole, string $userId, ?string $assignedByUserId): Assignment
+    private function place(ShiftRole $shiftRole, string $userId, bool $direct, ?string $assignedByUserId): Assignment
     {
-        return DB::transaction(function () use ($shiftRole, $userId, $assignedByUserId): Assignment {
+        return DB::transaction(function () use ($shiftRole, $userId, $direct, $assignedByUserId): Assignment {
             $shift = Shift::withoutBrandScope()->whereKey($shiftRole->shift_id)->lockForUpdate()->firstOrFail();
 
             if ($shift->isCancelled()) {
@@ -67,7 +69,6 @@ trait PlacesAssignment
                 throw ShiftRoleUnavailableException::alreadyOnShift($shift->id, $userId);
             }
 
-            $direct = $assignedByUserId !== null;
             $approvalNeeded = ! $direct && $shift->team()->withoutGlobalScopes()->firstOrFail()->requires_approval;
 
             $assignment = new Assignment([

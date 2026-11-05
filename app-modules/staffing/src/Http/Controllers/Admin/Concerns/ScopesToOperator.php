@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Http\Controllers\Admin\Concerns;
 
-use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
@@ -15,11 +14,7 @@ use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
 use Konventix\Staffing\Models\Team;
 use Konventix\Staffing\Providers\StaffingServiceProvider;
-use Konventix\Staffing\Queries\AssignmentsQuery;
-use Konventix\Staffing\Queries\EventSummaryQuery;
-use Konventix\Staffing\Queries\ShiftRolesQuery;
-use Konventix\Staffing\Queries\ShiftsQuery;
-use Konventix\Staffing\Queries\TeamsQuery;
+use Konventix\Staffing\Roster\EventRows;
 
 /**
  * Keeps Staffing's console to the admin host's own brands (ADR-0029, design
@@ -55,11 +50,7 @@ trait ScopesToOperator
      */
     private function resolveEventSummary(ActionDispatcher $dispatcher, string $event): EventSummary
     {
-        $summary = $dispatcher->query(EventSummaryQuery::class, app(ConsoleScope::class)->brandIds())
-            ->where('event_id', $event)
-            ->first();
-
-        abort_if($summary === null, 404);
+        $summary = (new EventRows($dispatcher))->event(app(ConsoleScope::class)->brandIds(), $event);
 
         $this->ensureOperatorOwns($summary->brand_id);
 
@@ -72,16 +63,12 @@ trait ScopesToOperator
      */
     private function resolveTeam(ActionDispatcher $dispatcher, EventSummary $summary, string $team): Team
     {
-        return $dispatcher->query(TeamsQuery::class, [$summary->brand_id])
-            ->where('event_id', $summary->event_id)
-            ->findOrFail($team);
+        return (new EventRows($dispatcher))->team($summary, $team);
     }
 
     private function resolveShift(ActionDispatcher $dispatcher, EventSummary $summary, string $shift): Shift
     {
-        return $dispatcher->query(ShiftsQuery::class, [$summary->brand_id])
-            ->where('event_id', $summary->event_id)
-            ->findOrFail($shift);
+        return (new EventRows($dispatcher))->shift($summary, $shift);
     }
 
     /**
@@ -90,26 +77,12 @@ trait ScopesToOperator
      */
     private function resolveShiftRole(ActionDispatcher $dispatcher, EventSummary $summary, string $role): ShiftRole
     {
-        return $dispatcher->query(ShiftRolesQuery::class, [$summary->brand_id])
-            ->whereIn('shift_id', $this->eventShiftIdsFor($dispatcher, $summary))
-            ->findOrFail($role);
+        return (new EventRows($dispatcher))->shiftRole($summary, $role);
     }
 
     private function resolveAssignment(ActionDispatcher $dispatcher, EventSummary $summary, string $assignment): Assignment
     {
-        return $dispatcher->query(AssignmentsQuery::class, [$summary->brand_id])
-            ->whereIn('shift_id', $this->eventShiftIdsFor($dispatcher, $summary))
-            ->findOrFail($assignment);
-    }
-
-    /**
-     * @return Builder<Shift>
-     */
-    private function eventShiftIdsFor(ActionDispatcher $dispatcher, EventSummary $summary): Builder
-    {
-        return $dispatcher->query(ShiftsQuery::class, [$summary->brand_id])
-            ->where('event_id', $summary->event_id)
-            ->select('id');
+        return (new EventRows($dispatcher))->assignment($summary, $assignment);
     }
 
     /**

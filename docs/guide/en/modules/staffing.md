@@ -37,6 +37,15 @@ Staffing is for the people who run an event rather than attend it: teams, shifts
 - A team can be deleted only once it has no shifts left.
 - The crew section names only people with a confirmed slot on a published shift who have a username and ticked **List me as an attendee on event pages I am registered for** in their profile. Each team shows at most twelve people and counts the rest; whoever is on shift right now is marked (**On duty now**).
 
+## Planning by script or with Claude
+
+The token API (`/v1`) and the Claude connection can plan the crew: list, create, change and delete teams; list, create, change, publish and cancel shifts; list who is on which shift; search the members who can be assigned; assign, confirm, decline and release. Nothing else is needed than the Staffing roles: a token or a person needs `staffing.view-roster` to read and `staffing.manage-teams`, `staffing.manage-shifts`, `staffing.manage-shift-roles` and `staffing.manage-assignments` to write, exactly as in the console. Taking a shift and giving it back are the helper's own acts and are not offered.
+
+- Every call does what the console button does, nothing more: assigning or confirming issues the crew badge, releasing or cancelling withdraws it. **No mail or message goes to the person** from the console or from the API.
+- Every write is in the audit log, with the token or the person as the actor. With `dryRun` a write is tried and rolled back: nothing is saved, no badge is issued and no audit entry is written.
+- A shift edit names the version it was read at; if someone else changed the shift meanwhile it is refused (409) and the shift has to be read again.
+- The roster and the member search return people: id, name and handle, never an e-mail address (the address is only searched). Through Claude these two reads are recorded in the audit log.
+
 ## Try it on the demo brand
 
 - Log in as **Clara Demo** (role **Helper**) and open **Staffing**. On **Demo-LAN Live** one of her shifts at the Infopoint is running at seed time; on **Demo-LAN Vorverkauf** she has taken a shift and given one back. Hanna too has an accepted shift in team Einlass at **Demo-LAN Live**.

@@ -7,7 +7,6 @@ namespace Konventix\Staffing\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -18,13 +17,14 @@ use Konventix\Staffing\Actions\ConfirmAssignment;
 use Konventix\Staffing\Actions\DeclineAssignment;
 use Konventix\Staffing\Actions\GiveBackShift;
 use Konventix\Staffing\Actions\ReleaseAssignment;
+use Konventix\Staffing\Data\AssignableMemberData;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Exceptions\NotABrandMember;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Http\Refusals;
 use Konventix\Staffing\Queries\AssignableMembersQuery;
 
 /**
@@ -57,10 +57,8 @@ final class AssignmentController
 
         try {
             $dispatcher->dispatch(AssignShiftRole::class, $model, $userId, self::actor($request));
-        } catch (NotABrandMember) {
-            throw ValidationException::withMessages(['userId' => __('That person is not a member of this brand.')]);
-        } catch (ShiftRoleUnavailableException $refusal) {
-            throw ValidationException::withMessages(['userId' => self::refusal($refusal, onBehalf: true)]);
+        } catch (NotABrandMember|ShiftRoleUnavailableException $refusal) {
+            throw Refusals::validation($refusal, 'userId', onBehalf: true) ?? $refusal;
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Assigned.')]);
@@ -76,7 +74,7 @@ final class AssignmentController
         try {
             $assignment = $dispatcher->dispatch(ClaimShiftRole::class, $model, self::actor($request));
         } catch (ShiftRoleUnavailableException $refusal) {
-            throw ValidationException::withMessages(['role' => self::refusal($refusal)]);
+            throw Refusals::validation($refusal, 'role') ?? $refusal;
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => $assignment->state === AssignmentState::Offered
@@ -89,14 +87,11 @@ final class AssignmentController
     public function confirm(Request $request, string $event, string $assignment, ActionDispatcher $dispatcher): RedirectResponse
     {
         $model = $this->resolveAssignment($dispatcher, $this->resolveEventSummary($dispatcher, $event), $assignment);
-        $this->refuseUnlessOpen($model, AssignmentState::Accepted);
 
         try {
             $dispatcher->dispatch(ConfirmAssignment::class, $model, self::actor($request));
-        } catch (ShiftRoleUnavailableException $refusal) {
-            throw ValidationException::withMessages(['assignment' => self::refusal($refusal)]);
-        } catch (StaffingRefused) {
-            throw ValidationException::withMessages(['assignment' => __('This request is no longer open.')]);
+        } catch (ShiftRoleUnavailableException|StaffingRefused $refusal) {
+            throw Refusals::validation($refusal) ?? $refusal;
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Confirmed.')]);
@@ -107,12 +102,11 @@ final class AssignmentController
     public function decline(Request $request, string $event, string $assignment, ActionDispatcher $dispatcher): RedirectResponse
     {
         $model = $this->resolveAssignment($dispatcher, $this->resolveEventSummary($dispatcher, $event), $assignment);
-        $this->refuseUnlessOpen($model, AssignmentState::Declined);
 
         try {
             $dispatcher->dispatch(DeclineAssignment::class, $model, self::actor($request));
-        } catch (StaffingRefused) {
-            throw ValidationException::withMessages(['assignment' => __('This request is no longer open.')]);
+        } catch (StaffingRefused $refusal) {
+            throw Refusals::validation($refusal) ?? $refusal;
         }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Declined.')]);
@@ -161,41 +155,6 @@ final class AssignmentController
         $rows = $dispatcher->query(AssignableMembersQuery::class, $summary->brand_id, $term)
             ->get(['id', 'display_name', 'username']);
 
-        return response()->json($rows->map(static fn ($profile): array => [
-            'userId' => $profile->id,
-            'displayName' => $profile->display_name,
-            'username' => $profile->username,
-        ])->values()->all());
-    }
-
-    /**
-     * Confirm and decline answer an offer. `$settled` is the state the
-     * Action treats as already done (idempotent); anything else is no longer
-     * an open request. It runs outside the lock: a change that wins the race
-     * reaches the controller as the Action's `StaffingRefused`, answered in
-     * the same words.
-     *
-     * @throws ValidationException
-     */
-    private function refuseUnlessOpen(Assignment $assignment, AssignmentState $settled): void
-    {
-        if ($assignment->state !== AssignmentState::Offered && $assignment->state !== $settled) {
-            throw ValidationException::withMessages(['assignment' => __('This request is no longer open.')]);
-        }
-    }
-
-    /**
-     * @param  bool  $onBehalf  a lead places someone else, so "you" would be wrong
-     */
-    private static function refusal(ShiftRoleUnavailableException $refusal, bool $onBehalf = false): string
-    {
-        return match ($refusal->reason) {
-            ShiftRoleUnavailableException::REASON_FULL => __('This role is already full.'),
-            ShiftRoleUnavailableException::REASON_NOT_PUBLISHED => __('This shift is not published yet.'),
-            ShiftRoleUnavailableException::REASON_CANCELLED => __('This shift is cancelled.'),
-            default => $onBehalf
-                ? __('That person already holds a slot on this shift.')
-                : __('You already hold a slot on this shift.'),
-        };
+        return response()->json($rows->map(static fn ($profile): array => AssignableMemberData::fromProfile($profile)->toArray())->values()->all());
     }
 }

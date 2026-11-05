@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\AssignmentState;
@@ -32,7 +33,7 @@ use Konventix\Staffing\Models\Shift;
  * `CancelShift`; a cancelled shift confirms nobody. The event and the
  * `staffing.confirmed` audit entry follow the commit.
  */
-final class ConfirmAssignment implements AuthorizesRows, AuthorizingAction
+final class ConfirmAssignment implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
