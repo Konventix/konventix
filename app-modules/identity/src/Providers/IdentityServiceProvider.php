@@ -73,6 +73,7 @@ use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
 use Konventix\Identity\Queries\NewMembersQuery;
 use Konventix\Identity\Queries\SocialProviderSettingsQuery;
 use Konventix\Identity\Queries\UsersAdminQuery;
+use Konventix\Identity\Search\AccountSearchSource;
 use Konventix\Identity\Sessions\CacheSessionIndex;
 use Konventix\Identity\Sessions\DatabaseSessionRepository;
 use Konventix\Identity\Sessions\IndexedRedisSessionHandler;
@@ -118,6 +119,7 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\OperatorPresence;
 use Konventix\Platform\Operators\OperatorSettings;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Users\UserDirectory;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse as FailedPasswordResetLinkRequestResponseContract;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
@@ -395,6 +397,15 @@ class IdentityServiceProvider extends ModuleServiceProvider
         $this->app->make(CookieRegistry::class)->register(
             new CookieDeclaration('remember_web_*', 'Keeps you signed in across browser sessions — set only when you tick "remember me". The real cookie name carries a hash suffix Laravel generates per guard, hence the wildcard.', CookieCategory::Necessary, '5 years', 'identity'),
         );
+    }
+
+    /**
+     * Accounts in the console search (#677), read through the account page's
+     * own finder Query, not the list's (ADR-0016).
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new AccountSearchSource);
     }
 
     /**

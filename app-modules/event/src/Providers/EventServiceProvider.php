@@ -19,6 +19,8 @@ use Konventix\Event\Models\EventVenue;
 use Konventix\Event\Models\Venue;
 use Konventix\Event\Queries\EventsAdminQuery;
 use Konventix\Event\Queries\VenuesAdminQuery;
+use Konventix\Event\Search\EventSearchSource;
+use Konventix\Event\Search\VenueSearchSource;
 use Konventix\Event\Targets\EventTargetProvider;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Caching\BrandCache;
@@ -35,6 +37,7 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\BumpsConsoleShellOnWrite;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\OperatorContext;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
 
@@ -229,6 +232,16 @@ class EventServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * Events and venues in the console search (#677, ADR-0099), each read
+     * through the Query of its own list.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new EventSearchSource);
+        $registry->add(new VenueSearchSource);
     }
 
     /**

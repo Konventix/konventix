@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Konventix\Faq\Support;
+namespace Konventix\Platform\Search;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +10,8 @@ use Illuminate\Support\Str;
 
 /**
  * A search term for an `ILIKE '%…%'`: cleaned, capped, and with the LIKE
- * wildcards escaped, so `%` and `_` in a question are literal.
+ * wildcards escaped, so `%` and `_` in a question are literal. Shared by every
+ * console search source (#677, ADR-0099); it began in FAQ.
  */
 final class LikeTerm
 {
@@ -28,9 +29,11 @@ final class LikeTerm
     }
 
     /**
-     * @param  Builder<covariant Model>  $query
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
      * @param  list<string>  $columns
-     * @return Builder<covariant Model>
+     * @return Builder<TModel>
      */
     public static function contains(Builder $query, string $term, array $columns): Builder
     {
@@ -39,6 +42,31 @@ final class LikeTerm
         return $query->where(function (Builder $inner) use ($pattern, $columns): void {
             foreach ($columns as $column) {
                 $inner->orWhere($column, 'ilike', $pattern);
+            }
+        });
+    }
+
+    /**
+     * Like `contains()`, and a row whose primary key is the term matches too
+     * (a ULID typed or pasted from a URL): the "exact id" hit of the search.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $query
+     * @param  list<string>  $columns
+     * @return Builder<TModel>
+     */
+    public static function containsOrKey(Builder $query, string $term, array $columns): Builder
+    {
+        $pattern = '%'.self::escape($term).'%';
+
+        return $query->where(function (Builder $inner) use ($pattern, $columns, $term): void {
+            foreach ($columns as $column) {
+                $inner->orWhere($column, 'ilike', $pattern);
+            }
+
+            if (Str::isUlid($term)) {
+                $inner->orWhereKey(Str::lower($term));
             }
         });
     }

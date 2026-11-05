@@ -135,6 +135,14 @@ declare namespace Konventix {
                 offeredBy: number;
                 defaultFor: number;
             };
+            export type ConsoleSearchData = {
+                readonly term: string;
+                readonly scope: string;
+                readonly tooShort: boolean;
+                readonly incomplete: boolean;
+                readonly total: number;
+                readonly groups: Konventix.Platform.Data.SearchGroupData[];
+            };
             export type ConsoleSelectionData = {
                 readonly brandId: string | null;
                 readonly eventId: string | null;
@@ -304,6 +312,26 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly label: string;
                 readonly connected: boolean;
+            };
+            export type SearchGroupData = {
+                readonly type: string;
+                readonly label: string;
+                readonly count: number;
+                readonly capped: boolean;
+                readonly results: Konventix.Platform.Data.SearchResultData[];
+            };
+            export type SearchResultData = {
+                readonly id: string;
+                readonly type: string;
+                readonly typeLabel: string;
+                readonly title: string;
+                readonly subtitle: string | null;
+                readonly url: string;
+                readonly badge: string | null;
+                readonly badgeState: string | null;
+                readonly snippet: string | null;
+                readonly personal: boolean;
+                readonly exact: boolean;
             };
             export type SignupLegalTextData = {
                 readonly id: string;
