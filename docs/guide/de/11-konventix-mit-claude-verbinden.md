@@ -36,7 +36,7 @@ Stimme nur Anwendungen zu, die du selbst gerade gestartet hast. **Zustimmen** sc
 
 Unter **Erweiterungen › Verbundene Anwendungen** siehst du alle Anwendungen, die du freigegeben hast, mit Verbindungsdatum und letzter Nutzung. **Trennen** beendet die Freigabe sofort: Der nächste Aufruf der Anwendung scheitert. Willst du sie wieder nutzen, verbindest du neu und stimmst neu zu.
 
-Die Freigabe endet außerdem von selbst, wenn du die Anwendung zwei Wochen nicht benutzt (Refresh-Token), und sofort, wenn dein Konto gesperrt, gelöscht oder mit einem anderen zusammengeführt wird.
+Die Freigabe endet außerdem von selbst, wenn du die Anwendung zwei Wochen nicht benutzt (Refresh-Token) oder 90 Tage nach deiner Freigabe, egal wie oft sie benutzt wurde; und sofort, wenn dein Konto gesperrt, gelöscht oder mit einem anderen zusammengeführt wird oder wenn du dein Passwort änderst oder zurücksetzt oder deine anderen Sitzungen abmeldest.
 
 ## Was die Anwendung darf
 
@@ -55,7 +55,7 @@ Ob Claude einen Schreibaufruf vorher bei dir erfragt, entscheidet Claude je Werk
 
 1. Lass vom Betrieb den MCP-Host setzen (siehe oben) und die Schlüssel für die Zugangsschlüssel bereitstellen.
 2. **Betreibereinstellungen**, Schalter **MCP-Server aktiviert**. Der Hinweis darunter nennt den Host, oder sagt, dass keiner eingerichtet ist.
-3. Das Ein- und Ausschalten steht im Prüfprotokoll.
+3. Das Ein- und Ausschalten steht im Prüfprotokoll. Ausschalten beendet **keine** Verbindung; um alle sofort zu beenden, nutze **Alle MCP-Verbindungen widerrufen** neben dem Schalter (ebenfalls im Prüfprotokoll). Danach gibt jede Person erneut frei.
 
 ### Clients sehen und sperren
 

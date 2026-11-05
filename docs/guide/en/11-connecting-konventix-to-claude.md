@@ -36,7 +36,7 @@ Only approve applications you have just started yourself. **Approve** completes 
 
 Under **Extensibility › Connected applications** you see every application you approved, with when it was connected and last used. **Disconnect** ends the grant at once: the application's next call fails. To use it again you connect and approve again.
 
-A grant also ends on its own when you do not use the application for two weeks (refresh token), and immediately when your account is locked, deleted or merged into another.
+A grant also ends on its own when you do not use the application for two weeks (refresh token) or 90 days after you approved it, however often it was used; and immediately when your account is locked, deleted or merged into another, or when you change or reset your password or log out your other sessions.
 
 ## What the application may do
 
@@ -55,7 +55,7 @@ Whether Claude asks you before a write is Claude's decision per tool, based on t
 
 1. Have whoever runs the instance set the MCP host (see above) and provide the keys for the access keys.
 2. **Operator settings**, switch **MCP server enabled**. The note beneath it names the host, or says none is configured.
-3. Switching on and off is in the audit log.
+3. Switching on and off is in the audit log. Switching off does **not** end any connection; to end all of them now, use **Revoke all MCP connections** beside the switch (also in the audit log). Everyone then approves again.
 
 ### Seeing and blocking clients
 

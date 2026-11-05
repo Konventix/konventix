@@ -66,13 +66,21 @@ boundaries.
     consent screen on the console host (`ConsentController`, `ConsentRequest`),
     and the checks on every call (`PassportTokenVerifier`: scope, token row,
     client not blocked, client belongs to this operator, account open).
-    `GrantRevoker` is every way a grant ends.
+    `GrantRevoker` is every way a grant ends; `GrantReplay` ends a whole grant
+    on a replayed code or refresh token and at the absolute lifetime (the
+    `Bridge\Guarded*` repositories, row locks inside one transaction);
+    consent asks operator-level people for a fresh sign-in and flags look-alike
+    redirect hosts (punycode shown, mixed scripts, first-time host).
   - **Connected applications** — the person's own list and the operator's list of
     clients with the block lever; GDPR export and deletion of grants.
   - **Limits, audit, metrics** — rate limits per person and client, per address for
-    registration and token endpoints (configuration in `config/extensibility.php`);
-    `McpToolCalled` and the `via`/`via_id` context on audit entries; the
-    `extensibility_mcp_*` metrics.
+    registration (also per operator) and token endpoints (failures per client and
+    address) (configuration in `config/extensibility.php`); audit entries
+    `McpToolCalled`, `McpConsentDecided`, `McpTokenIssued`, `McpClientRegistered`,
+    `McpPersonalDataRead`, `McpGrantRevoked`, `McpGrantsRevokedForAll` and the
+    `via`/`via_id` context on audit entries; the `extensibility_mcp_*` metrics.
+    The operator's "Revoke all MCP connections" sits beside the MCP switch
+    (Platform's operator settings page posts to `admin.mcp-clients.revoke-all`).
 
 Post-release, still provisional: third-party OAuth applications, webhook
 subscriptions and delivery (signing, retries, dead-lettering, delivery log).
@@ -133,6 +141,7 @@ maintains from them.
 | Event | Owning module | Why |
 |---|---|---|
 | `AccountsMerged` (#285) | Identity | `ReportApiTokensOnAccountsMerged`, ungated, inside the merge transaction: moves nothing (`api_tokens` holds only the actor columns `issued_by_user_id` / `revoked_by_user_id`, which stay) and lists every token the closed account issued that is still usable as a merge-report conflict "Still active, review". That listener writes nothing. `MoveExtensibilityDataOnAccountsMerged` (ADR-0096) revokes the closed account's MCP grants (access tokens, refresh tokens, open authorization codes) instead of moving them: the survivor never consented to those applications. |
+| `UserCredentialsChanged` (ADR-0096) | Identity | `RevokeMcpGrantsOnCredentialsChanged`, ungated: a changed or reset password, or "log out other sessions", revokes that person's MCP grants. |
 | Others: none yet; see Open questions | | |
 
 In principle Extensibility subscribes to every module's public events — that is
@@ -171,11 +180,10 @@ an `api_host` serves no `/v1` at all, and one without an `mcp_host` (or with
 - How third-party OAuth scopes would map onto module capability enums without
   duplicating them. (MCP has one scope, `mcp:use`; the approving person's roles
   are the permission model.)
-- Whether reuse of a rotated refresh token should revoke the whole grant
-  (OAuth 2.1 allows either that or sender-constraining; today a reused token is
-  simply refused).
-- Whether the consent screen should ask for a fresh sign-in or password for the
-  most sensitive grants.
+- MCP, product decisions left to the operator (ADR-0096, "Open points"):
+  narrowing the scope of a connection, a read-only consent, an allowlist of
+  redirect hosts (today every host is shown and flagged, none refused), grants
+  per brand, and the data processing agreement with the AI provider.
 - How a proprietary plugin registers and is discovered, and where the ADR-0011
   licensing line falls for the in-process alternative.
 - Whether the offline-capable entrance client uses this tier or a dedicated
