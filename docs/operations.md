@@ -162,7 +162,12 @@ planner to prefer the index (on a few hundred rows it scans the table, which is
 right). A slow source shows as `incomplete` in the palette's answer and as a
 reported `canceling statement due to statement timeout`; each source is held to
 `SEARCH_STATEMENT_TIMEOUT_MS` (default 2000) with `SET LOCAL`, which PgBouncer's
-transaction mode allows. `SEARCH_WORD_SIMILARITY` (default 0.5) is how much of a
+transaction mode allows. `SEARCH_TOTAL_BUDGET_MS` (default 4000) bounds the
+search as a whole: the sources run one after another in one transaction that
+holds a PgBouncer server connection, so once the budget is spent the remaining
+sources are skipped and the answer is `incomplete`; fuzzy passes are skipped
+first (from half the budget on), and the statement timeout of the last query
+shrinks to what is left. `0` switches the total off. `SEARCH_WORD_SIMILARITY` (default 0.5) is how much of a
 typed word must be found in a stored name; raise it for stricter matching.
 
 **What the logs hold of a search.** The palette's live answer is a `POST

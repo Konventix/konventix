@@ -15,6 +15,7 @@ use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Search\LikeTerm;
+use Konventix\Platform\Search\SearchPass;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
@@ -222,6 +223,75 @@ it('never writes the typed term to the log or to a reporter when a source times 
         ->and($everything)->toContain('Search source "slow" failed')->toContain('SQLSTATE 57014')->toContain('select pg_sleep(1) where ?::text is not null')
         ->toContain('Search source "leaky" failed')->toContain(RuntimeException::class)
         ->not->toContain('SECRETNAME')->not->toContain('secretname')->not->toContain('jane@secret.example');
+});
+
+it('stops a search at its total budget: the statement timeout shrinks to what is left, later sources are skipped, the answer is incomplete', function (): void {
+    config(['platform.search.statement_timeout_ms' => 2000, 'platform.search.total_budget_ms' => 700]);
+    $registry = app(SearchRegistry::class);
+    $registry->add(new FixedSearchSource('first', rows: function (): array {
+        DB::select('select pg_sleep(0.3)');
+
+        return [FixedSearchSource::row('first', 'first-1', 'First')];
+    }));
+    $registry->add(new FixedSearchSource('stuck', rows: function (): array {
+        DB::select('select pg_sleep(10)');
+
+        return [FixedSearchSource::row('stuck', 'stuck-1', 'Never')];
+    }));
+    $later = new FixedSearchSource('later');
+    $registry->add($later);
+    Exceptions::fake();
+    consoleSearchOperator();
+    [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
+
+    $started = microtime(true);
+    $answer = consoleSearchJson($reader, 'q=zebra');
+    $took = microtime(true) - $started;
+
+    // The 10 s sleep is cut at the budget (about 0.4 s were left), not at the 2 s per statement.
+    expect($answer['incomplete'])->toBeTrue()
+        ->and(consoleSearchTypes($answer))->toBe(['first'])
+        ->and($later->requests)->toBe([])
+        ->and($took)->toBeLessThan(1.6);
+    Exceptions::assertReported(SearchSourceFailure::class);
+});
+
+it('skips the fuzzy pass first when the budget is half spent, and runs it when there is time', function (): void {
+    $passes = [];
+    $registry = app(SearchRegistry::class);
+    $registry->add(new FixedSearchSource('names', rows: function (SearchRequest $request) use (&$passes): array {
+        $passes[] = SearchPass::isFuzzy();
+        DB::select('select pg_sleep(0.35)');
+        Brand::query()->where(fn ($inner) => LikeTerm::addMatches($inner, $request->term, ['name']));
+
+        return [];
+    }));
+    consoleSearchOperator();
+    [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
+
+    config(['platform.search.total_budget_ms' => 4000]);
+    $answer = consoleSearchJson($reader, 'q=zebrafinch');
+    expect($passes)->toBe([false, true])->and($answer['incomplete'])->toBeFalse();
+
+    $passes = [];
+    config(['platform.search.total_budget_ms' => 600]);
+    $answer = consoleSearchJson($reader, 'q=zebrafinch');
+    expect($passes)->toBe([false])->and($answer['incomplete'])->toBeTrue();
+
+    // 0 switches the budget off.
+    $passes = [];
+    config(['platform.search.total_budget_ms' => 0]);
+    expect(consoleSearchJson($reader, 'q=zebrafinch')['incomplete'])->toBeFalse()->and($passes)->toBe([false, true]);
+});
+
+it('ranks a two-character term on the plain column: exact, starts with, then the rest', function (): void {
+    foreach (['Zal', 'Alpha', 'AL', 'Aal'] as $i => $name) {
+        Brand::factory()->create(['slug' => "rank-{$i}", 'name' => $name]);
+    }
+
+    $names = LikeTerm::containsOrKey(Brand::query(), 'al', ['name'])->orderBy('name')->pluck('name')->all();
+
+    expect($names)->toBe(['AL', 'Alpha', 'Aal', 'Zal']);
 });
 
 it('builds the sanitized failure without the term from a query that inlined it', function (): void {

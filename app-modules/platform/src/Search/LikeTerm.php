@@ -30,6 +30,9 @@ final class LikeTerm
 {
     public const int MAX_LENGTH = 100;
 
+    /** Terms shorter than this are ranked on the plain column, see `rank()`. */
+    public const int CHEAP_RANK_BELOW = 3;
+
     public static function clean(string $raw): string
     {
         return Str::limit(trim((string) preg_replace('/\s+/u', ' ', $raw)), self::MAX_LENGTH, '');
@@ -182,11 +185,25 @@ final class LikeTerm
         }
 
         $escaped = self::escape($term);
-        $tiers = [
-            [0, 'lower(%s) = lower(public.konventix_unaccent(?))', $term],
-            [1, '%s ilike public.konventix_unaccent(?)', $escaped.'%'],
-            [2, '%s ilike public.konventix_unaccent(?)', '%'.$escaped.'%'],
-        ];
+        $short = mb_strlen($term) < self::CHEAP_RANK_BELOW;
+
+        // The CASE is evaluated for every matching row before LIMIT, and a
+        // two-character term matches most rows of a large table: with
+        // `unaccent()` three times per column that was the whole cost of the
+        // search (D-SRC-03: the palette must answer in about a second). A
+        // short term is ranked on the plain column instead: exact, then
+        // starts-with, no accent folding (the match itself still folds), and
+        // "contains" is the remaining tier.
+        $tiers = $short
+            ? [
+                [0, 'lower(%s) = lower(?)', $term],
+                [1, '%s ilike ?', $escaped.'%'],
+            ]
+            : [
+                [0, 'lower(%s) = lower(public.konventix_unaccent(?))', $term],
+                [1, '%s ilike public.konventix_unaccent(?)', $escaped.'%'],
+                [2, '%s ilike public.konventix_unaccent(?)', '%'.$escaped.'%'],
+            ];
 
         $sql = 'case';
         $bindings = [];
@@ -195,14 +212,14 @@ final class LikeTerm
             $tests = [];
 
             foreach ($columns as $column) {
-                $tests[] = sprintf($template, self::fold($query, $column));
+                $tests[] = sprintf($template, $short ? $query->getQuery()->getGrammar()->wrap($column) : self::fold($query, $column));
                 $bindings[] = $value;
             }
 
             $sql .= ' when ('.implode(' or ', $tests).") then {$tier}";
         }
 
-        self::orderBySql($query, $sql.' else 3 end', $bindings);
+        self::orderBySql($query, $sql.($short ? ' else 2 end' : ' else 3 end'), $bindings);
 
         $similar = self::fuzzyColumns($columns, $fuzzy);
 
