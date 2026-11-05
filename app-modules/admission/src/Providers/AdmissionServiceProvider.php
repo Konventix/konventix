@@ -18,6 +18,7 @@ use Konventix\Admission\Audience\AdmissionTicketHolding;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
 use Konventix\Admission\Console\ExpireLabelJobsCommand;
+use Konventix\Admission\Console\NormalizeCrewTicketsCommand;
 use Konventix\Admission\Console\ReleaseAdmissionLocksCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
@@ -175,6 +176,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             AnnounceAdmissionOwnershipCommand::class,
             CloseExpiredPresenceWindowsCommand::class,
             ExpireLabelJobsCommand::class,
+            NormalizeCrewTicketsCommand::class,
             ReleaseAdmissionLocksCommand::class,
             ReplayPresenceCommand::class,
             RotateEntranceSigningKeyCommand::class,

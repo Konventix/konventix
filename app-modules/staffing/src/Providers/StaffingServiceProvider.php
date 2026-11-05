@@ -32,6 +32,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Staffing\Audience\StaffingEventAudience;
+use Konventix\Staffing\Console\BackfillCrewListCommand;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
@@ -64,6 +65,17 @@ class StaffingServiceProvider extends ModuleServiceProvider
     public static function moduleName(): string
     {
         return 'staffing';
+    }
+
+    /**
+     * `parent::boot()` first; the crew list backfill (#661) is the one thing
+     * the base class has no hook for.
+     */
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->commands([BackfillCrewListCommand::class]);
     }
 
     /**
