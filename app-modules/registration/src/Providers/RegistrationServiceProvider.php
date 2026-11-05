@@ -7,6 +7,11 @@ namespace Konventix\Registration\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Events\AdmissionHolderAssigned;
+use Konventix\Admission\Events\AdmissionHolderUnassigned;
+use Konventix\Admission\Events\AdmissionIssued;
+use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
+use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Events\InvoiceIssued;
@@ -99,6 +104,7 @@ use Konventix\Registration\Listeners\MarkInvoicedOnInvoiceIssued;
 use Konventix\Registration\Listeners\Metrics\RecordEntryConditionMetrics;
 use Konventix\Registration\Listeners\MoveRegistrationDataOnAccountsMerged;
 use Konventix\Registration\Listeners\ProjectEventSummary;
+use Konventix\Registration\Listeners\ProjectHeldTicket;
 use Konventix\Registration\Listeners\ProjectRegistrant;
 use Konventix\Registration\Listeners\PromoteOnQuotaReleased;
 use Konventix\Registration\Listeners\PruneEntryConditionAssertions;
@@ -334,6 +340,15 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // and this module is the one that knows what a key means. A refusal
         // records a fact and revokes nothing (T-8, ADR-0005).
         Event::listen(AdmissionCheckedIn::class, [RecordDoorVerification::class, 'handle']);
+
+        // #682, ADR-0064 amendment: "who is coming" counts and names ticket
+        // holders, so the live tickets of a registration and their holders
+        // are projected from Admission's events into `registration_held_tickets`.
+        Event::listen(AdmissionIssued::class, [ProjectHeldTicket::class, 'handleIssued']);
+        Event::listen(AdmissionHolderAssigned::class, [ProjectHeldTicket::class, 'handleHolderAssigned']);
+        Event::listen(AdmissionHolderUnassigned::class, [ProjectHeldTicket::class, 'handleHolderUnassigned']);
+        Event::listen(AdmissionRevoked::class, [ProjectHeldTicket::class, 'handleRevoked']);
+        Event::listen(AdmissionOwnershipAnnounced::class, [ProjectHeldTicket::class, 'handleOwnershipAnnounced']);
 
         // #285: a merge moves the closed account's registrations, waitlist
         // entries and declarations to the survivor, inside the merge

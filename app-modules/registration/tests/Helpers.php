@@ -5,6 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Konventix\Admission\Events\AdmissionHolderAssigned;
+use Konventix\Admission\Events\AdmissionIssued;
+use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Data\SendMessageData;
@@ -20,6 +23,7 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Registration\Data\RegistrationMailData;
 use Konventix\Registration\Data\SubmitRegistrationData;
 use Konventix\Registration\Enums\Permission as RegistrationPermission;
+use Konventix\Registration\Models\Registration;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -245,4 +249,66 @@ function registrationConsoleSignIn(Operator $operator, User $user, ?string $acti
             $scope->activate($activeBrandId);
         }
     }
+}
+
+/**
+ * Issues one live ticket for a registration the way Admission announces it
+ * (#682): `AdmissionIssued`, and `AdmissionHolderAssigned` when somebody is
+ * named. The read model `registration_held_tickets` is filled by its own
+ * listener, so "who is coming" is exercised end to end. Returns the
+ * admission's ULID.
+ */
+function registrationIssueTicket(Registration $registration, ?string $holderUserId = null): string
+{
+    $admissionId = (string) Str::ulid();
+
+    event(new AdmissionIssued(
+        admissionId: $admissionId,
+        registrationId: (string) $registration->getKey(),
+        eventId: (string) $registration->event_id,
+        brandId: (string) $registration->brand_id,
+        role: 'visitor',
+        holderUserId: null,
+        issuedAt: now()->toIso8601String(),
+        buyerUserId: (string) $registration->registrant_user_id,
+    ));
+
+    if ($holderUserId !== null) {
+        event(new AdmissionHolderAssigned(
+            admissionId: $admissionId,
+            registrationId: (string) $registration->getKey(),
+            eventId: (string) $registration->event_id,
+            brandId: (string) $registration->brand_id,
+            holderUserId: $holderUserId,
+            viaClaimLink: false,
+            assignedAt: now()->toIso8601String(),
+        ));
+    }
+
+    return $admissionId;
+}
+
+/**
+ * The common case: the buyer holds the registration's one ticket, or
+ * `holderUserId: false` leaves it unassigned. Returns the registration.
+ */
+function registrationHeldTicket(Registration $registration, string|false|null $holderUserId = null): Registration
+{
+    registrationIssueTicket($registration, $holderUserId === false ? null : ($holderUserId ?? (string) $registration->registrant_user_id));
+
+    return $registration;
+}
+
+/** The ticket ends (cancellation, refund, quantity reduction, crew release all emit this). */
+function registrationRevokeTicket(Registration $registration, string $admissionId): void
+{
+    event(new AdmissionRevoked(
+        admissionId: $admissionId,
+        registrationId: (string) $registration->getKey(),
+        eventId: (string) $registration->event_id,
+        brandId: (string) $registration->brand_id,
+        revokedByUserId: null,
+        reasonCode: 'registration_cancelled',
+        revokedAt: now()->toIso8601String(),
+    ));
 }

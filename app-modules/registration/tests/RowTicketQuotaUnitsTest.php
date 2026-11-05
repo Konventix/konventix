@@ -264,7 +264,7 @@ it('counts a row ticket in seats on the ticket-stats block', function (): void {
         ->and($row->total)->toBe(40);
 });
 
-it('leaves the public attendee count at registrants: a row ticket counts once', function (): void {
+it('counts a row ticket by its live tickets, not by its one purchase (#682)', function (): void {
     $brand = $this->withBrand();
     [$type] = rowUnitsType();
     EventSummary::query()->create([
@@ -275,8 +275,12 @@ it('leaves the public attendee count at registrants: a row ticket counts once', 
         'public_since' => now()->subWeek(),
     ]);
 
-    rowUnitsRegistration($type, 10, ['status' => RegistrationStatus::Confirmed]);
-    Registration::factory()->forType(RegistrationType::factory()->forEvent($type->event_id)->create())->confirmed()->create();
+    // Admission issues one ticket per seat of the row; none has a holder yet.
+    $row = rowUnitsRegistration($type, 10, ['status' => RegistrationStatus::Confirmed]);
+    foreach (range(1, 10) as $ignored) {
+        registrationHeldTicket($row, holderUserId: false);
+    }
+    registrationHeldTicket(Registration::factory()->forType(RegistrationType::factory()->forEvent($type->event_id)->create())->confirmed()->create());
 
-    expect(PublicAttendees::count($type->event_id))->toBe(2);
+    expect(PublicAttendees::count($type->event_id))->toBe(11);
 });

@@ -357,6 +357,11 @@
       name, e-mail, organization or user ULID is in either payload. Run
       `identity:replay-profiles` after deploy so existing registrants get
       their handles; until then they are counted, not named.
+- [x] Who is coming counts and names ticket holders (#682, ADR-0064
+      amendment): `Models\HeldTicket` (`registration_held_tickets`) projected
+      from Admission's events by `Listeners\ProjectHeldTicket`, backfilled by
+      the migration; `PublicAttendees` counts people plus open tickets of
+      confirmed registrations and names only opted-in holders.
 - [x] `tickets-for-event` static-page block (bugfix round 2026-09-21,
       Task 7): `Blocks\TicketsForEventBlock` puts one event's public offers
       on any composed page, registered through `registerBlockTypes()` like

@@ -123,7 +123,7 @@ function publicAttendeesEvent(string $attendeeList = 'public'): array
 it('renders nothing when the event keeps its list off', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent('off');
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertOk()
@@ -133,7 +133,7 @@ it('renders nothing when the event keeps its list off', function (): void {
 it('names a confirmed registrant who opted in, and counts them', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent();
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertOk()
@@ -167,7 +167,7 @@ it('neither counts nor names a submitted or an approved registration', function 
 it('drops a registrant the moment their registration is cancelled', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent();
-    $registration = Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    $registration = registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['count'])->toBe(1));
@@ -188,8 +188,8 @@ it('drops a registrant the moment their registration is cancelled', function ():
 it('counts a registrant who did not opt in but never names them', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent();
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'quiet', listed: false))->confirmed()->create();
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'loud'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'quiet', listed: false))->confirmed()->create());
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'loud'))->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(function (AssertableInertia $page): void {
@@ -213,7 +213,7 @@ it('counts a registrant whose username it has not been told, without naming them
         'email' => 'ada@example.test',
         'listed' => true,
     ]);
-    Registration::factory()->forType($type)->forRegistrant($registrant->getKey())->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant($registrant->getKey())->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(function (AssertableInertia $page): void {
@@ -230,8 +230,8 @@ it('lists a person with two confirmed registrations once', function (): void {
     [$event, $type] = publicAttendeesEvent();
     $second = RegistrationType::factory()->forEvent($event->getKey())->create();
     $userId = publicAttendeesRegistrant($brand, 'ada');
-    Registration::factory()->forType($type)->forRegistrant($userId)->confirmed()->create();
-    Registration::factory()->forType($second)->forRegistrant($userId)->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant($userId)->confirmed()->create());
+    registrationHeldTicket(Registration::factory()->forType($second)->forRegistrant($userId)->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(function (AssertableInertia $page): void {
@@ -248,10 +248,10 @@ it('orders names by username and links on after a dozen', function (): void {
     [$event, $type] = publicAttendeesEvent();
 
     foreach (range(1, 13) as $i) {
-        Registration::factory()->forType($type)
+        registrationHeldTicket(Registration::factory()->forType($type)
             ->forRegistrant(publicAttendeesRegistrant($brand, sprintf('user-%02d', 14 - $i)))
             ->confirmed()
-            ->create();
+            ->create());
     }
 
     $this->get('/events/'.$event->slug)
@@ -276,10 +276,10 @@ it('carries no display name, e-mail, organization or user id anywhere in the pay
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent();
     $userId = publicAttendeesRegistrant($brand, 'ada');
-    Registration::factory()->forType($type)->forRegistrant($userId)->confirmed()->create([
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant($userId)->confirmed()->create([
         'organization_name' => 'Analytical Engines Ltd',
         'billing_email' => 'billing@example.test',
-    ]);
+    ]));
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(function (AssertableInertia $page) use ($userId): void {
@@ -300,7 +300,7 @@ it('carries no display name, e-mail, organization or user id anywhere in the pay
 it('shows a guest the count but not the names of a members-only list', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent('members');
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(function (AssertableInertia $page): void {
@@ -331,7 +331,7 @@ it('links a name to the community profile only where Community is active', funct
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent();
     $registrantId = publicAttendeesRegistrant($brand, 'ada');
-    Registration::factory()->forType($type)->forRegistrant($registrantId)->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant($registrantId)->confirmed()->create());
 
     $this->get('/events/'.$event->slug)
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['attendees'][0]['profileUrl'])->toBeNull());
@@ -353,11 +353,11 @@ it('links a name to the community profile only where Community is active', funct
 it('keeps the count for thirty seconds but names a new registrant at once', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent();
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create());
     $this->get('/events/'.$event->slug)
         ->assertInertia(fn (AssertableInertia $page) => expect(publicAttendeesCard($page)['count'])->toBe(1));
 
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'bob'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'bob'))->confirmed()->create());
     app()->forgetScopedInstances();
 
     $this->get('/events/'.$event->slug)->assertInertia(function (AssertableInertia $page): void {
@@ -375,7 +375,7 @@ it('keeps the count for thirty seconds but names a new registrant at once', func
 it('never lets a signed-in visitor\'s members-only names reach the next guest through the cached count', function (): void {
     $brand = $this->withBrand();
     [$event, $type] = publicAttendeesEvent('members');
-    Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(publicAttendeesRegistrant($brand, 'ada'))->confirmed()->create());
     $member = User::factory()->create();
     $namesOf = fn (AssertableInertia $page): array => array_column(publicAttendeesCard($page)['attendees'], 'username');
 
