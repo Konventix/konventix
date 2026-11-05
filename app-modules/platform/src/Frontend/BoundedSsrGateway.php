@@ -32,15 +32,24 @@ use Inertia\Ssr\SsrException;
  * no hook for them, which is why it is copied rather than wrapped.
  * `inertia.ssr.connect_timeout` is the (shorter) bound on reaching the process
  * at all.
+ *
+ * The operator console stays out of SSR unless `inertia.ssr.console` says
+ * otherwise (operator's decision, 2026-11-05): nobody needs its first paint
+ * sooner, and some of its pages render differently on the server and in the
+ * browser. Only the test suite turns it on, to keep rendering every console
+ * screen on the server. A page is console by its component name, the same rule
+ * `layoutKindFor()` in `resources/js/app.ts` picks the console's shell by.
  */
 final class BoundedSsrGateway extends HttpGateway
 {
+    private const string CONSOLE_PAGE_PREFIX = 'admin/';
+
     /**
      * @param  array<string, mixed>  $page
      */
     public function dispatch(array $page, ?Request $request = null): ?Response
     {
-        if (! $this->ssrIsEnabled($request ?? request())) {
+        if ((self::isConsolePage($page) && ! config('inertia.ssr.console', false)) || ! $this->ssrIsEnabled($request ?? request())) {
             return null;
         }
 
@@ -85,6 +94,16 @@ final class BoundedSsrGateway extends HttpGateway
 
             return null;
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $page
+     */
+    private static function isConsolePage(array $page): bool
+    {
+        $component = $page['component'] ?? null;
+
+        return is_string($component) && str_starts_with($component, self::CONSOLE_PAGE_PREFIX);
     }
 
     private static function seconds(string $key, float $default): float

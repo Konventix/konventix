@@ -24,6 +24,10 @@ return [
         // runs the ssr role points INERTIA_SSR_URL at its Service.
         'enabled' => env('INERTIA_SSR_ENABLED', true),
         'url' => env('INERTIA_SSR_URL', 'http://127.0.0.1:13714'),
+        // The operator console stays with the browser (ADR-0049 amendment,
+        // 2026-11-05). phpunit.xml turns it on: the sweep in DryRunTest renders
+        // every console screen through SSR, which keeps them from breaking there.
+        'console' => (bool) env('INERTIA_SSR_CONSOLE', false),
         // How long a visitor waits for the SSR process before the page falls
         // back to rendering in the browser (Konventix\Platform\Frontend\
         // BoundedSsrGateway, #653). A render takes tens to a few hundred ms;

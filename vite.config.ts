@@ -6,6 +6,7 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 import { type ManifestOptions, VitePWA } from 'vite-plugin-pwa';
+import { vueWithQueuedRenders } from './resources/js/lib/ssrFramework';
 import entrancePrecache from './resources/js/entrance/precache.json' with { type: 'json' };
 import entranceManifest from './resources/js/entrance/webmanifest.json' with { type: 'json' };
 
@@ -126,7 +127,7 @@ export default defineConfig({
                 }),
             ],
         }),
-        inertia(),
+        inertia({ frameworks: vueWithQueuedRenders }),
         tailwindcss(),
         vue({
             template: {
