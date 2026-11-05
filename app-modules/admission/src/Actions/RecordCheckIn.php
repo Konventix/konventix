@@ -143,7 +143,18 @@ final class RecordCheckIn implements AuthorizesRows, AuthorizingAction
             // An event with no projected profile yet is not day-scoped and
             // carries no policy, so unlimited is the reading that keeps the
             // door open (ADR-0033).
-            $policy = $profile === null ? ReentryPolicy::Unlimited : $profile->reentry_policy;
+            //
+            // **Crew is exempt from the re-entry rule** (D-CRW-01, operator
+            // 2026-11-05): a crew ticket is entry to the whole event, so a crew
+            // member may step out and come back under `once_only` and
+            // `once_per_day` alike (a second arrival outside the event days
+            // included, which lands on `dayId = null`). Every check-in is still
+            // recorded, a revoked ticket is still refused above, and guests keep
+            // the rule. An offline door learns who is crew from the delta's
+            // `crew_admissions`; one that has not synced applies the rule as before.
+            $policy = $profile === null || $admission->registration_id === null
+                ? ReentryPolicy::Unlimited
+                : $profile->reentry_policy;
 
             if ($direction === 'in' && ! $policy->admitsAgain($this->acceptedDayIds($brandId, $admission->id), $dayId)) {
                 return $this->reject($brandId, $eventId, $admission->id, $dayId, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::ReentryNotPermitted, $actorUserId, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);

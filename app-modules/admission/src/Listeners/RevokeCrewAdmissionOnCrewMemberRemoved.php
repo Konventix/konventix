@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Actions\RevokeCrewAdmission;
+use Konventix\Platform\Audience\CrewRoster;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Staffing\Events\CrewMemberRemoved;
@@ -17,6 +18,10 @@ use Konventix\Staffing\Events\CrewMemberRemoved;
  * `Konventix\Staffing\Events\CrewMemberRemoved` is the only Staffing import,
  * inside the sanctioned `Events\` sub-namespace (ADR-0004). Everything past
  * this line sees scalars.
+ *
+ * Like its counterpart it follows the truth, not the order events arrive in:
+ * a person who is crew again by the time this runs keeps their ticket (the
+ * `CrewMemberAdded` of the second commit makes sure they have one).
  */
 final class RevokeCrewAdmissionOnCrewMemberRemoved
 {
@@ -26,6 +31,10 @@ final class RevokeCrewAdmissionOnCrewMemberRemoved
      */
     public function handle(CrewMemberRemoved $event): void
     {
+        if (app(CrewRoster::class)->isCrew($event->brandId, $event->eventId, $event->userId)) {
+            return;
+        }
+
         app(ActionDispatcher::class)
             ->as(Actor::system('admission:crew-revoke'))
             ->dispatch(RevokeCrewAdmission::class, $event->eventId, $event->brandId, $event->userId);

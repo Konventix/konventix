@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Actions\CollapseCrewAdmissions;
 use Konventix\Admission\Actions\IssueCrewAdmission;
+use Konventix\Admission\Actions\ReleaseLocksOfRevokedAdmission;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -34,6 +35,13 @@ use Konventix\Platform\Authorization\Actor;
  * a person who is done drops out of the selection. It sends nothing to
  * anybody: the only events are `AdmissionRevoked` for the duplicates, which
  * projections listen to (no mail, no notice). Nothing is deleted.
+ *
+ * The release of a revoked duplicate's ticket locks is a listener that runs
+ * after the commit of the person's transaction. If it throws, the duplicate is
+ * revoked and the person no longer needs work, so the selection would never
+ * return to them: a second pass therefore also selects revoked crew tickets
+ * that still hold a lock and releases those ({@see ReleaseLocksOfRevokedAdmission}
+ * is idempotent), so a re-run finishes what a failed one began.
  */
 final class NormalizeCrewTicketsCommand extends Command
 {
@@ -51,7 +59,8 @@ final class NormalizeCrewTicketsCommand extends Command
         $chunk = max(1, (int) $this->option('chunk'));
         $system = $dispatcher->as(Actor::system('admission:crew-normalize'));
         $after = null;
-        $totals = ['people' => 0, 'windows_cleared' => 0, 'duplicates_revoked' => 0, 'labels_carried' => 0, 'checked_in_duplicates' => 0];
+        $totals = ['people' => 0, 'windows_cleared' => 0, 'duplicates_revoked' => 0, 'labels_carried' => 0, 'checked_in_duplicates' => 0, 'locks_released' => 0];
+        $lockedLosers = [];
 
         do {
             $people = $this->page($after, $chunk);
@@ -76,8 +85,14 @@ final class NormalizeCrewTicketsCommand extends Command
                 $totals['duplicates_revoked'] += count($result->revokedIds);
                 $totals['labels_carried'] += $result->labelsCarriedOver;
                 $totals['checked_in_duplicates'] += $checkedIn;
+
+                foreach ($result->lockedRevokedIds as $lockedId) {
+                    $lockedLosers[] = "{$lockedId} (event {$person->event_id}, person {$person->holder_user_id})";
+                }
             }
         } while ($people->count() === $chunk);
+
+        $totals['locks_released'] = $this->releaseOrphanedLocks($system, $dry);
 
         $verb = $dry ? 'Would handle' : 'Handled';
         $this->components->info("{$verb} {$totals['people']} crew member(s): {$totals['windows_cleared']} window(s) cleared, {$totals['duplicates_revoked']} duplicate ticket(s) revoked, {$totals['labels_carried']} printed label(s) carried to the surviving ticket.");
@@ -86,11 +101,60 @@ final class NormalizeCrewTicketsCommand extends Command
             $this->components->warn("{$totals['checked_in_duplicates']} person(s) had a check-in on a ticket that was not the one kept, or on more than one.");
         }
 
+        if ($lockedLosers !== []) {
+            $this->components->warn(count($lockedLosers).' revoked duplicate ticket(s) held a ticket lock, so that person\'s tournament entry is released and cannot be undone by a re-run: '.implode('; ', $lockedLosers).'.');
+        }
+
+        if ($totals['locks_released'] > 0) {
+            $this->components->info("{$totals['locks_released']} lock(s) of tickets revoked earlier {$this->verb($dry)} released (a release that failed after its commit).");
+        }
+
         if ($dry) {
             $this->components->info('Dry run: nothing was changed.');
         }
 
         return self::SUCCESS;
+    }
+
+    private function verb(bool $dry): string
+    {
+        return $dry ? 'would be' : 'were';
+    }
+
+    /**
+     * Releases the locks that revoked crew tickets still hold, the retry of a
+     * release that threw after its commit. One transaction per ticket; a dry
+     * run rolls it back.
+     *
+     * @return int locks removed
+     */
+    private function releaseOrphanedLocks(ActionDispatcher $system, bool $dry): int
+    {
+        $released = 0;
+
+        $ids = DB::table('admissions')
+            ->whereNull('registration_id')
+            ->where('state', AdmissionState::Revoked->value)
+            ->whereIn('id', DB::table('admission_locks')->select('admission_id'))
+            ->when($this->option('brand'), fn ($query, $brand) => $query->where('brand_id', $brand))
+            ->when($this->option('event'), fn ($query, $event) => $query->where('event_id', $event))
+            ->orderBy('id')
+            ->pluck('id');
+
+        foreach ($ids as $id) {
+            DB::beginTransaction();
+
+            try {
+                $released += (int) $system->dispatch(ReleaseLocksOfRevokedAdmission::class, (string) $id, CollapseCrewAdmissions::REASON_DUPLICATE);
+                $dry ? DB::rollBack() : DB::commit();
+            } catch (\Throwable $e) {
+                DB::rollBack();
+
+                throw $e;
+            }
+        }
+
+        return $released;
     }
 
     /**

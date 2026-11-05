@@ -19,7 +19,7 @@ Staffing is for the people who run an event rather than attend it: teams, shifts
 - **Team**: an area of work (e.g. entrance, bar) with **Area** as a label. Teams belong to one event.
 - **Shift**: a stretch of time for a team. It stays a **Draft** until you publish it and can be booked only after that. A shift has one or more **Roles** with **People** as the target.
 - **Crew list**: who belongs to the event's crew, as a matrix. Rows are people, columns are teams, and the cell holds what the person does in the team as free text (**Lead**, **Deputy** and **Member** are suggestions, you can write anything up to 60 characters). An empty cell means not in the team. The function grants no rights.
-- **Crew ticket**: one ticket per person and event, valid for the whole event, with no hours and no break rules, also before the doors open (build-up).
+- **Crew ticket**: one ticket per person and event, valid for the whole event, with no hours and no break rules, also before the doors open (build-up). Crew may leave and come back as often as they like, even where the event allows guests to enter only once.
 - **Request**: on teams that need confirmation, helpers only request a slot (**Requested**) and a lead decides.
 - **Gap**: even counting every open request there are fewer people than the target. Otherwise the shift reads **Requests pending** (enough only once the requests are confirmed) or **Fully staffed**.
 

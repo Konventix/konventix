@@ -107,14 +107,20 @@ final class CollapseCrewAdmissions implements AuthorizesRows, AuthorizingAction
 
             $revoked = [];
             $carried = 0;
+            $duplicates = $live->where('id', '!=', $survivor->id);
 
-            foreach ($live->where('id', '!=', $survivor->id) as $duplicate) {
+            // Said before the revocation releases them: a duplicate that holds
+            // a lock loses its tournament entry (ADR-0085), which no re-run undoes.
+            $lockedRevoked = DB::table('admission_locks')->whereIn('admission_id', $duplicates->pluck('id')->all())
+                ->distinct()->pluck('admission_id')->map(static fn (mixed $id): string => (string) $id)->values()->all();
+
+            foreach ($duplicates as $duplicate) {
                 $carried += $this->carryOver($duplicate, $survivor);
                 $this->revoke($duplicate);
                 $revoked[] = $duplicate->id;
             }
 
-            return new CollapsedCrewTickets($survivor->refresh(), $revoked, $windowCleared, $carried);
+            return new CollapsedCrewTickets($survivor->refresh(), $revoked, $windowCleared, $carried, array_values($lockedRevoked));
         });
     }
 

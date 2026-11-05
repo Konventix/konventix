@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use Konventix\Admission\Actions\CheckInFromConsole;
 use Konventix\Admission\Actions\CollapseCrewAdmissions;
 use Konventix\Admission\Actions\IssueCrewAdmission;
 use Konventix\Admission\Actions\RecordCheckIn;
@@ -13,6 +15,7 @@ use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
+use Konventix\Admission\Enums\ReentryPolicy;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Admission\Models\Admission;
@@ -32,13 +35,27 @@ use Konventix\Staffing\Events\CrewMemberRemoved;
  *
  * Helpers prefixed `crewTicket*`, process-global (.ai/rules/tests.md).
  */
+/**
+ * Staffing's answer to "is this person crew?" is its `crew_members` row; the
+ * listeners follow it, not the event (#661 review), so the helpers keep both.
+ */
+function crewTicketRow(string $brandId, string $eventId, string $userId): void
+{
+    DB::table('crew_members')->insertOrIgnore([
+        'id' => (string) Str::ulid(), 'brand_id' => $brandId, 'event_id' => $eventId, 'user_id' => $userId,
+        'added_manually' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]);
+}
+
 function crewTicketAdded(string $brandId, string $eventId, string $userId): void
 {
+    crewTicketRow($brandId, $eventId, $userId);
     event(new CrewMemberAdded('crew-'.$userId, $eventId, $brandId, $userId, now()->toIso8601String()));
 }
 
 function crewTicketRemoved(string $brandId, string $eventId, string $userId): void
 {
+    DB::table('crew_members')->where('brand_id', $brandId)->where('event_id', $eventId)->where('user_id', $userId)->delete();
     event(new CrewMemberRemoved('crew-'.$userId, $eventId, $brandId, $userId, now()->toIso8601String()));
 }
 
@@ -329,5 +346,140 @@ describe('the door', function (): void {
         $checkIn = app(RecordCheckIn::class)->handle($revoked, $eventId, 'crew-revoked', now());
 
         expect($checkIn->reason_code)->toBe(CheckInRejectionReason::AdmissionNotValid->value);
+    });
+});
+
+it('follows the crew list and not the order its events arrive in', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $userId = (string) Str::ulid();
+
+    // Added, then removed, then added again; the handlers meet them out of order.
+    // The list says they are crew, so the stale removal does nothing.
+    crewTicketRow($brand->getKey(), $eventId, $userId);
+    event(new CrewMemberAdded('c1', $eventId, $brand->getKey(), $userId, now()->toIso8601String()));
+    event(new CrewMemberRemoved('c1', $eventId, $brand->getKey(), $userId, now()->toIso8601String()));
+
+    expect(Admission::query()->crew()->where('holder_user_id', $userId)->sole()->state)->toBe(AdmissionState::Assigned);
+
+    // The other way round: the person is gone, the stale "added" must not mint a ticket.
+    $gone = (string) Str::ulid();
+    event(new CrewMemberAdded('c2', $eventId, $brand->getKey(), $gone, now()->toIso8601String()));
+
+    expect(Admission::query()->crew()->where('holder_user_id', $gone)->count())->toBe(0);
+});
+
+it('names the duplicate that held a ticket lock and releases locks a failed run left behind', function (): void {
+    // The revocation's listeners do not run, as if the release threw after the commit.
+    Event::fake([AdmissionRevoked::class]);
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $userId = (string) Str::ulid();
+    $keep = crewTicketLegacy($eventId, $userId, 'asg-1', ['token_issued_at' => now()->subDay(), 'token_nonce_hash' => 'h']);
+    $drop = crewTicketLegacy($eventId, $userId, 'asg-2');
+    AdmissionLock::factory()->create(['admission_id' => $keep->id]);
+    AdmissionLock::factory()->create(['admission_id' => $drop->id]);
+
+    $result = app(CollapseCrewAdmissions::class)->handle($brand->getKey(), $eventId, $userId);
+
+    expect($result->lockedRevokedIds)->toBe([$drop->id]);
+
+    // The release of the revoked duplicate's lock never ran (its listener threw
+    // after the commit): the next run finds the lock and releases it.
+    expect(AdmissionLock::withoutBrandScope()->where('admission_id', $drop->id)->count())->toBe(1);
+
+    $this->artisan('admission:normalize-crew-tickets')->expectsOutputToContain('1 lock(s) of tickets revoked earlier')->assertSuccessful();
+
+    expect(AdmissionLock::withoutBrandScope()->where('admission_id', $drop->id)->count())->toBe(0)
+        ->and(AdmissionLock::withoutBrandScope()->where('admission_id', $keep->id)->count())->toBe(1);
+});
+
+it('says in its output which duplicate held a ticket lock, also on a dry run', function (): void {
+    $this->withBrand();
+    $eventId = (string) Str::ulid();
+    $userId = (string) Str::ulid();
+    $keep = crewTicketLegacy($eventId, $userId, 'asg-1', ['token_issued_at' => now()->subDay(), 'token_nonce_hash' => 'h']);
+    $drop = crewTicketLegacy($eventId, $userId, 'asg-2');
+    AdmissionLock::factory()->create(['admission_id' => $keep->id]);
+    AdmissionLock::factory()->create(['admission_id' => $drop->id]);
+
+    $this->artisan('admission:normalize-crew-tickets', ['--dry-run' => true])
+        ->expectsOutputToContain('held a ticket lock')
+        ->assertSuccessful();
+
+    expect($drop->refresh()->state)->toBe(AdmissionState::Assigned);
+});
+
+describe('re-entry', function (): void {
+    function crewTicketPolicy(ReentryPolicy $policy, bool $inDays = true): string
+    {
+        $eventId = (string) Str::ulid();
+        EntranceEventProfile::factory()->policy($policy)
+            ->withDays([['day_id' => (string) Str::ulid(), 'date' => ($inDays ? now() : now()->addDays(3))->format('Y-m-d'), 'sequence' => 1, 'label' => 'Day 1']])
+            ->create(['event_id' => $eventId]);
+
+        return $eventId;
+    }
+
+    it('lets crew step out and come back under once_only and once_per_day, while a guest is refused', function (string $policy): void {
+        $this->withBrand();
+        $eventId = crewTicketPolicy(ReentryPolicy::from($policy));
+        $crew = Admission::factory()->crew()->create(['event_id' => $eventId]);
+        $guest = Admission::factory()->assigned()->create(['event_id' => $eventId]);
+        $core = app(RecordCheckIn::class);
+
+        $results = [
+            $core->handle($crew, $eventId, 'c-in-1', now(), direction: 'in')->result,
+            $core->handle($crew, $eventId, 'c-out', now(), direction: 'out')->result,
+            $core->handle($crew, $eventId, 'c-in-2', now(), direction: 'in')->result,
+        ];
+        $core->handle($guest, $eventId, 'g-in-1', now(), direction: 'in');
+        $core->handle($guest, $eventId, 'g-out', now(), direction: 'out');
+        $guestAgain = $core->handle($guest, $eventId, 'g-in-2', now(), direction: 'in');
+
+        expect($results)->each->toBe(CheckInResult::Accepted)
+            ->and(CheckIn::withoutBrandScope()->where('admission_id', $crew->id)->count())->toBe(3)
+            ->and($guestAgain->reason_code)->toBe(CheckInRejectionReason::ReentryNotPermitted->value);
+    })->with(['once_only', 'once_per_day']);
+
+    it('still refuses a revoked crew ticket on the way back in', function (): void {
+        $this->withBrand();
+        $eventId = crewTicketPolicy(ReentryPolicy::OnceOnly);
+        $crew = Admission::factory()->crew()->create(['event_id' => $eventId]);
+        app(RecordCheckIn::class)->handle($crew, $eventId, 'r-in-1', now());
+        $crew->forceFill(['state' => AdmissionState::Revoked])->save();
+
+        $again = app(RecordCheckIn::class)->handle($crew->refresh(), $eventId, 'r-in-2', now());
+
+        expect($again->reason_code)->toBe(CheckInRejectionReason::AdmissionNotValid->value);
+    });
+
+    it('lets crew arrive a second time outside the event days', function (string $policy): void {
+        $this->withBrand();
+        $eventId = crewTicketPolicy(ReentryPolicy::from($policy), inDays: false);
+        $crew = Admission::factory()->crew()->create(['event_id' => $eventId]);
+        $core = app(RecordCheckIn::class);
+
+        $first = $core->handle($crew, $eventId, 'o-in-1', now()->setTime(3, 0));
+        $core->handle($crew, $eventId, 'o-out', now()->setTime(4, 0), direction: 'out');
+        $second = $core->handle($crew, $eventId, 'o-in-2', now()->setTime(5, 0));
+
+        expect($first->result)->toBe(CheckInResult::Accepted)
+            ->and($second->result)->toBe(CheckInResult::Accepted)
+            ->and($second->event_day_id)->toBeNull();
+    })->with(['once_only', 'once_per_day']);
+
+    it('lets crew back in from the console too, where the guard reads the last direction', function (): void {
+        $brand = $this->withBrand();
+        $eventId = crewTicketPolicy(ReentryPolicy::OnceOnly);
+        $crew = Admission::factory()->crew()->create(['event_id' => $eventId]);
+        $console = app(CheckInFromConsole::class);
+        $actor = (string) Str::ulid();
+
+        $console->handle($crew, $eventId, $actor, 'in');
+        $console->handle($crew, $eventId, $actor, 'out');
+        $back = $console->handle($crew, $eventId, $actor, 'in');
+
+        expect($back->result)->toBe(CheckInResult::Accepted);
     });
 });

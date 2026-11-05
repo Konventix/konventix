@@ -23,9 +23,12 @@ is also the first thing a pretix user notices here and cannot get there.
   lead is only a function written in a cell.
 - **CrewMember** (#661, D-CRW-02) — one person on the crew list of one event
   (`crew_members`, unique per brand, event and person), either added by hand
-  (`added_manually`) or there because of an active assignment. The one authority
-  on "is this person crew of this event". Removing the row takes the crew
-  ticket away.
+  (`added_manually`) or there because of an active assignment (accepted; a
+  completed one does not count, so a removed person cannot return from a
+  finished shift). The one authority on "is this person crew of this event",
+  answered to Admission through Platform's `Audience\CrewRoster`. Removing the
+  row takes the crew ticket away. `CrewMembership` takes a per-person advisory
+  lock before it reads the assignments, so two commits cannot undo each other.
 - **CrewTeamMembership** (#661, D-CRW-04) — a cell of the matrix: a crew member
   in a team, with what they do there as free text of at most 60 characters
   (`function`, "Leitung", "Vertreter", "Mitglied" are only suggestions). It
@@ -156,7 +159,9 @@ idempotent (`docs/operations.md`, "Staffing").
   person. Reading is `view-roster`, writing `manage-assignments`; every change
   is audited (`staffing.crew-added`, `crew-removed`, `crew-team-set`,
   `crew-team-removed`). Linked from the roster and the teams page. Everyone on
-  the list has a crew ticket for the whole event, with no window and no mail;
+  the list has a crew ticket for the whole event, with no window and no mail,
+  and may step out and back in at the door whatever the event's re-entry rule
+  says (guests keep it);
   people who are crew through shifts are on it too and marked. Deleting a team
   removes only its cells (the dialog counts them).
 - **Crew section** on the event landing page (`event.landing` slot,

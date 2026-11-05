@@ -23,6 +23,7 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
+use Konventix\Platform\Audience\CrewRoster;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Mcp\McpToolRegistry;
@@ -32,6 +33,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Staffing\Audience\StaffingCrewRoster;
 use Konventix\Staffing\Audience\StaffingEventAudience;
 use Konventix\Staffing\Console\BackfillCrewListCommand;
 use Konventix\Staffing\Enums\Permission;
@@ -106,6 +108,9 @@ class StaffingServiceProvider extends ModuleServiceProvider
     {
         // D-AUD-01: Platform's EventAudience asks every tagged contributor.
         $this->app->tag([StaffingEventAudience::class], EventAudience::TAG);
+
+        // #661: Admission asks whether a person is crew now before it acts on a crew event.
+        $this->app->bind(CrewRoster::class, StaffingCrewRoster::class);
     }
 
     /**

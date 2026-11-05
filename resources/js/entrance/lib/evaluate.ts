@@ -182,8 +182,13 @@ export function evaluateScan(
 
     // Re-entry is a rule about coming in. RecordCheckIn skips it for 'out'; the
     // door must agree or a guest inside under once_only could not leave.
+    // Crew is exempt from the re-entry rule (D-CRW-01): a crew ticket is entry
+    // to the whole event, so a crew member may step out and come back. The door
+    // knows who is crew from the delta's `crew_admissions`; a door that has not
+    // synced since the person was added behaves as before and applies the rule.
     if (
         direction === 'in' &&
+        !state.crewAdmissions?.has(payload.tid) &&
         !admitsAgain(state.reentryPolicy, state.checkedIn.has(key))
     ) {
         return {

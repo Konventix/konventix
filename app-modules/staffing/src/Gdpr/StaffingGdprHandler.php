@@ -28,7 +28,10 @@ use Konventix\Staffing\Models\StafferProfile;
  * update, and leaves each read model's owner to scrub its own copy.
  *
  * The crew list rows (#661) stay for the same reason, without the free-text
- * function. The assignments stay: an assignment holds a `user_id` and a state, and
+ * function. `crew_members.added_by_user_id` is an actor column like
+ * `assignments.assigned_by_user_id`: exported for the lead who added somebody
+ * (and shown to the person added), left on erasure as a reference to
+ * Identity's tombstone. The assignments stay: an assignment holds a `user_id` and a state, and
  * that ULID is a reference to Identity's tombstone rather than personal data
  * of its own (Round 6 D-BATCH). Deleting the rows would erase the crew
  * roster of an event that already happened.
@@ -84,6 +87,7 @@ final class StaffingGdprHandler implements GdprHandler
                     'id' => $member->id,
                     'event_id' => $member->event_id,
                     'added_manually' => $member->added_manually,
+                    'added_by_user_id' => $member->added_by_user_id,
                     'added_at' => $member->created_at?->toIso8601String(),
                     'teams' => CrewTeamMembership::withoutBrandScope()
                         ->where('crew_member_id', $member->id)
@@ -91,6 +95,22 @@ final class StaffingGdprHandler implements GdprHandler
                         ->get()
                         ->map(fn (CrewTeamMembership $cell): array => ['team_id' => $cell->team_id, 'function' => $cell->function])
                         ->all(),
+                ])
+                ->all(),
+            // The people this person, as a lead, put on a crew list
+            // (`added_by_user_id`, #661), the way `assigned_by_user_id` is
+            // exported below.
+            'crew_added' => CrewMember::withoutBrandScope()
+                ->where('added_by_user_id', $subjectId)
+                ->where('user_id', '!=', $subjectId)
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (CrewMember $member): array => [
+                    'id' => $member->id,
+                    'event_id' => $member->event_id,
+                    'user_id' => $member->user_id,
+                    'added_by_user_id' => $member->added_by_user_id,
+                    'added_at' => $member->created_at?->toIso8601String(),
                 ])
                 ->all(),
             // The assignments this person, as a lead, put somebody else on.

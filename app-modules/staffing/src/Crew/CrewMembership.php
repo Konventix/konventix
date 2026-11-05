@@ -20,7 +20,7 @@ use Konventix\Staffing\Models\CrewTeamMembership;
  * the one place that announces a person joining or leaving.
  *
  * A person is crew when a lead put them on the list **or** when they hold an
- * active assignment (accepted or completed) on a shift of the event. The shift
+ * active (accepted) assignment on a shift of the event. The shift
  * half is *derived*: {@see self::reconcile()} recomputes it from the assignments
  * every time one changes, so it is idempotent and cannot drift: the same call
  * twice changes nothing and announces nothing.
@@ -39,8 +39,15 @@ final class CrewMembership
 {
     use AnnouncesAfterCommit;
 
-    /** The assignment states that make a person crew; the audience counts the same two. */
-    public const array ACTIVE = [AssignmentState::Accepted, AssignmentState::Completed];
+    /**
+     * The one assignment state that makes a person crew. `Completed` does not:
+     * nothing sets it today, and `RemoveCrewMember` and the account merge only
+     * deal with live (offered, accepted) assignments, so counting it would let
+     * `reconcile()` bring a removed person back from a finished shift. The
+     * event audience still counts completed shifts for itself
+     * (`StaffingEventAudience`: crew keep seeing the gallery).
+     */
+    public const array ACTIVE = [AssignmentState::Accepted];
 
     /**
      * Recomputes the shift-derived part of one person's crew membership.
@@ -50,6 +57,11 @@ final class CrewMembership
      */
     public function reconcile(string $brandId, string $eventId, string $userId, bool $announce = true): void
     {
+        // Lock first, then read: a person's assignments are read only once
+        // this transaction holds the person's lock, so a commit that lands
+        // between the read and the write cannot be undone from a stale list.
+        $this->lockPerson($brandId, $eventId, $userId);
+
         $teamIds = Assignment::withoutBrandScope()
             ->join('shifts', 'shifts.id', '=', 'assignments.shift_id')
             ->where('assignments.brand_id', $brandId)
@@ -113,6 +125,19 @@ final class CrewMembership
     }
 
     /**
+     * Serialises everything that decides about one person's crew row at an
+     * event for the rest of the surrounding transaction. There may be no row
+     * to lock yet (the person's first shift), so the lock is an advisory one
+     * on the person and event, as Admission's `CollapseCrewAdmissions::lockPerson()`
+     * does for the ticket; it is also taken before the row, never after, so
+     * two paths cannot wait on each other in opposite orders.
+     */
+    private function lockPerson(string $brandId, string $eventId, string $userId): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?, 0))', ['crew-member:'.$brandId.':'.$eventId.':'.$userId]);
+    }
+
+    /**
      * Puts a person on the list by hand; one who is on it already (by shift)
      * becomes a manual member, so ending their shifts no longer removes them.
      *
@@ -120,6 +145,7 @@ final class CrewMembership
      */
     public function addManually(string $brandId, string $eventId, string $userId, ?string $addedBy): array
     {
+        $this->lockPerson($brandId, $eventId, $userId);
         $member = $this->find($brandId, $eventId, $userId, lock: true);
 
         if ($member === null) {

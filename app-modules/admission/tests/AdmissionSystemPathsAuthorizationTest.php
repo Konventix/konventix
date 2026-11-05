@@ -228,6 +228,11 @@ it('issues and revokes a crew admission as admission:crew-issue and admission:cr
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
+    // The listeners follow Staffing's list (`CrewRoster`), not the event alone.
+    DB::table('crew_members')->insert([
+        'id' => (string) Str::ulid(), 'brand_id' => $brand->id, 'event_id' => $eventId, 'user_id' => $userId,
+        'added_manually' => true, 'created_at' => now(), 'updated_at' => now(),
+    ]);
 
     $issuedBy = admissionSystemPathActor('admissions', fn () => app(IssueCrewAdmissionOnCrewMemberAdded::class)->handle(new CrewMemberAdded(
         crewMemberId: 'crew-system-path',
@@ -236,6 +241,8 @@ it('issues and revokes a crew admission as admission:crew-issue and admission:cr
         userId: $userId,
         addedAt: now()->toIso8601String(),
     )));
+
+    DB::table('crew_members')->where('event_id', $eventId)->delete();
 
     $revokedBy = admissionSystemPathActor('admissions', fn () => app(RevokeCrewAdmissionOnCrewMemberRemoved::class)->handle(
         new CrewMemberRemoved('crew-system-path', $eventId, $brand->id, $userId, now()->toIso8601String()),

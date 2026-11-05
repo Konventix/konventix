@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -21,11 +22,14 @@ use Konventix\Staffing\Actions\ReleaseAssignment;
 use Konventix\Staffing\Actions\RemoveCrewFromTeam;
 use Konventix\Staffing\Actions\RemoveCrewMember;
 use Konventix\Staffing\Actions\SetCrewTeamFunction;
+use Konventix\Staffing\Crew\CrewMembership;
+use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Events\CrewMemberAdded;
 use Konventix\Staffing\Events\CrewMemberRemoved;
 use Konventix\Staffing\Exceptions\CrewTeamHeldByShifts;
 use Konventix\Staffing\Exceptions\NotABrandMember;
 use Konventix\Staffing\Gdpr\StaffingGdprHandler;
+use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\CrewMember;
 use Konventix\Staffing\Models\CrewTeamMembership;
 use Konventix\Staffing\Models\StafferMembership;
@@ -305,4 +309,61 @@ it('exports the crew list of a person and scrubs the free-text function on erasu
 
     expect(CrewMember::withoutBrandScope()->count())->toBe(1)
         ->and(CrewTeamMembership::withoutBrandScope()->sole()->function)->toBeNull();
+});
+
+it('takes the person lock before it reads the assignments, so a commit in between is not undone from a stale list', function (): void {
+    $this->withBrand();
+    $summary = staffingSummary();
+    [$userId] = crewListMember();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id)));
+    app(ClaimShiftRole::class)->handle($shift->shiftRoles()->firstOrFail(), $userId);
+
+    $statements = [];
+    DB::listen(static function ($query) use (&$statements): void {
+        $statements[] = $query->sql;
+    });
+
+    (new CrewMembership)->reconcile($shift->brand_id, $summary->event_id, $userId);
+
+    $lock = collect($statements)->search(static fn (string $sql): bool => str_contains($sql, 'pg_advisory_xact_lock'));
+    $read = collect($statements)->search(static fn (string $sql): bool => str_contains($sql, 'from "assignments"'));
+
+    expect($lock)->not->toBeFalse()
+        ->and($read)->not->toBeFalse()
+        ->and($lock)->toBeLessThan($read);
+});
+
+it('does not count a completed shift as crew, so a removed person does not come back on the next reconcile', function (): void {
+    $this->withBrand();
+    $summary = staffingSummary();
+    [$userId] = crewListMember();
+    $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
+    $shift = app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id)));
+    app(ClaimShiftRole::class)->handle($shift->shiftRoles()->firstOrFail(), $userId);
+    Assignment::withoutBrandScope()->where('user_id', $userId)->update(['state' => AssignmentState::Completed]);
+
+    (new CrewMembership)->reconcile($shift->brand_id, $summary->event_id, $userId);
+
+    expect(CrewMember::withoutBrandScope()->count())->toBe(0);
+});
+
+it('exports who a lead put on the crew list, and leaves the actor column on erasure', function (): void {
+    $this->withBrand();
+    $summary = staffingSummary();
+    [$lead] = crewListMember('Lead');
+    [$userId] = crewListMember();
+    app(AddCrewMember::class)->handle($summary, $userId, $lead);
+    $handler = new StaffingGdprHandler;
+
+    $export = $handler->exportFor(SubjectRef::forUser($lead));
+
+    expect($export['crew_added'])->toHaveCount(1)
+        ->and($export['crew_added'][0]['user_id'])->toBe($userId)
+        ->and($export['crew_added'][0]['added_by_user_id'])->toBe($lead)
+        ->and($handler->exportFor(SubjectRef::forUser($userId))['crew_list'][0]['added_by_user_id'])->toBe($lead);
+
+    $handler->delete(SubjectRef::forUser($lead), DeletionMode::Anonymize);
+
+    expect(CrewMember::withoutBrandScope()->count())->toBe(1);
 });

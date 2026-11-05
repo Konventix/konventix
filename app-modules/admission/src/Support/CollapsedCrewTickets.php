@@ -16,12 +16,15 @@ final readonly class CollapsedCrewTickets
 {
     /**
      * @param  list<string>  $revokedIds
+     * @param  list<string>  $lockedRevokedIds  revoked duplicates that held a ticket lock, whose
+     *                                          tournament entry the revocation releases (ADR-0085)
      */
     public function __construct(
         public Admission $survivor,
         public array $revokedIds,
         public bool $windowCleared,
         public int $labelsCarriedOver,
+        public array $lockedRevokedIds = [],
     ) {}
 
     public function changed(): bool

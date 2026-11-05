@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Admission\Listeners;
 
 use Konventix\Admission\Actions\IssueCrewAdmission;
+use Konventix\Platform\Audience\CrewRoster;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Staffing\Events\CrewMemberAdded;
@@ -18,6 +19,11 @@ use Konventix\Staffing\Events\CrewMemberAdded;
  * `Konventix\Staffing\Events\CrewMemberAdded` is a sanctioned cross-module
  * import, as `AssignmentAccepted` was: the `Events\` sub-namespace is the one
  * exemption (ADR-0004). Everything past this line sees scalars.
+ *
+ * The event is handled after its commit, so it can arrive after a later
+ * `CrewMemberRemoved` for the same person. It says what happened, not what is
+ * true: the ticket follows Platform's `CrewRoster` (answered by Staffing), and
+ * a person who is no longer crew gets none.
  */
 final class IssueCrewAdmissionOnCrewMemberAdded
 {
@@ -27,6 +33,10 @@ final class IssueCrewAdmissionOnCrewMemberAdded
      */
     public function handle(CrewMemberAdded $event): void
     {
+        if (! app(CrewRoster::class)->isCrew($event->brandId, $event->eventId, $event->userId)) {
+            return;
+        }
+
         app(ActionDispatcher::class)->as(Actor::system('admission:crew-issue'))->dispatch(
             IssueCrewAdmission::class,
             eventId: $event->eventId,

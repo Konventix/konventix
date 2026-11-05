@@ -42,8 +42,11 @@
 > open, so the day-calendar refusal (`outside_event_day`) does not apply to them, online or offline. An offline door
 > cannot tell crew from the token, which carries no role, so the delta also carries `crew_admissions`, the ids of the
 > event's live crew tickets (ids only, no names, no personal data). Everything else stays: a revoked crew ticket is
-> refused, re-entry follows the event's policy, a device that has not synced since a crew member was added refuses
-> them outside the days until it does. Everything below stands unchanged.
+> refused, guests keep the event's re-entry policy, a device that has not synced since a crew member was added refuses
+> them outside the days until it does. **Crew are exempt from the re-entry rule** (operator, 2026-11-05): a crew ticket is
+> entry to the whole event, so under `once_only` and `once_per_day` a crew member can step out and come back, outside the
+> days too. Their check-ins are still recorded. The same set `crew_admissions` decides it offline (`evaluateScan`), and a
+> door that has not synced applies the rule to them as before until it does. Everything below stands unchanged.
 
 ## Context
 

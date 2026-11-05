@@ -19,7 +19,7 @@ Personalplanung ist für die Leute, die eine Veranstaltung betreiben statt besuc
 - **Team**: ein Arbeitsbereich (z. B. Einlass, Bar) mit **Bereich** als Etikett. Teams hängen an einer Veranstaltung.
 - **Schicht**: ein Zeitraum für ein Team. Sie bleibt **Entwurf**, bis du sie veröffentlichst, und ist erst danach buchbar. Eine Schicht hat eine oder mehrere **Rollen** mit **Personen** als Soll.
 - **Crew-Liste**: wer zur Crew der Veranstaltung gehört, als Matrix. Die Zeilen sind Personen, die Spalten Teams, in der Zelle steht als freier Text, was die Person im Team macht (**Leitung**, **Vertreter**, **Mitglied** sind Vorschläge, du kannst alles schreiben, bis zu 60 Zeichen). Eine leere Zelle heißt: nicht im Team. Die Funktion gibt keine Rechte.
-- **Crew-Ticket**: ein Ticket pro Person und Veranstaltung, gültig für die ganze Veranstaltung, ohne Uhrzeiten und Pausenregeln, auch vor Türöffnung (Aufbau).
+- **Crew-Ticket**: ein Ticket pro Person und Veranstaltung, gültig für die ganze Veranstaltung, ohne Uhrzeiten und Pausenregeln, auch vor Türöffnung (Aufbau). Crew darf beliebig oft hinaus- und wieder hineingehen, auch wenn die Veranstaltung Gästen nur einen Eintritt erlaubt.
 - **Anfrage**: Bei Teams mit Bestätigung fragen Helfende einen Platz nur an (**Angefragt**), eine Teamleitung entscheidet.
 - **Lücke**: Selbst mit allen offenen Anfragen sind es weniger Leute als das Soll. Sonst steht an der Schicht **Anfragen offen** (erst mit den Bestätigungen reicht es) oder **Voll besetzt**.
 
