@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Data\LocationData;
 use Konventix\Agenda\Enums\Permission;
+use Konventix\Agenda\Events\AgendaActionRecorded;
 use Konventix\Agenda\Models\Location;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Replaces an event's whole set of places with the one the editor posted
@@ -38,7 +40,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `venue_id` is Event's venue by ULID and without a foreign key
  * (ADR-0014) — display context, written through unverified.
  */
-final class SaveLocations implements AuthorizesRows, AuthorizingAction
+final class SaveLocations implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -97,6 +99,8 @@ final class SaveLocations implements AuthorizesRows, AuthorizingAction
                 ])->save();
             }
         });
+
+        AgendaActionRecorded::dispatch('agenda.places-saved', $eventId, $brandId, ['event_id' => $eventId, 'count' => count($locations)]);
     }
 
     /**

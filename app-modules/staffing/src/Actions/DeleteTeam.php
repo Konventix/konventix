@@ -15,12 +15,14 @@ use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Exceptions\TeamHasShifts;
+use Konventix\Staffing\Models\CrewTeamMembership;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\Team;
 
 /**
  * Deletes an empty team. A team with shifts — drafts included — is refused:
- * the lead moves or deletes them first. The `staffing.team-deleted` audit
+ * the lead moves or deletes them first. Its cells in the crew matrix go with
+ * it and nothing else (#661). The `staffing.team-deleted` audit
  * entry follows the commit.
  */
 final class DeleteTeam implements AuthorizesRows, AuthorizingAction, DryRunSafe
@@ -62,14 +64,21 @@ final class DeleteTeam implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 throw TeamHasShifts::for($team->id);
             }
 
+            // The crew matrix cells of the team go with it (the foreign key
+            // cascades); the people stay on the crew list and keep their
+            // tickets (#661). The count is for the audit entry.
+            $cells = CrewTeamMembership::withoutBrandScope()->where('team_id', $locked->id)->count();
+
             $locked->delete();
+
+            $this->forgetCrewSection($locked->brand_id, $locked->event_id);
 
             $this->announce(new RosterActionRecorded(
                 action: 'staffing.team-deleted',
                 subjectId: $locked->id,
                 brandId: $locked->brand_id,
                 actorUserId: null,
-                context: ['event_id' => $locked->event_id, 'name' => $locked->name],
+                context: ['event_id' => $locked->event_id, 'name' => $locked->name, 'crew_cells' => $cells],
             ));
         });
     }

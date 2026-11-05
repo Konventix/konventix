@@ -7,21 +7,25 @@ namespace Konventix\Sponsoring\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Sponsoring\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Sponsoring\Actions\Concerns\GuardsSponsorLogos;
 use Konventix\Sponsoring\Data\SponsorInput;
 use Konventix\Sponsoring\Enums\Permission;
+use Konventix\Sponsoring\Events\SponsoringActionRecorded;
 use Konventix\Sponsoring\Models\Sponsor;
 
 /**
  * Saves the sponsor form. Only a logo that changes is checked again
  * (`GuardsSponsorLogos::guardLogos()`); the library's usages follow the
- * logos either way.
+ * logos either way. The `sponsoring.sponsor-updated` audit entry follows the
+ * commit (#664).
  */
-final class UpdateSponsor implements AuthorizesRows, AuthorizingAction
+final class UpdateSponsor implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsSponsorLogos;
@@ -49,6 +53,8 @@ final class UpdateSponsor implements AuthorizesRows, AuthorizingAction
             $sponsor->fill($this->attributes($input))->save();
 
             $this->syncLogoUsages($sponsor, $before);
+
+            AfterCommit::dispatch(new SponsoringActionRecorded('sponsoring.sponsor-updated', (string) $sponsor->getKey(), $sponsor->brand_id, ['name' => $sponsor->name]));
 
             return $sponsor;
         });

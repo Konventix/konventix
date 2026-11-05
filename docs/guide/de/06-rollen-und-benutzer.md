@@ -51,7 +51,7 @@ Modul eingeschaltet, kommen seine Rollen dazu.
 | GameOps Operator | Spielserver |
 | Planner | Ressourcen und Sitzpläne |
 | Resource Desk | Ressourcen vor Ort buchen und Buchungen freigeben |
-| Sponsor Manager | Sponsor:innen pflegen |
+| Sponsor Manager | Sponsor:innen pflegen, Medienbibliothek ansehen |
 | Event Sponsors | Sponsor:innen einer Veranstaltung auswählen |
 | Staffing Lead | Helferplanung leiten |
 | Helper | die Helfenden selbst: Dienstplan sehen, Schichten übernehmen |

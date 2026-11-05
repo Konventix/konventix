@@ -22,6 +22,7 @@ use Konventix\Messaging\Contracts\NoticeSummary;
 use Konventix\Messaging\Data\ArrayPayloadData;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Enums\TopicAudience;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\BrandMailSettings;
@@ -815,4 +816,40 @@ function onCallOverride(string $operatorId, string $from, string $until, ?string
         'user_id' => $userId,
         'note' => $note,
     ]);
+}
+
+/** Words a response must never carry: planted in the places a secret or a mail text could leak from. */
+const MESSAGING_API_SECRETS = ['SECRET-SUBJECT', 'SECRET-BODY', 'SECRET-PAYLOAD', 'SECRET-PROVIDER-ID', 'SECRET-ATTACHMENT', 'SECRET-SMTP-PASSWORD', 'SECRET-OVERRIDE-BLADE'];
+
+/**
+ * A delivery with a mail text, a payload, an attachment and a provider id on it:
+ * everything the API must leave out.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function messagingApiMessage(Brand $brand, array $attributes = []): MessageRecord
+{
+    return messagingLogRow($brand, [
+        'recipient_email' => 'erika@example.test',
+        'template_key' => 'registration.confirmed',
+        'status' => MessageStatus::Sent,
+        'sent_at' => now(),
+        'rendered_subject' => 'SECRET-SUBJECT',
+        'rendered_body' => 'SECRET-BODY',
+        'payload' => ['token' => 'SECRET-PAYLOAD'],
+        'provider_message_id' => 'SECRET-PROVIDER-ID',
+        'attachments' => [['path' => '/srv/SECRET-ATTACHMENT.pdf', 'as' => 'SECRET-ATTACHMENT.pdf']],
+        ...$attributes,
+    ]);
+}
+
+function messagingApiAssertNoSecrets(string $json): void
+{
+    foreach (MESSAGING_API_SECRETS as $secret) {
+        expect($json)->not->toContain($secret);
+    }
+
+    foreach (['renderedSubject', 'renderedBody', 'rendered_body', 'payload', 'attachments', 'providerMessageId', 'password', 'transport', 'smtp', 'imap', 'token', 'signed'] as $field) {
+        expect($json)->not->toContain('"'.$field.'"');
+    }
 }

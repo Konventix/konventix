@@ -114,6 +114,12 @@ and store them with **Save preferences**; you switch push on per device with
   off. (Whoever set up the demo brand gives you the demo persons' login
   details.)
 
+## Reading by script or with Claude
+
+The token API (`/v1`) and the Claude connection can read, and only read: the delivery log (who a mail went to, which template, status and times, never the subject or text), the Sperrliste, the template list (keys and whether your brand overrode them, never the text) and the mail budget. The roles are the console's: `messaging.view-message-log` for the log, `messaging.manage-suppression-list`, `messaging.manage-message-templates` and `messaging.manage-sender-identity` for the other three. Nothing can be sent, resent, lifted or edited this way, and no mail server setting is readable.
+
+- The log and the Sperrliste show e-mail addresses, as the console does. Through Claude each of these reads is recorded in the audit log with you and the application, not with the data.
+
 ## Further reading
 
 - [Mail](../04-mail.md): transport, sender, quota, test mail

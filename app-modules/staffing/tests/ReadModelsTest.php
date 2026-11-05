@@ -15,6 +15,7 @@ use Konventix\Event\Events\EventDaysChanged;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Identity\Events\BrandMembershipProfileUpdated;
 use Konventix\Identity\Events\UserProfileUpdated;
@@ -144,6 +145,9 @@ it('projects every lifecycle state of an event, unpublishing back to announced',
     expect($state())->toBe('announced');
     event(new EventStarted($eventId, $brand->getKey(), $at));
     expect($state())->toBe('running');
+    event(new EventStartUndone($eventId, $brand->getKey(), $at));
+    expect($state())->toBe('published');
+    event(new EventStarted($eventId, $brand->getKey(), $at));
     event(new EventConcluded($eventId, $brand->getKey(), $at));
     expect($state())->toBe('concluded');
     event(new EventCancelled($eventId, $brand->getKey(), 'weather', $at));

@@ -10,6 +10,7 @@ use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
@@ -66,6 +67,8 @@ final class CancelEvent implements AuthorizesRows, AuthorizingAction
                 reasonCode: $reasonCode,
                 cancelledAt: $event->cancelled_at->toIso8601String(),
             ));
+
+            EventStateChangeRecorded::dispatch('event.cancelled', $event->id, $event->brand_id);
 
             return $event->refresh();
         });

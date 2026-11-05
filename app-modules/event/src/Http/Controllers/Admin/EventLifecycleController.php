@@ -13,6 +13,7 @@ use Konventix\Event\Actions\CancelEvent;
 use Konventix\Event\Actions\ConcludeEvent;
 use Konventix\Event\Actions\PublishEvent;
 use Konventix\Event\Actions\StartEvent;
+use Konventix\Event\Actions\UndoStartEvent;
 use Konventix\Event\Actions\UnpublishEvent;
 use Konventix\Event\Queries\EventsAdminQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -49,6 +50,11 @@ class EventLifecycleController
     public function start(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
     {
         return $this->transition(StartEvent::class, $event, __('Event started.'), $dispatcher, $scope);
+    }
+
+    public function undoStart(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
+    {
+        return $this->transition(UndoStartEvent::class, $event, __('Event start undone.'), $dispatcher, $scope);
     }
 
     public function conclude(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse

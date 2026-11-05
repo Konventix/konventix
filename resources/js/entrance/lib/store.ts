@@ -6,7 +6,9 @@
  *
  * What is stored is deliberately **PII-free**, mirroring the feed itself:
  * opaque admission ULIDs, public keys, the event-day calendar, and the
- * device's own buffered scans. A lost scanner leaks nothing about attendees —
+ * device's own buffered scans. (The personal data a device holds are the crew
+ * list and the names typed at the door, ADR-0033 amendments: staff, not
+ * attendees.) A lost scanner leaks nothing about attendees —
  * that is the whole reason ADR-0033 chose Option C over a manifest download.
  */
 

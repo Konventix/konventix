@@ -27,6 +27,7 @@ Route::post('/events/{event}/announce', [EventLifecycleController::class, 'annou
 Route::post('/events/{event}/publish', [EventLifecycleController::class, 'publish'])->name('admin.events.publish');
 Route::post('/events/{event}/unpublish', [EventLifecycleController::class, 'unpublish'])->name('admin.events.unpublish');
 Route::post('/events/{event}/start', [EventLifecycleController::class, 'start'])->name('admin.events.start');
+Route::post('/events/{event}/undo-start', [EventLifecycleController::class, 'undoStart'])->name('admin.events.undo-start');
 Route::post('/events/{event}/conclude', [EventLifecycleController::class, 'conclude'])->name('admin.events.conclude');
 Route::post('/events/{event}/cancel', [EventLifecycleController::class, 'cancel'])->name('admin.events.cancel');
 Route::post('/events/{event}/archive', [EventLifecycleController::class, 'archive'])->name('admin.events.archive');

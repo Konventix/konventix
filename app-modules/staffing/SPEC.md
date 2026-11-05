@@ -18,7 +18,23 @@ is also the first thing a pretix user notices here and cannot get there.
 ## Owns
 
 - **Team** — a named unit of the workforce for an event (entrance, tech,
-  catering, tournament desk), with its leads and its member pool.
+  catering, tournament desk). Flat, with an optional area tag (D-STF-02). Its
+  people are the cells of the crew matrix below, not a separate member pool; a
+  lead is only a function written in a cell.
+- **CrewMember** (#661, D-CRW-02) — one person on the crew list of one event
+  (`crew_members`, unique per brand, event and person), either added by hand
+  (`added_manually`) or there because of an active assignment (accepted; a
+  completed one does not count, so a removed person cannot return from a
+  finished shift). The one authority on "is this person crew of this event",
+  answered to Admission through Platform's `Audience\CrewRoster`. Removing the
+  row takes the crew ticket away. `CrewMembership` takes a per-person advisory
+  lock before it reads the assignments, so two commits cannot undo each other.
+- **CrewTeamMembership** (#661, D-CRW-04) — a cell of the matrix: a crew member
+  in a team, with what they do there as free text of at most 60 characters
+  (`function`, "Leitung", "Vertreter", "Mitglied" are only suggestions). It
+  grants nothing and nothing branches on it. `from_shift` marks a cell a shift
+  made and nobody edited. Teams are optional: an event may have a crew list and
+  no team, no shift.
 - **ShiftRole** — the function a person fills during a shift, together with the
   qualification it requires and the headcount it demands.
 - **Shift** — a time-bounded piece of work belonging to a team: start and end,
@@ -69,6 +85,8 @@ the intended contract and may still change while the module is built.
 | `AssignmentOffered` *(proposed)* | A lead offers a shift slot to a person | `assignment_id`, `shift_id`, `shift_role_id`, `user_id`, `offered_at` |
 | `AssignmentAccepted` *(proposed)* | A person confirms they will work the shift | `assignment_id`, `shift_id`, `shift_role_id`, `user_id`, `accepted_at` |
 | `AssignmentReleased` *(proposed)* | An accepted assignment is given back or withdrawn | `assignment_id`, `shift_id`, `user_id`, `released_at`, `reason` |
+| `CrewMemberAdded` (#661) | A person became crew of an event, by hand or through an active assignment; once per person and event | `crew_member_id`, `event_id`, `brand_id`, `user_id`, `added_at` |
+| `CrewMemberRemoved` (#661) | A person is no longer crew: removed by a lead, or their last assignment ended and nobody added them by hand | `crew_member_id` (nullable), `event_id`, `brand_id`, `user_id`, `removed_at` |
 | `ShiftUnderstaffed` *(proposed)* | Coverage for a shift role drops below demand inside the alert window | `shift_id`, `shift_role_id`, `required_headcount`, `accepted_headcount` |
 
 ## Consumes
@@ -82,7 +100,7 @@ maintains from them.
 | `UserProfileUpdated` *(proposed)* | Identity | Keeps mirrored display data on `StafferProfile` current. The projection must be idempotent and replayable (ADR-0004). |
 | `AdmissionIssued` / `AdmissionHolderAssigned` *(proposed)* | Admission | An admission carrying a crew role identifies a person eligible for assignment. Registration's `RegistrationConfirmed` does not name the people it grants admissions to, so eligibility is read from Admission, not from Registration. |
 | `AdmissionRevoked` *(proposed)* | Admission | Someone who lost their access right cannot work the event; their open assignments are flagged for the team lead. |
-| `AccountsMerged` | Identity | Moves the closed account's crew memberships and assignments to the survivor (#285). An accepted assignment released because both accounts held the same shift role is announced as `AssignmentReleased` (reason `account_merged`) after the merge commits and never for a preview — the one sanctioned exception to "merge listeners dispatch nothing", because Admission revokes the crew badge on it. |
+| `AccountsMerged` | Identity | Moves the closed account's crew memberships and assignments to the survivor (#285). An accepted assignment released because both accounts held the same shift role is ended without an announcement (Admission no longer reacts to assignments, #661). The closed account's crew list row moves to the survivor, merging into the survivor's row of the same event (their teams move over, the survivor's function wins, added by hand if either was), and a person whose last accepted assignment the collision took is looked at again. |
 | `EventArchived` *(proposed)* | Event | Closes the roster; shifts become read-only history. |
 | `DataExportRequested` / `UserDeletionRequested` *(proposed)* | Compliance | Fans out to `src/Gdpr/`: exports or anonymizes `StafferProfile` and assignment history, and reports completion back to Compliance. |
 
@@ -134,11 +152,24 @@ idempotent (`docs/operations.md`, "Staffing").
 - **Console roster** at `admin/events/{event}/staffing` (#130): list and
   timeline views, the teams page, the shift editor and the assign and
   confirm dialogs; linked from the event dashboard's **Staffing** button.
+- **Crew list** at `admin/events/{event}/staffing/crew` (#661): the matrix of
+  people (rows) and teams (columns) with the function in the cell, an empty
+  cell meaning not in the team. Add a person with the member search (brand
+  members only, like a shift placement), create a team from the page, remove a
+  person. Reading is `view-roster`, writing `manage-assignments`; every change
+  is audited (`staffing.crew-added`, `crew-removed`, `crew-team-set`,
+  `crew-team-removed`). Linked from the roster and the teams page. Everyone on
+  the list has a crew ticket for the whole event, with no window and no mail,
+  and may step out and back in at the door whatever the event's re-entry rule
+  says (guests keep it);
+  people who are crew through shifts are on it too and marked. Deleting a team
+  removes only its cells (the dialog counts them).
 - **Crew section** on the event landing page (`event.landing` slot,
-  `staffing/CrewSection`, #130): the event's teams with the people holding
-  an accepted assignment on a published, not cancelled shift — only those
-  whose profile allows listing, by handle, never an address (ADR-0065) —
-  and a marker on whoever is on shift right now. At most twelve people per
+  `staffing/CrewSection`, #130, #661): the event's teams with the people in
+  them on the crew list (a shift puts a person in its team, a lead can too) and
+  the crew in no team as one group of their own — only those whose profile
+  allows listing, by handle, never an address (ADR-0065), and never the
+  function — and a marker on whoever is on an accepted shift right now. At most twelve people per
   team card, the rest counted. Member lists are cached for a minute per
   event and forgotten on every roster, profile or avatar change. Renaming
   or re-tagging a team is deliberately not one of those changes (#371): the
@@ -147,7 +178,8 @@ idempotent (`docs/operations.md`, "Staffing").
 - **Token API and MCP tools** (#659, ADR-0073, ADR-0096) under
   `/v1/brands/{brand}/events/{event}/staffing/…` (`routes/api/v1/staffing.php`):
   the lead's planning half of the console over the same Actions and finder
-  Queries — teams (list, create, update, delete), shifts (list, create, update,
+  Queries — the crew list (`GET crew` the matrix; add, remove, set a function,
+  take out of a team; #661), teams (list, create, update, delete), shifts (list, create, update,
   publish, cancel), the roster (shifts with the people on each role), the
   assignable-member search, and a role's assign plus an assignment's confirm,
   decline and release. Taking a shift and giving one back are the helper's own
@@ -159,7 +191,7 @@ idempotent (`docs/operations.md`, "Staffing").
   `personalData` reads. Every write opts into `dryRun`. What fires is what the
   console fires: the `staffing.*` audit entries (including, since #659,
   `team-created`, `team-updated`, `team-deleted`, `shift-created`,
-  `shift-updated`), the crew-section cache and Admission's crew badges; no
+  `shift-updated`, and the `crew-*` ones of #661), the crew-section cache and Admission's crew tickets; no
   mail and no notice. A token is no user: `assigned_by_user_id` stays null for
   its placements and the audit entry names the token.
 
@@ -193,3 +225,18 @@ idempotent (`docs/operations.md`, "Staffing").
   first-class entity or must not exist at all.~~ **Decision log Round 7
   (D-STF-03):** no free-form lead-notes entity at release; the export is
   profile, availability, qualifications, and assignment history.
+
+## Crew data migration (#661)
+
+Existing data comes to the crew list with two commands the operator runs after
+the deploy, each idempotent and each with `--dry-run`, neither sending anything
+or deleting a row: `staffing:backfill-crew-list` (this module: active
+assignments become `crew_members` rows with cells; announces `CrewMemberAdded`
+for events that are not over so Admission can answer; rows only for the rest)
+and `admission:normalize-crew-tickets` (Admission's half). They are commands and
+not a migration because the production data cannot be seen beforehand, the
+revocations cannot be undone, and a dry run is worth more than a deploy that
+decides blind. Until they have run nothing breaks: old tickets keep the window
+they have, a release still revokes (`CrewMembership::reconcile()` announces
+`CrewMemberRemoved` for a person with no row too), and a new acceptance clears a
+window it meets.

@@ -6,6 +6,7 @@ namespace Konventix\Staffing\Actions\Concerns;
 
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Konventix\Staffing\Crew\CrewMembership;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\RosterActionRecorded;
@@ -95,6 +96,10 @@ trait PlacesAssignment
 
             if (! $approvalNeeded) {
                 $this->announce(self::acceptance($assignment, $locked, $shift));
+
+                // An accepted placement makes the person crew of the event and
+                // puts them in the team of the shift (#661, D-CRW-02).
+                (new CrewMembership)->reconcile($assignment->brand_id, $shift->event_id, $userId);
             }
 
             $this->announce(new RosterActionRecorded(
@@ -110,8 +115,9 @@ trait PlacesAssignment
     }
 
     /**
-     * D-STF-01's contract: Staffing emits, Admission listens, and Staffing
-     * never writes to Admission directly.
+     * Still announced for what listens to roster changes (the public crew
+     * section's cache). Admission no longer reacts to it: since #661 it
+     * listens to `CrewMemberAdded`, which {@see CrewMembership} sends.
      */
     private static function acceptance(Assignment $assignment, ShiftRole $role, Shift $shift): AssignmentAccepted
     {

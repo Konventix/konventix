@@ -193,7 +193,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
      */
     protected function registerMcpTools(McpToolRegistry $tools): void
     {
-        $tools->register(new McpToolSpec('whoami', 'extensibility', 'api.v1.me', 'Show who you are', 'Shows the person this client acts for and the roles and capabilities their calls are checked against'));
+        $tools->register(new McpToolSpec('whoami', 'extensibility', 'api.v1.me', 'Show who you are', 'Shows the person this client acts for and the roles and capabilities their calls are checked against', capabilities: []));
     }
 
     protected function registerBindings(): void

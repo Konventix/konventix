@@ -89,7 +89,7 @@ it('records the crew member and the free-text name tag of the undo', function ()
     $free = cancelTestCheckIn($this->lane, $admission, '2026-10-16T10:00:00+00:00', 'in', ['client_scan_id' => 'free-text']);
     // Resolved like on a scan (Task 3.3's `OperatorAttribution`): a crew person keeps the id alone.
     $crew = ticketPerson();
-    app(IssueCrewAdmission::class)->handle('asg-cancel-1', $this->lane['eventId'], $this->brand->id, $crew->id, 'crew');
+    app(IssueCrewAdmission::class)->handle($this->lane['eventId'], $this->brand->id, $crew->id, 'crew');
 
     $this->postJson('/api/entrance/cancellations', ['cancellations' => [
         [

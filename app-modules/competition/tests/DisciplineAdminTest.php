@@ -26,6 +26,12 @@ it('403s the discipline console without the manage-disciplines capability', func
         ->assertForbidden();
 });
 
+it('keeps the discipline console closed to a person who only manages competitions (#666)', function (): void {
+    [, $admin] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.manage-competitions']);
+
+    $this->actingAs($admin)->get('http://admin.tournaments.test/admin/disciplines')->assertForbidden();
+});
+
 it('lists disciplines with how many competitions run them, and filters by kind', function (): void {
     $this->withBrand();
     [, $admin] = competitionOperator();

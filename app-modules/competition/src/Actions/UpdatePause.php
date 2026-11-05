@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsPauseWrites;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\PauseData;
@@ -16,12 +17,14 @@ use Konventix\Competition\Models\CompetitionPause;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /** Edits a hand-entered pause; an Agenda-sourced one is refused (board design §7.3). */
-final class UpdatePause implements AuthorizesRows, AuthorizingAction
+final class UpdatePause implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsPauseWrites;
+    use RecordsPlanning;
 
     public static function capability(): BackedEnum
     {
@@ -54,6 +57,8 @@ final class UpdatePause implements AuthorizesRows, AuthorizingAction
 
             $brandId = $pause->brand_id;
             $eventId = $pause->event_id;
+
+            $this->recordPlanning('competition.pause-updated', (string) $pause->getKey(), $brandId, ['event_id' => $eventId, 'label' => $data->label]);
 
             DB::afterCommit(static function () use ($brandId, $eventId): void {
                 event(new BoardInputChanged($brandId, $eventId));

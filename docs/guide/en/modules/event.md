@@ -35,7 +35,9 @@ An event is the date everything else builds up to: a name, a time span, a place 
 
 **Guide the event through its life**
 
-At the start **Start**, afterwards **Conclude**, later **Archive**. The dashboard only shows the buttons that are possible in the current state and that your role allows. **Cancel event** asks for a reason code.
+At the start **Start**, afterwards **Conclude**, later **Archive**. The dashboard only shows the buttons that are possible in the current state and that your role allows. Every change first opens a dialog that names the event, its date and what will happen; the focus starts on **Cancel**, so a stray Enter or a second click triggers nothing. For **Conclude**, **Cancel event** and **Archive** you also have to type the event's name (case and surrounding spaces do not matter); **Cancel event** asks for its reason code there. When you press **Start** and the event begins more than a day from now, the dialog warns you with the date on the event's own clock ("starts on November 20, in 15 days"); the warning does not stop you from starting early on purpose. No change sends a mail.
+
+A start made by mistake can be taken back with **Undo start** (shown while **Running**): the event is **Published** again and check-ins already recorded stay. **Conclude**, **Cancel event** and **Archive** cannot be undone.
 
 **Maintain a venue**
 

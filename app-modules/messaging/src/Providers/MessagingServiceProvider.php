@@ -68,6 +68,8 @@ use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Events\CommentModerated;
 use Konventix\Platform\Events\CommentPosted;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -697,5 +699,25 @@ class MessagingServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new MessagingGdprHandler);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the four read-only `/v1` endpoints as MCP tools
+     * (#665). Nothing here sends, retries or edits: no resend, test mail,
+     * suppression change, template edit, notice chain or transport setting
+     * has an endpoint, so none has a tool. The log, one message and the
+     * Sperrliste answer people's addresses and are `personalData`, so a call
+     * is recorded with the person and the client. No tool returns a mail's
+     * subject, text or payload, or a template's text.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_messages', 'messaging', 'api.v1.messaging.messages.index', 'List the mail delivery log: recipient, template, status, times', 'Metadata only, newest first; never a mail\'s text.', personalData: true),
+            new McpToolSpec('get_message', 'messaging', 'api.v1.messaging.messages.show', 'Show one delivery\'s metadata and resends', 'Never the subject or text.', personalData: true),
+            new McpToolSpec('list_suppressions', 'messaging', 'api.v1.messaging.suppressions.index', 'List the addresses a brand does not send mail to', personalData: true),
+            new McpToolSpec('list_message_templates', 'messaging', 'api.v1.messaging.templates.index', 'List mail template keys and whether the brand overrode them', 'Keys only, no text.'),
+            new McpToolSpec('get_mail_quota', 'messaging', 'api.v1.messaging.mail-quota.show', 'Show the brand\'s mail sending budget'),
+        );
     }
 }

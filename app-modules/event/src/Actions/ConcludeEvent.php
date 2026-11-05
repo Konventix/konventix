@@ -10,6 +10,7 @@ use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventConcluded;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
@@ -74,6 +75,8 @@ final class ConcludeEvent implements AuthorizesRows, AuthorizingAction
                 brandId: $event->brand_id,
                 concludedAt: $event->concluded_at->toIso8601String(),
             ));
+
+            EventStateChangeRecorded::dispatch('event.concluded', $event->id, $event->brand_id);
 
             return $event->refresh();
         });

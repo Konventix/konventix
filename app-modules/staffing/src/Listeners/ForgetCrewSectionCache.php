@@ -10,10 +10,13 @@ use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
+use Konventix\Staffing\Events\CrewMemberAdded;
+use Konventix\Staffing\Events\CrewMemberRemoved;
 use Konventix\Staffing\Events\ShiftCancelled;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Events\ShiftPublished;
 use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Models\CrewMember;
 use Konventix\Staffing\Public\CrewSection;
 
 /**
@@ -29,7 +32,7 @@ use Konventix\Staffing\Public\CrewSection;
  */
 final class ForgetCrewSectionCache
 {
-    public function handleRoster(AssignmentAccepted|AssignmentReleased|ShiftPublished|ShiftCancelled|ShiftChanged $event): void
+    public function handleRoster(AssignmentAccepted|AssignmentReleased|ShiftPublished|ShiftCancelled|ShiftChanged|CrewMemberAdded|CrewMemberRemoved $event): void
     {
         Cache::forget(CrewSection::cacheKey($event->brandId, $event->eventId));
     }
@@ -45,8 +48,9 @@ final class ForgetCrewSectionCache
     }
 
     /**
-     * Forgets the crew section of every event the person holds an accepted
-     * assignment on (in one brand, or in all of them). Public for the GDPR
+     * Forgets the crew section of every event the person is crew of: on the
+     * crew list (#661) or holding an accepted assignment (in one brand, or in
+     * all of them). Public for the GDPR
      * handler, whose erasure changes the person without any profile event.
      */
     public static function forgetCrewOf(string $userId, ?string $brandId = null): void
@@ -65,16 +69,22 @@ final class ForgetCrewSectionCache
      */
     public static function crewKeysOf(string $userId, ?string $brandId = null): array
     {
-        $rows = Assignment::withoutBrandScope()
+        $viaShifts = Assignment::withoutBrandScope()
             ->join('shifts', 'shifts.id', '=', 'assignments.shift_id')
             ->where('assignments.user_id', $userId)
             ->where('assignments.state', AssignmentState::Accepted->value)
             ->when($brandId !== null, fn ($query) => $query->where('assignments.brand_id', $brandId))
             ->distinct()
-            ->get(['assignments.brand_id', 'shifts.event_id']);
+            ->get(['assignments.brand_id', 'shifts.event_id'])
+            ->map(static fn (Assignment $row): string => CrewSection::cacheKey((string) $row->brand_id, (string) $row->getAttribute('event_id')));
 
-        return array_values($rows
-            ->map(static fn (Assignment $row): string => CrewSection::cacheKey((string) $row->brand_id, (string) $row->getAttribute('event_id')))
-            ->all());
+        $viaList = CrewMember::withoutBrandScope()
+            ->where('user_id', $userId)
+            ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
+            ->get(['brand_id', 'event_id'])
+            ->map(static fn (CrewMember $row): string => CrewSection::cacheKey($row->brand_id, $row->event_id));
+
+        // Base collections: an empty Eloquent collection would try to key strings as models.
+        return array_values($viaShifts->toBase()->merge($viaList->toBase())->unique()->all());
     }
 }

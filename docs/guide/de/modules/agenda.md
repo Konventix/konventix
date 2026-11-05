@@ -39,6 +39,14 @@ Agenda ist das veröffentlichte Programm einer Veranstaltung: was passiert wann 
 - Entfernst du einen Track, bleiben seine Punkte ohne Spalte stehen; entfernst du einen Ort, behalten sie nur ihre Ortsangabe.
 - Eine Schicht der [Personalplanung](staffing.md) ist kein Programmpunkt, auch wenn sie zur gleichen Zeit stattfindet.
 
+## Per Skript oder mit Claude bearbeiten
+
+Die Token-API (`/v1`) und die Claude-Verbindung können das Programm einer Veranstaltung bearbeiten: Tracks, Orte und die Wettbewerbs-Auswahl lesen und schreiben, Programmpunkte auflisten (mit Status), anlegen, ändern, veröffentlichen, absagen und löschen. Nötig ist nur die Rolle mit dem Recht `agenda.manage-agenda`, genau wie in der Konsole.
+
+- **Tracks, Orte und Wettbewerbs-Auswahl werden immer als Ganzes ersetzt:** Was nicht genannt wird, wird entfernt (Programmpunkte auf einem entfernten Track oder Ort bleiben, ohne Track oder Ort). Mit `dryRun` lässt sich vorher prüfen, was passieren würde.
+- Ein neuer Punkt ist ein Entwurf; erst **Veröffentlichen** macht ihn öffentlich, **Absagen** lässt ihn durchgestrichen mit Grund auf der Seite stehen. Ein veröffentlichter Punkt lässt sich nicht löschen, nur absagen.
+- Jeder schreibende Aufruf steht im Prüfprotokoll (auch in der Konsole), mit dem Token oder der Person. Mit `dryRun` wird nichts gespeichert, nichts protokolliert und keine Turnierpause verändert. Es geht keine Mail oder Nachricht raus.
+
 ## Auf der Demo-Brand ausprobieren
 
 - **Demo-LAN Vorverkauf**: Im Editor (Knopf **Programm**) siehst du die Tracks **Bühne**, **Turniere** und **Orga**, die Orte (Hauptbühne, Turnierbereich, Infopoint, Kaffeebar, Foyer, Haupthalle) und das dreitägige Programm: veröffentlichte und noch unveröffentlichte Punkte, einen abgesagten, einen Punkt „ab 10:00“ und einen „bis 09:00“, einen über Nacht und zwei, die Turniere unterbrechen (die Mittagspause ganz, die Pizza-Pause verlangsamt). Probiere **Veröffentlichen** und **Absagen**.

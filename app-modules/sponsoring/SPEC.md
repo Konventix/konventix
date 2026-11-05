@@ -74,9 +74,28 @@ Declared in `src/Enums/Permission.php` (ADR-0013):
 - `sponsoring.manage-sponsors` — the console's Sponsors list and form.
 - `sponsoring.select-event-sponsors` — Event › Sponsors.
 
-Default roles (ADR-0045): **Sponsor Manager** (both) and **Event Sponsors**
+Default roles (ADR-0045): **Sponsor Manager** (both, plus `platform.view-media` to pick a logo, #664) and **Event Sponsors**
 (`select-event-sponsors`). Brand Admin holds both through `everything`. The
 block editors' sponsor list also answers `platform.manage-static-pages`.
+
+- **Token API and MCP tools** (#664, ADR-0073, ADR-0096) under
+  `/v1/brands/{brand}/…` (`routes/api/v1/sponsoring.php`): the console over the
+  same Query and Actions — sponsors (list, create, replace, delete) under
+  `manage-sponsors`, and an event's or a competition's selection (show,
+  replace) under `select-event-sponsors`. The finders are `Support\SponsoringRows`
+  (shared with the console), the event and the competition come from this
+  module's own read models. A selection is saved whole: sponsors not named
+  leave it (the sponsor stays), and a body without `sponsorIds` is refused
+  rather than read as "clear". A delete the guard refuses (D-SPO-05) is
+  `SponsorInUse`: a form error in the console, 409 `in_use` on the API.
+  A logo is a media id from Platform's read-only `GET brands/{brand}/media`
+  (`platform.view-media`); there is no upload and no fetch from a URL, and
+  `GuardsSponsorLogos` answers a file of another brand, a non-library file or a
+  non-landscape picture as a 422 on the logo field. Every write opts into
+  `dryRun`, a `POST` takes an `Idempotency-Key`, and every write leaves a
+  `sponsoring.*` audit entry (`sponsor-created`, `sponsor-updated`,
+  `sponsor-deleted`, `event-sponsors-saved`, `competition-sponsors-saved`),
+  raised after the commit by `SponsoringActionRecorded`, from the console too.
 
 **Authorization is ADR-0015 throughout (spec 2026-10-05 Part D).** Every write
 is an `AuthorizingAction` (with a row rule: the console scope plus the module

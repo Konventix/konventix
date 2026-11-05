@@ -59,6 +59,17 @@ Nach der Auslosung sind Lobbygröße, Rennen, Ergebniseinheit und Lobbymodus ein
 - **Schweizer System** ist wählbar, erzeugt aber nur die erste Runde; spätere Runden paart die Oberfläche noch nicht. Plane damit keinen echten Turniertag.
 - **Wettbewerb absagen** lässt die Seite online, als abgesagt markiert, und lässt sich nicht zurücknehmen.
 
+## Planen per Skript oder mit Claude
+
+Die Token-API (`/v1`) und die Claude-Verbindung können Wettbewerbe planen: Disziplinen auflisten, anlegen und ändern; Wettbewerbe auflisten, lesen, anlegen und ändern (Einstellungen und erste Stufe); veröffentlichen, zurück in den Entwurf nehmen und absagen; Preise lesen und ersetzen; Stufen hinzufügen und entfernen, den Plan einer Stufe ersetzen sowie Pausen des Boards eintragen, ändern und löschen; die Anmeldung schließen, wieder öffnen und einen Wettbewerb starten. Gebraucht werden dieselben Competition-Rollen wie in der Konsole: `competition.view-competitions` zum Lesen, `competition.manage-competitions` für Wettbewerbe, Stufen und die genannten Schritte, `competition.manage-schedule` für Pläne und Pausen, `competition.manage-disciplines` für Disziplinen (Auflisten geht auch mit `competition.manage-competitions`, damit sich ein Wettbewerb ohne sie anlegen lässt). Der Turnier-Schreibtisch (Ergebnisse, Turnierbäume, Call to play), Teilnehmende, Check-in und das Beenden eines Wettbewerbs gehören nicht dazu.
+
+- **Veröffentlichen** bringt die Seite auf die öffentlichen Seiten und ins Programm; **Absagen** ist endgültig und geht auch bei einem laufenden Wettbewerb: Die Seite bleibt als abgesagt markiert, das Programm streicht ihn, der Chat-Raum schließt, die Ticket-Sperren der Spielenden enden und angekündigte Matches werden abgesagt. Die Anmeldungen bleiben erhalten. **Keiner der beiden Aufrufe verschickt Mails.**
+- **Anmeldung schließen** und **Starten** verschicken keine Mails und melden niemanden ab (unvollständige Teams warten auf dich). **Anmeldung wieder öffnen** kann Mails auslösen: Liegt der Anmeldeschluss weniger als 24 Stunden entfernt und wurde die Erinnerung „Anmeldung schließt bald“ noch nie verschickt, bekommen die Kapitäne unvollständiger Teams und Interessierte ohne Team sie innerhalb einer Minute. Starten ist endgültig; Wieder öffnen wird bei einem ausgelosten Turnierbaum abgelehnt.
+- Preise speichern ersetzt die ganze Liste: Preise, die nicht mitgeschickt werden, fallen weg. Ebenso beim Plan einer Stufe: Was nicht mitgeschickt wird, wird geleert.
+- Nur die letzte Stufe kann entfernt werden, und nur solange sie nicht ausgelost ist; Anmeldungen und ausgeloste Turnierbäume bleiben von Stufen- und Planänderungen unberührt. Eine Pause aus dem Programm kann hier nicht geändert werden. Pläne und Pausen verschieben die Endzeit, die das öffentliche Programm zeigt.
+- Jede Änderung steht im Prüfprotokoll; mit `dryRun` wird sie probiert und zurückgerollt, nichts wird gespeichert, angekündigt oder protokolliert.
+- Ein Lesezugriff zeigt, wie viele Anmeldungen ein Wettbewerb hat, nie wer sich angemeldet hat.
+
 ## Auf der Demo-Brand ausprobieren
 
 - **Demo-LAN Vorverkauf**: Die Voranmeldung zum **CS2 5on5 Cup** ist offen (nur mit Ticket), **David Demo** steht schon drin. **Rocket League 2on2** sammelt Interessierte (vormerken kann sich nur, wer ein Ticket hat), das **Zeitrennen** ist noch **Entwurf**. Es gibt Preise, einer ist von Hexatech gestiftet.

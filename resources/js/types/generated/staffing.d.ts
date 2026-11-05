@@ -1,17 +1,35 @@
 declare namespace Konventix {
     namespace Staffing {
         namespace Data {
+            export type CrewCellData = {
+                readonly teamId: string;
+                readonly function: string | null;
+                readonly fromShift: boolean;
+            };
+            export type CrewMatrixData = {
+                readonly teams: Konventix.Staffing.Data.RosterTeamData[];
+                readonly members: Konventix.Staffing.Data.CrewRowData[];
+            };
             export type CrewMemberData = {
                 readonly handle: string;
                 readonly displayName: string;
                 readonly avatarUrl: string | null;
                 readonly onDutyNow: boolean;
             };
+            export type CrewRowData = {
+                readonly id: string;
+                readonly userId: string;
+                readonly displayName: string;
+                readonly username: string | null;
+                readonly addedManually: boolean;
+                readonly shiftCount: number;
+                readonly cells: Konventix.Staffing.Data.CrewCellData[];
+            };
             export type CrewSectionData = {
                 readonly teams: Konventix.Staffing.Data.CrewTeamData[];
             };
             export type CrewTeamData = {
-                readonly name: string;
+                readonly name: string | null;
                 readonly area: string | null;
                 readonly memberCount: number;
                 readonly members: Konventix.Staffing.Data.CrewMemberData[];
@@ -92,6 +110,7 @@ declare namespace Konventix {
                 readonly area: string | null;
                 readonly requiresApproval: boolean;
                 readonly shiftCount: number;
+                readonly crewCount: number;
             };
             export type ShiftInput = {
                 readonly teamId: string;
@@ -103,8 +122,8 @@ declare namespace Konventix {
             export type ShiftRoleInput = {
                 readonly id: string | null;
                 readonly name: string;
-                readonly admissionRole: string;
                 readonly requiredHeadcount: number;
+                readonly admissionRole: string;
             };
             export type TeamInput = {
                 readonly name: string;

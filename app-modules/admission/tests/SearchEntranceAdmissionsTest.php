@@ -120,7 +120,6 @@ it('includes crew admissions and labels them with their role', function (): void
     $crew = Admission::factory()->role('crew')->assigned($person->id)->create([
         'event_id' => $lane['eventId'],
         'registration_id' => null,
-        'assignment_id' => (string) Str::ulid(),
     ]);
     $visitor = attendeeTicket($brand, $lane['eventId'], ticketPerson(['display_name' => 'Cora Visitor', 'username' => 'cora-v']), null, 'Weekend pass');
 

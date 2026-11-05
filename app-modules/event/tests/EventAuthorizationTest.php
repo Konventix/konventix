@@ -18,6 +18,7 @@ use Konventix\Event\Actions\SaveEventHubLayout;
 use Konventix\Event\Actions\StartEvent;
 use Konventix\Event\Actions\SyncEventDays;
 use Konventix\Event\Actions\UnassignVenue;
+use Konventix\Event\Actions\UndoStartEvent;
 use Konventix\Event\Actions\UnpublishEvent;
 use Konventix\Event\Actions\UpdateEventDetails;
 use Konventix\Event\Actions\UpdateVenue;
@@ -89,6 +90,7 @@ it('refuses each Event Action to a person without its capability, audited and lo
         [PublishEvent::class, [$draft]],
         [UnpublishEvent::class, [$published]],
         [StartEvent::class, [$published]],
+        [UndoStartEvent::class, [$running]],
         [ConcludeEvent::class, [$running]],
         [CancelEvent::class, [$published, 'venue-unavailable']],
         [ArchiveEvent::class, [$concluded]],
@@ -151,6 +153,9 @@ it('runs each Event Action through the dispatcher for a holder of its capability
     $event = $dispatcher->dispatch(PublishEvent::class, $event);
     $event = $dispatcher->dispatch(StartEvent::class, $event);
     expect($event->state)->toBe(EventLifecycleState::Running);
+    $event = $dispatcher->dispatch(UndoStartEvent::class, $event);
+    expect($event->state)->toBe(EventLifecycleState::Published);
+    $event = $dispatcher->dispatch(StartEvent::class, $event);
     $event = $dispatcher->dispatch(ConcludeEvent::class, $event);
     expect($event->state)->toBe(EventLifecycleState::Concluded);
     $event = $dispatcher->dispatch(ArchiveEvent::class, $event);

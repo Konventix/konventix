@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { crewTag, filterCrew, freeTextTag } from '../lib/nameTag';
+import {
+    crewTag,
+    filterCrew,
+    filterNames,
+    freeTextTag,
+    normalise,
+} from '../lib/nameTag';
 import type { CrewMember, NameTag } from '../lib/nameTag';
 import { createFieldBurstGuard } from '../lib/wedge';
 
@@ -9,8 +15,10 @@ import { createFieldBurstGuard } from '../lib/wedge';
  * not a login. Step one is a tap on a crew member (or "someone else" and a
  * typed name); nothing applies until step two, Confirm. Shown once after
  * pairing as a required screen, and again from the top bar to change hands.
- * The crew list is the one personal datum a device holds (ADR-0033
- * amendment), and it stays on this screen.
+ * The crew list and the names typed under "someone else" (#671, offered again
+ * below the crew list) are the personal data a device holds (ADR-0033
+ * amendment); both stay on this screen. A typed name is remembered only when
+ * Confirm is pressed, and not when it was a scanner burst (`typedByScanner`).
  *
  * A hardware scanner can still be read while this sheet is up (the camera
  * too, but `onCode` ignores both). Its keystrokes must not end up in the
@@ -20,13 +28,17 @@ import { createFieldBurstGuard } from '../lib/wedge';
  */
 const props = defineProps<{
     crew: CrewMember[];
+    /** Names typed before, latest use first; empty where the device has none. */
+    savedNames?: string[];
     current: NameTag | null;
     required: boolean;
 }>();
 
 const emit = defineEmits<{
-    confirm: [tag: NameTag];
+    /** `remember`: a free-text name may go on the device's list of typed names. */
+    confirm: [tag: NameTag, remember: boolean];
     close: [];
+    remove: [name: string];
 }>();
 
 const query = ref('');
@@ -34,8 +46,44 @@ const someoneElse = ref(false);
 const typed = ref('');
 const selected = ref<NameTag | null>(null);
 const filter = ref<HTMLInputElement | null>(null);
+const typedField = ref<HTMLInputElement | null>(null);
+/**
+ * Set when the typed field took a run of keys at scanner speed that no Enter
+ * ended (a scanner without a terminator): `createFieldBurstGuard` only puts
+ * the field back on an Enter, so without this a code could sit in the field
+ * and be remembered as a name. Cleared when the field is put back or emptied.
+ */
+const typedByScanner = ref(false);
 
 const visible = computed(() => filterCrew(props.crew, query.value));
+const visibleNames = computed(() =>
+    filterNames(props.savedNames ?? [], query.value),
+);
+
+function pickName(name: string): void {
+    someoneElse.value = false;
+    selected.value = freeTextTag(name);
+}
+
+function isNamePicked(name: string): boolean {
+    const tag = selected.value;
+
+    return (
+        !someoneElse.value &&
+        tag !== null &&
+        tag.user_id === null &&
+        normalise(tag.label) === normalise(name)
+    );
+}
+
+/** Removing is not confirmed (a typo is the reason) and leaves the current name tag alone. */
+function removeName(name: string): void {
+    if (isNamePicked(name)) {
+        selected.value = null;
+    }
+
+    emit('remove', name);
+}
 
 function pick(member: CrewMember): void {
     someoneElse.value = false;
@@ -50,6 +98,10 @@ function chooseSomeoneElse(): void {
 // A watch, not an @input handler: the order of v-model's listener and a
 // second one is not something to lean on.
 watch(typed, () => {
+    if (typed.value === '') {
+        typedByScanner.value = false;
+    }
+
     if (someoneElse.value) {
         selected.value = freeTextTag(typed.value);
     }
@@ -61,17 +113,36 @@ function isPicked(member: CrewMember): boolean {
 
 function confirm(): void {
     if (selected.value !== null) {
-        emit('confirm', selected.value);
+        emit(
+            'confirm',
+            selected.value,
+            selected.value.user_id === null &&
+                !(someoneElse.value && typedByScanner.value),
+        );
     }
 }
 
+// The guard's own defaults (wedge.ts): keys closer than this, this many in a row.
+const BURST_GAP_MS = 100;
+const BURST_MIN_KEYS = 6;
 const burst = createFieldBurstGuard<{ query: string; typed: string }>();
 let previouslyFocused: HTMLElement | null = null;
+let runLength = 0;
+let runAt = 0;
 
 /** Capture phase on the document, like the overlay: it sees the scanner before the field does. */
 function onKeydown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
+    }
+
+    if (event.key.length === 1 && event.target === typedField.value) {
+        runLength = event.timeStamp - runAt > BURST_GAP_MS ? 1 : runLength + 1;
+        runAt = event.timeStamp;
+
+        if (runLength >= BURST_MIN_KEYS) {
+            typedByScanner.value = true;
+        }
     }
 
     const { consumed, restore } = burst.push(event.key, event.timeStamp, {
@@ -86,6 +157,7 @@ function onKeydown(event: KeyboardEvent): void {
         if (restore !== null) {
             query.value = restore.query;
             typed.value = restore.typed;
+            typedByScanner.value = false;
         }
     }
 }
@@ -152,6 +224,33 @@ onBeforeUnmount(() => {
             </li>
         </ul>
 
+        <template v-if="visibleNames.length > 0">
+            <h2 class="sub">{{ $t('Names typed before') }}</h2>
+            <ul class="list" data-test="saved-names">
+                <li v-for="name in visibleNames" :key="name" class="saved">
+                    <button
+                        type="button"
+                        class="row"
+                        data-test="saved-name"
+                        :aria-pressed="isNamePicked(name)"
+                        @click="pickName(name)"
+                    >
+                        {{ name }}
+                    </button>
+                    <button
+                        type="button"
+                        class="row forget"
+                        data-test="forget-name"
+                        :aria-label="$t('Forget :name', { name })"
+                        :title="$t('Forget :name', { name })"
+                        @click="removeName(name)"
+                    >
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </li>
+            </ul>
+        </template>
+
         <button
             type="button"
             class="row else"
@@ -162,6 +261,7 @@ onBeforeUnmount(() => {
         </button>
         <input
             v-if="someoneElse"
+            ref="typedField"
             v-model="typed"
             class="field"
             autocomplete="off"
@@ -248,6 +348,25 @@ onBeforeUnmount(() => {
     color: var(--on-accent);
     background: var(--accent);
     border-color: var(--accent);
+}
+.sub {
+    margin: 0.25rem 0 0;
+    font-size: 1rem;
+    color: var(--text-muted);
+}
+.saved {
+    display: flex;
+    gap: 0.5rem;
+}
+.saved .row:first-child {
+    flex: 1;
+}
+.row.forget {
+    flex: none;
+    width: 3.5rem;
+    padding: 0;
+    text-align: center;
+    font-size: 1.5rem;
 }
 .empty {
     padding: 0.75rem 0;

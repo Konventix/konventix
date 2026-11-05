@@ -31,6 +31,16 @@ it('serves the shell with no brand or server state baked in', function (): void 
         ->and($response->getContent())->toContain('/entrance.webmanifest');
 });
 
+it('carries the marker the worker checks before it saves the shell', function (): void {
+    // The worker saves /entrance only when the body has this tag, so a
+    // gateway's error page or a Wi-Fi login page never replaces the saved
+    // copy (resources/js/entrance/lib/shellGuard.ts, #669). Renaming it here
+    // without the worker would stop the door from ever being cached.
+    $this->get('/entrance')
+        ->assertOk()
+        ->assertSee('<meta name="konventix-entrance-shell"', escape: false);
+});
+
 it('serves the service worker from the site root so it can claim /entrance', function (): void {
     // Vite writes it to public/build, but a worker may only control URLs at or
     // below its own path — from /build it could never precache the shell.

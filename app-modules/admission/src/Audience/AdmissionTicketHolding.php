@@ -19,9 +19,10 @@ use Konventix\Platform\Audience\TicketHoldingContributor;
  *
  * 1. **one that is already locked** — a second entry rests on the same
  *    ticket, so the others stay free to hand on;
- * 2. **one from a registration before a crew admission** — a crew badge
- *    ends with its shift assignment (`RevokeCrewAdmission`), and a lock on
- *    it would release, and its entry with it, whenever a rota is reshuffled;
+ * 2. **one from a registration before a crew admission** — a crew ticket
+ *    ends with the person's crew membership (`RevokeCrewAdmission`), and a
+ *    lock on it would release, and its entry with it, whenever the crew list
+ *    or a rota is reshuffled;
  * 3. **the oldest** (`created_at`, then the ULID).
  *
  * `Actions\LockAdmission` re-checks the same rule under a row lock, so an
@@ -40,7 +41,7 @@ final class AdmissionTicketHolding implements TicketHoldingContributor
             // Postgres orders false before true: `desc` puts locked first,
             // the plain `is not null` puts registration tickets before crew.
             ->orderByRaw('exists (select 1 from admission_locks where admission_locks.admission_id = admissions.id) desc')
-            ->orderByRaw('admissions.assignment_id is not null')
+            ->orderByRaw('admissions.registration_id is null')
             ->orderBy('admissions.created_at')
             ->orderBy('admissions.id')
             ->value('admissions.id');

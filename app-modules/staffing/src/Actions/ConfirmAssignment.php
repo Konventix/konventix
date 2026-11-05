@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Staffing\Crew\CrewMembership;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\AssignmentAccepted;
@@ -26,8 +27,9 @@ use Konventix\Staffing\Models\Shift;
  * (D-STF-01).
  *
  * Emits `AssignmentAccepted` — the very same event a direct self-service
- * claim emits — so Admission's crew-badge listener has exactly one thing to
- * react to, regardless of which route the person took to get rostered.
+ * claim emits — and makes the person crew of the event (`CrewMembership`,
+ * #661), regardless of which route they took to get rostered. Admission
+ * reacts to the crew membership, not to this event.
  *
  * The shift row is locked first so a confirmation serialises with
  * `CancelShift`; a cancelled shift confirms nobody. The event and the
@@ -86,6 +88,9 @@ final class ConfirmAssignment implements AuthorizesRows, AuthorizingAction, DryR
                 endsAt: $shift->ends_at->toIso8601String(),
                 acceptedAt: now()->toIso8601String(),
             ));
+
+            // A confirmed offer makes the person crew of the event (#661).
+            (new CrewMembership)->reconcile($locked->brand_id, $shift->event_id, $locked->user_id);
 
             $this->announce(new RosterActionRecorded(
                 action: 'staffing.confirmed',

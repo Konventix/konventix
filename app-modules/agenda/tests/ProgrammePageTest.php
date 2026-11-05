@@ -9,6 +9,8 @@ use Konventix\Agenda\Models\EventSummary;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
+use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
@@ -279,4 +281,25 @@ it('shows a selected competition on the public programme, and moves it when Comp
             ->where('days.0.untracked.0.itemId', $competitionId)
             // 10:30 at +01:00 is 09:30 UTC, back to 10:30 on the event's clock.
             ->where('days.0.untracked.0.startsAt', '10:30'));
+});
+
+/**
+ * #672: an undone start returns the event to `published`, so its programme
+ * stays public (an unpublish would have closed it).
+ */
+it('keeps the programme public when a start is undone', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('agenda');
+    $event = agendaPublishedEvent($brand, publish: false);
+    agendaPublishedItem($event->getKey(), 'Eröffnung', '2026-11-20T13:00:00Z', '2026-11-20T14:00:00Z');
+
+    // The path an event really takes: published, started, start undone.
+    event(new EventPublished(eventId: $event->getKey(), brandId: $brand->getKey(), publishedAt: '2026-09-01 12:00:00'));
+    event(new EventStarted(eventId: $event->getKey(), brandId: $brand->getKey(), startedAt: '2026-11-20T18:00:00+00:00'));
+    expect(EventSummary::query()->where('event_id', $event->getKey())->value('state'))->toBe('running');
+
+    event(new EventStartUndone(eventId: $event->getKey(), brandId: $brand->getKey(), undoneAt: '2026-11-20T18:05:00+00:00'));
+
+    expect(EventSummary::query()->where('event_id', $event->getKey())->value('state'))->toBe('published');
+    $this->get("/events/{$event->slug}/programm")->assertOk();
 });

@@ -46,6 +46,20 @@ class AdmissionFactory extends Factory
         ]);
     }
 
+    /**
+     * A crew ticket (#661): no registration, held by a named person from the
+     * start, role `crew`.
+     */
+    public function crew(?string $holderUserId = null): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'registration_id' => null,
+            'role' => 'crew',
+            'holder_user_id' => $holderUserId ?? (string) Str::ulid(),
+            'state' => AdmissionState::Assigned,
+        ]);
+    }
+
     public function role(string $role): static
     {
         return $this->state(fn (array $attributes): array => [

@@ -1640,14 +1640,45 @@ vendor/bin/sail artisan event:replay-details --with-state
 
 **Cancelling a shift releases its helpers.** Every accepted or offered
 assignment on the shift is released with the reason `shift_cancelled`, and
-Admission revokes the crew badge each accepted one produced
-(`RevokeCrewAdmissionOnAssignmentReleased`). A cancelled shift stays on the
+a person whose last active shift this was, and who nobody added to the crew
+list by hand, stops being crew and Admission revokes their crew ticket
+(`RevokeCrewAdmissionOnCrewMemberRemoved`). A cancelled shift stays on the
 roster, struck through, and cannot be edited or re-published; plan a new one
 instead.
 
+**The crew list (#661)** is the matrix at `admin/events/{event}/staffing/crew`:
+who is crew of the event and what they do in which team, as free text. A person
+on it has **one crew ticket for the whole event**: no window, no hours, valid
+before the doors open, nobody told. A person put on a shift lands on the list
+by themselves. Reading takes `staffing.view-roster`, writing
+`staffing.manage-assignments`.
+
+**After deploying 0.40.0, run the crew data migration, in either order.** Both
+commands are idempotent, safe to interrupt, say what they would do with
+`--dry-run` (the real numbers, nothing written), send nothing to anybody and
+delete nothing. Run the dry runs first and read the numbers.
+
+```
+vendor/bin/sail artisan staffing:backfill-crew-list --dry-run
+vendor/bin/sail artisan admission:normalize-crew-tickets --dry-run
+# then, without --dry-run (optionally --brand=<id> --event=<id> --chunk=<n>)
+```
+
+`staffing:backfill-crew-list` turns every accepted or completed assignment into
+a list row with a cell per team (released and declined ones make nobody crew)
+and, for events that are not over, tells Admission so. `admission:normalize-crew-tickets`
+clears the windows #134 gave crew tickets and, for a person with several crew
+tickets of one event, keeps one and revokes the rest: the one holding a
+tournament lock, else the one with a check-in, else the one whose QR code was
+minted first, else the one with a printed label, else the oldest. A person who
+saved the QR code of a revoked duplicate finds it refused at the door and
+opens their ticket page for the code that stays; that is the one thing the
+migration cannot spare them. Until the commands have run nothing breaks (old
+tickets keep the window they had; a release still revokes).
+
 **The crew section is public.** The event's landing page shows its teams and
-the people holding an accepted assignment on a published, not cancelled
-shift, **only those
+the people on the crew list in each (and the crew in no team as one group; the
+function is never shown), **only those
 who allow being listed** (the profile's attendee-list opt-in) and by handle
 only — never an address. A green dot marks who is on a shift right now. The
 member lists are cached for 60 seconds per event (`staffing.crew.{brand}.{event}`)
@@ -1806,8 +1837,8 @@ have no event and show active sponsors only. A sponsor an event or a page
 block still uses cannot be deleted; deactivate it instead. The console's "Used on N pages" count includes draft
 pages on purpose: a draft blocks deletion too.
 
-**Roles.** Activating the module brings **Sponsor Manager** (sponsors and
-event selections) and **Event Sponsors** (event selections only); Brand
+**Roles.** Activating the module brings **Sponsor Manager** (sponsors,
+event selections and read access to the media library) and **Event Sponsors** (event selections only); Brand
 Admin holds both. `permissions:sync` runs from the migrate hook on every
 deploy.
 

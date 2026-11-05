@@ -122,17 +122,17 @@ it('lists the crew of the event: live crew admissions only, one row per person, 
     $mo = ticketPerson(['display_name' => 'Mo Elsewhere']);
     $ann = ticketPerson(['display_name' => 'Ann Attendee']);
 
-    $issue->handle('asg-zoe', $eventId, $brand->getKey(), $zoe->id, 'crew');
-    $issue->handle('asg-adam', $eventId, $brand->getKey(), $adam->id, 'crew');
-    $issue->handle('asg-kim-1', $eventId, $brand->getKey(), $kim->id, 'crew');
-    $issue->handle('asg-kim-2', $eventId, $brand->getKey(), $kim->id, 'crew');
-    $issue->handle('asg-lee', $eventId, $brand->getKey(), $lee->id, 'crew')
+    $issue->handle($eventId, $brand->getKey(), $zoe->id, 'crew');
+    $issue->handle($eventId, $brand->getKey(), $adam->id, 'crew');
+    $issue->handle($eventId, $brand->getKey(), $kim->id, 'crew');
+    $issue->handle($eventId, $brand->getKey(), $kim->id, 'crew');
+    $issue->handle($eventId, $brand->getKey(), $lee->id, 'crew')
         ->forceFill(['state' => AdmissionState::Revoked])->save();
-    $issue->handle('asg-mo', (string) Str::ulid(), $brand->getKey(), $mo->id, 'crew');
+    $issue->handle((string) Str::ulid(), $brand->getKey(), $mo->id, 'crew');
     Admission::factory()->assigned($ann->id)->create(['event_id' => $eventId]);
 
     $otherBrand = Brand::factory()->create();
-    $issue->handle('asg-other-brand', $eventId, $otherBrand->getKey(), ticketPerson(['display_name' => 'Ola Otherbrand'])->id, 'crew');
+    $issue->handle($eventId, $otherBrand->getKey(), ticketPerson(['display_name' => 'Ola Otherbrand'])->id, 'crew');
 
     // Derivation: Lee's badge is revoked, Mo crews another event, Ann holds a
     // registration ticket (no assignment), Ola belongs to another brand, and
@@ -174,9 +174,9 @@ it('leaves out crew whose holder has no person row or a blank name', function ()
     $ada = ticketPerson(['display_name' => 'Ada Alive']);
     $blank = ticketPerson(['display_name' => '   ']);
 
-    $issue->handle('asg-ada', $eventId, $brand->getKey(), $ada->id, 'crew');
-    $issue->handle('asg-blank', $eventId, $brand->getKey(), $blank->id, 'crew');
-    $issue->handle('asg-ghost', $eventId, $brand->getKey(), (string) Str::ulid(), 'crew');
+    $issue->handle($eventId, $brand->getKey(), $ada->id, 'crew');
+    $issue->handle($eventId, $brand->getKey(), $blank->id, 'crew');
+    $issue->handle($eventId, $brand->getKey(), (string) Str::ulid(), 'crew');
 
     // Derivation: the ghost has no admission_people row (inner join drops
     // it) and the blank name is filtered, leaving Ada.

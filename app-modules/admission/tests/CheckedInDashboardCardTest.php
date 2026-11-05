@@ -87,8 +87,8 @@ it('counts guests checked in today against guest tickets, as the event desk does
     $twice = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned]);
     Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
     $refused = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
-    // Not guests' tickets: a crew admission (assignment_id), a revoked one.
-    $crew = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned, 'assignment_id' => (string) Str::ulid()]);
+    // Not guests' tickets: a crew admission (no registration), a revoked one.
+    $crew = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned, 'registration_id' => null]);
     $revoked = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Revoked]);
 
     CheckIn::factory()->onDay($dayOne)->create(['admission_id' => $yesterdayOnly->id]);

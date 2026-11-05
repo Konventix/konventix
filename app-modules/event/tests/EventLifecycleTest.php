@@ -3,11 +3,17 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\GenericUser;
 use Illuminate\Support\Facades\Event as EventFacade;
+use Illuminate\Support\Str;
+use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Event\Actions\AnnounceEvent;
 use Konventix\Event\Actions\ArchiveEvent;
 use Konventix\Event\Actions\CancelEvent;
 use Konventix\Event\Actions\ConcludeEvent;
 use Konventix\Event\Actions\PublishEvent;
+use Konventix\Event\Actions\StartEvent;
+use Konventix\Event\Actions\UndoStartEvent;
 use Konventix\Event\Actions\UnpublishEvent;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Events\EventArchived;
@@ -16,9 +22,13 @@ use Konventix\Event\Events\EventConcluded;
 use Konventix\Event\Events\EventPublished;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
+use Konventix\Event\Support\EventStateAnnouncer;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
 
 /**
  * Exercises each lifecycle Action (SPEC.md "Event lifecycle") for both legal
@@ -335,3 +345,96 @@ it('refuses to archive a draft event', function (): void {
 
     (new ArchiveEvent)->handle($event);
 })->throws(IllegalEventStateTransitionException::class);
+
+/*
+|--------------------------------------------------------------------------
+| Undo start (#672)
+|--------------------------------------------------------------------------
+*/
+
+it('takes a running event back to published with its own contract event, not a second EventPublished', function (): void {
+    EventFacade::fake([EventPublished::class, EventStartUndone::class]);
+
+    $event = Event::factory()->running()->create();
+
+    $undone = (new UndoStartEvent)->handle($event);
+
+    expect($undone->state)->toBe(EventLifecycleState::Published);
+
+    EventFacade::assertDispatched(
+        EventStartUndone::class,
+        fn (EventStartUndone $e): bool => $e->eventId === $event->id && $e->brandId === $event->brand_id,
+    );
+    // EventPublished has listeners of its own (Registration's and Resources'
+    // "first went public" stamps and their cache bumps); none may run again.
+    EventFacade::assertNotDispatched(EventPublished::class);
+});
+
+it('refuses to undo a start from any state but running', function (EventLifecycleState $state): void {
+    $event = Event::factory()->create(['state' => $state]);
+
+    expect(fn () => (new UndoStartEvent)->handle($event))->toThrow(IllegalEventStateTransitionException::class)
+        ->and($event->refresh()->state)->toBe($state);
+})->with([
+    EventLifecycleState::Draft,
+    EventLifecycleState::Announced,
+    EventLifecycleState::Published,
+    EventLifecycleState::Concluded,
+    EventLifecycleState::Cancelled,
+    EventLifecycleState::Archived,
+]);
+
+it('writes the undo to the audit log with the acting user', function (): void {
+    $event = Event::factory()->running()->create();
+    $user = (string) Str::ulid();
+
+    app(ActorContext::class)->runAs(
+        Actor::fromPrincipal(new GenericUser(['id' => $user])),
+        fn () => (new UndoStartEvent)->handle($event),
+    );
+
+    $entry = AuditLogEntry::query()->where('action', 'event.start-undone')->sole();
+
+    expect($entry->subject_id)->toBe($event->id)
+        ->and($entry->brand_id)->toBe($event->brand_id)
+        ->and($entry->actor_user_id)->toBe($user);
+});
+
+it('writes every state change to the audit log with the acting person', function (EventLifecycleState $from, string $action, Closure $change): void {
+    $event = Event::factory()->create(['state' => $from]);
+    $user = (string) Str::ulid();
+
+    app(ActorContext::class)->runAs(
+        Actor::fromPrincipal(new GenericUser(['id' => $user])),
+        fn () => $change($event),
+    );
+
+    $entry = AuditLogEntry::query()->where('action', $action)->sole();
+
+    expect($entry->subject_id)->toBe($event->id)
+        ->and($entry->brand_id)->toBe($event->brand_id)
+        ->and($entry->actor_user_id)->toBe($user);
+})->with([
+    'announce' => [EventLifecycleState::Draft, 'event.announced', fn (Event $event) => (new AnnounceEvent)->handle($event)],
+    'publish' => [EventLifecycleState::Announced, 'event.published', fn (Event $event) => (new PublishEvent)->handle($event)],
+    'unpublish' => [EventLifecycleState::Published, 'event.unpublished', fn (Event $event) => (new UnpublishEvent)->handle($event)],
+    'start' => [EventLifecycleState::Published, 'event.started', fn (Event $event) => (new StartEvent)->handle($event)],
+    'conclude' => [EventLifecycleState::Running, 'event.concluded', fn (Event $event) => (new ConcludeEvent)->handle($event)],
+    'cancel' => [EventLifecycleState::Published, 'event.cancelled', fn (Event $event) => (new CancelEvent)->handle($event, 'weather')],
+    'archive' => [EventLifecycleState::Concluded, 'event.archived', fn (Event $event) => (new ArchiveEvent)->handle($event)],
+]);
+
+it('leaves no audit entry for a refused state change', function (): void {
+    $event = Event::factory()->create(['state' => EventLifecycleState::Draft]);
+
+    expect(fn () => (new StartEvent)->handle($event))->toThrow(IllegalEventStateTransitionException::class)
+        ->and(AuditLogEntry::query()->where('subject_id', $event->id)->count())->toBe(0);
+});
+
+it('leaves no audit entry when read models are rebuilt from the current state', function (): void {
+    $event = Event::factory()->running()->create();
+
+    EventStateAnnouncer::announce($event, withState: true);
+
+    expect(AuditLogEntry::query()->where('subject_id', $event->id)->where('action', 'like', 'event.%')->count())->toBe(0);
+});

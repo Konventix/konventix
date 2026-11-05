@@ -68,7 +68,7 @@ function turnoutCardScene(Brand $a, Brand $b, array $events): array
     CheckIn::factory()->create(['admission_id' => $inAndOut->id, 'direction' => 'out']);
     $refused = turnoutCardTicket($events['summer']->id, ins: 0);
     CheckIn::factory()->rejected('already_in')->create(['admission_id' => $refused->id]);
-    turnoutCardTicket($events['summer']->id, ins: 1, overrides: ['assignment_id' => (string) Str::ulid()]);
+    turnoutCardTicket($events['summer']->id, ins: 1, overrides: ['registration_id' => null]);
     turnoutCardTicket($events['summer']->id, ins: 1, overrides: ['state' => AdmissionState::Revoked]);
 
     $context->set($b);

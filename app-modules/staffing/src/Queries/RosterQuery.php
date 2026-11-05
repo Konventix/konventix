@@ -42,7 +42,10 @@ final class RosterQuery implements Query
         return Team::withoutBrandScope()
             ->whereIn('brand_id', $this->withinScope($actor, [$event->brand_id]))
             ->where('event_id', $event->event_id)
-            ->withCount(['shifts' => fn ($query) => $query->withoutGlobalScopes()])
+            ->withCount([
+                'shifts' => fn ($query) => $query->withoutGlobalScopes(),
+                'crewCells' => fn ($query) => $query->withoutGlobalScopes(),
+            ])
             ->orderBy('name');
     }
 }

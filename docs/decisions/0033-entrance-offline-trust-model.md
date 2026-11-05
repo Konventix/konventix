@@ -24,12 +24,29 @@
 > is audited (device, name tag, result count). Offline search covers only ticket references from the device's own
 > scan history. Option B — a full attendee list on the device — stays rejected for the reasons below.
 
+> **Amended 2026-11-05 by remembered door names** (#671). Besides the crew list, a device now stores the names typed under
+> "Someone else" in the name tag sheet: at most 20 plain labels, latest use first, saved only when the operator confirms
+> a name. They are personal data like the crew list: they stay on the device, leave it only as the name tag label on a
+> scan or search as before, and `wipeAll` (revocation, expiry, Reset device, any 401) removes them with every other
+> store. The operator can forget a single name at any time.
+
 > **Amended 2026-11-05 by the door PIN lock** (#657, D-LCK-01 … D-LCK-10 in `docs/inventory/decision-log.md`).
 > A device may have a PIN lock for the door app. The server keeps only a salt, an iteration count and a PBKDF2 hash
 > (never the PIN) and sends them to that device in the delta feed. A PIN hash is no personal data, so the feed stays
 > PII-free; it is not logged. The tablet checks the PIN itself, offline, which makes the lock a barrier against
 > accidents and casual misuse and not a security boundary: whoever holds the tablet holds the hash. It changes
 > nothing about the token, the trust model or what a device may do. Everything below stands unchanged.
+
+> **Amended 2026-11-05 by the crew list** (#661, D-CRW-01 … D-CRW-09 in `docs/inventory/decision-log.md`). A crew
+> ticket (an admission with no registration) is not held to the event days: crew arrive for build-up before the doors
+> open, so the day-calendar refusal (`outside_event_day`) does not apply to them, online or offline. An offline door
+> cannot tell crew from the token, which carries no role, so the delta also carries `crew_admissions`, the ids of the
+> event's live crew tickets (ids only, no names, no personal data). Everything else stays: a revoked crew ticket is
+> refused, guests keep the event's re-entry policy, a device that has not synced since a crew member was added refuses
+> them outside the days until it does. **Crew are exempt from the re-entry rule** (operator, 2026-11-05): a crew ticket is
+> entry to the whole event, so under `once_only` and `once_per_day` a crew member can step out and come back, outside the
+> days too. Their check-ins are still recorded. The same set `crew_admissions` decides it offline (`evaluateScan`), and a
+> door that has not synced applies the rule to them as before until it does. Everything below stands unchanged.
 
 ## Context
 

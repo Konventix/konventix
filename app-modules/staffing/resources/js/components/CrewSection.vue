@@ -6,7 +6,8 @@ import { getInitials } from '@/composables/useInitials';
 
 /**
  * Staffing's contribution to Event's `event.landing` slot (#130): the
- * event's crew by team. `crew` is null when the brand has Staffing off or
+ * event's crew by team, and the crew in no team as a group of their own
+ * (`name` null, #661). `crew` is null when the brand has Staffing off or
  * nobody on the crew allows being listed, and then nothing renders — see
  * `StaffingServiceProvider::registerSlots()`.
  *
@@ -33,11 +34,13 @@ const headingId = useId();
         <ul class="grid gap-3 sm:grid-cols-2">
             <li
                 v-for="team in props.crew.teams"
-                :key="team.name"
+                :key="team.name ?? ''"
                 class="flex flex-col gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
             >
                 <div class="flex items-center justify-between gap-2">
-                    <span class="font-medium text-text">{{ team.name }}</span>
+                    <span class="font-medium text-text">{{
+                        team.name ?? $t('Further crew')
+                    }}</span>
                     <Badge v-if="team.area" as="span" variant="outline">
                         {{ team.area }}
                     </Badge>

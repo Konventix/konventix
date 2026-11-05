@@ -6,6 +6,7 @@ use Konventix\Platform\Actions\CreateBrand;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Actions\UpdateRole;
 use Konventix\Platform\Data\BrandData;
+use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -26,6 +27,12 @@ function defaultRoleOf(Brand $brand, string $key): ?Role
 
 it('refuses a default whose key does not carry its module prefix', function (): void {
     expect(fn () => DefaultRole::of('desk', 'Registration Desk', RegistrationPermission::ViewRegistrations))
+        ->toThrow(InvalidArgumentException::class);
+});
+
+it('lets a default carry Platform\'s capabilities but refuses another module\'s', function (): void {
+    expect(DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', PlatformPermission::ViewMedia)->permissions)->toBe(['platform.view-media'])
+        ->and(fn () => DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', RegistrationPermission::ViewRegistrations))
         ->toThrow(InvalidArgumentException::class);
 });
 

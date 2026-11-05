@@ -179,6 +179,34 @@ describe('offline decision', () => {
         });
     });
 
+    it('admits crew outside every event day, but not a revoked crew ticket', () => {
+        const { token, key } = mintToken({});
+        const days = [
+            { day_id: 'd1', date: '2026-08-20', sequence: 1, label: null },
+        ];
+        const crewAdmissions = new Set(['01ADMISSION']);
+
+        expect(
+            evaluateScan(
+                token,
+                state({ keys: [key], days, crewAdmissions }),
+                NOW,
+            ),
+        ).toEqual({ accepted: true, admissionId: '01ADMISSION', dayId: null });
+        expect(
+            evaluateScan(
+                token,
+                state({
+                    keys: [key],
+                    days,
+                    crewAdmissions,
+                    revoked: new Set(['01ADMISSION']),
+                }),
+                NOW,
+            ),
+        ).toMatchObject({ reason: REJECTION.AdmissionNotValid });
+    });
+
     it('rejects a day-scoped token on a day it does not cover', () => {
         const days = [
             { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
@@ -217,6 +245,59 @@ describe('offline decision', () => {
         ).toMatchObject({
             reason: REJECTION.ReentryNotPermitted,
         });
+    });
+
+    it.each(['once_only', 'once_per_day'] as const)(
+        'lets crew back in under %s, refuses a guest, and still refuses a revoked crew ticket',
+        (reentryPolicy) => {
+            const { token, key } = mintToken({});
+            const days = [
+                { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },
+            ];
+            const checkedIn = new Set(['01ADMISSION', '01ADMISSION:d1']);
+            const crewAdmissions = new Set(['01ADMISSION']);
+            const door = { keys: [key], days, reentryPolicy, checkedIn };
+
+            expect(
+                evaluateScan(token, state({ ...door, crewAdmissions }), NOW),
+            ).toMatchObject({ accepted: true });
+            // A guest, and a door that has not synced the crew list: the rule applies.
+            expect(evaluateScan(token, state(door), NOW)).toMatchObject({
+                reason: REJECTION.ReentryNotPermitted,
+            });
+            expect(
+                evaluateScan(
+                    token,
+                    state({
+                        ...door,
+                        crewAdmissions,
+                        revoked: new Set(['01ADMISSION']),
+                    }),
+                    NOW,
+                ),
+            ).toMatchObject({ reason: REJECTION.AdmissionNotValid });
+        },
+    );
+
+    it('lets crew arrive a second time outside the event days', () => {
+        const { token, key } = mintToken({});
+        const days = [
+            { day_id: 'd1', date: '2026-08-20', sequence: 1, label: null },
+        ];
+
+        expect(
+            evaluateScan(
+                token,
+                state({
+                    keys: [key],
+                    days,
+                    reentryPolicy: 'once_per_day',
+                    checkedIn: new Set(['01ADMISSION']),
+                    crewAdmissions: new Set(['01ADMISSION']),
+                }),
+                NOW,
+            ),
+        ).toMatchObject({ accepted: true, dayId: null });
     });
 
     it('enforces once_per_day per day, not outright', () => {

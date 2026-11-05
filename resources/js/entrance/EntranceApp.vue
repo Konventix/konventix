@@ -51,7 +51,7 @@ const appUpdate = useAppUpdate(session);
 const doorLock = useDoorLock(session);
 const lockWrong = ref(false);
 const isLocked = doorLock.locked;
-const { crew, nameTag, nameTagOpen } = lists;
+const { crew, nameTag, nameTagOpen, savedNames } = lists;
 
 const {
     ready,
@@ -266,9 +266,11 @@ onUnmounted(() => {
             <NameTagSheet
                 v-if="(screen === 'name' || nameTagOpen) && !isLocked"
                 :crew="crew"
+                :saved-names="savedNames"
                 :current="nameTag"
                 :required="screen === 'name'"
                 @confirm="lists.confirmNameTag"
+                @remove="lists.removeSavedName"
                 @close="lists.closeNameTag"
             />
             <SearchSheet

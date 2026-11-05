@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Konventix\Admission\Actions\IssueCrewAdmission;
+use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Platform\Models\Brand;
 
@@ -20,10 +21,10 @@ it('serves the event-wide checks and the crew of the device\'s own event in the 
     $kim = ticketPerson(['display_name' => 'Kim Kraft']);
     $adam = ticketPerson(['display_name' => 'Adam Aal']);
     $elsewhere = ticketPerson(['display_name' => 'Mo Elsewhere']);
-    $issue->handle('asg-d-kim', $lane['eventId'], $brand->getKey(), $kim->id, 'crew');
-    $issue->handle('asg-d-adam', $lane['eventId'], $brand->getKey(), $adam->id, 'crew');
-    $issue->handle('asg-d-mo', (string) Str::ulid(), $brand->getKey(), $elsewhere->id, 'crew');
-    $issue->handle('asg-d-ola', $lane['eventId'], Brand::factory()->create()->getKey(), ticketPerson(['display_name' => 'Ola Otherbrand'])->id, 'crew');
+    $issue->handle($lane['eventId'], $brand->getKey(), $kim->id, 'crew');
+    $issue->handle($lane['eventId'], $brand->getKey(), $adam->id, 'crew');
+    $issue->handle((string) Str::ulid(), $brand->getKey(), $elsewhere->id, 'crew');
+    $issue->handle($lane['eventId'], Brand::factory()->create()->getKey(), ticketPerson(['display_name' => 'Ola Otherbrand'])->id, 'crew');
 
     $response = $this->getJson('/api/entrance/delta', entranceTestHeaders($lane['token']))->assertOk();
 
@@ -47,4 +48,20 @@ it('serves empty lists for an event with no profile and no crew', function (): v
         ->assertOk()
         ->assertJsonPath('door_checks', [])
         ->assertJsonPath('crew', []);
+});
+
+it('serves the ids of the event\'s live crew tickets, so an offline door can tell crew from a guest', function (): void {
+    $brand = $this->withBrand();
+    $lane = entranceTestLane();
+    $issue = app(IssueCrewAdmission::class);
+    $kim = $issue->handle($lane['eventId'], $brand->getKey(), ticketPerson(['display_name' => 'Kim Kraft'])->id, 'crew');
+    $gone = $issue->handle($lane['eventId'], $brand->getKey(), ticketPerson(['display_name' => 'Gus Gone'])->id, 'crew');
+    $gone->forceFill(['state' => 'revoked'])->save();
+    $issue->handle((string) Str::ulid(), $brand->getKey(), ticketPerson(['display_name' => 'Mo Elsewhere'])->id, 'crew');
+    $guest = Admission::factory()->assigned()->create(['event_id' => $lane['eventId']]);
+
+    $this->getJson('/api/entrance/delta', entranceTestHeaders($lane['token']))
+        ->assertOk()
+        ->assertJsonPath('crew_admissions', [$kim->id])
+        ->assertJsonMissing([$guest->id]);
 });

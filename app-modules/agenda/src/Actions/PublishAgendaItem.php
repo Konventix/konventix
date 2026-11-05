@@ -8,11 +8,14 @@ use BackedEnum;
 use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\Permission;
+use Konventix\Agenda\Events\AgendaActionRecorded;
 use Konventix\Agenda\Events\AgendaItemPublished;
 use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Puts a programme entry on the public page (design §4.2, §7).
@@ -25,8 +28,15 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * Re-publishing something that was called off clears the old reason with
  * it; a live item carrying "Referent krank" would be read off the page as
  * gospel.
+ *
+ * The event goes out through `AfterCommit` (#662): a token's dry run rolls its
+ * transaction back, and a plain `event()` would already have run every
+ * listener's side effects that a rollback cannot take back (the published
+ * counter), and would send Messaging's future notice. Delivered after the
+ * commit, Competition's `ProjectAgendaPause` still projects the pause: outside
+ * a surrounding transaction (the console) that is the same instant as before.
  */
-final class PublishAgendaItem implements AuthorizesRows, AuthorizingAction
+final class PublishAgendaItem implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -51,7 +61,7 @@ final class PublishAgendaItem implements AuthorizesRows, AuthorizingAction
             'cancelled_reason' => null,
         ])->save();
 
-        event(new AgendaItemPublished(
+        AfterCommit::dispatch(new AgendaItemPublished(
             agendaItemId: $item->id,
             eventId: $item->event_id,
             brandId: $item->brand_id,
@@ -61,6 +71,8 @@ final class PublishAgendaItem implements AuthorizesRows, AuthorizingAction
             competitionPause: $item->competition_pause?->value,
             competitionPauseFactor: $item->competitionPauseFactor(),
         ));
+
+        AgendaActionRecorded::dispatch('agenda.item-published', $item->id, $item->brand_id, ['event_id' => $item->event_id, 'title' => $item->title]);
 
         return $item;
     }

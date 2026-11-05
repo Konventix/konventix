@@ -34,6 +34,24 @@ models (lessons-from-lancore #1); this one imports none.
   `draft`, `concluded`, `archived` and `cancelled` never can. The console
   dashboard offers "Conclude" for such an event, so a past event that was never
   started needs no detour through "Start".
+  **Undoing a start (#672)** is `UndoStartEvent`: `running` → `published`,
+  `publish-event` and the same row rule as `StartEvent`, in a transaction, legal
+  from `running` only. It emits its own `EventStartUndone` (not a second
+  `EventPublished`, whose Registration and Resources listeners stamp "first went
+  public" and bump caches) and is audit-logged (`event.start-undone`, the actor
+  user in `actor_user_id`). Agenda, Competition and Staffing project it back to
+  `published`; check-ins stay. From `running` the console offers `undo-start`,
+  `conclude`, `cancel`. Concluding, cancelling and archiving stay one-way.
+  **Confirmation (#672).** No lifecycle button posts by itself: each opens a
+  dialog naming the event, its date and the consequences, with the focus on
+  Cancel and no submit on Enter. Conclude, Cancel and Archive also need the
+  event's name typed (case and edge spaces ignored); Cancel's reason code is
+  asked in the same dialog. Start warns, without blocking, when the start is
+  more than a day away (date and day count on the event's own clock). The
+  consequence texts are read off the Actions and the listeners of the other
+  modules: no lifecycle transition sends a mail. Built on the `AlertDialog`
+  components as `components/EventTransitionDialog.vue` rather than the shared
+  `ConfirmHost`, which has no typed input.
   **Archiving** is legal from `concluded` and from `cancelled`, and the console
   dashboard offers "Archive" for both: a called-off event is put away the same
   way as one that took place.
@@ -174,6 +192,8 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `EventPublished` | The event becomes publicly visible | `event_id`, `brand_id`, `published_at` | implemented |
 | `EventUnpublished` | The event is withdrawn from public view | `event_id`, `brand_id` | implemented |
 | `EventStarted` | Published → Running — doors open, an explicit operator transition (never clock-derived) | `event_id`, `brand_id`, `started_at` | implemented |
+| `EventStateChangeRecorded` | Somebody changed an event's state (#672), for the audit log only: `event.announced`, `.published`, `.unpublished`, `.started`, `.concluded`, `.cancelled`, `.archived`. Raised by the Actions, never by a replay | `action`, `event_id`, `brand_id` |
+| `EventStartUndone` | Running → Published: a start was taken back (#672). Not a second `EventPublished`; audit-logged | `event_id`, `brand_id`, `undone_at`, `actor_user_id` | implemented |
 | `EventRescheduled` | Start, end or timezone changes | `event_id`, `brand_id`, `starts_at`, `ends_at`, `timezone` | implemented |
 | `EventCancelled` | The event will not take place | `event_id`, `brand_id`, `reason_code`, `cancelled_at` | implemented |
 | `EventConcluded` | The event has ended: concluded from `running`, or from `published`/`announced` once its end has passed (D-EVT-17), in one step without `EventStarted`. Closes the event for ticket self-service (ADR-0092) | `event_id`, `brand_id`, `concluded_at` | implemented |
@@ -217,7 +237,7 @@ Catalogue: `ViewEvents`, `CreateEvent`, `UpdateEvent`, `PublishEvent`,
 `RescheduleEvent` (`event.reschedule-event`), which no code asks for any more:
 date changes run through `UpdateEventDetails` under `update-event`.
 
-**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. `AnnounceEvent`, `PublishEvent`, `UnpublishEvent`, `StartEvent` and `ConcludeEvent` take `publish-event`, `CancelEvent` `cancel-event`, `ArchiveEvent` `archive-event`, `UpdateEventDetails`, `UnassignVenue`, `AssignVenue` and `SaveEventHubLayout` `update-event`, `CreateEvent` `create-event`, `CreateVenue` and `UpdateVenue` `manage-venues`, each with the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; Event is not gateable, so there is no module-switch term; system actors pass). `CreateEvent` and `CreateVenue` take a brand id: it must lie in the console scope (a token's brand is fixed by `ResolveApiBrand`). `AssignVenue` also checks that the venue belongs to the event's brand. `UpdateEventDetails` saves details and days in one transaction through the inner Action `SyncEventDays` (`SystemOnly`, also called by `CreateEvent`), so an invalid day list changes nothing; `RescheduleEvent` had no caller and is deleted. Console endpoints find their row through `EventsAdminQuery` (`view-events`) or `VenuesAdminQuery` (`view-venues`) and their edit pages through `EditableEventQuery` (`update-event`) and `EditableVenueQuery` (`manage-venues`); the token API keeps `EventsQuery` and probes venues through `ManagedVenuesQuery`; the public landing page reads through `PublicEventsQuery`, dispatched as the system actor `event:public` for guests. The event dashboard offers only the lifecycle transitions the user may run. The navigation entries "Events" and "Venues" name `EventsAdminQuery` and `VenuesAdminQuery`. The demo seeders and the load-test fixture dispatch as `event:demo-seed` and `load-test:fixture`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
+**Authorization is ADR-0015 (spec 2026-10-05 Part D; step-3 addendum 2026-10-19).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. `AnnounceEvent`, `PublishEvent`, `UnpublishEvent`, `StartEvent`, `UndoStartEvent` and `ConcludeEvent` take `publish-event`, `CancelEvent` `cancel-event`, `ArchiveEvent` `archive-event`, `UpdateEventDetails`, `UnassignVenue`, `AssignVenue` and `SaveEventHubLayout` `update-event`, `CreateEvent` `create-event`, `CreateVenue` and `UpdateVenue` `manage-venues`, each with the console-brand row rule (`Actions\Concerns\ChecksConsoleBrand`; Event is not gateable, so there is no module-switch term; system actors pass). `CreateEvent` and `CreateVenue` take a brand id: it must lie in the console scope (a token's brand is fixed by `ResolveApiBrand`). `AssignVenue` also checks that the venue belongs to the event's brand. `UpdateEventDetails` saves details and days in one transaction through the inner Action `SyncEventDays` (`SystemOnly`, also called by `CreateEvent`), so an invalid day list changes nothing; `RescheduleEvent` had no caller and is deleted. Console endpoints find their row through `EventsAdminQuery` (`view-events`) or `VenuesAdminQuery` (`view-venues`) and their edit pages through `EditableEventQuery` (`update-event`) and `EditableVenueQuery` (`manage-venues`); the token API keeps `EventsQuery` and probes venues through `ManagedVenuesQuery`; the public landing page reads through `PublicEventsQuery`, dispatched as the system actor `event:public` for guests. The event dashboard offers only the lifecycle transitions the user may run. The navigation entries "Events" and "Venues" name `EventsAdminQuery` and `VenuesAdminQuery`. The demo seeders and the load-test fixture dispatch as `event:demo-seed` and `load-test:fixture`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Console dashboard
 

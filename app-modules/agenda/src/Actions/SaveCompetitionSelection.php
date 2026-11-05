@@ -10,12 +10,14 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Data\CompetitionEntryData;
 use Konventix\Agenda\Enums\Permission;
+use Konventix\Agenda\Events\AgendaActionRecorded;
 use Konventix\Agenda\Models\CompetitionEntry;
 use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Agenda\Models\Track;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Replaces an event's competition selection with the one the programme
@@ -50,7 +52,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * (ADR-0029), and a scoped read would find no existing entries and try to
  * insert a second copy of each against the unique (event_id, competition_id).
  */
-final class SaveCompetitionSelection implements AuthorizesRows, AuthorizingAction
+final class SaveCompetitionSelection implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -104,6 +106,8 @@ final class SaveCompetitionSelection implements AuthorizesRows, AuthorizingActio
                 ])->save();
             }
         });
+
+        AgendaActionRecorded::dispatch('agenda.competition-selection-saved', $eventId, $brandId, ['event_id' => $eventId, 'count' => count($entries)]);
     }
 
     /**

@@ -13,6 +13,7 @@ use Konventix\Agenda\Data\AgendaItemData;
 use Konventix\Agenda\Enums\CompetitionPauseFlag;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\Permission;
+use Konventix\Agenda\Events\AgendaActionRecorded;
 use Konventix\Agenda\Events\AgendaItemRescheduled;
 use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Agenda\Models\EventSummary;
@@ -20,8 +21,10 @@ use Konventix\Agenda\Models\Location;
 use Konventix\Agenda\Models\Track;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Writes one programme entry, new or existing (design §4.2).
@@ -49,9 +52,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `endsAt` resolve to an instant — an open-ended item cannot bound a pause.
  * A draft may still carry the flag; it takes effect once published.
  *
+ * `AgendaItemRescheduled` goes out through `AfterCommit`, like `PublishAgendaItem`'s (#662).
+ *
  * `state` is not written here on purpose — see `AgendaItemData`.
  */
-final class SaveAgendaItem implements AuthorizesRows, AuthorizingAction
+final class SaveAgendaItem implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -149,7 +154,7 @@ final class SaveAgendaItem implements AuthorizesRows, AuthorizingAction
         });
 
         if ($rescheduled) {
-            event(new AgendaItemRescheduled(
+            AfterCommit::dispatch(new AgendaItemRescheduled(
                 agendaItemId: $saved->id,
                 eventId: $saved->event_id,
                 brandId: $saved->brand_id,
@@ -160,6 +165,8 @@ final class SaveAgendaItem implements AuthorizesRows, AuthorizingAction
                 title: $saved->title,
             ));
         }
+
+        AgendaActionRecorded::dispatch($item === null ? 'agenda.item-created' : 'agenda.item-updated', $saved->id, $saved->brand_id, ['event_id' => $saved->event_id, 'title' => $saved->title]);
 
         return $saved;
     }

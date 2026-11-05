@@ -82,6 +82,14 @@ so for good.
   Moderation** (button **Moderation queue** on the entry).
 - Fixed pages such as the imprint belong under **Content › Pages**.
 
+## Writing by script or with Claude
+
+The token API (`/v1`) and the Claude connection can list, read, create, change, publish, unpublish and archive entries, with the same Content roles as the console: `content.view-entries` to read, `content.manage-entries` to create and change, `content.publish-entries` to publish, unpublish and archive. There is no delete, no test mail and no comment handling.
+
+- **Publishing sends no mail unless the call says `notify: true`.** This is the opposite of the console, where the **Notify** box is ticked. With `notify: true` an announcement writes to its whole notification audience (members, registrants or admitted people) once, as an in-app notice and a mail, and nothing recalls it. A scheduled publication keeps the choice and mails, or not, when it goes live; the entry shows it as `notifyOnPublish`.
+- A new entry is always a draft. A token has no person, so such an entry has no author; through Claude you are the author.
+- Every write is in the audit log with the token or you as the actor, including whether mail was asked for. With `dryRun` a call is tried and rolled back: nothing is saved, nobody is mailed and no audit entry is written.
+
 ## Try it on the demo brand
 
 - At **Demo-LAN Vorverkauf** open the **News**: "Vorverkauf gestartet" is

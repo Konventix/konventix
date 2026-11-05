@@ -389,7 +389,7 @@ it('moves badge settings only for the tickets that actually moved on a merge', f
     $survivor = (string) Str::ulid();
     $closed = (string) Str::ulid();
     $moving = Admission::factory()->create(['holder_user_id' => $closed]);
-    $crew = Admission::factory()->create(['holder_user_id' => $closed, 'assignment_id' => (string) Str::ulid()]);
+    $crew = Admission::factory()->create(['holder_user_id' => $closed, 'registration_id' => null]);
     $keep = fn (Admission $admission) => BadgeSetting::query()->create([
         'admission_id' => $admission->id, 'holder_user_id' => $closed,
         'fields' => ['username' => true, 'name' => false, 'seat' => true, 'ticket_type' => true, 'social_handles' => false],

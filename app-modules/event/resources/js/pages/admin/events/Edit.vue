@@ -23,6 +23,7 @@ import {
     destroy as unassignVenue,
     store as assignVenue,
 } from '@/routes/admin/events/venues';
+import { nextEventDay } from '../../../lib/eventDays';
 import { joinWallClock, wallClockParts } from '../../../lib/wallClock';
 
 /**
@@ -148,8 +149,13 @@ function submit(): void {
     form.put(updateEvent(props.event.id).url, { preserveScroll: true });
 }
 
+/**
+ * #668: the new row starts on the likely day, so a multi-day event is entered
+ * by pressing the button, not by typing every date. The operator's own dates
+ * are never rewritten; this only builds the row that is added.
+ */
 function addDay(): void {
-    form.days.push({ date: '', label: null, day_ends_at: null });
+    form.days.push(nextEventDay(form.days, form.startsAt, form.endsAt));
 }
 
 function removeDay(index: number): void {

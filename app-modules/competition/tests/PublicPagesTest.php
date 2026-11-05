@@ -35,6 +35,8 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventPublished;
+use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Data\SendMessageRequest;
@@ -1195,4 +1197,20 @@ it('offers and takes no dispute in a desk_only competition', function (): void {
         ->assertSessionHasErrors('reason');
 
     expect($match->fresh()->isDisputed())->toBeFalse();
+});
+
+/**
+ * #672: an undone start returns the event to `published`, not `announced`:
+ * its tournament pages stay open, which is the point of a distinct contract
+ * event rather than an unpublish.
+ */
+it('keeps the tournament pages open when a start is undone', function (): void {
+    $brand = $this->withBrand();
+    $eventId = (string) Str::ulid();
+
+    event(new EventStarted(eventId: $eventId, brandId: (string) $brand->getKey(), startedAt: '2026-11-20T18:00:00+00:00'));
+    expect(EventSummary::query()->where('event_id', $eventId)->value('state'))->toBe('running');
+
+    event(new EventStartUndone(eventId: $eventId, brandId: (string) $brand->getKey(), undoneAt: '2026-11-20T18:05:00+00:00'));
+    expect(EventSummary::query()->where('event_id', $eventId)->value('state'))->toBe('published');
 });

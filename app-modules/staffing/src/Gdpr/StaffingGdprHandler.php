@@ -9,6 +9,8 @@ use Konventix\Compliance\Gdpr\GdprHandler;
 use Konventix\Compliance\Gdpr\SubjectRef;
 use Konventix\Staffing\Listeners\ForgetCrewSectionCache;
 use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Models\CrewMember;
+use Konventix\Staffing\Models\CrewTeamMembership;
 use Konventix\Staffing\Models\StafferMembership;
 use Konventix\Staffing\Models\StafferProfile;
 
@@ -25,7 +27,11 @@ use Konventix\Staffing\Models\StafferProfile;
  * replayed: Identity's erasure emits `UserAnonymized` only, never a profile
  * update, and leaves each read model's owner to scrub its own copy.
  *
- * The assignments stay: an assignment holds a `user_id` and a state, and
+ * The crew list rows (#661) stay for the same reason, without the free-text
+ * function. `crew_members.added_by_user_id` is an actor column like
+ * `assignments.assigned_by_user_id`: exported for the lead who added somebody
+ * (and shown to the person added), left on erasure as a reference to
+ * Identity's tombstone. The assignments stay: an assignment holds a `user_id` and a state, and
  * that ULID is a reference to Identity's tombstone rather than personal data
  * of its own (Round 6 D-BATCH). Deleting the rows would erase the crew
  * roster of an event that already happened.
@@ -71,6 +77,42 @@ final class StaffingGdprHandler implements GdprHandler
                     'responded_at' => $assignment->responded_at?->toIso8601String(),
                 ])
                 ->all(),
+            // The crew list (#661): the events this person is crew of, and in
+            // which team they were put with what function.
+            'crew_list' => CrewMember::withoutBrandScope()
+                ->where('user_id', $subjectId)
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (CrewMember $member): array => [
+                    'id' => $member->id,
+                    'event_id' => $member->event_id,
+                    'added_manually' => $member->added_manually,
+                    'added_by_user_id' => $member->added_by_user_id,
+                    'added_at' => $member->created_at?->toIso8601String(),
+                    'teams' => CrewTeamMembership::withoutBrandScope()
+                        ->where('crew_member_id', $member->id)
+                        ->orderBy('created_at')
+                        ->get()
+                        ->map(fn (CrewTeamMembership $cell): array => ['team_id' => $cell->team_id, 'function' => $cell->function])
+                        ->all(),
+                ])
+                ->all(),
+            // The people this person, as a lead, put on a crew list
+            // (`added_by_user_id`, #661), the way `assigned_by_user_id` is
+            // exported below.
+            'crew_added' => CrewMember::withoutBrandScope()
+                ->where('added_by_user_id', $subjectId)
+                ->where('user_id', '!=', $subjectId)
+                ->orderBy('created_at')
+                ->get()
+                ->map(fn (CrewMember $member): array => [
+                    'id' => $member->id,
+                    'event_id' => $member->event_id,
+                    'user_id' => $member->user_id,
+                    'added_by_user_id' => $member->added_by_user_id,
+                    'added_at' => $member->created_at?->toIso8601String(),
+                ])
+                ->all(),
             // The assignments this person, as a lead, put somebody else on.
             'assignments_made' => Assignment::withoutBrandScope()
                 ->where('assigned_by_user_id', $subjectId)
@@ -106,6 +148,14 @@ final class StaffingGdprHandler implements GdprHandler
         ]);
 
         StafferMembership::withoutBrandScope()->where('user_id', $subject->userId)->delete();
+
+        // The crew list rows stay, like the assignments: a ULID reference to
+        // Identity's tombstone is no personal data, and deleting them would
+        // erase who the crew of a past event was. The function a lead typed
+        // next to the person is free text about them, so that goes (#661).
+        CrewTeamMembership::withoutBrandScope()
+            ->whereIn('crew_member_id', CrewMember::withoutBrandScope()->where('user_id', $subject->userId)->select('id'))
+            ->update(['function' => null]);
 
         // After the scrub, so a concurrent page view cannot re-cache the
         // old name between the forget and the update.

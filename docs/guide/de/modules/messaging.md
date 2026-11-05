@@ -121,6 +121,12 @@ Gerät aktivieren** ein.
   jemand Mails abgeschaltet hat. (Die Zugangsdaten der Demo-Personen gibt dir,
   wer die Demo-Brand eingerichtet hat.)
 
+## Lesen per Skript oder mit Claude
+
+Die Token-API (`/v1`) und die Claude-Verbindung können lesen, und nur lesen: das Versandprotokoll (an wen eine Mail ging, welche Vorlage, Status und Zeiten, nie Betreff oder Text), die Sperrliste, die Vorlagenliste (Schlüssel und ob deine Marke sie überschrieben hat, nie der Text) und das Mailkontingent. Die Rollen sind die der Konsole: `messaging.view-message-log` für das Protokoll, `messaging.manage-suppression-list`, `messaging.manage-message-templates` und `messaging.manage-sender-identity` für die anderen drei. Auf diesem Weg kann nichts gesendet, erneut gesendet, aufgehoben oder bearbeitet werden, und keine Einstellung des Mailservers ist lesbar.
+
+- Protokoll und Sperrliste zeigen E-Mail-Adressen, wie die Konsole. Über Claude wird jeder dieser Lesezugriffe im Prüfprotokoll festgehalten, mit dir und der Anwendung, nicht mit den Daten.
+
 ## Weiterlesen
 
 - [Mail](../04-mail.md): Versandweg, Absender, Kontingent, Testmail

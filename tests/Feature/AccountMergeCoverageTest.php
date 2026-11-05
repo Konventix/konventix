@@ -47,6 +47,7 @@ function accountMergeSchemaAllowList(): array
         'audit_log_entries.subject_id' => 'The audit log is append-only evidence of what was done to whom (spec B8 Stay); a data-subject request keeps its own `subject_id` handling in Compliance.',
         'api_tokens.issued_by_user_id' => 'Actor column (spec B8 Stay); ReportApiTokensOnAccountsMerged lists the live tokens as conflicts instead of moving them.',
         'api_tokens.revoked_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
+        'crew_members.added_by_user_id' => 'Actor column: records which lead added the person to the crew list, stays on the closed account (spec B8 Stay).',
         'assignments.assigned_by_user_id' => 'Actor column: records who acted, stays on the closed account (spec B8 Stay).',
         'audit_log_entries.actor_user_id' => 'The audit log is append-only evidence of who did what (spec B8 Stay).',
         'audit_log_entries.on_behalf_of_user_id' => 'The audit log is append-only evidence (spec B8 Stay).',

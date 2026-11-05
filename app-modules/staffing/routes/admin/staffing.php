@@ -20,6 +20,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Staffing\Http\Controllers\Admin\AssignmentController;
+use Konventix\Staffing\Http\Controllers\Admin\CrewController;
 use Konventix\Staffing\Http\Controllers\Admin\RosterController;
 use Konventix\Staffing\Http\Controllers\Admin\ShiftController;
 use Konventix\Staffing\Http\Controllers\Admin\StaffingIndexController;
@@ -34,6 +35,11 @@ Route::get('/events/{event}/staffing', [RosterController::class, 'index'])
 
 Route::get('/events/{event}/staffing/teams', [TeamController::class, 'index'])
     ->name('admin.events.staffing.teams.index');
+
+// The crew list of one event as a matrix of people and teams (#661):
+// `staffing.view-roster`, then the operator scope.
+Route::get('/events/{event}/staffing/crew', [CrewController::class, 'index'])
+    ->name('admin.events.staffing.crew.index');
 
 // The writes (#130, design §4.2–4.6). Each method authorises its own
 // capability first; give-back is `GiveBackShift` (holder only).
@@ -56,4 +62,10 @@ Route::prefix('/events/{event}/staffing')->name('admin.events.staffing.')->group
     Route::post('/assignments/{assignment}/give-back', [AssignmentController::class, 'giveBack'])->name('assignments.give-back');
 
     Route::get('/members', [AssignmentController::class, 'members'])->name('members.search');
+
+    // The crew list (#661): `manage-assignments`, like the shifts' people.
+    Route::post('/crew', [CrewController::class, 'store'])->name('crew.store');
+    Route::delete('/crew/{member}', [CrewController::class, 'destroy'])->name('crew.destroy');
+    Route::put('/crew/{member}/teams/{team}', [CrewController::class, 'setFunction'])->name('crew.teams.update');
+    Route::delete('/crew/{member}/teams/{team}', [CrewController::class, 'clearTeam'])->name('crew.teams.destroy');
 });

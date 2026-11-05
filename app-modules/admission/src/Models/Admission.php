@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -29,8 +30,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $registration_id
  * @property string|null $amendment_id
  * @property string|null $reduction_id
- * @property string|null $assignment_id
- * @property string|null $shift_id
+ * @property string|null $assignment_id legacy: the assignment a crew ticket was issued for before #661; new crew tickets have none
+ * @property string|null $shift_id legacy, as above
  * @property string $event_id
  * @property string|null $holder_user_id
  * @property string|null $buyer_user_id
@@ -81,6 +82,31 @@ class Admission extends Model
             'state' => AdmissionState::class,
             'token_issued_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The crew tickets (D-STF-01, #661): the admissions with **no registration**.
+     * One scope for every place that tells crew from guests (the name-tag list,
+     * the statistics, the door's attribution, ticket holding, the account
+     * merge), where each used to ask for an `assignment_id`, which a person put
+     * on the crew list has no assignment to give. A registration-less
+     * admission exists for crew and for nothing else.
+     *
+     * @param  Builder<Admission>  $query
+     */
+    public function scopeCrew(Builder $query): void
+    {
+        $query->whereNull($query->qualifyColumn('registration_id'));
+    }
+
+    /**
+     * The guests' tickets: the admissions a registration produced.
+     *
+     * @param  Builder<Admission>  $query
+     */
+    public function scopeGuests(Builder $query): void
+    {
+        $query->whereNotNull($query->qualifyColumn('registration_id'));
     }
 
     protected static function newFactory(): AdmissionFactory

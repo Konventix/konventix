@@ -11,6 +11,7 @@ use Database\Seeders\Demo\Showcase\ShowcaseEvent;
 use Database\Seeders\Demo\Showcase\ShowcasePhase;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
 use Konventix\Identity\Models\User;
+use Konventix\Staffing\Actions\AddCrewMember;
 use Konventix\Staffing\Actions\AssignShiftRole;
 use Konventix\Staffing\Actions\CancelShift;
 use Konventix\Staffing\Actions\ClaimShiftRole;
@@ -20,6 +21,7 @@ use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\DeclineAssignment;
 use Konventix\Staffing\Actions\PublishShift;
 use Konventix\Staffing\Actions\ReleaseAssignment;
+use Konventix\Staffing\Actions\SetCrewTeamFunction;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Data\ShiftRoleInput;
 use Konventix\Staffing\Enums\AssignmentState;
@@ -28,6 +30,7 @@ use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Models\CrewMember;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -98,11 +101,68 @@ final class ShowcaseCrew
         match ($phase) {
             ShowcasePhase::Floor => $this->teams($event, $context),
             ShowcasePhase::Catalogue => $this->shifts($event, $context),
-            ShowcasePhase::Entries => $this->people($event, $context, during: null),
+            ShowcasePhase::Entries => $this->entries($event, $context),
             ShowcasePhase::Live => $this->people($event, $context, during: self::DURING_EVENT),
             ShowcasePhase::Aftermath => $this->cancelWithEvent($event, $context),
             default => null,
         };
+    }
+
+    /**
+     * The crew list (#661) on top of the shifts: who leads and who deputises
+     * in a team, and two people on the list with no team and no shift, the way
+     * a small event keeps its crew. Names are member numbers, as in the
+     * roster; the functions are the free text a lead would type.
+     *
+     * @var list<array{0: int, 1: string|null, 2: string|null}> member, team, function
+     */
+    public const array CREW_LIST = [
+        [self::LEAD_MEMBER, 'Einlass', 'Leitung'],
+        [10, 'Auf- und Abbau', 'Leitung'],
+        [11, 'Auf- und Abbau', 'Vertreter'],
+        [12, 'Auf- und Abbau', 'Mitglied'],
+        [20, null, null],
+        [21, null, null],
+    ];
+
+    /** The shifts' people, then the crew list; the cancelled event keeps no list of its own. */
+    private function entries(ShowcaseEvent $event, ShowcaseContext $context): void
+    {
+        $this->people($event, $context, during: null);
+
+        if ($event->stage !== ShowcaseStage::Cancelled) {
+            $context->clock()->at($event->spread(ShowcasePhase::Entries, 0, 1), fn () => $this->crewList($event, $context));
+        }
+    }
+
+    private function crewList(ShowcaseEvent $event, ShowcaseContext $context): void
+    {
+        $summary = $this->summary($event, $context);
+
+        if ($summary === null) {
+            return;
+        }
+
+        $teams = Team::query()->where('event_id', $event->event->getKey())->get()->keyBy('name');
+        $lead = (string) self::lead($context)->getKey();
+        $staffing = $context->as('staffing');
+
+        foreach (self::CREW_LIST as [$who, $teamName, $function]) {
+            try {
+                /** @var CrewMember $member */
+                $member = $staffing->dispatch(AddCrewMember::class, $summary, (string) $this->person($who, $context)->getKey(), $lead);
+            } catch (NotABrandMember $exception) {
+                $context->note("  Crew {$event->event->slug}: member {$who} skipped ({$exception->getMessage()}).");
+
+                continue;
+            }
+
+            $team = $teamName === null ? null : $teams->get($teamName);
+
+            if ($team !== null) {
+                $staffing->dispatch(SetCrewTeamFunction::class, $member, $team, $function, $lead);
+            }
+        }
     }
 
     /** The stages with a crew: every one but Ankündigung, which is too far ahead. */

@@ -4,7 +4,9 @@ import {
     formatDateTime,
     formatEventDateTime,
     formatEventRange,
+    toInstant,
 } from '@/lib/datetime';
+import { addDays } from '@/lib/suggestDay';
 import { existingWindow } from './timeline';
 
 type Shift = Konventix.Staffing.Data.RosterShiftData;
@@ -168,15 +170,6 @@ export function wallClockTime(instant: string, timezone: string): string {
     });
 }
 
-/** The calendar day after a `YYYY-MM-DD`, month and year ends included. */
-function nextDate(date: string): string {
-    const [year, month, day] = date.split('-').map(Number);
-
-    return new Date(Date.UTC(year, month - 1, day + 1))
-        .toISOString()
-        .slice(0, 10);
-}
-
 /**
  * The shift editor's day and two times as the wall-clock pair `ShiftInput`
  * reads (`Y-m-d\TH:i:s` in the event's zone). An end at or before the start
@@ -193,11 +186,97 @@ export function composeWindow(
     timezone?: string,
 ): { startsAt: string; endsAt: string } {
     const startWall = `${date}T${startTime}:00`;
-    const endWall = `${endTime <= startTime ? nextDate(date) : date}T${endTime}:00`;
+    const endWall = `${endTime <= startTime ? addDays(date, 1) : date}T${endTime}:00`;
 
     return timezone === undefined
         ? { startsAt: startWall, endsAt: endWall }
         : existingWindow(startWall, endWall, timezone);
+}
+
+/**
+ * When a night shift ends, worded for the editor (#660): the result itself
+ * — "Saturday, November 21, 02:00" — rather than a rule about what an early
+ * end means. Null while the shift ends on its own day (or a time is still
+ * missing), because then there is nothing to explain. The end is the one
+ * `composeWindow` will send, so a clock the zone skips shows the clock that
+ * exists, and it is written on the event's clock, in the reader's language.
+ */
+export function formatNightEnd(
+    date: string,
+    startTime: string,
+    endTime: string,
+    timezone: string,
+): string | null {
+    if (date === '' || startTime === '' || endTime === '') {
+        return null;
+    }
+
+    const { endsAt } = composeWindow(date, startTime, endTime, timezone);
+
+    if (endsAt.slice(0, 10) <= date) {
+        return null;
+    }
+
+    const instant = toInstant(endsAt.slice(0, 16), timezone);
+
+    if (instant === null) {
+        return null;
+    }
+
+    return formatEventDateTime(instant, timezone, {
+        ...clock,
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+    });
+}
+
+/**
+ * The day a new shift starts on (#668, D-STF): the day the roster is showing
+ * (its day filter), else the first day the team has no shift on, else the
+ * last day — a team that is covered everywhere gets the end of the event,
+ * where the next shift usually goes. A cancelled shift does not cover its
+ * day. Returns a `dayId` of `days`, or `''` for an event without days; a
+ * filter naming a day the event does not have is ignored, as the toolbar
+ * does. Pure: the caller only applies it to a day nobody has picked yet.
+ */
+export function suggestShiftDay(input: {
+    days: readonly Day[];
+    shifts: readonly Shift[];
+    teamId: string;
+    shownDayId: string | null;
+}): string {
+    const days = [...input.days].sort((a, b) => a.date.localeCompare(b.date));
+
+    if (days.length === 0) {
+        return '';
+    }
+
+    if (
+        input.shownDayId !== null &&
+        days.some((day) => day.dayId === input.shownDayId)
+    ) {
+        return input.shownDayId;
+    }
+
+    if (input.teamId !== '') {
+        const covered = new Set(
+            input.shifts
+                .filter(
+                    (shift) =>
+                        shift.teamId === input.teamId &&
+                        shift.state !== 'cancelled',
+                )
+                .map((shift) => shift.dayId),
+        );
+        const open = days.find((day) => !covered.has(day.dayId));
+
+        if (open !== undefined) {
+            return open.dayId;
+        }
+    }
+
+    return days[days.length - 1].dayId;
 }
 
 /** One role as `ShiftInput` reads it. */

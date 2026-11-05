@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ArrowLeft, Plus, Users } from '@lucide/vue';
+import { ArrowLeft, Plus, Users, UsersRound } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { show as showEvent } from '@/routes/admin/events';
 import { index as rosterIndex } from '@/routes/admin/events/staffing';
+import { index as crewIndex } from '@/routes/admin/events/staffing/crew';
 import { index as teamsIndex } from '@/routes/admin/events/staffing/teams';
 import RosterTimeline from '../../../components/roster/RosterTimeline.vue';
 import RosterToolbar from '../../../components/roster/RosterToolbar.vue';
@@ -133,6 +134,12 @@ function applyFilters(next: Partial<RosterFilters>): void {
                 </Link>
             </Button>
             <Button as-child variant="outline" size="sm">
+                <Link :href="crewIndex(roster.event.id).url">
+                    <UsersRound class="size-4" aria-hidden="true" />
+                    {{ $t('Crew list') }}
+                </Link>
+            </Button>
+            <Button as-child variant="outline" size="sm">
                 <Link :href="teamsIndex(roster.event.id).url">
                     <Users class="size-4" aria-hidden="true" />
                     {{ $t('Teams') }}
@@ -229,6 +236,8 @@ function applyFilters(next: Partial<RosterFilters>): void {
             :open="editing !== null"
             :shift="editing === 'new' ? null : editing"
             :roster="roster"
+            :shown-day-id="filters.day"
+            :shown-team-id="filters.team"
             @update:open="
                 (open: boolean) => {
                     if (!open) editing = null;

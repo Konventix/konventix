@@ -23,8 +23,11 @@ use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -70,19 +73,25 @@ class SponsoringServiceProvider extends ModuleServiceProvider
     /**
      * D-SPO-08, ADR-0045: two starting points per brand. The spec asks for
      * `select-event-sponsors` on "event orga roles"; a default role may
-     * only carry its own module's capabilities (`DefaultRole::of()`
-     * refuses anything else) and Event ships none — Agenda's situation
+     * only carry its own module's capabilities and Platform's
+     * (`DefaultRole::of()` refuses anything else) and Event ships none — Agenda's situation
      * exactly, answered the same way: a small role an operator hands to an
      * event organizer. Brand Admin is `everything` and holds both already.
      * Materialised on activation and by `permissions:sync`; Platform
      * appends console entry.
+     *
+     * The Sponsor Manager also holds `platform.view-media` (#664): a logo is
+     * picked by media id from `list_media`, so without it the person who may
+     * create a sponsor through the API or Claude cannot find the id. Read only:
+     * uploading stays `manage-media`. Event Sponsors only selects, so it gets
+     * none.
      *
      * @return list<DefaultRole>
      */
     public function defaultRoles(): array
     {
         return [
-            DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', ...Permission::cases()),
+            DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', PlatformPermission::ViewMedia, ...Permission::cases()),
             DefaultRole::of('sponsoring.event-sponsors', 'Event Sponsors', Permission::SelectEventSponsors),
         ];
     }
@@ -282,5 +291,30 @@ class SponsoringServiceProvider extends ModuleServiceProvider
 
         $blocks->register(new SponsorsBlock);
         $blocks->register(new SponsorHeroBlock);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools (#664).
+     * A logo is picked by media id from Platform's `list_media`; there is no
+     * upload tool.
+     *
+     * Hints: an update overwrites, a delete removes (refused while anything
+     * uses the sponsor), and a selection replaces the whole previous one, so
+     * those are destructive; a create is neither. The descriptions of the two
+     * selection writes say what a partial list does, because a model tends to
+     * send only the sponsors it wants to add.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_sponsors', 'sponsoring', 'api.v1.sponsors.index', 'List the sponsors of a brand'),
+            new McpToolSpec('create_sponsor', 'sponsoring', 'api.v1.sponsors.store', 'Create a sponsor', 'logoMediaId (and the optional logoDarkMediaId) is a landscape image from list_media of the same brand.'),
+            new McpToolSpec('update_sponsor', 'sponsoring', 'api.v1.sponsors.update', 'Replace a sponsor\'s details', 'Send every field: the sponsor is replaced as sent. Logos are media ids, landscape, of the same brand.', true, true),
+            new McpToolSpec('delete_sponsor', 'sponsoring', 'api.v1.sponsors.destroy', 'Delete a sponsor', 'Refused with in_use while an event or competition has chosen it, a prize names it or a page shows it; deactivate it instead.', true, true),
+            new McpToolSpec('get_event_sponsors', 'sponsoring', 'api.v1.events.sponsors.show', 'Show the sponsors chosen for an event'),
+            new McpToolSpec('set_event_sponsors', 'sponsoring', 'api.v1.events.sponsors.set', 'Replace the sponsors chosen for an event', 'Replaces the whole selection with sponsorIds, in that order: sponsors not named are removed from it. Read it first and send the full list.', true, true),
+            new McpToolSpec('get_competition_sponsors', 'sponsoring', 'api.v1.competitions.sponsors.show', 'Show the sponsors chosen for a competition'),
+            new McpToolSpec('set_competition_sponsors', 'sponsoring', 'api.v1.competitions.sponsors.set', 'Replace the sponsors chosen for a competition', 'Replaces the whole selection with sponsorIds, in that order: sponsors not named are removed from it. Read it first and send the full list.', true, true),
+        );
     }
 }

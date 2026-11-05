@@ -50,7 +50,7 @@ switched on, its roles are added.
 | GameOps Operator | game servers |
 | Planner | resources and seating plans |
 | Resource Desk | booking resources on site and releasing bookings |
-| Sponsor Manager | maintaining sponsors |
+| Sponsor Manager | maintaining sponsors, viewing the media library |
 | Event Sponsors | choosing an event's sponsors |
 | Staffing Lead | leading the staffing plan |
 | Helper | the helpers themselves: see the roster, claim shifts |

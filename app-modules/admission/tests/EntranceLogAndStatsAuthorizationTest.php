@@ -95,7 +95,7 @@ it('computes the stats figures from the Query\'s builder, on the given day or ev
     Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
     Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
     $rejected = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
-    $crew = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned, 'assignment_id' => (string) Str::ulid()]);
+    $crew = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned, 'registration_id' => null]);
     $revoked = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Revoked]);
 
     CheckIn::factory()->count(2)->create(['admission_id' => $inTwice->id]);

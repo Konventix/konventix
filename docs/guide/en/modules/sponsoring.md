@@ -6,7 +6,7 @@ Sponsoring manages a brand's sponsors and shows them where visitors and attendee
 
 ## Who works with it
 
-- **Sponsor Manager** maintains the sponsors and picks them for events and competitions. **Event Sponsors** may only pick, not maintain. **Brand Admin** may do both ([Roles and users](../06-roles-and-users.md)).
+- **Sponsor Manager** maintains the sponsors, picks them for events and competitions, and may look through the media library to choose a logo (read only; uploading needs the media role). **Event Sponsors** may only pick, not maintain. **Brand Admin** may do both ([Roles and users](../06-roles-and-users.md)).
 - Whoever edits pages can put sponsors into the two blocks.
 - Visitors see the logos and can open the sponsor's website.
 
@@ -37,6 +37,15 @@ Sponsoring manages a brand's sponsors and shows them where visitors and attendee
 - You can delete a sponsor only once no event, competition, prize or page block uses it any more. Deactivate it instead.
 - A logo must be an image and wider than it is tall.
 - A called-off competition keeps showing its sponsors on its page.
+
+## Managing sponsors by script or with Claude
+
+The token API (`/v1`) and the Claude connection can list, create, change and delete sponsors, and show and replace the sponsors of an event or a competition. The roles are the console's: **Sponsor Manager** (`sponsoring.manage-sponsors`) for the sponsors themselves, **Event Sponsors** (`sponsoring.select-event-sponsors`) for the selections.
+
+- A logo is **picked, not uploaded**: the API lists the brand's media library (`platform.view-media`, images only on request) with each file's size and whether it is landscape, and you give the file's id. Files still come into the library through the console.
+- A selection is **replaced as a whole**: the sponsors you name, in that order, are the selection, and any sponsor not named is removed from it (the sponsor itself stays). Read the selection first and send the full list.
+- A sponsor that an event, a competition, a prize or a page block still uses cannot be deleted: the API answers 409 `in_use`. Deactivate it instead.
+- Every write is in the audit log, with the token or the person as the actor. With `dryRun` a write is tried and rolled back: nothing is saved and nothing is logged.
 
 ## Try it on the demo brand
 

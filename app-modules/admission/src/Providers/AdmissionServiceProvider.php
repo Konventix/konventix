@@ -18,6 +18,7 @@ use Konventix\Admission\Audience\AdmissionTicketHolding;
 use Konventix\Admission\Console\AnnounceAdmissionOwnershipCommand;
 use Konventix\Admission\Console\CloseExpiredPresenceWindowsCommand;
 use Konventix\Admission\Console\ExpireLabelJobsCommand;
+use Konventix\Admission\Console\NormalizeCrewTicketsCommand;
 use Konventix\Admission\Console\ReleaseAdmissionLocksCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
@@ -45,7 +46,7 @@ use Konventix\Admission\Listeners\ExpireFirstLabelOnCheckInCancelled;
 use Konventix\Admission\Listeners\FillBuyerOnRegistrationOwnershipAnnounced;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
-use Konventix\Admission\Listeners\IssueCrewAdmissionOnAssignmentAccepted;
+use Konventix\Admission\Listeners\IssueCrewAdmissionOnCrewMemberAdded;
 use Konventix\Admission\Listeners\LockAdmissionOnLockRequested;
 use Konventix\Admission\Listeners\Metrics\RecordAdmissionTokenMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordCheckInCancelledMetrics;
@@ -55,7 +56,6 @@ use Konventix\Admission\Listeners\Metrics\RecordLockMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
 use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
 use Konventix\Admission\Listeners\MoveAdmissionDataOnAccountsMerged;
-use Konventix\Admission\Listeners\MoveCrewAdmissionWindowsOnShiftChanged;
 use Konventix\Admission\Listeners\ProjectAdmissionSeat;
 use Konventix\Admission\Listeners\ProjectEventDaysOnEventDaysChanged;
 use Konventix\Admission\Listeners\ProjectEventStation;
@@ -70,7 +70,7 @@ use Konventix\Admission\Listeners\ReleaseAdmissionLocksOnLockReleased;
 use Konventix\Admission\Listeners\ReleaseLocksOnAdmissionRevoked;
 use Konventix\Admission\Listeners\RemoveRegistrationProjectionsOnRegistrationPurged;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
-use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
+use Konventix\Admission\Listeners\RevokeCrewAdmissionOnCrewMemberRemoved;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionGauges;
 use Konventix\Admission\Metrics\AdmissionMetrics;
@@ -127,9 +127,8 @@ use Konventix\Resources\Events\ResourceBookingConfirmed;
 use Konventix\Resources\Events\ResourceBookingReleased;
 use Konventix\Resources\Events\ResourceBookingStanding;
 use Konventix\Resources\Events\StationChanged;
-use Konventix\Staffing\Events\AssignmentAccepted;
-use Konventix\Staffing\Events\AssignmentReleased;
-use Konventix\Staffing\Events\ShiftChanged;
+use Konventix\Staffing\Events\CrewMemberAdded;
+use Konventix\Staffing\Events\CrewMemberRemoved;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -177,6 +176,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             AnnounceAdmissionOwnershipCommand::class,
             CloseExpiredPresenceWindowsCommand::class,
             ExpireLabelJobsCommand::class,
+            NormalizeCrewTicketsCommand::class,
             ReleaseAdmissionLocksCommand::class,
             ReplayPresenceCommand::class,
             RotateEntranceSigningKeyCommand::class,
@@ -367,24 +367,21 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             ProjectReentryPolicyOnEventReentryPolicyChanged::class,
         );
 
-        // D-STF-01: a rostered crew member gets a badge without a
-        // registration behind it. Staffing emits, Admission listens, and
-        // Staffing never writes here directly.
+        // D-STF-01, #661: a person who is crew of an event gets the one crew
+        // ticket of the whole event, however they became crew (the list or a
+        // shift). Staffing emits, Admission listens, and Staffing never writes
+        // here directly.
         Event::listen(
-            AssignmentAccepted::class,
-            IssueCrewAdmissionOnAssignmentAccepted::class,
+            CrewMemberAdded::class,
+            IssueCrewAdmissionOnCrewMemberAdded::class,
         );
 
-        // The reverse contract (#134, first half): a released assignment —
-        // including one released by a cancelled shift — revokes its crew
-        // badge, checked in or not.
+        // The reverse contract (#130, #661): a person who is no longer crew
+        // loses the ticket, checked in or not.
         Event::listen(
-            AssignmentReleased::class,
-            RevokeCrewAdmissionOnAssignmentReleased::class,
+            CrewMemberRemoved::class,
+            RevokeCrewAdmissionOnCrewMemberRemoved::class,
         );
-
-        // #134: a shift that moved in time carries its crew badges' window.
-        Event::listen(ShiftChanged::class, MoveCrewAdmissionWindowsOnShiftChanged::class);
 
         // Admission's read model of a person's display name (design doc
         // §13, 2026-09-11 amendment): the ticket's holder-name fallback needs

@@ -22,6 +22,7 @@ const teams = [
         area: null,
         requiresApproval: false,
         shiftCount: 2,
+        crewCount: 0,
     },
 ];
 const s = (id: string, start: string, end: string) =>

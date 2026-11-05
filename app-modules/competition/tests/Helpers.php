@@ -38,10 +38,13 @@ use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Data\SponsorChoiceData;
 use Konventix\Platform\Data\SponsorDisplayData;
 use Konventix\Platform\Media\MediaAccess;
@@ -906,4 +909,123 @@ function competitionConsoleSignIn(Operator $operator, User $user, ?string $activ
     if ($activeBrandId !== null) {
         $scope->activate($activeBrandId);
     }
+}
+
+/**
+ * A token API world for Competition (#666): an operator with an API host and
+ * a token holding `$permissions` (view and manage competitions and manage
+ * disciplines by default), the brand `sxlan` with the module on, an event of
+ * that brand the console's event picker knows, and a discipline. Helper names
+ * are prefixed `competitionApi`: Pest helpers are process-global
+ * (.ai/rules/tests.md).
+ *
+ * @param  list<string>|null  $permissions
+ * @return array{secret: string, brand: Brand, operator: Operator, eventId: string, discipline: Discipline}
+ */
+function competitionApiWorld(?array $permissions = null): array
+{
+    $permissions ??= ['competition.view-competitions', 'competition.manage-competitions', 'competition.manage-disciplines'];
+    [$operator, , $secret] = apiTokenFor($permissions);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    app(BrandContext::class)->set($brand);
+    test()->activateModule('competition', $brand);
+    $eventId = competitionConsoleEvent($brand);
+    $discipline = Discipline::factory()->create(['name' => 'Rocket Cars', 'slug' => 'rocket-cars']);
+
+    return ['secret' => $secret, 'brand' => $brand, 'operator' => $operator, 'eventId' => $eventId, 'discipline' => $discipline];
+}
+
+/**
+ * A second brand of the same operator with Competition on, its event and a
+ * discipline of its own, for "another brand's row is not there".
+ *
+ * @return array{brand: Brand, eventId: string, discipline: Discipline}
+ */
+function competitionApiOtherBrand(Operator $operator, string $slug = 'other'): array
+{
+    $before = app(BrandContext::class)->current();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => $slug]);
+    app(BrandContext::class)->set($brand);
+    test()->activateModule('competition', $brand);
+    $eventId = competitionConsoleEvent($brand, 'Other Fest');
+    $discipline = Discipline::factory()->create(['name' => 'Pinball', 'slug' => 'pinball']);
+    app(BrandContext::class)->set($before);
+
+    return ['brand' => $brand, 'eventId' => $eventId, 'discipline' => $discipline];
+}
+
+function competitionApiPath(string $tail, string $brand = 'sxlan'): string
+{
+    return apiUrl("brands/{$brand}/{$tail}");
+}
+
+/**
+ * The whole write body of a competition: the console form's payload
+ * (`competitionAdminPayload()`).
+ *
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function competitionApiBody(string $eventId, string $disciplineId, array $overrides = []): array
+{
+    return competitionAdminPayload($eventId, $disciplineId, $overrides);
+}
+
+/**
+ * The `competition.*` audit entries written so far, by action.
+ *
+ * @return list<string>
+ */
+function competitionApiAudited(): array
+{
+    return DB::table('audit_log_entries')->where('action', 'like', 'competition.%')->orderBy('occurred_at')->orderBy('id')->pluck('action')->all();
+}
+
+/**
+ * Records every send request Messaging would be asked for.
+ *
+ * @return ArrayObject<int, SendMessageRequest>
+ */
+function competitionApiMessageRecorder(): ArrayObject
+{
+    $sent = new ArrayObject;
+
+    app()->instance(SendMessage::class, new class($sent)
+    {
+        /** @param  ArrayObject<int, SendMessageRequest>  $sent */
+        public function __construct(private ArrayObject $sent) {}
+
+        /** @return list<mixed> */
+        public function handle(SendMessageRequest $request): array
+        {
+            $this->sent->append($request);
+
+            return [];
+        }
+    });
+
+    return $sent;
+}
+
+/** A competition of the world's brand and event, with its first stage. */
+function competitionApiDraft(string $eventId, CompetitionStatus $status = CompetitionStatus::Draft, array $attributes = []): Competition
+{
+    $competition = Competition::factory()->forEvent($eventId)->status($status)->create([
+        'discipline_id' => Discipline::query()->value('id'), 'name' => 'Main Cup', 'slug' => 'main-cup', 'signup_opens_at' => null, 'signup_closes_at' => null, 'starts_at' => null, ...$attributes,
+    ]);
+    Stage::factory()->create(['competition_id' => $competition->getKey(), 'sequence' => 1]);
+
+    return $competition;
+}
+
+/** @return array<string, mixed> */
+function competitionBoardPlan(array $overrides = []): array
+{
+    return ['turnaroundMinutes' => 30, 'reserveMinutes' => 10, 'calibrate' => false, 'plannedStartsAt' => '2026-11-21T14:00:00+00:00', 'notes' => 'Doors at 13:00', 'roundOverrides' => ['winners|1' => ['turnaround' => 45]], ...$overrides];
+}
+
+/** @return array<string, mixed> */
+function competitionBoardPause(string $eventId, array $overrides = []): array
+{
+    return ['eventId' => $eventId, 'label' => 'Dinner', 'startsAt' => '2026-11-21T18:00:00+00:00', 'endsAt' => '2026-11-21T19:00:00+00:00', 'kind' => 'stop', ...$overrides];
 }

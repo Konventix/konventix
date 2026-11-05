@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\StagePlanData;
@@ -18,6 +19,7 @@ use Konventix\Competition\Models\StagePlan;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Writes a stage's plan (board design §4.1, §7.3, §7.4): the Plan tab's
@@ -25,10 +27,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * competition is over. The plan is never written by the engine; only the
  * projection moves (§5.2).
  */
-final class UpdateStagePlan implements AuthorizesRows, AuthorizingAction
+final class UpdateStagePlan implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
+    use RecordsPlanning;
 
     public function __construct(
         private readonly EnsureStagePlan $ensure,
@@ -69,6 +72,8 @@ final class UpdateStagePlan implements AuthorizesRows, AuthorizingAction
 
             /** @var Competition $competition */
             $competition = Competition::withoutBrandScope()->findOrFail($stage->competition_id);
+
+            $this->recordPlanning('competition.stage-plan-saved', (string) $stage->getKey(), $stage->brand_id, ['competition_id' => $stage->competition_id]);
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new BoardInputChanged($competition->brand_id, $competition->event_id));

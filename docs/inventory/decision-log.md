@@ -228,7 +228,7 @@ per-module modelling questions that gate the remaining Phase 2 slices.
 | D-EVT-03 | Resource capacity model | **Per resource type: unit mode (row per unit, exclusion constraint direct) or quantity mode (capacity column, summed overlap check).** | adr → ADR-0034 |
 | D-EVT-13 | Resource catalogue scope | **Per event only — no venue-level catalogue at release.** (User override of recommendation.) | spec (Resources) |
 | D-REG-04 | Waiting lists | **Registration-owned waitlist ships at release: quota exhaustion produces a waitlist entry. Resources has no queue and points at Registration's.** (User override.) | spec (Registration, Resources) |
-| D-STF-01 | Staffing entry flow | **Self-service sign-up with per-team approval opt-in; an accepted assignment auto-creates the crew Admission via event contract (Staffing emits, Admission listens).** | spec (Staffing, Admission) |
+| D-STF-01 | Staffing entry flow | **Self-service sign-up with per-team approval opt-in; an accepted assignment auto-creates the crew Admission via event contract (Staffing emits, Admission listens).** | spec (Staffing, Admission); **amended by Round 26 (#661):** an accepted assignment makes the person crew of the event, and the one crew ticket follows that (`CrewMemberAdded`), with no window (D-CRW-01, D-CRW-02) |
 | D-CMP-11 | Result authority | **Handler results record directly and advance the bracket; the desk holds a correction capability.** | spec (Competition) |
 | D-CMP-12 | Result corrections | **Distinct `MatchResultCorrected` event; `MatchFinished` fires once per play-through (amended 2026-10-05, #421): once per match, plus once more when a void re-announced the match and it is played again.** | spec (Competition, GameOps) |
 | D-CMP-13 | Solo entrants | **A team of size one; the roster UI hides itself for size-1 teams.** | spec (Competition) |
@@ -856,6 +856,73 @@ to revision. Not in 0.39.1 (frozen); it ships in a later release.
 ADR-0033 and the entrance PWA design carry short amendments (D-ENT-02 said "no
 PIN" about who operates the device; the lock is a shared device lock, not a
 personal login).
+
+## Round 26 — the crew list: entry to the whole event, a matrix without roles (2026-11-05, operator)
+
+Source: GitLab #661, decided by the operator on 2026-11-05 after #134 had given crew tickets a window of shift
+start minus 2 h to shift end plus 2 h. The operator's words: "A crew member gets entry to the event." Nothing
+about hours and breaks. D-CRW-01 and D-CRW-05 … D-CRW-07 are the operator's decisions; the rest are the defaults
+taken for the build and are open to revision. This replaces the window half of #134 (D-STF-01 stays for who is
+crew; `CrewValidityWindow`, `MoveCrewAdmissionWindows` and their listeners are gone). The revocation half stays.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CRW-01 | What a crew ticket is | **One ticket per person and event, valid for the whole event: no hours, no windows, no break rules, at any time of day, and not held to the event days** (crew arrive for build-up before the doors open). One QR code, however many shifts. The role is `crew`; the badge-role field of the shift editor is gone, the column `shift_roles.admission_role` stays for now and no longer reaches the ticket. | #661 |
+| D-CRW-02 | Who is crew | **Staffing decides, in one table `crew_members`.** A person is crew when a lead added them by hand or when they hold an active assignment (accepted or completed). A shift makes the row and the team cell; when the last assignment of a person who was not added by hand ends, the row goes. Staffing announces only `CrewMemberAdded` and `CrewMemberRemoved`; Admission reacts and never reads Staffing's tables (ADR-0004). `AssignmentAccepted`, `AssignmentReleased` and `ShiftChanged` stay for other listeners (the public crew cache) but Admission no longer listens to them. | #661 |
+| D-CRW-03 | Removing | **Removing a person revokes the ticket, also after a check-in.** A person who still holds shifts of the event has them released first (the console says so before it asks). Taking a person out of a team keeps them on the list and keeps the ticket; it is refused while a shift of that team holds them. | #661 |
+| D-CRW-04 | The matrix | **A row per person, a column per team, the cell is what the person does there, as free text** of at most 60 characters. "Leitung", "Vertreter" and "Mitglied" are suggestions, not an enum, and give no right. An empty cell means not in the team. No nested teams, no availabilities, no people without an account, no carrying a crew over from an earlier event. Small events need no team and no shift: a person can be on the list alone. Teams can be created from the matrix. | #661 |
+| D-CRW-05 | No mail | **Nobody is told when they are added.** Crew from shifts get no mail either (checked in #659). | #661 |
+| D-CRW-06 | The public crew section | **Shows the list too, with the same opt-in and handle, without the function.** The crew in no team form one group of their own ("Further crew"). "On duty now" stays a fact about shifts. | #661 |
+| D-CRW-07 | The label | **The function does not go on the label.** The role `crew` stays (D-BDG-09). | #661 |
+| D-CRW-08 | Rights | **No new capability.** Reading is `staffing.view-roster`, writing `staffing.manage-assignments`. Every change is audited (`staffing.crew-added`, `crew-removed`, `crew-team-set`, `crew-team-removed`). Adding is limited to members of the brand, as a placement on a shift is. | #661 |
+| D-CRW-09 | Existing data | **Two idempotent commands, run by the operator after the deploy, each with `--dry-run`:** `staffing:backfill-crew-list` (active assignments become list rows and cells; events that are over get their rows without a ticket) and `admission:normalize-crew-tickets` (windows cleared; a person with several crew tickets of one event keeps one, the rest are revoked). The survivor is chosen to disturb least: one with a ticket lock, then one with a check-in, then the earliest minted QR code, then one with a printed first label, then the oldest. A printed first label of a revoked duplicate moves to the survivor so it prints no second badge. Nothing is sent, nothing is deleted. | #661 |
+
+D-ENT-02's crew list on the door (name tags) is the same list: `EventCrew` now
+reads "a ticket with no registration" instead of "a ticket with an assignment".
+ADR-0033 carries the door's side (crew are not held to the event days; the delta
+carries `crew_admissions`).
+
+## Round 27 — 0.40.0: confirming event state changes, crew re-entry, the token API's reach (2026-11-05, operator)
+
+Source: GitLab #659, #661 to #666, #672, decided by the operator on 2026-11-05. #672 followed a misclick that
+started SX31 on staging 15 days early, with no way back in the console. D-CRW-11 is a default taken after an
+independent review of #661 and is open to revision.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-EVL-01 | Confirming a state change | **Every event state change opens a dialog** naming the event, its date and what will happen. Focus starts on Cancel, so a second click or Enter does nothing. | #672 |
+| D-EVL-02 | The one-way changes | **Conclude, Cancel and Archive also need the event's name typed.** Cancel's reason code moves into the same dialog. | #672 |
+| D-EVL-03 | Starting early | **Start warns when the event begins more than a day away**, and does not block it. | #672 |
+| D-EVL-04 | Undoing a start | **A running event can go back to published**, with a confirmation and an audit entry. Check-ins already recorded stay. Conclude, Cancel and Archive stay one-way. | #672 |
+| D-CRW-10 | Crew and the re-entry rule | **Crew are exempt.** Under `once_only` and `once_per_day` a crew member can step out and back in. Check-ins are still recorded, revoked tickets are still refused, guests keep the rule. A door that has not synced behaves as before. | #661 |
+| D-CRW-11 | Who is crew, narrowed | **Only an accepted assignment makes crew,** not a completed one, so a removed person cannot come back through a finished shift. Narrows D-CRW-02; nothing sets `Completed` today. | #661, default |
+| D-V1-01 | State-change paths in `/v1` | **The colon form, `shifts/{shift}:publish`,** in every module. Commerce's `coupons/{coupon}/disable` stays, because it has been released since 0.23.0. | #659, #662 |
+| D-V1-02 | Who may list disciplines through the API | **`manage-competitions` may read them too,** so that role can create a competition on its own. Writes and the console pages keep `manage-disciplines`. | #666 |
+| D-V1-03 | Which modules join `/v1` and MCP, and how far | **Agenda, Content, Sponsoring, Competition's planning, Messaging read-only.** Publishing content mails nobody unless the call says `notify: true`. Logos are uploaded in the console, the API picks from a media list. Messaging never returns mail text. Competition's tournament desk stays out. Newsletter is dropped, its module is empty. Access follows roles only. | #662 to #667 |
+| D-V1-04 | Sponsor Manager and media | **The default role gets `platform.view-media`,** so it can pick a logo through MCP. `DefaultRole::of()` now accepts `platform.*`, and ADR-0045 says so. | #664 |
+| D-EVL-05 | Auditing state changes | **Every event state change writes an audit entry naming who did it.** A replay that rebuilds read models writes none. | #672 |
+
+## Round 28 — searching the console: a command palette over every module (2026-11-05, operator)
+
+Source: GitLab #677, decided by the operator on 2026-11-05 with a clickable prototype. An inventory of the modules
+found no shared search, only each module's own `ilike` queries. Nothing is built yet; the ADR comes with the build. D-SRC-14 records the reading of "profiles on the Operator Brand", since no such term exists in the code.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-SRC-01 | The sidebar field | **Typing filters the menu, Enter or a new button in the field searches.** | #677 |
+| D-SRC-02 | The look | **A command palette, with an option to open the search as a page.** | #677 |
+| D-SRC-03 | Inside the palette | **Results follow typing:** a 300 ms pause, from 2 characters, limited per person. | #677 |
+| D-SRC-04 | An external engine | **Not in the first version, it can come later.** The interface only knows result rows, so what is behind them can be replaced. | #677 |
+| D-SRC-05 | First delivery | **In 0.41.0, all together:** per-module search, `pg_trgm` for typos and parts of words, Postgres full text for long text. | #677 |
+| D-SRC-06 | Finding people | **As on the list pages:** name, username and email for whoever may read that list, and a result shows what that list shows. Support stays unsearchable by reporter address. | #677 |
+| D-SRC-07 | Logging | **Who, when and how many, when personal data came back. Never the search term.** | #677 |
+| D-SRC-08 | Default scope | **Everything the person may see.** An operator-level person searches all brands, a brand-level person the active brand. Filters narrow it. | #677 |
+| D-SRC-09 | First version covers | **Core, planning and content, support and assets** (the list is in #677). Logs come later. | #677 |
+| D-SRC-10 | Token API and MCP | **Later.** The sources can serve a tool once the production MCP decisions are made. | #677 |
+| D-SRC-11 | Orders of erased accounts | **As on the Orders page.** The legal question stays with the operator. | #677 |
+| D-SRC-12 | Keyboard shortcuts | **The keys other sites use, so people recognise them:** `?`, `/` and `s`, `Ctrl/Cmd+K`, `Esc`, `g` plus a letter; later `j`/`k`, `e`, `n`. Plain keys are silent in fields, dialogs and the seat plan editor. A shortcut only opens something, it never changes a state. | #677 |
+| D-SRC-13 | Switching shortcuts off | **A setting, on by default and saved per account** (WCAG 2.1.4). | #677 |
+| D-SRC-14 | Where the switch lives | **In the profile settings reached from the operator console,** not on brand profile pages. | #677 |
 
 ## Open
 

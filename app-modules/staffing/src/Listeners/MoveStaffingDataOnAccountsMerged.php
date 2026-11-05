@@ -8,17 +8,18 @@ use Illuminate\Support\Facades\Cache;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Accounts\AfterMergeCommit;
-use Konventix\Platform\Brands\BrandContext;
-use Konventix\Platform\Models\Brand;
+use Konventix\Staffing\Crew\CrewMembership;
 use Konventix\Staffing\Enums\AssignmentState;
-use Konventix\Staffing\Events\AssignmentReleased;
 use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Models\CrewMember;
+use Konventix\Staffing\Models\CrewTeamMembership;
 use Konventix\Staffing\Models\StafferMembership;
 
 /**
- * #285 (spec B8): crew memberships and shift assignments follow an
- * account merge, inside the merge transaction, ungated. Who assigned a
- * shift (`assigned_by_user_id`) stays — that is the lead's act.
+ * #285 (spec B8): crew memberships, the crew list and shift assignments follow
+ * an account merge, inside the merge transaction, ungated. Who assigned a
+ * shift or added a crew member (`assigned_by_user_id`, `added_by_user_id`)
+ * stays — that is the lead's act.
  *
  * Crew membership per brand (`unique(brand_id, user_id)`): the survivor's
  * row stays. `assignments_one_live_per_person` is unique over offered /
@@ -29,31 +30,30 @@ use Konventix\Staffing\Models\StafferMembership;
  * must not leave a merge transaction):
  *
  * - accepted: `released`, then it moves with the rest so the roster history
- *   keeps it. `AssignmentReleased` is announced after the merge commits (a
- *   rolled-back merge or a preview discards it) — the sanctioned exception to
- *   "listeners dispatch nothing": Admission's listener revokes the crew
- *   badge behind the assignment, which by then belongs to the survivor, so
- *   without it the survivor would hold a live badge for a released slot.
- * - offered: `declined`, moves. No badge exists for an offer.
+ *   keeps it.
+ * - offered: `declined`, moves.
  * - completed: untouched and not moved — it stays on the closed account
- *   (history is not rewritten) and is reported. Its crew badge stays with it:
- *   the assignment is registered with the report as kept on the closed
- *   account (`KEPT_KIND`) and Admission's listener leaves the badge and its
- *   scans there (#432).
+ *   (history is not rewritten) and is reported.
  *
  * The person still fills the slot through the survivor's assignment, but a
  * role needing two or more people is now one short: the shift may be under
  * headcount, and no `ShiftUnderstaffed` is raised. The crew section cache is
  * forgotten for both accounts after the commit, never in a preview.
+ *
+ * **The crew list (#661):** a closed account's row per event moves to the
+ * survivor. Where the survivor has a row of that event already, the survivor's
+ * stays; the cells the closed one had move over (the survivor's function wins
+ * where both have a cell of a team) and the survivor counts as added by hand
+ * if either was. Admission moves the crew ticket by the same rule and collapses
+ * two tickets of one event into one. A person whose only active assignment was
+ * released by the collision is looked at again (`CrewMembership::reconcile()`),
+ * so they stop being crew if nothing else holds them.
  */
 final class MoveStaffingDataOnAccountsMerged
 {
     private const string MODULE = 'staffing';
 
     public const string REASON = 'account_merged';
-
-    /** The `AccountMergeReport::keepOnClosedAccount()` kind Admission reads to leave the crew badge behind. */
-    public const string KEPT_KIND = 'staffing.assignment';
 
     private const array LIVE = [
         AssignmentState::Offered->value,
@@ -80,12 +80,21 @@ final class MoveStaffingDataOnAccountsMerged
 
         $report->record(self::MODULE, 'Crew memberships', StafferMembership::withoutBrandScope()->where('user_id', $from)->update(['user_id' => $to]));
 
-        $stays = $this->resolveSharedRoles($from, $to, $report);
+        $this->mergeCrewList($from, $to, $report);
+
+        $affected = [];
+        $stays = $this->resolveSharedRoles($from, $to, $report, $affected);
 
         $report->record(self::MODULE, 'Shift assignments', Assignment::withoutBrandScope()
             ->where('user_id', $from)
             ->when($stays !== [], fn ($query) => $query->whereNotIn('id', $stays))
             ->update(['user_id' => $to]));
+
+        // A collision may have taken the survivor's last accepted assignment of
+        // an event away from the closed account's crew row that just moved.
+        foreach ($affected as [$brandId, $eventId]) {
+            (new CrewMembership)->reconcile($brandId, $eventId, $to);
+        }
 
         if (! $report->isDryRun()) {
             AfterMergeCommit::run(static function () use ($closedCrewKeys, $to): void {
@@ -99,9 +108,10 @@ final class MoveStaffingDataOnAccountsMerged
     /**
      * Ends the closed account's live rows in roles the survivor holds live.
      *
+     * @param  list<array{0: string, 1: string}>  $affected  brand and event of every collision that ended a row, filled here
      * @return list<string> ids that must stay on the closed account
      */
-    private function resolveSharedRoles(string $from, string $to, AccountMergeReport $report): array
+    private function resolveSharedRoles(string $from, string $to, AccountMergeReport $report, array &$affected): array
     {
         $survivorRoles = Assignment::withoutBrandScope()->where('user_id', $to)->whereIn('state', self::LIVE)->pluck('shift_role_id')->all();
 
@@ -116,7 +126,6 @@ final class MoveStaffingDataOnAccountsMerged
         foreach ($colliding as $assignment) {
             if ($assignment->state === AssignmentState::Completed) {
                 $stays[] = $assignment->getKey();
-                $report->keepOnClosedAccount(self::KEPT_KIND, (string) $assignment->getKey());
                 $report->conflict(self::MODULE, 'Shift role both accounts were assigned to', "The surviving account keeps its assignment; the closed account's completed shift stays on the closed account.");
 
                 continue;
@@ -131,45 +140,62 @@ final class MoveStaffingDataOnAccountsMerged
 
             $report->conflict(self::MODULE, 'Shift role both accounts were assigned to', "The surviving account keeps its assignment; the closed account's was released.");
 
-            if ($released && ! $report->isDryRun()) {
-                $this->announceRelease($assignment, $to);
-            }
+            $shift = $assignment->shift()->withoutGlobalScopes()->firstOrFail();
+            $affected[] = [(string) $assignment->brand_id, (string) $shift->event_id];
         }
 
         return $stays;
     }
 
     /**
-     * `AssignmentReleased` after the merge commits, in the assignment's own
-     * brand (the merge runs on the operator host, with none): Admission
-     * revokes the crew badge behind it. Never `ShiftUnderstaffed`, never the
-     * roster audit entry — the merge's own audit entry covers the change.
+     * Moves the closed account's crew list rows (#661) to the survivor, one per
+     * event, merging into the survivor's row where there is one.
      */
-    private function announceRelease(Assignment $assignment, string $survivorId): void
+    private function mergeCrewList(string $from, string $to, AccountMergeReport $report): void
     {
-        $shift = $assignment->shift()->withoutGlobalScopes()->firstOrFail();
-        $brand = Brand::query()->find($assignment->brand_id);
+        $moved = 0;
 
-        $released = new AssignmentReleased(
-            assignmentId: (string) $assignment->getKey(),
-            shiftId: (string) $shift->getKey(),
-            eventId: (string) $shift->event_id,
-            brandId: (string) $assignment->brand_id,
-            userId: $survivorId,
-            reason: self::REASON,
-            releasedAt: now()->toIso8601String(),
-        );
+        foreach (CrewMember::withoutBrandScope()->where('user_id', $from)->get() as $row) {
+            $survivor = CrewMember::withoutBrandScope()
+                ->where('brand_id', $row->brand_id)
+                ->where('event_id', $row->event_id)
+                ->where('user_id', $to)
+                ->first();
 
-        AfterMergeCommit::run(static function () use ($released, $brand): void {
-            if ($brand === null) {
-                event($released);
+            if ($survivor === null) {
+                $row->forceFill(['user_id' => $to])->save();
+                $moved++;
 
-                return;
+                continue;
             }
 
-            app(BrandContext::class)->withBrand($brand, static function () use ($released): void {
-                event($released);
-            });
-        });
+            foreach (CrewTeamMembership::withoutBrandScope()->where('crew_member_id', $row->id)->get() as $cell) {
+                $own = CrewTeamMembership::withoutBrandScope()
+                    ->where('crew_member_id', $survivor->id)
+                    ->where('team_id', $cell->team_id)
+                    ->first();
+
+                if ($own === null) {
+                    $cell->forceFill(['crew_member_id' => $survivor->id])->save();
+
+                    continue;
+                }
+
+                $own->forceFill([
+                    'function' => $own->function ?? $cell->function,
+                    'from_shift' => $own->from_shift && $cell->from_shift,
+                ])->save();
+                $cell->delete();
+            }
+
+            if ($row->added_manually && ! $survivor->added_manually) {
+                $survivor->forceFill(['added_manually' => true])->save();
+            }
+
+            $row->delete();
+            $report->conflict(self::MODULE, 'Crew list entry of the same event', "Kept the surviving account's entry and merged the closed account's teams into it.");
+        }
+
+        $report->record(self::MODULE, 'Crew list entries', $moved);
     }
 }

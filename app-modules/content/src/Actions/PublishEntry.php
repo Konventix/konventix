@@ -14,10 +14,13 @@ use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Content\Events\ContentEntryPublished;
+use Konventix\Content\Events\EntryActionRecorded;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Publishes an entry, now or at a future moment.
@@ -45,10 +48,12 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * The events are built where the data is and dispatched through
  * `DB::afterCommit()`: `handle()` publishes inside a transaction, and a caller
  * that wraps it in its own and then fails must not have told Messaging about
- * an announcement that never went live. Outside a transaction — as
+ * an announcement that never went live. The audit entry (`content.entry-scheduled`
+ * or `content.entry-published`, with the `notify` choice, #663) follows the same
+ * commit, so a dry run, which rolls back, writes none. Outside a transaction — as
  * `PublishScheduledEntries` calls `announce()` — the dispatch runs at once.
  */
-final class PublishEntry implements AuthorizesRows, AuthorizingAction
+final class PublishEntry implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -66,6 +71,10 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
      * `$notify` false publishes silently: no in-app notification and no mail
      * wave for an announcement (news never notifies anyway). Stored on the
      * entry, so a scheduled publication keeps the choice until it goes live.
+     *
+     * The default is the console's: an editor ticks "Notify" and can untick
+     * it. The token API and MCP turn it round (#663): a call that does not say
+     * `notify: true` passes false here, see `Api\EntryApiController`.
      */
     public function handle(ContentEntry $entry, ?CarbonInterface $at = null, bool $notify = true): ContentEntry
     {
@@ -85,6 +94,13 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
 
             if ($isFuture) {
                 // Nothing is announced until it is actually live.
+                AfterCommit::dispatch(new EntryActionRecorded('content.entry-scheduled', $entry->getKey(), $entry->brand_id, null, [
+                    'type' => $entry->type->value,
+                    'slug' => $entry->slug,
+                    'notify' => $notify,
+                    'publishes_at' => $moment->toIso8601String(),
+                ]));
+
                 return $entry->refresh();
             }
 
@@ -115,7 +131,16 @@ final class PublishEntry implements AuthorizesRows, AuthorizingAction
 
         DB::afterCommit(fn () => event($published));
 
-        if (! $notify || $entry->type !== ContentType::Announcement) {
+        $announces = $notify && $entry->type === ContentType::Announcement;
+
+        AfterCommit::dispatch(new EntryActionRecorded('content.entry-published', $entry->getKey(), $entry->brand_id, null, [
+            'type' => $entry->type->value,
+            'slug' => $entry->slug,
+            'notify' => $entry->notify_on_publish,
+            'announced' => $announces,
+        ]));
+
+        if (! $announces) {
             return;
         }
 

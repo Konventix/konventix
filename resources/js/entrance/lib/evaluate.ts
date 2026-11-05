@@ -49,6 +49,12 @@ export type LocalState = {
     revoked: Set<string>;
     /** Admission ULIDs the feed says are already checked in, plus local accepts. */
     checkedIn: Set<string>;
+    /**
+     * Admission ULIDs of the event's crew tickets (D-CRW-01). A crew member has
+     * entry to the event, not to its programme days, so these are not held to
+     * the day calendar. Absent from a server older than #661: nobody is crew.
+     */
+    crewAdmissions?: ReadonlySet<string>;
 };
 
 export type Decision =
@@ -133,8 +139,13 @@ export function evaluateScan(
 
     // A calendar that exists but has no day for this moment is a rejection: an
     // admission is valid *on a day* (D-ADM-04). An event with no calendar at
-    // all is not day-scoped, so it passes — same rule as the server.
-    if (state.days.length > 0 && dayId === null) {
+    // all is not day-scoped, so it passes — same rule as the server. Crew is
+    // exempt, as on the server: they arrive for build-up before the doors open.
+    if (
+        state.days.length > 0 &&
+        dayId === null &&
+        !state.crewAdmissions?.has(payload.tid)
+    ) {
         return {
             accepted: false,
             admissionId: payload.tid,
@@ -171,8 +182,13 @@ export function evaluateScan(
 
     // Re-entry is a rule about coming in. RecordCheckIn skips it for 'out'; the
     // door must agree or a guest inside under once_only could not leave.
+    // Crew is exempt from the re-entry rule (D-CRW-01): a crew ticket is entry
+    // to the whole event, so a crew member may step out and come back. The door
+    // knows who is crew from the delta's `crew_admissions`; a door that has not
+    // synced since the person was added behaves as before and applies the rule.
     if (
         direction === 'in' &&
+        !state.crewAdmissions?.has(payload.tid) &&
         !admitsAgain(state.reentryPolicy, state.checkedIn.has(key))
     ) {
         return {

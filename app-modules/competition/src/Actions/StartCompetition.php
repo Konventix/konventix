@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -25,6 +26,7 @@ use Konventix\Competition\Seeding\SignupField;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Starts the tournament: `SignupClosed → Running` (D-CMP-15, design §4).
@@ -64,9 +66,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * under the competition's row lock, which every draw Action takes as well,
  * so a draw cannot slip in between the checks and the transition.
  */
-final class StartCompetition implements AuthorizesRows, AuthorizingAction
+final class StartCompetition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
+    use RecordsPlanning;
     use RefusesOnceAResultIsRecorded;
     use TransitionsCompetitionStatus;
 
@@ -102,6 +105,8 @@ final class StartCompetition implements AuthorizesRows, AuthorizingAction
             $this->guardDrawnFieldIsTheField($competition, $first);
 
             $competition = $this->transition($competition, CompetitionStatus::Running);
+
+            $this->recordPlanning('competition.started', (string) $competition->getKey(), $competition->brand_id, ['name' => $competition->name]);
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new CompetitionStarted(

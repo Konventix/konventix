@@ -131,7 +131,11 @@ final class CheckInFromConsole implements AuthorizesRows, AuthorizingAction
             // shows (Task 4 review M2), never "already in" / "not in".
             $day = LatestAcceptedCheckIn::day($brandId, $eventId, $at);
 
-            if (! $day->outsideEveryDay) {
+            // A crew ticket is not held to the event days (D-CRW-01, #661), so
+            // for it "in" and "out" are read on every day and stay refused.
+            // Crew are also exempt from the event's re-entry rule, which the
+            // core applies (not this guard): out then in again is accepted.
+            if (! $day->outsideEveryDay || $locked->registration_id === null) {
                 $lastDirection = LatestAcceptedCheckIn::direction($brandId, $locked->id, $day->dayId);
 
                 if ($direction === 'in' && $lastDirection === 'in') {

@@ -356,6 +356,8 @@
     "Filter crew": "Crew filtern",
     "Nobody on the crew list matches.": "Niemand auf der Crew-Liste passt.",
     "Someone else": "Jemand anderes",
+    "Names typed before": "Früher getippte Namen",
+    "Forget :name": ":name vergessen",
     "Type a name": "Name eintippen",
     "Name tag: :name": "Namensschild: :name",
     "Event check — :label": "Veranstaltungs-Prüfung — :label",
@@ -586,5 +588,7 @@
     "Choose one of the offered idle times.": "Wähle eine der angebotenen Leerlaufzeiten.",
     "Enter a new PIN or remove the PIN, not both.": "Gib eine neue PIN ein oder entferne die PIN, nicht beides.",
     "The PIN must be :min to :max digits.": "Die PIN muss aus :min bis :max Ziffern bestehen.",
-    "PIN lock saved. The door applies it with its next sync.": "PIN-Sperre gespeichert. Der Einlass übernimmt sie bei der nächsten Synchronisierung."
+    "PIN lock saved. The door applies it with its next sync.": "PIN-Sperre gespeichert. Der Einlass übernimmt sie bei der nächsten Synchronisierung.",
+    "Crew ticket of the same event": "Crew-Ticket derselben Veranstaltung",
+    "Both accounts were crew of the event; the surviving account keeps one ticket and the other was revoked.": "Beide Konten gehörten zur Crew der Veranstaltung; das verbleibende Konto behält ein Ticket, das andere wurde widerrufen."
 }

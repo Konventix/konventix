@@ -134,8 +134,8 @@ it('counts checked-in against issued guest tickets, leaving out crew, revoked an
     Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
     Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
     $rejected = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Issued]);
-    // Not guests' tickets: a crew admission (assignment_id), a revoked one.
-    $crew = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned, 'assignment_id' => (string) Str::ulid()]);
+    // Not guests' tickets: a crew admission (no registration), a revoked one.
+    $crew = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Assigned, 'registration_id' => null]);
     $revoked = Admission::factory()->create(['event_id' => $eventId, 'state' => AdmissionState::Revoked]);
     $other = Admission::factory()->create(['event_id' => (string) Str::ulid(), 'state' => AdmissionState::Assigned]);
 

@@ -46,6 +46,16 @@ class Team extends Model
     }
 
     /**
+     * The crew matrix cells of this team (#661): who is in it.
+     *
+     * @return HasMany<CrewTeamMembership, $this>
+     */
+    public function crewCells(): HasMany
+    {
+        return $this->hasMany(CrewTeamMembership::class);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

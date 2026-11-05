@@ -20,8 +20,10 @@ import { store, update } from '@/routes/admin/events/staffing/shifts';
 import {
     composeWindow,
     dayLabel,
+    formatNightEnd,
     newRole,
     shiftBody,
+    suggestShiftDay,
     wallClockTime,
 } from '../../lib/roster';
 import type { EditableRole } from '../../lib/roster';
@@ -42,13 +44,27 @@ type Shift = Konventix.Staffing.Data.RosterShiftData;
  *
  * The roles list is `manage-shift-roles`' (spec §5): without it the stored
  * roles show read-only and go back unchanged, and a new shift has none.
+ * There is no badge-role field: every crew ticket is `crew` (#661), so a new
+ * role sends that and a stored one sends back what it had.
+ *
+ * A new shift opens with the likely day already chosen (#668): the day the
+ * roster shows, else the team's first free day, else the last one. It follows
+ * the team while nobody has touched the day, and never replaces a day the
+ * person picked.
  */
-const props = defineProps<{
-    open: boolean;
-    /** Null creates a shift. */
-    shift: Shift | null;
-    roster: Konventix.Staffing.Data.RosterData;
-}>();
+const props = withDefaults(
+    defineProps<{
+        open: boolean;
+        /** Null creates a shift. */
+        shift: Shift | null;
+        roster: Konventix.Staffing.Data.RosterData;
+        /** The roster's day filter: the day it is showing, if it shows one. */
+        shownDayId?: string | null;
+        /** The roster's team filter. */
+        shownTeamId?: string | null;
+    }>(),
+    { shownDayId: null, shownTeamId: null },
+);
 
 const emit = defineEmits<{ 'update:open': [boolean] }>();
 
@@ -72,6 +88,9 @@ const form = useForm<{
 
 useUnsavedChanges(() => props.open && form.isDirty);
 
+/** Set once the person picks a day: from then on no suggestion replaces it. */
+const dayChosen = ref(false);
+
 const canEditRoles = computed(() => props.roster.can.manageShiftRoles);
 const formRoot = ref<HTMLFormElement | null>(null);
 const conflict = ref<string | null>(null);
@@ -88,14 +107,50 @@ const fields = computed(() => ({
     endTime: useFormField('endTime', { scope: scope.value, hint: true }),
 }));
 
-function seed(shift: Shift | null): void {
-    const tz = props.roster.event.timezone;
+/** Where a shift that runs past midnight ends: the result, not the rule. */
+const nightEnd = computed(() =>
+    formatNightEnd(
+        props.roster.event.days.find((d) => d.dayId === form.day)?.date ?? '',
+        form.startTime,
+        form.endTime,
+        props.roster.event.timezone,
+    ),
+);
+
+function suggestedDay(teamId: string): string {
+    return suggestShiftDay({
+        days: props.roster.event.days,
+        shifts: props.roster.shifts,
+        teamId,
+        shownDayId: props.shownDayId,
+    });
+}
+
+function teamFor(shift: Shift | null): string {
+    if (shift !== null) {
+        return shift.teamId;
+    }
+
     const teams = props.roster.teams;
 
+    if (teams.length === 1) {
+        return teams[0].id;
+    }
+
+    return teams.some((team) => team.id === props.shownTeamId)
+        ? (props.shownTeamId ?? '')
+        : '';
+}
+
+function seed(shift: Shift | null): void {
+    const tz = props.roster.event.timezone;
+    const teamId = teamFor(shift);
+
+    dayChosen.value = false;
     form.defaults({
-        teamId: shift?.teamId ?? (teams.length === 1 ? teams[0].id : ''),
+        teamId,
         title: shift?.title ?? '',
-        day: shift?.dayId ?? '',
+        day: shift === null ? suggestedDay(teamId) : (shift.dayId ?? ''),
         startTime: shift ? wallClockTime(shift.startsAt, tz) : '',
         endTime: shift ? wallClockTime(shift.endsAt, tz) : '',
         roles: shift
@@ -126,6 +181,16 @@ watch(
         }
     },
     { immediate: true },
+);
+
+// A team picked after the dialog opened can have a different first free day.
+watch(
+    () => form.teamId,
+    (teamId) => {
+        if (props.open && props.shift === null && !dayChosen.value) {
+            form.day = suggestedDay(teamId);
+        }
+    },
 );
 
 /** After a version conflict: the fresh shift, or close when a filter hid it. */
@@ -160,6 +225,13 @@ function submit(): void {
 
     actingShift.value = null;
     conflict.value = null;
+
+    // The row a new shift starts with is an example, not an entry: one left
+    // blank is dropped here rather than refused by the server. Dropped from
+    // the form itself, so the indexes of any refusal still match its rows.
+    form.roles = form.roles.filter(
+        (role) => role.id !== null || role.name.trim() !== '',
+    );
 
     const span = composeWindow(
         day.date,
@@ -236,7 +308,7 @@ function submit(): void {
                     {{ conflict ?? errors.shift }}
                 </p>
 
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid items-start gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label :for="fields.teamId.id">{{ $t('Team') }}</Label>
                         <NativeSelect
@@ -273,12 +345,13 @@ function submit(): void {
                     </div>
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-3">
+                <div class="grid items-start gap-4 sm:grid-cols-3">
                     <div class="grid gap-2">
                         <Label :for="fields.day.id">{{ $t('Day') }}</Label>
                         <NativeSelect
                             v-model="form.day"
                             v-bind="fields.day.inputAttrs(errors.day)"
+                            @change="dayChosen = true"
                         >
                             <option value="" disabled>
                                 {{ $t('Choose a day') }}
@@ -323,34 +396,26 @@ function submit(): void {
                             type="time"
                             step="900"
                         />
-                        <p
-                            :id="fields.endTime.hintId"
-                            class="text-xs text-text-muted"
-                        >
-                            {{
-                                $t(
-                                    'An end before the start ends the next morning.',
-                                )
-                            }}
-                        </p>
                         <InputError
                             :id="fields.endTime.errorId"
                             :message="errors.endsAt"
                         />
                     </div>
                 </div>
+                <p
+                    v-show="nightEnd !== null"
+                    :id="fields.endTime.hintId"
+                    class="-mt-2 text-sm text-text-muted"
+                    data-test="shift-night-end"
+                >
+                    {{ $t('Ends :moment.', { moment: nightEnd ?? '' }) }}
+                </p>
 
                 <div v-if="!canEditRoles" class="flex flex-col gap-2">
                     <h3 class="text-sm font-medium">{{ $t('Roles') }}</h3>
                     <ul v-if="form.roles.length > 0" class="text-sm">
                         <li v-for="role in form.roles" :key="role.key">
-                            {{ role.name }} ·
-                            {{
-                                $t('badge role :role', {
-                                    role: role.admissionRole,
-                                })
-                            }}
-                            · ×{{ role.requiredHeadcount }}
+                            {{ role.name }} · ×{{ role.requiredHeadcount }}
                         </li>
                     </ul>
                     <p v-else class="text-sm text-text-muted">

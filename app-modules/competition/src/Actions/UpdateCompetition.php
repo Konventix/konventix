@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
@@ -25,6 +26,7 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Edits a competition and its first stage (design §7.1, §9).
@@ -49,11 +51,12 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * moving emit `CompetitionDetailsChanged` (#332) — for a draft too since 0.23.4,
  * because Sponsoring keeps a copy of every competition (R1).
  */
-final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
+final class UpdateCompetition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsCompetitionIdentity;
     use LocksEntryTickets;
+    use RecordsPlanning;
 
     public function __construct(
         private readonly EnsureStagePlan $plans,
@@ -112,6 +115,8 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction
             ])->save();
 
             $this->syncFirstStage($competition, $data);
+
+            $this->recordPlanning('competition.updated', (string) $competition->getKey(), $competition->brand_id, ['event_id' => $competition->event_id, 'name' => $competition->name, 'slug' => $competition->slug]);
 
             $moved = $previousStartsAt !== $startsAt?->toIso8601String();
             $announced = $competition->status !== CompetitionStatus::Draft;

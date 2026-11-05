@@ -16,6 +16,7 @@ use Konventix\Event\Actions\ConcludeEvent;
 use Konventix\Event\Actions\CreateEvent;
 use Konventix\Event\Actions\PublishEvent;
 use Konventix\Event\Actions\StartEvent;
+use Konventix\Event\Actions\UndoStartEvent;
 use Konventix\Event\Actions\UnpublishEvent;
 use Konventix\Event\Actions\UpdateEventDetails;
 use Konventix\Event\Data\EventData;
@@ -67,6 +68,7 @@ class EventAdminController
         'publish' => PublishEvent::class,
         'unpublish' => UnpublishEvent::class,
         'start' => StartEvent::class,
+        'undo-start' => UndoStartEvent::class,
         'conclude' => ConcludeEvent::class,
         'cancel' => CancelEvent::class,
         'archive' => ArchiveEvent::class,
@@ -335,7 +337,7 @@ class EventAdminController
             'draft' => ['announce', 'publish', 'cancel'],
             'announced' => ['publish', ...$concludeOnceEnded, 'cancel'],
             'published' => ['start', ...$concludeOnceEnded, 'unpublish', 'cancel'],
-            'running' => ['conclude', 'cancel'],
+            'running' => ['undo-start', 'conclude', 'cancel'],
             'concluded', 'cancelled' => ['archive'],
             default => [],
         };

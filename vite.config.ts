@@ -6,6 +6,7 @@ import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { defineConfig } from 'vite';
 import { type ManifestOptions, VitePWA } from 'vite-plugin-pwa';
+import { shellGuard } from './resources/js/entrance/lib/shellGuard';
 import { vueWithQueuedRenders } from './resources/js/lib/ssrFramework';
 import entrancePrecache from './resources/js/entrance/precache.json' with { type: 'json' };
 import entranceManifest from './resources/js/entrance/webmanifest.json' with { type: 'json' };
@@ -196,6 +197,11 @@ export default defineConfig({
                         options: {
                             cacheName: 'entrance-shell',
                             networkTimeoutSeconds: 3,
+                            // An error page or a foreign page is not "the
+                            // network answered": the saved shell stays, and
+                            // only a genuine shell is saved (#669,
+                            // lib/shellGuard.ts).
+                            plugins: [shellGuard],
                         },
                     },
                     {

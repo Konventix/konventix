@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Data\TrackData;
 use Konventix\Agenda\Enums\Permission;
+use Konventix\Agenda\Events\AgendaActionRecorded;
 use Konventix\Agenda\Models\Track;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Replaces an event's whole track set with the one the editor posted
@@ -56,7 +58,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *
  * @see SaveLocations for the same shape applied to places.
  */
-final class SaveTracks implements AuthorizesRows, AuthorizingAction
+final class SaveTracks implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -114,6 +116,8 @@ final class SaveTracks implements AuthorizesRows, AuthorizingAction
                 ])->save();
             }
         });
+
+        AgendaActionRecorded::dispatch('agenda.tracks-saved', $eventId, $brandId, ['event_id' => $eventId, 'count' => count($tracks)]);
     }
 
     /**

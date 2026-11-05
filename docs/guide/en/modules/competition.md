@@ -59,6 +59,17 @@ Once the lobbies are drawn, drivers per race, races, result unit and lobby mode 
 - **Swiss** can be chosen but generates only the first round; the interface does not pair later rounds yet. Do not plan a real tournament day on it.
 - **Cancel competition** leaves the page online, marked as called off, and cannot be undone.
 
+## Planning by script or with Claude
+
+The token API (`/v1`) and the Claude connection can plan competitions: list, create and change disciplines; list, read, create and change competitions (settings and first stage); publish, take back to a draft and cancel; read and replace the prizes; add and remove stages, replace a stage's plan and enter, change and delete the board's pauses; close signup, reopen it and start a competition. A token or a person needs the Competition roles, exactly as in the console: `competition.view-competitions` to read, `competition.manage-competitions` for competitions, stages and the moves above, `competition.manage-schedule` for plans and pauses, `competition.manage-disciplines` for disciplines (listing them also works with `competition.manage-competitions`, so a competition can be created without it). The tournament desk (results, brackets, call to play), entrants, check-in and finishing a competition are not offered.
+
+- **Publish** puts the page on the public pages and into the programme; **cancel** is final and also works on a running competition: the page stays, marked as cancelled, the programme strikes it, the chat room closes, players' ticket locks end and announced matches are called off. Entrants stay on record. **Nobody is mailed** by either call.
+- **Close signup** and **start** mail nobody and withdraw nobody (incomplete teams wait for you). **Reopen signup** can mail: if the close date is less than 24 hours away and the "signup closes soon" reminder was not sent before, the captains of incomplete teams and interested players without a team get it within a minute. Start is final; reopening is refused over a drawn bracket.
+- Saving prizes replaces the whole list: prizes that are not sent are removed. The same goes for a stage's plan: what is not sent is cleared.
+- Only the last stage can be removed, and only while it is not drawn; entrants and drawn brackets are never touched by a stage or plan change. A pause that comes from the programme cannot be changed here. Plans and pauses move the end time the public programme shows.
+- Every write is in the audit log; with `dryRun` it is tried and rolled back, and nothing is saved, announced or recorded.
+- A read shows how many entrants a competition has, never who they are.
+
 ## Try it on the demo brand
 
 - **Demo-LAN Vorverkauf**: pre-signup for the **CS2 5on5 Cup** is open (with a ticket only) and **David Demo** is already in. **Rocket League 2on2** is collecting interest (only someone with a ticket can register interest), the **Zeitrennen** is still a **Draft**. There are prizes, one is provided by Hexatech.

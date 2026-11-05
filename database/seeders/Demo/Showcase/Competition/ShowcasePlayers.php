@@ -73,7 +73,7 @@ final class ShowcasePlayers
             ->where('event_id', $event->getKey())
             ->whereNotNull('holder_user_id')
             ->whereColumn('holder_user_id', 'buyer_user_id')
-            ->whereNull('assignment_id')
+            ->whereNotNull('registration_id')
             ->whereIn('state', [AdmissionState::Issued, AdmissionState::Assigned])
             ->distinct()
             ->pluck('holder_user_id')

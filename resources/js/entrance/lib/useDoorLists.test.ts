@@ -213,3 +213,83 @@ describe('useDoorLists name tag', () => {
         expect(lists.crewKnown.value).toBe(false);
     });
 });
+
+describe('useDoorLists saved names (#671)', () => {
+    it('reads valid stored names back and drops the rest', async () => {
+        const { session, handlers } = stubSession();
+        const lists = useDoorLists(session);
+        storedState({ saved_names: ['Kim', 7, '', 'kim', 'Adam'] });
+
+        await handlers.hydrate[0]();
+
+        expect(lists.savedNames.value).toEqual(['Kim', 'Adam']);
+    });
+
+    it('remembers a free-text name only on a confirm that asks for it', async () => {
+        const { session } = stubSession();
+        const lists = useDoorLists(session);
+
+        await lists.confirmNameTag({ user_id: null, label: 'Guest' });
+        expect(lists.savedNames.value).toEqual([]);
+        expect(store.putState).not.toHaveBeenCalledWith(
+            'saved_names',
+            expect.anything(),
+        );
+
+        await lists.confirmNameTag({ user_id: null, label: 'Guest' }, true);
+        expect(lists.savedNames.value).toEqual(['Guest']);
+        expect(store.putState).toHaveBeenCalledWith('saved_names', ['Guest']);
+    });
+
+    it('never remembers a crew tag', async () => {
+        const { session } = stubSession();
+        const lists = useDoorLists(session);
+
+        await lists.confirmNameTag(crewTag(kim), true);
+
+        expect(lists.savedNames.value).toEqual([]);
+    });
+
+    it('forgets one name without touching the current name tag', async () => {
+        const { session } = stubSession();
+        const lists = useDoorLists(session);
+
+        await lists.confirmNameTag({ user_id: null, label: 'Guest' }, true);
+        await lists.confirmNameTag({ user_id: null, label: 'Other' }, true);
+        await lists.removeSavedName('guest');
+
+        expect(lists.savedNames.value).toEqual(['Other']);
+        expect(lists.nameTag.value).toEqual({ user_id: null, label: 'Other' });
+        expect(store.putState).toHaveBeenLastCalledWith('saved_names', [
+            'Other',
+        ]);
+    });
+
+    it('is emptied by a reset', async () => {
+        const { session, handlers } = stubSession();
+        const lists = useDoorLists(session);
+
+        await lists.confirmNameTag({ user_id: null, label: 'Guest' }, true);
+        handlers.reset[0]();
+
+        expect(lists.savedNames.value).toEqual([]);
+    });
+
+    it('takes the names back from disk when a wipe overtakes the write', async () => {
+        const { session, generation } = stubSession();
+        const lists = useDoorLists(session);
+        vi.mocked(store.putState).mockImplementation(async () => {
+            generation.bump();
+
+            return 'k';
+        });
+
+        await lists.confirmNameTag({ user_id: null, label: 'Guest' }, true);
+
+        expect(store.deleteState).toHaveBeenCalledWith('name_tag');
+        expect(store.putState).not.toHaveBeenCalledWith(
+            'saved_names',
+            expect.anything(),
+        );
+    });
+});

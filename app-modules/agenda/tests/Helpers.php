@@ -16,10 +16,13 @@ use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Prometheus\CollectorRegistry;
+use Prometheus\RenderTextFormat;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -220,4 +223,62 @@ function agendaAssertDenied(string $action, mixed ...$arguments): void
     expect($audit)->not->toBeNull()
         ->and($audit->actor_type)->toBe('user')
         ->and(json_decode((string) $audit->context, true)['capability'])->toBe($action::capability()->value);
+}
+
+/**
+ * A token API world for Agenda (#662): an operator with an API host and a token
+ * holding `$permissions` (`agenda.manage-agenda` by default), the brand `sxlan`
+ * with the module on and a published event of it. Helper names are prefixed
+ * `agendaApi`: Pest helpers are process-global (.ai/rules/tests.md).
+ *
+ * @param  list<string>|null  $permissions
+ * @return array{secret: string, brand: Brand, event: Event}
+ */
+function agendaApiWorld(?array $permissions = null): array
+{
+    [$operator, , $secret] = apiTokenFor($permissions ?? [AgendaPermission::ManageAgenda->value]);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    app(BrandContext::class)->set($brand);
+    test()->activateModule('agenda', $brand);
+
+    return ['secret' => $secret, 'brand' => $brand, 'event' => agendaPublishedEvent($brand)];
+}
+
+function agendaApiPath(Event $event, string $tail, string $brand = 'sxlan'): string
+{
+    return apiUrl("brands/{$brand}/events/{$event->getKey()}/agenda/{$tail}");
+}
+
+/**
+ * Everything a programme write could touch, as one comparable value: the
+ * Agenda tables, Competition's projected pauses, the `agenda.*` audit entries
+ * and the published counter. A dry run must leave it as it was.
+ *
+ * @return array<string, mixed>
+ */
+function agendaApiSnapshot(): array
+{
+    $snapshot = [];
+
+    foreach (['agenda_tracks', 'agenda_locations', 'agenda_items', 'agenda_competition_entries', 'competition_pauses'] as $table) {
+        $snapshot[$table] = DB::table($table)->orderBy('id')->get()->toJson();
+    }
+
+    $snapshot['audit'] = DB::table('audit_log_entries')->where('action', 'like', 'agenda.%')->pluck('action')->all();
+    $snapshot['metric'] = array_values(array_filter(
+        explode("\n", (new RenderTextFormat)->render(app(CollectorRegistry::class)->getMetricFamilySamples())),
+        static fn (string $line): bool => str_contains($line, 'agenda_items_published_total'),
+    ));
+
+    return $snapshot;
+}
+
+/**
+ * The `agenda.*` audit entries written so far, oldest first.
+ *
+ * @return list<string>
+ */
+function agendaApiAudited(): array
+{
+    return DB::table('audit_log_entries')->where('action', 'like', 'agenda.%')->orderBy('occurred_at')->orderBy('id')->pluck('action')->all();
 }

@@ -3,10 +3,15 @@ import {
     LABEL_MAX,
     crewTag,
     filterCrew,
+    filterNames,
+    forgetName,
     freeTextTag,
     isStale,
     isValidTag,
     operatorFields,
+    rememberName,
+    SAVED_NAMES_MAX,
+    sanitiseSavedNames,
     withOperator,
 } from './nameTag';
 import type { CrewMember } from './nameTag';
@@ -165,5 +170,66 @@ describe('operatorFields label cap', () => {
         });
 
         expect(Array.from(fields.operator_label ?? '')).toHaveLength(LABEL_MAX);
+    });
+});
+
+describe('saved names (#671)', () => {
+    it('puts the latest use first and keeps the latest spelling of a duplicate', () => {
+        let names = rememberName([], 'Zoë Zander');
+        names = rememberName(names, 'Adam Aal');
+        names = rememberName(names, 'zoe  zander');
+
+        expect(names).toEqual(['zoe zander', 'Adam Aal']);
+    });
+
+    it('keeps at most 20, dropping the oldest', () => {
+        let names: string[] = [];
+
+        for (let i = 0; i < 25; i++) {
+            names = rememberName(names, `Name ${i}`);
+        }
+
+        expect(names).toHaveLength(SAVED_NAMES_MAX);
+        expect(names[0]).toBe('Name 24');
+        expect(names).not.toContain('Name 4');
+    });
+
+    it('ignores blank input and caps a long name like a typed tag', () => {
+        expect(rememberName(['Kim'], '   ')).toEqual(['Kim']);
+        expect(Array.from(rememberName([], 'x'.repeat(100))[0])).toHaveLength(
+            LABEL_MAX,
+        );
+    });
+
+    it('forgets by key, ignoring case and accents', () => {
+        expect(forgetName(['Zoë', 'Kim'], 'ZOE')).toEqual(['Kim']);
+    });
+
+    it('reads back only well-formed, distinct labels, capped', () => {
+        const stored = [
+            'Kim',
+            'kim',
+            '',
+            '   ',
+            42,
+            null,
+            { label: 'x' },
+            'x'.repeat(LABEL_MAX + 1),
+            ' Adam ',
+        ];
+
+        expect(sanitiseSavedNames(stored)).toEqual(['Kim', 'Adam']);
+        expect(sanitiseSavedNames('Kim')).toEqual([]);
+        expect(sanitiseSavedNames(undefined)).toEqual([]);
+        expect(
+            sanitiseSavedNames(Array.from({ length: 50 }, (_, i) => `N${i}`)),
+        ).toHaveLength(SAVED_NAMES_MAX);
+    });
+
+    it('filters like the crew list: every word, case and accents ignored', () => {
+        expect(filterNames(['Zoë Zander', 'Adam Aal'], 'zoe zan')).toEqual([
+            'Zoë Zander',
+        ]);
+        expect(filterNames(['Kim'], '')).toEqual(['Kim']);
     });
 });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Http;
 
 use Illuminate\Validation\ValidationException;
+use Konventix\Staffing\Exceptions\CrewTeamHeldByShifts;
 use Konventix\Staffing\Exceptions\NotABrandMember;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\RoleNameTaken;
@@ -37,6 +38,7 @@ final class Refusals
         $message = match (true) {
             $refusal instanceof TeamNameTaken => ['name' => __('This event already has a team of that name.')],
             $refusal instanceof TeamHasShifts => ['team' => __('Delete the team\'s shifts first.')],
+            $refusal instanceof CrewTeamHeldByShifts => ['teamId' => __('This person still holds a shift of that team. Release it first.')],
             $refusal instanceof TeamGone => ['teamId' => __('That team no longer exists.')],
             $refusal instanceof ShiftOutsideEventSpan => ['startsAt' => __('The shift lies outside the event.')],
             $refusal instanceof RoleHasAssignments => ['roles' => __('A role still has people on it.')],

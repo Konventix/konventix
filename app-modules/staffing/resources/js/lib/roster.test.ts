@@ -9,10 +9,12 @@ vi.mock('laravel-vue-i18n', () => ({
 import {
     composeWindow,
     coverageTone,
+    formatNightEnd,
     formatRange,
     groupByDay,
     newRole,
     shiftBody,
+    suggestShiftDay,
     wallClockTime,
 } from './roster';
 
@@ -251,5 +253,100 @@ describe('newRole', () => {
 
         expect(new Set(keys).size).toBe(3);
         expect(newRole().id).toBeNull();
+    });
+});
+
+describe('suggestShiftDay (#668)', () => {
+    const days = [
+        { dayId: 'd3', date: '2026-11-22', label: null },
+        { dayId: 'd1', date: '2026-11-20', label: null },
+        { dayId: 'd2', date: '2026-11-21', label: null },
+    ];
+    const pick = (over: Partial<Parameters<typeof suggestShiftDay>[0]>) =>
+        suggestShiftDay({
+            days,
+            shifts: [],
+            teamId: 't',
+            shownDayId: null,
+            ...over,
+        });
+
+    it('takes the day the roster is showing', () => {
+        expect(pick({ shownDayId: 'd2' })).toBe('d2');
+    });
+
+    it('ignores a shown day the event does not have', () => {
+        expect(pick({ shownDayId: 'gone' })).toBe('d1');
+    });
+
+    it('takes the first day, by date, where the team has no shift', () => {
+        expect(
+            pick({
+                shifts: [
+                    shift({ teamId: 't', dayId: 'd1' }),
+                    shift({ teamId: 'other', dayId: 'd2' }),
+                ],
+            }),
+        ).toBe('d2');
+    });
+
+    it('does not count a cancelled shift as covering its day', () => {
+        expect(
+            pick({ shifts: [shift({ dayId: 'd1', state: 'cancelled' })] }),
+        ).toBe('d1');
+    });
+
+    it('takes the last day when the team is covered everywhere', () => {
+        expect(
+            pick({
+                shifts: ['d1', 'd2', 'd3'].map((dayId) => shift({ dayId })),
+            }),
+        ).toBe('d3');
+    });
+
+    it('takes the last day while no team is chosen', () => {
+        expect(pick({ teamId: '' })).toBe('d3');
+    });
+
+    it('suggests nothing for an event without days', () => {
+        expect(pick({ days: [], shownDayId: 'd1' })).toBe('');
+    });
+});
+
+describe('formatNightEnd (#660)', () => {
+    const berlin = 'Europe/Berlin';
+
+    it('says nothing for a shift that ends on its own day', () => {
+        expect(
+            formatNightEnd('2026-11-20', '18:00', '22:00', berlin),
+        ).toBeNull();
+    });
+
+    it('says nothing while a time or the day is missing', () => {
+        expect(formatNightEnd('', '22:00', '02:00', berlin)).toBeNull();
+        expect(formatNightEnd('2026-11-20', '', '02:00', berlin)).toBeNull();
+        expect(formatNightEnd('2026-11-20', '22:00', '', berlin)).toBeNull();
+    });
+
+    it('words the next morning\u2019s date and time on the event\u2019s clock', () => {
+        const text = formatNightEnd('2026-11-20', '22:00', '02:00', berlin);
+
+        expect(text).toContain('Saturday');
+        expect(text).toContain('21');
+        expect(text).toContain('02:00');
+    });
+
+    it('crosses a month end', () => {
+        expect(
+            formatNightEnd('2026-11-30', '22:00', '02:00', berlin),
+        ).toContain('December');
+    });
+
+    it('shows the clock that exists when the zone skips the end', () => {
+        // 02:15 does not exist in Berlin on 2026-03-29; the editor sends
+        // (and so shows) 03:15.
+        expect(
+            formatNightEnd('2026-03-28', '22:00', '02:15', berlin),
+        ).toContain('03:15');
     });
 });

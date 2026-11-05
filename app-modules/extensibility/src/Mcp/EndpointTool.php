@@ -30,6 +30,11 @@ class EndpointTool extends Tool
         protected readonly EndpointCaller $caller,
     ) {}
 
+    public function spec(): McpToolSpec
+    {
+        return $this->spec;
+    }
+
     public function name(): string
     {
         return $this->spec->name;

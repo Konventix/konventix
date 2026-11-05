@@ -61,6 +61,11 @@ export type DeltaResponse = DeviceContext & {
     door_checks?: EventDoorCheck[];
     crew?: CrewMember[];
     /**
+     * Admission ids of the event's live crew tickets (D-CRW-01): not held to
+     * the day calendar. Absent from a server older than #661.
+     */
+    crew_admissions?: string[];
+    /**
      * The door's PIN lock (#657): `null` = none, absent from a server older
      * than the lock, which then leaves the stored lock as it is.
      */

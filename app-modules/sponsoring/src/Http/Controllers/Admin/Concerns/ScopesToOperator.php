@@ -12,9 +12,8 @@ use Konventix\Sponsoring\Models\CompetitionSummary;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Providers\SponsoringServiceProvider;
-use Konventix\Sponsoring\Queries\CompetitionSummariesQuery;
-use Konventix\Sponsoring\Queries\EventSummariesQuery;
 use Konventix\Sponsoring\Queries\SponsorsQuery;
+use Konventix\Sponsoring\Support\SponsoringRows;
 
 /**
  * Keeps Sponsoring's console to the brands this console user may see
@@ -51,12 +50,7 @@ trait ScopesToOperator
      */
     private function findEventSummary(ActionDispatcher $dispatcher, string $event): EventSummary
     {
-        /** @var EventSummary|null $summary */
-        $summary = $dispatcher->query(EventSummariesQuery::class, app(ConsoleScope::class)->brandIds())
-            ->where('event_id', $event)
-            ->first();
-
-        abort_if($summary === null, 404);
+        $summary = (new SponsoringRows($dispatcher))->event(app(ConsoleScope::class)->brandIds(), $event);
 
         $this->ensureOperatorOwns($summary->brand_id);
 
@@ -71,12 +65,7 @@ trait ScopesToOperator
      */
     private function findCompetitionSummary(ActionDispatcher $dispatcher, string $competition): CompetitionSummary
     {
-        /** @var CompetitionSummary|null $summary */
-        $summary = $dispatcher->query(CompetitionSummariesQuery::class, app(ConsoleScope::class)->brandIds())
-            ->where('competition_id', $competition)
-            ->first();
-
-        abort_if($summary === null, 404);
+        $summary = (new SponsoringRows($dispatcher))->competition(app(ConsoleScope::class)->brandIds(), $competition);
 
         $this->ensureOperatorOwns($summary->brand_id);
 
@@ -85,10 +74,7 @@ trait ScopesToOperator
 
     private function findSponsor(ActionDispatcher $dispatcher, string $sponsor): Sponsor
     {
-        /** @var Sponsor|null $model */
-        $model = $dispatcher->query(SponsorsQuery::class, app(ConsoleScope::class)->brandIds())->find($sponsor);
-
-        abort_if($model === null, 404);
+        $model = (new SponsoringRows($dispatcher))->sponsor(app(ConsoleScope::class)->brandIds(), $sponsor);
 
         $this->ensureOperatorOwns($model->brand_id);
 

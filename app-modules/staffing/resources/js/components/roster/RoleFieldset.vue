@@ -10,7 +10,7 @@ import type { EditableRole } from '../../lib/roster';
 
 /**
  * The roles of a shift in the editor (design §4.2): one row per role with
- * its name, badge role and head count, add and remove. Rows are keyed by a
+ * its name and head count, add and remove. Rows are keyed by a
  * client-side key, not their position, so removing one row does not hand its
  * focus and typed text to the next. The server's refusals arrive under
  * `roles` and `roles.{index}.{field}`; the parent passes them in.
@@ -43,10 +43,17 @@ function removeRole(index: number): void {
         <legend class="mb-2 text-sm font-medium">
             {{ $t('Roles') }}
         </legend>
+        <p class="text-sm text-text-muted">
+            {{
+                $t(
+                    'Optional: a shift can have no roles. Fill in the row, or remove it with the bin.',
+                )
+            }}
+        </p>
         <div
             v-for="(role, index) in roles"
             :key="role.key"
-            class="grid items-start gap-2 sm:grid-cols-[1fr_1fr_6rem_auto]"
+            class="grid items-start gap-2 sm:grid-cols-[1fr_6rem_auto]"
         >
             <div class="grid gap-1">
                 <Label :for="roleField(index, 'name').id">
@@ -60,28 +67,11 @@ function removeRole(index: number): void {
                         )
                     "
                     maxlength="80"
+                    :placeholder="$t('e.g. Door scanner')"
                 />
                 <InputError
                     :id="roleField(index, 'name').errorId"
                     :message="errors[`roles.${index}.name`]"
-                />
-            </div>
-            <div class="grid gap-1">
-                <Label :for="roleField(index, 'admissionRole').id">
-                    {{ $t('Badge role') }}
-                </Label>
-                <Input
-                    v-model="role.admissionRole"
-                    v-bind="
-                        roleField(index, 'admissionRole').inputAttrs(
-                            errors[`roles.${index}.admissionRole`],
-                        )
-                    "
-                    maxlength="40"
-                />
-                <InputError
-                    :id="roleField(index, 'admissionRole').errorId"
-                    :message="errors[`roles.${index}.admissionRole`]"
                 />
             </div>
             <div class="grid gap-1">
@@ -108,7 +98,7 @@ function removeRole(index: number): void {
                 type="button"
                 variant="ghost"
                 size="icon"
-                class="mt-6"
+                class="mt-4.5"
                 :aria-label="
                     $t('Remove role :name', {
                         name: role.name || String(index + 1),

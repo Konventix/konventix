@@ -94,6 +94,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
     const days = ref<EventDay[]>([]);
     const reentryPolicy = ref<ReentryPolicy>('unlimited');
     const revoked = ref<Set<string>>(new Set());
+    const crewAdmissions = ref<Set<string>>(new Set());
     const checkedIn = ref<Set<string>>(new Set());
     /**
      * The document checks per admission, from the feed's `entry_conditions`
@@ -227,6 +228,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
             reentryPolicy: reentryPolicy.value,
             revoked: revoked.value,
             checkedIn: checkedIn.value,
+            crewAdmissions: crewAdmissions.value,
         };
     }
 
@@ -242,6 +244,9 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         days.value = (await getState<EventDay[]>('days')) ?? [];
         reentryPolicy.value =
             (await getState<ReentryPolicy>('reentry_policy')) ?? 'unlimited';
+        crewAdmissions.value = new Set(
+            (await getState<string[]>('crew_admissions')) ?? [],
+        );
         cursor.value = (await getState<number>('cursor')) ?? 0;
         pollSeconds.value = (await getState<number>('poll_seconds')) ?? 30;
         staleAfterSeconds.value =
@@ -301,6 +306,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         keys.value = [];
         days.value = [];
         reentryPolicy.value = 'unlimited';
+        crewAdmissions.value = new Set();
         revoked.value = new Set();
         checkedIn.value = new Set();
         conditionsByAdmission.value = new Map();
@@ -552,6 +558,11 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
             cursor.value = delta.next;
             days.value = delta.days;
             reentryPolicy.value = delta.reentry_policy;
+
+            if (delta.crew_admissions !== undefined) {
+                crewAdmissions.value = new Set(delta.crew_admissions);
+            }
+
             pollSeconds.value = delta.poll_seconds;
             staleAfterSeconds.value = delta.stale_after_seconds;
             lastSyncedAt.value = new Date();
@@ -564,6 +575,11 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
                 ['cursor', delta.next],
                 ['days', delta.days],
                 ['reentry_policy', delta.reentry_policy],
+                ...(delta.crew_admissions === undefined
+                    ? []
+                    : ([['crew_admissions', delta.crew_admissions]] as Array<
+                          [string, unknown]
+                      >)),
                 ['poll_seconds', delta.poll_seconds],
                 ['stale_after_seconds', delta.stale_after_seconds],
                 ['last_synced_at', lastSyncedAt.value.toISOString()],
@@ -789,6 +805,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         keys,
         days,
         reentryPolicy,
+        crewAdmissions,
         revoked,
         checkedIn,
         conditionsByAdmission,

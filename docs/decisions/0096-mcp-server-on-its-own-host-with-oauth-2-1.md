@@ -208,6 +208,44 @@ Where there was a choice, the stricter option was taken.
 - **Per-brand grants.** A grant today covers every brand where the person holds
   a role.
 
+## Amendment 2026-11-05: each person is listed only the tools they may use (#667)
+
+The list had grown from 51 tools to 66, and was to reach about 110 and 170, with
+no filtering. Measured through the real server for an operator-level person: 912
+bytes per tool, 60 KB for 66 tools, about 15,000 to 20,000 tokens (JSON at 4 to 3
+characters per token), so 100 KB and 155 KB at 110 and 170 tools. A person with a
+narrow role was listed 10 tools in 6 KB.
+
+- **Filtering only shortens the list.** `tools/list` is answered by
+  `ListVisibleTools` over `ToolVisibility`; a call is never filtered and keeps
+  the endpoint's own authorization and its `forbidden` answer. `laravel/mcp`'s
+  `shouldRegister()` was not used: it also runs on `tools/call`, where a hidden
+  tool would answer "Tool not found" and every call would evaluate the filter
+  for all tools.
+- **Read per call, like the rights.** Roles are read at each list (the permission
+  cache is dropped first, as `ResolveMcpScope` does), so a removed role is gone
+  from the next list. A person with no role at all is listed nothing; every call of
+  theirs is refused anyway.
+- **Which brand.** An operator-level person is judged on their operator-scope roles
+  and may name any brand of the operator. A brand-scoped person is listed a tool if
+  any brand they can enter grants it, judged with that brand's own roles, because
+  the brand arrives only in the call.
+- **Module activation per brand.** A tool of a gateable module is hidden only when
+  the module is off for every brand the person could name with that capability, the
+  one case where the call's brand cannot change the answer. On for one brand
+  is enough to list it. With no brand to ask about, the tool stays.
+- **Capabilities are derived, not listed.** `ToolCapabilities` reads them off the
+  endpoint's controller: the `AuthorizingAction`s it dispatches (else its `Query`s),
+  each with its `capability()`; a person holding any one is listed the tool, since
+  the call checks all of them. `McpToolSpec::$capabilities` is `null` (derive) by
+  default; `[]` means "no capability needed" (`list_brands`, `whoami`), a list
+  overrides. A tool whose controller hides its dispatches from the scan and says
+  nothing fails `McpToolCoverageTest`, so the list never silently widens.
+- **Grouping is not needed yet.** 155 KB at 170 tools is large for clients that load
+  every definition, but the list stays one page under the 200 limit and most people
+  are listed far fewer. Revisit when the measured size per operator-level person
+  passes about 100 KB or the tool count approaches 200.
+
 ## Consequences
 
 - A new `/v1` endpoint needs a tool (or a stated exemption) the same day; the

@@ -42,7 +42,7 @@ it('checks a searched guest in as an ordinary device row and answers the verdict
     // The name tag is resolved like on a scan (Task 3.3's `OperatorAttribution`):
     // the id is stored only for crew of this event.
     $crew = ticketPerson();
-    app(IssueCrewAdmission::class)->handle('asg-device-1', $lane['eventId'], $brand->id, $crew->id, 'crew');
+    app(IssueCrewAdmission::class)->handle($lane['eventId'], $brand->id, $crew->id, 'crew');
     $operatorId = $crew->id;
     Event::fake([AdmissionCheckedIn::class]);
 

@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Enums\Permission;
@@ -17,6 +18,7 @@ use Konventix\Competition\Models\StagePlan;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Removes a stage while it is undrawn (board design §9.3). The first stage
@@ -29,10 +31,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * 3, M3). Takes the competition lock first, the order every other writer
  * uses (`GuardsCompetitionLifecycle`), before locking the stage itself.
  */
-final class RemoveStage implements AuthorizesRows, AuthorizingAction
+final class RemoveStage implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsCompetitionLifecycle;
+    use RecordsPlanning;
 
     public static function capability(): BackedEnum
     {
@@ -78,6 +81,8 @@ final class RemoveStage implements AuthorizesRows, AuthorizingAction
             StagePlan::withoutBrandScope()->where('stage_id', $locked->id)->delete();
 
             $locked->delete();
+
+            $this->recordPlanning('competition.stage-removed', (string) $locked->getKey(), $locked->brand_id, ['competition_id' => $locked->competition_id, 'name' => $locked->name]);
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new BoardInputChanged($competition->brand_id, $competition->event_id));
