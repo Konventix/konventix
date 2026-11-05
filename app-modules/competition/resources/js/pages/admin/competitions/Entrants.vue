@@ -18,6 +18,8 @@ import {
     fill as fillEntrant,
     withdraw as withdrawEntrant,
 } from '@/routes/admin/entrants';
+import { mayAddEntry } from '../../../components/admin/addEntry';
+import AddEntryPanel from '../../../components/admin/AddEntryPanel.vue';
 import TeamRosterEditor from '../../../components/admin/TeamRosterEditor.vue';
 import {
     entrantStateLabel,
@@ -39,7 +41,8 @@ import {
  *
  * With `ManageEntrants` every roster opens into the organizer's powers of
  * §5.2 — rename, add a player found by search, remove, move
- * (`TeamRosterEditor`); a refusal comes back as an error on `entrant`.
+ * (`TeamRosterEditor`); a refusal comes back as an error on `entrant`. Above
+ * the lists, "Add an entry" enters a person who has none (`AddEntryPanel`, #680).
  *
  * Names come from `ParticipantProfile` on the server. Console copy is
  * English.
@@ -245,6 +248,13 @@ function regenerate(entrant: EntrantRow): void {
                 {{ $t('Check-in desk') }}
             </Link>
         </p>
+
+        <AddEntryPanel
+            v-if="props.canManage && mayAddEntry(props.competition.status)"
+            :competition-id="props.competition.id"
+            :team-size="props.competition.teamSize"
+            :people="props.people ?? []"
+        />
 
         <InputError :message="refusal" role="alert" />
 

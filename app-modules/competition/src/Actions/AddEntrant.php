@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\Competition\Actions;
+
+use BackedEnum;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\MaintainsTeamRoster;
+use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
+use Konventix\Competition\Actions\Concerns\RegistersEntrants;
+use Konventix\Competition\Data\EntrantNoticeData;
+use Konventix\Competition\Enums\CompetitionStatus;
+use Konventix\Competition\Enums\EntrantState;
+use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Exceptions\CompetitionEntryException;
+use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Competition\Models\Stage;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AuthorizesRows;
+use Konventix\Platform\Authorization\AuthorizingAction;
+
+/**
+ * An organizer creates an entry for a person (#680, `ManageEntrants`): the
+ * desk's version of "enter a team", for the player who stands in front of it
+ * with a ticket and no account habit, and the only way to put somebody into a
+ * solo or F1 tournament, where `AddTeamMember` has no team to add them to.
+ *
+ * **A shortcut past the window, not past the eligibility** (as `AddTeamMember`
+ * is one past the code). Every rule of `EnterCompetition` holds because it is
+ * the same code (`RegistersEntrants`, `MaintainsTeamRoster`): a ticket in the
+ * person's own name (D-CMP-40), one live entry per competition (D-CMP-48), the
+ * linked account where the discipline requires one (§5.6), the ticket lock
+ * (D-CMP-37, D-CMP-39), the participant limit and the announcement the board,
+ * Agenda and Resources follow. The window is the one thing that differs: the
+ * desk may add while the competition is `Published` — before the window
+ * opens, inside it, or after it ran out — and while its signup is closed
+ * (D-CMP-42's "after the close only the organizer adds"), as long as no stage
+ * is drawn. A draft, a running, finished or cancelled competition refuses,
+ * and so does a drawn bracket. A full field refuses exactly as self-service
+ * does (D-CMP-38: no waiting list); an organizer who wants one more raises
+ * the limit first.
+ *
+ * **Shape of the entry.** A solo tournament gets a team of one with the
+ * person as captain, as self-service creates it (D-CMP-13); the entry stands
+ * at once. A team tournament gets a new team the person captains, named by the
+ * organizer because a captain's own form asks for one; it is `incomplete`
+ * until its roster fills (§5.4), by "Add a player" or the invite code. The
+ * solo name may stay empty and is then the person's handle, which is what the
+ * showcase seed does too — a team's name is public (D-CMP-50), so never the
+ * real name. A taken name comes back as a field error on `name`.
+ *
+ * **The person is told** (`competition.entry-confirmed`, after the commit):
+ * nobody ends up in a tournament without knowing. Unlike self-service this is
+ * sent for an incomplete team too, because the captain did not ask for it.
+ *
+ * Audited as `competition.entry-created`, subject the entrant, naming the
+ * organizer as the ambient actor; a refusal leaves no entry, no notice and no
+ * audit row.
+ *
+ * Reached through the dispatcher (ADR-0015 step 4); the capability and the console row rule are `capability()` and `authorize()`.
+ */
+final class AddEntrant implements AuthorizesRows, AuthorizingAction
+{
+    use ChecksConsoleBrand;
+    use MaintainsTeamRoster;
+    use NotifiesRosterMembers;
+    use RecordsPlanning;
+    use RegistersEntrants;
+
+    public static function capability(): BackedEnum
+    {
+        return Permission::ManageEntrants;
+    }
+
+    /**
+     * The console row rule (ADR-0015 step 4, §5.1): the competition's brand
+     * inside the console scope with Competition on (`ChecksConsoleBrand`); a
+     * system actor passes.
+     */
+    public function authorize(Actor $actor, mixed ...$arguments): bool
+    {
+        return $this->mayActOnRows($actor, $arguments);
+    }
+
+    /**
+     * @param  string|null  $teamName  what the team is called; empty for a solo contest means the person's handle
+     */
+    public function handle(Competition $competition, string $userId, ?string $teamName = null): Entrant
+    {
+        return DB::transaction(function () use ($competition, $userId, $teamName): Entrant {
+            // Under the row lock the draw Actions take too, so a draw cannot
+            // land between the check below and the entry.
+            /** @var Competition $locked */
+            $locked = Competition::withoutBrandScope()->whereKey($competition->getKey())->lockForUpdate()->firstOrFail();
+
+            if (! in_array($locked->status, [CompetitionStatus::Published, CompetitionStatus::SignupClosed], true)) {
+                throw CompetitionEntryException::entryNotOpenToTheDesk((string) $locked->getKey(), $locked->status->value);
+            }
+
+            $drawn = Stage::withoutBrandScope()
+                ->where('brand_id', $locked->brand_id)
+                ->where('competition_id', $locked->getKey())
+                ->whereNotNull('generated_at')
+                ->exists();
+
+            if ($drawn) {
+                throw CompetitionEntryException::bracketAlreadyDrawn((string) $locked->getKey());
+            }
+
+            $teamSize = $this->teamSizeFor($locked);
+
+            // The same founding as the player's own "Start team": the ticket
+            // gate, the invite code, the captain, the name clash as a field
+            // error. Rolled back with everything else if the entry refuses.
+            $team = app(CreateTeam::class)->handle(
+                $locked->brand_id,
+                $locked->event_id,
+                $this->nameFor($teamName, $teamSize, $userId),
+                $userId,
+            );
+
+            $entrant = $this->registerEntrant($locked, $team, [$userId]);
+
+            $this->recordPlanning('competition.entry-created', (string) $entrant->getKey(), $locked->brand_id, [
+                'competition_id' => (string) $locked->getKey(),
+                'competition_team_id' => (string) $team->getKey(),
+                'user_id' => $userId,
+                'state' => $entrant->state->value,
+            ]);
+
+            $this->notifyRosterAfterCommit(
+                [$userId],
+                $locked->brand_id,
+                'competition.entry-confirmed',
+                new EntrantNoticeData(
+                    competitionName: $locked->name,
+                    teamName: $team->name,
+                    detail: $entrant->state === EntrantState::Registered
+                        ? 'The organizers signed you up for this tournament.'
+                        : 'The organizers signed you up for this tournament as captain of a new team. Your team is not complete yet: add your players with its invite code.',
+                    url: $this->competitionUrl($locked->brand_id, $locked),
+                ),
+            );
+
+            return $entrant;
+        });
+    }
+
+    /**
+     * The organizer's name, else — for a team of one only — the handle. A team
+     * has no sensible default; a person without a handle (erased, or not
+     * projected yet) has none either, and a real name must not become a public
+     * team name (D-CMP-50).
+     */
+    private function nameFor(?string $typed, int $teamSize, string $userId): string
+    {
+        $typed = trim((string) $typed);
+
+        if ($typed !== '') {
+            return $typed;
+        }
+
+        $handle = $teamSize === 1 ? (ParticipantProfile::usernamesFor([$userId])[$userId] ?? null) : null;
+
+        if ($handle === null) {
+            throw ValidationException::withMessages([
+                'name' => $teamSize === 1
+                    ? __('This person has no handle to name the entry after. Type a name.')
+                    : __('Give the new team a name.'),
+            ]);
+        }
+
+        return $handle;
+    }
+}

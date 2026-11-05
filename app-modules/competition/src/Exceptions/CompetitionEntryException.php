@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Exceptions;
 
+use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\LinkedProvider;
 use RuntimeException;
 
@@ -33,6 +34,13 @@ final class CompetitionEntryException extends RuntimeException
      * cause.
      */
     private ?string $participantMessage = null;
+
+    /**
+     * The sentence for the person at the desk, in English and without a ULID
+     * or a design reference (#680). Set only on the causes an organizer's
+     * "Add an entry" can meet; every other cause reads as its message.
+     */
+    private ?string $deskMessage = null;
 
     /**
      * Set only by `linkedAccountMissing()`, so that a caller can answer that
@@ -109,6 +117,15 @@ final class CompetitionEntryException extends RuntimeException
     }
 
     /**
+     * What the organizer is told (console copy is English): a plain sentence
+     * where the cause has one, else the message.
+     */
+    public function deskMessage(): string
+    {
+        return $this->deskMessage ?? $this->getMessage();
+    }
+
+    /**
      * The one answer the join form gives to every refusal but the
      * linked-account rule (design §5.2, §5.6). It says what the possible
      * reasons are without saying which one applies, so a guessed code tells
@@ -168,7 +185,7 @@ final class CompetitionEntryException extends RuntimeException
      */
     public static function noTicketInOwnName(string $userId, string $eventId): self
     {
-        return self::refusal(
+        $exception = self::refusal(
             sprintf(
                 'User [%s] holds no admission in their own name for event [%s]; a ticket in one\'s own name '
                 .'entitles someone to enter, a registration alone does not (D-CMP-05, amended by #330 and D-CMP-40).',
@@ -177,6 +194,9 @@ final class CompetitionEntryException extends RuntimeException
             ),
             __('This needs a ticket in your own name for the event – for you and for everyone on the team.'),
         );
+        $exception->deskMessage = __('This person holds no ticket in their own name for the event.');
+
+        return $exception;
     }
 
     /**
@@ -229,7 +249,7 @@ final class CompetitionEntryException extends RuntimeException
 
     public static function competitionFull(string $competitionId, int $maxEntrants): self
     {
-        return self::refusal(
+        $exception = self::refusal(
             sprintf(
                 'Competition [%s] already holds its limit of %d entrants; an incomplete roster holds a slot '
                 .'too until it is filled or declined (design §5.4).',
@@ -238,6 +258,41 @@ final class CompetitionEntryException extends RuntimeException
             ),
             __('This tournament is full: all :max slots are taken.', ['max' => (string) $maxEntrants]),
         );
+        $exception->deskMessage = __('The competition is full: all :max slots are taken, an incomplete team included.', ['max' => (string) $maxEntrants]);
+
+        return $exception;
+    }
+
+    /**
+     * #680: the desk adds an entry while a competition is published or its
+     * signup is closed, and before a bracket is drawn. A draft has no field
+     * yet, a running or finished one has a bracket, a cancelled one has no
+     * future. Console only, so the sentence is the desk's.
+     */
+    public static function entryNotOpenToTheDesk(string $competitionId, string $status): self
+    {
+        $exception = new self(sprintf(
+            'Competition [%s] is `%s`; the desk adds an entry while it is published or its signup is closed (#680).',
+            $competitionId,
+            $status,
+        ));
+        $exception->deskMessage = __('An entry can only be added while the competition is published or its signup is closed; this one is :status.', [
+            'status' => CompetitionStatus::tryFrom($status)?->label() ?? $status,
+        ]);
+
+        return $exception;
+    }
+
+    /** #680: once any stage is drawn, the field is the bracket's; the desk resets the draw first. */
+    public static function bracketAlreadyDrawn(string $competitionId): self
+    {
+        $exception = new self(sprintf(
+            'Competition [%s] has a drawn bracket; no entry is added behind it (#680).',
+            $competitionId,
+        ));
+        $exception->deskMessage = __('The bracket is already drawn, so no entry can be added. Reset the draw first.');
+
+        return $exception;
     }
 
     public static function emptyRoster(string $teamId): self

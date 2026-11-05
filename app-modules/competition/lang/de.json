@@ -920,5 +920,20 @@
     "Places beyond the list score 0.": "Plätze hinter der Liste zählen 0.",
     "Advancing from each lobby": "Weiterkommende je Lobby",
     "Fill-ups from the best of the rest": "Auffüller aus den Besten des Rests",
-    "not started": "noch nicht gestartet"
+    "not started": "noch nicht gestartet",
+    "Add an entry": "Eintrag anlegen",
+    "Enters a person with a ticket in their own name. They are told by mail.": "Meldet eine Person mit einem Ticket auf ihren eigenen Namen an. Sie wird per Mail benachrichtigt.",
+    "Enters a person with a ticket in their own name as captain of a new team. They are told by mail and add the rest of the team with its invite code, or you add players here.": "Meldet eine Person mit einem Ticket auf ihren eigenen Namen als Captain eines neuen Teams an. Sie wird per Mail benachrichtigt und holt den Rest des Teams mit dem Einladungscode dazu, oder du fügst hier Spieler:innen hinzu.",
+    "Name of the entry (optional)": "Name des Eintrags (optional)",
+    "Left empty, the entry is named after their handle.": "Bleibt das Feld leer, trägt der Eintrag den Handle der Person als Namen.",
+    "Add entry": "Eintrag hinzufügen",
+    "Entry added; the person has been told.": "Eintrag angelegt; die Person wurde benachrichtigt.",
+    "This person has no handle to name the entry after. Type a name.": "Diese Person hat keinen Handle, nach dem der Eintrag heißen könnte. Gib einen Namen ein.",
+    "Give the new team a name.": "Gib dem neuen Team einen Namen.",
+    "The organizers signed you up for this tournament.": "Die Organisator:innen haben dich für dieses Turnier angemeldet.",
+    "The organizers signed you up for this tournament as captain of a new team. Your team is not complete yet: add your players with its invite code.": "Die Organisator:innen haben dich für dieses Turnier als Captain eines neuen Teams angemeldet. Dein Team ist noch nicht vollständig: Hol deine Spieler:innen mit dem Einladungscode dazu.",
+    "This person holds no ticket in their own name for the event.": "Diese Person hat kein Ticket auf den eigenen Namen für die Veranstaltung.",
+    "The competition is full: all :max slots are taken, an incomplete team included.": "Das Turnier ist voll: Alle :max Plätze sind vergeben, auch von unvollständigen Teams.",
+    "An entry can only be added while the competition is published or its signup is closed; this one is :status.": "Ein Eintrag lässt sich nur anlegen, solange das Turnier veröffentlicht oder die Anmeldung geschlossen ist; dieses ist: :status.",
+    "The bracket is already drawn, so no entry can be added. Reset the draw first.": "Das Bracket ist bereits ausgelost, daher lässt sich kein Eintrag mehr anlegen. Setze zuerst die Auslosung zurück."
 }

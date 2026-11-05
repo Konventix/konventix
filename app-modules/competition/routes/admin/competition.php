@@ -100,6 +100,11 @@ Route::get('/events/{event}/competition-demand', [CompetitionDemandController::c
 Route::get('/competitions/{competition}/entrants/export', [CompetitionDemandController::class, 'export'])
     ->name('admin.competitions.entrants.export');
 
+// "Add an entry" (#680): the organizer enters a person, solo or as the captain
+// of a new team. `ManageEntrants`, like every write on this page.
+Route::post('/competitions/{competition}/entrants', [EntrantAdminController::class, 'store'])
+    ->name('admin.competitions.entrants.store');
+
 Route::post('/entrants/{entrant}/fill', [EntrantAdminController::class, 'fill'])
     ->name('admin.entrants.fill');
 Route::post('/entrants/{entrant}/decline', [EntrantAdminController::class, 'decline'])

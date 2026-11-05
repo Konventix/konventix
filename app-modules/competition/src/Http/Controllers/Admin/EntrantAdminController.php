@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Competition\Actions\AddEntrant;
 use Konventix\Competition\Actions\AddTeamMember;
 use Konventix\Competition\Actions\DeclineIncompleteEntrant;
 use Konventix\Competition\Actions\DisqualifyEntrant;
@@ -61,6 +62,29 @@ class EntrantAdminController
                 ? $reader->people($model, trim($request->string('search')->toString()))
                 : []),
         ]);
+    }
+
+    /**
+     * "Add an entry" (#680): the person found by the roster editor's search,
+     * entered solo or as the captain of a new team. A taken team name is a
+     * field error on `name`; every other refusal reads as the desk's
+     * sentence on `entrant`, and nothing is written.
+     */
+    public function store(Request $request, string $competition, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $model = $this->competitionRow($dispatcher, $competition);
+
+        $validated = $request->validate([
+            'userId' => ['required', 'ulid'],
+            'name' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $this->run(
+            fn () => $dispatcher->dispatch(AddEntrant::class, $model, $validated['userId'], $validated['name'] ?? null),
+            deskWording: true,
+        );
+
+        return $this->done(__('Entry added; the person has been told.'));
     }
 
     public function fill(Request $request, string $entrant, ActionDispatcher $dispatcher): RedirectResponse
@@ -169,8 +193,9 @@ class EntrantAdminController
      * their ULIDs.
      *
      * @param  callable(): mixed  $work
+     * @param  bool  $deskWording  answer with the plain sentence of `deskMessage()` (#680)
      */
-    private function run(callable $work): void
+    private function run(callable $work, bool $deskWording = false): void
     {
         try {
             $work();
@@ -187,7 +212,7 @@ class EntrantAdminController
             }
 
             throw ValidationException::withMessages(['entrant' => $provider === null
-                ? $e->getMessage()
+                ? ($deskWording ? $e->deskMessage() : $e->getMessage())
                 : __(':names must link a :provider account first: a competition this team is entered in requires one.', [
                     'names' => implode(', ', app(ParticipantNames::class)->for($e->usersMissingTheLink())),
                     'provider' => $provider->label(),
