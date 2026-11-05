@@ -12,6 +12,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -25,6 +26,8 @@ use Konventix\Staffing\Enums\Permission as StaffingPermission;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
+use Konventix\Staffing\Models\StafferMembership;
+use Konventix\Staffing\Models\StafferProfile;
 use Konventix\Staffing\Models\Team;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -211,4 +214,59 @@ function staffingConsoleSignIn(Operator $operator, User $user, bool $resolveScop
     if ($resolveScope) {
         app(ConsoleScope::class)->resolve($operator, $user);
     }
+}
+
+/**
+ * A token API world for Staffing (#659): an operator with an API host and a
+ * token holding `$permissions` (every Staffing capability by default), the
+ * brand `sxlan` with the module on, a published event of it, and a member who
+ * can be assigned. Helper names are prefixed `staffingApi`: Pest helpers are
+ * process-global (.ai/rules/tests.md).
+ *
+ * @param  list<string>|null  $permissions
+ * @return array{secret: string, brand: Brand, event: Event, member: string}
+ */
+function staffingApiWorld(?array $permissions = null): array
+{
+    $permissions ??= array_map(static fn (StaffingPermission $case): string => $case->value, StaffingPermission::cases());
+    [$operator, , $secret] = apiTokenFor($permissions);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    app(BrandContext::class)->set($brand);
+    test()->activateModule('staffing', $brand);
+    $event = staffingPublishedEvent($brand);
+    $member = (string) Str::ulid();
+    StafferProfile::query()->create(['id' => $member, 'display_name' => 'Mia Crew', 'username' => 'mia', 'email' => 'mia@example.test']);
+    StafferMembership::query()->create(['user_id' => $member]);
+
+    return ['secret' => $secret, 'brand' => $brand, 'event' => $event, 'member' => $member];
+}
+
+function staffingApiPath(Event $event, string $tail, string $brand = 'sxlan'): string
+{
+    return apiUrl("brands/{$brand}/events/{$event->getKey()}/staffing/{$tail}");
+}
+
+/**
+ * A team with one published shift of two scanner slots, as the console would
+ * leave it, in the world's event.
+ *
+ * @return array{team: Team, shift: Shift, role: ShiftRole}
+ */
+function staffingApiPublishedShift(Event $event, bool $requiresApproval = false): array
+{
+    $summary = EventSummary::query()->where('event_id', $event->getKey())->sole();
+    $team = app(CreateTeam::class)->handle($summary, 'Door '.Str::random(4), null, $requiresApproval);
+    $shift = app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id)));
+
+    return ['team' => $team, 'shift' => $shift, 'role' => $shift->shiftRoles()->firstOrFail()];
+}
+
+/**
+ * The `staffing.*` audit entries written so far, by action.
+ *
+ * @return list<string>
+ */
+function staffingApiAudited(): array
+{
+    return DB::table('audit_log_entries')->where('action', 'like', 'staffing.%')->orderBy('occurred_at')->orderBy('id')->pluck('action')->all();
 }

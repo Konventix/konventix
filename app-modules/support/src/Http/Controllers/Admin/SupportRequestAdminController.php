@@ -15,6 +15,7 @@ use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Messaging\Notices\NoticeStates;
 use Konventix\Messaging\Notices\NoticeTimezone;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -32,6 +33,7 @@ use Konventix\Support\Data\SupportExternalReferenceInputData;
 use Konventix\Support\Data\SupportInboxRowData;
 use Konventix\Support\Data\SupportKnownIssueInputData;
 use Konventix\Support\Data\SupportMessageInputData;
+use Konventix\Support\Data\SupportReporterAccountData;
 use Konventix\Support\Data\SupportRequestDetailData;
 use Konventix\Support\Data\SupportRequestMessageData;
 use Konventix\Support\Data\SupportStateInputData;
@@ -175,6 +177,7 @@ final class SupportRequestAdminController
                 noticeTimelines: $noticeStates->timelinesOf(RequestNoticeSubject::SUBJECT_TYPE, (string) $model->getKey(), $this->actorId($request)),
                 assignedToName: $assignedToName,
                 escalationTimezone: $noticeTimezone->for($model->filed_on_brand_id),
+                reporterAccount: $this->reporterAccount($dispatcher, $directory, $request, $model->user_id),
             ),
             'assignees' => array_values(array_filter($assignees, fn (SupportAssigneeOptionData $option): bool => in_array($option->id, $holders, true))),
             // The assignee who no longer holds triage (deleted, role removed):
@@ -374,8 +377,8 @@ final class SupportRequestAdminController
      * The unmasked reporter, for a holder of `support.view-reporter-contact`
      * only — and recorded every single time (§10.8).
      *
-     * An account is named by its ULID rather than its display name: that
-     * name lives in Identity and this module may not read it (ADR-0004).
+     * The address of a guest, or the ULID of an account, which is all the page
+     * shows when `reporterAccount()` cannot name that account.
      */
     private function reporterContact(
         ActionDispatcher $dispatcher,
@@ -403,6 +406,40 @@ final class SupportRequestAdminController
         );
 
         return $contact;
+    }
+
+    /**
+     * A signed-in reporter as a person (#658): same capability as the contact,
+     * and the disclosure `reporterContact()` records covers it. Only within the
+     * reader's reach, and the link only for a reader who may open the users page,
+     * as on the message log (#486). The capability is Identity's.
+     */
+    private function reporterAccount(
+        ActionDispatcher $dispatcher,
+        UserDirectory $directory,
+        Request $request,
+        ?string $userId,
+    ): ?SupportReporterAccountData {
+        if ($userId === null || ! $dispatcher->canQuery(ReporterContactQuery::class)) {
+            return null;
+        }
+
+        $scope = app(ConsoleScope::class);
+        $account = $directory->namesFor([$userId], $scope->allBrandsAllowed() ? null : $scope->brandIds())[$userId] ?? null;
+
+        if ($account === null) {
+            return null;
+        }
+
+        $viewer = $request->user();
+
+        return new SupportReporterAccountData(
+            name: $account['name'],
+            username: $account['username'],
+            url: $viewer !== null && Actor::fromPrincipal($viewer)->can('identity.view-users')
+                ? route('admin.users.edit', ['user' => $userId], false)
+                : null,
+        );
     }
 
     /**

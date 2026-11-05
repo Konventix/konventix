@@ -10,11 +10,13 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Enums\Permission;
+use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\RoleNameTaken;
@@ -41,7 +43,7 @@ use Konventix\Staffing\Models\Team;
  *
  * A cancelled shift is refused outright: no version bump, no role changes.
  *
- * `ShiftChanged` fires only for a published, live shift whose time or team
+ * The `staffing.shift-updated` audit entry follows every save. `ShiftChanged` fires only for a published, live shift whose time or team
  * moved — the edits the people on it need to hear about.
  *
  * Capability `manage-shifts`; a submission whose roles differ from the stored
@@ -50,7 +52,7 @@ use Konventix\Staffing\Models\Team;
  * save with changed roles and no capability is refused as forbidden, not as
  * a version conflict (addendum §8 #4).
  */
-final class UpdateShift implements AuthorizesRows, AuthorizingAction
+final class UpdateShift implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
@@ -167,6 +169,14 @@ final class UpdateShift implements AuthorizesRows, AuthorizingAction
                     changedAt: now()->toIso8601String(),
                 ));
             }
+
+            $this->announce(new RosterActionRecorded(
+                action: 'staffing.shift-updated',
+                subjectId: $locked->id,
+                brandId: $locked->brand_id,
+                actorUserId: null,
+                context: ['team_id' => $team->id, 'event_id' => $locked->event_id, 'version' => $locked->version, 'roles' => count($input->roles)],
+            ));
 
             return $locked->refresh();
         });

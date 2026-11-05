@@ -71,38 +71,7 @@ final class RosterAssembler
             ->orderBy('starts_at')
             ->get();
 
-        $shiftIds = $shifts->modelKeys();
-
-        /** @var Collection<string, Collection<int, ShiftRole>> $rolesByShift */
-        $rolesByShift = ShiftRole::withoutBrandScope()
-            ->where('brand_id', $event->brand_id)
-            ->whereIn('shift_id', $shiftIds)
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get()
-            ->groupBy('shift_id');
-
-        /** @var Collection<string, Collection<int, Assignment>> $assignmentsByRole */
-        $assignmentsByRole = Assignment::withoutBrandScope()
-            ->where('brand_id', $event->brand_id)
-            ->whereIn('shift_id', $shiftIds)
-            ->whereIn('state', [AssignmentState::Offered->value, AssignmentState::Accepted->value])
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get()
-            ->groupBy('shift_role_id');
-
-        $people = $this->profiles($assignmentsByRole->flatten(1));
-
-        $rows = $shifts->map(fn (Shift $shift): RosterShiftData => $this->shiftRow(
-            $shift,
-            $rolesByShift->get($shift->id, collect()),
-            $assignmentsByRole,
-            $people,
-            $viewerUserId,
-            $event,
-            $tz,
-        ));
+        $rows = $this->shiftRows($event, $shifts, $viewerUserId);
 
         $sequence = [];
         foreach ($days as $index => $day) {
@@ -137,6 +106,53 @@ final class RosterAssembler
     }
 
     /**
+     * The roster rows of the given shifts of one event: their roles, live
+     * assignments and the people on them, in three queries and one profile
+     * lookup however many shifts. `assemble()` calls it with every shift of
+     * the event, the token API with one page or one shift, so both describe a
+     * shift with the same coverage rule.
+     *
+     * @param  Collection<int, Shift>  $shifts  of `$event`, in the order the rows keep
+     * @return Collection<int, RosterShiftData>
+     */
+    public function shiftRows(EventSummary $event, Collection $shifts, string $viewerUserId = ''): Collection
+    {
+        $tz = $event->eventTimezone();
+        $shiftIds = $shifts->pluck('id')->all();
+
+        /** @var Collection<string, Collection<int, ShiftRole>> $rolesByShift */
+        $rolesByShift = ShiftRole::withoutBrandScope()
+            ->where('brand_id', $event->brand_id)
+            ->whereIn('shift_id', $shiftIds)
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('shift_id');
+
+        /** @var Collection<string, Collection<int, Assignment>> $assignmentsByRole */
+        $assignmentsByRole = Assignment::withoutBrandScope()
+            ->where('brand_id', $event->brand_id)
+            ->whereIn('shift_id', $shiftIds)
+            ->whereIn('state', [AssignmentState::Offered->value, AssignmentState::Accepted->value])
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->groupBy('shift_role_id');
+
+        $people = $this->profiles($assignmentsByRole->flatten(1));
+
+        return $shifts->map(fn (Shift $shift): RosterShiftData => $this->shiftRow(
+            $shift,
+            $rolesByShift->get($shift->id, collect()),
+            $assignmentsByRole,
+            $people,
+            $viewerUserId,
+            $event,
+            $tz,
+        ))->values();
+    }
+
+    /**
      * The teams of an event alone, for the teams page and the board.
      *
      * @param  Collection<int, Team>  $teams  from `RosterQuery`
@@ -145,13 +161,7 @@ final class RosterAssembler
     public function teamRows(Collection $teams): array
     {
         return $teams
-            ->map(fn (Team $team): RosterTeamData => new RosterTeamData(
-                id: $team->id,
-                name: $team->name,
-                area: $team->area,
-                requiresApproval: $team->requires_approval,
-                shiftCount: (int) $team->getAttribute('shifts_count'),
-            ))
+            ->map(RosterTeamData::fromTeam(...))
             ->values()
             ->all();
     }

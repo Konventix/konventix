@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Data;
 
+use Konventix\Staffing\Models\Team;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -22,4 +23,18 @@ final class RosterTeamData extends Data
         public readonly bool $requiresApproval,
         public readonly int $shiftCount,
     ) {}
+
+    /**
+     * A team read through `RosterQuery`, which carries its `shifts_count`.
+     */
+    public static function fromTeam(Team $team): self
+    {
+        return new self(
+            id: $team->id,
+            name: $team->name,
+            area: $team->area,
+            requiresApproval: $team->requires_approval,
+            shiftCount: (int) $team->getAttribute('shifts_count'),
+        );
+    }
 }

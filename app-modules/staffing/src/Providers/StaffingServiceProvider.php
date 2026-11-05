@@ -24,6 +24,8 @@ use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -188,6 +190,38 @@ class StaffingServiceProvider extends ModuleServiceProvider
                 )?->toArray(),
             ],
             order: 25,
+        );
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the planning half of this module's `/v1` endpoints
+     * as MCP tools (#659). A lead's acts only: taking a shift and giving one
+     * back are a helper's own and have neither endpoint nor tool.
+     *
+     * Hints: publishing and cancelling cannot simply be set back (cancelling
+     * releases everyone), a decline is final, an update overwrites; a create
+     * and an assignment are neither. The two reads that return people carry
+     * `personalData`, so a call leaves an `extensibility.mcp.personal-data-read`
+     * entry with the person and the client.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_staffing_teams', 'staffing', 'api.v1.staffing.teams.index', 'List the teams of an event'),
+            new McpToolSpec('create_staffing_team', 'staffing', 'api.v1.staffing.teams.store', 'Create a team at an event'),
+            new McpToolSpec('update_staffing_team', 'staffing', 'api.v1.staffing.teams.update', 'Change a team\'s name, area or approval mode', null, true, true),
+            new McpToolSpec('delete_staffing_team', 'staffing', 'api.v1.staffing.teams.destroy', 'Delete a team that has no shifts', null, true, true),
+            new McpToolSpec('list_staffing_shifts', 'staffing', 'api.v1.staffing.shifts.index', 'List the shifts of an event with their roles and headcounts'),
+            new McpToolSpec('create_staffing_shift', 'staffing', 'api.v1.staffing.shifts.store', 'Create a draft shift with its roles', 'Times are wall-clock in the event\'s timezone. The shift stays invisible to helpers until it is published.'),
+            new McpToolSpec('update_staffing_shift', 'staffing', 'api.v1.staffing.shifts.update', 'Change a shift and its roles', 'Send the shift\'s current `version`; a stale one is refused with a 409. A role id keeps that role, a role without one is new, a role left out is removed (refused while people are on it).', true, true),
+            new McpToolSpec('publish_staffing_shift', 'staffing', 'api.v1.staffing.shifts.publish', 'Publish a draft shift so helpers can sign up', null, true, true),
+            new McpToolSpec('cancel_staffing_shift', 'staffing', 'api.v1.staffing.shifts.cancel', 'Cancel a shift and release everyone on it', null, true, true),
+            new McpToolSpec('get_staffing_roster', 'staffing', 'api.v1.staffing.roster.index', 'List the shifts of an event with the people on each role', personalData: true),
+            new McpToolSpec('search_staffing_members', 'staffing', 'api.v1.staffing.members.search', 'Search the brand\'s members who can be put on a shift', personalData: true),
+            new McpToolSpec('assign_staffing_member', 'staffing', 'api.v1.staffing.roles.assign', 'Put a member on a role of a published shift'),
+            new McpToolSpec('confirm_staffing_assignment', 'staffing', 'api.v1.staffing.assignments.confirm', 'Confirm an offered assignment', null, false, true),
+            new McpToolSpec('decline_staffing_assignment', 'staffing', 'api.v1.staffing.assignments.decline', 'Turn down an offered assignment', null, true, true),
+            new McpToolSpec('release_staffing_assignment', 'staffing', 'api.v1.staffing.assignments.release', 'Take a person off a role', null, true, true),
         );
     }
 }

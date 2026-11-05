@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\AssignmentState;
@@ -38,7 +39,7 @@ use Konventix\Staffing\Models\Assignment;
  * events, and the `staffing.released` audit entry (actor: the holder for a
  * give-back, the lead otherwise, null for the system), follow the commit.
  */
-final class ReleaseAssignment implements AuthorizesRows, AuthorizingAction
+final class ReleaseAssignment implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AnnouncesAfterCommit;
     use ChecksConsoleBrand;

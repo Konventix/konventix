@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\AssignmentState;
@@ -25,7 +26,7 @@ use Konventix\Staffing\Models\Assignment;
  * trail records it. Idempotent on an already-declined offer; an accepted
  * assignment is released, not declined.
  */
-final class DeclineAssignment implements AuthorizesRows, AuthorizingAction
+final class DeclineAssignment implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
@@ -40,7 +41,7 @@ final class DeclineAssignment implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, ...$arguments);
     }
 
-    public function handle(Assignment $assignment, string $actorUserId): Assignment
+    public function handle(Assignment $assignment, ?string $actorUserId = null): Assignment
     {
         return DB::transaction(function () use ($assignment, $actorUserId): Assignment {
             $locked = Assignment::withoutBrandScope()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();

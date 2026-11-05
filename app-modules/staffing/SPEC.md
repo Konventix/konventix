@@ -144,6 +144,25 @@ idempotent (`docs/operations.md`, "Staffing").
   or re-tagging a team is deliberately not one of those changes (#371): the
   list may show the old team name for up to a minute, which is accepted.
 
+- **Token API and MCP tools** (#659, ADR-0073, ADR-0096) under
+  `/v1/brands/{brand}/events/{event}/staffing/…` (`routes/api/v1/staffing.php`):
+  the lead's planning half of the console over the same Actions and finder
+  Queries — teams (list, create, update, delete), shifts (list, create, update,
+  publish, cancel), the roster (shifts with the people on each role), the
+  assignable-member search, and a role's assign plus an assignment's confirm,
+  decline and release. Taking a shift and giving one back are the helper's own
+  acts and have no endpoint or tool. The controllers
+  (`Http/Controllers/Api/`) dispatch and map; refusals read the same as the
+  console's (`Http/Refusals`), a stale shift `version` is a 409, a team with
+  shifts a 409 `in_use`. Roster and member search return the id, name and
+  handle of a person, never an address, and their MCP tools are
+  `personalData` reads. Every write opts into `dryRun`. What fires is what the
+  console fires: the `staffing.*` audit entries (including, since #659,
+  `team-created`, `team-updated`, `team-deleted`, `shift-created`,
+  `shift-updated`), the crew-section cache and Admission's crew badges; no
+  mail and no notice. A token is no user: `assigned_by_user_id` stays null for
+  its placements and the audit entry names the token.
+
 ## Open questions
 
 - ~~Do teams nest (a "Tech" team with "Network" and "Stage" below it), or is

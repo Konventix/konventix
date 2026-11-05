@@ -83,6 +83,7 @@ it('moves a report along the transition table and audits who did it', function (
     $entries = AuditLogEntry::query()
         ->where('action', 'support.request.state-changed')
         ->orderBy('occurred_at')
+        ->orderBy('id')
         ->get();
 
     expect($entries)->toHaveCount(2)
@@ -130,6 +131,7 @@ it('assigns a report to a triage holder and clears it again', function (): void 
     $entries = AuditLogEntry::query()
         ->where('action', 'support.request.assigned')
         ->orderBy('occurred_at')
+        ->orderBy('id')
         ->get();
 
     expect($entries)->toHaveCount(2)
@@ -235,6 +237,7 @@ it('posts internal notes and external replies, and says which in the event', fun
     $entries = AuditLogEntry::query()
         ->where('action', 'support.request.message-posted')
         ->orderBy('occurred_at')
+        ->orderBy('id')
         ->orderBy('id')
         ->get();
 

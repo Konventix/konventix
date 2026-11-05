@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Enums\AssignmentState;
@@ -30,7 +31,7 @@ use Konventix\Staffing\Models\Shift;
  *
  * Idempotent: cancelling a cancelled shift returns it and emits nothing.
  */
-final class CancelShift implements AuthorizesRows, AuthorizingAction
+final class CancelShift implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AnnouncesAfterCommit;
     use ChecksConsoleBrand;

@@ -10,10 +10,13 @@ use InvalidArgumentException;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
 use Konventix\Staffing\Data\ShiftInput;
 use Konventix\Staffing\Enums\Permission;
+use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -25,12 +28,14 @@ use Konventix\Staffing\Models\Team;
  *
  * Capability `manage-shifts`; a shift created **with roles** also needs
  * `manage-shift-roles` (spec §5, addendum §5), checked in `authorize()` so a
- * planner without it creates a shift with no roles. The roles are told apart
+ * planner without it creates a shift with no roles. The `staffing.shift-created`
+ * audit entry follows the commit. The roles are told apart
  * by the `ShiftInput` among the arguments; a check without one (the roster
  * page's "may create shifts" flag) asks the first half only.
  */
-final class CreateShift implements AuthorizesRows, AuthorizingAction
+final class CreateShift implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
+    use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
     use ResolvesShiftWindow;
 
@@ -85,6 +90,14 @@ final class CreateShift implements AuthorizesRows, AuthorizingAction
                 ]);
                 $row->forceFill(['brand_id' => $team->brand_id])->save();
             }
+
+            $this->announce(new RosterActionRecorded(
+                action: 'staffing.shift-created',
+                subjectId: $shift->id,
+                brandId: $shift->brand_id,
+                actorUserId: null,
+                context: ['team_id' => $team->id, 'event_id' => $event->event_id, 'roles' => count($input->roles)],
+            ));
 
             return $shift->refresh();
         });

@@ -37,6 +37,15 @@ Personalplanung ist für die Leute, die eine Veranstaltung betreiben statt besuc
 - Ein Team lässt sich nur löschen, wenn es keine Schichten mehr hat.
 - Der Crew-Abschnitt nennt nur Leute mit bestätigter Schicht in einer veröffentlichten Schicht, die einen Benutzernamen haben und im Profil **Zeig mich als Teilnehmer:in auf den Veranstaltungsseiten, für die ich angemeldet bin** angehakt haben. Pro Team stehen höchstens zwölf Personen da, der Rest wird gezählt; wer gerade Dienst hat, ist markiert (**Gerade im Dienst**).
 
+## Planen per Skript oder mit Claude
+
+Die Token-API (`/v1`) und die Claude-Verbindung können die Crew planen: Teams auflisten, anlegen, ändern und löschen; Schichten auflisten, anlegen, ändern, veröffentlichen und absagen; auflisten, wer auf welcher Schicht ist; Mitglieder suchen, die zugewiesen werden können; zuweisen, bestätigen, ablehnen und austragen. Dafür braucht es nur die Rollen des Dienstplans: Zum Lesen das Recht `staffing.view-roster`, zum Schreiben `staffing.manage-teams`, `staffing.manage-shifts`, `staffing.manage-shift-roles` und `staffing.manage-assignments`, genau wie in der Konsole. Eine Schicht übernehmen und zurückgeben sind Aktionen der Helfer selbst und gibt es hier nicht.
+
+- Jeder Aufruf tut, was der Knopf in der Konsole tut, nicht mehr: Zuweisen oder Bestätigen stellt das Crew-Badge aus, Austragen oder Absagen zieht es zurück. **Weder die Konsole noch die API schicken der Person eine Mail oder Nachricht.**
+- Jeder schreibende Aufruf steht im Prüfprotokoll, mit dem Token oder der Person als Handelnden. Mit `dryRun` wird ein Schreibzugriff probiert und zurückgerollt: nichts wird gespeichert, kein Badge ausgestellt, kein Protokolleintrag geschrieben.
+- Eine Schichtänderung nennt die Version, die gelesen wurde; hat jemand die Schicht inzwischen geändert, wird sie abgelehnt (409) und die Schicht muss neu gelesen werden.
+- Dienstplan und Mitgliedersuche liefern Personen: Kennung, Name und Handle, nie eine E-Mail-Adresse (die Adresse wird nur durchsucht). Über Claude stehen diese beiden Lesezugriffe im Prüfprotokoll.
+
 ## Auf der Demo-Brand ausprobieren
 
 - Melde dich als **Clara Demo** (Rolle **Helper**) an und öffne **Personalplanung**. Bei **Demo-LAN Live** läuft zum Zeitpunkt des Einspielens eine Schicht von ihr am Infopoint; bei **Demo-LAN Vorverkauf** hat sie eine Schicht übernommen und eine zurückgegeben. Auch Hanna hat bei **Demo-LAN Live** eine angenommene Schicht im Team Einlass.
