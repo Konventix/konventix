@@ -14,10 +14,13 @@ use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
+use Konventix\Content\Events\EntryActionRecorded;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Creates an entry as a draft.
@@ -26,11 +29,14 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * notifies people (`PublishEntry`), so it stays one deliberate act rather
  * than a side effect of pressing "create".
  *
+ * Writes a `content.entry-created` audit entry after the commit, so a dry run
+ * (a rolled-back transaction) records nothing (#663).
+ *
  * `brand_id` is passed in and force-filled rather than taken from ambient
  * context, because the operator console creates entries for a brand it is not
  * currently resolved into (ADR-0029).
  */
-final class CreateEntry implements AuthorizesRows, AuthorizingAction
+final class CreateEntry implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsNotificationAudience;
@@ -72,6 +78,8 @@ final class CreateEntry implements AuthorizesRows, AuthorizingAction
             ]);
 
             $entry->forceFill(['brand_id' => $brandId])->save();
+
+            AfterCommit::dispatch(new EntryActionRecorded('content.entry-created', $entry->getKey(), $brandId, null, ['type' => $data->type->value, 'slug' => $data->slug]));
 
             return $entry;
         });

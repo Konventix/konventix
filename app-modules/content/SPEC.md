@@ -82,6 +82,31 @@ firm up as the first content types are built.
 | `ContentEntryArchived` (proposed) | An entry is retired from listings but kept | `entry_id`, `brand_id`, `archived_at` |
 | `AnnouncementPublished` | An entry of an announcement-style type is published — the signal Messaging acts on (its listener landed with ADR-0041 point 8) | `entry_id`, `brand_id`, `event_id` (nullable), `slug` (the entry's public address, `/news/{slug}`), `title`, `urgency`, `audience` (scalar selector), `published_at`, `body` (nullable — the entry's plain text as `/news/{slug}` shows it, only when the editor switched on "send the full text by mail" and the text is not blank; #354), `notification_audience` (`members`/`registered`/`admitted` — whom the notification is for, the last two relative to `event_id`; an announcement without an event cannot choose them; #25, #102) |
 
+**Token API and MCP tools** (#663, ADR-0073, ADR-0096) under
+`/v1/brands/{brand}/content/entries` (`routes/api/v1/content.php`): list (no
+text), read, create (always a draft), update, and `:publish`, `:unpublish` and
+`:archive`, over the console's Actions and finder Queries; seven MCP tools
+(`registerMcpTools()`). Create and update are separate calls, not an upsert by
+slug (an upsert would make every create `destructive` on MCP); a taken slug is
+a 422 on `slug`. Not offered: the announcement test mail, comments, delete (there
+is none) and any import.
+
+- **Publishing is silent unless the call sets `notify: true`** (operator decision
+  of 2026-11-05; the console's default is the opposite and unchanged). Only a
+  JSON `true` mails: absent, `null` and `false` publish silently, a non-boolean is a
+  422. `true` on an announcement sends the in-app notice and the mail wave to the
+  whole notification audience, once per entry. A scheduled publication stores the
+  choice (`notify_on_publish`, shown as `notifyOnPublish`) and keeps it until
+  `PublishScheduledEntries` promotes it. A dry run sends and queues nothing.
+  A future import endpoint must force `notify=false` in code: `ImportContext`
+  does not reach the queued wave.
+- Every write leaves a `content.entry-created`, `-updated`, `-scheduled`,
+  `-published`, `-unpublished` or `-archived` audit entry (`EntryActionRecorded`,
+  after the commit, type and slug only); the publishing two carry `notify` and,
+  for a publication, `announced`. The console's writes leave them too.
+- Author: a token is no user, so an entry it creates has no author and the audit
+  entry names the token; through MCP the person is the author and the actor.
+
 ## Consumes
 
 Events from other modules that this module listens to, and the read models it

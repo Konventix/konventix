@@ -118,5 +118,6 @@
     "More actions for :name": "Weitere Aktionen für :name",
     "Withheld": "Nicht zugestellt (Allowlist)",
     "Authored news and pages": "Verfasste News und Seiten",
-    "Notify (in-app and by mail)": "Benachrichtigen (in der App und per Mail)"
+    "Notify (in-app and by mail)": "Benachrichtigen (in der App und per Mail)",
+    "Send true or false, or leave it out.": "Sende true oder false, oder lass die Angabe weg."
 }

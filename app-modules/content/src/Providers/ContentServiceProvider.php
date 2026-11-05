@@ -29,6 +29,8 @@ use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -222,5 +224,29 @@ class ContentServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new ContentGdprHandler);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the `/v1` endpoints of entries as MCP tools (#663).
+     * No tool sends a test mail, edits comments or deletes: the endpoints do
+     * not exist. Creating is not `destructive` (it has no upsert to overwrite
+     * with); an update overwrites, and publishing and archiving cannot simply
+     * be set back (mail already sent is not recalled, an archived entry has no
+     * way out).
+     *
+     * The publish description says what the decision of 2026-11-05 means, since
+     * it is the sentence a model reads before it acts.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_content_entries', 'content', 'api.v1.content.entries.index', 'List the entries of a brand'),
+            new McpToolSpec('get_content_entry', 'content', 'api.v1.content.entries.show', 'Read one entry with its text'),
+            new McpToolSpec('create_content_entry', 'content', 'api.v1.content.entries.store', 'Create an entry as a draft', 'Always a draft; publishing is a separate call.'),
+            new McpToolSpec('update_content_entry', 'content', 'api.v1.content.entries.update', 'Replace the content of an entry', 'Send the whole entry; its state is not touched.', true, true),
+            new McpToolSpec('publish_content_entry', 'content', 'api.v1.content.entries.publish', 'Publish an entry now or at a set time', 'Public on the site. Sends no mail unless `notify` is true; `notify: true` on an announcement mails its whole notification audience, once, and cannot be recalled.', true, true),
+            new McpToolSpec('unpublish_content_entry', 'content', 'api.v1.content.entries.unpublish', 'Take an entry, or its schedule, out of public view', null, false, true),
+            new McpToolSpec('archive_content_entry', 'content', 'api.v1.content.entries.archive', 'Retire an entry for good; there is no way back', null, true, true),
+        );
     }
 }

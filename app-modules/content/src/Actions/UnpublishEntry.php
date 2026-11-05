@@ -9,10 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Content\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Content\Enums\Permission;
 use Konventix\Content\Enums\PublicationState;
+use Konventix\Content\Events\EntryActionRecorded;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Takes an entry back out of public view.
@@ -25,7 +28,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `published_at` is deliberately kept: it is the record of when this was last
  * live, and republishing should not pretend it never was.
  */
-final class UnpublishEntry implements AuthorizesRows, AuthorizingAction
+final class UnpublishEntry implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -47,6 +50,8 @@ final class UnpublishEntry implements AuthorizesRows, AuthorizingAction
             }
 
             $entry->forceFill(['state' => PublicationState::Unpublished])->save();
+
+            AfterCommit::dispatch(new EntryActionRecorded('content.entry-unpublished', $entry->getKey(), $entry->brand_id, null, ['type' => $entry->type->value, 'slug' => $entry->slug]));
 
             return $entry->refresh();
         });

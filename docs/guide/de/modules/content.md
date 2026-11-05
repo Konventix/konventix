@@ -88,6 +88,14 @@ Seite, **Archivieren** endgültig.
   **Plattform › Moderation** (Knopf **Moderationswarteschlange** am Eintrag).
 - Feste Seiten wie das Impressum gehören nach **Inhalte › Seiten**.
 
+## Per Skript oder mit Claude schreiben
+
+Die Token-API (`/v1`) und die Claude-Verbindung können Einträge auflisten, lesen, anlegen, ändern, veröffentlichen, zurücknehmen und archivieren, mit denselben Content-Rollen wie die Konsole: `content.view-entries` zum Lesen, `content.manage-entries` zum Anlegen und Ändern, `content.publish-entries` zum Veröffentlichen, Zurücknehmen und Archivieren. Löschen, Test-Mails und Kommentare gibt es dort nicht.
+
+- **Veröffentlichen verschickt keine Mail, solange der Aufruf nicht `notify: true` setzt.** Das ist das Gegenteil der Konsole, wo der Haken **Benachrichtigen** gesetzt ist. Mit `notify: true` schreibt eine Ankündigung ihrer ganzen Benachrichtigungs-Zielgruppe (Mitglieder, Registrierte oder Zugelassene) einmal, als Hinweis in der App und als Mail; zurückholen lässt sich das nicht. Eine geplante Veröffentlichung behält die Wahl und verschickt beim Livegang Mail oder eben nicht; der Eintrag zeigt sie als `notifyOnPublish`.
+- Ein neuer Eintrag ist immer ein Entwurf. Ein Token ist keine Person, ein damit angelegter Eintrag hat daher keine Autor:in; über Claude bist du die Autor:in.
+- Jeder Schreibzugriff steht im Audit-Log, mit dem Token oder dir als Akteur, samt der Angabe, ob Mail gewünscht war. Mit `dryRun` wird ein Aufruf probiert und zurückgerollt: nichts wird gespeichert, niemand angeschrieben und kein Audit-Eintrag geschrieben.
+
 ## Auf der Demo-Brand ausprobieren
 
 - Öffne bei **Demo-LAN Vorverkauf** die **News**: „Vorverkauf gestartet“ ist

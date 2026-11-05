@@ -13,10 +13,13 @@ use Konventix\Content\Data\ContentEntryData;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
 use Konventix\Content\Enums\Permission;
+use Konventix\Content\Events\EntryActionRecorded;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Edits an entry's content.
@@ -28,9 +31,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `UnpublishEntry` and `ArchiveEntry`.
  *
  * No revision is written — D-CNT-09 settled that there is no revision table
- * at release; the audit trail records who changed what.
+ * at release; the audit trail records who changed what (`content.entry-updated`,
+ * written after the commit; type and slug only, never the text, #663).
  */
-final class UpdateEntry implements AuthorizesRows, AuthorizingAction
+final class UpdateEntry implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsNotificationAudience;
@@ -65,6 +69,8 @@ final class UpdateEntry implements AuthorizesRows, AuthorizingAction
                 'notification_audience' => $data->type === ContentType::Announcement ? $data->notificationAudience : NotificationAudience::Members,
                 'comments_enabled' => $data->commentsEnabled,
             ])->save();
+
+            AfterCommit::dispatch(new EntryActionRecorded('content.entry-updated', $entry->getKey(), $entry->brand_id, null, ['type' => $data->type->value, 'slug' => $data->slug]));
 
             return $entry->refresh();
         });
