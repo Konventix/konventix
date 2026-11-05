@@ -4,6 +4,7 @@ import {
     formatDateTime,
     formatEventDateTime,
     formatEventRange,
+    toInstant,
 } from '@/lib/datetime';
 import { existingWindow } from './timeline';
 
@@ -198,6 +199,44 @@ export function composeWindow(
     return timezone === undefined
         ? { startsAt: startWall, endsAt: endWall }
         : existingWindow(startWall, endWall, timezone);
+}
+
+/**
+ * When a night shift ends, worded for the editor (#660): the result itself
+ * — "Saturday, November 21, 02:00" — rather than a rule about what an early
+ * end means. Null while the shift ends on its own day (or a time is still
+ * missing), because then there is nothing to explain. The end is the one
+ * `composeWindow` will send, so a clock the zone skips shows the clock that
+ * exists, and it is written on the event's clock, in the reader's language.
+ */
+export function formatNightEnd(
+    date: string,
+    startTime: string,
+    endTime: string,
+    timezone: string,
+): string | null {
+    if (date === '' || startTime === '' || endTime === '') {
+        return null;
+    }
+
+    const { endsAt } = composeWindow(date, startTime, endTime, timezone);
+
+    if (endsAt.slice(0, 10) <= date) {
+        return null;
+    }
+
+    const instant = toInstant(endsAt.slice(0, 16), timezone);
+
+    if (instant === null) {
+        return null;
+    }
+
+    return formatEventDateTime(instant, timezone, {
+        ...clock,
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+    });
 }
 
 /** One role as `ShiftInput` reads it. */

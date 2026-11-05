@@ -9,6 +9,7 @@ vi.mock('laravel-vue-i18n', () => ({
 import {
     composeWindow,
     coverageTone,
+    formatNightEnd,
     formatRange,
     groupByDay,
     newRole,
@@ -251,5 +252,43 @@ describe('newRole', () => {
 
         expect(new Set(keys).size).toBe(3);
         expect(newRole().id).toBeNull();
+    });
+});
+
+describe('formatNightEnd (#660)', () => {
+    const berlin = 'Europe/Berlin';
+
+    it('says nothing for a shift that ends on its own day', () => {
+        expect(
+            formatNightEnd('2026-11-20', '18:00', '22:00', berlin),
+        ).toBeNull();
+    });
+
+    it('says nothing while a time or the day is missing', () => {
+        expect(formatNightEnd('', '22:00', '02:00', berlin)).toBeNull();
+        expect(formatNightEnd('2026-11-20', '', '02:00', berlin)).toBeNull();
+        expect(formatNightEnd('2026-11-20', '22:00', '', berlin)).toBeNull();
+    });
+
+    it('words the next morning\u2019s date and time on the event\u2019s clock', () => {
+        const text = formatNightEnd('2026-11-20', '22:00', '02:00', berlin);
+
+        expect(text).toContain('Saturday');
+        expect(text).toContain('21');
+        expect(text).toContain('02:00');
+    });
+
+    it('crosses a month end', () => {
+        expect(
+            formatNightEnd('2026-11-30', '22:00', '02:00', berlin),
+        ).toContain('December');
+    });
+
+    it('shows the clock that exists when the zone skips the end', () => {
+        // 02:15 does not exist in Berlin on 2026-03-29; the editor sends
+        // (and so shows) 03:15.
+        expect(
+            formatNightEnd('2026-03-28', '22:00', '02:15', berlin),
+        ).toContain('03:15');
     });
 });

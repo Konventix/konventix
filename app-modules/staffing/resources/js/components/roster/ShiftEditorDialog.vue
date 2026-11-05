@@ -20,6 +20,7 @@ import { store, update } from '@/routes/admin/events/staffing/shifts';
 import {
     composeWindow,
     dayLabel,
+    formatNightEnd,
     newRole,
     shiftBody,
     wallClockTime,
@@ -42,6 +43,8 @@ type Shift = Konventix.Staffing.Data.RosterShiftData;
  *
  * The roles list is `manage-shift-roles`' (spec §5): without it the stored
  * roles show read-only and go back unchanged, and a new shift has none.
+ * There is no badge-role field: every crew ticket is `crew` (#661), so a new
+ * role sends that and a stored one sends back what it had.
  */
 const props = defineProps<{
     open: boolean;
@@ -87,6 +90,16 @@ const fields = computed(() => ({
     startTime: useFormField('startTime', { scope: scope.value }),
     endTime: useFormField('endTime', { scope: scope.value, hint: true }),
 }));
+
+/** Where a shift that runs past midnight ends: the result, not the rule. */
+const nightEnd = computed(() =>
+    formatNightEnd(
+        props.roster.event.days.find((d) => d.dayId === form.day)?.date ?? '',
+        form.startTime,
+        form.endTime,
+        props.roster.event.timezone,
+    ),
+);
 
 function seed(shift: Shift | null): void {
     const tz = props.roster.event.timezone;
@@ -160,6 +173,13 @@ function submit(): void {
 
     actingShift.value = null;
     conflict.value = null;
+
+    // The row a new shift starts with is an example, not an entry: one left
+    // blank is dropped here rather than refused by the server. Dropped from
+    // the form itself, so the indexes of any refusal still match its rows.
+    form.roles = form.roles.filter(
+        (role) => role.id !== null || role.name.trim() !== '',
+    );
 
     const span = composeWindow(
         day.date,
@@ -236,7 +256,7 @@ function submit(): void {
                     {{ conflict ?? errors.shift }}
                 </p>
 
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid items-start gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label :for="fields.teamId.id">{{ $t('Team') }}</Label>
                         <NativeSelect
@@ -273,7 +293,7 @@ function submit(): void {
                     </div>
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-3">
+                <div class="grid items-start gap-4 sm:grid-cols-3">
                     <div class="grid gap-2">
                         <Label :for="fields.day.id">{{ $t('Day') }}</Label>
                         <NativeSelect
@@ -323,34 +343,26 @@ function submit(): void {
                             type="time"
                             step="900"
                         />
-                        <p
-                            :id="fields.endTime.hintId"
-                            class="text-xs text-text-muted"
-                        >
-                            {{
-                                $t(
-                                    'An end before the start ends the next morning.',
-                                )
-                            }}
-                        </p>
                         <InputError
                             :id="fields.endTime.errorId"
                             :message="errors.endsAt"
                         />
                     </div>
                 </div>
+                <p
+                    v-show="nightEnd !== null"
+                    :id="fields.endTime.hintId"
+                    class="-mt-2 text-sm text-text-muted"
+                    data-test="shift-night-end"
+                >
+                    {{ $t('Ends :moment.', { moment: nightEnd ?? '' }) }}
+                </p>
 
                 <div v-if="!canEditRoles" class="flex flex-col gap-2">
                     <h3 class="text-sm font-medium">{{ $t('Roles') }}</h3>
                     <ul v-if="form.roles.length > 0" class="text-sm">
                         <li v-for="role in form.roles" :key="role.key">
-                            {{ role.name }} ·
-                            {{
-                                $t('badge role :role', {
-                                    role: role.admissionRole,
-                                })
-                            }}
-                            · ×{{ role.requiredHeadcount }}
+                            {{ role.name }} · ×{{ role.requiredHeadcount }}
                         </li>
                     </ul>
                     <p v-else class="text-sm text-text-muted">
