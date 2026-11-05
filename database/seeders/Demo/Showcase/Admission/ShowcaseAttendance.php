@@ -571,7 +571,7 @@ final class ShowcaseAttendance
         $first = fn (Admission $admission): int => in_array($admission->holder_user_id, $personas, true) ? 0 : 1;
 
         $guests = $named->whereNotNull('registration_id')->sortBy($first)->values();
-        $crew = $named->whereNull('registration_id')->whereNotNull('assignment_id')->sortBy($first)->values();
+        $crew = $named->whereNull('registration_id')->sortBy($first)->values();
 
         return [$guests, $crew];
     }

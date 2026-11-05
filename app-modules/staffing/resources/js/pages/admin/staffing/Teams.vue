@@ -92,7 +92,7 @@ async function askDelete(team: Team): Promise<void> {
             <Button as-child variant="outline" size="sm">
                 <Link :href="crewIndex(event.id).url">
                     <UsersRound class="size-4" aria-hidden="true" />
-                    {{ $t('Crew') }}
+                    {{ $t('Crew list') }}
                 </Link>
             </Button>
             <Button v-if="canManageTeams" size="sm" @click="editing = 'new'">

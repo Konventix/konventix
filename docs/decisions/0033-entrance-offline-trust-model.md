@@ -37,6 +37,14 @@
 > accidents and casual misuse and not a security boundary: whoever holds the tablet holds the hash. It changes
 > nothing about the token, the trust model or what a device may do. Everything below stands unchanged.
 
+> **Amended 2026-11-05 by the crew list** (#661, D-CRW-01 … D-CRW-09 in `docs/inventory/decision-log.md`). A crew
+> ticket (an admission with no registration) is not held to the event days: crew arrive for build-up before the doors
+> open, so the day-calendar refusal (`outside_event_day`) does not apply to them, online or offline. An offline door
+> cannot tell crew from the token, which carries no role, so the delta also carries `crew_admissions`, the ids of the
+> event's live crew tickets (ids only, no names, no personal data). Everything else stays: a revoked crew ticket is
+> refused, re-entry follows the event's policy, a device that has not synced since a crew member was added refuses
+> them outside the days until it does. Everything below stands unchanged.
+
 ## Context
 
 D-COM-06 is the last decision the inventory log carried as explicitly open,

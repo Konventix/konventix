@@ -451,7 +451,7 @@ it('lets most of the live floor in over yesterday and today, with the door\'s ot
 
     // The crew came through the crew door before the doors opened, and its
     // badges were printed, the first one twice.
-    $crew = $tickets->whereNotNull('assignment_id');
+    $crew = $tickets->whereNull('registration_id');
     $crewDoor = Checkpoint::query()->where('event_id', $live->getKey())->where('name', ShowcaseEntrance::CREW_DOOR)->sole();
     $badges = BadgeIssuance::query()->whereIn('admission_id', $crew->modelKeys())->get();
 

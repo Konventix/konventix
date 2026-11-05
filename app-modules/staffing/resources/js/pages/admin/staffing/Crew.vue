@@ -119,7 +119,7 @@ async function askRemove(row: Row): Promise<void> {
 <template>
     <Head
         :title="
-            $t('Crew · :event', {
+            $t('Crew list · :event', {
                 event: event.name ?? $t('Untitled event'),
             })
         "
@@ -127,7 +127,7 @@ async function askRemove(row: Row): Promise<void> {
 
     <div class="flex flex-col gap-6">
         <AdminPageHeader
-            :title="$t('Crew')"
+            :title="$t('Crew list')"
             :description="
                 $t(
                     ':event · everyone on this list has entry to the whole event',

@@ -228,7 +228,7 @@ per-module modelling questions that gate the remaining Phase 2 slices.
 | D-EVT-03 | Resource capacity model | **Per resource type: unit mode (row per unit, exclusion constraint direct) or quantity mode (capacity column, summed overlap check).** | adr → ADR-0034 |
 | D-EVT-13 | Resource catalogue scope | **Per event only — no venue-level catalogue at release.** (User override of recommendation.) | spec (Resources) |
 | D-REG-04 | Waiting lists | **Registration-owned waitlist ships at release: quota exhaustion produces a waitlist entry. Resources has no queue and points at Registration's.** (User override.) | spec (Registration, Resources) |
-| D-STF-01 | Staffing entry flow | **Self-service sign-up with per-team approval opt-in; an accepted assignment auto-creates the crew Admission via event contract (Staffing emits, Admission listens).** | spec (Staffing, Admission) |
+| D-STF-01 | Staffing entry flow | **Self-service sign-up with per-team approval opt-in; an accepted assignment auto-creates the crew Admission via event contract (Staffing emits, Admission listens).** | spec (Staffing, Admission); **amended by Round 26 (#661):** an accepted assignment makes the person crew of the event, and the one crew ticket follows that (`CrewMemberAdded`), with no window (D-CRW-01, D-CRW-02) |
 | D-CMP-11 | Result authority | **Handler results record directly and advance the bracket; the desk holds a correction capability.** | spec (Competition) |
 | D-CMP-12 | Result corrections | **Distinct `MatchResultCorrected` event; `MatchFinished` fires once per play-through (amended 2026-10-05, #421): once per match, plus once more when a void re-announced the match and it is played again.** | spec (Competition, GameOps) |
 | D-CMP-13 | Solo entrants | **A team of size one; the roster UI hides itself for size-1 teams.** | spec (Competition) |
@@ -856,6 +856,31 @@ to revision. Not in 0.39.1 (frozen); it ships in a later release.
 ADR-0033 and the entrance PWA design carry short amendments (D-ENT-02 said "no
 PIN" about who operates the device; the lock is a shared device lock, not a
 personal login).
+
+## Round 26 — the crew list: entry to the whole event, a matrix without roles (2026-11-05, operator)
+
+Source: GitLab #661, decided by the operator on 2026-11-05 after #134 had given crew tickets a window of shift
+start minus 2 h to shift end plus 2 h. The operator's words: "A crew member gets entry to the event." Nothing
+about hours and breaks. D-CRW-01 and D-CRW-05 … D-CRW-07 are the operator's decisions; the rest are the defaults
+taken for the build and are open to revision. This replaces the window half of #134 (D-STF-01 stays for who is
+crew; `CrewValidityWindow`, `MoveCrewAdmissionWindows` and their listeners are gone). The revocation half stays.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CRW-01 | What a crew ticket is | **One ticket per person and event, valid for the whole event: no hours, no windows, no break rules, at any time of day, and not held to the event days** (crew arrive for build-up before the doors open). One QR code, however many shifts. The role is `crew`; the badge-role field of the shift editor is gone, the column `shift_roles.admission_role` stays for now and no longer reaches the ticket. | #661 |
+| D-CRW-02 | Who is crew | **Staffing decides, in one table `crew_members`.** A person is crew when a lead added them by hand or when they hold an active assignment (accepted or completed). A shift makes the row and the team cell; when the last assignment of a person who was not added by hand ends, the row goes. Staffing announces only `CrewMemberAdded` and `CrewMemberRemoved`; Admission reacts and never reads Staffing's tables (ADR-0004). `AssignmentAccepted`, `AssignmentReleased` and `ShiftChanged` stay for other listeners (the public crew cache) but Admission no longer listens to them. | #661 |
+| D-CRW-03 | Removing | **Removing a person revokes the ticket, also after a check-in.** A person who still holds shifts of the event has them released first (the console says so before it asks). Taking a person out of a team keeps them on the list and keeps the ticket; it is refused while a shift of that team holds them. | #661 |
+| D-CRW-04 | The matrix | **A row per person, a column per team, the cell is what the person does there, as free text** of at most 60 characters. "Leitung", "Vertreter" and "Mitglied" are suggestions, not an enum, and give no right. An empty cell means not in the team. No nested teams, no availabilities, no people without an account, no carrying a crew over from an earlier event. Small events need no team and no shift: a person can be on the list alone. Teams can be created from the matrix. | #661 |
+| D-CRW-05 | No mail | **Nobody is told when they are added.** Crew from shifts get no mail either (checked in #659). | #661 |
+| D-CRW-06 | The public crew section | **Shows the list too, with the same opt-in and handle, without the function.** The crew in no team form one group of their own ("Further crew"). "On duty now" stays a fact about shifts. | #661 |
+| D-CRW-07 | The label | **The function does not go on the label.** The role `crew` stays (D-BDG-09). | #661 |
+| D-CRW-08 | Rights | **No new capability.** Reading is `staffing.view-roster`, writing `staffing.manage-assignments`. Every change is audited (`staffing.crew-added`, `crew-removed`, `crew-team-set`, `crew-team-removed`). Adding is limited to members of the brand, as a placement on a shift is. | #661 |
+| D-CRW-09 | Existing data | **Two idempotent commands, run by the operator after the deploy, each with `--dry-run`:** `staffing:backfill-crew-list` (active assignments become list rows and cells; events that are over get their rows without a ticket) and `admission:normalize-crew-tickets` (windows cleared; a person with several crew tickets of one event keeps one, the rest are revoked). The survivor is chosen to disturb least: one with a ticket lock, then one with a check-in, then the earliest minted QR code, then one with a printed first label, then the oldest. A printed first label of a revoked duplicate moves to the survivor so it prints no second badge. Nothing is sent, nothing is deleted. | #661 |
+
+D-ENT-02's crew list on the door (name tags) is the same list: `EventCrew` now
+reads "a ticket with no registration" instead of "a ticket with an assignment".
+ADR-0033 carries the door's side (crew are not held to the event days; the delta
+carries `crew_admissions`).
 
 ## Open
 

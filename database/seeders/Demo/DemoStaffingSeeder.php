@@ -22,7 +22,7 @@ use Konventix\Staffing\Models\Team;
  *
  * The two teams differ on the one axis that matters (D-STF-01): the entrance
  * team is self-service, so a claim is accepted immediately and emits
- * `AssignmentAccepted` — which is what makes Admission issue a crew badge
+ * an accepted claim, which makes the person crew of the event (#661) and so gives them a crew ticket
  * without any registration behind it. The second team requires approval, so
  * its claims sit as offers until a lead confirms them, and one is left
  * outstanding so the approval queue is not empty. Which team that is comes

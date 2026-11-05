@@ -136,7 +136,7 @@ function applyFilters(next: Partial<RosterFilters>): void {
             <Button as-child variant="outline" size="sm">
                 <Link :href="crewIndex(roster.event.id).url">
                     <UsersRound class="size-4" aria-hidden="true" />
-                    {{ $t('Crew') }}
+                    {{ $t('Crew list') }}
                 </Link>
             </Button>
             <Button as-child variant="outline" size="sm">

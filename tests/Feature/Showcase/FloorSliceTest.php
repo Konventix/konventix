@@ -472,7 +472,7 @@ it('has Clara and Hanna on duty now at Live and lists the crew in the public sec
     $einlass = collect($section?->teams)->firstWhere('name', 'Einlass');
     $clara = collect($einlass?->members)->firstWhere('handle', Persona::Clara->username());
 
-    expect(collect($section?->teams)->pluck('name')->all())->toBe(['Auf- und Abbau', 'Bar', 'Einlass', 'Technik', 'Turnierleitung'])
+    expect(collect($section?->teams)->pluck('name')->all())->toBe(['Auf- und Abbau', 'Bar', 'Einlass', 'Technik', 'Turnierleitung', null])
         ->and($clara?->onDutyNow)->toBeTrue()
         // Hanna's profile is internal: she works the door but is not listed.
         ->and(collect($einlass?->members)->pluck('handle')->all())->not->toContain(Persona::Hanna->username());
@@ -482,7 +482,7 @@ it('has Clara and Hanna on duty now at Live and lists the crew in the public sec
 
     expect($states->where('state', AssignmentState::Released)->pluck('user_id')->sort()->values()->all())
         ->toBe(collect([41, 44])->map(fn (int $member): string => (string) floorSliceUser($member)->getKey())->sort()->values()->all())
-        ->and(Admission::query()->where('event_id', $event->getKey())->where('holder_user_id', floorSliceUser('clara')->getKey())->whereNotNull('assignment_id')->exists())->toBeTrue();
+        ->and(Admission::query()->where('event_id', $event->getKey())->where('holder_user_id', floorSliceUser('clara')->getKey())->whereNull('registration_id')->exists())->toBeTrue();
 });
 
 it('keeps the history of past events, Planung teams without shifts and cancels the Turniertag shifts', function () {
