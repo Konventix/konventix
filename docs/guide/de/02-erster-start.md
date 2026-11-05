@@ -54,6 +54,36 @@ dem Passwort aus der Installation an. Du landest in der **Übersicht** der
 Admin-Konsole. Links findest du die Menügruppen, z. B. **Plattform**,
 **Identität**, **Inhalte**, **Verkauf**, **Nachrichten** und **Compliance**.
 
+## Die Konsole durchsuchen
+
+Das Feld oben in der Seitenleiste kann zweierlei. **Tippen** filtert das Menü
+und sendet nichts. Um die Inhalte zu durchsuchen, drückst du **Enter** oder den
+**Such-Knopf** im Feld; oben im gefilterten Menü erscheint außerdem die Zeile
+**Alles durchsuchen nach „…“**, auch wenn kein Menüpunkt passt.
+
+Die Suche öffnet sich als Palette über der Seite und folgt dann deiner Eingabe:
+ab zwei Zeichen, nach einer kurzen Pause. Die Ergebnisse sind nach Art gruppiert
+(Benutzer, Veranstaltungen, Veranstaltungsorte und, sobald sie dazukommen, die
+Inhalte der übrigen Module), jede Gruppe mit ihrer Anzahl. Die Chips darüber
+filtern nach Art, und **Alle 12** unter einer Gruppe zeigt die ganze Gruppe.
+Passende Menüpunkte erscheinen als eigene Gruppe. Ein Treffer auf eine Kennung
+oder Nummer steht als **Genauer Treffer** ganz oben. Mit den Pfeiltasten
+wählst du, mit **Enter** öffnest du, mit **Esc** schließt du; der Fokus kehrt
+dorthin zurück, wo du warst. Auf dem Handy füllt die Palette den Bildschirm.
+
+**Wo gesucht wird:** in allem, was du sehen darfst. Eine Person auf
+Betreiberebene durchsucht alle Brands des Betreibers, eine Person mit Rollen auf
+einzelnen Brands nur die oben gewählte Brand. **Suchen in** schränkt das auf die
+gewählte Brand oder das gewählte Event ein, erweitert es aber nie. Du bekommst
+nur Ergebnisse zu dem, was du auch sonst in der Konsole lesen darfst; eine
+entzogene Rolle zeigt sich bei der nächsten Suche. **Als Seite öffnen** zeigt
+dieselben Ergebnisse als Seite (`/admin/search?q=…`), und **Zurück** bringt dich
+dorthin zurück, wo du warst.
+
+Das Audit-Log hält ohne den Suchtext fest, wer wann gesucht hat und wie viele
+Ergebnisse es waren, sobald personenbezogene Daten darunter waren (etwa
+Benutzer).
+
 ## Betreibereinstellungen
 
 Unter **Plattform › Betreiber** (`/admin/settings/operator`) pflegst du, was

@@ -53,6 +53,33 @@ password from the installation. You land on the console's **Dashboard**. The
 sidebar groups the menu, for example **Platform**, **Identity**, **Content**,
 **Commerce**, **Messaging** and **Compliance**.
 
+## Searching the console
+
+The field at the top of the sidebar does two things. **Typing** filters the menu
+and sends nothing. To search the content, press **Enter** or the **search
+button** in the field; a row **Search everything for “…”** also appears at the
+top of the filtered menu, even when no menu item matches.
+
+The search opens as a palette over the page and then follows your typing: it
+starts from two characters, after a short pause. Results are grouped by kind
+(users, events, venues, and the other modules' content as they join), each group
+with its count; the chips above filter by kind, and **All 12** under a group
+shows the whole group. Menu items that match appear as their own group. A hit on
+an id or number sits on top as the **Exact match**. Use the arrow keys to move,
+**Enter** to open and **Esc** to close; focus goes back to where you were. On a
+phone the palette fills the screen.
+
+**Where it searches:** everything you may see. An operator-level person searches
+all brands of the operator, a person with roles on single brands only the brand
+selected in the top bar. **Search in** narrows that to the selected brand or the
+selected event; it never widens it. You only get results for what you may read
+anywhere else in the console, and a role taken away stops showing results with
+your next search. **Open as a page** shows the same results as a page
+(`/admin/search?q=…`), and **Back** returns to where you were.
+
+The audit log records, without the search text, who searched, when, and how many
+results came back whenever personal data was among them (for example users).
+
 ## Operator settings
 
 Under **Platform › Operator** (`/admin/settings/operator`) you maintain what

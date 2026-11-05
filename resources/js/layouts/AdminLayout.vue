@@ -8,6 +8,7 @@
  * concept from LanCore's AppSidebar/NavFavorites/CollapsibleSidebarGroup.
  */
 import { usePage } from '@inertiajs/vue3';
+import { defineAsyncComponent, ref, watch } from 'vue';
 import AdminSidebar from '@/components/admin/AdminSidebar.vue';
 import AppContent from '@/components/AppContent.vue';
 import AppSidebarHeader from '@/components/AppSidebarHeader.vue';
@@ -18,6 +19,7 @@ import SkipToContent from '@/components/SkipToContent.vue';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
+import { useSearchPalette } from '@/composables/useSearchPalette';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { toasterOffsets } from '@/lib/toasterOffset';
 import type { BreadcrumbItem } from '@/types';
@@ -32,6 +34,24 @@ withDefaults(
 );
 
 const isOpen = usePage().props.sidebarOpen;
+
+// The search palette (#677) is loaded the first time something opens it, so the
+// console's shell chunk does not carry it for the many visits that never search.
+const SearchPalette = defineAsyncComponent(
+    () => import('@/components/admin/search/SearchPalette.vue'),
+);
+const searchPalette = useSearchPalette();
+const paletteWanted = ref(false);
+
+watch(
+    searchPalette.isOpen,
+    (open) => {
+        if (open) {
+            paletteWanted.value = true;
+        }
+    },
+    { immediate: true },
+);
 
 // The console's own way to withdraw functional storage (WP194 §3.6): the
 // only host where `sidebar_state` is written, so it is the only host that
@@ -64,6 +84,7 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
         <!-- Clears the feedback button while it is mounted (#319). -->
         <Toaster v-bind="toasterOffsets(supportLauncher !== null)" />
         <ConfirmHost />
+        <SearchPalette v-if="paletteWanted" />
         <component
             :is="cookieSettingsDialog"
             v-if="cookieSettingsDialog"
