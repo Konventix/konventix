@@ -57,8 +57,7 @@ final class MessageLogApiController
             ->when(isset($filters['template']), fn ($query) => $query->where('template_key', $filters['template']))
             ->orderByDesc('queued_at')
             ->orderByDesc('id')
-            ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)))
-            ->withQueryString();
+            ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
         return ListEnvelope::from($page, fn (MessageRecord $record): array => MessageLogRowData::ofModel($record, $brand->name)->toArray());
     }

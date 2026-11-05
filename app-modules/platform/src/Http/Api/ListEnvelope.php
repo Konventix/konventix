@@ -10,6 +10,10 @@ use Illuminate\Http\JsonResponse;
 /**
  * The shared list envelope of every /v1 collection endpoint:
  * `{data, meta: {count}, links: {next}}`, cursor-paginated.
+ *
+ * The next link keeps the request's query string. A cursor paginator drops it
+ * by default, so page two of a filtered list answered unfiltered rows, lost its
+ * `limit`, and answered 422 on a list that requires `source`.
  */
 final class ListEnvelope
 {
@@ -24,7 +28,7 @@ final class ListEnvelope
         return response()->json([
             'data' => $items,
             'meta' => ['count' => count($items)],
-            'links' => ['next' => $page->nextPageUrl()],
+            'links' => ['next' => $page->withQueryString()->nextPageUrl()],
         ]);
     }
 }

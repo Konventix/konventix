@@ -280,6 +280,16 @@ it('lists this source\'s imported registrations for the brand only', function ()
         ->and($rows[0])->toHaveKeys(['reference', 'id', 'registrationTypeId', 'registrantUserId', 'status', 'paymentStatus']);
 });
 
+it('keeps the source on the next link, since a page without it answers 422', function (): void {
+    [, $secret] = regImportFixture();
+    regImportPost($secret, [regImportItem(), regImportItem(['reference' => 'ticket:2', 'paymentStatus' => 'none'])])->assertOk();
+
+    $next = $this->getJson(apiUrl('brands/sxlan/imports/registrations?source=eventula&limit=1'), apiHeaders($secret))->assertOk()->json('links.next');
+
+    expect($next)->toContain('source=eventula');
+    $this->getJson($next, apiHeaders($secret))->assertOk()->assertJsonPath('meta.count', 1)->assertJsonPath('links.next', null);
+});
+
 it('answers 422 without a source', function (): void {
     [, $secret] = regImportFixture();
 

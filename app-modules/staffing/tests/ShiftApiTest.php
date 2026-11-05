@@ -76,6 +76,23 @@ it('pages the shift list with a cursor', function (): void {
     $this->getJson($next, apiHeaders($secret))->assertOk()->assertJsonPath('meta.count', 1)->assertJsonPath('links.next', null);
 });
 
+it('keeps the filter and the page size on the next link', function (): void {
+    ['secret' => $secret, 'event' => $event] = staffingApiWorld();
+    $headers = apiHeaders($secret);
+    staffingApiPublishedShift($event);
+    staffingApiPublishedShift($event);
+    app(CancelShift::class)->handle(staffingApiPublishedShift($event)['shift'], null);
+
+    $next = $this->getJson(staffingApiPath($event, 'shifts?state=published&limit=1'), $headers)->assertOk()->json('links.next');
+
+    expect($next)->toContain('state=published')->toContain('limit=1');
+    $this->getJson($next, $headers)
+        ->assertOk()
+        ->assertJsonPath('meta.count', 1)
+        ->assertJsonPath('data.0.state', 'published')
+        ->assertJsonPath('links.next', null);
+});
+
 it('creates a draft shift with its roles and audits it', function (): void {
     ['secret' => $secret, 'event' => $event] = staffingApiWorld();
     $team = staffingApiPublishedShift($event)['team'];

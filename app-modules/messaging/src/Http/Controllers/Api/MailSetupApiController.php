@@ -60,7 +60,6 @@ final class MailSetupApiController
             ->values();
 
         $page = new CursorPaginator($slice, $limit, $cursor, ['path' => $request->url(), 'parameters' => ['key']]);
-        $page->withQueryString();
 
         return ListEnvelope::from($page, fn (TemplateCatalogueEntryData $row): array => $row->toArray());
     }

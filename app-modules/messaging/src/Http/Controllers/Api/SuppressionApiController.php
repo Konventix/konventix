@@ -47,8 +47,7 @@ final class SuppressionApiController
             ->when($state === 'lifted', fn ($query) => $query->whereNotNull('messaging_suppressions.lifted_at'))
             ->orderByDesc('messaging_suppressions.suppressed_at')
             ->orderByDesc('messaging_suppressions.id')
-            ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)))
-            ->withQueryString();
+            ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
         return ListEnvelope::from($page, fn (Suppression $suppression): array => SuppressionRowData::ofModel($suppression, $brand->name, $canOpenMessages)->toArray());
     }
