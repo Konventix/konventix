@@ -76,10 +76,12 @@ Route::post('/competitions/{competition}/transition', [CompetitionAdminControlle
 // ordered list, `competition.manage-competitions`.
 Route::put('/competitions/{competition}/prizes', [CompetitionPrizesController::class, 'update'])->name('admin.competitions.prizes.update');
 
-// A competition's stages (board design §9.3): add behind the last, remove an
-// undrawn later one.
+// A competition's stages (board design §9.3): add behind the last, change a
+// later one that has not started (#681), remove an undrawn later one.
 Route::post('/competitions/{competition}/stages', [CompetitionStageController::class, 'store'])
     ->name('admin.competitions.stages.store');
+Route::put('/competition-stages/{stage}', [CompetitionStageController::class, 'update'])
+    ->name('admin.competition-stages.update');
 Route::delete('/competition-stages/{stage}', [CompetitionStageController::class, 'destroy'])
     ->name('admin.competition-stages.destroy');
 

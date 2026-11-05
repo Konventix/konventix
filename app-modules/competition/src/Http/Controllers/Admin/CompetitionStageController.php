@@ -8,15 +8,17 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Konventix\Competition\Actions\AddStage;
 use Konventix\Competition\Actions\RemoveStage;
+use Konventix\Competition\Actions\UpdateStage;
 use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\AnswersTheDesk;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
- * A competition's stages (board design §9.3): add one behind the last, or
- * remove an undrawn later one. The rows through the view finders, the writes
- * dispatched; `AddStage` and `RemoveStage` carry `manage-competitions`, like
+ * A competition's stages (board design §9.3): add one behind the last, change
+ * a later one that has not started (#681), or remove an undrawn later one. The
+ * rows through the view finders, the writes dispatched; `AddStage`,
+ * `UpdateStage` and `RemoveStage` carry `manage-competitions`, like
  * the rest of the competition form (ADR-0015 step 4). Console copy is English.
  */
 final class CompetitionStageController
@@ -32,6 +34,16 @@ final class CompetitionStageController
         $this->attempt(fn () => $dispatcher->dispatch(AddStage::class, $model, $data));
 
         return $this->done(__('Stage added.'));
+    }
+
+    public function update(Request $request, string $stage, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $model = $this->stageRow($dispatcher, $stage);
+        $data = StageData::validateAndCreate($request->all());
+
+        $this->attempt(fn () => $dispatcher->dispatch(UpdateStage::class, $model, $data));
+
+        return $this->done(__('Stage saved.'));
     }
 
     public function destroy(string $stage, ActionDispatcher $dispatcher): RedirectResponse

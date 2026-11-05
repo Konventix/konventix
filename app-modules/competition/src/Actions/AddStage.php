@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Actions\Concerns\HandsOnAdvanceCount;
 use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
@@ -19,7 +20,6 @@ use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\CompetitionLifecycleException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Stage;
-use Konventix\Competition\Seeding\SignupField;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -39,6 +39,7 @@ final class AddStage implements AuthorizesRows, AuthorizingAction, DryRunSafe
     use ChecksConsoleBrand;
     use GuardsCompetitionIdentity;
     use GuardsCompetitionLifecycle;
+    use HandsOnAdvanceCount;
     use RecordsPlanning;
 
     public function __construct(
@@ -58,31 +59,6 @@ final class AddStage implements AuthorizesRows, AuthorizingAction, DryRunSafe
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
         return $this->mayActOnRows($actor, $arguments);
-    }
-
-    /**
-     * How many drivers a stage holds or will hold: the field it was drawn
-     * from, else what the stage before hands on, else everybody who can race.
-     */
-    private function fieldOf(Stage $stage): int
-    {
-        if ($stage->isGenerated()) {
-            return count($stage->drawn_entrant_ids ?? []);
-        }
-
-        /** @var Stage|null $before */
-        $before = $stage->entry_source === StageEntrySource::PreviousStage
-            ? Stage::withoutBrandScope()
-                ->where('brand_id', $stage->brand_id)
-                ->where('competition_id', $stage->competition_id)
-                ->where('sequence', '<', $stage->sequence)
-                ->orderByDesc('sequence')
-                ->first()
-            : null;
-
-        $handedOn = $before instanceof Stage ? $before->advance_count : null;
-
-        return $handedOn ?? count(app(SignupField::class)->entrantIds($stage));
     }
 
     public function handle(Competition $competition, StageData $data): Stage
@@ -112,14 +88,7 @@ final class AddStage implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 // A Grand Prix hands on k per lobby plus its fill-ups
                 // (D-CMP-55); `advance_count` mirrors that for the board's
                 // field estimate, from the field it holds or will hold.
-                $advance = $data->advanceCount;
-
-                if ($previous->isGrandPrix() && $previous->grandPrixSettings()->advancePerLobby + $previous->grandPrixSettings()->advanceFill > 0) {
-                    $field = $this->fieldOf($previous);
-                    $advance = $field > 0 ? $previous->grandPrixSettings()->advanceCount($field) : $advance;
-                }
-
-                $previous->forceFill(['advance_count' => $advance])->save();
+                $previous->forceFill(['advance_count' => $this->advanceHandedOn($previous, $data->advanceCount)])->save();
             }
 
             $this->guardGrandPrixSettings($data->format, $data->settings, 'settings');

@@ -11,13 +11,11 @@ use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
 use Konventix\Competition\Actions\Concerns\RecordsPlanning;
-use Konventix\Competition\Board\Estimation\TurnaroundDefaults;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Data\GrandPrixSettings;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
-use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Events\CompetitionDetailsChanged;
 use Konventix\Competition\Events\CompetitionRescheduled;
 use Konventix\Competition\Models\Competition;
@@ -220,13 +218,8 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction, DryR
         $this->guardGrandPrixShape($stage, $data);
 
         $formatChanged = $stage->format !== $data->stageFormat;
-        $oldFormat = $stage->stageFormat() ?? StageFormat::SingleElimination;
-        $oldFlat = TurnaroundDefaults::flatFor($oldFormat);
-        $oldLeaderboardMinutes = $stage->isLeaderboard() ? TurnaroundDefaults::LEADERBOARD_MINUTES : null;
         $plan = $this->plans->handle($stage);
-        $planUnedited = $plan->turnaround_minutes === $oldFlat['turnaround']
-            && $plan->reserve_minutes === $oldFlat['reserve']
-            && $plan->leaderboard_minutes === $oldLeaderboardMinutes;
+        $planUnedited = EnsureStagePlan::isUnedited($stage, $plan);
 
         $stage->forceFill([
             'name' => $data->stageName,
@@ -240,12 +233,7 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction, DryR
         }
 
         if ($formatChanged && $planUnedited) {
-            $defaults = EnsureStagePlan::defaultsFor($stage);
-            $plan->forceFill([
-                'turnaround_minutes' => $defaults['turnaround_minutes'],
-                'reserve_minutes' => $defaults['reserve_minutes'],
-                'leaderboard_minutes' => $defaults['leaderboard_minutes'],
-            ])->save();
+            EnsureStagePlan::resetToDefaults($stage, $plan);
         }
     }
 
