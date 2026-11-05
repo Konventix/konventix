@@ -41,6 +41,9 @@ Three facts shaped the choice:
 4. **Postgres only** (D-SRC-04, D-SRC-05), in three layers delivered together: `ilike`,
    `pg_trgm` for typos and parts of words, and full text with `simple` and `unaccent` on
    long text. The palette only knows result rows, so what produces them can be replaced.
+   Typo tolerance is a second pass, run per source only when the plain pass found nothing
+   and the term has 5 or more characters, on name-like columns only, at `word_similarity`
+   0.5. Ids, slugs, numbers and addresses are never fuzzy (D-SRC-15).
 5. **Scope.** Everything the person may see: `ConsoleScope::brandIds()`, so all brands
    for an operator-level person and the active brand for a brand-level person, even with
    roles on two brands (D-SRC-08). Filters narrow it; none widen it.
@@ -106,8 +109,8 @@ ADR-0004. Rejected for the same reason as an engine, with fewer benefits.
 
 ## Traps for the build
 
-- Tickets and Staffing need an event today, so the search needs a cross-event Query. The
-  remark "No trigram index: the list is per event" (`AttendeeListQuery.php`) stops holding.
+- Tickets and Staffing needed an event, so the search got a cross-event Query, and Admission's
+  people read model got a trigram index.
 - `orders.billing_party` is `json`, so an index needs expressions on single fields.
 - `%` and `_` go unescaped in `UsersAdminQuery` and `OrderAdminController`.
 - Field gates apply: `support.view-reporter-contact`, `messaging.view-message-content`.
