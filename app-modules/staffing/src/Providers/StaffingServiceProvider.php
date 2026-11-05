@@ -209,7 +209,7 @@ class StaffingServiceProvider extends ModuleServiceProvider
 
     /**
      * D-MCP-05 (ADR-0096): the planning half of this module's `/v1` endpoints
-     * as MCP tools (#659). A lead's acts only: taking a shift and giving one
+     * as MCP tools (#659), and the crew list (#661). A lead's acts only: taking a shift and giving one
      * back are a helper's own and have neither endpoint nor tool.
      *
      * Hints: publishing and cancelling cannot simply be set back (cancelling
@@ -236,6 +236,11 @@ class StaffingServiceProvider extends ModuleServiceProvider
             new McpToolSpec('confirm_staffing_assignment', 'staffing', 'api.v1.staffing.assignments.confirm', 'Confirm an offered assignment', null, false, true),
             new McpToolSpec('decline_staffing_assignment', 'staffing', 'api.v1.staffing.assignments.decline', 'Turn down an offered assignment', null, true, true),
             new McpToolSpec('release_staffing_assignment', 'staffing', 'api.v1.staffing.assignments.release', 'Take a person off a role', null, true, true),
+            new McpToolSpec('get_staffing_crew', 'staffing', 'api.v1.staffing.crew.index', 'The crew list of an event: its teams, and its people with their team and function', 'Everyone on the list has entry to the whole event, whether they were added by hand or hold shifts.', personalData: true),
+            new McpToolSpec('add_staffing_crew_member', 'staffing', 'api.v1.staffing.crew.store', 'Put a member on the crew list with no team and no shift', 'The person gets a crew ticket for the whole event and is not told. Adding someone already on the list changes nothing.', false, true),
+            new McpToolSpec('remove_staffing_crew_member', 'staffing', 'api.v1.staffing.crew.destroy', 'Take a person off the crew list', 'Revokes their crew ticket, also after a check-in, and releases the shifts they hold at the event.', true, true),
+            new McpToolSpec('set_staffing_crew_function', 'staffing', 'api.v1.staffing.crew.teams.update', 'Put a crew member in a team and say what they do there', 'The function is free text of at most 60 characters ("Leitung", "Vertreter", "Mitglied" are the usual ones) and gives no rights. Sending it again replaces it; empty clears it.', true, true),
+            new McpToolSpec('remove_staffing_crew_from_team', 'staffing', 'api.v1.staffing.crew.teams.destroy', 'Take a crew member out of a team', 'They stay on the crew list. Refused while they still hold a shift of that team.', true, true),
         );
     }
 }

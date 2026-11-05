@@ -20,6 +20,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Staffing\Http\Controllers\Api\AssignmentApiController;
+use Konventix\Staffing\Http\Controllers\Api\CrewApiController;
 use Konventix\Staffing\Http\Controllers\Api\RosterApiController;
 use Konventix\Staffing\Http\Controllers\Api\ShiftApiController;
 use Konventix\Staffing\Http\Controllers\Api\TeamApiController;
@@ -43,4 +44,11 @@ Route::prefix('brands/{brand}/events/{event}/staffing')->group(function (): void
     Route::post('assignments/{assignment}/confirm', [AssignmentApiController::class, 'confirm'])->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.confirm');
     Route::post('assignments/{assignment}/decline', [AssignmentApiController::class, 'decline'])->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.decline');
     Route::post('assignments/{assignment}/release', [AssignmentApiController::class, 'release'])->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.release');
+
+    // The crew list (#661): read `staffing.view-roster`, write `staffing.manage-assignments`.
+    Route::get('crew', [CrewApiController::class, 'index'])->name('api.v1.staffing.crew.index');
+    Route::post('crew', [CrewApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.store');
+    Route::delete('crew/{member}', [CrewApiController::class, 'destroy'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.destroy');
+    Route::put('crew/{member}/teams/{team}', [CrewApiController::class, 'setFunction'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.teams.update');
+    Route::delete('crew/{member}/teams/{team}', [CrewApiController::class, 'clearTeam'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.teams.destroy');
 });

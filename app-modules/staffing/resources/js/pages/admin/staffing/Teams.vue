@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Plus } from '@lucide/vue';
+import { ArrowLeft, Plus, UsersRound } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/composables/useConfirm';
 import { useFormField } from '@/composables/useFormField';
 import { index as rosterIndex } from '@/routes/admin/events/staffing';
+import { index as crewIndex } from '@/routes/admin/events/staffing/crew';
 import { destroy } from '@/routes/admin/events/staffing/teams';
 import TeamEditorDialog from '../../../components/teams/TeamEditorDialog.vue';
 
@@ -47,7 +48,13 @@ async function askDelete(team: Team): Promise<void> {
     if (
         !(await ask({
             title: trans('Delete :name?', { name: team.name }),
-            body: trans('The team is removed from this event.'),
+            body:
+                team.crewCount > 0
+                    ? trans(
+                          'The team is removed from this event, and :count crew members leave it. They stay on the crew list.',
+                          { count: String(team.crewCount) },
+                      )
+                    : trans('The team is removed from this event.'),
             confirmLabel: trans('Delete team'),
             cancelLabel: trans('Keep'),
             destructive: true,
@@ -80,6 +87,12 @@ async function askDelete(team: Team): Promise<void> {
                 <Link :href="rosterIndex(event.id).url">
                     <ArrowLeft class="size-4" aria-hidden="true" />
                     {{ $t('Roster') }}
+                </Link>
+            </Button>
+            <Button as-child variant="outline" size="sm">
+                <Link :href="crewIndex(event.id).url">
+                    <UsersRound class="size-4" aria-hidden="true" />
+                    {{ $t('Crew') }}
                 </Link>
             </Button>
             <Button v-if="canManageTeams" size="sm" @click="editing = 'new'">

@@ -48,3 +48,19 @@ it('serves empty lists for an event with no profile and no crew', function (): v
         ->assertJsonPath('door_checks', [])
         ->assertJsonPath('crew', []);
 });
+
+it('serves the ids of the event\'s live crew tickets, so an offline door can tell crew from a guest', function (): void {
+    $brand = $this->withBrand();
+    $lane = entranceTestLane();
+    $issue = app(IssueCrewAdmission::class);
+    $kim = $issue->handle($lane['eventId'], $brand->getKey(), ticketPerson(['display_name' => 'Kim Kraft'])->id, 'crew');
+    $gone = $issue->handle($lane['eventId'], $brand->getKey(), ticketPerson(['display_name' => 'Gus Gone'])->id, 'crew');
+    $gone->forceFill(['state' => 'revoked'])->save();
+    $issue->handle((string) Str::ulid(), $brand->getKey(), ticketPerson(['display_name' => 'Mo Elsewhere'])->id, 'crew');
+    $guest = Konventix\Admission\Models\Admission::factory()->assigned()->create(['event_id' => $lane['eventId']]);
+
+    $this->getJson('/api/entrance/delta', entranceTestHeaders($lane['token']))
+        ->assertOk()
+        ->assertJsonPath('crew_admissions', [$kim->id])
+        ->assertJsonMissing([$guest->id]);
+});
