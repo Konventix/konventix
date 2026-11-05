@@ -86,7 +86,7 @@ it('answers null without a request when SSR is switched off', function (): void 
 
 it('leaves the operator console to the browser, and only the console', function (): void {
     Http::fake(['*' => Http::response(['head' => ['<title>x</title>'], 'body' => '<div id="app"></div>'])]);
-    config(['inertia.ssr.url' => 'http://ssr.test']);
+    config(['inertia.ssr.url' => 'http://ssr.test', 'inertia.ssr.console' => false]);
 
     $gateway = app(Gateway::class);
 
@@ -98,6 +98,20 @@ it('leaves the operator console to the browser, and only the console', function 
     }
 
     Http::assertSentCount(5);
+});
+
+it('renders the console when the test suite asks for it, so its screens stay checked', function (): void {
+    Http::fake(['*' => Http::response(['head' => [], 'body' => '<div id="app"></div>'])]);
+    config(['inertia.ssr.url' => 'http://ssr.test', 'inertia.ssr.console' => true]);
+
+    expect(app(Gateway::class)->dispatch(['component' => 'admin/events/Dashboard', 'url' => '/admin', 'props' => []]))->not->toBeNull();
+
+    Http::assertSentCount(1);
+});
+
+it('leaves the console out by default, since only the test suite turns it on', function (): void {
+    expect((string) file_get_contents(base_path('config/inertia.php')))
+        ->toContain("env('INERTIA_SSR_CONSOLE', false)");
 });
 
 it('falls back to the shipped defaults for an unusable timeout setting', function (): void {

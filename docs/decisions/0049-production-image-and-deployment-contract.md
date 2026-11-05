@@ -285,9 +285,11 @@ business (#653), not this ADR's.
   open. Queueing costs next to nothing: a warm render took 12 to 17 ms, and Node runs
   them on one thread anyway. A render still waiting after 2 s (the gateway's default)
   is dropped, and one running past 5 s no longer holds up the queue.
-- **The console is never server-rendered**, on any instance (`BoundedSsrGateway`,
-  by the `admin/` component prefix). Nobody needs its first paint sooner, and five
-  of its pages showed hydration warnings on dev. Every brand-facing page is
+- **The console is not server-rendered** on any instance (`BoundedSsrGateway`, by
+  the `admin/` component prefix, `inertia.ssr.console` off). Nobody needs its first
+  paint sooner, and five of its pages showed hydration warnings on dev. The test
+  suite turns the setting on in `phpunit.xml`, so the sweep in `DryRunTest` keeps
+  rendering every console screen through SSR. Every brand-facing page is
   server-rendered where SSR is on, signed-in member pages included, because they
   share the public shell. Staging switched on with 0.39.3; production stays off until
   the operator says otherwise.
