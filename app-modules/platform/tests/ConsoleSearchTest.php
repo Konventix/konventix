@@ -280,6 +280,20 @@ it('runs no source for a term under two characters and answers 200', function ()
     expect($answer['tooShort'])->toBeFalse()->and($source->requests)->toHaveCount(1);
 });
 
+it('runs no source for a term of combining marks, which fold to nothing and would match every row', function (): void {
+    $source = new FixedSearchSource;
+    app(SearchRegistry::class)->add($source);
+    consoleSearchOperator();
+    [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
+
+    $answer = consoleSearchJson($reader, 'q='.urlencode("\u{0301}\u{0301}\u{0301}"));
+
+    expect($answer['groups'])->toBe([])->and($source->requests)->toBe([]);
+
+    consoleSearchJson($reader, 'q='.urlencode("e\u{0301}x"));
+    expect($source->requests)->toHaveCount(1);
+});
+
 it('trims and caps the term and hands the source the cleaned term', function (): void {
     $source = new FixedSearchSource;
     app(SearchRegistry::class)->add($source);

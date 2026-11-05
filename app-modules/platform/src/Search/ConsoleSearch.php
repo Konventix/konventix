@@ -21,7 +21,7 @@ use Konventix\Platform\Operators\ConsoleSelection;
  * `event` additionally to the picked event. A choice that has nothing to narrow
  * to (no brand picked, a picked brand outside the reach) falls back one level
  * and the answer says which scope it really used. A term shorter than
- * `MIN_CHARACTERS` runs no source at all.
+ * `MIN_CHARACTERS`, not counting combining marks, runs no source at all.
  *
  * Audit (D-SRC-07): when any returned row carries personal data, one
  * `ConsoleSearchPerformed` goes out, with counts and without the term.
@@ -55,7 +55,9 @@ final class ConsoleSearch
         $term = LikeTerm::clean($rawTerm);
         [$effective, $brandIds, $eventId] = $this->resolveScope($scope);
 
-        if (mb_strlen($term) < self::MIN_CHARACTERS) {
+        // Marks alone fold to nothing in `unaccent()` (two combining accents are
+        // the pattern `%%`, which matches every row), so they do not count.
+        if (mb_strlen((string) preg_replace('/\p{M}+/u', '', $term)) < self::MIN_CHARACTERS) {
             return ['term' => $term, 'scope' => $effective, 'outcome' => null];
         }
 

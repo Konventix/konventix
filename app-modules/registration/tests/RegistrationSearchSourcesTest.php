@@ -122,6 +122,19 @@ it('finds a registration by organization, billing recipient, billing e-mail and 
     ]);
 });
 
+it('does not let a term that is only @ signs match every registrant with a username', function (): void {
+    [$admin, $a] = regSearchSetup();
+    $mara = regSearchRegistrant($a, 'Mara Lindqvist', 'maralq', 'mara.l@example.test');
+    regSearchRegistration($a, ['organization_name' => 'Orbit Crew'], registrant: $mara);
+
+    // "@@" without its @ is empty, and an empty pattern would be "%%".
+    foreach (['@@', '@@@'] as $term) {
+        expect(regSearchRows(regSearchJson($admin, 'q='.urlencode($term)), 'registration'))->toBe([], "term {$term}");
+    }
+
+    expect(array_column(regSearchRows(regSearchJson($admin, 'q='.urlencode('@maralq')), 'registration'), 'title'))->toBe(['Mara Lindqvist']);
+});
+
 it('hides abandoned checkouts exactly as the list does', function (): void {
     [$admin, $a] = regSearchSetup();
     regSearchRegistration($a, ['organization_name' => 'Ghost Cart Crew', 'cart_hold_expires_at' => now()->subDay(), 'status' => RegistrationStatus::Submitted]);

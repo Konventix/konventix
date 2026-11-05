@@ -57,7 +57,11 @@ final class MatchesRegistrations
             $inner->orWhereIn('registrant_user_id', Registrant::query()
                 ->where(function ($person) use ($term, $username): void {
                     LikeTerm::addMatches($person, $term, ['display_name', 'email']);
-                    LikeTerm::addMatches($person, $username, ['username']);
+
+                    // "@@" is no username: an empty pattern (`%%`) would match every registrant that has one.
+                    if ($username !== '') {
+                        LikeTerm::addMatches($person, $username, ['username']);
+                    }
                 })
                 ->select('id'));
         });
