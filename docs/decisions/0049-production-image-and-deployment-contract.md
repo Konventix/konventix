@@ -273,6 +273,25 @@ off on an instance until its operator switches it on. Which pages render
 cleanly on the server, and the Lighthouse before and after, are the rollout's
 business (#653), not this ADR's.
 
+### Renders queue, and the console stays out (2026-11-05, operator's decision, #653)
+
+- **One render at a time.** `oneRenderAtATime` (`resources/js/lib/ssrRenderQueue.ts`)
+  wraps the SSR entry through the Inertia Vite plugin's framework config. The
+  translation plugin holds one language per process, so a translated string inside a
+  lazily loaded component could read the language of a render that started in
+  between. A test with real Vue and the real plugin shows the mix. 834 overlapping
+  renders of 11 public pages from a cold process did not show it, because almost
+  nothing on those pages translates inside a lazy component: it is rare, and it was
+  open. Queueing costs next to nothing: a warm render took 12 to 17 ms, and Node runs
+  them on one thread anyway. A render still waiting after 2 s (the gateway's default)
+  is dropped, and one running past 5 s no longer holds up the queue.
+- **The console is never server-rendered**, on any instance (`BoundedSsrGateway`,
+  by the `admin/` component prefix). Nobody needs its first paint sooner, and five
+  of its pages showed hydration warnings on dev. Every brand-facing page is
+  server-rendered where SSR is on, signed-in member pages included, because they
+  share the public shell. Staging switched on with 0.39.3; production stays off until
+  the operator says otherwise.
+
 ### Known limits of the ssr role (2026-11-04)
 
 - **The Node process keeps rendering a page the gateway gave up on.** The
@@ -280,16 +299,13 @@ business (#653), not this ADR's.
   and the page ships the client-rendering shell. It does not cancel the render:
   the `ssr` process has no notion of an abandoned request and finishes it, so
   under a burst of slow renders it can spend its time on pages nobody will
-  read. This is accepted for now because a render takes tens to a few hundred
-  milliseconds; the `ssr` role's CPU limit and its replica count are the
+  read. Since the render queue, a page still waiting when the gateway has given
+  up is dropped; one already rendering still finishes. This is accepted for now
+  because a render takes tens to a few hundred milliseconds; the `ssr` role's CPU limit and its replica count are the
   protection, and the SSR latency metric is how an overload shows. Cancelling
   renders (an abort signal from the connection) is a separate piece of work.
-- **What a render knows about its visitor travels with the render.** The
-  process serves all visitors concurrently and a render awaits (async blocks,
-  lazily loaded components), so no module-level state may carry a visitor's
-  language or date settings. Dates, numbers and money read both from the Vue
-  app (`renderContext.ts`, provided in `withApp`). Translated strings
-  (`$t()`, `trans()`) still read the translation plugin's process-wide
-  instance: a render that awaits before it translates can read another
-  request's language. The `ssr` role should not be scaled past what the
-  hydration-mismatch rate tolerates until that is closed.
+- **What a render knows about its visitor travels with the render.** Dates,
+  numbers and money read the visitor's language and date settings from the Vue
+  app (`renderContext.ts`, provided in `withApp`). Translated strings (`$t()`,
+  `trans()`) read the translation plugin's process-wide instance, which is safe
+  only because renders no longer overlap (see below).

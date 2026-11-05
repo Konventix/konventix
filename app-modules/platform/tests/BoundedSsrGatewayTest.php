@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Inertia\Ssr\Gateway;
 use Inertia\Ssr\HttpGateway;
@@ -81,6 +82,22 @@ it('answers null without a request when SSR is switched off', function (): void 
     config(['inertia.ssr.enabled' => false, 'inertia.ssr.url' => 'http://127.0.0.1:1']);
 
     expect(app(Gateway::class)->dispatch($this->page))->toBeNull();
+});
+
+it('leaves the operator console to the browser, and only the console', function (): void {
+    Http::fake(['*' => Http::response(['head' => ['<title>x</title>'], 'body' => '<div id="app"></div>'])]);
+    config(['inertia.ssr.url' => 'http://ssr.test']);
+
+    $gateway = app(Gateway::class);
+
+    expect($gateway->dispatch(['component' => 'admin/events/Dashboard', 'url' => '/admin', 'props' => []]))->toBeNull();
+    Http::assertNothingSent();
+
+    foreach (['auth/Login', 'settings/Profile', 'StaticPage', 'event/Landing', 'administration/Page'] as $component) {
+        expect($gateway->dispatch(['component' => $component, 'url' => '/', 'props' => []]))->not->toBeNull($component);
+    }
+
+    Http::assertSentCount(5);
 });
 
 it('falls back to the shipped defaults for an unusable timeout setting', function (): void {
