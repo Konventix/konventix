@@ -609,6 +609,10 @@ registrations hidden from the lists by default, and purged after 30 days
 (`RegistrationPurged`, which the projections answer). See ADR-0094 and decision
 log Round 20 (D-CHK-03 … D-CHK-06).
 
+## Console search (0.41.0 — ADR-0099)
+
+Registrations, types, quotas and entry conditions are searchable from the console (#677, `Search/`): each source reads its list's own Query under that list's capability, a registration is found by what the list searches (`MatchesRegistrations`, shared with the list) and is `personal`, and abandoned checkouts stay out as on the list.
+
 ## Open questions
 
 1. ~~**Where the price lives.**~~ **Settled by ADR-0017:** `RegistrationType`

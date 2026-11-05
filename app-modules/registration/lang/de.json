@@ -408,5 +408,7 @@
     "Every method the brand offers until you choose the payment methods on the next screen.": "Jede Zahlungsart der Brand, bis du auf der nächsten Seite die Zahlungsarten wählst.",
     "Without a list of its own, a type allows every method the brand offers except invoice; the default must be one of those.": "Ohne eigene Auswahl erlaubt ein Typ jede Zahlungsart der Brand außer Rechnung; die Vorauswahl muss eine davon sein.",
     "The default payment method must be one of the methods this type allows.": "Die vorausgewählte Zahlungsart muss eine der Zahlungsarten sein, die dieser Typ erlaubt.",
-    "This type already has registrations: invoice as the only method and a list with other methods settle differently, so switching between them needs a new type.": "Dieser Typ hat bereits Anmeldungen: Nur Rechnung und eine Auswahl mit weiteren Zahlungsarten werden unterschiedlich abgerechnet, für einen Wechsel braucht es einen neuen Typ."
+    "This type already has registrations: invoice as the only method and a list with other methods settle differently, so switching between them needs a new type.": "Dieser Typ hat bereits Anmeldungen: Nur Rechnung und eine Auswahl mit weiteren Zahlungsarten werden unterschiedlich abgerechnet, für einen Wechsel braucht es einen neuen Typ.",
+    "{0} No types|{1} :count type|[2,*] :count types": "{0} Keine Arten|{1} :count Art|[2,*] :count Arten",
+    "{0} No registrations|{1} :count registration|[2,*] :count registrations": "{0} Keine Anmeldungen|{1} :count Anmeldung|[2,*] :count Anmeldungen"
 }

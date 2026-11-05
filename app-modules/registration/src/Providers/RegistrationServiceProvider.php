@@ -57,6 +57,7 @@ use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Sales\EventCapacity;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
@@ -124,6 +125,10 @@ use Konventix\Registration\Queries\RegistrationsQuery;
 use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
 use Konventix\Registration\Queries\TicketAvailabilityQuery;
 use Konventix\Registration\Reconciliation\RegistrationDriftSource;
+use Konventix\Registration\Search\EntryConditionSearchSource;
+use Konventix\Registration\Search\QuotaSearchSource;
+use Konventix\Registration\Search\RegistrationSearchSource;
+use Konventix\Registration\Search\RegistrationTypeSearchSource;
 use Konventix\Registration\Seating\RegistrationSeatUnitLedger;
 use Konventix\Registration\Stats\RegistrationEventCapacity;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
@@ -400,6 +405,18 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * Registrations, ticket types, quotas and entry conditions in the console
+     * search (#677, ADR-0099), each read through the Query of its own list.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new RegistrationSearchSource);
+        $registry->add(new RegistrationTypeSearchSource);
+        $registry->add(new QuotaSearchSource);
+        $registry->add(new EntryConditionSearchSource);
     }
 
     /**
