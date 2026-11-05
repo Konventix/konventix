@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Platform\Models\Brand;
@@ -13,6 +15,7 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
+use Konventix\Platform\Search\SearchSourceFailure;
 use Konventix\Platform\Tests\Fixtures\Search\FixedSearchSource;
 use Konventix\Platform\Tests\Fixtures\Search\ThrowingSearchSource;
 use Spatie\Permission\PermissionRegistrar;
@@ -183,7 +186,47 @@ it('loses only the group of a source that throws, reports it and marks the answe
 
     expect(consoleSearchTypes($answer))->toBe(['kept'])
         ->and($answer['incomplete'])->toBeTrue();
-    Exceptions::assertReported(fn (RuntimeException $e): bool => $e->getMessage() === 'Search fixture failed.');
+    Exceptions::assertReported(fn (SearchSourceFailure $e): bool => $e->getMessage() === 'Search source "broken" failed: RuntimeException');
+});
+
+it('never writes the typed term to the log or to a reporter when a source times out or throws (D-SRC-07)', function (): void {
+    config(['platform.search.statement_timeout_ms' => 150]);
+    $logged = [];
+    Event::listen(MessageLogged::class, function (MessageLogged $event) use (&$logged): void {
+        // Everything a log line or a reporter could print: message, context and
+        // the exception with its chain and trace.
+        $logged[] = $event->message.' '.json_encode(array_map(
+            static fn (mixed $value): mixed => $value instanceof Throwable ? (string) $value : $value,
+            $event->context,
+        ), JSON_PARTIAL_OUTPUT_ON_ERROR);
+    });
+    $registry = app(SearchRegistry::class);
+    $registry->add(new FixedSearchSource('slow', rows: function (SearchRequest $request): array {
+        DB::select('select pg_sleep(1) where ?::text is not null', [$request->term]);
+
+        return [];
+    }));
+    $registry->add(new FixedSearchSource('leaky', rows: static fn (SearchRequest $request): array => throw new RuntimeException("Cannot find {$request->term} for jane@secret.example")));
+    $registry->add(new FixedSearchSource('kept'));
+    consoleSearchOperator();
+    [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
+
+    $answer = consoleSearchJson($reader, 'q=SECRETNAME');
+
+    $everything = implode("\n", $logged);
+    expect($answer['incomplete'])->toBeTrue()
+        ->and(consoleSearchTypes($answer))->toBe(['kept'])
+        ->and($everything)->toContain('Search source "slow" failed')->toContain('SQLSTATE 57014')->toContain('select pg_sleep(1) where ?::text is not null')
+        ->toContain('Search source "leaky" failed')->toContain(RuntimeException::class)
+        ->not->toContain('SECRETNAME')->not->toContain('secretname')->not->toContain('jane@secret.example');
+});
+
+it('builds the sanitized failure without the term from a query that inlined it', function (): void {
+    $failure = SearchSourceFailure::of('t', new RuntimeException('boom SECRETNAME'), 'SECRETNAME');
+
+    expect($failure->getMessage())->not->toContain('SECRETNAME')
+        ->and($failure->getPrevious())->toBeNull()
+        ->and((string) $failure)->not->toContain('SECRETNAME');
 });
 
 it('refuses a type registered twice', function (): void {

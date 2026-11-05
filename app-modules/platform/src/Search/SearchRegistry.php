@@ -122,7 +122,8 @@ final class SearchRegistry
             try {
                 [$rows, $canBeFuzzy] = $this->run($source, $actor, $narrowed, false);
             } catch (Throwable $e) {
-                report($e);
+                // Never the original: its message can carry the term (D-SRC-07).
+                report(SearchSourceFailure::of($source->type(), $e, $request->term));
                 $incomplete = true;
 
                 continue;
@@ -133,7 +134,7 @@ final class SearchRegistry
                     [$rows] = $this->run($source, $actor, $narrowed, true);
                 } catch (Throwable $e) {
                     // The plain answer stands; the group is only incomplete.
-                    report($e);
+                    report(SearchSourceFailure::of($source->type(), $e, $request->term));
                     $incomplete = true;
                 }
             }

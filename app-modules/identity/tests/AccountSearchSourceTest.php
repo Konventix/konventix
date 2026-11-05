@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
 use Konventix\Identity\Enums\AccountState;
@@ -20,6 +19,7 @@ use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\SearchSourceFailure;
 
 /**
  * Accounts in the console search (#677, D-SRC-06): name, username and e-mail
@@ -353,7 +353,7 @@ it('loses only the slow source, not the search, when one runs past the statement
     expect($answer['incomplete'])->toBeTrue()
         ->and(array_column($answer['groups'], 'type'))->toBe(['account'])
         ->and(accountSearchNames($answer))->toBe(['Mara Lindqvist']);
-    Exceptions::assertReported(QueryException::class);
+    Exceptions::assertReported(SearchSourceFailure::class);
 
     // The settings were put back, nothing leaks into the rest of the transaction.
     expect(DB::selectOne("select current_setting('statement_timeout') as t")->t)->not->toBe('100ms');
