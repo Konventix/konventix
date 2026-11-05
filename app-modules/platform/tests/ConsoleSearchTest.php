@@ -249,9 +249,9 @@ it('narrows by type before any source runs, and caps the limit per source', func
 
 it('puts an exact hit on top and flags a group that hit its limit', function (): void {
     $registry = app(SearchRegistry::class);
-    $registry->add(new FixedSearchSource('order', rows: fn (SearchRequest $r): array => [
-        FixedSearchSource::row('order', 'o1', 'First'),
-        FixedSearchSource::row('order', 'o2', 'Second', exact: true),
+    $registry->add(new FixedSearchSource('sample-order', rows: fn (SearchRequest $r): array => [
+        FixedSearchSource::row('sample-order', 'o1', 'First'),
+        FixedSearchSource::row('sample-order', 'o2', 'Second', exact: true),
     ]));
     consoleSearchOperator();
     [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);

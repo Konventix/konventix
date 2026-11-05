@@ -936,5 +936,10 @@
     "Reversal of a legacy sale": "Rückbuchung zu einem Altverkauf",
     "New prepayment order": "Neue Vorkasse-Bestellung",
     "Checkout abandoned: order :reference": "Checkout abgebrochen: Bestellung :reference",
-    ":title. :amount, :count payment attempt.|:title. :amount, :count payment attempts.": ":title. :amount, :count Zahlversuch.|:title. :amount, :count Zahlversuche."
+    ":title. :amount, :count payment attempt.|:title. :amount, :count payment attempts.": ":title. :amount, :count Zahlversuch.|:title. :amount, :count Zahlversuche.",
+    "Invoices": "Rechnungen",
+    "{0} No products|{1} :count product|[2,*] :count products": "{0} Keine Produkte|{1} :count Produkt|[2,*] :count Produkte",
+    "Abandoned": "Abgebrochen",
+    "Coupon codes": "Rabattcodes",
+    "Personal code": "Persönlicher Code"
 }

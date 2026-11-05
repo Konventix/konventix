@@ -1675,6 +1675,10 @@ the daily summary built by `Notices\AbandonedCheckoutSummary`. Call sites raise
 through `Notices\OperationsNotices` with a dedupe key per kind (its class
 docblock holds the table); no call site fans out to role holders any more.
 
+## Console search (0.41.0 — ADR-0099)
+
+Orders, invoice numbers (an exact-hit row that opens the order), products, categories, coupons and coupon codes are searchable from the console (#677, `Search/`): each source reads its list's own Query (`OrdersQuery`, `OrderInvoicesQuery`, `ProductsQuery`, `ProductCategoriesQuery`, `CouponsQuery`, and `CouponCodeSearchQuery` for the codes across coupons) under that list's capability, with `LikeTerm` escaping; order and invoice rows are `personal`, and a coupon code row never names its owner.
+
 ## Activation
 
 **Core tier: always active.** Every brand needs Commerce and no Pennant feature
