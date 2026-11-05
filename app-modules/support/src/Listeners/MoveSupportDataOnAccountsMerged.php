@@ -28,7 +28,7 @@ use Konventix\Support\Models\SupportRequestMessage;
  *
  * #649 AP4: the escalation runs on Messaging's chains now, whose own merge
  * listener moves the people there. Support's `support_escalation_*` tables
- * and `support_request_escalations` stay until 0.39.0 as the copy a rollback
+ * and `support_request_escalations` stay until #654 as the copy a rollback
  * to 0.36 reads; nothing writes them any more except this listener and the
  * GDPR erasure, so the rollback copy does not point at closed accounts
  * either. Read and written with the query builder: their models went with

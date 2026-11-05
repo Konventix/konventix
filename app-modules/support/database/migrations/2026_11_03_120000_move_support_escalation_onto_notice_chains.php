@@ -44,7 +44,7 @@ return new class extends Migration
      *
      * The `support_escalation_*` tables and `support_request_escalations`
      * are neither dropped nor emptied: they are what a rollback to 0.36 reads,
-     * until 0.39.0 drops them. `down()` puts the clocks back for that case.
+     * until #654 drops them. `down()` puts the clocks back for that case.
      */
     public function up(): void
     {
