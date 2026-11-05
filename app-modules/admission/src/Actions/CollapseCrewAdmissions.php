@@ -130,7 +130,7 @@ final class CollapseCrewAdmissions implements AuthorizesRows, AuthorizingAction
             return $only;
         }
 
-        $ids = $live->modelKeys();
+        $ids = $live->map(static fn (Admission $admission): string => (string) $admission->getKey())->all();
 
         $locked = DB::table('admission_locks')->whereIn('admission_id', $ids)->pluck('admission_id')->flip();
         $checkedIn = DB::table('check_ins')->whereIn('admission_id', $ids)

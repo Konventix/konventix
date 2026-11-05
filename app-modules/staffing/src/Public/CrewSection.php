@@ -205,6 +205,7 @@ final class CrewSection
             $teams[] = ['name' => null, 'area' => null, 'members' => $loose];
         }
 
+        /** @var list<array{name: ?string, area: ?string, memberCount: int, members: list<array{handle: string, displayName: string, avatarUrl: ?string, windows: list<array{0: int, 1: int}>}>}> */
         return array_map(static function (array $team): array {
             $members = array_values($team['members']);
             usort($members, static fn (array $a, array $b): int => strnatcasecmp($a['handle'], $b['handle']));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Konventix\Admission\Actions\IssueCrewAdmission;
+use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Platform\Models\Brand;
 
@@ -57,7 +58,7 @@ it('serves the ids of the event\'s live crew tickets, so an offline door can tel
     $gone = $issue->handle($lane['eventId'], $brand->getKey(), ticketPerson(['display_name' => 'Gus Gone'])->id, 'crew');
     $gone->forceFill(['state' => 'revoked'])->save();
     $issue->handle((string) Str::ulid(), $brand->getKey(), ticketPerson(['display_name' => 'Mo Elsewhere'])->id, 'crew');
-    $guest = Konventix\Admission\Models\Admission::factory()->assigned()->create(['event_id' => $lane['eventId']]);
+    $guest = Admission::factory()->assigned()->create(['event_id' => $lane['eventId']]);
 
     $this->getJson('/api/entrance/delta', entranceTestHeaders($lane['token']))
         ->assertOk()

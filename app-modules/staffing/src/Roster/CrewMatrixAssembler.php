@@ -44,7 +44,7 @@ final readonly class CrewMatrixAssembler
 
         return new CrewMatrixData(
             teams: array_values($teams->map(RosterTeamData::fromTeam(...))->all()),
-            members: $this->rows($event, $members->all()),
+            members: $this->rows($event, array_values($members->all())),
         );
     }
 
@@ -90,7 +90,7 @@ final readonly class CrewMatrixAssembler
         $rows = array_map(static fn (CrewMember $member): CrewRowData => new CrewRowData(
             id: $member->id,
             userId: $member->user_id,
-            displayName: $profiles->get($member->user_id)?->display_name ?? '',
+            displayName: $profiles->get($member->user_id)->display_name ?? '',
             username: $profiles->get($member->user_id)?->username,
             addedManually: $member->added_manually,
             shiftCount: (int) ($shiftCounts[$member->user_id] ?? 0),

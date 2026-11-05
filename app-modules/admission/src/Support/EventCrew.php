@@ -54,7 +54,7 @@ final class EventCrew
      */
     public static function admissionIds(string $brandId, string $eventId): array
     {
-        return DB::table('admissions')
+        return array_values(DB::table('admissions')
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
             ->whereNull('registration_id')
@@ -62,6 +62,6 @@ final class EventCrew
             ->orderBy('id')
             ->pluck('id')
             ->map(static fn (mixed $id): string => (string) $id)
-            ->all();
+            ->all());
     }
 }
