@@ -1,5 +1,6 @@
 import { createApp } from 'vue';
 import EntranceApp from './EntranceApp.vue';
+import { blockPullToRefresh, holdBackButton } from './lib/doorShell';
 import { installI18n, localeChainOf } from './lib/i18n';
 import { swRegistration } from './lib/useAppUpdate';
 import { warmShellCache } from './lib/warmShell';
@@ -21,6 +22,9 @@ const app = createApp(EntranceApp);
 
 installI18n(app, localeChainOf(root));
 app.mount('#entrance');
+
+blockPullToRefresh();
+holdBackButton();
 
 if ('serviceWorker' in navigator) {
     // Registered by hand rather than by the plugin's virtual module, so the
