@@ -4,6 +4,7 @@ import {
     stat,
     timeseries,
     prom,
+    namespacePicker,
     textbox,
     thresholds,
 } from './lib.mjs';
@@ -17,7 +18,7 @@ export default dashboard({
         'Orders, payments, webhooks, coupons, the waiting room and seating, per brand. Source: konventix-poc contrib/observability (ADR-0059).',
     tags: ['konventix', 'sale'],
     variables: [
-        textbox('namespace', 'konventix', 'Namespace'),
+        namespacePicker(),
         textbox('release', 'konventix', 'Helm release'),
     ],
     refresh: '15s',

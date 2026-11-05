@@ -17,6 +17,30 @@ export function textbox(name, value, label = name) {
     };
 }
 
+// The instance to look at, picked from the ones reporting. Every instance
+// exports `konventix_build_info`, so this list needs no upkeep; the query runs
+// against VictoriaMetrics on the logs dashboard too, whose panels use the same
+// namespace. Refreshed with the time range, so an older range lists what ran then.
+export function namespacePicker(value = 'konventix') {
+    const query = 'label_values(konventix_build_info, namespace)';
+
+    return {
+        type: 'query',
+        name: 'namespace',
+        label: 'Namespace',
+        datasource: VM,
+        definition: query,
+        query: { qryType: 1, query, refId: 'PrometheusVariableQueryEditor-VariableQuery' },
+        current: { text: value, value },
+        options: [],
+        refresh: 2,
+        sort: 1,
+        multi: false,
+        includeAll: false,
+        hide: 0,
+    };
+}
+
 export function dashboard({ uid, title, description, tags, variables = [], rows, refresh = '30s', from = 'now-6h' }) {
     return {
         uid,

@@ -1,4 +1,4 @@
-import { dashboard, row, stat, timeseries, stateTimeline, prom, textbox, thresholds } from './lib.mjs';
+import { dashboard, row, stat, timeseries, stateTimeline, prom, namespacePicker, textbox, thresholds } from './lib.mjs';
 
 const J = 'job="$release", namespace="$namespace"';
 const K = 'namespace="$namespace", pod=~"$release-.*"';
@@ -12,7 +12,7 @@ export default dashboard({
     title: 'Konventix Platform',
     description: 'HTTP, queues, health, runtime and database for one release. Source: konventix-poc contrib/observability (ADR-0059).',
     tags: ['konventix', 'platform'],
-    variables: [textbox('namespace', 'konventix', 'Namespace'), textbox('release', 'konventix', 'Helm release')],
+    variables: [namespacePicker(), textbox('release', 'konventix', 'Helm release')],
     rows: [
         row('Right now', [
             stat('Version', [prom(`konventix_build_info{${J}}`, '{{version}}')], { textMode: 'name', description: 'The deployed image tag, from the series label.', w: 4 }),
