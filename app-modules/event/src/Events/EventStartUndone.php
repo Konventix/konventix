@@ -18,9 +18,9 @@ use Konventix\Compliance\Audit\AuditEntry;
  * keep a copy of the state (Agenda, Competition, Staffing) listen to this one
  * and project `published`.
  *
- * Audit-logged through Compliance's wildcard subscriber: the lifecycle
- * transitions before it write no entry (the gap is reported in #672), but a
- * reversal is the one an operator may later have to explain.
+ * Audit-logged through Compliance's wildcard subscriber. The other state
+ * changes have `EventStateChangeRecorded`; this contract event carries its own
+ * entry because nothing replays it.
  */
 final readonly class EventStartUndone implements AuditableEvent
 {

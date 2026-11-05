@@ -192,6 +192,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `EventPublished` | The event becomes publicly visible | `event_id`, `brand_id`, `published_at` | implemented |
 | `EventUnpublished` | The event is withdrawn from public view | `event_id`, `brand_id` | implemented |
 | `EventStarted` | Published → Running — doors open, an explicit operator transition (never clock-derived) | `event_id`, `brand_id`, `started_at` | implemented |
+| `EventStateChangeRecorded` | Somebody changed an event's state (#672), for the audit log only: `event.announced`, `.published`, `.unpublished`, `.started`, `.concluded`, `.cancelled`, `.archived`. Raised by the Actions, never by a replay | `action`, `event_id`, `brand_id` |
 | `EventStartUndone` | Running → Published: a start was taken back (#672). Not a second `EventPublished`; audit-logged | `event_id`, `brand_id`, `undone_at`, `actor_user_id` | implemented |
 | `EventRescheduled` | Start, end or timezone changes | `event_id`, `brand_id`, `starts_at`, `ends_at`, `timezone` | implemented |
 | `EventCancelled` | The event will not take place | `event_id`, `brand_id`, `reason_code`, `cancelled_at` | implemented |

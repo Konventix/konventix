@@ -10,6 +10,7 @@ use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventAnnounced;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
@@ -49,6 +50,8 @@ final class AnnounceEvent implements AuthorizesRows, AuthorizingAction
                 brandId: $event->brand_id,
                 announcedAt: now()->toIso8601String(),
             ));
+
+            EventStateChangeRecorded::dispatch('event.announced', $event->id, $event->brand_id);
 
             return $event->refresh();
         });

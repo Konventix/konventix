@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
@@ -59,6 +60,8 @@ final class UnpublishEvent implements AuthorizesRows, AuthorizingAction
                 eventId: $event->id,
                 brandId: $event->brand_id,
             ));
+
+            EventStateChangeRecorded::dispatch('event.unpublished', $event->id, $event->brand_id);
 
             return $event->refresh();
         });

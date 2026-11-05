@@ -10,6 +10,7 @@ use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
@@ -51,6 +52,8 @@ final class StartEvent implements AuthorizesRows, AuthorizingAction
                 brandId: $event->brand_id,
                 startedAt: now()->toIso8601String(),
             ));
+
+            EventStateChangeRecorded::dispatch('event.started', $event->id, $event->brand_id);
 
             return $event->refresh();
         });

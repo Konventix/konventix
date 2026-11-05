@@ -10,6 +10,7 @@ use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventArchived;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Exceptions\IllegalEventStateTransitionException;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
@@ -61,6 +62,8 @@ final class ArchiveEvent implements AuthorizesRows, AuthorizingAction
                 brandId: $event->brand_id,
                 archivedAt: $event->archived_at->toIso8601String(),
             ));
+
+            EventStateChangeRecorded::dispatch('event.archived', $event->id, $event->brand_id);
 
             return $event->refresh();
         });
