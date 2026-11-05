@@ -886,7 +886,7 @@ carries `crew_admissions`).
 
 Source: GitLab #659, #661 to #666, #672, decided by the operator on 2026-11-05. #672 followed a misclick that
 started SX31 on staging 15 days early, with no way back in the console. D-CRW-11 is a default taken after an
-independent review of #661 and is open to revision; D-V1-04 still waits for the operator's word on ADR-0045.
+independent review of #661 and is open to revision.
 
 | ID | Decision | Chosen | Status |
 |---|---|---|---|
@@ -899,7 +899,8 @@ independent review of #661 and is open to revision; D-V1-04 still waits for the 
 | D-V1-01 | State-change paths in `/v1` | **The colon form, `shifts/{shift}:publish`,** in every module. Commerce's `coupons/{coupon}/disable` stays, because it has been released since 0.23.0. | #659, #662 |
 | D-V1-02 | Who may list disciplines through the API | **`manage-competitions` may read them too,** so that role can create a competition on its own. Writes and the console pages keep `manage-disciplines`. | #666 |
 | D-V1-03 | Which modules join `/v1` and MCP, and how far | **Agenda, Content, Sponsoring, Competition's planning, Messaging read-only.** Publishing content mails nobody unless the call says `notify: true`. Logos are uploaded in the console, the API picks from a media list. Messaging never returns mail text. Competition's tournament desk stays out. Newsletter is dropped, its module is empty. Access follows roles only. | #662 to #667 |
-| D-V1-04 | Sponsor Manager and media | **The default role gets `platform.view-media`,** so it can pick a logo through MCP. `DefaultRole::of()` now accepts `platform.*` for this, which ADR-0045 does not yet say. | #664, ADR open |
+| D-V1-04 | Sponsor Manager and media | **The default role gets `platform.view-media`,** so it can pick a logo through MCP. `DefaultRole::of()` now accepts `platform.*`, and ADR-0045 says so. | #664 |
+| D-EVL-05 | Auditing state changes | **Every event state change writes an audit entry naming who did it.** A replay that rebuilds read models writes none. | #672 |
 
 ## Round 28 — searching the console: a command palette over every module (2026-11-05, operator)
 

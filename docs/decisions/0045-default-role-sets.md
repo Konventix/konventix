@@ -21,7 +21,10 @@ rewritten.**
 
 - `ModuleServiceProvider::defaultRoles()` returns `DefaultRole` values: a key
   (`registration.desk`), a name, and the module's own capabilities. A module
-  never names another module's enum; Platform's "Brand Admin" is declared as
+  never names another module's enum, with one exception added for #664: a role
+  may also name Platform capabilities (`platform.*`), since every module already
+  builds on Platform. Sponsor Manager takes `platform.view-media` that way, to
+  pick a logo through the API. Platform's "Brand Admin" is declared as
   *everything* and expanded against the permission catalogue.
 - `roles.default_key` records origin; `roles.customized_at` is stamped by the
   editor on any operator write. Sync rewrites name and grants of a default
