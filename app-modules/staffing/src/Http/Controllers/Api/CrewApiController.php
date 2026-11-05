@@ -22,7 +22,6 @@ use Konventix\Staffing\Exceptions\TeamGone;
 use Konventix\Staffing\Http\Controllers\Api\Concerns\ResolvesEventRows;
 use Konventix\Staffing\Http\Refusals;
 use Konventix\Staffing\Models\CrewMember;
-use Konventix\Staffing\Models\CrewTeamMembership;
 use Konventix\Staffing\Roster\CrewMatrixAssembler;
 use Konventix\Staffing\Roster\EventRows;
 
@@ -86,7 +85,7 @@ final class CrewApiController
         $rows = new EventRows($dispatcher);
         $model = $rows->crewMember($summary, $member);
         $teamModel = $rows->team($summary, $team);
-        $validated = $request->validate(['function' => ['nullable', 'string', 'max:'.CrewTeamMembership::FUNCTION_MAX]]);
+        $validated = $request->validate(['function' => ['nullable', 'string', 'max:'.SetCrewTeamFunction::FUNCTION_MAX]]);
 
         try {
             $dispatcher->dispatch(SetCrewTeamFunction::class, $model, $teamModel, $validated['function'] ?? null, $this->actorUserId());

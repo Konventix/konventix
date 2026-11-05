@@ -39,6 +39,9 @@ final class SetCrewTeamFunction implements AuthorizesRows, AuthorizingAction, Dr
     use AnnouncesAfterCommit;
     use ChecksConsoleBrand;
 
+    /** The longest function text (D-CRW-04). */
+    public const int FUNCTION_MAX = 60;
+
     public static function capability(): BackedEnum
     {
         return Permission::ManageAssignments;
@@ -51,7 +54,7 @@ final class SetCrewTeamFunction implements AuthorizesRows, AuthorizingAction, Dr
 
     public function handle(CrewMember $member, Team $team, ?string $function, ?string $actorUserId = null): CrewTeamMembership
     {
-        $function = $function === null ? null : mb_substr(trim($function), 0, CrewTeamMembership::FUNCTION_MAX);
+        $function = $function === null ? null : mb_substr(trim($function), 0, self::FUNCTION_MAX);
         $function = $function === '' ? null : $function;
 
         return DB::transaction(function () use ($member, $team, $function, $actorUserId): CrewTeamMembership {

@@ -6,7 +6,6 @@ namespace Konventix\Staffing\Console;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Konventix\Admission\Console\NormalizeCrewTicketsCommand;
 use Konventix\Staffing\Crew\CrewMembership;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Models\Assignment;
@@ -28,7 +27,7 @@ use Konventix\Staffing\Models\EventSummary;
  * archived or cancelled, it writes the rows and announces nothing, so no
  * ticket is issued for them. An event Staffing has no summary of counts as over.
  *
- * Why a command and not a migration: see {@see NormalizeCrewTicketsCommand},
+ * Why a command and not a migration: see `admission:normalize-crew-tickets`,
  * the other half, which the two commands share. They are independent and can
  * run in either order. This one revokes nothing and deletes nothing.
  *

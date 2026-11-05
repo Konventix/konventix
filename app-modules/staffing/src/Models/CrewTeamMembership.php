@@ -36,8 +36,6 @@ class CrewTeamMembership extends Model
     /** @use HasFactory<CrewTeamMembershipFactory> */
     use HasFactory, HasUlids;
 
-    public const int FUNCTION_MAX = 60;
-
     protected $fillable = ['crew_member_id', 'team_id', 'function', 'from_shift'];
 
     /**

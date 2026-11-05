@@ -13,6 +13,8 @@ use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventPresence;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 
 /**
  * #285 (spec B8): the person's tickets move — the ones they hold and the
@@ -92,7 +94,7 @@ final class MoveAdmissionDataOnAccountsMerged
             ->get();
 
         foreach ($events as $row) {
-            $collapsed = app(CollapseCrewAdmissions::class)->handle($row->brand_id, $row->event_id, $survivor);
+            $collapsed = app(ActionDispatcher::class)->as(Actor::system('admission:crew-collapse'))->dispatch(CollapseCrewAdmissions::class, $row->brand_id, $row->event_id, $survivor);
 
             if ($collapsed->revokedIds !== []) {
                 $report->conflict(self::MODULE, 'Crew ticket of the same event', 'Both accounts were crew of the event; the surviving account keeps one ticket and the other was revoked.');
