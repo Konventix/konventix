@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\CrewValidityWindow;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -26,6 +27,11 @@ use Konventix\Platform\Authorization\SystemOnly;
  * Unlike a registration's admissions, this one is **assigned from birth**: the
  * whole point is that a known person is working, so there is no holder-less
  * placeholder phase and no claim link.
+ *
+ * **Validity window (#134):** with the shift's start and end the badge is valid
+ * from `starts_at - grace` to `ends_at + grace` ({@see CrewValidityWindow}) and
+ * follows the shift when it moves ({@see MoveCrewAdmissionWindows}). Revocation
+ * on release ({@see RevokeCrewAdmission}) stays the hard stop.
  *
  * Idempotent on `assignment_id`, the crew counterpart of `amendment_id`:
  * confirming an assignment twice issues one badge.
@@ -47,8 +53,11 @@ final class IssueCrewAdmission implements AuthorizesRows, AuthorizingAction
         string $brandId,
         string $userId,
         string $role,
+        ?string $shiftId = null,
+        ?string $startsAt = null,
+        ?string $endsAt = null,
     ): Admission {
-        return DB::transaction(function () use ($assignmentId, $eventId, $brandId, $userId, $role): Admission {
+        return DB::transaction(function () use ($assignmentId, $eventId, $brandId, $userId, $role, $shiftId, $startsAt, $endsAt): Admission {
             $existing = Admission::withoutBrandScope()
                 ->where('brand_id', $brandId)
                 ->where('assignment_id', $assignmentId)
@@ -58,14 +67,20 @@ final class IssueCrewAdmission implements AuthorizesRows, AuthorizingAction
                 return $existing;
             }
 
+            // The badge is valid for its shift plus a grace (#134); without a
+            // shift (a caller that has none) the window stays open.
+            $window = $startsAt !== null && $endsAt !== null
+                ? CrewValidityWindow::around($startsAt, $endsAt)
+                : ['valid_from' => null, 'valid_until' => null];
+
             $admission = new Admission([
                 'registration_id' => null,
                 'assignment_id' => $assignmentId,
+                'shift_id' => $shiftId,
                 'event_id' => $eventId,
                 'holder_user_id' => $userId,
                 'role' => $role,
-                'valid_from' => null,
-                'valid_until' => null,
+                ...$window,
                 // Assigned, not Issued: a crew badge belongs to a named person
                 // from the moment it exists.
                 'state' => AdmissionState::Assigned,

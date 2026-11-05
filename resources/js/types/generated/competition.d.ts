@@ -272,6 +272,7 @@ declare namespace Konventix {
                 readonly requiredLinkedAccount: string | null;
                 readonly decimals: number | null;
                 readonly proofAccepted: boolean;
+                readonly grandPrix: Konventix.Competition.Data.GrandPrixDetailData | null;
             };
             export type CompetitionPageData = {
                 readonly event: Konventix.Competition.Data.EventRefData;
@@ -284,6 +285,8 @@ declare namespace Konventix {
                 readonly pollSeconds: number | null;
                 readonly prizes: Konventix.Competition.Data.PrizeData[];
                 readonly sponsors: Konventix.Platform.Data.SponsorDisplayData[];
+                readonly stages: Konventix.Competition.Data.PublicStageData[];
+                readonly stageId: string | null;
             };
             export type CompetitionPrizeInput = {
                 readonly placement: string;
@@ -437,6 +440,7 @@ declare namespace Konventix {
                 readonly entrySource: string;
                 readonly closed: boolean;
                 readonly done: boolean;
+                readonly grandPrix: Konventix.Competition.Data.GrandPrixDetailData | null;
             };
             export type DeskStandingData = {
                 readonly entrantId: string;
@@ -448,6 +452,7 @@ declare namespace Konventix {
                 readonly draws: number;
                 readonly points: number;
                 readonly tiebreaker: number | null;
+                readonly advance: string | null;
             };
             export type DisciplineData = {
                 readonly kind: Konventix.Competition.Enums.DisciplineKind;
@@ -502,6 +507,15 @@ declare namespace Konventix {
                 readonly engine: string;
                 readonly retired: boolean;
                 readonly modes: Konventix.Competition.Data.GameCatalogueModeData[];
+            };
+            export type GrandPrixDetailData = {
+                readonly lobbySize: number;
+                readonly races: number;
+                readonly resultUnit: Konventix.Competition.Enums.GrandPrixResultUnit;
+                readonly lobbyMode: Konventix.Competition.Enums.GrandPrixLobbyMode;
+                readonly pointsTable: number[];
+                readonly advancePerLobby: number;
+                readonly advanceFill: number;
             };
             export type InterestedPersonData = {
                 readonly username: string | null;
@@ -638,6 +652,14 @@ declare namespace Konventix {
                 readonly prizes: Konventix.Competition.Data.PrizeRowData[];
                 readonly sponsors: Konventix.Platform.Data.SponsorChoiceData[];
                 readonly media: Konventix.Platform.Data.MediaItemData[];
+            };
+            export type PublicStageData = {
+                readonly id: string;
+                readonly name: string;
+                readonly format: string;
+                readonly sequence: number;
+                readonly current: boolean;
+                readonly started: boolean;
             };
             export type RosterMemberData = {
                 readonly username: string | null;
@@ -847,6 +869,9 @@ declare namespace Konventix {
                 | 'disqualified';
             export type GameServerResultMode =
                 'automatic' | 'sides_confirm' | 'desk_confirm' | 'off';
+            export type GrandPrixLobbyDraw = 'seeded' | 'random' | 'standings';
+            export type GrandPrixLobbyMode = 'fixed' | 'reshuffled';
+            export type GrandPrixResultUnit = 'placement' | 'cup_points';
             export type LeaderboardAggregate = 'best' | 'sum' | 'average';
             export type LeaderboardDirection = 'higher' | 'lower';
             export type LinkedProvider = 'steam' | 'discord';
@@ -911,6 +936,7 @@ declare namespace Konventix {
                 | 'round_robin'
                 | 'group_stage'
                 | 'swiss'
+                | 'grand_prix'
                 | 'leaderboard';
             export type TeamRole = 'captain' | 'member';
             export type WithdrawalReason =

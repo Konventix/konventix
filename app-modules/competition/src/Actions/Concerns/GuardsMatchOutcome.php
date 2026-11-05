@@ -60,6 +60,12 @@ trait GuardsMatchOutcome
         /** @var Stage $stage */
         $stage = Stage::withoutBrandScope()->whereKey($match->stage_id)->firstOrFail();
 
+        // Level on cup points is a result a race can have (D-CMP-53): the
+        // table sorts it out, no winner has to advance anywhere.
+        if ($stage->isGrandPrix()) {
+            return;
+        }
+
         /** @var Competition $competition */
         $competition = Competition::withoutBrandScope()->whereKey($match->competition_id)->firstOrFail();
 

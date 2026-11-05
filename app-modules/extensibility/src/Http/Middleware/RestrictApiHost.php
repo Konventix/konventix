@@ -29,12 +29,19 @@ final class RestrictApiHost
 {
     private const int TTL_SECONDS = 600;
 
+    /** How long a failed load is remembered (#383), so a hanging database is asked once, not by every probe. */
+    private const int FAILURE_TTL_SECONDS = 30;
+
+    /** In-process memo of the failure, for when the cache cannot hold it either. */
+    private static ?int $failedUntil = null;
+
     /** Test seam: replaces the database lookup. */
     private static ?Closure $loader = null;
 
     public static function flush(?Closure $loader = null): void
     {
         self::$loader = $loader;
+        self::$failedUntil = null;
 
         app(BrandCache::class)->bumpGlobal();
     }
@@ -45,7 +52,18 @@ final class RestrictApiHost
      */
     public static function isApiHost(string $host): bool
     {
-        $hosts = (new self)->apiHosts();
+        $hosts = (new self)->hostSets()['api'] ?? null;
+
+        return $hosts !== null && in_array($host, $hosts, true);
+    }
+
+    /**
+     * Whether $host is an operator's MCP host (D-MCP-06), from the SAME cached
+     * set as the API hosts — one cache read per request answers both questions.
+     */
+    public static function isMcpHost(string $host): bool
+    {
+        $hosts = (new self)->hostSets()['mcp'] ?? null;
 
         return $hosts !== null && in_array($host, $hosts, true);
     }
@@ -54,8 +72,14 @@ final class RestrictApiHost
     {
         $path = $request->path();
 
-        if ($path !== 'v1' && ! str_starts_with($path, 'v1/') && ! self::isProbeRequest($request, $path)) {
-            abort_if(self::isApiHost($request->getHost()), 404);
+        if (! self::isProbeRequest($request, $path)) {
+            $sets = $this->hostSets();
+            // Handed to RestrictMcpHost on this request, so the MCP host check costs no second read.
+            $request->attributes->set(RestrictMcpHost::SETS, $sets);
+
+            if ($path !== 'v1' && ! str_starts_with($path, 'v1/')) {
+                abort_if($sets !== null && in_array($request->getHost(), $sets['api'], true), 404);
+            }
         }
 
         return $next($request);
@@ -74,10 +98,14 @@ final class RestrictApiHost
     }
 
     /**
-     * @return list<string>|null null when the set cannot be loaded (fail open)
+     * @return array{api: list<string>, mcp: list<string>}|null null when the sets cannot be loaded (fail open)
      */
-    private function apiHosts(): ?array
+    private function hostSets(): ?array
     {
+        if (self::$failedUntil !== null && time() < self::$failedUntil) {
+            return null;
+        }
+
         try {
             $loader = self::$loader ?? static fn (): array => Operator::query()
                 ->whereNotNull('api_host')
@@ -85,15 +113,33 @@ final class RestrictApiHost
                 ->map(strval(...))
                 ->all();
 
-            /** @var array{hosts: list<string>} $cached */
+            /** @var array{hosts: list<string>|null, mcp?: list<string>} $cached */
             $cached = app(BrandCache::class)->rememberGlobal(
                 'api-hosts',
-                static fn (): array => ['hosts' => array_values($loader())],
-                self::TTL_SECONDS,
+                static function () use ($loader): array {
+                    try {
+                        return [
+                            'hosts' => array_values($loader()),
+                            'mcp' => Operator::query()->whereNotNull('mcp_host')->pluck('mcp_host')->map(strval(...))->values()->all(),
+                        ];
+                    } catch (Throwable) {
+                        // Cached for a short while as "unknown", so the next probes skip the connect timeout.
+                        return ['hosts' => null];
+                    }
+                },
+                static fn (array $value): int => $value['hosts'] === null ? self::FAILURE_TTL_SECONDS : self::TTL_SECONDS,
             );
 
-            return $cached['hosts'];
+            if ($cached['hosts'] === null) {
+                self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
+
+                return null;
+            }
+
+            return ['api' => $cached['hosts'], 'mcp' => $cached['mcp'] ?? []];
         } catch (Throwable) {
+            self::$failedUntil = time() + self::FAILURE_TTL_SECONDS;
+
             return null;
         }
     }

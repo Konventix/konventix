@@ -44,7 +44,7 @@ use Konventix\Support\Enums\SupportRequestState;
  * The table's `escalation_stage` and `next_escalation_at` columns were the
  * escalation's clock until 0.36 (#464). The escalation runs on Messaging's
  * chains since #649 AP4 and the data migration moved the clocks there; the
- * columns stay unmapped until 0.39.0 so a rollback to 0.36 finds them.
+ * columns stay unmapped until #654 so a rollback to 0.36 finds them.
  *
  * @property string $id
  * @property string|null $filed_on_brand_id

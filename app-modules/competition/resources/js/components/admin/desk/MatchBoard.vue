@@ -11,6 +11,7 @@ import {
     toLocalDateTimeInput,
 } from '@/lib/datetime';
 import { scheduleRound } from '@/routes/admin/competition-stages';
+import { lobbyLetter } from '../../grandprix/grandPrix';
 import { matchStateLabel } from '../../public/labels';
 import DeskServerPassword from './DeskServerPassword.vue';
 import { roundLabel } from './matchLabel';
@@ -37,6 +38,8 @@ const props = defineProps<{
     matches: Match[];
     startsAt: string | null;
     powers: Konventix.Competition.Data.DeskPowersData;
+    /** A Grand Prix stage's ruleset: its matches are races with n drivers. */
+    grandPrix?: Konventix.Competition.Data.GrandPrixDetailData | null;
 }>();
 
 const emit = defineEmits<{
@@ -147,7 +150,11 @@ function canResolve(match: Match): boolean {
         >
             <div class="flex flex-wrap items-end justify-between gap-3">
                 <h3 class="font-medium text-text">
-                    {{ roundLabel(round.bracket, round.round) }}
+                    {{
+                        props.grandPrix
+                            ? $t('Race :round', { round: String(round.round) })
+                            : roundLabel(round.bracket, round.round)
+                    }}
                 </h3>
 
                 <form
@@ -184,9 +191,13 @@ function canResolve(match: Match): boolean {
                     <div class="flex min-w-0 flex-col gap-1">
                         <span class="text-sm text-text-muted">
                             {{
-                                $t('Match :position', {
-                                    position: String(match.position),
-                                })
+                                props.grandPrix
+                                    ? $t('Lobby :name', {
+                                          name: lobbyLetter(match.position),
+                                      })
+                                    : $t('Match :position', {
+                                          position: String(match.position),
+                                      })
                             }}
                             <template v-if="match.scheduledAt">
                                 · {{ formatDateTime(match.scheduledAt) }}
@@ -198,7 +209,7 @@ function canResolve(match: Match): boolean {
                                 :key="side.position"
                             >
                                 <template v-if="sideIndex > 0">
-                                    {{ $t('vs') }}
+                                    {{ props.grandPrix ? '·' : $t('vs') }}
                                 </template>
                                 <span
                                     :class="side.winner ? 'font-semibold' : ''"
@@ -256,7 +267,7 @@ function canResolve(match: Match): boolean {
                                     match.state === 'scheduled') &&
                                 match.sides.filter(
                                     (side) => side.entrantId !== null,
-                                ).length === 2 &&
+                                ).length >= 2 &&
                                 !match.sides.some((side) => side.awaiting) &&
                                 !match.disputed
                             "

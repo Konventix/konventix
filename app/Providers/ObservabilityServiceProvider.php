@@ -243,6 +243,11 @@ class ObservabilityServiceProvider extends ServiceProvider
             'password',
             'password_confirmation',
             'current_password',
+            // ADR-0096 (L9): the MCP host's OAuth endpoints carry credentials in the request body.
+            'refresh_token',
+            'code',
+            'code_verifier',
+            'token',
             'secretKey',
             'secret_key',
             'webhookSecret',

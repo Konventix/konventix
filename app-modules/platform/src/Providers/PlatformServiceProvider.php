@@ -29,6 +29,7 @@ use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Audience\TicketHolding;
+use Konventix\Platform\Authorization\ActingClient;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -96,6 +97,8 @@ use Konventix\Platform\Listeners\ProjectHubLayout;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Locales\VariantAwareLoader;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Metrics\PlatformMetrics;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
@@ -141,6 +144,14 @@ use Konventix\Platform\Queries\StorageBrandsQuery;
 use Konventix\Platform\Queries\ThemeFontsQuery;
 use Konventix\Platform\Realtime\BrandApplicationProvider;
 use Konventix\Platform\Realtime\OperatorReverbApp;
+use Konventix\Platform\Reconciliation\Checks\AdmissionWithoutPaidOrder;
+use Konventix\Platform\Reconciliation\Checks\CheckInReadModelContradictsAdmission;
+use Konventix\Platform\Reconciliation\Checks\ConfirmedRegistrationWithoutAdmission;
+use Konventix\Platform\Reconciliation\Checks\PaidOrderWithoutConfirmedRegistration;
+use Konventix\Platform\Reconciliation\DriftCheck;
+use Konventix\Platform\Reconciliation\DriftSource;
+use Konventix\Platform\Reconciliation\DriftSources;
+use Konventix\Platform\Reconciliation\Reconciler;
 use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
@@ -416,6 +427,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+        $this->app->scoped(ActingClient::class);
 
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
         // scoped all the same, so nothing it ever holds can outlive a request.
@@ -445,6 +457,17 @@ class PlatformServiceProvider extends ModuleServiceProvider
 
         // D-PLT-23, ADR-0085: "holds a valid ticket" — Admission tags the one
         // contributor; none tagged answers false/null (fail closed).
+        // #172: the read-model reconciliation. Each module tags its own
+        // `DriftSource`; the checks compare their answers and write nothing.
+        $this->app->tag([
+            PaidOrderWithoutConfirmedRegistration::class,
+            ConfirmedRegistrationWithoutAdmission::class,
+            AdmissionWithoutPaidOrder::class,
+            CheckInReadModelContradictsAdmission::class,
+        ], DriftCheck::TAG);
+        $this->app->singleton(DriftSources::class, fn (Application $app): DriftSources => new DriftSources($app->tagged(DriftSource::TAG)));
+        $this->app->singleton(Reconciler::class, fn (Application $app): Reconciler => new Reconciler($app->tagged(DriftCheck::TAG), $app->make(DriftSources::class)));
+
         $this->app->scoped(TicketHolding::class, fn (Application $app): TicketHolding => new TicketHolding($app->tagged(TicketHolding::TAG)));
 
         // ADR-0087 point 6: the entrance app's pickup handover — Commerce tags
@@ -460,6 +483,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(SubjectTypeRegistry::class);
         $this->app->singleton(RoomSubjectRegistry::class);
         $this->app->singleton(NavigationRegistry::class);
+        $this->app->singleton(McpToolRegistry::class);
         $this->app->singleton(HubRegistry::class);
 
         // Stateless readers over the registry and the cache (design §6): the
@@ -719,6 +743,25 @@ class PlatformServiceProvider extends ModuleServiceProvider
      * Operator-console entries (ADR-0029). Modules add their own admin-area
      * items the same way; the registry filters by capability at render time.
      */
+    /**
+     * D-MCP-05: Platform's `/v1` endpoints as tools. Nothing here is automatic;
+     * each line is a decision about one endpoint; the registry is the inventory
+     * and `McpToolCoverageTest` compares it with the `/v1` route list.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_brands', 'platform', 'api.v1.brands.index', 'List brands', 'Lists the brands you may work in, with their slug, name and domains'),
+            new McpToolSpec('get_brand', 'platform', 'api.v1.brands.show', 'Show a brand'),
+            new McpToolSpec('get_operator', 'platform', 'api.v1.operator', 'Show the operator'),
+            new McpToolSpec('run_backfill', 'platform', 'api.v1.brands.backfills', 'Run a named backfill', null, true, true),
+            new McpToolSpec('set_footer_links', 'platform', 'api.v1.brands.footer-links', 'Set the footer links of a brand', null, true, true),
+            new McpToolSpec('get_import_summary', 'platform', 'api.v1.imports.summary', 'Summarise imported data'),
+            new McpToolSpec('sync_roles', 'platform', 'api.v1.brands.roles.sync', 'Synchronise the roles of a brand', null, true, true),
+            new McpToolSpec('set_static_page', 'platform', 'api.v1.brands.static-pages', 'Set a static page of a brand', null, true, true),
+        );
+    }
+
     protected function registerNavigation(): void
     {
         $this->app->make(NavigationRegistry::class)->add(

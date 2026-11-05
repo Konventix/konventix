@@ -6,6 +6,7 @@ namespace Konventix\Identity\Actions;
 
 use BackedEnum;
 use Konventix\Identity\Actions\Concerns\ActsOnOwnAccount;
+use Konventix\Identity\Events\UserCredentialsChanged;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Platform\Authorization\Actor;
@@ -36,5 +37,7 @@ final class RevokeOtherSessions implements AuthorizesRows, AuthorizingAction
     public function handle(User $user, string $currentSessionId): void
     {
         $this->sessions->revokeOthers($user, $currentSessionId);
+
+        event(new UserCredentialsChanged((string) $user->getKey(), UserCredentialsChanged::OTHER_SESSIONS_REVOKED, now()->toIso8601String()));
     }
 }

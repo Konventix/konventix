@@ -260,6 +260,7 @@ rules.
 | Single elimination | The round you were knocked out in | — |
 | Double elimination | The **losers**-bracket round you were knocked out in | — |
 | Leaderboard | The aggregate (`best` / `sum` / `average`) of verified score entries, `higher` or `lower` being better per the stage's settings | — |
+| Grand Prix | Points: the sum over all races (placement through the stage's points table, or the reported cup points) | Wins, count-back of the places, place in the last race, the organizers' ruling (ADR-0097) |
 
 **Buchholz** (1932) is the sum of an entrant's opponents' final scores. A Swiss
 event never pairs everyone against everyone, so no head-to-head table exists to
@@ -293,6 +294,27 @@ verified ones with the same standard competition ranking as every other
 format. Unverified entries are invisible to the calculator, which is what
 makes participant submission safe.
 
+### Grand Prix — races with n drivers
+
+A `grand_prix` stage (D-CMP-52..55, ADR-0097) runs races with up to n drivers
+(2 to 16). A race is a match whose `round` is the race (or cup) number and whose
+`position` is the lobby; its slots hold the drivers and the slot `score` is the
+finishing place or the cup's points, per the stage's `result_unit`. The stage
+settings, `GrandPrixGenerator` (fixed lobbies planned at the draw, reshuffled
+ones one race at a time through `DrawNextRace`), the table's tiebreakers and
+`GrandPrixAdvancement` (the best k of each lobby plus fill-ups; a tie at the cut
+advances nobody and blocks the next stage's draw until `DecideStageTie` has
+written the organizers' ruling) are described in ADR-0097 and
+`docs/superpowers/specs/2026-11-04-grand-prix-stage-design.md`. Reporting uses
+the head-to-head path unchanged except that the winner is read off the line.
+
+**The public competition page shows one stage at a time** (`TournamentPages::stageOf()`):
+the stage asked for with `?stage=<id>` when it belongs to the competition, else
+the running one — the latest stage that has started (drawn, or a leaderboard
+whose predecessor is done; the first stage always counts). A switcher lists
+every stage when there are several. Score entry is offered only on the running
+stage. The page cache is keyed by the shown stage.
+
 ### Known limitations — standings
 
 - **Calculators see finished matches only**, so a half-played bracket and a
@@ -302,10 +324,9 @@ makes participant submission safe.
 - **Elimination standings report nothing until the deciding match is played.**
   Placement in a knockout means "where you were knocked out", and until the
   final resolves, nobody's is known.
-- **All calculators are head-to-head** and skip any outcome without exactly two
-  sides — a bye counts for the entrant who took it but ranks nothing else. The
-  `MatchOutcome` shape carries a list of sides so a race heat or free-for-all
-  needs no reshaping, but no calculator ranks one yet.
+- **All calculators but the Grand Prix's are head-to-head** and skip any outcome
+  without exactly two sides — a bye counts for the entrant who took it but ranks
+  nothing else. `GrandPrixStandingsCalculator` is the one that ranks n sides.
 - **Group standings do not rank across groups.** Which winners advance, and how
   best runners-up compare, is a qualification question belonging to the playoff
   stage.
@@ -881,6 +902,6 @@ event. Team names are typed by the players and stay as they are.
   cross-group ranking of runners-up) — modelled (D-CMP-16), not built. Before
   it is: when a stage counts as complete, how a tie at the advancement cut is
   broken, and seeds per stage rather than per entrant (design §14).
-- **Open:** free-for-all heats as matches with N slots (a generator and a
-  placement-points calculator); the leaderboard with heats covers the need
-  by hand until then.
+- **Done (0.39.0, ADR-0097):** free-for-all heats as matches with N slots, as the
+  Grand Prix stage format (generator, points-table calculator, advancing with
+  fill-ups). A tie at the advancement cut is decided by the organizers there.

@@ -47,12 +47,15 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\EndPriceData;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Sales\EventCapacity;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -120,6 +123,7 @@ use Konventix\Registration\Queries\QuotasAdminQuery;
 use Konventix\Registration\Queries\RegistrationsQuery;
 use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
 use Konventix\Registration\Queries\TicketAvailabilityQuery;
+use Konventix\Registration\Reconciliation\RegistrationDriftSource;
 use Konventix\Registration\Seating\RegistrationSeatUnitLedger;
 use Konventix\Registration\Stats\RegistrationEventCapacity;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
@@ -179,6 +183,9 @@ class RegistrationServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        // #172: Registration's side of the read-model reconciliation.
+        $this->app->tag([RegistrationDriftSource::class], DriftSource::TAG);
+
         $this->app->tag([RegistrationImportSummary::class], 'konventix.import-summary');
 
         $this->app->bind(RegistrantAudience::class, RegistrationRegistrantAudience::class);
@@ -1079,5 +1086,25 @@ class RegistrationServiceProvider extends ModuleServiceProvider
     protected function registerTargetProviders(): void
     {
         $this->app->make(TargetDirectory::class)->register(new RegistrationTargetProvider);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_registration_types', 'registration', 'api.v1.registration-types.index', 'List registration types'),
+            new McpToolSpec('update_registration_type', 'registration', 'api.v1.registration-types.update', 'Update a registration type', null, true, true),
+            new McpToolSpec('delete_registration_type', 'registration', 'api.v1.registration-types.destroy', 'Delete a registration type', null, true, true),
+            new McpToolSpec('import_registration_types', 'registration', 'api.v1.imports.registration-types', 'Import registration types', null, true, true),
+            new McpToolSpec('list_imported_registrations', 'registration', 'api.v1.imports.registrations.index', 'List imported registrations', personalData: true),
+            new McpToolSpec('import_registrations', 'registration', 'api.v1.imports.registrations.store', 'Import registrations', null, true, true),
+            new McpToolSpec('list_quotas', 'registration', 'api.v1.quotas.index', 'List quotas'),
+            new McpToolSpec('create_quota', 'registration', 'api.v1.quotas.store', 'Create a quota'),
+            new McpToolSpec('link_quota_registration_types', 'registration', 'api.v1.quotas.link', 'Set the registration types of a quota', null, true, true),
+        );
     }
 }

@@ -10,6 +10,7 @@ use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
+use Konventix\Competition\Standings\GrandPrixAdvancement;
 
 /**
  * Who a `previous_stage` stage draws (board design §9.3): the top
@@ -63,6 +64,10 @@ final class PreviousStageField
             ->map(strval(...))
             ->all();
 
+        if ($previous->isGrandPrix() && $previous->grandPrixSettings()->advancePerLobby + $previous->grandPrixSettings()->advanceFill > 0) {
+            return $this->grandPrix($previous, $active);
+        }
+
         $ordered = $previous->format === StageFormat::GroupStage->value
             ? $this->groupInterleaved($previous, $active)
             : $this->fieldWide($previous, $active);
@@ -70,6 +75,71 @@ final class PreviousStageField
         return $previous->advance_count === null
             ? $ordered
             : array_slice($ordered, 0, $previous->advance_count);
+    }
+
+    /**
+     * The drivers of a finished Grand Prix stage that are level across the
+     * cut of who advances (D-CMP-55); empty when the cut is clean.
+     *
+     * @return list<string>
+     */
+    public function tiedAtTheCut(Stage $previous): array
+    {
+        $rules = $previous->grandPrixSettings();
+
+        if ($rules->advancePerLobby + $rules->advanceFill === 0) {
+            return [];
+        }
+
+        return $this->advancement($previous, $this->activeEntrantIds($previous))->tied;
+    }
+
+    /**
+     * A Grand Prix hands on the best k of every lobby plus the best of the
+     * rest (D-CMP-55, `GrandPrixAdvancement`). A tie at a cut hands on nobody
+     * of the tied: `GenerateBracket` refuses to draw while one stands, so what
+     * is returned here is only ever the decided part.
+     *
+     * @param  array<int, string>  $active
+     * @return list<string>
+     */
+    private function grandPrix(Stage $previous, array $active): array
+    {
+        return $this->advancement($previous, $active)->advancing;
+    }
+
+    /**
+     * @param  array<int, string>  $active
+     */
+    private function advancement(Stage $previous, array $active): GrandPrixAdvancement
+    {
+        $rows = Standing::withoutBrandScope()
+            ->where('brand_id', $previous->brand_id)
+            ->where('stage_id', $previous->id)
+            ->whereIn('entrant_id', $active)
+            ->get(['entrant_id', 'group', 'placement']);
+
+        $lines = [];
+
+        foreach ($rows as $row) {
+            $lines[] = ['entrant_id' => (string) $row->entrant_id, 'group' => $row->group, 'placement' => $row->placement];
+        }
+
+        return GrandPrixAdvancement::resolve($previous->grandPrixSettings(), $lines);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function activeEntrantIds(Stage $stage): array
+    {
+        return Entrant::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
+            ->where('competition_id', $stage->competition_id)
+            ->whereIn('state', [EntrantState::Registered->value, EntrantState::CheckedIn->value])
+            ->pluck('id')
+            ->map(strval(...))
+            ->all();
     }
 
     /**

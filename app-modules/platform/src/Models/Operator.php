@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Konventix\Platform\Database\Factories\OperatorFactory;
 
 /**
@@ -32,6 +33,7 @@ use Konventix\Platform\Database\Factories\OperatorFactory;
  * @property string|null $contact_email
  * @property string|null $admin_host
  * @property string|null $api_host
+ * @property string|null $mcp_host
  * @property string|null $address_line
  * @property string|null $postal_code
  * @property string|null $city
@@ -41,6 +43,7 @@ use Konventix\Platform\Database\Factories\OperatorFactory;
  * @property bool $small_business_scheme
  * @property bool $signups_open
  * @property bool $api_enabled
+ * @property bool $mcp_enabled
  * @property string $date_format
  * @property string $time_format
  * @property string $locale
@@ -65,6 +68,7 @@ class Operator extends Model
         'small_business_scheme',
         'signups_open',
         'api_enabled',
+        'mcp_enabled',
         'date_format',
         'time_format',
         'locale',
@@ -79,7 +83,26 @@ class Operator extends Model
             'small_business_scheme' => 'boolean',
             'signups_open' => 'boolean',
             'api_enabled' => 'boolean',
+            'mcp_enabled' => 'boolean',
         ];
+    }
+
+    /**
+     * Which of these (lower-cased) hosts an operator already answers on as its
+     * console, API or MCP host. A host is exactly one of brand, console, API or
+     * MCP host (ADR-0073, ADR-0096), so a brand may not be given one of them.
+     *
+     * @param  array<array-key, string>  $hosts
+     * @return Collection<int, string>
+     */
+    public static function reservedHosts(array $hosts): Collection
+    {
+        return self::query()
+            ->where(fn ($query) => $query->whereIn('admin_host', $hosts)->orWhereIn('api_host', $hosts)->orWhereIn('mcp_host', $hosts))
+            ->get()
+            ->flatMap(fn (self $operator): array => array_values(array_intersect([$operator->admin_host, $operator->api_host, $operator->mcp_host], array_values($hosts))))
+            ->unique()
+            ->values();
     }
 
     /**

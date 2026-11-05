@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { formatDateTime, withDateTimeSettings } from '@/lib/datetime';
+import { revokeAll } from '@/routes/admin/mcp-clients';
 import { update } from '@/routes/admin/settings/operator';
 
 /**
@@ -32,12 +33,28 @@ const props = defineProps<{
      * re-open them — so the page says so beside it.
      */
     signupsForcedClosed: boolean;
+    /** The operator's MCP host (D-MCP-06), set at install; null means no MCP. */
+    mcpHost: string | null;
 }>();
 
 // Nullable columns arrive as null and bind to text inputs as empty strings —
 // an <input> has no concept of null. `UpdateOperatorSettings` turns them back
 // into nulls on the way in, so a cleared field ends up null in the database
 // rather than an empty string that reads as "set to nothing".
+// Ending every MCP connection is a separate act from the switch (the switch
+// alone revokes nothing), with its own two-step confirmation.
+const revokeForm = useForm({});
+const confirmingRevoke = ref(false);
+
+function revokeAllConnections(): void {
+    revokeForm.post(revokeAll().url, {
+        preserveScroll: true,
+        onFinish: () => {
+            confirmingRevoke.value = false;
+        },
+    });
+}
+
 const form = useForm({
     name: props.operator.name,
     legalName: props.operator.legalName,
@@ -51,6 +68,7 @@ const form = useForm({
     smallBusinessScheme: props.operator.smallBusinessScheme,
     signupsOpen: props.operator.signupsOpen,
     apiEnabled: props.operator.apiEnabled,
+    mcpEnabled: props.operator.mcpEnabled ?? false,
     dateFormat: props.operator.dateFormat,
     timeFormat: props.operator.timeFormat,
     locale: props.operator.locale,
@@ -287,6 +305,77 @@ function submit(): void {
                             </p>
                         </div>
                         <InputError :message="form.errors.apiEnabled" />
+                    </div>
+                    <div class="flex items-start gap-3">
+                        <Checkbox id="mcpEnabled" v-model="form.mcpEnabled" />
+                        <div class="grid gap-1">
+                            <Label for="mcpEnabled">
+                                {{ $t('MCP server enabled') }}
+                            </Label>
+                            <p
+                                class="text-xs text-text-muted"
+                                data-test="mcp-host-hint"
+                            >
+                                <template v-if="mcpHost">
+                                    {{
+                                        $t(
+                                            'AI clients such as Claude connect at :host and act with the rights of the person who approves them. Switched off, the host answers with an error.',
+                                            { host: mcpHost },
+                                        )
+                                    }}
+                                </template>
+                                <template v-else>
+                                    {{
+                                        $t(
+                                            'No MCP host is configured for this instance, so the switch has no effect. The host is set at install.',
+                                        )
+                                    }}
+                                </template>
+                            </p>
+                        </div>
+                        <InputError :message="form.errors.mcpEnabled" />
+                    </div>
+                    <div
+                        v-if="mcpHost"
+                        class="grid gap-2 pl-7"
+                        data-test="mcp-revoke-all"
+                    >
+                        <p class="text-xs text-text-muted">
+                            {{
+                                $t(
+                                    'Switching the MCP server off does not end any connection: every approval stays stored and works again when the switch is turned back on. To end all connections now, revoke them here; each person then approves again.',
+                                )
+                            }}
+                        </p>
+                        <div class="flex items-center gap-2">
+                            <Button
+                                v-if="!confirmingRevoke"
+                                type="button"
+                                variant="outline"
+                                data-test="mcp-revoke-all-start"
+                                @click="confirmingRevoke = true"
+                            >
+                                {{ $t('Revoke all MCP connections') }}
+                            </Button>
+                            <template v-else>
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    :disabled="revokeForm.processing"
+                                    data-test="mcp-revoke-all-confirm"
+                                    @click="revokeAllConnections"
+                                >
+                                    {{ $t('Yes, end all connections') }}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    @click="confirmingRevoke = false"
+                                >
+                                    {{ $t('Cancel') }}
+                                </Button>
+                            </template>
+                        </div>
                     </div>
                 </CardContent>
             </Card>

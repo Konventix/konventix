@@ -755,6 +755,48 @@ because Pest files declare no namespace. Switching it on would have flagged
 |---|---|---|---|
 | D-PLT-25 | Tests and module boundaries | **Tests are exempt from the ADR-0004 import rules:** integration tests may build state through other modules' factories, models and enums. The exemption is explicit, by path, in `ArchitectureTest`, which takes a file's module from its path; the import guards judge `src/` only, and a guard test fails if any `src/` file is unscanned or mis-attributed. ADR-0004 amended; rule in `.ai/rules/src.md`. | 0.37.0, #321 |
 
+## Round 22 — an MCP server for AI clients (2026-11-04, operator)
+
+Source: operator decisions of 2026-11-04 on GitLab #651 (ADR-0096). Moved from
+0.38.0 to 0.39.0 the same day.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-MCP-01 | Scope | **Everything the token API covers, reading and writing, without a mandatory dry run.** Where `/v1` knows a dry run or an idempotency key, the tool takes the same as an optional argument. | 0.39.0, #651 |
+| D-MCP-02 | Authorization | **OAuth 2.1 from the start**, per the MCP authorization specification: PKCE, dynamic client registration (RFC 7591), authorization server metadata (RFC 8414), protected resource metadata (RFC 9728). Claude Desktop, Claude Code and claude.ai connectors connect without a hand-copied token. | 0.39.0, #651 |
+| D-MCP-03 | Authorization server | **Konventix is the authorization server itself** (Laravel Passport, as `laravel/mcp` foresees). Sign-in through the normal Konventix sign-in, console OIDC included; the consent page lives in Konventix. | 0.39.0, #651 |
+| D-MCP-04 | Principal | **The consenting person, with exactly their roles per brand and operator.** A removed role takes effect at once. The audit trail names the person and the OAuth client. | 0.39.0, #651 |
+| D-MCP-05 | Tool registration | **Explicit release per module.** Each module registers its tools itself (like `routes/api`): name, description, Data class as schema, the Action or Query called. Nothing is released automatically. | 0.39.0, #651 |
+| D-MCP-06 | Host | **A separate MCP host per operator** (`operators.mcp_host`, like `api_host`). A host is exactly one of brand, console, API or MCP. Transport is Streamable HTTP. | 0.39.0, #651 |
+| D-MCP-07 | Release | **0.39.0.** (Moved from 0.38.0 on 2026-11-04; 0.38.0 belongs to the load-time work following #460.) | 0.39.0, #651 |
+
+## Round 23 — Grand Prix: races with n drivers (2026-11-04, operator)
+
+Source: operator decisions of 2026-11-04 on GitLab #652, made while the Mario
+Kart championship of the showcase (#646) was built as a Leaderboard and its
+limits showed: no lobbies, no finishing order, no points table, and a tie at the
+cut that was decided by an entrant ID. A new stage format `grand_prix` runs races
+with n drivers. Released with **0.39.0** together with the switch of the showcase
+(#646).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CMP-52 | A new stage format | **`grand_prix`.** A stage consists of races with n drivers (a race is a match with n participants), lobby size n from 2 to 16. The overall table of the stage sums the points of all races. | 0.39.0, #652 |
+| D-CMP-53 | Result unit | **Chosen per stage:** *placement per race* (the finishing order is reported, the points come from the stage's points table) or *points per Grand Prix* (the point sum of a cup per driver, as on the Mario Kart result screen). | 0.39.0, #652 |
+| D-CMP-54 | Lobby composition | **Chosen per stage:** *fixed groups* (drawn or seeded at the stage start, snake from the previous stage; all races in the same lobby) or *reshuffled for every race* (random or by the current standings, so equally strong drivers race together). | 0.39.0, #652 |
+| D-CMP-55 | Advancing | **The best k of each lobby plus fill-ups from the best of the rest,** so the next stage has full lobbies. k and the number of fill-ups are set per stage. With reshuffled lobbies the overall table counts. A tie at the cut is shown and decided by the organizers, never by entrant ID. | 0.39.0, #652 |
+| D-CMP-56 | Release | **0.39.0** (not 0.37.2, because 0.38.0 and 0.39.0 were already running). #646 moves the showcase to the format in the same release; staging is reseeded afterwards on the operator's go. | 0.39.0, #652, #646 |
+
+Details settled at implementation (the issue's proposals, changed or filled in):
+
+- **Points tables:** templates Mario Kart 8 (15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1), F1 (25, 18, 15, 12, 10, 8, 6, 4, 2, 1), linear (n … 1), or free; places beyond the table score 0.
+- **Tiebreakers,** in this order: points, wins, count-back of the places, the place in the last race, the organizers' ruling.
+- **DNS and DNF are one status** (empty score: last place, 0 points), changed from the proposal of two statuses (ADR-0097 point 2).
+- **A field that does not divide evenly** gets `ceil(F / n)` lobbies of at most n, sizes one apart, instead of being refused.
+- **Showcase:** three stages (24 → 12 → 4), not two: the intermediate round is where the fill-up shows.
+
+ADR-0097 records D-CMP-52 … D-CMP-56 (supplements ADR-0019).
+
 ## Round 24 — event badges: a pre-printed A6 and a label on demand (2026-11-04, operator)
 
 Source: operator interview and decisions of 2026-11-04 on GitLab #655. A visitor

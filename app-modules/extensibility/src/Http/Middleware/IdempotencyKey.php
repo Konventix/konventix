@@ -9,6 +9,7 @@ use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Konventix\Extensibility\Http\Problems\ApiProblem;
+use Konventix\Extensibility\Mcp\McpPrincipal;
 use LogicException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -37,13 +38,16 @@ final class IdempotencyKey
             throw new ApiProblem(422, 'validation_failed', 'Idempotency-Key is too long.', ['Idempotency-Key' => ['At most 255 characters.']]);
         }
 
-        $user = $request->user('api');
+        $user = $request->user('api') ?? $request->user('mcp');
 
         if ($user === null) {
             return $next($request);
         }
 
-        $tokenId = (string) $user->getAuthIdentifier();
+        // Keyed on the caller: the token, or (MCP) the person AND the client they approved,
+        // so one client's key can never replay another's answer.
+        $principal = $request->attributes->get(AuthenticateMcpToken::PRINCIPAL);
+        $tokenId = (string) $user->getAuthIdentifier().($principal instanceof McpPrincipal ? ':'.$principal->clientId : '');
         $cacheKey = 'api-idem:'.$tokenId.':'.hash('sha256', $key);
         // The same key and body on another query (`?source=a` vs `?source=b`) is another request;
         // `dryRun` is excluded because a dry run never takes part.

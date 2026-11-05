@@ -17,6 +17,7 @@ use Konventix\Competition\Data\DeskServerResultData;
 use Konventix\Competition\Data\DeskSideData;
 use Konventix\Competition\Data\DeskStageData;
 use Konventix\Competition\Data\DeskStandingData;
+use Konventix\Competition\Data\GrandPrixDetailData;
 use Konventix\Competition\Data\TournamentDeskData;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchHistoryKind;
@@ -38,6 +39,7 @@ use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Seeding\PreviousStageField;
 use Konventix\Competition\Seeding\SignupField;
 use Konventix\Competition\Seeding\StageCompletion;
+use Konventix\Competition\Standings\GrandPrixAdvancement;
 
 /**
  * The tournament desk's read side (design §9, D-CMP-21): one competition as
@@ -238,6 +240,7 @@ final class TournamentDesk
             entrySource: $stage->entry_source->value,
             closed: $stage->closed_at !== null,
             done: $this->completion->isDone($stage),
+            grandPrix: GrandPrixDetailData::ofStage($stage),
         );
     }
 
@@ -444,13 +447,17 @@ final class TournamentDesk
      */
     private function standings(Stage $stage, callable $nameOf): array
     {
-        return array_values(Standing::withoutBrandScope()
+        $rows = Standing::withoutBrandScope()
             ->where('brand_id', $stage->brand_id)
             ->where('stage_id', $stage->id)
             ->orderBy('group')
             ->orderByRaw('placement IS NULL')
             ->orderBy('placement')
-            ->get()
+            ->get();
+
+        $marks = GrandPrixAdvancement::marksFor($stage, $rows);
+
+        return array_values($rows
             ->map(fn (Standing $row): DeskStandingData => new DeskStandingData(
                 entrantId: $row->entrant_id,
                 teamName: $nameOf($row->entrant_id),
@@ -461,6 +468,7 @@ final class TournamentDesk
                 draws: $row->draws,
                 points: $row->points,
                 tiebreaker: $row->tiebreaker,
+                advance: $marks[$row->entrant_id] ?? null,
             ))
             ->all());
     }

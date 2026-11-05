@@ -6,6 +6,7 @@ import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { page as competitionPage } from '@/routes/competition';
 import { page as teamPage } from '@/routes/competition/team';
 import { sectionLabel, sideName } from '../../components/bracket/bracketModel';
+import { lobbyLetter } from '../../components/grandprix/grandPrix';
 import ConnectDetails from '../../components/public/ConnectDetails.vue';
 import { formatEventDateTime } from '../../components/public/eventTime';
 import { matchStateLabel } from '../../components/public/labels';
@@ -67,17 +68,26 @@ function teamHref(teamId: string): string {
             <Heading
                 as="h1"
                 :title="
-                    [
-                        sectionLabel(props.page.match.bracket),
-                        $t('Round :round', {
-                            round: String(props.page.match.round),
-                        }),
-                        $t('Match :position', {
-                            position: String(props.page.match.position),
-                        }),
-                    ]
-                        .filter((part) => part !== null)
-                        .join(' · ')
+                    props.page.competition.grandPrix
+                        ? [
+                              $t('Race :round', {
+                                  round: String(props.page.match.round),
+                              }),
+                              $t('Lobby :name', {
+                                  name: lobbyLetter(props.page.match.position),
+                              }),
+                          ].join(' · ')
+                        : [
+                              sectionLabel(props.page.match.bracket),
+                              $t('Round :round', {
+                                  round: String(props.page.match.round),
+                              }),
+                              $t('Match :position', {
+                                  position: String(props.page.match.position),
+                              }),
+                          ]
+                              .filter((part) => part !== null)
+                              .join(' · ')
                 "
                 :description="
                     props.page.match.scheduledAt
@@ -121,7 +131,12 @@ function teamHref(teamId: string): string {
                         sideName(side)
                     }}</span>
                     <span class="shrink-0 tabular-nums">
-                        {{ side.score ?? '–' }}
+                        {{
+                            props.page.competition.grandPrix?.resultUnit ===
+                                'placement' && side.score !== null
+                                ? `${side.score}.`
+                                : (side.score ?? '–')
+                        }}
                         <span v-if="side.winner" class="sr-only"
                             >({{ $t('Winner') }})</span
                         >

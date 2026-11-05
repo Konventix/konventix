@@ -406,9 +406,9 @@ Found on the way and not built. Each one is still true as of #302.
 - [ ] Multi-stage in the UI: a second stage with `entry_source =
       previous_stage`, `PreviousStageSeedSource`, cross-group ranking of
       runners-up (D-CMP-16 modelled it; nothing builds it yet).
-- [ ] Free-for-all heats as matches with N slots — a generator and a
-      placement-points calculator. The leaderboard with heats covers Fall
-      Guys and PUBG by hand until then.
+- [x] Free-for-all heats as matches with N slots — the `grand_prix` stage
+      format (0.39.0, ADR-0097, #652): generator, points-table calculator,
+      advancing with fill-ups, console and public pages.
 - [x] GameOps catalogue picker read model (ADR-0062): `competition_game_
       catalogue` from GameOps' `GameCatalogued` (0.20.0 slice 1, #33,
       #179). Not needed to run a tournament; needed to link a video-game

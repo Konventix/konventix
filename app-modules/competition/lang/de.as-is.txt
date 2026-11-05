@@ -5,3 +5,11 @@ reserve
 stages
 tabletop
 team
+grand
+prix
+linear
+n
+mario
+kart
+lobby
+dnf

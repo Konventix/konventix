@@ -403,7 +403,7 @@ and answers for it through `Notices\RequestNoticeSubject` — viewers
 (`RequestViewers`), reaction (`SupportRequest::hasReaction()`) and payload
 (`RequestNotices`). The 0.36 tables `support_escalation_*`,
 `support_request_escalations` and the request's `escalation_stage` /
-`next_escalation_at` stay until 0.39.0 for a rollback and are no longer
+`next_escalation_at` stay until #654 for a rollback and are no longer
 written, except by the account merge and the GDPR erasure.
 A new report no longer tells everybody at once; it climbs a ladder until
 somebody reacts.

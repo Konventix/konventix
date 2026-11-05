@@ -20,11 +20,13 @@ use Konventix\Competition\Data\DeskStandingData;
 use Konventix\Competition\Data\EnteredTeamData;
 use Konventix\Competition\Data\EventRefData;
 use Konventix\Competition\Data\EventTournamentsPageData;
+use Konventix\Competition\Data\GrandPrixDetailData;
 use Konventix\Competition\Data\InterestedPersonData;
 use Konventix\Competition\Data\MatchConnectData;
 use Konventix\Competition\Data\MatchHistoryRowData;
 use Konventix\Competition\Data\MatchPageData;
 use Konventix\Competition\Data\MatchViewerData;
+use Konventix\Competition\Data\PublicStageData;
 use Konventix\Competition\Data\RosterMemberData;
 use Konventix\Competition\Data\TeamMatchData;
 use Konventix\Competition\Data\TeamOptionData;
@@ -58,6 +60,8 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Prizes\PrizeShowcase;
 use Konventix\Competition\Rooms\MatchRoomSubject;
+use Konventix\Competition\Seeding\StageCompletion;
+use Konventix\Competition\Standings\GrandPrixAdvancement;
 use Konventix\Competition\Support\ParticipantHandles;
 use Konventix\Competition\Teams\UnnamedTicketOffer;
 use Konventix\Platform\Caching\BrandCache;
@@ -190,13 +194,18 @@ final class TournamentPages
      *
      * @return array<string, mixed>
      */
-    public function competitionPageProps(EventSummary $event, Competition $competition, ?string $userId): array
+    public function competitionPageProps(EventSummary $event, Competition $competition, ?string $userId, ?string $stageId = null): array
     {
+        // Resolved before the cache key is built, so an id that names no stage
+        // of this competition shares the default page's entry instead of
+        // making one of its own.
+        $shown = $this->stageOf($competition, $stageId);
+
         $props = $this->publicPart(
             $competition->brand_id,
             $event->event_id,
-            'page:'.$competition->id,
-            fn (): array => $this->competitionPage($event, $competition, null)->toArray(),
+            'page:'.$competition->id.':'.($shown instanceof Stage ? $shown->id : '-'),
+            fn (): array => $this->competitionPage($event, $competition, null, $shown)->toArray(),
         );
 
         if ($userId !== null) {
@@ -289,10 +298,10 @@ final class TournamentPages
             ->get();
     }
 
-    public function competitionPage(EventSummary $event, Competition $competition, ?string $userId): CompetitionPageData
+    public function competitionPage(EventSummary $event, Competition $competition, ?string $userId, ?Stage $shown = null): CompetitionPageData
     {
         $now = now();
-        $stage = $this->stageOf($competition);
+        $stage = $shown ?? $this->stageOf($competition);
 
         $entrants = $this->entrantsOf($competition);
 
@@ -339,6 +348,8 @@ final class TournamentPages
             pollSeconds: $this->pollFor($competition),
             prizes: $this->showcase->prizesFor([$competition], $now)[$competition->id] ?? [],
             sponsors: $this->showcase->sponsorsFor([$competition], $now)[$competition->id] ?? [],
+            stages: $this->publicStages($competition),
+            stageId: $stage?->id,
         );
     }
 
@@ -358,7 +369,7 @@ final class TournamentPages
 
         return new MatchPageData(
             event: $this->eventRef($event),
-            competition: $this->detail($competition, $this->stageOf($competition)),
+            competition: $this->detail($competition, $this->stageOf($competition, $match->stage_id)),
             match: $bracketMatch,
             // §8.6: the history is shown "to the sides and the desk".
             history: $viewer->position === null ? [] : $this->history($match),
@@ -535,19 +546,80 @@ final class TournamentPages
             heats: $settings?->heats,
             requiredLinkedAccount: $discipline?->requires_linked_provider?->label(),
             decimals: $settings?->decimals,
+            grandPrix: $stage === null ? null : GrandPrixDetailData::ofStage($stage),
         );
     }
 
     /**
-     * The first stage, and in this slice the only one (§7.3).
+     * The stage a public page shows: the one asked for when it belongs to the
+     * competition, else the running one — the latest stage that has started.
+     * A stage has started when it is drawn, or when it is a leaderboard (which
+     * is never drawn) whose predecessor is done; the first stage always counts,
+     * so a competition that has not begun shows its first stage.
      */
-    public function stageOf(Competition $competition): ?Stage
+    public function stageOf(Competition $competition, ?string $stageId = null): ?Stage
     {
-        /** @var Stage|null */
+        $stages = $this->stagesOf($competition);
+
+        if ($stageId !== null) {
+            $asked = $stages->firstWhere('id', $stageId);
+
+            if ($asked instanceof Stage) {
+                return $asked;
+            }
+        }
+
+        return $stages->reverse()->first(fn (Stage $stage): bool => $this->hasStarted($stage, $stages)) ?? $stages->first();
+    }
+
+    /**
+     * @return Collection<int, Stage>
+     */
+    private function stagesOf(Competition $competition): Collection
+    {
         return Stage::query()
             ->where('competition_id', $competition->id)
             ->orderBy('sequence')
-            ->first();
+            ->get()
+            ->values();
+    }
+
+    /**
+     * @param  Collection<int, Stage>  $stages
+     */
+    private function hasStarted(Stage $stage, Collection $stages): bool
+    {
+        if ($stage->isGenerated() || $stage->sequence === $stages->first()?->sequence) {
+            return true;
+        }
+
+        $previous = $stages->last(fn (Stage $other): bool => $other->sequence < $stage->sequence);
+
+        return $stage->isLeaderboard() && $previous instanceof Stage && app(StageCompletion::class)->isDone($previous);
+    }
+
+    /**
+     * @return list<PublicStageData>
+     */
+    public function publicStages(Competition $competition): array
+    {
+        $stages = $this->stagesOf($competition);
+        $current = $this->stageOf($competition);
+
+        $listed = [];
+
+        foreach ($stages as $stage) {
+            $listed[] = new PublicStageData(
+                id: $stage->id,
+                name: $stage->name,
+                format: $stage->format,
+                sequence: $stage->sequence,
+                current: $stage->id === $current?->id,
+                started: $this->hasStarted($stage, $stages),
+            );
+        }
+
+        return $listed;
     }
 
     /**
@@ -663,13 +735,17 @@ final class TournamentPages
     {
         $teamOf = $entrants->keyBy('id');
 
-        return array_values(Standing::query()
+        $rows = Standing::query()
             ->where('stage_id', $stage->id)
             ->orderBy('group')
             ->orderByRaw('placement IS NULL')
             ->orderBy('placement')
-            ->get()
-            ->map(function (Standing $row) use ($teamOf, $teams): DeskStandingData {
+            ->get();
+
+        $marks = GrandPrixAdvancement::marksFor($stage, $rows);
+
+        return array_values($rows
+            ->map(function (Standing $row) use ($teamOf, $teams, $marks): DeskStandingData {
                 /** @var Entrant|null $entrant */
                 $entrant = $teamOf->get($row->entrant_id);
 
@@ -683,6 +759,7 @@ final class TournamentPages
                     draws: $row->draws,
                     points: $row->points,
                     tiebreaker: $row->tiebreaker,
+                    advance: $marks[$row->entrant_id] ?? null,
                 );
             })
             ->all());

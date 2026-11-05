@@ -11,6 +11,7 @@ use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\ClosesADispute;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
 use Konventix\Competition\Actions\Concerns\GuardsMatchOutcome;
+use Konventix\Competition\Actions\Concerns\ReadsRaceResults;
 use Konventix\Competition\Actions\Concerns\RecomputesStageStandings;
 use Konventix\Competition\Actions\Concerns\RetractsAnnouncement;
 use Konventix\Competition\Data\MatchHistoryPayload;
@@ -24,6 +25,8 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Standings\MatchSide;
+use Konventix\Competition\Standings\RaceResult;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -95,6 +98,7 @@ final class CorrectMatchResult implements AuthorizesRows, AuthorizingAction
     use ClosesADispute;
     use GuardsCompetitionLifecycle;
     use GuardsMatchOutcome;
+    use ReadsRaceResults;
     use RecomputesStageStandings;
     use RetractsAnnouncement;
 
@@ -142,6 +146,17 @@ final class CorrectMatchResult implements AuthorizesRows, AuthorizingAction
             // them into the next round, and a null winner on an elimination
             // bracket would empty the successor slot, which then reads as a
             // bye and hands the waiting opponent a walkover.
+            // A race's winner is read off its line, never named (D-CMP-53).
+            $rules = $this->raceRulesOf($match);
+
+            if ($rules !== null) {
+                $this->guardRaceLineIsValid($match, array_values($scores));
+                $winnerEntrantId = RaceResult::winner(
+                    array_map(static fn (string $entrantId, ?int $score): MatchSide => new MatchSide($entrantId, $score), array_keys($scores), array_values($scores)),
+                    $rules,
+                );
+            }
+
             $this->guardWinnerIsASide($match, $winnerEntrantId, $this->sidesOf($match));
             $this->guardDrawIsPossible($match, $winnerEntrantId);
 

@@ -31,7 +31,7 @@ final class OidcClient
         return rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
     }
 
-    public function authorizationUrl(OidcProviderMetadata $metadata, string $redirectUri, string $state, string $nonce, string $verifier): string
+    public function authorizationUrl(OidcProviderMetadata $metadata, string $redirectUri, string $state, string $nonce, string $verifier, bool $reauthenticate = false): string
     {
         $query = http_build_query([
             'response_type' => 'code',
@@ -42,6 +42,8 @@ final class OidcClient
             'nonce' => $nonce,
             'code_challenge' => self::codeChallenge($verifier),
             'code_challenge_method' => 'S256',
+            // OIDC Core §3.1.2.1: make the provider ask for credentials again even with a live single-sign-on session.
+            ...($reauthenticate ? ['prompt' => 'login', 'max_age' => 0] : []),
         ], '', '&', PHP_QUERY_RFC3986);
 
         $separator = str_contains($metadata->authorizationEndpoint, '?') ? '&' : '?';

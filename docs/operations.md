@@ -2499,7 +2499,7 @@ stages were configured the default chain applies (D-ESC-08): the operator
 admins immediately, the filing brand's triage holders after four hours with
 night pause (22:00 to 08:00 in the brand's timezone), and for a console filing
 the operator admins only. The 0.36 tables `support_escalation_*` and
-`support_request_escalations` stay until 0.39.0 for a rollback and are no
+`support_request_escalations` stay until #654 for a rollback and are no
 longer written.
 
 A role or a group changes who is paged without editing the stages; a role
@@ -2676,7 +2676,7 @@ zone without brands); the roster page prints it next to the grid. The scheduler
 itself, and so every `dailyAt`, runs on the application timezone.
 
 **Rolling back.** The previous image works: the migrations are additive and the
-Support tables stay until 0.39.0. Notices raised since 0.37.0 are then simply
+Support tables stay until #654. Notices raised since 0.37.0 are then simply
 no longer advanced.
 
 ## Abandoned checkouts (0.37.0)

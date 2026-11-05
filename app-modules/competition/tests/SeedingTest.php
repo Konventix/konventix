@@ -349,10 +349,11 @@ describe('match sides (§7.4)', function (): void {
     it('has every generator produce exactly two sides per match', function (): void {
         // §7.4's claim, and what every head-to-head path in §8 is written
         // against. It is asserted rather than assumed because the slot table
-        // does not enforce it.
+        // does not enforce it. A Grand Prix (ADR-0097) is the one format that
+        // is not head-to-head: its races hold up to n drivers.
         $registry = app(FormatRegistry::class);
 
-        foreach ($registry->keys() as $format) {
+        foreach (array_diff($registry->keys(), ['grand_prix']) as $format) {
             foreach ([3, 4, 5, 8] as $size) {
                 $entrantIds = array_map(static fn (int $i): string => sprintf('S%03d', $i), range(1, $size));
 

@@ -14,8 +14,12 @@ use Konventix\Competition\Actions\SaveCompetitionPrizes;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Data\CompetitionPrizeInput;
 use Konventix\Competition\Data\CompetitionPrizesInput;
+use Konventix\Competition\Data\GrandPrixSettings;
 use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Enums\CheckInMode;
+use Konventix\Competition\Enums\GrandPrixLobbyDraw;
+use Konventix\Competition\Enums\GrandPrixLobbyMode;
+use Konventix\Competition\Enums\GrandPrixResultUnit;
 use Konventix\Competition\Enums\LeaderboardAggregate;
 use Konventix\Competition\Enums\LeaderboardDirection;
 use Konventix\Competition\Enums\ProofPolicy;
@@ -41,7 +45,7 @@ use Konventix\Competition\Models\Discipline;
  * | Turniertag  | signup open, called off later   | –                           | –                     |
  *
  * The live edition adds the **Mario Kart Grand-Prix-Meisterschaft** (#646):
- * a leaderboard of four heats (one grand prix each) summed up, to test a
+ * a Grand Prix of 24 drivers in six lobbies over four cups, to test a
  * grand-prix tournament before one is planned for a real LAN.
  *
  * The signup closes at the event's start where the event is still ahead,
@@ -217,11 +221,13 @@ final class ShowcaseCompetitions
     }
 
     /**
-     * The grand-prix championship (#646): each heat is one cup, the value is
-     * the total from the game's result screen (four races of at most 15
-     * points), the table ranks by the sum. The qualifier names how many go on
-     * to the final; the final stage itself is added when the desk opens the
-     * competition ({@see ShowcasePlay}), as a desk would.
+     * The grand-prix championship (#646, #652): 24 drivers in six lobbies of
+     * four drive four cups, each driver reporting the points of the game's
+     * result screen; the best two of every lobby go on to an intermediate
+     * round of three lobbies, whose winners and the best of the rest (one
+     * fill-up) make a final of four. The qualifier names who advances; the
+     * two later stages are added when the desk opens the competition
+     * ({@see ShowcasePlay}), as a desk would.
      */
     private function marioKart(CarbonImmutable $opens, CarbonImmutable $closes, CarbonImmutable $starts): ShowcaseCompetitionPlan
     {
@@ -230,16 +236,16 @@ final class ShowcaseCompetitions
             slug: self::MARIO_KART_SLUG,
             discipline: ShowcaseGameCatalogue::MARIO_KART,
             stageName: 'Vorrunde',
-            format: StageFormat::Leaderboard->value,
-            settings: self::marioKartQualifier()->toStageSettings(),
+            format: StageFormat::GrandPrix->value,
+            settings: self::marioKartRound(['races' => 4, 'advance_per_lobby' => 2]),
             checkInMode: CheckInMode::Desk,
             maxEntrants: 32,
             signupOpensAt: $opens,
             signupClosesAt: $closes,
             startsAt: $starts,
             published: true,
-            description: "Vier Grand Prix, ein Pokal: Mario Kart 8 Deluxe im Grand-Prix-Stil.\n\nNach jedem Cup (vier Rennen) tragt ihr die Gesamtpunkte vom Ergebnisbildschirm des Spiels ein, höchstens 60 Punkte je Grand Prix. Die Lobbys teilt die Turnierleitung ein. Die Tabelle zählt die Summe der bestätigten Cups, die besten zwölf kommen ins Finale.",
-            rules: "- Einzelwertung, jeder Cup (Heat 1 bis 4) zählt einmal.\n- Eingetragen werden die Gesamtpunkte des Grand Prix, nicht die Platzierung.\n- Ein Foto vom Ergebnisbildschirm hilft der Turnierleitung beim Bestätigen.\n- Abgelehnte Werte könnt ihr korrigiert neu eintragen.",
+            description: "Vier Grand Prix, ein Pokal: Mario Kart 8 Deluxe im Grand-Prix-Stil.\n\nIn der Vorrunde fahrt ihr in sechs Lobbys zu je vier Fahrern vier Cups. Nach jedem Cup tragt ihr die Gesamtpunkte vom Ergebnisbildschirm des Spiels ein, höchstens 60 Punkte je Grand Prix; ein zweiter Fahrer der Lobby bestätigt. Die besten zwei jeder Lobby kommen in die Zwischenrunde (12 Fahrer, 3 Lobbys), dort die Lobbysieger plus der beste Zweite ins Finale mit vier Fahrern.",
+            rules: "- Einzelwertung, die Punkte aller Cups einer Stufe werden addiert.\n- Bei Punktgleichheit entscheiden die meisten Cupsiege, dann die Platzierungen in den Cups, dann der letzte Cup. Ist danach noch nichts entschieden, entscheidet die Turnierleitung.\n- Eingetragen werden die Gesamtpunkte des Grand Prix, nicht die Platzierung.\n- Ein Foto vom Ergebnisbildschirm hilft der Turnierleitung bei Streitfällen.",
             prizes: [
                 ['1. Platz', 'Goldener Pilz-Pokal', null, null],
                 ['2. Platz', 'Zwei Wochen Kaffeebar-Flatrate', null, null],
@@ -248,16 +254,22 @@ final class ShowcaseCompetitions
         );
     }
 
-    /** The qualifier's ruleset: four heats, summed, higher is better. */
-    public static function marioKartQualifier(): LeaderboardSettings
+    /**
+     * One stage of the championship: lobbies of four, fixed groups seeded as
+     * a snake, a cup being the points of the result screen.
+     *
+     * @param  array<string, mixed>  $overrides
+     * @return array<string, mixed>
+     */
+    public static function marioKartRound(array $overrides = []): array
     {
-        return new LeaderboardSettings(
-            direction: LeaderboardDirection::Higher,
-            aggregate: LeaderboardAggregate::Sum,
-            heats: 4,
-            unit: 'Punkte',
-            decimals: 0,
-        );
+        return array_merge(GrandPrixSettings::ofStageSettings([
+            'lobby_size' => 4,
+            'races' => 4,
+            'result_unit' => GrandPrixResultUnit::CupPoints->value,
+            'lobby_mode' => GrandPrixLobbyMode::Fixed->value,
+            'lobby_draw' => GrandPrixLobbyDraw::Seeded->value,
+        ])->toStageSettings(), $overrides);
     }
 
     private function create(ShowcaseEvent $event, ShowcaseContext $context, ShowcaseCompetitionPlan $plan): void

@@ -298,6 +298,7 @@ declare namespace Konventix {
                 readonly timeFormat: Konventix.Platform.Enums.TimeFormat;
                 readonly locale: string;
                 readonly apiEnabled: boolean;
+                readonly mcpEnabled: boolean | null;
             };
             export type PaymentMethodOptionData = {
                 readonly key: string;

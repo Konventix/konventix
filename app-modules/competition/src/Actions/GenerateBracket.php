@@ -95,6 +95,14 @@ final class GenerateBracket implements AuthorizesRows, AuthorizingAction
                 ? $this->previousStageField($stage)
                 : $this->field->entrantIds($stage);
 
+            if ($stage->isGrandPrix() && count($field) < 2) {
+                throw new StageDrawRefusedException(sprintf(
+                    'Stage [%s] is a Grand Prix and needs at least two drivers; its field has %d.',
+                    $stage->id,
+                    count($field),
+                ));
+            }
+
             $plan = $generator->generate(
                 $field,
                 array_merge($generator->defaults(), $stage->settings ?? []),
@@ -131,6 +139,15 @@ final class GenerateBracket implements AuthorizesRows, AuthorizingAction
         if ($previous === null || ! $this->completion->isDone($previous)) {
             throw new StageDrawRefusedException(sprintf(
                 'Stage [%s] takes its field from the previous stage, which is not done yet: every match settled and standings calculated, or the leaderboard closed.',
+                $stage->id,
+            ));
+        }
+
+        // A Grand Prix with a tie at the cut hands on nobody of the tied: the
+        // organizers rule first (D-CMP-55), never the entrant id (#646).
+        if ($previous->isGrandPrix() && $this->previousStageField->tiedAtTheCut($previous) !== []) {
+            throw new StageDrawRefusedException(sprintf(
+                'Stage [%s] takes its field from a Grand Prix with a tie at the cut; decide the tied drivers\' order first.',
                 $stage->id,
             ));
         }

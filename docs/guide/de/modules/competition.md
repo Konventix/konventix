@@ -29,6 +29,26 @@ Wettbewerb ist das Turniermodul. Du legst fest, worin gespielt wird, öffnest di
 3. **Spieltag:** Auf dem Desk setzt du Spiele an (**Zeit setzen**, **Runde ansetzen**), startest sie und trägst Ergebnisse ein (**Eintragen**). Melden die Teams selbst, bestätigt die Gegenseite; bei Widerspruch entsteht ein Streitfall, den du mit Begründung entscheidest. **Beenden** macht die Platzierungen endgültig.
 4. **Zeitplan im Blick:** Das **Turnierboard** legt alle Wettbewerbe einer Veranstaltung auf eine Zeitachse, mit **Pausen** und dem **Aufruf zum Spielen**, der Spielende zu ihrem Match ruft.
 
+## Grand Prix: Rennen mit mehreren Fahrern
+
+Für Renn- und Partyspiele wie Mario Kart, Go-Kart oder F1 wählst du als **Modus** der Runde **Grand Prix**. Alle Fahrer einer Runde fahren mehrere Rennen in Lobbys zu je n Fahrern; die Platzierungen werden über eine Punktetabelle gewertet und zu einer Tabelle summiert. Von Runde zu Runde wird das Feld kleiner (zum Beispiel 24 → 12 → 4), bis das Finale den Sieger ermittelt.
+
+**Runde einrichten.** Beim Anlegen des Wettbewerbs (erste Runde) oder über **Runde hinzufügen** wählst du den Modus **Grand Prix** und stellst ein:
+
+- **Fahrer pro Rennen** (2 bis 16) und **Rennen pro Runde**, bei Punkten je Grand Prix die Zahl der **Grand-Prix-Cups**. Passt das Feld nicht glatt in die Lobbys, fahren die Lobbys mit höchstens n Fahrern, die Größen unterscheiden sich um höchstens eins.
+- **Ein Ergebnis wird gemeldet als**: **Platzierung je Rennen** (die Zieleinlaufreihenfolge, die Punkte kommen aus der Tabelle) oder **Punkte je Grand Prix** (die Summe eines Cups je Fahrer, wie auf dem Ergebnisbildschirm von Mario Kart).
+- **Lobbys**: **Feste Gruppen** (bei der Auslosung gebildet, alle Rennen der Runde in derselben Lobby) oder **Neu gemischt je Rennen**. **Wer zusammen fährt**: **Nach Setzung (Snake)** oder **Zufällig**, bei neu gemischten Runden auch **Nach aktuellem Tabellenstand**, damit Gleichstarke zusammen fahren. Die Lobbys eines neu gemischten Rennens entstehen, sobald das vorige Rennen vollständig gemeldet ist.
+- **Punktetabelle**: **Linear**, **Mario Kart 8** (15, 12, 10 … 1), **Formel 1** (25, 18, 15 …) oder **Eigene**. Plätze hinter der Liste und Fahrer, die nicht ins Ziel kamen, bekommen 0 Punkte.
+- **Weiterkommende je Lobby** und **Auffüller aus den Besten des Rests**: Die besten k jeder Lobby kommen weiter, dazu die besten des Rests, damit die nächste Runde volle Lobbys hat. Bei neu gemischten Lobbys zählt die Gesamttabelle.
+
+Nach der Auslosung sind Lobbygröße, Rennen, Ergebniseinheit und Lobbymodus eingefroren; Punktetabelle und Weiterkommen kannst du noch ändern, die Tabelle wird neu berechnet.
+
+**Am Spieltag.** Auf dem Desk steht jedes Rennen als **Lobby A, B …**. Ein Fahrer der Lobby oder du meldest die Platzierung aller Fahrer (Platz 1 bis n ohne Lücke und ohne Doppelung; ein leerer Platz heißt „nicht im Ziel“) beziehungsweise die Punkte aller Fahrer. Die anderen der Lobby bestätigen mit **Ergebnis bestätigen** oder melden etwas anderes, dann entscheidet der Desk wie bei jedem Streitfall. Wer ausscheidet oder disqualifiziert wird, verlässt die Lobby; bleibt nur einer übrig, gewinnt er das Rennen.
+
+**Die Tabelle** sortiert nach Punkten, dann nach Siegen, dann nach den Platzierungen (mehr zweite, dann dritte Plätze …), dann nach dem Ergebnis im letzten Rennen. Ist danach noch nichts entschieden, steht beides auf demselben Platz und die Tabelle markiert **Gleichstand an der Grenze**, sobald die Grenze zur nächsten Runde durch die Gleichen läuft. Konventix entscheidet das nie nach einer ID: Du bringst die Fahrer unter der Tabelle mit **Nach oben** und **Nach unten** in die Reihenfolge, die ihr entscheidet, und speicherst sie mit **Diese Reihenfolge festlegen**. Bis dahin lässt sich die nächste Runde nicht auslosen.
+
+**Öffentlich** sehen alle die Rennen mit Einlauf und Punkten, die Gesamttabelle, die Tabelle je Lobby und die Markierungen **Kommt weiter** und **Kommt weiter (Auffüller)**. Hat der Wettbewerb mehrere Runden, zeigt die Seite die laufende (die zuletzt gestartete) und oben eine Leiste, mit der Besucher zu früheren und späteren Runden wechseln; das gilt für jeden Modus.
+
 ## Gut zu wissen
 
 - Solange jemand in einem Team angemeldet ist, ist sein Ticket gesperrt und lässt sich nicht umschreiben. Verliert die Person das Ticket, scheidet sie aus dem Team aus.
@@ -42,7 +62,7 @@ Wettbewerb ist das Turniermodul. Du legst fest, worin gespielt wird, öffnest di
 ## Auf der Demo-Brand ausprobieren
 
 - **Demo-LAN Vorverkauf**: Die Voranmeldung zum **CS2 5on5 Cup** ist offen (nur mit Ticket), **David Demo** steht schon drin. **Rocket League 2on2** sammelt Interessierte (vormerken kann sich nur, wer ein Ticket hat), das **Zeitrennen** ist noch **Entwurf**. Es gibt Preise, einer ist von Hexatech gestiftet.
-- **Demo-LAN Live**: Der **CS2 5on5 Cup** ist zur Hälfte gespielt: ein Viertelfinale läuft auf **Demo-CS2 Server 1**, das Halbfinale ist für morgen angesetzt, und ein Spiel wartet auf die Ergebnismeldung von David, Captain von **Team David**, weil die Gegenseite schon gemeldet hat. **Rocket League 2on2** läuft als Gruppenphase mit einem Streitfall und einem Aufruf zum Spielen, dazu gibt es die Bestenliste **Zeitrennen** (sieben bestätigte Zeiten, zwei warten auf die Turnierleitung, ein Eintrag ohne Zeit). **Bens Clan** steht ebenfalls in den Teamlisten. Im **Turnierboard** siehst du zwei Nachtpausen und den **Aufruf zum Spielen**, auf dem Desk den Streitfall.
+- **Demo-LAN Live**: Der **CS2 5on5 Cup** ist zur Hälfte gespielt: ein Viertelfinale läuft auf **Demo-CS2 Server 1**, das Halbfinale ist für morgen angesetzt, und ein Spiel wartet auf die Ergebnismeldung von David, Captain von **Team David**, weil die Gegenseite schon gemeldet hat. **Rocket League 2on2** läuft als Gruppenphase mit einem Streitfall und einem Aufruf zum Spielen, dazu gibt es die Bestenliste **Zeitrennen** und die **Mario Kart Grand-Prix-Meisterschaft** (Grand Prix mit 24 Fahrern in sechs Lobbys, Cup vier halb gespielt, ein Gleichstand in Lobby A, über den die Turnierleitung entscheidet) (sieben bestätigte Zeiten, zwei warten auf die Turnierleitung, ein Eintrag ohne Zeit). **Bens Clan** steht ebenfalls in den Teamlisten. Im **Turnierboard** siehst du zwei Nachtpausen und den **Aufruf zum Spielen**, auf dem Desk den Streitfall.
 - **Demo-LAN Rückblick** zeigt beendete Wettbewerbe mit Platzierungen neben der Preisliste (die Preise sind nur eine Anzeige), **Demo-LAN Archiv** ein beendetes Turnier, **Demo-Turniertag (abgesagt)** einen abgesagten Wettbewerb.
 - **Demo-LAN Ankündigung** hat den **CS2 5on5 Cup**, dessen Anmeldung acht Wochen vor der Veranstaltung öffnet; Interesse vormerken kann dort noch niemand, weil dafür ein Ticket nötig ist.
 

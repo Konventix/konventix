@@ -42,7 +42,7 @@ function persistTestStage(string $format, int $entrants, array $settings = []): 
 
 it('registers every absorbed format', function (): void {
     expect(app(FormatRegistry::class)->keys())->toEqualCanonicalizing([
-        'single_elimination', 'double_elimination', 'round_robin', 'swiss', 'group_stage',
+        'single_elimination', 'double_elimination', 'round_robin', 'swiss', 'group_stage', 'grand_prix',
     ]);
 });
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -137,7 +137,28 @@ function submitDispute(): void {
     });
 }
 
+const race = computed(() => props.competition.grandPrix);
+
 function claim(scores: Record<number, number | null>): string {
+    if (race.value) {
+        // A race's claim reads as its finishing order, not as "A 3 : B 1".
+        const placement = race.value.resultUnit === 'placement';
+
+        return props.match.sides
+            .filter((side) => side.entrantId !== null)
+            .sort((a, b) => {
+                const x = scores[a.position] ?? (placement ? 1e9 : -1);
+                const y = scores[b.position] ?? (placement ? 1e9 : -1);
+
+                return placement ? x - y : y - x;
+            })
+            .map(
+                (side) =>
+                    `${scores[side.position] ?? '–'}${placement ? '.' : ''} ${sideName(side)}`,
+            )
+            .join(', ');
+    }
+
     return props.match.sides
         .map((side) => `${sideName(side)} ${scores[side.position] ?? '–'}`)
         .join(' : ');
@@ -299,7 +320,12 @@ function claim(scores: Record<number, number | null>): string {
                         :id="`score-${side.position}`"
                         v-model="reportForm.scores[side.position]"
                         type="number"
-                        min="0"
+                        :min="race?.resultUnit === 'placement' ? 1 : 0"
+                        :max="
+                            race?.resultUnit === 'placement'
+                                ? props.match.sides.length
+                                : undefined
+                        "
                         class="w-24"
                         :aria-invalid="
                             reportForm.errors.scores ? 'true' : undefined
@@ -312,6 +338,17 @@ function claim(scores: Record<number, number | null>): string {
                     />
                 </div>
             </div>
+            <p v-if="race" class="text-sm text-text-muted">
+                {{
+                    race.resultUnit === 'placement'
+                        ? $t(
+                              'Enter every driver’s finishing place: 1 for the winner, no place twice. Leave the place empty for a driver who did not finish.',
+                          )
+                        : $t(
+                              'Enter the points every driver has on the result screen.',
+                          )
+                }}
+            </p>
             <InputError id="report-error" :message="reportForm.errors.scores" />
             <ProofUpload
                 v-if="props.competition.proofAccepted && props.viewer.entrantId"

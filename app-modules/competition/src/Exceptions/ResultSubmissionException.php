@@ -174,6 +174,18 @@ final class ResultSubmissionException extends RuntimeException
         );
     }
 
+    public static function invalidRaceLine(string $matchId): self
+    {
+        return self::refusal(
+            sprintf(
+                'The result of race [%s] is not a valid finishing order: places run 1, 2, 3 … without gaps or '
+                .'repeats, and a driver without a place did not finish.',
+                $matchId,
+            ),
+            __('The finishing order is not valid. Give every driver a different place, starting with 1 and without gaps; leave the place empty for a driver who did not finish.'),
+        );
+    }
+
     public static function nothingToConfirm(string $matchId): self
     {
         return self::refusal(

@@ -27,5 +27,7 @@ final class DeskStandingData extends Data
         public readonly int $draws,
         public readonly int $points,
         public readonly ?float $tiebreaker,
+        /** Grand Prix only (D-CMP-55): `advances`, `filler` (a fill-up) or `tie` (level across the cut), else null. */
+        public readonly ?string $advance = null,
     ) {}
 }

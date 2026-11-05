@@ -131,6 +131,7 @@ use Konventix\Commerce\Queries\ProductCategoriesQuery;
 use Konventix\Commerce\Queries\ProductsQuery;
 use Konventix\Commerce\Queries\RevenueQuery;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
+use Konventix\Commerce\Reconciliation\CommerceDriftSource;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
@@ -191,6 +192,8 @@ use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCard;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Fulfillment\PickupHandover;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -203,6 +206,7 @@ use Konventix\Platform\Pricing\CouponQuote;
 use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\PaymentMethodCatalogue;
 use Konventix\Platform\Pricing\PaymentMethodKeys;
+use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
@@ -685,6 +689,9 @@ class CommerceServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        // #172: Commerce's side of the read-model reconciliation.
+        $this->app->tag([CommerceDriftSource::class], DriftSource::TAG);
+
         $this->app->tag([CommerceImportSummary::class], 'konventix.import-summary');
 
         // ADR-0087 point 6: the entrance app hands pickups over through
@@ -2668,5 +2675,24 @@ class CommerceServiceProvider extends ModuleServiceProvider
 
         // Coupons spec §9: products and variants as coupon targets.
         $this->app->make(TargetDirectory::class)->register(new ProductTargetProvider);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_coupons', 'commerce', 'api.v1.coupons.index', 'List coupons'),
+            new McpToolSpec('create_coupon', 'commerce', 'api.v1.coupons.store', 'Create a coupon'),
+            new McpToolSpec('update_coupon', 'commerce', 'api.v1.coupons.update', 'Update a coupon', null, true, true),
+            new McpToolSpec('add_coupon_codes', 'commerce', 'api.v1.coupons.codes.store', 'Add coupon codes'),
+            new McpToolSpec('disable_coupon', 'commerce', 'api.v1.coupons.disable', 'Disable a coupon', null, true, true),
+            new McpToolSpec('list_coupon_redemptions', 'commerce', 'api.v1.coupons.redemptions.index', 'List coupon redemptions'),
+            new McpToolSpec('list_imported_orders', 'commerce', 'api.v1.imports.orders.index', 'List imported orders', personalData: true),
+            new McpToolSpec('import_orders', 'commerce', 'api.v1.imports.orders.store', 'Import orders', null, true, true),
+        );
     }
 }

@@ -27,6 +27,8 @@ final readonly class MatchOutcome
         public array $sides,
         public ?string $bracket = null,
         public ?string $winnerEntrantId = null,
+        /** The match's position inside its round: a Grand Prix's lobby (D-CMP-54). */
+        public int $position = 0,
     ) {}
 
     public function isHeadToHead(): bool

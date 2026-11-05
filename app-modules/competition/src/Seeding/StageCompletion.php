@@ -52,6 +52,12 @@ final class StageCompletion
             }
         }
 
+        // A reshuffled Grand Prix plans race r+1 when race r is in, so "no
+        // open match" is not the end of it until every race has been drawn.
+        if ($stage->isGrandPrix() && (int) (clone $matches)->max('round') < $stage->grandPrixSettings()->races) {
+            return false;
+        }
+
         return Standing::withoutBrandScope()
             ->where('brand_id', $stage->brand_id)
             ->where('stage_id', $stage->id)

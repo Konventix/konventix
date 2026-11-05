@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Actions\CloseLeaderboardStage;
+use Konventix\Competition\Actions\DecideStageTie;
 use Konventix\Competition\Actions\GenerateBracket;
 use Konventix\Competition\Actions\RegenerateBracket;
 use Konventix\Competition\Actions\ResetStage;
@@ -139,6 +140,20 @@ class TournamentDeskController
         $this->attempt(fn () => $dispatcher->dispatch(CloseLeaderboardStage::class, $model));
 
         return $this->done(__('Leaderboard closed.'));
+    }
+
+    /** The order of Grand Prix drivers level at the cut, best first (D-CMP-55). */
+    public function decideTie(Request $request, string $stage, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $model = $this->stageRow($dispatcher, $stage);
+        $order = $request->validate([
+            'order' => ['required', 'array', 'min:2', 'max:64'],
+            'order.*' => ['required', 'string', 'ulid'],
+        ])['order'];
+
+        $this->attempt(fn () => $dispatcher->dispatch(DecideStageTie::class, $model, array_values($order)));
+
+        return $this->done(__('The order is decided.'));
     }
 
     /** One match's `scheduled_at` (D-CMP-21). */

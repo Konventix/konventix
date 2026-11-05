@@ -47,6 +47,10 @@ return [
         'api' => [
             'driver' => 'konventix-api-token',
         ],
+        // ADR-0096: the person behind an MCP access token; set per request by AuthenticateMcpToken.
+        'mcp' => [
+            'driver' => 'konventix-mcp',
+        ],
     ],
 
     /*

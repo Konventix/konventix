@@ -55,5 +55,17 @@ final class CompetitionPageData extends Data
         /** @var array<int, SponsorDisplayData> */
         #[DataCollectionOf(SponsorDisplayData::class)]
         public readonly array $sponsors = [],
+
+        /**
+         * Every stage of the competition in running order, for the switcher;
+         * empty or one entry means there is nothing to switch.
+         *
+         * @var array<int, PublicStageData>
+         */
+        #[DataCollectionOf(PublicStageData::class)]
+        public readonly array $stages = [],
+
+        /** The stage this page shows. */
+        public readonly ?string $stageId = null,
     ) {}
 }

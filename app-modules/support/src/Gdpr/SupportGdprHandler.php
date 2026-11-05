@@ -49,7 +49,7 @@ use Konventix\Support\Models\SupportRequestMessage;
  * the escalation tables of 0.36 — stage and group members, and the notified
  * and skipped lists of the reached stages. The data migration of 0.37.0
  * copied them to Messaging's chains, whose GDPR handler erases and exports
- * them there; the copy that stays here until 0.39.0 (for a rollback) would
+ * them there; the copy that stays here until #654 (for a rollback) would
  * otherwise keep naming an erased account. So an account-backed subject is
  * taken out of it the same way — membership rows deleted, the id stripped
  * from every list — and the export lists what the copy still holds about

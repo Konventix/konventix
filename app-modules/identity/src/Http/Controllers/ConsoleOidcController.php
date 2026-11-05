@@ -73,6 +73,8 @@ final class ConsoleOidcController
             $pending['state'],
             $pending['nonce'],
             $pending['verifier'],
+            // A sensitive step asks the person to prove they are still there (ADR-0096: connecting an AI client).
+            reauthenticate: $request->boolean('reauth'),
         ));
     }
 
@@ -130,6 +132,9 @@ final class ConsoleOidcController
         // Konventix two-factor or passkey step follows: MFA is the IdP's.
         Auth::guard('web')->login($result->user, remember: false);
         $request->session()->regenerate();
+        // When the person last signed in at the identity provider: what a sensitive step (connecting an AI
+        // client) accepts as a fresh confirmation for someone who has no password to confirm.
+        $request->session()->put('auth.console_oidc_at', now()->getTimestamp());
 
         $operator = $operators->current() ?? throw new NotFoundHttpException;
 

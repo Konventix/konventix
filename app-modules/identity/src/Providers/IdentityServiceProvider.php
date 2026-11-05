@@ -23,6 +23,7 @@ use Inertia\Inertia;
 use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectResolver;
+use Konventix\Identity\Accounts\EloquentOpenAccountLookup;
 use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
@@ -94,6 +95,7 @@ use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\TopicRegistry;
+use Konventix\Platform\Accounts\OpenAccountLookup;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandMemberLookup;
@@ -106,6 +108,8 @@ use Konventix\Platform\Features\BrandSettingsCard;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Legal\SignupLegalTexts;
 use Konventix\Platform\Locales\UserLocaleLookup;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -241,6 +245,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // Scoped, not singleton: a console save must be live on the next
         // request of the same worker (the `StripeCredentials` reasoning).
         $this->app->scoped(ConsoleOidcSettings::class);
+
+        // ADR-0096: the MCP server asks for the person behind a token without importing the User model.
+        $this->app->bind(OpenAccountLookup::class, EloquentOpenAccountLookup::class);
 
         $this->app->singleton(SocialProviderRegistry::class, function ($app): SocialProviderRegistry {
             $registry = new SocialProviderRegistry;
@@ -1253,5 +1260,20 @@ class IdentityServiceProvider extends ModuleServiceProvider
             defaultChannels: [Channel::InApp],
             suppressible: false,
         ));
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools. Each line
+     * is a decision about one endpoint — its name, and whether calling it is
+     * destructive or idempotent (the hints a client shows its user).
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_imported_accounts', 'identity', 'api.v1.imports.accounts.index', 'List imported accounts', personalData: true),
+            new McpToolSpec('import_accounts', 'identity', 'api.v1.imports.accounts.store', 'Import accounts', null, true, true),
+            new McpToolSpec('set_imported_account_roles', 'identity', 'api.v1.imports.accounts.roles', 'Set the roles of an imported account', null, true, true),
+            new McpToolSpec('link_imported_account_social_identity', 'identity', 'api.v1.imports.accounts.social', 'Link a social identity to an imported account', null, true, true),
+        );
     }
 }

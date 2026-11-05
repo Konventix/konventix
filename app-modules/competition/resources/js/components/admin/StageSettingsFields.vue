@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import GrandPrixSettingsFields from './GrandPrixSettingsFields.vue';
 
 /**
  * A stage's typed per-format settings (board design §9.3): best-of for
@@ -65,8 +66,14 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
 </script>
 
 <template>
+    <GrandPrixSettingsFields
+        v-if="props.format === 'grand_prix'"
+        :model-value="props.modelValue"
+        :errors="props.errors"
+        @update:model-value="(value) => emit('update:modelValue', value)"
+    />
     <div
-        v-if="showsBestOf || showsSwissRounds || showsGroupShape"
+        v-else-if="showsBestOf || showsSwissRounds || showsGroupShape"
         class="grid gap-3 sm:grid-cols-2"
     >
         <div v-if="showsBestOf" class="grid gap-1">

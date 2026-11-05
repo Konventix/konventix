@@ -32,6 +32,8 @@ use RuntimeException;
  */
 trait GuardsSideMembership
 {
+    use ReadsRaceResults;
+
     /**
      * The competition behind a match. A match without one is corrupt data
      * rather than a state worth handling.
@@ -171,5 +173,7 @@ trait GuardsSideMembership
                 throw ResultSubmissionException::incompleteScoreLine($match->id);
             }
         }
+
+        $this->guardRaceLineIsValid($match, $scoresByPosition);
     }
 }

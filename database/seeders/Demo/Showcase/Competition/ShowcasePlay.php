@@ -19,22 +19,18 @@ use Konventix\Competition\Actions\CloseSignup;
 use Konventix\Competition\Actions\CreatePause;
 use Konventix\Competition\Actions\FinishCompetition;
 use Konventix\Competition\Actions\GenerateBracket;
-use Konventix\Competition\Actions\RejectScoreEntry;
 use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\ScheduleMatch;
 use Konventix\Competition\Actions\SeedStage;
 use Konventix\Competition\Actions\StartCompetition;
 use Konventix\Competition\Actions\SubmitScoreEntry;
 use Konventix\Competition\Actions\VerifyScoreEntry;
-use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Data\MatchReportData;
 use Konventix\Competition\Data\PauseData;
 use Konventix\Competition\Data\ScoreEntryData;
 use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
-use Konventix\Competition\Enums\LeaderboardAggregate;
-use Konventix\Competition\Enums\LeaderboardDirection;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\PauseKind;
 use Konventix\Competition\Enums\StageEntrySource;
@@ -104,24 +100,18 @@ final class ShowcasePlay
     public const int MARIO_KART_FIELD = 24;
 
     /**
-     * The grand-prix totals of the live championship, one row per driver in
-     * the order they entered, one value per cup (4 races x at most 15 points).
-     * Rows of three are drivers without a fourth cup: 4 (rows 14 to 17) are
-     * waiting for the desk, row 18 was turned down (see {@see self::MARIO_KART_PENDING}),
-     * the last five have not driven it yet. The sums are chosen so that the
-     * table ranks 12 and 13 on the same 147 (a tie at the cut-off).
+     * The cup points of the live championship's lobby A in its first three
+     * cups, one line per slot: the second and third slot trade the second and
+     * third place and share the second in cup three, so the table cannot
+     * separate them, and the cut for the next stage (the best two of a lobby)
+     * runs through them. The desk has to rule on them (D-CMP-55, #646).
      *
      * @var list<list<int>>
      */
-    private const array MARIO_KART_CUPS = [
-        [50, 42, 47, 42], [48, 52, 47, 54], [39, 34, 41, 33], [39, 46, 39, 44], [52, 45, 49, 44], [38, 43, 38, 44],
-        [47, 41, 48, 41], [36, 42, 35, 40], [41, 34, 39, 33], [44, 49, 43, 50], [37, 32, 38, 31], [46, 53, 46, 50],
-        [47, 40, 45, 40], [31, 35, 30, 37], [51, 56, 51], [51, 46, 45], [41, 39, 44], [38, 43, 39], [46, 42, 41],
-        [38, 36, 41], [35, 39, 35], [38, 33, 32], [31, 30, 35], [28, 32, 28],
-    ];
+    private const array MARIO_KART_LOBBY_A = [[55, 54, 56], [45, 40, 42], [40, 45, 42], [30, 28, 33]];
 
-    /** The fourth cup of the drivers 14 to 18, entered but not counted (yet). */
-    private const array MARIO_KART_PENDING = [14 => 40, 15 => 38, 16 => 45, 17 => 35, 18 => 58];
+    /** How the cups of the other lobbies are priced, first place down. */
+    private const array MARIO_KART_CUP_POINTS = [52, 44, 38, 29];
 
     public function __construct(private readonly ShowcaseGameSessions $sessions) {}
 
@@ -355,12 +345,19 @@ final class ShowcasePlay
     }
 
     /**
-     * The grand-prix championship, mid-qualifier (#646): signups closed, the
-     * drivers checked in, the final added behind the qualifier (twelve go on).
-     * Cups one to three are in and verified for everybody; cup four is
-     * half-way: some verified, four waiting in the desk's inbox, one turned
-     * down, five still to come. The qualifier stays open so the desk can
-     * close it and move the best twelve on by hand.
+     * The grand-prix championship, mid-qualifier (#652, #646): 24 drivers in
+     * six lobbies of four, four cups. The qualifier's best two of each lobby
+     * go to an intermediate round of three lobbies (twelve drivers), whose
+     * lobby winners and the best of the rest (one fill-up) go to a final of
+     * four.
+     *
+     * Cups one to three are in for every lobby, each reported by two drivers
+     * of the lobby and so settled. Cup four is half-way: lobbies B and C are
+     * settled, D has one report waiting for a second, E has two reports that
+     * disagree (the desk decides), A and F are still to drive. Lobby A's
+     * second and third driver are level in every tiebreaker, so the cut for
+     * the intermediate round runs through a tie the desk has to rule on. The
+     * qualifier stays open.
      */
     private function liveMarioKart(): void
     {
@@ -373,47 +370,132 @@ final class ShowcasePlay
         $now = CarbonImmutable::now();
         $stage = $this->start($championship, $this->wall(0, 13, 0));
 
-        $this->at($this->wall(0, 13, 5), fn () => $this->competitionActions()->dispatch(AddStage::class, $championship->refresh(), new StageData(
-            name: 'Finale',
-            format: StageFormat::Leaderboard->value,
-            entrySource: StageEntrySource::PreviousStage,
-            advanceCount: 12,
-            settings: (new LeaderboardSettings(
-                direction: LeaderboardDirection::Higher,
-                aggregate: LeaderboardAggregate::Sum,
-                heats: 1,
-                unit: 'Punkte',
-                decimals: 0,
-            ))->toStageSettings(),
-        )));
+        foreach ([
+            [$this->wall(0, 13, 5), 'Zwischenrunde', 12, ['races' => 2, 'advance_per_lobby' => 1, 'advance_fill' => 1]],
+            [$this->wall(0, 13, 6), 'Finale', 4, ['races' => 2]],
+        ] as [$when, $name, $advance, $rules]) {
+            $this->at($when, fn () => $this->competitionActions()->dispatch(AddStage::class, $championship->refresh(), new StageData(
+                name: $name,
+                format: StageFormat::GrandPrix->value,
+                entrySource: StageEntrySource::PreviousStage,
+                advanceCount: $advance,
+                settings: ShowcaseCompetitions::marioKartRound($rules),
+            )));
+        }
 
-        foreach ($this->field($championship) as $index => $entrant) {
-            $cups = self::MARIO_KART_CUPS[$index] ?? null;
+        $lobbies = CompetitionMatch::query()->where('stage_id', $stage->getKey())->where('round', 1)->orderBy('position')->get()->values()->all();
 
-            if ($cups === null) {
-                break;
+        foreach ($lobbies as $lobby => $first) {
+            for ($cup = 1; $cup <= 3; $cup++) {
+                $match = $this->raceOf($stage, $cup, $first->position);
+                $line = $this->cupLine($lobby, $cup - 1, count($this->sides($match)));
+                $at = $this->wall(0, 12 + 2 * $cup, 0)->addMinutes(4 * $lobby);
+
+                $this->reportCup($match, $line, $at, both: true);
             }
+        }
 
-            foreach ($cups as $cup => $points) {
-                $submitted = $cup < 3
-                    ? $this->wall(0, 14 + 2 * $cup, 0)->addMinutes(3 * $index)
-                    : $now->subHours(3)->addMinutes(2 * $index);
-                $entry = $this->submit($stage, $entrant, $points, $submitted, heat: $cup + 1);
+        // Cup four, half-way: the settled ones are over an hour ago, the open
+        // ones are minutes old.
+        foreach ($lobbies as $lobby => $first) {
+            $match = $this->raceOf($stage, 4, $first->position);
+            $line = $this->cupLine($lobby, 3, count($this->sides($match)));
 
-                // Cup four: the first fourteen verified, the others wait.
-                if ($cup < 3 || $index < 14) {
-                    $this->verify($entry, $submitted->addMinutes(10));
-                }
-            }
+            match ($lobby) {
+                1, 2 => $this->reportCup($match, $line, $now->subHours(2)->addMinutes(7 * $lobby), both: true),
+                3 => $this->reportCup($match, $line, $now->subMinutes(40), both: false),
+                4 => $this->reportDisputedCup($match, $line, $now->subMinutes(25)),
+                default => null,
+            };
+        }
+    }
 
-            if (isset(self::MARIO_KART_PENDING[$index])) {
-                $submitted = $index === 18 ? $now->subHours(2) : $now->subMinutes(55 - 12 * ($index - 14));
-                $entry = $this->submit($stage, $entrant, self::MARIO_KART_PENDING[$index], $submitted, heat: 4);
+    /**
+     * What a lobby scored in a cup, one value per slot: lobby A is set by
+     * hand ({@see self::MARIO_KART_LOBBY_A}), the others rotate who wins.
+     *
+     * @return list<int>
+     */
+    private function cupLine(int $lobby, int $cup, int $drivers): array
+    {
+        if ($lobby === 0 && $cup < 3) {
+            return array_map(fn (array $line): int => $line[$cup], self::MARIO_KART_LOBBY_A);
+        }
 
-                if ($index === 18) {
-                    $this->reject($entry, 'Das Foto zeigt den Ergebnisbildschirm von Cup 3, nicht von Cup 4.', $submitted->addMinutes(15));
-                }
-            }
+        $line = [];
+
+        for ($slot = 0; $slot < $drivers; $slot++) {
+            $rank = ($slot + $cup + $lobby) % 4;
+            $line[] = self::MARIO_KART_CUP_POINTS[$rank] + (($lobby * 7 + $cup * 3 + $slot * 5) % 4);
+        }
+
+        return $line;
+    }
+
+    private function raceOf(Stage $stage, int $race, int $lobby): CompetitionMatch
+    {
+        return CompetitionMatch::query()
+            ->where('stage_id', $stage->getKey())
+            ->where('round', $race)
+            ->where('position', $lobby)
+            ->firstOrFail();
+    }
+
+    /**
+     * Drivers of a lobby report the points they have on the result screen:
+     * all of them for a settled cup, only the first for one that waits for a
+     * second report.
+     *
+     * @param  list<int>  $line  per slot, in slot order
+     */
+    private function reportCup(CompetitionMatch $match, array $line, CarbonImmutable $at, bool $both): void
+    {
+        $positions = array_keys($this->sides($match));
+        sort($positions);
+        $scores = array_combine($positions, $line);
+        $drivers = array_values($this->sides($match));
+
+        foreach (array_slice($drivers, 0, $both ? 2 : 1) as $index => $entrantId) {
+            $this->at($at->addMinutes(2 * $index), function () use ($match, $entrantId, $scores): void {
+                /** @var Entrant $entrant */
+                $entrant = Entrant::query()->findOrFail($entrantId);
+
+                $this->competitionActions()->dispatch(
+                    ReportMatchResult::class,
+                    $match->refresh(),
+                    $entrant,
+                    new MatchReportData(scores: $scores),
+                    $this->captainOf($entrant),
+                );
+            });
+        }
+    }
+
+    /**
+     * Two drivers of the lobby report different totals: the desk decides.
+     *
+     * @param  list<int>  $line
+     */
+    private function reportDisputedCup(CompetitionMatch $match, array $line, CarbonImmutable $at): void
+    {
+        $positions = array_keys($this->sides($match));
+        sort($positions);
+        $drivers = array_values($this->sides($match));
+        $claims = [array_combine($positions, $line), array_combine($positions, array_reverse($line))];
+
+        foreach (array_slice($drivers, 0, 2) as $index => $entrantId) {
+            $this->at($at->addMinutes(3 * $index), function () use ($match, $entrantId, $claims, $index): void {
+                /** @var Entrant $entrant */
+                $entrant = Entrant::query()->findOrFail($entrantId);
+
+                $this->competitionActions()->dispatch(
+                    ReportMatchResult::class,
+                    $match->refresh(),
+                    $entrant,
+                    new MatchReportData(scores: $claims[$index]),
+                    $this->captainOf($entrant),
+                );
+            });
         }
     }
 
@@ -604,17 +686,6 @@ final class ShowcasePlay
         }
 
         $this->at($at, fn () => $this->competitionActions()->dispatch(VerifyScoreEntry::class, $entry->refresh(), $desk));
-    }
-
-    private function reject(ScoreEntry $entry, string $note, CarbonImmutable $at): void
-    {
-        $desk = $this->deskId();
-
-        if ($desk === null) {
-            return;
-        }
-
-        $this->at($at, fn () => $this->competitionActions()->dispatch(RejectScoreEntry::class, $entry->refresh(), $desk, $note));
     }
 
     private function finish(Competition $competition, CarbonImmutable $at): void

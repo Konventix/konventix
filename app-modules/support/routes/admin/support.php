@@ -64,7 +64,7 @@ Route::post('/support-requests/{supportRequest}/messages', [SupportRequestAdminC
  * The escalation's old settings page (#464). Who is paged, in which order and
  * after how long is set up on Messaging's chains page since #649 AP4
  * (ADR-0095), with Support's notice type picked; a bookmark or an old link
- * lands there. A temporary redirect, so 0.39.0 can drop it without browsers
+ * lands there. A temporary redirect, so #654 can drop it without browsers
  * having cached it. The target authorizes (`messaging.manage-notice-chains`).
  */
 Route::redirect('/support/escalation', '/admin/notifications/chains?type='.RequestNoticeSubject::TYPE)

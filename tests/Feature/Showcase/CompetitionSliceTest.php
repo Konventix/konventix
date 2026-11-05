@@ -40,6 +40,7 @@ use Konventix\Competition\Models\PlayCall;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
+use Konventix\Competition\Seeding\PreviousStageField;
 use Konventix\Event\Models\Event;
 use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\FailureReason;
@@ -319,55 +320,55 @@ it('plays the live Rocket League group stage with a dispute and a call to play, 
         ->and($entries->firstWhere('entrant_id', Entrant::query()->where('competition_team_id', $anna->getKey())->value('id'))?->verified_at)->not->toBeNull();
 });
 
-it('leaves the live Mario Kart championship in its qualifier: four heats summed, cup four half-way, a tie for places 12 and 13', function () {
+it('leaves the live Mario Kart Grand Prix in its qualifier: six lobbies of four, cup four half-way, a tie the desk has to rule on', function () {
     $championship = competitionSliceCompetitionForTest(ShowcaseStage::Live, ShowcaseCompetitions::MARIO_KART_SLUG);
     $stages = Stage::query()->where('competition_id', $championship->getKey())->orderBy('sequence')->get();
-    [$qualifier, $final] = [$stages[0], $stages[1]];
+    [$qualifier, $middle, $final] = [$stages[0], $stages[1], $stages[2]];
 
     expect($championship->name)->toBe(ShowcaseCompetitions::MARIO_KART)
         ->and($championship->description)->toContain('Gesamtpunkte')
         ->and($championship->status)->toBe(CompetitionStatus::Running)
         ->and(Discipline::query()->findOrFail($championship->discipline_id)->slug)->toBe(ShowcaseGameCatalogue::MARIO_KART)
         ->and(Entrant::query()->where('competition_id', $championship->getKey())->where('state', EntrantState::CheckedIn)->count())->toBe(24)
-        ->and($stages)->toHaveCount(2)
-        // The qualifier is open, so the desk can close it and move the best twelve on.
-        ->and($qualifier->format)->toBe('leaderboard')
-        ->and($qualifier->closed_at)->toBeNull()
+        ->and($stages)->toHaveCount(3)
+        // 24 -> 12 (best two of six lobbies) -> 4 (lobby winners plus one fill-up).
+        ->and($qualifier->format)->toBe('grand_prix')
+        ->and($qualifier->isGenerated())->toBeTrue()
         ->and($qualifier->advance_count)->toBe(12)
-        ->and($qualifier->settings)->toMatchArray(['direction' => 'higher', 'aggregate' => 'sum', 'heats' => 4, 'unit' => 'Punkte', 'decimals' => 0])
+        ->and($qualifier->settings)->toMatchArray(['lobby_size' => 4, 'races' => 4, 'result_unit' => 'cup_points', 'lobby_mode' => 'fixed', 'advance_per_lobby' => 2])
+        ->and($middle->name)->toBe('Zwischenrunde')
+        ->and($middle->entry_source)->toBe(StageEntrySource::PreviousStage)
+        ->and($middle->advance_count)->toBe(4)
+        ->and($middle->settings)->toMatchArray(['races' => 2, 'advance_per_lobby' => 1, 'advance_fill' => 1])
         ->and($final->name)->toBe('Finale')
         ->and($final->entry_source)->toBe(StageEntrySource::PreviousStage)
-        ->and($final->closed_at)->toBeNull()
-        ->and($final->settings)->toMatchArray(['direction' => 'higher', 'aggregate' => 'sum', 'heats' => 1]);
+        ->and($final->settings)->toMatchArray(['lobby_size' => 4, 'races' => 2]);
 
-    $entries = ScoreEntry::query()->where('stage_id', $qualifier->getKey())->get();
-    $byHeat = fn (int $heat) => $entries->where('heat', $heat);
+    $races = CompetitionMatch::query()->where('stage_id', $qualifier->getKey())->get();
+    $byCup = fn (int $cup) => $races->where('round', $cup);
 
-    // Cups one to three: everybody, all verified. Cup four: 14 verified, 4 waiting, 1 turned down, 5 missing.
-    expect($entries->every(fn (ScoreEntry $entry): bool => $entry->value >= 0 && $entry->value <= 60))->toBeTrue()
-        ->and($byHeat(1))->toHaveCount(24)->and($byHeat(1)->whereNotNull('verified_at'))->toHaveCount(24)
-        ->and($byHeat(2)->whereNotNull('verified_at'))->toHaveCount(24)
-        ->and($byHeat(3)->whereNotNull('verified_at'))->toHaveCount(24)
-        ->and($byHeat(4))->toHaveCount(19)
-        ->and($byHeat(4)->whereNotNull('verified_at'))->toHaveCount(14)
-        ->and($byHeat(4)->whereNull('verified_at')->whereNull('rejected_at'))->toHaveCount(4)
-        ->and($byHeat(4)->whereNotNull('rejected_at'))->toHaveCount(1)
-        ->and($byHeat(4)->whereNotNull('rejected_at')->first()->rejection_note)->not->toBeEmpty();
+    // Four cups in six lobbies of four; cups one to three are over, cup four is half-way.
+    expect($races)->toHaveCount(24)
+        ->and($byCup(1)->where('state', MatchState::Finished))->toHaveCount(6)
+        ->and($byCup(3)->where('state', MatchState::Finished))->toHaveCount(6)
+        ->and($byCup(4)->where('state', MatchState::Finished))->toHaveCount(2)
+        ->and($byCup(4)->filter->isDisputed())->toHaveCount(1)
+        ->and($byCup(4)->where('state', MatchState::Pending)->whereNotNull('reported_at')->reject->isDisputed())->toHaveCount(1);
 
-    // The table counts verified entries only: 24 rows, the 12th and 13th on the same sum.
+    // The table: 24 drivers, points summed over the finished cups, lobby A's second and third level at the cut.
     $standings = Standing::query()->where('stage_id', $qualifier->getKey())->orderBy('placement')->get();
-    $placements = $standings->pluck('placement')->all();
-    $sums = $standings->pluck('tiebreaker')->all();
+    $lobbyA = $standings->where('group', 'A')->sortBy('placement')->values();
 
     expect($standings)->toHaveCount(24)
-        ->and($sums[0])->toBe(201.0)
-        // Standard competition ranking: two shared 12th places, then 14th.
-        ->and($placements[10])->toBe(11)
-        ->and($placements[11])->toBe(12)
-        ->and($placements[12])->toBe(12)
-        ->and($placements[13])->toBe(14)
-        ->and($sums[11])->toBe(147.0)
-        ->and($sums[12])->toBe(147.0);
+        ->and($standings->pluck('group')->unique()->sort()->values()->all())->toBe(['A', 'B', 'C', 'D', 'E', 'F'])
+        ->and($standings->every(fn (Standing $row): bool => $row->points > 0))->toBeTrue()
+        ->and($lobbyA[1]->points)->toBe($lobbyA[2]->points)
+        ->and($lobbyA[1]->placement)->toBe($lobbyA[2]->placement)
+        ->and($lobbyA[0]->placement)->toBeLessThan($lobbyA[1]->placement);
+
+    $tied = app(PreviousStageField::class)->tiedAtTheCut($qualifier);
+
+    expect($tied)->toEqualCanonicalizing([$lobbyA[1]->entrant_id, $lobbyA[2]->entrant_id]);
 });
 
 it('finishes the past editions\' competitions with standings next to their prizes, and the ended event keeps its inactive sponsor', function () {

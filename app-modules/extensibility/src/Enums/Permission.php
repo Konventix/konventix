@@ -12,8 +12,11 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
 {
     case ManageApiTokens = 'extensibility.manage-api-tokens';
 
+    /** D-MCP: list and block the OAuth clients of the operator's MCP server. */
+    case ManageMcpClients = 'extensibility.manage-mcp-clients';
+
     public static function operatorOnly(): array
     {
-        return [self::ManageApiTokens];
+        return [self::ManageApiTokens, self::ManageMcpClients];
     }
 }

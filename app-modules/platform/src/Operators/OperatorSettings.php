@@ -145,6 +145,15 @@ class OperatorSettings
     }
 
     /**
+     * D-MCP-06: the operator's switch for the MCP server. Off by default,
+     * including for every operator that existed before MCP did.
+     */
+    public function mcpEnabled(Operator $operator): bool
+    {
+        return (bool) $operator->mcp_enabled;
+    }
+
+    /**
      * Whether the environment alone has closed signups — the settings page
      * says so next to the switch, so an operator who flips it on and sees
      * nothing change is told why rather than left to wonder.

@@ -30,6 +30,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $amendment_id
  * @property string|null $reduction_id
  * @property string|null $assignment_id
+ * @property string|null $shift_id
  * @property string $event_id
  * @property string|null $holder_user_id
  * @property string|null $buyer_user_id
@@ -55,6 +56,7 @@ class Admission extends Model
         'amendment_id',
         'reduction_id',
         'assignment_id',
+        'shift_id',
         'event_id',
         'holder_user_id',
         'buyer_user_id',

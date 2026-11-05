@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Konventix\Competition\Data\GrandPrixSettings;
 use Konventix\Competition\Data\LeaderboardSettings;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Enums\StageFormat;
@@ -57,6 +58,20 @@ class StageFactory extends Factory
         return $this->format(
             StageFormat::Leaderboard->value,
             ($settings ?? new LeaderboardSettings)->toStageSettings(),
+        );
+    }
+
+    /**
+     * A Grand Prix stage with a typed ruleset (D-CMP-52): pass only what the
+     * test cares about, the rest is `GrandPrixSettings`' default.
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function grandPrix(array $settings = []): static
+    {
+        return $this->format(
+            StageFormat::GrandPrix->value,
+            array_merge(GrandPrixSettings::ofStageSettings(null)->toStageSettings(), $settings),
         );
     }
 

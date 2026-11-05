@@ -38,6 +38,11 @@ const showBanner = computed(() =>
 </script>
 
 <template>
+    <!--
+        The banner's light text is inherited, and an outline button sets only
+        its background: both buttons name their text colour, or they read white
+        on white until hovered.
+    -->
     <div
         v-if="showBanner"
         role="status"
@@ -45,7 +50,7 @@ const showBanner = computed(() =>
     >
         <template v-if="undeliverable">
             <span>{{ $t('Your email address cannot be reached.') }}</span>
-            <Button as-child size="sm" variant="outline">
+            <Button as-child size="sm" variant="outline" class="text-text">
                 <Link :href="verification.notice()">{{
                     $t('Set a new address')
                 }}</Link>
@@ -63,6 +68,7 @@ const showBanner = computed(() =>
                     type="submit"
                     size="sm"
                     variant="outline"
+                    class="text-text"
                     :disabled="processing || wasSuccessful"
                 >
                     {{

@@ -6,6 +6,7 @@ namespace Konventix\Identity\Fortify;
 
 use Illuminate\Support\Facades\Validator;
 use Konventix\Identity\Concerns\PasswordValidationRules;
+use Konventix\Identity\Events\UserCredentialsChanged;
 use Konventix\Identity\Models\User;
 use Laravel\Fortify\Contracts\ResetsUserPasswords;
 
@@ -27,5 +28,7 @@ class ResetUserPassword implements ResetsUserPasswords
         $user->forceFill([
             'password' => $input['password'],
         ])->save();
+
+        event(new UserCredentialsChanged((string) $user->getKey(), UserCredentialsChanged::PASSWORD_RESET, now()->toIso8601String()));
     }
 }

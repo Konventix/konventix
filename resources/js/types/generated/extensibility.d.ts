@@ -20,7 +20,9 @@ declare namespace Konventix {
             };
         }
         namespace Enums {
-            export type Permission = 'extensibility.manage-api-tokens';
+            export type Permission =
+                | 'extensibility.manage-api-tokens'
+                | 'extensibility.manage-mcp-clients';
         }
     }
 }

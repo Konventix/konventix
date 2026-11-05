@@ -55,6 +55,7 @@ use Konventix\Admission\Listeners\Metrics\RecordLockMetrics;
 use Konventix\Admission\Listeners\Metrics\RecordPresenceMetrics;
 use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
 use Konventix\Admission\Listeners\MoveAdmissionDataOnAccountsMerged;
+use Konventix\Admission\Listeners\MoveCrewAdmissionWindowsOnShiftChanged;
 use Konventix\Admission\Listeners\ProjectAdmissionSeat;
 use Konventix\Admission\Listeners\ProjectEventDaysOnEventDaysChanged;
 use Konventix\Admission\Listeners\ProjectEventStation;
@@ -77,6 +78,7 @@ use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Queries\EventAdmissionStatsQuery;
 use Konventix\Admission\Queries\HeldAdmissionsQuery;
 use Konventix\Admission\Queries\TurnoutQuery;
+use Konventix\Admission\Reconciliation\AdmissionDriftSource;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventArchived;
@@ -112,6 +114,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
@@ -126,6 +129,7 @@ use Konventix\Resources\Events\ResourceBookingStanding;
 use Konventix\Resources\Events\StationChanged;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
+use Konventix\Staffing\Events\ShiftChanged;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -200,6 +204,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         // D-PLT-23, ADR-0085: "holds a valid ticket" (D-CMP-40) is answered
         // from `admissions`; Platform's TicketHolding asks the tagged one.
         $this->app->tag([AdmissionTicketHolding::class], TicketHolding::TAG);
+
+        // #172: Admission's side of the read-model reconciliation.
+        $this->app->tag([AdmissionDriftSource::class], DriftSource::TAG);
     }
 
     /**
@@ -375,6 +382,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             AssignmentReleased::class,
             RevokeCrewAdmissionOnAssignmentReleased::class,
         );
+
+        // #134: a shift that moved in time carries its crew badges' window.
+        Event::listen(ShiftChanged::class, MoveCrewAdmissionWindowsOnShiftChanged::class);
 
         // Admission's read model of a person's display name (design doc
         // §13, 2026-09-11 amendment): the ticket's holder-name fallback needs
