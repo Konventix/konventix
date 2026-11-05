@@ -38,6 +38,9 @@ final class McpServer extends Server
 
     protected function boot(): void
     {
+        // The list shows each person the tools they may use (#667); a call is not filtered, see ListVisibleTools.
+        $this->addMethod('tools/list', ListVisibleTools::class);
+
         $tools = [];
 
         foreach (app(McpToolRegistry::class)->all() as $spec) {

@@ -29,6 +29,15 @@ use InvalidArgumentException;
  *   `list_imported_*` tools): the call is recorded in the audit trail with the
  *   person, the client and the tool, though reads are not otherwise.
  *
+ * - `capabilities` — which permissions make the tool worth *listing* for a
+ *   person (ADR-0096 amendment, #667). Leave it `null` (the default): the
+ *   Extensibility module reads them off the endpoint's own controller — the
+ *   `AuthorizingAction`s and `Query`s it dispatches — so there is no second
+ *   list to keep in step. Pass a list of permission names only to override
+ *   that, or `[]` for a tool every person with a role may see (`whoami`,
+ *   `list_brands`). Listing is a courtesy that spares an AI client context; it
+ *   never replaces the endpoint's own check, which still runs on every call.
+ *
  * `destructive` also covers an upsert or an import that may overwrite what is
  * already stored: an MCP client may skip its confirmation prompt for a
  * non-destructive tool, and "create or update by reference" is not that.
@@ -44,6 +53,8 @@ final readonly class McpToolSpec
         public bool $destructive = false,
         public ?bool $idempotent = null,
         public bool $personalData = false,
+        /** @var list<string>|null null: derived from the endpoint; []: needs none */
+        public ?array $capabilities = null,
     ) {
         if (preg_match('/^[a-z][a-z0-9_]{2,63}$/', $name) !== 1) {
             throw new InvalidArgumentException("MCP tool name [{$name}] must be snake_case, 3-64 characters.");

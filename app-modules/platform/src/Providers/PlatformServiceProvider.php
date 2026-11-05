@@ -751,7 +751,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
     protected function registerMcpTools(McpToolRegistry $tools): void
     {
         $tools->register(
-            new McpToolSpec('list_brands', 'platform', 'api.v1.brands.index', 'List brands', 'Lists the brands you may work in, with their slug, name and domains'),
+            new McpToolSpec('list_brands', 'platform', 'api.v1.brands.index', 'List brands', 'Lists the brands you may work in, with their slug, name and domains', capabilities: []),
             new McpToolSpec('get_brand', 'platform', 'api.v1.brands.show', 'Show a brand'),
             new McpToolSpec('get_operator', 'platform', 'api.v1.operator', 'Show the operator'),
             new McpToolSpec('run_backfill', 'platform', 'api.v1.brands.backfills', 'Run a named backfill', null, true, true),

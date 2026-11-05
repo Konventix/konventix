@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Route as Routes;
 use Konventix\Extensibility\Mcp\EndpointCaller;
 use Konventix\Extensibility\Mcp\EndpointDescription;
 use Konventix\Extensibility\Mcp\EndpointTool;
+use Konventix\Extensibility\Mcp\ToolCapabilities;
 use Konventix\Extensibility\OpenApi\OpenApiGenerator;
 use Konventix\Platform\Mcp\McpToolRegistry;
 
@@ -105,5 +106,17 @@ it('offers dryRun exactly where the endpoint can run dry, and idempotencyKey on 
 
         expect($description->hasDryRun())->toBe((bool) ($route->defaults['dryRunSafe'] ?? false), $spec->name);
         expect(isset($description->properties['idempotencyKey']))->toBe(in_array('POST', $route->methods(), true), $spec->name);
+    }
+});
+
+it('knows what each tool needs to be listed: derived from its endpoint, or stated as none', function (): void {
+    foreach (app(McpToolRegistry::class)->all() as $spec) {
+        if ($spec->capabilities !== null) {
+            continue;
+        }
+
+        // A controller whose dispatches the scan cannot see would list its tool to everyone with a role:
+        // say so on the spec (`capabilities: []`) or make the endpoint's Action/Query visible to the scan.
+        expect(ToolCapabilities::derived($spec->route))->not->toBe([], "{$spec->name} derives no capability from its endpoint; pass `capabilities: [...]` or `[]` on its McpToolSpec.");
     }
 });
