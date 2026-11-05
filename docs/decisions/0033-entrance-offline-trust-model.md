@@ -24,6 +24,12 @@
 > is audited (device, name tag, result count). Offline search covers only ticket references from the device's own
 > scan history. Option B — a full attendee list on the device — stays rejected for the reasons below.
 
+> **Amended 2026-11-05 by remembered door names** (#671). Besides the crew list, a device now stores the names typed under
+> "Someone else" in the name tag sheet: at most 20 plain labels, latest use first, saved only when the operator confirms
+> a name. They are personal data like the crew list: they stay on the device, leave it only as the name tag label on a
+> scan or search as before, and `wipeAll` (revocation, expiry, Reset device, any 401) removes them with every other
+> store. The operator can forget a single name at any time.
+
 > **Amended 2026-11-05 by the door PIN lock** (#657, D-LCK-01 … D-LCK-10 in `docs/inventory/decision-log.md`).
 > A device may have a PIN lock for the door app. The server keeps only a salt, an iteration count and a PBKDF2 hash
 > (never the PIN) and sends them to that device in the delta feed. A PIN hash is no personal data, so the feed stays

@@ -26,7 +26,8 @@ export function freeTextTag(input: string): NameTag | null {
     return label === undefined ? null : { user_id: null, label };
 }
 
-function normalise(text: string): string {
+/** Case and accents do not count: the key two spellings of one name share. */
+export function normalise(text: string): string {
     return text
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -118,4 +119,85 @@ export function isValidTag(value: unknown): value is NameTag {
     }
 
     return typeof userId === 'string' && userId !== '';
+}
+
+/** How many typed names a device keeps (#671). */
+export const SAVED_NAMES_MAX = 20;
+
+/**
+ * The names typed under "Someone else" that the device remembers (#671), the
+ * latest use first: plain labels, never a user id, so a picked one becomes a
+ * free-text tag exactly like a typed one. Personal data, kept on the device
+ * only (ADR-0033 amendment) and wiped with everything else.
+ */
+export function rememberName(
+    names: readonly string[],
+    input: string,
+): string[] {
+    const tag = freeTextTag(input);
+
+    if (tag === null) {
+        return [...names];
+    }
+
+    const key = normalise(tag.label);
+
+    // The latest spelling wins: the older entry goes, the new one leads.
+    return [
+        tag.label,
+        ...names.filter((name) => normalise(name) !== key),
+    ].slice(0, SAVED_NAMES_MAX);
+}
+
+export function forgetName(names: readonly string[], label: string): string[] {
+    const key = normalise(label);
+
+    return names.filter((name) => normalise(name) !== key);
+}
+
+/**
+ * A stored list is read back from IndexedDB: keep what is a well-formed
+ * label (as `isValidTag` judges a free-text tag), drop the rest, de-duplicate
+ * and cap, so a tampered or foreign value cannot grow the sheet.
+ */
+export function sanitiseSavedNames(value: unknown): string[] {
+    if (!Array.isArray(value)) {
+        return [];
+    }
+
+    const seen = new Set<string>();
+    const names: string[] = [];
+
+    for (const item of value) {
+        if (
+            typeof item !== 'string' ||
+            !isValidTag({ user_id: null, label: item })
+        ) {
+            continue;
+        }
+
+        const label = item.trim();
+        const key = normalise(label);
+
+        if (seen.has(key)) {
+            continue;
+        }
+
+        seen.add(key);
+        names.push(label);
+
+        if (names.length === SAVED_NAMES_MAX) {
+            break;
+        }
+    }
+
+    return names;
+}
+
+/** The saved names that match the filter, in their order (same rule as the crew filter). */
+export function filterNames(names: readonly string[], query: string): string[] {
+    return filterCrew(
+        names.map((name) => ({ user_id: name, display_name: name })),
+        query,
+    ).map((member) => member.display_name);
 }

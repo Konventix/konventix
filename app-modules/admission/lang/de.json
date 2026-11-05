@@ -356,6 +356,8 @@
     "Filter crew": "Crew filtern",
     "Nobody on the crew list matches.": "Niemand auf der Crew-Liste passt.",
     "Someone else": "Jemand anderes",
+    "Names typed before": "Früher getippte Namen",
+    "Forget :name": ":name vergessen",
     "Type a name": "Name eintippen",
     "Name tag: :name": "Namensschild: :name",
     "Event check — :label": "Veranstaltungs-Prüfung — :label",

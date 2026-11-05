@@ -1,7 +1,12 @@
 import { ref } from 'vue';
 import type { EventDoorCheck } from './checks';
 import { applyPresenceEntry } from './evaluate';
-import { isValidTag } from './nameTag';
+import {
+    forgetName,
+    isValidTag,
+    rememberName,
+    sanitiseSavedNames,
+} from './nameTag';
 import type { CrewMember, NameTag } from './nameTag';
 import { allDeltaEntries, deleteState, getState, putState } from './store';
 import type { DoorSession } from './useDoorSession';
@@ -12,6 +17,9 @@ import type { DoorSession } from './useDoorSession';
  * All of it comes back after a reload from IndexedDB, none of it survives a
  * wipe.
  */
+/** The state key of the typed names (#671). */
+export const SAVED_NAMES_KEY = 'saved_names';
+
 export function useDoorLists(session: DoorSession) {
     const crew = ref<CrewMember[]>([]);
     /**
@@ -22,6 +30,11 @@ export function useDoorLists(session: DoorSession) {
     const eventChecks = ref<EventDoorCheck[]>([]);
     const nameTag = ref<NameTag | null>(null);
     const nameTagOpen = ref(false);
+    /**
+     * Names typed under "Someone else", latest use first (#671). Personal
+     * data like the crew list: on the device only, wiped with it.
+     */
+    const savedNames = ref<string[]>([]);
     /** Admissions the delta feed lists as checked in — the device-side half of "has entered before". */
     const feedEntered = ref<Set<string>>(new Set());
 
@@ -31,6 +44,7 @@ export function useDoorLists(session: DoorSession) {
         eventChecks.value = [];
         nameTag.value = null;
         nameTagOpen.value = false;
+        savedNames.value = [];
         feedEntered.value = new Set();
     });
 
@@ -44,6 +58,9 @@ export function useDoorLists(session: DoorSession) {
 
         const storedTag = await getState<unknown>('name_tag');
         nameTag.value = isValidTag(storedTag) ? storedTag : null;
+        savedNames.value = sanitiseSavedNames(
+            await getState<unknown>(SAVED_NAMES_KEY),
+        );
 
         feedEntered.value = new Set(
             (await allDeltaEntries())
@@ -115,24 +132,53 @@ export function useDoorLists(session: DoorSession) {
         nameTagOpen.value = false;
     }
 
-    /** The second step of changing hands: nothing applies before this. */
-    async function confirmNameTag(tag: NameTag): Promise<void> {
+    /**
+     * The second step of changing hands: nothing applies before this. A typed
+     * (or picked) free-text name is remembered only here, never while typing,
+     * and only when the sheet says it is safe (`remember`: not a scanner burst).
+     */
+    async function confirmNameTag(
+        tag: NameTag,
+        remember = false,
+    ): Promise<void> {
         const gen = session.generation.current();
+        const superseded = () => !session.generation.isCurrent(gen);
 
-        nameTag.value = tag;
+        // A plain copy, not the object the sheet handed over: that one is a Vue
+        // reactive proxy, which IndexedDB refuses to clone (DataCloneError), so
+        // the name tag never reached the disk in a real browser.
+        const plain: NameTag = { user_id: tag.user_id, label: tag.label };
+
+        nameTag.value = plain;
         nameTagOpen.value = false;
+
+        if (remember && tag.user_id === null) {
+            savedNames.value = rememberName(savedNames.value, tag.label);
+        }
 
         // A wipe or re-pairing during the write empties the tag (`onReset`) and
         // takes the stored copy back; the next pairing asks again.
-        if (
-            !(await persist(
-                'name_tag',
-                tag,
-                () => !session.generation.isCurrent(gen),
-            ))
-        ) {
+        if (!(await persist('name_tag', plain, superseded))) {
             nameTag.value = null;
+
+            return;
         }
+
+        if (remember && tag.user_id === null) {
+            await persist(SAVED_NAMES_KEY, [...savedNames.value], superseded);
+        }
+    }
+
+    /** Forgets one typed name at once (a typo); the current name tag stays as it is. */
+    async function removeSavedName(label: string): Promise<void> {
+        const gen = session.generation.current();
+
+        savedNames.value = forgetName(savedNames.value, label);
+        await persist(
+            SAVED_NAMES_KEY,
+            [...savedNames.value],
+            () => !session.generation.isCurrent(gen),
+        );
     }
 
     return {
@@ -141,10 +187,12 @@ export function useDoorLists(session: DoorSession) {
         eventChecks,
         nameTag,
         nameTagOpen,
+        savedNames,
         feedEntered,
         openNameTag,
         closeNameTag,
         confirmNameTag,
+        removeSavedName,
     };
 }
 
