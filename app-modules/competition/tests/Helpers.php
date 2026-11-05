@@ -38,6 +38,8 @@ use Konventix\GameOps\Events\GameCatalogued;
 use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
@@ -977,4 +979,53 @@ function competitionApiBody(string $eventId, string $disciplineId, array $overri
 function competitionApiAudited(): array
 {
     return DB::table('audit_log_entries')->where('action', 'like', 'competition.%')->orderBy('occurred_at')->orderBy('id')->pluck('action')->all();
+}
+
+/**
+ * Records every send request Messaging would be asked for.
+ *
+ * @return ArrayObject<int, SendMessageRequest>
+ */
+function competitionApiMessageRecorder(): ArrayObject
+{
+    $sent = new ArrayObject;
+
+    app()->instance(SendMessage::class, new class($sent)
+    {
+        /** @param  ArrayObject<int, SendMessageRequest>  $sent */
+        public function __construct(private ArrayObject $sent) {}
+
+        /** @return list<mixed> */
+        public function handle(SendMessageRequest $request): array
+        {
+            $this->sent->append($request);
+
+            return [];
+        }
+    });
+
+    return $sent;
+}
+
+/** A competition of the world's brand and event, with its first stage. */
+function competitionApiDraft(string $eventId, CompetitionStatus $status = CompetitionStatus::Draft, array $attributes = []): Competition
+{
+    $competition = Competition::factory()->forEvent($eventId)->status($status)->create([
+        'discipline_id' => Discipline::query()->value('id'), 'name' => 'Main Cup', 'slug' => 'main-cup', 'signup_opens_at' => null, 'signup_closes_at' => null, 'starts_at' => null, ...$attributes,
+    ]);
+    Stage::factory()->create(['competition_id' => $competition->getKey(), 'sequence' => 1]);
+
+    return $competition;
+}
+
+/** @return array<string, mixed> */
+function competitionBoardPlan(array $overrides = []): array
+{
+    return ['turnaroundMinutes' => 30, 'reserveMinutes' => 10, 'calibrate' => false, 'plannedStartsAt' => '2026-11-21T14:00:00+00:00', 'notes' => 'Doors at 13:00', 'roundOverrides' => ['winners|1' => ['turnaround' => 45]], ...$overrides];
+}
+
+/** @return array<string, mixed> */
+function competitionBoardPause(string $eventId, array $overrides = []): array
+{
+    return ['eventId' => $eventId, 'label' => 'Dinner', 'startsAt' => '2026-11-21T18:00:00+00:00', 'endsAt' => '2026-11-21T19:00:00+00:00', 'kind' => 'stop', ...$overrides];
 }

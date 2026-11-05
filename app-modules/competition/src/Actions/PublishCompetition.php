@@ -14,6 +14,7 @@ use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Events\CompetitionPublished;
 use Konventix\Competition\Events\SignupOpened;
+use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Platform\Authorization\Actor;
@@ -63,6 +64,18 @@ final class PublishCompetition implements AuthorizesRows, AuthorizingAction, Dry
     public function handle(Competition $competition): Competition
     {
         return DB::transaction(function () use ($competition): Competition {
+            // Only a draft is announced. The table also lets `SignupClosed`
+            // reach `Published`, but that arrow is `ReopenSignup`'s, which
+            // asks about the drawn bracket first and emits `SignupOpened`;
+            // the console picks it by state, and the token API's `:publish`
+            // must not be a way round it (#666).
+            Competition::withoutBrandScope()->whereKey($competition->getKey())->lockForUpdate()->firstOrFail();
+            $competition->refresh();
+
+            if ($competition->status !== CompetitionStatus::Draft) {
+                throw IllegalCompetitionStateTransitionException::forTransition($competition->id, $competition->status, CompetitionStatus::Published);
+            }
+
             $competition = $this->transition($competition, CompetitionStatus::Published, [
                 'published_at' => $competition->published_at ?? now(),
             ]);

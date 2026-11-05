@@ -5,7 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionPause;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Models\Stage;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
 use Konventix\Identity\Models\User;
@@ -63,26 +65,47 @@ function competitionMcpCall(string $tool, array $arguments): array
     return [$result['isError'], json_decode($result['content'][0]['text'], true)];
 }
 
-it('offers a tool for every planning endpoint and none for the desk, the entrants or the stages', function (): void {
+it('offers a tool for every planning endpoint and none for the desk, the entrants or finishing', function (): void {
     $tools = collect(app(McpToolRegistry::class)->all())->where('module', 'competition')->keyBy('route');
 
     expect($tools->keys()->sort()->values()->all())->toBe(collect(Route::getRoutes()->getRoutes())
         ->map(fn ($route): string => (string) $route->getName())
         ->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.competition.'))
         ->sort()->values()->all())
-        ->and($tools)->toHaveCount(12)
-        ->and($tools->pluck('name')->implode(','))->not->toMatch('/result|bracket|call_to_play|entrant|start|finish|stage|pause/');
+        ->and($tools)->toHaveCount(23)
+        ->and($tools->pluck('name')->implode(','))->not->toMatch('/result|bracket|call_to_play|entrant|finish/');
 });
 
-it('marks every update, publish, unpublish, cancel and prize save as destructive, and no read as personal data', function (): void {
+it('marks every overwrite, removal and lifecycle move as destructive, and no read as personal data', function (): void {
     $specs = collect(app(McpToolRegistry::class)->all())->where('module', 'competition')->keyBy('name');
 
     expect($specs->filter->destructive->keys()->sort()->values()->all())->toBe([
-        'cancel_competition', 'publish_competition', 'replace_competition_prizes', 'unpublish_competition', 'update_competition', 'update_competition_discipline',
+        'cancel_competition', 'close_competition_signup', 'delete_competition_pause', 'publish_competition', 'remove_competition_stage', 'reopen_competition_signup',
+        'replace_competition_prizes', 'replace_competition_stage_plan', 'start_competition', 'unpublish_competition', 'update_competition', 'update_competition_discipline',
+        'update_competition_pause',
     ])->and($specs->filter->personalData)->toHaveCount(0)
         ->and($specs['cancel_competition']->description)->toContain('ticket locks', 'nobody is mailed', 'Agenda strikes it')
         ->and($specs['replace_competition_prizes']->description)->toContain('not in the list are removed')
         ->and($specs['create_competition']->destructive)->toBeFalse();
+});
+
+it('says plainly which lifecycle tool can mail and which cannot, and marks the stage and pause writes by what they overwrite', function (): void {
+    $specs = collect(app(McpToolRegistry::class)->all())->where('module', 'competition')->keyBy('name');
+
+    // Reopening arms the scheduler's one signup-closing reminder: who gets it, when and why only once.
+    expect($specs['reopen_competition_signup']->description)->toContain('Can mail', 'captains of incomplete teams', 'interested players', '24 h', 'none was sent before')
+        ->and($specs['reopen_competition_signup']->destructive)->toBeTrue()
+        ->and($specs['publish_competition']->description)->toContain('signup-closing reminder')
+        ->and($specs['close_competition_signup']->description)->toContain('Withdraws and mails nobody')
+        ->and($specs['start_competition']->description)->toContain('Mails nobody', 'no way back')
+        ->and($specs['replace_competition_stage_plan']->description)->toContain('not sent are cleared', 'public programme')
+        ->and($specs['add_competition_stage']->destructive)->toBeFalse()
+        ->and($specs['create_competition_pause']->destructive)->toBeFalse()
+        ->and($specs['create_competition_pause']->description)->toContain('public programme')
+        ->and($specs['list_competition_pauses']->description)->toContain('fromAgenda');
+    foreach (['start_competition', 'close_competition_signup', 'reopen_competition_signup', 'remove_competition_stage', 'delete_competition_pause'] as $name) {
+        expect($specs[$name]->idempotent)->toBeTrue($name);
+    }
 });
 
 it('keeps the competition tool descriptions short', function (): void {
@@ -154,4 +177,55 @@ it('lists no competition tool to a person who holds a different role', function 
     $names = collect(mcpCall('tools/list')->assertOk()->json('result.tools'))->pluck('name')->all();
 
     expect(collect($names)->filter(fn (string $name): bool => str_contains($name, 'competition')))->toBeEmpty();
+});
+
+it('shows the schedule tools to the schedule role and the stage and lifecycle tools to the organizer role', function (): void {
+    [$operator] = mcpPersonFor(['competition.view-competitions', 'competition.manage-schedule']);
+    competitionMcpModulesOn(Brand::factory()->create(['operator_id' => $operator->getKey()]), ['competition']);
+
+    $names = collect(mcpCall('tools/list')->assertOk()->json('result.tools'))->pluck('name')->all();
+
+    expect($names)->toContain('list_competition_stages', 'list_competition_pauses', 'replace_competition_stage_plan', 'create_competition_pause', 'update_competition_pause', 'delete_competition_pause')
+        ->not->toContain('add_competition_stage', 'remove_competition_stage', 'close_competition_signup', 'reopen_competition_signup', 'start_competition');
+
+    [$operator] = mcpPersonFor(['competition.view-competitions', 'competition.manage-competitions']);
+    competitionMcpModulesOn(Brand::factory()->create(['operator_id' => $operator->getKey()]), ['competition']);
+
+    $names = collect(mcpCall('tools/list')->assertOk()->json('result.tools'))->pluck('name')->all();
+
+    expect($names)->toContain('list_competition_stages', 'add_competition_stage', 'remove_competition_stage', 'close_competition_signup', 'reopen_competition_signup', 'start_competition')
+        ->not->toContain('replace_competition_stage_plan', 'create_competition_pause', 'list_competition_pauses');
+});
+
+it('plans, pauses and moves a competition through the tools as the person, and refuses what the Actions refuse', function (): void {
+    [$user, , $eventId, $discipline] = competitionMcpWorld(['competition.view-competitions', 'competition.manage-competitions', 'competition.manage-schedule']);
+    $competition = competitionApiDraft($eventId, CompetitionStatus::Published);
+    $stage = Stage::withoutBrandScope()->where('competition_id', $competition->getKey())->sole();
+
+    [$isError, $listed] = competitionMcpCall('list_competition_stages', ['brand' => 'sxlan', 'competition' => $competition->getKey()]);
+    expect($isError)->toBeFalse()->and($listed['data']['stages'][0]['id'])->toBe($stage->getKey());
+
+    [$isError, $planned] = competitionMcpCall('replace_competition_stage_plan', ['brand' => 'sxlan', 'stage' => $stage->getKey(), ...competitionBoardPlan(['notes' => 'By tool'])]);
+    expect($isError)->toBeFalse()->and($planned['data']['plan']['notes'])->toBe('By tool');
+
+    [$isError, $pause] = competitionMcpCall('create_competition_pause', ['brand' => 'sxlan', ...competitionBoardPause($eventId)]);
+    expect($isError)->toBeFalse();
+    [$isError] = competitionMcpCall('delete_competition_pause', ['brand' => 'sxlan', 'pause' => $pause['data']['id'], 'dryRun' => true]);
+    expect($isError)->toBeFalse()->and(CompetitionPause::withoutBrandScope()->count())->toBe(1);
+
+    [$isError, $closed] = competitionMcpCall('close_competition_signup', ['brand' => 'sxlan', 'competition' => $competition->getKey()]);
+    expect($isError)->toBeFalse()->and($closed['data']['status'])->toBe('signup_closed');
+    [$isError, $refused] = competitionMcpCall('start_competition', ['brand' => 'sxlan', 'competition' => $competition->getKey()]);
+    expect($isError)->toBeTrue()->and(json_encode($refused))->toContain('no stage has been generated yet');
+
+    $entry = AuditLogEntry::query()->where('action', 'competition.signup-closed')->sole();
+    expect($entry->actor_user_id)->toBe((string) $user->getKey())->and($entry->context)->toMatchArray(['via' => 'mcp']);
+});
+
+it('writes nothing for a person who may only read the schedule', function (): void {
+    [, , $eventId] = competitionMcpWorld(['competition.view-competitions']);
+
+    [$isError, $data] = competitionMcpCall('create_competition_pause', ['brand' => 'sxlan', ...competitionBoardPause($eventId)]);
+
+    expect($isError)->toBeTrue()->and($data['code'])->toBe('forbidden')->and(CompetitionPause::withoutBrandScope()->count())->toBe(0);
 });

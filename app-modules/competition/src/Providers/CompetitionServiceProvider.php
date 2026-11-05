@@ -509,9 +509,11 @@ class CompetitionServiceProvider extends ModuleServiceProvider
 
     /**
      * D-MCP-05 (ADR-0096): the planning half of this module's `/v1` endpoints
-     * as MCP tools (#666): disciplines, competitions, the three lifecycle
-     * arrows that are an organizer's and the prizes. Results, brackets, call
-     * to play, entrants, the desks and stages have neither endpoint nor tool.
+     * as MCP tools (#666): disciplines, competitions, the lifecycle arrows that
+     * are an organizer's (publish, unpublish, close and reopen signup, start,
+     * cancel), the prizes, the stages with their plans and the board's pauses.
+     * Finish, results, brackets, call to play, entrants and the desks have
+     * neither endpoint nor tool.
      *
      * Hints: an update overwrites, publishing and unpublishing change what the
      * public sees and what Agenda and Sponsoring hold, cancelling cannot be
@@ -519,6 +521,15 @@ class CompetitionServiceProvider extends ModuleServiceProvider
      * those is `destructive`; a create is neither. A repeat of a lifecycle
      * call is refused and changes nothing, so those are `idempotent`. No read
      * returns a person (an entrant is a count), so none is `personalData`.
+     *
+     * No lifecycle tool sends mail itself. A republish and a reopen put the
+     * competition on `Published`, and the scheduler's one "signup closes soon"
+     * reminder (`RemindSignupClosing`) then goes to the captains of incomplete
+     * teams and the interested without a team when the close is under 24 hours
+     * away and none was sent before; the descriptions of those two say so.
+     * Closing signup and starting mail nobody (the system withdrawal mail is a
+     * lost ticket's). Close, reopen and start are `destructive` as well: they
+     * change what entrants can do, and a start has no way back.
      */
     protected function registerMcpTools(McpToolRegistry $tools): void
     {
@@ -530,11 +541,22 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             new McpToolSpec('get_competition', 'competition', 'api.v1.competition.competitions.show', 'Read a competition with its first stage'),
             new McpToolSpec('create_competition', 'competition', 'api.v1.competition.competitions.store', 'Create a draft competition with its first stage', 'Starts as a draft: nobody sees it until it is published.'),
             new McpToolSpec('update_competition', 'competition', 'api.v1.competition.competitions.update', 'Replace a competition\'s settings and first stage', 'Send every field (read it first). The first stage\'s format is frozen once its bracket is drawn.', true, true),
-            new McpToolSpec('publish_competition', 'competition', 'api.v1.competition.competitions.publish', 'Publish a draft competition', 'Its page goes public and Agenda and Sponsoring pick it up; signup then follows its window. The call itself mails nobody.', true, true),
+            new McpToolSpec('publish_competition', 'competition', 'api.v1.competition.competitions.publish', 'Publish a draft competition', 'Its page goes public and Agenda and Sponsoring pick it up; signup then follows its window. Mails nobody itself; a republish into a window closing within 24 h can trigger the one signup-closing reminder.', true, true),
             new McpToolSpec('unpublish_competition', 'competition', 'api.v1.competition.competitions.unpublish', 'Take a published competition back to a draft', 'Its page and its Agenda entry go away; entrants stay.', true, true),
             new McpToolSpec('cancel_competition', 'competition', 'api.v1.competition.competitions.cancel', 'Call a competition off', 'Final, and allowed while it runs (not once finished). The page stays, marked cancelled; Agenda strikes it, its chat room closes, entrants\' ticket locks end and announced matches are retracted. Entrants stay on record; nobody is mailed.', true, true),
             new McpToolSpec('get_competition_prizes', 'competition', 'api.v1.competition.prizes.show', 'List a competition\'s prizes in display order'),
             new McpToolSpec('replace_competition_prizes', 'competition', 'api.v1.competition.prizes.update', 'Replace the whole prize list', 'Prizes not in the list are removed. Send an empty list to clear them.', true, true),
+            new McpToolSpec('close_competition_signup', 'competition', 'api.v1.competition.competitions.close-signup', 'Close signup of a published competition now', 'Entries stop whatever the window says; incomplete rosters wait for the organizer. Withdraws and mails nobody. Can be reopened until a bracket is drawn.', true, true),
+            new McpToolSpec('reopen_competition_signup', 'competition', 'api.v1.competition.competitions.reopen-signup', 'Put a competition back on signup', 'Refused over a drawn bracket. Can mail: within a minute the scheduler sends the one signup-closing reminder (captains of incomplete teams, interested players without a team) if the close date is under 24 h away and none was sent before. Past its close date it closes again.', true, true),
+            new McpToolSpec('start_competition', 'competition', 'api.v1.competition.competitions.start', 'Start a competition whose signup is closed', 'Needs a drawn first stage (a leaderboard needs none) and no incomplete roster; the drawn field must be the field. Final: no way back. Mails nobody.', true, true),
+            new McpToolSpec('list_competition_stages', 'competition', 'api.v1.competition.stages.index', 'List a competition\'s stages with their plans and whether each is drawn'),
+            new McpToolSpec('add_competition_stage', 'competition', 'api.v1.competition.stages.store', 'Add a stage behind the last one', 'A second bracket or a final from the previous stage\'s top entrants.'),
+            new McpToolSpec('remove_competition_stage', 'competition', 'api.v1.competition.stages.destroy', 'Remove the last stage', 'Only an undrawn last stage behind the first can go; entrants are not touched.', true, true),
+            new McpToolSpec('replace_competition_stage_plan', 'competition', 'api.v1.competition.stages.plan', 'Replace a stage\'s timing plan', 'Send the whole plan (read it first): fields and round overrides not sent are cleared. Moves the projected end shown on the public programme; the bracket and entrants are not touched.', true, true),
+            new McpToolSpec('list_competition_pauses', 'competition', 'api.v1.competition.pauses.index', 'List the board pauses, optionally of one event', 'A pause with fromAgenda true belongs to the programme and cannot be changed here.'),
+            new McpToolSpec('create_competition_pause', 'competition', 'api.v1.competition.pauses.store', 'Enter a pause that stops or slows an event\'s tournaments', 'Moves the projected end of the event\'s competitions, which the public programme shows.'),
+            new McpToolSpec('update_competition_pause', 'competition', 'api.v1.competition.pauses.update', 'Replace a hand-made pause', 'Send every field (read it first). Refused for a pause from the programme.', true, true),
+            new McpToolSpec('delete_competition_pause', 'competition', 'api.v1.competition.pauses.destroy', 'Delete a hand-made pause', 'Refused for a pause from the programme.', true, true),
         );
     }
 

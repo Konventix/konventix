@@ -8,8 +8,11 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Konventix\Competition\Actions\CancelCompetition;
+use Konventix\Competition\Actions\CloseSignup;
 use Konventix\Competition\Actions\CreateCompetition;
 use Konventix\Competition\Actions\PublishCompetition;
+use Konventix\Competition\Actions\ReopenSignup;
+use Konventix\Competition\Actions\StartCompetition;
 use Konventix\Competition\Actions\UnpublishCompetition;
 use Konventix\Competition\Actions\UpdateCompetition;
 use Konventix\Competition\Api\CompetitionAssembler;
@@ -35,11 +38,21 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  * both are the Query's and the Action's own check, so a controller here only
  * dispatches and maps.
  *
- * The console's one `/transition` is three endpoints here, each with its own
+ * The console's one `/transition` is six endpoints here, each with its own
  * honest effect: publish (`draft` to `published`), unpublish (`published` back
- * to `draft`) and cancel. Starting, closing and reopening signup and finishing
- * are the tournament desk's and have no endpoint. Every lifecycle write that
- * the table refuses is a 409 naming where the competition stands.
+ * to `draft`), close signup, reopen it, start and cancel. Finishing is the
+ * tournament desk's and has no endpoint. Every lifecycle write that the table
+ * refuses is a 409 naming where the competition stands; start and reopen have
+ * preconditions beyond the table (a drawn stage, no incomplete roster, no
+ * drawn bracket to reopen over), and their 409 says which one failed.
+ *
+ * Mail: none of the six sends any. Two of them can arm the scheduler's one
+ * "signup closes soon" reminder (`competition:signup-tick`,
+ * `RemindSignupClosing`): a republish and a reopen put the competition on
+ * `Published`, and when its close date is then less than 24 hours away and no
+ * reminder was ever stamped, the next tick mails the captains of incomplete
+ * teams and the interested who play for no team. Closing signup withdraws and
+ * mails nobody; the system withdrawal mail belongs to a lost ticket.
  *
  * A dry run discards the writes with their transaction and every event that
  * follows the commit (the read models in Agenda, Sponsoring and Resources, the
@@ -121,6 +134,27 @@ final class CompetitionApiController
         return $this->moved($request, $competition, $dispatcher, $assembler, UnpublishCompetition::class, 'unpublished');
     }
 
+    #[Endpoint(summary: 'Close signup of a published competition, ahead of its window\'s end', errors: ['http_409'])]
+    #[Returns(data: CompetitionApiData::class)]
+    public function closeSignup(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler): JsonResponse
+    {
+        return $this->moved($request, $competition, $dispatcher, $assembler, CloseSignup::class, 'closed for signup', CompetitionStatus::Published);
+    }
+
+    #[Endpoint(summary: 'Put a competition whose signup is closed back on signup; refused over a drawn bracket', errors: ['http_409'])]
+    #[Returns(data: CompetitionApiData::class)]
+    public function reopenSignup(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler): JsonResponse
+    {
+        return $this->moved($request, $competition, $dispatcher, $assembler, ReopenSignup::class, 'reopened for signup', CompetitionStatus::SignupClosed);
+    }
+
+    #[Endpoint(summary: 'Start a competition whose signup is closed and whose first stage is drawn', errors: ['http_409'])]
+    #[Returns(data: CompetitionApiData::class)]
+    public function start(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler): JsonResponse
+    {
+        return $this->moved($request, $competition, $dispatcher, $assembler, StartCompetition::class, 'started', CompetitionStatus::SignupClosed);
+    }
+
     #[Endpoint(summary: 'Call a competition off; the page stays, marked cancelled', errors: ['http_409'])]
     #[Returns(data: CompetitionApiData::class)]
     public function cancel(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler): JsonResponse
@@ -132,17 +166,24 @@ final class CompetitionApiController
      * One lifecycle arrow: the Action that owns it, and its table's refusal as
      * a 409 that says where the competition stands (a script cannot read a
      * form error). The sentence is English like every problem detail of the API.
+     * A move refused from the state it starts from (`$from`) is refused by a
+     * precondition, and answers with the Action's own reason, the one the
+     * console shows.
      *
      * @param  class-string  $action
      */
-    private function moved(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler, string $action, string $verb): JsonResponse
+    private function moved(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler, string $action, string $verb, ?CompetitionStatus $from = null): JsonResponse
     {
         $model = $this->competition($request, $dispatcher, $competition);
 
         try {
             $model = $dispatcher->dispatch($action, $model);
-        } catch (IllegalCompetitionStateTransitionException) {
-            throw new ConflictHttpException(sprintf('The competition is %s; it cannot be %s.', $model->refresh()->status->value, $verb));
+        } catch (IllegalCompetitionStateTransitionException $e) {
+            $standing = $model->refresh()->status;
+
+            throw new ConflictHttpException($standing === $from
+                ? $e->getMessage()
+                : sprintf('The competition is %s; it cannot be %s.', $standing->value, $verb));
         }
 
         return response()->json(['data' => $assembler->one($model)->toArray()]);

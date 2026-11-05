@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionIdentity;
 use Konventix\Competition\Actions\Concerns\GuardsCompetitionLifecycle;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\StageData;
@@ -22,6 +23,7 @@ use Konventix\Competition\Seeding\SignupField;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Adds a stage behind the competition's last one (board design §9.3,
@@ -32,11 +34,12 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * next stage takes from this one"). A `signup` stage behind another is
  * allowed: a second, separate bracket of the same signup.
  */
-final class AddStage implements AuthorizesRows, AuthorizingAction
+final class AddStage implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsCompetitionIdentity;
     use GuardsCompetitionLifecycle;
+    use RecordsPlanning;
 
     public function __construct(
         private readonly EnsureStagePlan $plans,
@@ -134,6 +137,8 @@ final class AddStage implements AuthorizesRows, AuthorizingAction
             ])->save();
 
             $this->plans->handle($stage);
+
+            $this->recordPlanning('competition.stage-added', (string) $stage->getKey(), $locked->brand_id, ['competition_id' => $locked->id, 'name' => $data->name, 'format' => $data->format]);
 
             DB::afterCommit(static function () use ($locked): void {
                 event(new BoardInputChanged($locked->brand_id, $locked->event_id));

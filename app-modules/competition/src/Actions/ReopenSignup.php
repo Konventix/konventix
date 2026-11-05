@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
@@ -18,6 +19,7 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Puts a competition back on signup: `SignupClosed → Published`, the reopen
@@ -42,9 +44,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * again within a minute. The organizer moves the close date on the same
  * screen; that is what reopening over a passed window means.
  */
-final class ReopenSignup implements AuthorizesRows, AuthorizingAction
+final class ReopenSignup implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
+    use RecordsPlanning;
     use TransitionsCompetitionStatus;
 
     public static function capability(): BackedEnum
@@ -70,9 +73,16 @@ final class ReopenSignup implements AuthorizesRows, AuthorizingAction
             Competition::withoutBrandScope()->whereKey($competition->getKey())->lockForUpdate()->firstOrFail();
             $competition->refresh();
 
-            // Only a reopen the transition table allows is asked about the
-            // draw; any other is refused below as the illegal move it is.
-            $drawn = $competition->status->canTransitionTo(CompetitionStatus::Published) && Stage::withoutBrandScope()
+            // Only a competition whose signup is closed is put back on
+            // signup. The table also lets a draft reach `Published`, but that
+            // arrow is `PublishCompetition`'s (it stamps `published_at` and
+            // announces the page); the console picks the Action by state and
+            // the token API's `:reopen-signup` must not be a way round it (#666).
+            if ($competition->status !== CompetitionStatus::SignupClosed) {
+                throw IllegalCompetitionStateTransitionException::forTransition($competition->id, $competition->status, CompetitionStatus::Published);
+            }
+
+            $drawn = Stage::withoutBrandScope()
                 ->where('brand_id', $competition->brand_id)
                 ->where('competition_id', $competition->getKey())
                 ->whereNotNull('generated_at')
@@ -90,6 +100,8 @@ final class ReopenSignup implements AuthorizesRows, AuthorizingAction
             ]);
 
             $entrantCount = Entrant::countSlotHolders($competition->brand_id, $competition->id);
+
+            $this->recordPlanning('competition.signup-reopened', (string) $competition->getKey(), $competition->brand_id, ['name' => $competition->name, 'entrants' => $entrantCount]);
 
             DB::afterCommit(static function () use ($competition, $entrantCount): void {
                 event(new SignupOpened(

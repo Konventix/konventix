@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
@@ -16,6 +17,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Shuts signup: `Published → SignupClosed` (D-CMP-15, design §4).
@@ -32,9 +34,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * whatever the dates say), so an early close does not rewrite the dates the
  * organizer announced.
  */
-final class CloseSignup implements AuthorizesRows, AuthorizingAction
+final class CloseSignup implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
+    use RecordsPlanning;
     use TransitionsCompetitionStatus;
 
     public static function capability(): BackedEnum
@@ -61,6 +64,8 @@ final class CloseSignup implements AuthorizesRows, AuthorizingAction
             // are exactly what the organizer is about to resolve (§5.4), and
             // a count that hid them would understate the field.
             $entrantCount = Entrant::countSlotHolders($competition->brand_id, $competition->id);
+
+            $this->recordPlanning('competition.signup-closed', (string) $competition->getKey(), $competition->brand_id, ['name' => $competition->name, 'entrants' => $entrantCount]);
 
             DB::afterCommit(static function () use ($competition, $entrantCount): void {
                 event(new SignupClosed(

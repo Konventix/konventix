@@ -25,8 +25,6 @@ use Konventix\Competition\Models\CompetitionPrize;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\Stage;
-use Konventix\Messaging\Data\SendMessageRequest;
-use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
@@ -69,43 +67,6 @@ function competitionApiHeard(): ArrayObject
     }
 
     return $heard;
-}
-
-/**
- * Records every send request Messaging would be asked for.
- *
- * @return ArrayObject<int, SendMessageRequest>
- */
-function competitionApiMessageRecorder(): ArrayObject
-{
-    $sent = new ArrayObject;
-
-    app()->instance(SendMessage::class, new class($sent)
-    {
-        /** @param  ArrayObject<int, SendMessageRequest>  $sent */
-        public function __construct(private ArrayObject $sent) {}
-
-        /** @return list<mixed> */
-        public function handle(SendMessageRequest $request): array
-        {
-            $this->sent->append($request);
-
-            return [];
-        }
-    });
-
-    return $sent;
-}
-
-/** A competition of the world's brand and event, with its first stage. */
-function competitionApiDraft(string $eventId, CompetitionStatus $status = CompetitionStatus::Draft, array $attributes = []): Competition
-{
-    $competition = Competition::factory()->forEvent($eventId)->status($status)->create([
-        'discipline_id' => Discipline::query()->value('id'), 'name' => 'Main Cup', 'slug' => 'main-cup', 'signup_opens_at' => null, 'signup_closes_at' => null, 'starts_at' => null, ...$attributes,
-    ]);
-    Stage::factory()->create(['competition_id' => $competition->getKey(), 'sequence' => 1]);
-
-    return $competition;
 }
 
 it('creates, lists, reads and updates a discipline, and audits the token that did it', function (): void {
@@ -277,8 +238,8 @@ it('publishes, unpublishes and cancels one arrow at a time, and refuses an illeg
     expect($finished->refresh()->status)->toBe(CompetitionStatus::Finished)
         ->and(competitionApiAudited())->toBe(['competition.published', 'competition.unpublished', 'competition.published', 'competition.cancelled']);
 
-    // The desk's arrows have no endpoint here.
-    foreach (['start', 'close-signup', 'finish'] as $arrow) {
+    // Finishing is the desk's: no endpoint.
+    foreach (['finish'] as $arrow) {
         $this->postJson(competitionApiPath("competitions/{$id}:{$arrow}"), [], $headers)->assertNotFound();
     }
 });
@@ -527,13 +488,17 @@ it('leaves one audit entry for every write, naming the token and the subject, an
         ->and(json_decode((string) $entries->last()->context, true))->toMatchArray(['from' => 'published']);
 });
 
-it('opens no endpoint of the tournament desk, the entrants or the stages', function (): void {
+it('opens no endpoint of the tournament desk, the entrants or finishing', function (): void {
     $names = collect(Route::getRoutes()->getRoutes())->map(fn ($route): string => (string) $route->getName())->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.competition.'))->sort()->values()->all();
 
     expect($names)->toBe([
-        'api.v1.competition.competitions.cancel', 'api.v1.competition.competitions.index', 'api.v1.competition.competitions.publish',
-        'api.v1.competition.competitions.show', 'api.v1.competition.competitions.store', 'api.v1.competition.competitions.unpublish',
+        'api.v1.competition.competitions.cancel', 'api.v1.competition.competitions.close-signup', 'api.v1.competition.competitions.index',
+        'api.v1.competition.competitions.publish', 'api.v1.competition.competitions.reopen-signup', 'api.v1.competition.competitions.show',
+        'api.v1.competition.competitions.start', 'api.v1.competition.competitions.store', 'api.v1.competition.competitions.unpublish',
         'api.v1.competition.competitions.update', 'api.v1.competition.disciplines.index', 'api.v1.competition.disciplines.store',
-        'api.v1.competition.disciplines.update', 'api.v1.competition.prizes.show', 'api.v1.competition.prizes.update',
+        'api.v1.competition.disciplines.update', 'api.v1.competition.pauses.destroy', 'api.v1.competition.pauses.index',
+        'api.v1.competition.pauses.store', 'api.v1.competition.pauses.update', 'api.v1.competition.prizes.show',
+        'api.v1.competition.prizes.update', 'api.v1.competition.stages.destroy', 'api.v1.competition.stages.index',
+        'api.v1.competition.stages.plan', 'api.v1.competition.stages.store',
     ]);
 });

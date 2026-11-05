@@ -731,19 +731,28 @@ desk account without Resources' `view-resources` gets no panel and no button.
 
 ## Token API and MCP tools (#666, ADR-0073, ADR-0096)
 
-The planning half under `/v1/brands/{brand}/…` (`routes/api/v1/competition.php`),
+The planning of the module under `/v1/brands/{brand}/…` (`routes/api/v1/competition.php`),
 over the console's finder Queries, `CompetitionData` / `DisciplineData` /
-`CompetitionPrizesInput` and Actions, so a refusal is the console's:
-`disciplines` (list, create, update), `competitions` (list with `event`,
-`status`, `search`; read; create; update), `competitions/{id}:publish`,
-`:unpublish`, `:cancel`, and `competitions/{id}/prizes` (read, whole-list
-replace). The console's `/transition` is not offered: each arrow is its own
-route, a refused one is a 409 naming where the competition stands. Start,
-signup closing and reopening, finish, stages, pauses, the plan, entrants, the
-check-in, tournament and chat desks (results, brackets, call to play) and the
-self-service routes have no endpoint and no tool; that is an operator decision.
+`CompetitionPrizesInput` / `StageData` / `StagePlanData` / `PauseData` and
+Actions, so a refusal is the console's: `disciplines` (list, create, update),
+`competitions` (list with `event`, `status`, `search`; read; create; update),
+`competitions/{id}:publish`, `:unpublish`, `:cancel`, `:close-signup`,
+`:reopen-signup`, `:start`, `competitions/{id}/prizes` (read, whole-list
+replace), `competitions/{id}/stages` (list, add), `competition-stages/{id}`
+(remove) and `competition-stages/{id}/plan` (whole-plan replace), and
+`competition-pauses` (list with `event`, create, replace, delete). The console's
+`/transition` is not offered: each arrow is its own route, a refused one is a
+409 naming where the competition stands; `:start` and `:reopen-signup` have
+preconditions beyond the table (a drawn first stage, no incomplete roster, the
+drawn field is the field; no drawn bracket) and their 409 gives the Action's
+reason. The two lists (stages, pauses) are the only reads the console has no
+route for: a client cannot find the ids the writes address otherwise. Finish,
+the entrants, the check-in, tournament and chat desks (results, brackets, call
+to play) and the self-service routes have no endpoint and no tool; that is an
+operator decision.
 Reading takes `view-competitions` (disciplines: `manage-disciplines`), writing
-`manage-competitions` / `manage-disciplines`; each endpoint checks `ModuleGate`
+`manage-competitions` (competitions, stages, lifecycle) / `manage-schedule`
+(plan, pauses) / `manage-disciplines`; each endpoint checks `ModuleGate`
 itself. A competition read carries every field of the form (an update takes it
 back whole) plus `entrantCount`; no read returns an entrant, so no tool is
 `personalData`. The event of a write is checked by `Support\BrandEvents`
@@ -753,7 +762,10 @@ console.
 What a call does, and does not: every write leaves a `competition.*` audit entry
 (`CompetitionPlanningRecorded`, after commit; the console's writes leave it
 too, since #666): `discipline-created`, `discipline-updated`, `created`,
-`updated`, `published`, `unpublished`, `cancelled`, `prizes-saved`. **No planning
+`updated`, `published`, `unpublished`, `cancelled`, `prizes-saved`,
+`stage-added`, `stage-removed`, `stage-plan-saved`, `pause-created`,
+`pause-updated`, `pause-deleted`, `started`, `signup-closed`, `signup-reopened`
+(the scheduler's close of a lapsed window is audited as the system actor). **No planning
 write mails anyone.** `SignupOpened` (publishing into an open window, the tick,
 a reopen) has no listener in any module. `:publish` makes the page public and
 Agenda, Sponsoring and Resources project it; `:cancel` (also on a running
@@ -764,6 +776,36 @@ entrants and the drawn bracket stay. Publishing does arm the scheduled "signup
 closes soon" mail (`competition:signup-tick`, D-CMP-43) for a window that closes
 within a day, exactly as in the console. All of it follows the commit (`DB::afterCommit`), so every
 write is `dryRun`-safe: the rollback drops it all.
+
+The second part (stages, plan, pauses, close, reopen, start), traced through
+every module: **none of the nine writes sends mail itself, and none withdraws
+anyone.** `:close-signup` emits `SignupClosed`, heard by the board's
+forget-and-ping only (incomplete rosters wait for the organizer, §5.4;
+`competition.entry-withdrawn-by-system` is the lost ticket's, D-CMP-39).
+`:start` emits `CompetitionStarted`: Resources' and Sponsoring's read models
+and the board; nobody is told. `:reopen-signup` emits `SignupOpened` (no
+listener) but puts the competition on `Published`, which **arms the one
+"signup closes soon" reminder** of `competition:signup-tick` (D-CMP-43): when
+the close date is under 24 hours away, the window is open and no reminder was
+stamped before, the next tick (within a minute) mails the captains of
+incomplete teams (`competition.signup-closing-team`) and the interested players
+without a team (`competition.signup-closing-interest`), once per competition
+(a republish after an unpublish does the same). A reopen over a passed close
+date is closed again by the tick without mail. The tool descriptions say so, and
+the three moves are `destructive`. A dry run arms nothing: the tick reads
+persisted state. A stage, the plan and a pause send nothing; they re-announce
+the projected end (`CompetitionEndProjected`, after commit), which Agenda
+writes into the block of the public programme (`agenda_competitions.ends_at`)
+for a published competition with a start; Agenda's own pauses
+(`agenda_item_id`) are listed with `fromAgenda: true` and refused on update and
+delete (409), as in the console, and any pause write is refused once the event
+is over. Removing a stage is refused unless it is the undrawn last stage behind
+the first (the console's rule), so a drawn bracket is never dropped by a
+delete; a plan write moves times only, never a bracket, a match or an entrant;
+a plan `PUT` replaces the whole plan (what is not sent is cleared, round
+overrides included). `:publish` takes a draft only and `:reopen-signup` a
+closed one only: the transition table would let either reach the other's
+target, which the console avoids by choosing the Action from the state.
 
 ## Pre-signup (0.34.0, Round 11, D-CMP-37 to D-CMP-48)
 

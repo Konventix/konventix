@@ -6,14 +6,22 @@ namespace Konventix\Competition\Http\Controllers\Api\Concerns;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Konventix\Competition\Exceptions\BoardWriteRefusedException;
+use Konventix\Competition\Exceptions\CompetitionLifecycleException;
+use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Competition;
+use Konventix\Competition\Models\CompetitionPause;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Providers\CompetitionServiceProvider;
 use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\DisciplinesAdminQuery;
+use Konventix\Competition\Queries\PausesAdminQuery;
+use Konventix\Competition\Queries\StagesAdminQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * What the token API's Competition controllers share, and only lookups: the
@@ -54,5 +62,43 @@ trait ResolvesPlanningRows
 
         /** @var Discipline */
         return $dispatcher->query(DisciplinesAdminQuery::class, [$brandId])->whereKey($discipline)->firstOrFail();
+    }
+
+    private function stage(Request $request, ActionDispatcher $dispatcher, string $stage): Stage
+    {
+        $brandId = (string) $this->brand($request)->getKey();
+        abort_unless(Str::isUlid($stage), 404);
+
+        /** @var Stage */
+        return $dispatcher->query(StagesAdminQuery::class, [$brandId])->whereKey($stage)->firstOrFail();
+    }
+
+    private function pause(Request $request, ActionDispatcher $dispatcher, string $pause): CompetitionPause
+    {
+        $brandId = (string) $this->brand($request)->getKey();
+        abort_unless(Str::isUlid($pause), 404);
+
+        /** @var CompetitionPause */
+        return $dispatcher->query(PausesAdminQuery::class, [$brandId])->whereKey($pause)->firstOrFail();
+    }
+
+    /**
+     * The module's own named refusals of a board or stage write, as the 409
+     * the console shows on its `desk` field (`AnswersTheDesk`): a stage that
+     * cannot go, a competition that is over, a pause the programme owns, an
+     * event that is over. Anything else is a real failure and stays one.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    private function refusing(callable $work): mixed
+    {
+        try {
+            return $work();
+        } catch (StageDrawRefusedException|CompetitionLifecycleException|BoardWriteRefusedException $e) {
+            throw new ConflictHttpException($e->getMessage(), $e);
+        }
     }
 }
