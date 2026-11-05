@@ -7137,7 +7137,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/agenda/items/{item}/cancel": {
+        "/brands/{brand}/events/{event}/agenda/items/{item}:cancel": {
             "post": {
                 "operationId": "agenda.items.cancel",
                 "summary": "Call a programme item off; it stays on the programme, struck through, with the reason",
@@ -7295,7 +7295,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/agenda/items/{item}/publish": {
+        "/brands/{brand}/events/{event}/agenda/items/{item}:publish": {
             "post": {
                 "operationId": "agenda.items.publish",
                 "summary": "Publish a programme item so it is on the public programme",
@@ -8821,7 +8821,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/staffing/assignments/{assignment}/confirm": {
+        "/brands/{brand}/events/{event}/staffing/assignments/{assignment}:confirm": {
             "post": {
                 "operationId": "staffing.assignments.confirm",
                 "summary": "Confirm an offered assignment on an approval team",
@@ -8961,7 +8961,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/staffing/assignments/{assignment}/decline": {
+        "/brands/{brand}/events/{event}/staffing/assignments/{assignment}:decline": {
             "post": {
                 "operationId": "staffing.assignments.decline",
                 "summary": "Turn down an offered assignment on an approval team",
@@ -9101,7 +9101,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/staffing/assignments/{assignment}/release": {
+        "/brands/{brand}/events/{event}/staffing/assignments/{assignment}:release": {
             "post": {
                 "operationId": "staffing.assignments.release",
                 "summary": "Take a person off a role; releasing a released slot changes nothing",
@@ -9964,7 +9964,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/staffing/roles/{role}/assign": {
+        "/brands/{brand}/events/{event}/staffing/roles/{role}:assign": {
             "post": {
                 "operationId": "staffing.roles.assign",
                 "summary": "Put a member on a role of a published shift; accepted outright, even on an approval team",
@@ -10717,7 +10717,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/staffing/shifts/{shift}/cancel": {
+        "/brands/{brand}/events/{event}/staffing/shifts/{shift}:cancel": {
             "post": {
                 "operationId": "staffing.shifts.cancel",
                 "summary": "Cancel a shift and release everyone on it",
@@ -10847,7 +10847,7 @@
                 }
             }
         },
-        "/brands/{brand}/events/{event}/staffing/shifts/{shift}/publish": {
+        "/brands/{brand}/events/{event}/staffing/shifts/{shift}:publish": {
             "post": {
                 "operationId": "staffing.shifts.publish",
                 "summary": "Publish a draft shift so helpers can sign up",

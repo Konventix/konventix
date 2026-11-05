@@ -36,7 +36,7 @@ Route::prefix('brands/{brand}/events/{event}/agenda')->group(function (): void {
     Route::get('items', [ItemApiController::class, 'index'])->name('api.v1.agenda.items.index');
     Route::post('items', [ItemApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.agenda.items.store');
     Route::put('items/{item}', [ItemApiController::class, 'update'])->defaults('dryRunSafe', true)->name('api.v1.agenda.items.update');
-    Route::post('items/{item}/publish', [ItemApiController::class, 'publish'])->defaults('dryRunSafe', true)->name('api.v1.agenda.items.publish');
-    Route::post('items/{item}/cancel', [ItemApiController::class, 'cancel'])->defaults('dryRunSafe', true)->name('api.v1.agenda.items.cancel');
+    Route::post('items/{item}:publish', [ItemApiController::class, 'publish'])->where('item', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.agenda.items.publish');
+    Route::post('items/{item}:cancel', [ItemApiController::class, 'cancel'])->where('item', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.agenda.items.cancel');
     Route::delete('items/{item}', [ItemApiController::class, 'destroy'])->defaults('dryRunSafe', true)->name('api.v1.agenda.items.destroy');
 });

@@ -76,7 +76,7 @@ it('refuses to empty a team cell a shift holds, as a validation error', function
     ['secret' => $secret, 'event' => $event, 'member' => $member] = staffingApiWorld();
     $headers = apiHeaders($secret);
     $made = staffingApiPublishedShift($event);
-    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}/assign"), ['userId' => $member], $headers)->assertCreated();
+    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}:assign"), ['userId' => $member], $headers)->assertCreated();
     $id = CrewMember::withoutBrandScope()->sole()->id;
 
     $this->deleteJson(staffingApiPath($event, "crew/{$id}/teams/{$made['team']->id}"), [], $headers)

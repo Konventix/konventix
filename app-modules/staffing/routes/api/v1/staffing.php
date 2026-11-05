@@ -34,16 +34,16 @@ Route::prefix('brands/{brand}/events/{event}/staffing')->group(function (): void
     Route::get('shifts', [ShiftApiController::class, 'index'])->name('api.v1.staffing.shifts.index');
     Route::post('shifts', [ShiftApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.store');
     Route::put('shifts/{shift}', [ShiftApiController::class, 'update'])->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.update');
-    Route::post('shifts/{shift}/publish', [ShiftApiController::class, 'publish'])->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.publish');
-    Route::post('shifts/{shift}/cancel', [ShiftApiController::class, 'cancel'])->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.cancel');
+    Route::post('shifts/{shift}:publish', [ShiftApiController::class, 'publish'])->where('shift', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.publish');
+    Route::post('shifts/{shift}:cancel', [ShiftApiController::class, 'cancel'])->where('shift', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.cancel');
 
     Route::get('roster', [RosterApiController::class, 'index'])->name('api.v1.staffing.roster.index');
     Route::get('members', [RosterApiController::class, 'members'])->name('api.v1.staffing.members.search');
 
-    Route::post('roles/{role}/assign', [AssignmentApiController::class, 'assign'])->defaults('dryRunSafe', true)->name('api.v1.staffing.roles.assign');
-    Route::post('assignments/{assignment}/confirm', [AssignmentApiController::class, 'confirm'])->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.confirm');
-    Route::post('assignments/{assignment}/decline', [AssignmentApiController::class, 'decline'])->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.decline');
-    Route::post('assignments/{assignment}/release', [AssignmentApiController::class, 'release'])->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.release');
+    Route::post('roles/{role}:assign', [AssignmentApiController::class, 'assign'])->where('role', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.roles.assign');
+    Route::post('assignments/{assignment}:confirm', [AssignmentApiController::class, 'confirm'])->where('assignment', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.confirm');
+    Route::post('assignments/{assignment}:decline', [AssignmentApiController::class, 'decline'])->where('assignment', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.decline');
+    Route::post('assignments/{assignment}:release', [AssignmentApiController::class, 'release'])->where('assignment', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.release');
 
     // The crew list (#661): read `staffing.view-roster`, write `staffing.manage-assignments`.
     Route::get('crew', [CrewApiController::class, 'index'])->name('api.v1.staffing.crew.index');

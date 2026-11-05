@@ -113,10 +113,10 @@ it('creates a draft item, changes it, publishes it, calls it off and deletes ano
     $this->putJson(agendaApiPath($event, "items/{$id}"), ['title' => 'Soldering II', 'startsAt' => '2026-11-20T15:00:00+01:00'], $headers)
         ->assertOk()->assertJsonPath('data.title', 'Soldering II')->assertJsonPath('data.trackId', null)->assertJsonPath('data.speaker', null);
 
-    $this->postJson(agendaApiPath($event, "items/{$id}/publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
+    $this->postJson(agendaApiPath($event, "items/{$id}:publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
     // Publishing again changes nothing and records nothing.
-    $this->postJson(agendaApiPath($event, "items/{$id}/publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
-    $this->postJson(agendaApiPath($event, "items/{$id}/cancel"), ['reason' => 'Speaker ill'], $headers)
+    $this->postJson(agendaApiPath($event, "items/{$id}:publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
+    $this->postJson(agendaApiPath($event, "items/{$id}:cancel"), ['reason' => 'Speaker ill'], $headers)
         ->assertOk()->assertJsonPath('data.state', 'cancelled')->assertJsonPath('data.cancelledReason', 'Speaker ill');
 
     $other = AgendaItem::factory()->forEvent($event->getKey())->create();
@@ -180,8 +180,8 @@ it('refuses every read and write without manage-agenda, and writes nothing', fun
     $this->putJson(agendaApiPath($event, 'competition-selection'), ['competitions' => []], $headers)->assertForbidden();
     $this->postJson(agendaApiPath($event, 'items'), ['title' => 'X', 'startsAt' => '2026-11-20T15:00:00+01:00'], $headers)->assertForbidden();
     $this->putJson(agendaApiPath($event, "items/{$item->id}"), ['title' => 'X', 'startsAt' => '2026-11-20T15:00:00+01:00'], $headers)->assertForbidden();
-    $this->postJson(agendaApiPath($event, "items/{$item->id}/publish"), [], $headers)->assertForbidden();
-    $this->postJson(agendaApiPath($event, "items/{$item->id}/cancel"), [], $headers)->assertForbidden();
+    $this->postJson(agendaApiPath($event, "items/{$item->id}:publish"), [], $headers)->assertForbidden();
+    $this->postJson(agendaApiPath($event, "items/{$item->id}:cancel"), [], $headers)->assertForbidden();
     $this->deleteJson(agendaApiPath($event, "items/{$item->id}"), [], $headers)->assertForbidden();
 
     expect(agendaApiSnapshot())->toBe($before);
@@ -203,8 +203,8 @@ it('reads and writes nothing for a brand with Agenda switched off', function ():
     $this->putJson(agendaApiPath($event, 'competition-selection'), ['competitions' => []], $headers)->assertForbidden();
     $this->postJson(agendaApiPath($event, 'items'), ['title' => 'X', 'startsAt' => '2026-11-20T15:00:00+01:00'], $headers)->assertForbidden();
     $this->putJson(agendaApiPath($event, "items/{$item->id}"), ['title' => 'X', 'startsAt' => '2026-11-20T15:00:00+01:00'], $headers)->assertForbidden();
-    $this->postJson(agendaApiPath($event, "items/{$item->id}/publish"), [], $headers)->assertForbidden();
-    $this->postJson(agendaApiPath($event, "items/{$item->id}/cancel"), [], $headers)->assertForbidden();
+    $this->postJson(agendaApiPath($event, "items/{$item->id}:publish"), [], $headers)->assertForbidden();
+    $this->postJson(agendaApiPath($event, "items/{$item->id}:cancel"), [], $headers)->assertForbidden();
     $this->deleteJson(agendaApiPath($event, "items/{$item->id}"), [], $headers)->assertForbidden();
 
     expect(agendaApiSnapshot())->toBe($before);
@@ -232,8 +232,8 @@ it('answers 404 for an event or item of another brand or event, and touches noth
     $this->putJson(agendaApiPath($foreignEvent, 'tracks'), ['tracks' => []], $headers)->assertNotFound();
     $this->postJson(agendaApiPath($foreignEvent, 'items'), ['title' => 'X', 'startsAt' => '2026-11-20T15:00:00+01:00'], $headers)->assertNotFound();
     $this->putJson(agendaApiPath($event, "items/{$foreign->id}"), ['title' => 'X', 'startsAt' => '2026-11-20T15:00:00+01:00'], $headers)->assertNotFound();
-    $this->postJson(agendaApiPath($event, "items/{$foreign->id}/publish"), [], $headers)->assertNotFound();
-    $this->postJson(agendaApiPath($event, "items/{$foreign->id}/cancel"), [], $headers)->assertNotFound();
+    $this->postJson(agendaApiPath($event, "items/{$foreign->id}:publish"), [], $headers)->assertNotFound();
+    $this->postJson(agendaApiPath($event, "items/{$foreign->id}:cancel"), [], $headers)->assertNotFound();
     $this->deleteJson(agendaApiPath($event, "items/{$foreign->id}"), [], $headers)->assertNotFound();
     // Their own path works for the token (same operator).
     $this->getJson(agendaApiPath($foreignEvent, 'items', 'other'), $headers)->assertOk()->assertJsonPath('data.0.id', $foreign->id);
@@ -264,8 +264,8 @@ it('leaves everything as it was on a dry run of each write, and sends and record
         ['put', "items/{$draft->id}", ['title' => 'Changed', ...$time]],
         // A reschedule of a published, flagged item: Competition would move its pause.
         ['put', "items/{$live->id}", ['title' => 'Quiz', 'startsAt' => '2026-11-20T20:00:00+00:00', 'endsAt' => '2026-11-20T21:00:00+00:00', 'competitionPause' => 'stop']],
-        ['post', "items/{$draft->id}/publish", []],
-        ['post', "items/{$live->id}/cancel", ['reason' => 'Rain']],
+        ['post', "items/{$draft->id}:publish", []],
+        ['post', "items/{$live->id}:cancel", ['reason' => 'Rain']],
         ['delete', "items/{$draft->id}", []],
     ];
 
@@ -284,13 +284,13 @@ it('projects the pause and counts the item once the publish has committed, and n
         'title' => 'Night quiz', 'startsAt' => '2026-11-20T19:00:00+00:00', 'endsAt' => '2026-11-20T20:00:00+00:00', 'competitionPause' => 'stop',
     ], $headers)->assertCreated()->json('data.id');
 
-    $this->postJson(agendaApiPath($event, "items/{$id}/publish").'?dryRun=true', [], $headers)->assertOk();
+    $this->postJson(agendaApiPath($event, "items/{$id}:publish").'?dryRun=true', [], $headers)->assertOk();
     expect(CompetitionPause::withoutBrandScope()->count())->toBe(0);
 
-    $this->postJson(agendaApiPath($event, "items/{$id}/publish"), [], $headers)->assertOk();
+    $this->postJson(agendaApiPath($event, "items/{$id}:publish"), [], $headers)->assertOk();
     expect(CompetitionPause::withoutBrandScope()->where('agenda_item_id', $id)->sole()->label)->toBe('Night quiz');
 
-    $this->postJson(agendaApiPath($event, "items/{$id}/cancel"), ['reason' => 'Rain'], $headers)->assertOk();
+    $this->postJson(agendaApiPath($event, "items/{$id}:cancel"), ['reason' => 'Rain'], $headers)->assertOk();
     expect(CompetitionPause::withoutBrandScope()->count())->toBe(0);
 });
 

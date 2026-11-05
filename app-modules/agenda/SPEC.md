@@ -141,8 +141,8 @@ state, cursor-paginated in creation order, `?state=` filter),
 `competition-selection` (the selected and the selectable competitions). Writes:
 `PUT tracks`, `PUT places` and `PUT competition-selection` replace the whole
 set (what is not named is removed; items on a removed track or place stay,
-without it), `POST items` (a draft), `PUT items/{item}`, `POST items/{item}/publish`,
-`POST items/{item}/cancel` (optional `reason`) and `DELETE items/{item}` (a
+without it), `POST items` (a draft), `PUT items/{item}`, `POST items/{item}:publish`,
+`POST items/{item}:cancel` (optional `reason`) and `DELETE items/{item}` (a
 published item is refused with a 422 on `item`: cancel it). One capability,
 `agenda.manage-agenda`, for reads and writes; each endpoint asks `ModuleGate`
 itself (403 when the brand has Agenda off); an event or item of another brand

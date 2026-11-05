@@ -162,8 +162,8 @@ it('publishes a draft shift, idempotently, and audits it once', function (): voi
     $team = app(CreateTeam::class)->handle($summary, 'Bar', null, false);
     $draft = app(CreateShift::class)->handle($summary, $team, staffingInput($team->id));
 
-    $this->postJson(staffingApiPath($event, "shifts/{$draft->id}/publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
-    $this->postJson(staffingApiPath($event, "shifts/{$draft->id}/publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
+    $this->postJson(staffingApiPath($event, "shifts/{$draft->id}:publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
+    $this->postJson(staffingApiPath($event, "shifts/{$draft->id}:publish"), [], $headers)->assertOk()->assertJsonPath('data.state', 'published');
 
     expect(array_count_values(staffingApiAudited())['staffing.shift-published'])->toBe(1);
 });
@@ -173,13 +173,13 @@ it('cancels a shift and releases everyone on it', function (): void {
     $made = staffingApiPublishedShift($event);
     app(ClaimShiftRole::class)->handle($made['role'], $member);
 
-    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}/cancel"), [], apiHeaders($secret))
+    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}:cancel"), [], apiHeaders($secret))
         ->assertOk()->assertJsonPath('data.state', 'cancelled')->assertJsonPath('data.filled', 0);
 
     expect(staffingApiAudited())->toContain('staffing.shift-cancelled', 'staffing.released');
 
     // A cancelled shift is final.
-    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}/publish"), [], apiHeaders($secret))
+    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}:publish"), [], apiHeaders($secret))
         ->assertStatus(422)->assertJsonValidationErrors('shift');
 });
 
@@ -190,8 +190,8 @@ it('refuses shift writes without manage-shifts', function (): void {
 
     $this->postJson(staffingApiPath($event, 'shifts'), staffingApiShiftBody($made['team']->id), $headers)->assertForbidden();
     $this->putJson(staffingApiPath($event, "shifts/{$made['shift']->id}"), staffingApiShiftBody($made['team']->id, ['version' => 1]), $headers)->assertForbidden();
-    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}/publish"), [], $headers)->assertForbidden();
-    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}/cancel"), [], $headers)->assertForbidden();
+    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}:publish"), [], $headers)->assertForbidden();
+    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}:cancel"), [], $headers)->assertForbidden();
 });
 
 it('lets a planner without manage-shift-roles create a shift with no roles, not with roles', function (): void {
@@ -215,8 +215,8 @@ it('answers 404 for a shift of another event or brand', function (): void {
     app(BrandContext::class)->set($brand);
 
     $this->putJson(staffingApiPath($event, "shifts/{$foreign['shift']->id}"), staffingApiShiftBody($mine['team']->id, ['version' => 1]), $headers)->assertNotFound();
-    $this->postJson(staffingApiPath($event, "shifts/{$foreign['shift']->id}/publish"), [], $headers)->assertNotFound();
-    $this->postJson(staffingApiPath($event, "shifts/{$foreign['shift']->id}/cancel"), [], $headers)->assertNotFound();
+    $this->postJson(staffingApiPath($event, "shifts/{$foreign['shift']->id}:publish"), [], $headers)->assertNotFound();
+    $this->postJson(staffingApiPath($event, "shifts/{$foreign['shift']->id}:cancel"), [], $headers)->assertNotFound();
     // A team of another event cannot take my shift.
     $this->postJson(staffingApiPath($event, 'shifts'), staffingApiShiftBody($foreign['team']->id), $headers)->assertNotFound();
 
@@ -231,7 +231,7 @@ it('writes nothing and audits nothing on a dry run', function (): void {
     $headers = apiHeaders($secret);
 
     $this->postJson(staffingApiPath($event, 'shifts?dryRun=true'), staffingApiShiftBody($made['team']->id), $headers)->assertCreated()->assertHeader('Konventix-Dry-Run', 'true');
-    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}/cancel?dryRun=true"), [], $headers)->assertOk()->assertJsonPath('data.state', 'cancelled');
+    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}:cancel?dryRun=true"), [], $headers)->assertOk()->assertJsonPath('data.state', 'cancelled');
 
     expect(Shift::withoutBrandScope()->count())->toBe(1)
         ->and(Shift::withoutBrandScope()->whereKey($made['shift']->id)->value('cancelled_at'))->toBeNull()

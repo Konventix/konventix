@@ -104,7 +104,7 @@ it('assigns a member outright, issues the crew badge, and audits the token', fun
     ['secret' => $secret, 'event' => $event, 'member' => $member] = staffingApiWorld();
     $made = staffingApiPublishedShift($event, requiresApproval: true);
 
-    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}/assign"), ['userId' => $member], apiHeaders($secret))
+    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}:assign"), ['userId' => $member], apiHeaders($secret))
         ->assertCreated()
         ->assertJsonPath('data.userId', $member)
         ->assertJsonPath('data.state', 'accepted')
@@ -123,10 +123,10 @@ it('refuses to assign a stranger, a full role, an unpublished shift and a second
     ['secret' => $secret, 'event' => $event, 'member' => $member] = staffingApiWorld();
     $made = staffingApiPublishedShift($event);
     $headers = apiHeaders($secret);
-    $assign = fn (string $roleId, string $userId) => $this->postJson(staffingApiPath($event, "roles/{$roleId}/assign"), ['userId' => $userId], $headers);
+    $assign = fn (string $roleId, string $userId) => $this->postJson(staffingApiPath($event, "roles/{$roleId}:assign"), ['userId' => $userId], $headers);
 
     $assign($made['role']->id, (string) Str::ulid())->assertStatus(422)->assertJsonValidationErrors('userId');
-    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}/assign"), [], $headers)->assertStatus(422)->assertJsonValidationErrors('userId');
+    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}:assign"), [], $headers)->assertStatus(422)->assertJsonValidationErrors('userId');
 
     $assign($made['role']->id, $member)->assertCreated();
     $assign($made['role']->id, $member)->assertStatus(422)->assertJsonValidationErrors('userId');
@@ -149,10 +149,10 @@ it('confirms and declines an offer on an approval team', function (): void {
     $offer = app(ClaimShiftRole::class)->handle($made['role'], $member);
     $headers = apiHeaders($secret);
 
-    $this->postJson(staffingApiPath($event, "assignments/{$offer->id}/confirm"), [], $headers)->assertOk()->assertJsonPath('data.state', 'accepted');
-    $this->postJson(staffingApiPath($event, "assignments/{$offer->id}/confirm"), [], $headers)->assertOk()->assertJsonPath('data.state', 'accepted');
+    $this->postJson(staffingApiPath($event, "assignments/{$offer->id}:confirm"), [], $headers)->assertOk()->assertJsonPath('data.state', 'accepted');
+    $this->postJson(staffingApiPath($event, "assignments/{$offer->id}:confirm"), [], $headers)->assertOk()->assertJsonPath('data.state', 'accepted');
     // An accepted assignment is released, not declined.
-    $this->postJson(staffingApiPath($event, "assignments/{$offer->id}/decline"), [], $headers)->assertStatus(422)->assertJsonValidationErrors('assignment');
+    $this->postJson(staffingApiPath($event, "assignments/{$offer->id}:decline"), [], $headers)->assertStatus(422)->assertJsonValidationErrors('assignment');
 
     expect(staffingApiAudited())->toContain('staffing.confirmed');
 
@@ -161,8 +161,8 @@ it('confirms and declines an offer on an approval team', function (): void {
     StafferMembership::query()->create(['user_id' => $other]);
     $second = app(ClaimShiftRole::class)->handle($made['role'], $other);
 
-    $this->postJson(staffingApiPath($event, "assignments/{$second->id}/decline"), [], $headers)->assertOk()->assertJsonPath('data.state', 'declined');
-    $this->postJson(staffingApiPath($event, "assignments/{$second->id}/confirm"), [], $headers)->assertStatus(422)->assertJsonValidationErrors('assignment');
+    $this->postJson(staffingApiPath($event, "assignments/{$second->id}:decline"), [], $headers)->assertOk()->assertJsonPath('data.state', 'declined');
+    $this->postJson(staffingApiPath($event, "assignments/{$second->id}:confirm"), [], $headers)->assertStatus(422)->assertJsonValidationErrors('assignment');
     expect(staffingApiAudited())->toContain('staffing.declined');
 });
 
@@ -172,8 +172,8 @@ it('releases an assignment, revokes the badge, and answers a second release with
     $held = app(ClaimShiftRole::class)->handle($made['role'], $member);
     $headers = apiHeaders($secret);
 
-    $this->postJson(staffingApiPath($event, "assignments/{$held->id}/release"), [], $headers)->assertOk()->assertJsonPath('data.state', 'released');
-    $this->postJson(staffingApiPath($event, "assignments/{$held->id}/release"), [], $headers)->assertOk()->assertJsonPath('data.state', 'released');
+    $this->postJson(staffingApiPath($event, "assignments/{$held->id}:release"), [], $headers)->assertOk()->assertJsonPath('data.state', 'released');
+    $this->postJson(staffingApiPath($event, "assignments/{$held->id}:release"), [], $headers)->assertOk()->assertJsonPath('data.state', 'released');
 
     expect(array_count_values(staffingApiAudited())['staffing.released'])->toBe(1)
         ->and(Admission::withoutBrandScope()->crew()->where('holder_user_id', $held->user_id)->sole()->state->value)->toBe('revoked');
@@ -185,9 +185,9 @@ it('refuses every assignment write without manage-assignments', function (): voi
     $offer = app(ClaimShiftRole::class)->handle($made['role'], $member);
     $headers = apiHeaders($secret);
 
-    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}/assign"), ['userId' => $member], $headers)->assertForbidden();
+    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}:assign"), ['userId' => $member], $headers)->assertForbidden();
     foreach (['confirm', 'decline', 'release'] as $verb) {
-        $this->postJson(staffingApiPath($event, "assignments/{$offer->id}/{$verb}"), [], $headers)->assertForbidden();
+        $this->postJson(staffingApiPath($event, "assignments/{$offer->id}:{$verb}"), [], $headers)->assertForbidden();
     }
 
     expect($offer->fresh()->state)->toBe(AssignmentState::Offered);
@@ -203,9 +203,9 @@ it('answers 404 for a role or assignment of another event or brand', function ()
     $held = app(ClaimShiftRole::class)->handle($foreign['role'], (string) Str::ulid());
     app(BrandContext::class)->set($brand);
 
-    $this->postJson(staffingApiPath($event, "roles/{$foreign['role']->id}/assign"), ['userId' => $member], $headers)->assertNotFound();
+    $this->postJson(staffingApiPath($event, "roles/{$foreign['role']->id}:assign"), ['userId' => $member], $headers)->assertNotFound();
     foreach (['confirm', 'decline', 'release'] as $verb) {
-        $this->postJson(staffingApiPath($event, "assignments/{$held->id}/{$verb}"), [], $headers)->assertNotFound();
+        $this->postJson(staffingApiPath($event, "assignments/{$held->id}:{$verb}"), [], $headers)->assertNotFound();
     }
 
     expect($held->fresh()->state)->toBe(AssignmentState::Accepted);
@@ -217,7 +217,7 @@ it('assigns nothing and announces nothing on a dry run', function (): void {
     $before = staffingApiAudited();
     Event::fake([AssignmentAccepted::class, AssignmentReleased::class]);
 
-    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}/assign?dryRun=true"), ['userId' => $member], apiHeaders($secret))
+    $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}:assign?dryRun=true"), ['userId' => $member], apiHeaders($secret))
         ->assertCreated()->assertHeader('Konventix-Dry-Run', 'true')->assertJsonPath('data.state', 'accepted');
 
     expect(Assignment::withoutBrandScope()->count())->toBe(0)
@@ -233,9 +233,9 @@ it('sends no mail and no notification for any assignment write, as in the consol
     Mail::fake();
     Notification::fake();
 
-    $assigned = $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}/assign"), ['userId' => $member], $headers)->assertCreated()->json('data.id');
-    $this->postJson(staffingApiPath($event, "assignments/{$assigned}/release"), [], $headers)->assertOk();
-    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}/cancel"), [], $headers)->assertOk();
+    $assigned = $this->postJson(staffingApiPath($event, "roles/{$made['role']->id}:assign"), ['userId' => $member], $headers)->assertCreated()->json('data.id');
+    $this->postJson(staffingApiPath($event, "assignments/{$assigned}:release"), [], $headers)->assertOk();
+    $this->postJson(staffingApiPath($event, "shifts/{$made['shift']->id}:cancel"), [], $headers)->assertOk();
 
     Mail::assertNothingOutgoing();
     Notification::assertNothingSent();
