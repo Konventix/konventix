@@ -150,7 +150,7 @@ it('gives a person without the capability no group and no error', function (): v
 });
 
 it('links to an account page the person can open', function (): void {
-    [, $admin, $a] = accountSearchSetup(['platform.access-admin', 'identity.view-users', 'identity.update-users']);
+    [, $admin, $a] = accountSearchSetup();
     accountSearchMember($a, ['name' => 'Open Person', 'email' => 'open@example.test']);
 
     $row = accountSearchJson($admin, 'q=open+person')['groups'][0]['results'][0];
