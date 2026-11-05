@@ -35,7 +35,8 @@ import SupportTriageCard from '../../../components/requests/SupportTriageCard.vu
  * `reporterContact` is present only for a holder of
  * `support.view-reporter-contact`, and the server recorded the disclosure
  * when it filled it (§10.8). Everyone else gets the masked label, which is
- * what the inbox shows too.
+ * what the inbox shows too. `reporterAccount` names a signed-in reporter under
+ * the same rule (#658), and `reporterContact` is then only the fallback.
  */
 const props = defineProps<{
     detail: Konventix.Support.Data.SupportRequestDetailData;
@@ -46,6 +47,12 @@ const props = defineProps<{
 }>();
 
 const request = computed(() => props.detail.request);
+
+const reporterAccountLabel = computed(() => {
+    const account = props.detail.reporterAccount;
+
+    return account ? `${account.name} (@${account.username})` : '';
+});
 
 // Read-only, so a reader without the triage capability still sees who has it.
 const assigneeLabel = computed(() =>
@@ -106,7 +113,22 @@ const assigneeLabel = computed(() =>
                             }}</span>
                             {{ request.reporterLabel }}
                         </p>
-                        <p v-if="props.detail.reporterContact">
+                        <p v-if="props.detail.reporterAccount">
+                            <span class="text-text-muted">{{
+                                $t('Contact:')
+                            }}</span>
+                            {{ ' ' }}
+                            <Link
+                                v-if="props.detail.reporterAccount.url"
+                                :href="props.detail.reporterAccount.url"
+                                class="underline underline-offset-2"
+                                data-test="reporter-account-link"
+                            >
+                                {{ reporterAccountLabel }}
+                            </Link>
+                            <span v-else>{{ reporterAccountLabel }}</span>
+                        </p>
+                        <p v-else-if="props.detail.reporterContact">
                             <span class="text-text-muted">{{
                                 $t('Contact:')
                             }}</span>

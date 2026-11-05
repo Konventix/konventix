@@ -82,6 +82,11 @@ declare namespace Konventix {
             export type SupportReplyInputData = {
                 readonly body: string;
             };
+            export type SupportReporterAccountData = {
+                readonly name: string;
+                readonly username: string;
+                readonly url: string | null;
+            };
             export type SupportReporterRequestData = {
                 readonly id: string;
                 readonly reference: string;
@@ -123,6 +128,7 @@ declare namespace Konventix {
                 readonly noticeTimelines: Konventix.Messaging.Data.NoticeTimelineData[];
                 readonly assignedToName: string | null;
                 readonly escalationTimezone: string;
+                readonly reporterAccount: Konventix.Support.Data.SupportReporterAccountData | null;
             };
             export type SupportRequestInputData = {
                 readonly categories: string[];

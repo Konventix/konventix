@@ -25,6 +25,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *   (§10.8). A field that is sometimes there is the honest shape for a
  *   capability that is sometimes held; hiding the address in the template
  *   instead would ship it to every browser that asked.
+ * - `reporterAccount` is the same reader's view of a signed-in reporter: their
+ *   name and handle, and the link to their account (#658). Null for a guest, for
+ *   an account that is gone or beyond the reader's reach, and without the
+ *   capability; `reporterContact` then carries what is left to show.
  * - `allowedNext` comes from `SupportRequestState::allowedNext()`, so the
  *   page offers exactly the moves `TransitionSupportRequest` will accept
  *   and nobody is shown a button that answers 422.
@@ -60,6 +64,7 @@ final class SupportRequestDetailData extends Data
         public readonly array $noticeTimelines = [],
         public readonly ?string $assignedToName = null,
         public readonly string $escalationTimezone = 'UTC',
+        public readonly ?SupportReporterAccountData $reporterAccount = null,
     ) {}
 
     /**
@@ -76,6 +81,7 @@ final class SupportRequestDetailData extends Data
         array $noticeTimelines = [],
         ?string $assignedToName = null,
         string $escalationTimezone = 'UTC',
+        ?SupportReporterAccountData $reporterAccount = null,
     ): self {
         return new self(
             request: SupportRequestData::fromModel($request, $messages),
@@ -87,6 +93,7 @@ final class SupportRequestDetailData extends Data
             noticeTimelines: $noticeTimelines,
             assignedToName: $assignedToName,
             escalationTimezone: $escalationTimezone,
+            reporterAccount: $reporterAccount,
         );
     }
 }

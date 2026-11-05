@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Str;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Support\Enums\Permission;
@@ -228,6 +230,96 @@ it('shows the unmasked contact only to a holder, and records every disclosure', 
     expect($entry->subject_id)->toBe($request->id)
         ->and($entry->actor_user_id)->toBe($withContact->id)
         ->and($entry->context['kind'])->toBe('email');
+});
+
+it('names a signed-in reporter and links to the account for a reader who may open it (#658)', function (): void {
+    $reporter = supportRecipient((string) $this->operator->getKey());
+    $reporter->forceFill(['name' => 'Rita Reporter', 'username' => 'rita'])->save();
+
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->byUser($reporter->id)->create();
+    $url = "http://admin.support-console.test/admin/support-requests/{$request->id}";
+
+    $withUsers = supportConsoleUser($this->operator, [
+        'support.view-requests',
+        'support.view-reporter-contact',
+        'identity.view-users',
+    ], 'Desk With Users');
+
+    $this->actingAs($withUsers)->get($url)->assertOk()->assertInertia(fn ($page) => $page
+        ->where('detail.reporterAccount.name', 'Rita Reporter')
+        ->where('detail.reporterAccount.username', 'rita')
+        ->where('detail.reporterAccount.url', "/admin/users/{$reporter->id}/edit"));
+
+    $withoutUsers = supportConsoleUser($this->operator, [
+        'support.view-requests',
+        'support.view-reporter-contact',
+    ], 'Desk Without Users');
+
+    $this->actingAs($withoutUsers)->get($url)->assertOk()->assertInertia(fn ($page) => $page
+        ->where('detail.reporterAccount.username', 'rita')
+        ->where('detail.reporterAccount.url', null));
+
+    // One disclosure per look, of the kind it always was.
+    expect(AuditLogEntry::query()->where('action', 'support.reporter-contact.viewed')->pluck('context')->pluck('kind')->all())
+        ->toBe(['account', 'account']);
+});
+
+it('tells a reader without the contact capability nothing about the account (#658)', function (): void {
+    $reporter = supportRecipient((string) $this->operator->getKey());
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->byUser($reporter->id)->create();
+
+    $reader = supportConsoleUser($this->operator, ['support.view-requests', 'identity.view-users'], 'No Contact');
+
+    $this->actingAs($reader)
+        ->get("http://admin.support-console.test/admin/support-requests/{$request->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('detail.reporterAccount', null)
+            ->where('detail.reporterContact', null));
+
+    expect(AuditLogEntry::query()->where('action', 'support.reporter-contact.viewed')->count())->toBe(0);
+});
+
+it('falls back to the bare id for an account that is gone (#658)', function (): void {
+    $goneId = (string) Str::ulid();
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->byUser($goneId)->create();
+
+    $this->actingAs(supportConsoleUser($this->operator))
+        ->get("http://admin.support-console.test/admin/support-requests/{$request->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('detail.reporterAccount', null)
+            ->where('detail.reporterContact', $goneId));
+});
+
+it('names no account beyond a brand reader\'s reach (#658)', function (): void {
+    $outsider = User::factory()->create(['name' => 'Olaf Outside', 'username' => 'olaf']);
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->byUser($outsider->id)->create();
+
+    $reader = supportHolder((string) $this->brand->id, [
+        'platform.access-admin',
+        'support.view-requests',
+        'support.view-reporter-contact',
+        'identity.view-users',
+    ], 'Brand Desk');
+
+    $this->actingAs($reader)
+        ->get("http://admin.support-console.test/admin/support-requests/{$request->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('detail.reporterAccount', null)
+            ->where('detail.reporterContact', $outsider->id));
+});
+
+it('leaves a guest as their address (#658)', function (): void {
+    $request = SupportRequest::factory()->filedOnBrand($this->brand->id)->byGuest('guest@example.test')->create();
+
+    $this->actingAs(supportConsoleUser($this->operator))
+        ->get("http://admin.support-console.test/admin/support-requests/{$request->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('detail.reporterAccount', null)
+            ->where('detail.reporterContact', 'guest@example.test'));
 });
 
 it('offers only the moves the transition table allows, and hides the controls without triage', function (): void {
