@@ -9,10 +9,12 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\Permission;
+use Konventix\Agenda\Events\AgendaActionRecorded;
 use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Deleting is for the item that should never have been there. An item
@@ -26,7 +28,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * was gone — only database surgery cleared it. The refusal lands on the same
  * `item` error key the page already reads for this form.
  */
-final class DeleteAgendaItem implements AuthorizesRows, AuthorizingAction
+final class DeleteAgendaItem implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -49,5 +51,7 @@ final class DeleteAgendaItem implements AuthorizesRows, AuthorizingAction
         }
 
         $item->delete();
+
+        AgendaActionRecorded::dispatch('agenda.item-deleted', $item->id, $item->brand_id, ['event_id' => $item->event_id, 'title' => $item->title]);
     }
 }

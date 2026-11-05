@@ -39,6 +39,14 @@ Agenda is the published programme of an event: what happens when and where. The 
 - If you remove a track, its items stay without a column; if you remove a location, they keep only their location note.
 - A shift in [Staffing](staffing.md) is not a programme item, even when it takes place at the same time.
 
+## Editing by script or with Claude
+
+The token API (`/v1`) and the Claude connection can edit an event's programme: read and write the tracks, the places and the competition selection, and list (with their state), create, change, publish, cancel and delete programme items. All that is needed is the role holding `agenda.manage-agenda`, exactly as in the console.
+
+- **Tracks, places and the competition selection are always replaced as a whole:** whatever is not named is removed (items on a removed track or place stay, without a track or place). `dryRun` shows beforehand what would happen.
+- A new item is a draft; only **Publish** makes it public, **Cancel** leaves it on the page, struck through, with the reason. A published item cannot be deleted, only cancelled.
+- Every write is in the audit log (the console's too), with the token or the person. With `dryRun` nothing is saved, nothing is logged and no competition pause changes. No mail or message goes out.
+
 ## Try it on the demo brand
 
 - **Demo-LAN Vorverkauf**: in the editor (**Programme** button) you see the tracks **Bühne**, **Turniere** and **Orga**, the locations (Hauptbühne, Turnierbereich, Infopoint, Kaffeebar, Foyer, Haupthalle) and the three-day programme: published and still unpublished items, a called-off one, an item "from 10:00" and one "until 09:00", one running through the night and two that pause tournaments (the lunch break completely, the pizza break slowed down). Try **Publish** and **Call off**.

@@ -43,6 +43,8 @@ use Konventix\Event\Events\EventUnpublished;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
@@ -201,5 +203,33 @@ class AgendaServiceProvider extends ModuleServiceProvider
             payload: static fn (ActiveEventData $event, Authenticatable $user): NowNextCardData => app(NowNextCard::class)($event, $user),
             order: 20,
         ));
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the programme editor's `/v1` endpoints as MCP tools
+     * (#662). The three sets are whole-set replacements, so their tools are
+     * `set_*` (not "update") and say so: a model that sends one track would
+     * otherwise delete the others. They are `destructive` for that reason, and
+     * so are the writes that cannot simply be set back (publish and cancel
+     * announce, a delete is gone); creating an item is neither.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $whole = 'Replaces the whole set: send every %s that should exist, with its id to keep or rename it; ones not named are removed.';
+
+        $tools->register(
+            new McpToolSpec('list_agenda_tracks', 'agenda', 'api.v1.agenda.tracks.index', 'List the tracks (grid columns) of an event\'s programme'),
+            new McpToolSpec('set_agenda_tracks', 'agenda', 'api.v1.agenda.tracks.replace', 'Replace the whole set of tracks of an event', sprintf($whole, 'track').' Items on a removed track stay, without a track.', true, true),
+            new McpToolSpec('list_agenda_places', 'agenda', 'api.v1.agenda.places.index', 'List the places of an event\'s programme'),
+            new McpToolSpec('set_agenda_places', 'agenda', 'api.v1.agenda.places.replace', 'Replace the whole set of places of an event', sprintf($whole, 'place').' Items in a removed place stay, without a place.', true, true),
+            new McpToolSpec('get_agenda_competition_selection', 'agenda', 'api.v1.agenda.competition-selection.show', 'List the competitions the programme can show, with the current selection'),
+            new McpToolSpec('set_agenda_competition_selection', 'agenda', 'api.v1.agenda.competition-selection.replace', 'Replace the whole competition selection of an event', 'Replaces the whole selection: send every competition to show; ones not named are deselected.', true, true),
+            new McpToolSpec('list_agenda_items', 'agenda', 'api.v1.agenda.items.index', 'List the programme items of an event with their state'),
+            new McpToolSpec('create_agenda_item', 'agenda', 'api.v1.agenda.items.store', 'Create a draft programme item', 'Times are ISO 8601 with an offset; one of startsAt and endsAt is required. A draft is not public until published.'),
+            new McpToolSpec('update_agenda_item', 'agenda', 'api.v1.agenda.items.update', 'Change a programme item', 'Send every field again; a field left out is cleared.', true, true),
+            new McpToolSpec('publish_agenda_item', 'agenda', 'api.v1.agenda.items.publish', 'Publish a programme item so it is on the public programme', null, true, true),
+            new McpToolSpec('cancel_agenda_item', 'agenda', 'api.v1.agenda.items.cancel', 'Call a programme item off, with a reason', 'The item stays on the public programme, struck through.', true, true),
+            new McpToolSpec('delete_agenda_item', 'agenda', 'api.v1.agenda.items.destroy', 'Delete a programme item that was never published', 'A published item is refused: cancel it instead.', true, true),
+        );
     }
 }

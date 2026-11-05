@@ -107,6 +107,18 @@ flag it projects into `competition_pauses`; the third deletes it. They also
 exist so Messaging can one day say "Lötkurs 15:00 fällt aus" without Agenda
 ever learning what a notification is.
 
+*Amended 2026-11-05, #662:* the three item events (`AgendaItemPublished`,
+`AgendaItemRescheduled`, `AgendaItemCancelled`) go out through
+`AfterCommit::dispatch()` instead of a plain `event()`, so a token's dry run
+(which rolls its transaction back) neither bumps the published counter nor
+would tell anybody. Outside a surrounding transaction (the console) delivery is
+immediate, as before; inside one (a dry run, a seeder that wraps its work) it
+follows the commit, so Competition's `ProjectAgendaPause` projects the pause
+then. `AgendaItemAnnounced` stays a plain `event()`: only the backfill emits
+it. Every programme write also records an `AgendaActionRecorded` audit entry
+(`agenda.tracks-saved`, `agenda.places-saved`, `agenda.competition-selection-saved`,
+`agenda.item-created`, `-updated`, `-published`, `-cancelled`, `-deleted`).
+
 *Amended 2026-09-29, Task 25 (#364):* the item gains `competition_pause`
 (`stop`/`slow`) and `competition_pause_factor`, set in the programme editor.
 Only a published item with both a start and an end can carry the flag —
@@ -119,6 +131,27 @@ cleared flag reaches Competition as a deletion.
 models via the `agenda:announce-items` command, once per item of every brand
 and state. Projection-only: only read models listen, and a replay changes
 nothing once every row is projected.
+
+## Token API and MCP tools
+
+Under `/v1/brands/{brand}/events/{event}/agenda/…` (`routes/api/v1/agenda.php`,
+#662, ADR-0073, ADR-0096): the programme editor's twelve endpoints over the
+same Actions and finder Queries. Reads: `tracks`, `places`, `items` (with their
+state, cursor-paginated in creation order, `?state=` filter),
+`competition-selection` (the selected and the selectable competitions). Writes:
+`PUT tracks`, `PUT places` and `PUT competition-selection` replace the whole
+set (what is not named is removed; items on a removed track or place stay,
+without it), `POST items` (a draft), `PUT items/{item}`, `POST items/{item}/publish`,
+`POST items/{item}/cancel` (optional `reason`) and `DELETE items/{item}` (a
+published item is refused with a 422 on `item`: cancel it). One capability,
+`agenda.manage-agenda`, for reads and writes; each endpoint asks `ModuleGate`
+itself (403 when the brand has Agenda off); an event or item of another brand
+or event is a 404. Every write opts into `dryRun`: all eight Actions are
+`DryRunSafe` because the three item events and the audit entry go out after
+commit. A retried `POST items` is protected by the `Idempotency-Key` header (the
+MCP `idempotencyKey` argument); items have no natural key and no column was
+added. Not offered: the public programme (a web page) and `agenda:announce-items`.
+The whole-set tools are named `set_agenda_*` and carry the `destructive` hint.
 
 ## Consumes
 

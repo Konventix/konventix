@@ -8,11 +8,14 @@ use BackedEnum;
 use Konventix\Agenda\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Agenda\Enums\ItemState;
 use Konventix\Agenda\Enums\Permission;
+use Konventix\Agenda\Events\AgendaActionRecorded;
 use Konventix\Agenda\Events\AgendaItemCancelled;
 use Konventix\Agenda\Models\AgendaItem;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Calls a programme entry off (design §4.2, D-AGD-08).
@@ -38,8 +41,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * Re-cancelling something already cancelled says it a second time, which
  * is the bug the guard on `PublishAgendaItem` avoids in the other
  * direction.
+ *
+ * The event goes out through `AfterCommit`, like `PublishAgendaItem`'s (#662).
  */
-final class CancelAgendaItem implements AuthorizesRows, AuthorizingAction
+final class CancelAgendaItem implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -63,13 +68,15 @@ final class CancelAgendaItem implements AuthorizesRows, AuthorizingAction
         ])->save();
 
         if ($wasPublished) {
-            event(new AgendaItemCancelled(
+            AfterCommit::dispatch(new AgendaItemCancelled(
                 agendaItemId: $item->id,
                 eventId: $item->event_id,
                 brandId: $item->brand_id,
                 reason: $reason,
             ));
         }
+
+        AgendaActionRecorded::dispatch('agenda.item-cancelled', $item->id, $item->brand_id, ['event_id' => $item->event_id, 'was_published' => $wasPublished]);
 
         return $item;
     }
