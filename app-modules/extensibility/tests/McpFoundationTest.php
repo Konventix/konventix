@@ -108,7 +108,8 @@ it('runs a tool as the person: list_brands answers what their rights allow', fun
     $result = mcpCall('tools/call', ['name' => 'list_brands', 'arguments' => (object) []])->assertOk()->json('result');
 
     expect($result['isError'])->toBeFalse()
-        ->and(json_decode($result['content'][0]['text'], true)['data'][0]['slug'])->toBe('alpha')
+        // Sorted by slug, and the person's world holds other brands with a random one.
+        ->and(array_column(json_decode($result['content'][0]['text'], true)['data'], 'slug'))->toContain('alpha')
         ->and($brand)->not->toBeNull();
 });
 
