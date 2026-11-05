@@ -22,6 +22,7 @@ use Konventix\Agenda\Models\Location;
 use Konventix\Agenda\Models\ProgrammeCompetition;
 use Konventix\Agenda\Models\Track;
 use Konventix\Agenda\Programme\InvalidateProgramme;
+use Konventix\Agenda\Search\AgendaItemSearchSource;
 use Konventix\Competition\Events\CompetitionAnnounced;
 use Konventix\Competition\Events\CompetitionCancelled;
 use Konventix\Competition\Events\CompetitionDetailsChanged;
@@ -49,6 +50,7 @@ use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -205,6 +207,15 @@ class AgendaServiceProvider extends ModuleServiceProvider
             payload: static fn (ActiveEventData $event, Authenticatable $user): NowNextCardData => app(NowNextCard::class)($event, $user),
             order: 20,
         ));
+    }
+
+    /**
+     * Programme items in the console search (#677, D-SRC-09), read across events
+     * through `BrandAgendaItemsQuery`.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new AgendaItemSearchSource);
     }
 
     /**

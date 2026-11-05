@@ -195,6 +195,8 @@ idempotent (`docs/operations.md`, "Staffing").
   mail and no notice. A token is no user: `assigned_by_user_id` stays null for
   its placements and the audit entry names the token.
 
+Console search (#677, ADR-0099, D-SRC-09): `Search\TeamSearchSource` (name, area), `ShiftSearchSource` (title; a row carries event, team and state but no day or time) and `CrewSearchSource` (display name and username, never the e-mail, which the crew matrix does not show; the row names the person's teams with their function and is `personal`), all through the `view-roster` finders in the brands in reach, honouring a picked event, linking to the teams page, the board and the crew list of the event.
+
 ## Open questions
 
 - ~~Do teams nest (a "Tech" team with "Network" and "Stage" below it), or is

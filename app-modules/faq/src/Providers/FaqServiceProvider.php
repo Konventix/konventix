@@ -7,6 +7,8 @@ namespace Konventix\Faq\Providers;
 use Konventix\Faq\Access\VisibleFaqEntries;
 use Konventix\Faq\Enums\Permission;
 use Konventix\Faq\Queries\FaqCategoriesQuery;
+use Konventix\Faq\Search\FaqCategorySearchSource;
+use Konventix\Faq\Search\FaqEntrySearchSource;
 use Konventix\Faq\Support\FaqMarkdown;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
@@ -14,6 +16,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 
 /**
@@ -69,6 +72,16 @@ class FaqServiceProvider extends ModuleServiceProvider
             ],
             order: 10,
         );
+    }
+
+    /**
+     * Questions and categories in the console search (#677, D-SRC-09), each
+     * read through the Query of its own editor.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new FaqEntrySearchSource);
+        $registry->add(new FaqCategorySearchSource);
     }
 
     /**

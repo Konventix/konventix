@@ -96,6 +96,8 @@ use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
 use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Rooms\RoomAnswerMemo;
+use Konventix\Competition\Search\CompetitionSearchSource;
+use Konventix\Competition\Search\DisciplineSearchSource;
 use Konventix\Competition\Seeding\RandomSeedSource;
 use Konventix\Competition\Seeding\SeedSourceRegistry;
 use Konventix\Competition\Seeding\SignupField;
@@ -153,6 +155,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Sponsors\SponsorUsage;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
@@ -453,6 +456,16 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * Competitions and disciplines in the console search (#677, D-SRC-09), each
+     * read through the Query of its own list.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new CompetitionSearchSource);
+        $registry->add(new DisciplineSearchSource);
     }
 
     /**

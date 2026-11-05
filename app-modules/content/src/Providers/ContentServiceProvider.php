@@ -21,6 +21,7 @@ use Konventix\Content\Interactions\EntrySubjectType;
 use Konventix\Content\Listeners\MoveContentDataOnAccountsMerged;
 use Konventix\Content\Listeners\ProjectAuthor;
 use Konventix\Content\Queries\EntriesQuery;
+use Konventix\Content\Search\ContentEntrySearchSource;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
 use Konventix\Identity\Events\UserRegistered;
@@ -35,6 +36,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 
 /**
  * Core module: always active for every brand, never gated.
@@ -224,6 +226,15 @@ class ContentServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register(new ContentGdprHandler);
+    }
+
+    /**
+     * Entries in the console search (#677, D-SRC-09), read through the
+     * editorial list's own Query.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new ContentEntrySearchSource);
     }
 
     /**

@@ -163,6 +163,8 @@ Whether a brand allows comments is a per-brand **setting** inside this module,
 not a module activation gate — the distinction matters, because a setting has
 no bearing on which listeners and routes exist.
 
+Console search (#677, ADR-0099, D-SRC-09): `Search\ContentEntrySearchSource` finds entries by title and slug through `EntriesQuery` (`view-entries`), shows type and state, and links to the editor when the person may manage entries and otherwise to the list filtered to the entry; the body waits for the full-text slice.
+
 ## Open questions
 
 1. ~~**Media ownership.** Whether Platform grows a shared media library that

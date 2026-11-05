@@ -32,6 +32,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Staffing\Audience\StaffingCrewRoster;
 use Konventix\Staffing\Audience\StaffingEventAudience;
@@ -52,6 +53,9 @@ use Konventix\Staffing\Listeners\ProjectStafferMembership;
 use Konventix\Staffing\Listeners\ProjectStafferProfile;
 use Konventix\Staffing\Public\CrewSection;
 use Konventix\Staffing\Queries\StaffingEventsQuery;
+use Konventix\Staffing\Search\CrewSearchSource;
+use Konventix\Staffing\Search\ShiftSearchSource;
+use Konventix\Staffing\Search\TeamSearchSource;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -111,6 +115,17 @@ class StaffingServiceProvider extends ModuleServiceProvider
 
         // #661: Admission asks whether a person is crew now before it acts on a crew event.
         $this->app->bind(CrewRoster::class, StaffingCrewRoster::class);
+    }
+
+    /**
+     * Teams, shifts and crew members in the console search (#677, D-SRC-09),
+     * each read through the finder Query of its own page.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new TeamSearchSource);
+        $registry->add(new ShiftSearchSource);
+        $registry->add(new CrewSearchSource);
     }
 
     /**

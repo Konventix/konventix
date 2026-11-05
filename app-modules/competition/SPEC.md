@@ -837,6 +837,8 @@ The page-builder blocks (D-CMP-46) are specified under "Page-builder blocks" in 
 
 Two kinds of line in the console start page's "needs attention" list (step-4 addendum §7, `Dashboard\CompetitionAttention`), behind `competition.record-results`, for brands with Competition on and tournaments in `signup_closed` or `running`: **open disputes** per tournament (`competition.disputes.{competition}`, `OpenDisputesQuery`; the count of matches with an open dispute and the oldest dispute; always a warning, a disputed match holds its bracket) and **unconfirmed scores** per leaderboard stage (`competition.scores.{stage}`, `UnverifiedScoresQuery`; entries neither verified nor rejected and the oldest submission; a warning after 30 minutes). Both link to the tournament desk on the stage in question (a dispute's: the stage of the oldest open dispute), and the scores line is labelled "Unconfirmed scores: :competition, :stage", one line per stage. One grouped query each across the selected brands, on two partial indexes (`competition_matches_open_disputes_index`, `competition_score_entries_unverified_index`).
 
+Console search (#677, ADR-0099, D-SRC-09): `Search\CompetitionSearchSource` (name and slug, through `CompetitionsAdminQuery`, `view-competitions`; shows the event, discipline and state, honours a picked event, links to the editor, which opens on that same Query) and `Search\DisciplineSearchSource` (name and slug, through `DisciplinesAdminQuery`, `manage-disciplines`); registered in `registerSearchSources()`.
+
 ## Observability
 
 ADR-0059, design §13. `src/Metrics/CompetitionMetrics.php` declares, among

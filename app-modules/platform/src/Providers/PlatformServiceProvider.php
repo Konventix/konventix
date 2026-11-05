@@ -158,6 +158,7 @@ use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Sales\EventCapacity;
 use Konventix\Platform\Sales\NoEventCapacity;
 use Konventix\Platform\Search\SearchRegistry;
+use Konventix\Platform\Search\StaticPageSearchSource;
 use Konventix\Platform\Seating\NoRowSeating;
 use Konventix\Platform\Seating\NoSeatUnitLedger;
 use Konventix\Platform\Seating\RowSeating;
@@ -744,6 +745,15 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $registry = $this->app->make(StorageMigrationRegistry::class);
         $registry->register(new MediaStorageMigration);
         $registry->register(new ThemeFontStorageMigration);
+    }
+
+    /**
+     * Static pages in the console search (#677, D-SRC-09), read through the
+     * page list's own Query.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new StaticPageSearchSource);
     }
 
     /**
