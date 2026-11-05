@@ -38,7 +38,7 @@ function staticPageSearchPage(Brand $brand, string $title, array $attributes = [
 function staticPageSearchRows(object $user, string $query, array $session = []): array
 {
     $answer = test()->actingAs($user)->withSession($session)
-        ->getJson('http://'.STATIC_PAGE_SEARCH_HOST."/admin/search/results?{$query}")
+        ->postJson('http://'.STATIC_PAGE_SEARCH_HOST.'/admin/search/results', searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

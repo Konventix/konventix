@@ -53,7 +53,7 @@ function faqSearchEntry(Brand $brand, FaqCategory $category, string $question, a
 function faqSearchRows(object $user, Operator $operator, string $type, string $query, array $session = []): array
 {
     $answer = test()->actingAs($user)->withSession($session)
-        ->getJson("http://{$operator->admin_host}/admin/search/results?{$query}")
+        ->postJson("http://{$operator->admin_host}/admin/search/results", searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();
@@ -195,7 +195,7 @@ it('answers with the same number of queries for one hit and for many', function 
         DB::listen(function () use (&$queries): void {
             $queries++;
         });
-        test()->actingAs($admin)->getJson("http://{$operator->admin_host}/admin/search/results?q=budget")->assertOk();
+        test()->actingAs($admin)->postJson("http://{$operator->admin_host}/admin/search/results", ['q' => 'budget'])->assertOk();
         app()->forgetScopedInstances();
 
         return $queries;

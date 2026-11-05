@@ -43,7 +43,7 @@ function sponsorSearchSponsor(Brand $brand, string $name, array $attributes = []
 function sponsorSearchRows(object $user, Operator $operator, string $query, array $session = []): array
 {
     $answer = test()->actingAs($user)->withSession($session)
-        ->getJson("http://{$operator->admin_host}/admin/search/results?{$query}")
+        ->postJson("http://{$operator->admin_host}/admin/search/results", searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

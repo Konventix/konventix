@@ -36,7 +36,7 @@ function mediaSearchIn(Brand $brand, string $filename, MediaAccess $access = Med
 function mediaSearchJson(object $user, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson('http://admin.eventsadmin.test/admin/search/results?'.$query)
+        ->postJson('http://admin.eventsadmin.test/admin/search/results', searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

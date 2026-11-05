@@ -47,7 +47,7 @@ function competitionSearchDiscipline(Brand $brand, string $name, array $attribut
 function competitionSearchJson(object $user, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson('http://'.COMPETITION_SEARCH_HOST.'/admin/search/results?'.$query)
+        ->postJson('http://'.COMPETITION_SEARCH_HOST.'/admin/search/results', searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

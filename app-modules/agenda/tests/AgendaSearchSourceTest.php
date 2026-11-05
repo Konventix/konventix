@@ -53,7 +53,7 @@ function agendaSearchItem(Brand $brand, string $eventId, string $title, array $a
 function agendaSearchJson(object $user, string $host, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson("http://{$host}/admin/search/results?{$query}")
+        ->postJson("http://{$host}/admin/search/results", searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

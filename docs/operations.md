@@ -165,6 +165,19 @@ reported `canceling statement due to statement timeout`; each source is held to
 transaction mode allows. `SEARCH_WORD_SIMILARITY` (default 0.5) is how much of a
 typed word must be found in a stored name; raise it for stricter matching.
 
+**What the logs hold of a search.** The palette's live answer is a `POST
+/admin/search/results` with the term in the body, so the ingress access log
+never sees what is typed while typing. The full results page is
+`GET /admin/search?q=…` (shareable like a list page, D-SRC-02), and that
+`?q=` is in the access log exactly as the `search=` of a list page is, so the
+proxy's access log is as sensitive as the console's lists. The application's
+`http.request` line logs the method, route name, status and duration, no query
+string. A failed source is reported as `Search source "…" failed:` with the
+exception class, the SQLSTATE and the SQL with `?` placeholders (D-SRC-07: never
+the term, so a timeout does not write a name or address into the error log or
+Sentry); `db.slow_query` logs placeholders too. A reporter such as Sentry records the
+request URL of an error event, so a page's `?q=` can reach it there.
+
 ## Triggering each alert once
 
 Acceptance for #168: every alert fired on purpose and received. Record

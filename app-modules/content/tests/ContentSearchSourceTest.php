@@ -38,7 +38,7 @@ function contentSearchEntry(Brand $brand, string $title, array $attributes = [])
 function contentSearchRows(object $user, Operator $operator, string $query, array $session = []): array
 {
     $answer = test()->actingAs($user)->withSession($session)
-        ->getJson("http://{$operator->admin_host}/admin/search/results?{$query}")
+        ->postJson("http://{$operator->admin_host}/admin/search/results", searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();
@@ -209,7 +209,7 @@ it('answers any term, whatever syntax it carries, without an error and as plain 
         ->and(array_column(contentSearchRows($admin, $operator, 'q='.urlencode('time -with')), 'title'))->toBe(['Save 1000 today snakeXcase']);
 
     foreach (['foo & bar', 'foo | !bar', '(foo', 'foo)', ':*', 'foo:*', '<->', "'", '"', '"open', '\\', "' or 1=1 --", '-', 'or', '& |', '!!!', '%', '_', 'a:b c:d'] as $term) {
-        test()->actingAs($admin)->getJson("http://{$operator->admin_host}/admin/search/results?q=".urlencode($term))->assertOk()->assertJsonPath('incomplete', false);
+        test()->actingAs($admin)->postJson("http://{$operator->admin_host}/admin/search/results", ['q' => $term])->assertOk()->assertJsonPath('incomplete', false);
         app()->forgetScopedInstances();
     }
 });

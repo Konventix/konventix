@@ -75,7 +75,7 @@ function staffingSearchCrew(Brand $brand, EventSummary $event, string $displayNa
 function staffingSearchJson(object $user, Operator $operator, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson("http://{$operator->admin_host}/admin/search/results?{$query}")
+        ->postJson("http://{$operator->admin_host}/admin/search/results", searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

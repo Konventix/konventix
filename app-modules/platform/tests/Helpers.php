@@ -756,3 +756,17 @@ function blockCacheProbe(string $key, bool $viewerIndependent, ?int $limit = nul
 
     return $probe;
 }
+
+/**
+ * A query string as the JSON body of the console search palette's POST
+ * (`/admin/search/results`): the term travels in the body so the proxy's
+ * access log never sees it (#677). `q[]=x` stays an array.
+ *
+ * @return array<string, mixed>
+ */
+function searchRequestBody(string $query): array
+{
+    parse_str($query, $body);
+
+    return $body;
+}

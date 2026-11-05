@@ -2,11 +2,14 @@
 
 declare(strict_types=1);
 
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Role;
@@ -54,7 +57,7 @@ function consoleSearchOperator(): array
 function consoleSearchJson(object $user, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?'.$query)
+        ->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();
@@ -91,7 +94,7 @@ it('gives a person without the capability no group and no error, and a removed r
     app(PermissionRegistrar::class)->forgetCachedPermissions();
     $count = count($source->requests);
 
-    test()->actingAs($reader)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=zebra')->assertForbidden();
+    test()->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody('q=zebra'))->assertForbidden();
     expect($source->requests)->toHaveCount($count);
 });
 
@@ -229,6 +232,31 @@ it('builds the sanitized failure without the term from a query that inlined it',
         ->and((string) $failure)->not->toContain('SECRETNAME');
 });
 
+it('takes the palette\'s term in a POST body only, never from the URL, and keeps the page on ?q=', function (): void {
+    $source = new FixedSearchSource;
+    app(SearchRegistry::class)->add($source);
+    consoleSearchOperator();
+    [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
+    $route = Route::getRoutes()->getByName('admin.search.results');
+
+    // A term in a URL lands in the proxy's access log on every pause in typing.
+    expect($route->methods())->not->toContain('GET')
+        ->and(app('router')->gatherRouteMiddleware($route))->toContain(PreventRequestForgery::class)
+        ->and($route->gatherMiddleware())->toContain(NoStoreResponses::class, 'throttle:platform-search');
+    $this->actingAs($reader)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=zebra')->assertStatus(405);
+    app()->forgetScopedInstances();
+
+    $answer = $this->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=zebra', [])->assertOk()->json();
+    app()->forgetScopedInstances();
+    expect($answer['groups'])->toBe([])->and($source->requests)->toBe([]);
+
+    $this->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', ['q' => 'zebra', 'types' => ['fixture']])
+        ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->assertJsonPath('groups.0.type', 'fixture');
+    app()->forgetScopedInstances();
+
+    $this->actingAs($reader)->get('http://'.CONSOLE_SEARCH_HOST.'/admin/search?q=zebra')->assertOk();
+});
+
 it('refuses a type registered twice', function (): void {
     $registry = new SearchRegistry;
     $registry->add(new FixedSearchSource('same'));
@@ -269,9 +297,9 @@ it('answers a malformed query with a validation error, not a 500', function (): 
     consoleSearchOperator();
     [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
 
-    $this->actingAs($reader)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q[]=x')->assertStatus(422);
-    $this->actingAs($reader)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=ab&scope=everything')->assertStatus(422);
-    $this->actingAs($reader)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=ab&limit=500')->assertStatus(422);
+    $this->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody('q[]=x'))->assertStatus(422);
+    $this->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody('q=ab&scope=everything'))->assertStatus(422);
+    $this->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody('q=ab&limit=500'))->assertStatus(422);
 });
 
 it('narrows by type before any source runs, and caps the limit per source', function (): void {
@@ -348,15 +376,15 @@ it('throttles the search per person and answers 429', function (): void {
     [, $other] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
 
     for ($i = 0; $i < 60; $i++) {
-        $this->actingAs($reader)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=a')->assertOk();
+        $this->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody('q=a'))->assertOk();
         app()->forgetScopedInstances();
     }
 
-    $this->actingAs($reader)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=a')->assertStatus(429);
+    $this->actingAs($reader)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody('q=a'))->assertStatus(429);
     app()->forgetScopedInstances();
 
     // Per person: somebody else is not locked out by it.
-    $this->actingAs($other)->getJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results?q=a')->assertOk();
+    $this->actingAs($other)->postJson('http://'.CONSOLE_SEARCH_HOST.'/admin/search/results', searchRequestBody('q=a'))->assertOk();
 });
 
 it('renders the same answer as a page from the same search', function (): void {

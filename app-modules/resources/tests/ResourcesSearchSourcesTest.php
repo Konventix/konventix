@@ -40,7 +40,7 @@ function resourcesSearchEvent(Brand $brand, string $name = 'Spring LAN', ?string
 function resourcesSearchJson(object $user, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson('http://admin.eventsadmin.test/admin/search/results?'.$query)
+        ->postJson('http://admin.eventsadmin.test/admin/search/results', searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

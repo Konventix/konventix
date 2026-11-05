@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import {
     CONSOLE_SEARCH_DEBOUNCE_MS,
     EXPANDED_GROUP_LIMIT,
-    searchResultsUrl,
+    searchResultsRequest,
 } from '@/lib/consoleSearch';
 import type {
     ConsoleSearchAnswer,
@@ -19,6 +19,9 @@ export type SearchStatus = 'idle' | 'loading' | 'done' | 'error';
  * of `UserSearchCombobox` and `lib/userSearch.ts`). Nothing is sent for text
  * shorter than two characters, and a failed search leaves the term where it is
  * and says so (`status === 'error'`).
+ *
+ * The request is a POST with the term in its body, so the proxy's access log
+ * never sees it; the page's `?q=` is the shareable form (D-SRC-02).
  *
  * `flush()` searches at once — Enter, or the palette opening with a term — and
  * `retry()` is the same thing for the error state's button.
@@ -43,13 +46,25 @@ export function useConsoleSearch(initialScope: SearchScope = 'all') {
         controller?.abort();
         controller = new AbortController();
 
-        const response = await fetch(
-            searchResultsUrl(query, scope.value, types, limit),
-            {
-                headers: { Accept: 'application/json' },
-                signal: controller.signal,
+        const request = searchResultsRequest(query, scope.value, types, limit);
+        const xsrf = document.cookie
+            .split('; ')
+            .find((row) => row.startsWith('XSRF-TOKEN='))
+            ?.split('=')[1];
+
+        // gitlab-advanced-sast-exclude — a fixed same-origin Wayfinder route.
+        const response = await fetch(request.url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                Accept: 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(xsrf ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } : {}),
             },
-        );
+            body: JSON.stringify(request.body),
+            signal: controller.signal,
+        });
 
         if (!response.ok) {
             throw new Error(`Search answered ${response.status}`);

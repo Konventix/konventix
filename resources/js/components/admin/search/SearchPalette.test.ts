@@ -41,19 +41,15 @@ vi.mock('@inertiajs/vue3', () => ({
 }));
 
 vi.mock('@/routes/admin/search', () => ({
-    results: ({ query }: { query: Record<string, unknown> }) => ({
-        url: `/admin/search/results?${new URLSearchParams(
-            Object.entries(query).flatMap(([key, value]) =>
-                Array.isArray(value)
-                    ? value.map((item) => [`${key}[]`, String(item)])
-                    : [[key, String(value)]],
-            ),
-        ).toString()}`,
-    }),
+    results: () => ({ url: '/admin/search/results' }),
     index: ({ query }: { query: Record<string, unknown> }) => ({
         url: `/admin/search?q=${encodeURIComponent(String(query.q))}&scope=${String(query.scope)}`,
     }),
 }));
+
+function requestBody(call: [unknown, RequestInit?]): Record<string, unknown> {
+    return JSON.parse(String(call[1]?.body)) as Record<string, unknown>;
+}
 
 type Row = {
     id: string;
@@ -211,9 +207,15 @@ describe('SearchPalette', () => {
         await vi.advanceTimersByTimeAsync(1);
         await flushPromises();
         expect(fetchMock).toHaveBeenCalledTimes(1);
+        // The term travels in a POST body, never in the URL (access log).
         expect(String(fetchMock.mock.calls[0][0])).toBe(
-            '/admin/search/results?q=mar&scope=all',
+            '/admin/search/results',
         );
+        expect(fetchMock.mock.calls[0][1]?.method).toBe('POST');
+        expect(requestBody(fetchMock.mock.calls[0])).toEqual({
+            q: 'mar',
+            scope: 'all',
+        });
         expect(document.body.textContent).toContain('Mara Lindqvist');
     });
 
@@ -269,18 +271,15 @@ describe('SearchPalette', () => {
     });
 
     it('searches at once on Enter instead of opening a row of an older answer', async () => {
-        const fetchMock = vi.fn<typeof fetch>(async (input) =>
-            json(
-                answer(String(input).includes('q=mara') ? 'mara' : 'mar', [
-                    row(
-                        '1',
-                        String(input).includes('q=mara')
-                            ? 'Mara Lindqvist'
-                            : 'Mar Old',
-                    ),
+        const fetchMock = vi.fn<typeof fetch>(async (_input, init) => {
+            const typed = (JSON.parse(String(init?.body)) as { q: string }).q;
+
+            return json(
+                answer(typed, [
+                    row('1', typed === 'mara' ? 'Mara Lindqvist' : 'Mar Old'),
                 ]),
-            ),
-        );
+            );
+        });
         vi.stubGlobal('fetch', fetchMock);
         useSearchPalette().open('mar');
         mountPalette();
@@ -297,7 +296,7 @@ describe('SearchPalette', () => {
 
         expect(visit).not.toHaveBeenCalled();
         expect(fetchMock).toHaveBeenCalledTimes(2);
-        expect(String(fetchMock.mock.calls[1][0])).toContain('q=mara');
+        expect(requestBody(fetchMock.mock.calls[1]).q).toBe('mara');
         expect(document.body.textContent).toContain('Mara Lindqvist');
     });
 

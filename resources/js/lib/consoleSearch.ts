@@ -26,20 +26,27 @@ export type ConsoleSearchAnswer = Konventix.Platform.Data.ConsoleSearchData;
 export type SearchGroup = Konventix.Platform.Data.SearchGroupData;
 export type SearchResultRow = Konventix.Platform.Data.SearchResultData;
 
-export function searchResultsUrl(
+/**
+ * The palette's live search is a POST with the term in the body, not a GET
+ * with `?q=`: it fires on every pause while typing, and a typed name or
+ * address would land in the ingress access log again and again. The results
+ * page keeps `?q=` (D-SRC-02), as list pages do.
+ */
+export function searchResultsRequest(
     term: string,
     scope: SearchScope,
     types: string[] = [],
     limit?: number,
-): string {
-    return searchResults({
-        query: {
+): { url: string; body: Record<string, unknown> } {
+    return {
+        url: searchResults().url,
+        body: {
             q: term,
             scope,
             ...(types.length > 0 ? { types } : {}),
             ...(limit !== undefined ? { limit } : {}),
         },
-    }).url;
+    };
 }
 
 /** The results page for a term; the same search, as a page with a Back button. */

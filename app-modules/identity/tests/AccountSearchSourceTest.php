@@ -58,7 +58,7 @@ function accountSearchMember(Brand $brand, array $attributes = []): User
 function accountSearchJson(object $user, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson('http://'.accountSearchHost().'/admin/search/results?'.$query)
+        ->postJson('http://'.accountSearchHost().'/admin/search/results', searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();

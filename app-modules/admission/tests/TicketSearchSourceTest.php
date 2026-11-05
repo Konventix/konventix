@@ -42,7 +42,7 @@ function ticketSearchSetup(array $permissions = ['platform.access-admin', 'admis
 function ticketSearchJson(object $user, string $query, array $session = []): array
 {
     $json = test()->actingAs($user)->withSession($session)
-        ->getJson('http://admin.console-admin.test/admin/search/results?'.$query)
+        ->postJson('http://admin.console-admin.test/admin/search/results', searchRequestBody($query))
         ->assertOk()
         ->json();
     app()->forgetScopedInstances();
