@@ -925,6 +925,8 @@ found no shared search, only each module's own `ilike` queries. Nothing is built
 | D-SRC-14 | Where the switch lives | **In the profile settings reached from the operator console,** not on brand profile pages. | #677 |
 | D-SRC-15 | When search tries for typos | **A second pass per source, only when the plain pass found nothing and the term has 5 or more characters, on name-like columns only, at `word_similarity` 0.5.** Ids, slugs, numbers and addresses are never fuzzy. Measured on a 100k name corpus: 0.6 loses single-letter typos in long surnames, 0.4 adds unrelated names. | #677, default |
 | D-CMP-57 | Organisers creating an entry | **An organiser with `manage-entrants` can create an entry for a person,** solo or as captain of a new team, with the same rules as self-service. It also works after signup has closed, as long as no bracket is drawn. The person is notified. | #680 |
+| D-CMP-58 | Editing a later stage | **Allowed until the stage has started:** drawn, closed, or any match, score entry, standing or call to play. The first stage stays under the competition's own form. "How many advance" may change after the stage before has finished, as long as the next stage isn't drawn. | #681, the last part a default |
+| D-REG-35 | Who "Who's coming" counts and names | **Live tickets of confirmed registrations: each person once, each unassigned ticket once. Named only if the holder holds a ticket and opted in themselves.** A buyer without a ticket isn't named; crew tickets don't count. Amends ADR-0064. | #682 |
 | D-MCP-08 | MCP on production | **Not for now.** Production stays without host, keys or switch; staging and dev keep it. The closed fleet MR !161 holds the certificate and route, if this changes. | #651 |
 
 ## Open

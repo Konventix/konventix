@@ -1727,6 +1727,15 @@ before the doors open, nobody told. A person put on a shift lands on the list
 by themselves. Reading takes `staffing.view-roster`, writing
 `staffing.manage-assignments`.
 
+**After deploying 0.41.0, once per instance** (read-model repairs, idempotent, they send nothing):
+
+```
+vendor/bin/sail artisan admission:announce-ownership
+vendor/bin/sail artisan identity:replay-profiles
+```
+
+The first fills `registration_held_tickets` with tickets issued, assigned or revoked while the rollout ran, because the migration's backfill runs once. Until then the public "Who's coming" count can be too low. The second gives holders who never bought a row in Registration's read model. Until then they are counted but not named (#682, ADR-0064 amendment). Run them straight after the deploy.
+
 **After deploying 0.40.0, run the crew data migration, the ticket command first.**
 Both commands are idempotent, safe to interrupt, say what they would do with
 `--dry-run` (the real numbers, nothing written), send nothing to anybody and
