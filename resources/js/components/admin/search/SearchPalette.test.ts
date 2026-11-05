@@ -263,6 +263,39 @@ describe('SearchPalette', () => {
         expect(visit).toHaveBeenCalledWith('/admin/users/1/edit');
     });
 
+    it('searches at once on Enter instead of opening a row of an older answer', async () => {
+        const fetchMock = vi.fn<typeof fetch>(async (input) =>
+            json(
+                answer(String(input).includes('q=mara') ? 'mara' : 'mar', [
+                    row(
+                        '1',
+                        String(input).includes('q=mara')
+                            ? 'Mara Lindqvist'
+                            : 'Mar Old',
+                    ),
+                ]),
+            ),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        useSearchPalette().open('mar');
+        mountPalette();
+        await flushPromises();
+        await vi.advanceTimersByTimeAsync(10);
+        await flushPromises();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+
+        // The answer for "mar" is on screen and highlighted; more text is typed
+        // and Enter follows before the pause has run out.
+        await type('mara');
+        key('Enter');
+        await flushPromises();
+
+        expect(visit).not.toHaveBeenCalled();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(String(fetchMock.mock.calls[1][0])).toContain('q=mara');
+        expect(document.body.textContent).toContain('Mara Lindqvist');
+    });
+
     it('moves through the hits with the arrow keys', async () => {
         vi.stubGlobal(
             'fetch',
