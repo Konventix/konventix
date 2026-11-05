@@ -18,6 +18,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#111827">
+    {{-- The worker saves this page only when it carries this tag, so a
+         gateway's error page or a Wi-Fi login page can never replace the
+         saved copy (resources/js/entrance/lib/shellGuard.ts, #669). --}}
+    <meta name="konventix-entrance-shell" content="1">
     <link rel="manifest" href="/entrance.webmanifest">
     <title>{{ __('Konventix Entrance') }}</title>
     {{-- app.css carries the ADR-0008 design tokens the door's styles
