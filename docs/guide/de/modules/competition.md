@@ -33,7 +33,7 @@ Wettbewerb ist das Turniermodul. Du legst fest, worin gespielt wird, öffnest di
 
 Für Renn- und Partyspiele wie Mario Kart, Go-Kart oder F1 wählst du als **Modus** der Runde **Grand Prix**. Alle Fahrer einer Runde fahren mehrere Rennen in Lobbys zu je n Fahrern; die Platzierungen werden über eine Punktetabelle gewertet und zu einer Tabelle summiert. Von Runde zu Runde wird das Feld kleiner (zum Beispiel 24 → 12 → 4), bis das Finale den Sieger ermittelt.
 
-**Runde einrichten.** Beim Anlegen des Wettbewerbs (erste Runde) oder über **Runde hinzufügen** wählst du den Modus **Grand Prix** und stellst ein:
+**Runde einrichten.** Die erste Runde stellst du in der Karte **Erste Runde** oben im Wettbewerb ein; sie wird mit der Seite gespeichert. Weitere Stages legst du unter **Stages** mit **Weitere Stage hinzufügen** an: Das öffnet ein kleines Formular, das eine Stage nach der letzten anlegt und die Stages darüber nicht ändert; **Stage hinzufügen** speichert sie. Beim Anlegen des Wettbewerbs (erste Runde) oder in diesem Formular wählst du den Modus **Grand Prix** und stellst ein:
 
 - **Fahrer pro Rennen** (2 bis 16) und **Rennen pro Runde**, bei Punkten je Grand Prix die Zahl der **Grand-Prix-Cups**. Passt das Feld nicht glatt in die Lobbys, fahren die Lobbys mit höchstens n Fahrern, die Größen unterscheiden sich um höchstens eins.
 - **Ein Ergebnis wird gemeldet als**: **Platzierung je Rennen** (die Zieleinlaufreihenfolge, die Punkte kommen aus der Tabelle) oder **Punkte je Grand Prix** (die Summe eines Cups je Fahrer, wie auf dem Ergebnisbildschirm von Mario Kart).

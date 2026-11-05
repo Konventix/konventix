@@ -33,7 +33,7 @@ Competition is the tournament module. You decide what is played, open signup, dr
 
 For racing and party games such as Mario Kart, go-karting or F1, choose **Grand Prix** as the stage's **Format**. All drivers of a stage run several races in lobbies of n drivers; the finishing places are scored with a points table and added into one standings table. The field shrinks from stage to stage (for example 24 → 12 → 4) until the final decides the winner.
 
-**Setting up a stage.** On the first stage of a new competition, or with **Add stage**, choose the format **Grand Prix** and set:
+**Setting up a stage.** The first stage is set in the **First stage** card at the top of the competition, and saved with the page. Further stages come from **Add another stage** under **Stages**: it opens a small form that adds a stage after the last one and leaves the stages above unchanged; **Add stage** saves it. On the first stage of a new competition, or in that form, choose the format **Grand Prix** and set:
 
 - **Drivers per race** (2 to 16) and **Races per stage**, or the number of **Grand Prix cups per stage** when results are points per Grand Prix. If the field does not divide evenly, the lobbies hold at most n drivers and differ in size by at most one.
 - **A result is reported as**: **Placement per race** (the finishing order; the points come from the table) or **Points per Grand Prix** (each driver's total of a cup, as on the Mario Kart result screen).

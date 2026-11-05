@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { router, useForm } from '@inertiajs/vue3';
+import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +22,16 @@ import StageSettingsFields from './StageSettingsFields.vue';
  * — the same capability the store/destroy routes authorize — never hard-coded,
  * so a viewer without it sees the list but neither the remove buttons nor the
  * add form.
+ *
+ * The add form starts collapsed (#679): open under the list it read as the
+ * first stage's own settings, which live in the competition's "First stage"
+ * card and are saved with the page. A successful add collapses it again; a
+ * validation error leaves it open with its errors.
+ *
+ * The advance count of the **last** stage is not shown: it is written when a
+ * stage is added behind it and read only by the stage after it, so on the
+ * last stage it is either nothing or a leftover (removing a stage does not
+ * clear it) and would read as a setting of this stage.
  */
 const props = defineProps<{
     competitionId: string;
@@ -37,11 +48,22 @@ const form = useForm({
     settings: null as Konventix.Competition.Data.StageData['settings'],
 });
 
+const adding = ref(false);
+
 function add(): void {
     form.post(storeStage(props.competitionId).url, {
         preserveScroll: true,
-        onSuccess: () => form.reset(),
+        onSuccess: () => {
+            form.reset();
+            adding.value = false;
+        },
     });
+}
+
+function cancel(): void {
+    form.reset();
+    form.clearErrors();
+    adding.value = false;
 }
 
 function remove(stage: Konventix.Competition.Data.StageRowData): void {
@@ -57,14 +79,19 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
         <CardContent class="flex flex-col gap-4">
             <ol class="flex flex-col gap-2">
                 <li
-                    v-for="stage in props.stages"
+                    v-for="(stage, index) in props.stages"
                     :key="stage.id"
                     class="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2 text-sm"
                 >
                     <span>
                         {{ stage.sequence }}. {{ stage.name }} ·
                         {{ formatLabel(stage.format) }}
-                        <template v-if="stage.advanceCount !== null">
+                        <template
+                            v-if="
+                                stage.advanceCount !== null &&
+                                index < props.stages.length - 1
+                            "
+                        >
                             ·
                             {{
                                 $t(':count advance', {
@@ -72,6 +99,16 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
                                 })
                             }}
                         </template>
+                        <span
+                            v-if="stage.sequence === 1"
+                            class="block text-xs text-muted-foreground"
+                        >
+                            {{ $t('Its settings are above, under') }}
+                            <a href="#first-stage" class="underline">{{
+                                $t('First stage')
+                            }}</a
+                            >.
+                        </span>
                     </span>
                     <Button
                         v-if="
@@ -88,12 +125,34 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
                 </li>
             </ol>
 
+            <Button
+                v-if="props.canManage && !adding"
+                type="button"
+                variant="outline"
+                class="self-start"
+                @click="adding = true"
+            >
+                {{ $t('Add another stage') }}
+            </Button>
+
             <form
-                v-if="props.canManage"
+                v-if="props.canManage && adding"
                 class="grid gap-3 md:grid-cols-4"
                 novalidate
                 @submit.prevent="add"
             >
+                <div class="md:col-span-4">
+                    <h3 class="text-sm font-medium">
+                        {{ $t('Add another stage') }}
+                    </h3>
+                    <p class="text-sm text-muted-foreground">
+                        {{
+                            $t(
+                                'Adds a stage after the last one. The stages above stay as they are.',
+                            )
+                        }}
+                    </p>
+                </div>
                 <div class="flex flex-col gap-1">
                     <Label for="new-stage-name">{{ $t('Stage name') }}</Label>
                     <Input id="new-stage-name" v-model="form.name" />
@@ -150,9 +209,12 @@ function remove(stage: Konventix.Competition.Data.StageRowData): void {
                         :errors="form.errors"
                     />
                 </div>
-                <div class="md:col-span-4">
+                <div class="flex gap-2 md:col-span-4">
                     <Button type="submit" :disabled="form.processing">{{
                         $t('Add stage')
+                    }}</Button>
+                    <Button type="button" variant="ghost" @click="cancel">{{
+                        $t('Cancel')
                     }}</Button>
                 </div>
             </form>

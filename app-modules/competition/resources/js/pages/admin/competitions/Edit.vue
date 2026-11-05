@@ -478,7 +478,7 @@ function move(status: string): void {
             </div>
 
             <div class="flex flex-col gap-6">
-                <Card>
+                <Card id="first-stage" class="scroll-mt-4">
                     <CardHeader>
                         <CardTitle>{{ $t('First stage') }}</CardTitle>
                     </CardHeader>
