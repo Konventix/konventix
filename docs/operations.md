@@ -109,6 +109,62 @@ slowest queries, requests and jobs over its own thresholds
 interactions sampled at `PULSE_CACHE_SAMPLE_RATE` (the old
 `PULSE_CACHE_INTERACTIONS_SAMPLE_RATE` still works).
 
+## Console search: typos and long text (0.41.0)
+
+The console search (#677, ADR-0099) finds names with typos and reads long
+texts. Both live in Postgres, with no extra service.
+
+**What the migrations need.** Two contrib extensions, `pg_trgm` and `unaccent`
+(`app-modules/platform/database/migrations/2026_11_05_200000_*`). Both are
+trusted, so the app role can create them wherever it owns the database (staging
+does). Where it cannot (a managed Postgres), an administrator runs this once
+before the deploy, and the migration then passes on `IF NOT EXISTS`:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent;
+```
+
+The same migration creates `public.konventix_unaccent(text)`, an IMMUTABLE
+wrapper around `unaccent` that the indexes need. If `unaccent.rules` is ever
+changed, every index that uses the wrapper has to be rebuilt (`REINDEX`).
+The ten module migrations `2026_11_05_2001…2010` add the GIN indexes: trigram on
+account name, e-mail and username, registrants, attendees (`admission_people`),
+order billing name, organisation and e-mail, and content title and slug; full text on
+content entries, FAQ entries, support messages, programme items, competitions
+and events. They are additive and reversible (`migrate:rollback` drops them,
+the extensions stay).
+
+**How long, and who waits.** `CREATE INDEX` takes a SHARE lock: reads continue,
+writes to *that table* wait until the index is built. Measured here on 100,000
+rows: each trigram index 0.1 to 0.4 s (3 to 6 MB), the content full-text index
+1.2 s on 20,000 entries with 1.5 KB bodies. There is no production data to
+measure; assuming 500,000 users or orders (five times the test) expect a few
+seconds per trigram index and up to 10 s for the content index, so the whole
+set builds in well under a minute and writes to `users` or `orders` stall for
+at most a few seconds at a time. Run the migration in the normal deploy window;
+nothing needs a maintenance page.
+
+**How to tell fuzzy search works.** In the console, search a name with a typo
+("lindkvist" for a "Lindqvist" account, five or more characters): the account
+is found. A four-character term never goes fuzzy, and a term that already
+matches plainly never adds look-alikes. In the database, as a role that can read
+the index statistics:
+
+```sql
+select indexrelname, idx_scan from pg_stat_user_indexes
+where indexrelname like '%\_trgm\_idx' or indexrelname like '%\_fts\_idx'
+order by idx_scan desc;
+```
+
+`idx_scan` rises with searches once the tables are large enough for the
+planner to prefer the index (on a few hundred rows it scans the table, which is
+right). A slow source shows as `incomplete` in the palette's answer and as a
+reported `canceling statement due to statement timeout`; each source is held to
+`SEARCH_STATEMENT_TIMEOUT_MS` (default 2000) with `SET LOCAL`, which PgBouncer's
+transaction mode allows. `SEARCH_WORD_SIMILARITY` (default 0.5) is how much of a
+typed word must be found in a stored name; raise it for stricter matching.
+
 ## Triggering each alert once
 
 Acceptance for #168: every alert fired on purpose and received. Record

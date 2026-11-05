@@ -15,6 +15,7 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\Snippet;
 
 /**
  * Competitions in the console search (#677, D-SRC-06/09): name, read through
@@ -50,6 +51,7 @@ final class CompetitionSearchSource implements SearchSource
             app(ActionDispatcher::class)->as($actor)->query(CompetitionsAdminQuery::class, $request->brandIds),
             $request->term,
             ["{$table}.name", "{$table}.slug"],
+            fullText: ["{$table}.description", "{$table}.rules"],
         )
             ->when($request->eventId !== null, fn ($query) => $query->where("{$table}.event_id", $request->eventId))
             ->orderByDesc("{$table}.starts_at")
@@ -87,6 +89,7 @@ final class CompetitionSearchSource implements SearchSource
                     CompetitionStatus::Cancelled => SearchResult::STATE_DANGER,
                     default => null,
                 },
+                snippet: Snippet::around($competition->description, $request->term) ?? Snippet::around($competition->rules, $request->term),
                 exact: $competition->getKey() === strtolower($request->term) || strcasecmp($competition->slug, $request->term) === 0,
             );
         }

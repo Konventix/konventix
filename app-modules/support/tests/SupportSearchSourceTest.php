@@ -270,3 +270,23 @@ it('returns at most the limit', function (): void {
     expect(supportSearchRows($answer))->toHaveCount(3)
         ->and($answer['groups'][0]['capped'])->toBeTrue();
 });
+
+it('finds words of a message that are not next to each other, with a flat excerpt, and only in requests the person may read', function (): void {
+    [$operator, , $a, $b] = supportSearchSetup();
+    $mine = brandConsoleUser($a, ['platform.access-admin', 'support.view-requests']);
+    $other = User::factory()->create();
+
+    $onA = SupportRequest::factory()->filedOnBrand($a->getKey())->create(['message' => "The voucher of Herr Müller\n\tfailed **twice** at the door."]);
+    SupportRequest::factory()->filedOnBrand($b->getKey())->create(['message' => 'Another voucher failed twice on Beta.']);
+    SupportRequest::factory()->byUser((string) $other->getKey())->create(['message' => 'Somebody else: the voucher failed twice.']);
+
+    $answer = supportSearchJson($mine, 'q='.urlencode('twice voucher'));
+    $rows = supportSearchRows($answer);
+
+    expect(supportSearchIds($answer))->toBe([$onA->getKey()])
+        ->and($rows[0]['snippet'])->toBe('The voucher of Herr Müller failed **twice** at the door.')
+        ->and(supportSearchIds(supportSearchJson($mine, 'q=muller')))->toBe([$onA->getKey()]);
+
+    // The inbox's own list shows exactly the same requests for this person.
+    expect(supportSearchIds(supportSearchJson($mine, 'q=voucher')))->toBe([$onA->getKey()]);
+});

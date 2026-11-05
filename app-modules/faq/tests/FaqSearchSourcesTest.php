@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Faq\Enums\FaqVisibility;
+use Konventix\Faq\Enums\Permission as FaqPermission;
 use Konventix\Faq\Models\FaqCategory;
 use Konventix\Faq\Models\FaqEntry;
 use Konventix\Platform\Brands\BrandContext;
@@ -99,11 +101,25 @@ it('finds a question by its text and a category by its name, and shows what the 
     ])->and(DB::table('audit_log_entries')->where('action', 'platform.console-search')->count())->toBe(0);
 });
 
-it('does not search the answer', function (): void {
+it('finds a word that is only in the answer, with a plain excerpt (D-SRC-05)', function (): void {
     [$a, , $operator, $admin] = faqSearchWorld();
-    faqSearchEntry($a, faqSearchCategory($a, 'General'), 'Plain question?', ['answer' => 'Ask the pineapple']);
+    faqSearchEntry($a, faqSearchCategory($a, 'General'), 'Plain question?', ['answer' => "Ask the **pineapple** [guild](https://example.org) at the Weiß desk.\n\n> quoted"]);
 
-    expect(faqSearchRows($admin, $operator, 'faq-entry', 'q=pineapple'))->toBe([]);
+    $row = faqSearchRows($admin, $operator, 'faq-entry', 'q=pineapple')[0];
+
+    expect($row['title'])->toBe('Plain question?')
+        ->and($row['snippet'])->toBe('Ask the pineapple guild at the Weiß desk. quoted')
+        ->and(array_column(faqSearchRows($admin, $operator, 'faq-entry', 'q=weiss'), 'title'))->toBe(['Plain question?'])
+        ->and(array_column(faqSearchRows($admin, $operator, 'faq-entry', 'q=pineap'), 'title'))->toBe(['Plain question?']);
+});
+
+it('keeps a member-only answer behind the same Query as the question', function (): void {
+    [$a, $b, $operator, $admin] = faqSearchWorld();
+    $admin = brandConsoleUser($a, ['platform.access-admin', ...array_map(static fn (FaqPermission $case): string => $case->value, FaqPermission::cases())]);
+    faqSearchEntry($b, faqSearchCategory($b, 'Elsewhere'), 'Other brand?', ['answer' => 'The zebra answer', 'visibility' => FaqVisibility::Members]);
+    faqSearchEntry($a, faqSearchCategory($a, 'Here'), 'This brand?', ['answer' => 'The zebra answer', 'visibility' => FaqVisibility::Members]);
+
+    expect(array_column(faqSearchRows($admin, $operator, 'faq-entry', 'q=zebra'), 'title'))->toBe(['This brand?']);
 });
 
 it('gives a person without the capability no group and no error', function (): void {

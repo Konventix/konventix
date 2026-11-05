@@ -13,6 +13,7 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\Snippet;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Queries\SupportRequestsQuery;
@@ -83,7 +84,7 @@ final class SupportRequestSearchSource implements SearchSource
         }
 
         // The columns the row prints; the context snapshot stays in the database.
-        $rows = LikeTerm::containsOrKey($requests, $request->term, ["{$table}.id", "{$table}.message", "{$table}.external_reference"])
+        $rows = LikeTerm::containsOrKey($requests, $request->term, ["{$table}.id", "{$table}.message", "{$table}.external_reference"], fullText: ["{$table}.message"])
             ->select(["{$table}.id", "{$table}.filed_on_brand_id", "{$table}.user_id", "{$table}.email", "{$table}.categories", "{$table}.state", "{$table}.message", "{$table}.external_reference", "{$table}.created_at"])
             ->orderByDesc("{$table}.created_at")
             ->orderByDesc("{$table}.id")
@@ -128,22 +129,12 @@ final class SupportRequestSearchSource implements SearchSource
     /**
      * A flat excerpt of the message around the first hit, or null when the
      * term matched another column. Plain text only: whitespace and control
-     * characters collapse to single spaces, so nothing the reporter typed can
-     * shape the row.
+     * characters collapse to single spaces and the text is not read as
+     * Markdown, so nothing the reporter typed can shape the row. The hit is
+     * found accent-insensitively, as the match was (`Snippet`).
      */
     private function snippet(string $message, string $term): ?string
     {
-        $flat = trim((string) preg_replace('/[\s\p{C}]+/u', ' ', $message));
-        $at = mb_stripos($flat, $term);
-
-        if ($at === false) {
-            return null;
-        }
-
-        $start = max(0, $at - self::SNIPPET_RADIUS);
-        $length = mb_strlen($term) + 2 * self::SNIPPET_RADIUS;
-        $excerpt = mb_substr($flat, $start, $length);
-
-        return ($start > 0 ? '…' : '').$excerpt.($start + $length < mb_strlen($flat) ? '…' : '');
+        return Snippet::around($message, $term, self::SNIPPET_RADIUS, markdown: false);
     }
 }

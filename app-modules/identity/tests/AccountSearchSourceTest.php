@@ -2,14 +2,24 @@
 
 declare(strict_types=1);
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Queries\AccountsInScopeQuery;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Operators\ConsoleSelection;
+use Konventix\Platform\Search\LikeTerm;
+use Konventix\Platform\Search\SearchPass;
+use Konventix\Platform\Search\SearchRegistry;
+use Konventix\Platform\Search\SearchRequest;
+use Konventix\Platform\Search\SearchResult;
+use Konventix\Platform\Search\SearchSource;
 
 /**
  * Accounts in the console search (#677, D-SRC-06): name, username and e-mail
@@ -181,4 +191,170 @@ it('labels a locked account as the list does', function (): void {
     $row = accountSearchJson($admin, 'q=locked+person')['groups'][0]['results'][0];
 
     expect($row['badge'])->toBe('Account locked')->and($row['badgeState'])->toBe('danger');
+});
+
+// Typo tolerance and accent-insensitive matching (#677, D-SRC-05): fuzzy is a
+// fallback that runs only when the plain pass found nothing, for a term of five
+// characters or more, and never on ids, numbers or addresses.
+it('finds "Lindqvist" by "lindkvist", "Müller" by "muller", "Weiß" by "weiss", and a part of a word', function (): void {
+    [, $admin, $a] = accountSearchSetup();
+    accountSearchMember($a, ['name' => 'Mara Lindqvist']);
+    accountSearchMember($a, ['name' => 'Hans Müller']);
+    accountSearchMember($a, ['name' => 'Eva Weiß']);
+    accountSearchMember($a, ['name' => 'Tom Kowalski']);
+
+    // Random factory addresses may hold a "muller" too: the accent test is that the name is among the hits.
+    expect(accountSearchNames(accountSearchJson($admin, 'q=lindkvist')))->toBe(['Mara Lindqvist'])
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=muller')))->toContain('Hans Müller')
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=MÜLLER')))->toContain('Hans Müller')
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=weiss')))->toContain('Eva Weiß')
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=weiß')))->toContain('Eva Weiß')
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=ndqv')))->toBe(['Mara Lindqvist'])
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=kowalsky')))->toBe(['Tom Kowalski']);
+});
+
+it('does not let a short or a plainly matched term pull in similar people', function (): void {
+    [, $admin, $a] = accountSearchSetup();
+    foreach (['Mara Lindqvist', 'Maria Costa', 'Marc Odin', 'Mira Voss', 'Marek Stein'] as $name) {
+        accountSearchMember($a, ['name' => $name]);
+    }
+
+    // "mara" is found plainly: nothing merely similar joins it.
+    expect(accountSearchNames(accountSearchJson($admin, 'q=mara')))->toBe(['Mara Lindqvist'])
+        // Four characters with no plain hit stay empty: too close to too many names.
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=marx')))->toBe([])
+        // Five or more with no plain hit may be a typo: the nearest name, not every "Mar…".
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=lindqvst')))->toBe(['Mara Lindqvist']);
+});
+
+it('puts exact before prefix before contains before fuzzy', function (): void {
+    [, , $a] = accountSearchSetup();
+    foreach (['Mara Lindkvist', 'Zed Mara Lindqvist', 'Lindqvist Berg', 'Lindqvist'] as $name) {
+        accountSearchMember($a, ['name' => $name]);
+    }
+    DB::select("select set_config('pg_trgm.word_similarity_threshold', '0.5', true)");
+
+    [$plain] = SearchPass::run(false, fn () => User::query()->where(fn ($q) => LikeTerm::addMatches($q, 'lindqvist', ['name']))->pluck('name')->all());
+    [$names] = SearchPass::run(true, fn () => LikeTerm::containsOrKey(User::query(), 'lindqvist', ['name'])->orderBy('name')->pluck('name')->all());
+
+    expect($plain)->toHaveCount(3)
+        ->and($names)->toBe(['Lindqvist', 'Lindqvist Berg', 'Zed Mara Lindqvist', 'Mara Lindkvist']);
+});
+
+it('ranks the plain hits of a search the same way', function (): void {
+    [, $admin, $a] = accountSearchSetup();
+    foreach (['Amara Zed', 'Mara Quill', 'Mara'] as $name) {
+        accountSearchMember($a, ['name' => $name]);
+    }
+
+    expect(accountSearchNames(accountSearchJson($admin, 'q=mara')))->toBe(['Mara', 'Mara Quill', 'Amara Zed']);
+});
+
+it('never goes fuzzy on an id, an e-mail address or a number', function (): void {
+    [, $admin, $a] = accountSearchSetup();
+    $user = accountSearchMember($a, ['name' => 'Anna Schmidt', 'email' => 'anna.schmidt@example.test', 'username' => 'annaschmidt']);
+
+    $id = (string) $user->getKey();
+    $nearId = substr($id, 0, -1).($id[-1] === '0' ? '1' : '0');
+
+    expect(accountSearchNames(accountSearchJson($admin, 'q='.$id)))->toBe(['Anna Schmidt'])
+        ->and(accountSearchNames(accountSearchJson($admin, 'q='.$nearId)))->toBe([])
+        ->and(accountSearchNames(accountSearchJson($admin, 'q='.urlencode('anna.schmitd@example.test'))))->toBe([])
+        ->and(accountSearchNames(accountSearchJson($admin, 'q=annaschmitd')))->toBe([]);
+});
+
+it('treats %, _, quotes and full-text operators as plain characters, without an error', function (): void {
+    [, $admin, $a] = accountSearchSetup();
+    $percent = accountSearchMember($a, ['name' => 'Pat 100% Off']);
+    accountSearchMember($a, ['name' => 'Pat 1000 Off']);
+    $under = accountSearchMember($a, ['name' => 'Kim a_b Lee']);
+    accountSearchMember($a, ['name' => 'Kim aXb Lee']);
+
+    expect(accountSearchNames(accountSearchJson($admin, 'q='.urlencode('100%'))))->toBe(['Pat 100% Off'])
+        ->and(accountSearchNames(accountSearchJson($admin, 'q='.urlencode('a_b'))))->toBe(['Kim a_b Lee']);
+
+    foreach (['%', '_', '"', "'", '\\', "' or 1=1 --", 'foo & bar', 'foo | !bar', '(foo', ':*', '<->', '"unterminated phrase', 'a:b', '@', '%%%%%%', str_repeat('x', 300)] as $term) {
+        $answer = accountSearchJson($admin, 'q='.urlencode($term));
+
+        expect($answer['incomplete'])->toBeFalse("term {$term}");
+    }
+
+    expect([$percent, $under])->toHaveCount(2);
+});
+
+it('runs the same number of queries for one fuzzy hit and for many', function (): void {
+    [, $admin, $a] = accountSearchSetup();
+    accountSearchMember($a, ['name' => 'Mara Lindqvist']);
+
+    $count = function () use ($admin): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        accountSearchJson($admin, 'q=lindkvist');
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    $count();
+    $one = $count();
+
+    foreach (range(1, 8) as $i) {
+        accountSearchMember($a, ['name' => "Person{$i} Lindqvist"]);
+    }
+
+    expect($count())->toBe($one);
+});
+
+it('audits a fuzzy search that returned accounts, and the term is nowhere in the entry', function (): void {
+    [, $admin, $a] = accountSearchSetup();
+    accountSearchMember($a, ['name' => 'Mara Lindqvist']);
+
+    accountSearchJson($admin, 'q=lindkvist');
+
+    $entries = DB::table('audit_log_entries')->where('action', 'platform.console-search')->get();
+    expect($entries)->toHaveCount(1)
+        ->and(json_decode((string) $entries->first()->context, true))->toMatchArray(['result_count' => 1, 'personal_count' => 1])
+        ->and(json_encode(DB::table('audit_log_entries')->get()))->not->toContain('lindkvist');
+});
+
+it('loses only the slow source, not the search, when one runs past the statement timeout', function (): void {
+    config(['platform.search.statement_timeout_ms' => 100]);
+    [, $admin, $a] = accountSearchSetup();
+    accountSearchMember($a, ['name' => 'Mara Lindqvist']);
+
+    app(SearchRegistry::class)->add(new class implements SearchSource
+    {
+        public function module(): string
+        {
+            return 'identity';
+        }
+
+        public function type(): string
+        {
+            return 'slow-fixture';
+        }
+
+        public function query(): string
+        {
+            return AccountsInScopeQuery::class;
+        }
+
+        public function results(Actor $actor, SearchRequest $request): array
+        {
+            DB::select('select pg_sleep(2)');
+
+            return [new SearchResult('1', 'slow-fixture', 'Slow', 'never', '/never')];
+        }
+    });
+    Exceptions::fake();
+
+    $answer = accountSearchJson($admin, 'q=lindqvist');
+
+    expect($answer['incomplete'])->toBeTrue()
+        ->and(array_column($answer['groups'], 'type'))->toBe(['account'])
+        ->and(accountSearchNames($answer))->toBe(['Mara Lindqvist']);
+    Exceptions::assertReported(QueryException::class);
+
+    // The settings were put back, nothing leaks into the rest of the transaction.
+    expect(DB::selectOne("select current_setting('statement_timeout') as t")->t)->not->toBe('100ms');
 });

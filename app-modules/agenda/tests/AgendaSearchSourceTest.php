@@ -116,12 +116,15 @@ it('finds an item by title or speaker and shows its event, track and speaker', f
     ])->and(DB::table('audit_log_entries')->where('action', 'platform.console-search')->count())->toBe(0);
 });
 
-it('does not search the description', function (): void {
+it('finds a word that is only in the description, with a plain excerpt (D-SRC-05)', function (): void {
     [$a, , $operator, $admin] = agendaSearchWorld();
     $eventId = agendaSearchEvent($a, 'Summer LAN');
-    agendaSearchItem($a, $eventId, 'Opening', ['description' => 'Bring a pineapple']);
+    agendaSearchItem($a, $eventId, 'Opening', ['description' => 'Bring a *pineapple* to the stage']);
 
-    expect(agendaSearchRows(agendaSearchJson($admin, $operator->admin_host, 'q=pineapple')))->toBe([]);
+    $row = agendaSearchRows(agendaSearchJson($admin, $operator->admin_host, 'q=pineapple'))[0];
+
+    expect($row['title'])->toBe('Opening')
+        ->and($row['snippet'])->toBe('Bring a pineapple to the stage');
 });
 
 it('gives a person without the capability no group and no error', function (): void {

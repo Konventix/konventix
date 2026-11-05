@@ -14,6 +14,7 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\Snippet;
 
 /**
  * FAQ questions in the console search (#677, D-SRC-09): the question, read
@@ -50,6 +51,7 @@ final class FaqEntrySearchSource implements SearchSource
             app(ActionDispatcher::class)->as($actor)->query(FaqEntriesQuery::class, $request->brandIds),
             $request->term,
             ["{$table}.question"],
+            fullText: ["{$table}.question", "{$table}.answer"],
         )
             ->orderBy("{$table}.question")
             ->orderBy("{$table}.id")
@@ -84,6 +86,7 @@ final class FaqEntrySearchSource implements SearchSource
                 ])),
                 badge: $published ? __('Published') : __('Draft'),
                 badgeState: $published ? SearchResult::STATE_OK : null,
+                snippet: Snippet::around($entry->answer, $request->term),
                 exact: $entry->getKey() === strtolower($request->term),
             );
         }

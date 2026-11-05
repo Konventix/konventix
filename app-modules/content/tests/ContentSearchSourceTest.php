@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Content\Enums\ContentType;
+use Konventix\Content\Enums\Permission as ContentPermission;
 use Konventix\Content\Models\ContentEntry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
@@ -73,12 +74,41 @@ it('finds an entry by title or slug and shows its slug, type and state', functio
     ])->and(DB::table('audit_log_entries')->where('action', 'platform.console-search')->count())->toBe(0);
 });
 
-it('does not search the body or the teaser', function (): void {
+it('finds a word that is only in the body or the teaser, with a plain excerpt (D-SRC-05)', function (): void {
     [$a, , $operator, $admin] = contentSearchWorld();
-    contentSearchEntry($a, 'Plain title', ['body' => 'Mentions a pineapple', 'teaser' => 'A mango teaser']);
+    contentSearchEntry($a, 'Plain title', [
+        'body' => "# Heading\n\nBring **a pineapple** and a [map](https://example.org/x) for the <b>Müller</b> stand.\n\n- list item",
+        'teaser' => 'A mango teaser',
+    ]);
 
-    expect(contentSearchRows($admin, $operator, 'q=pineapple'))->toBe([])
-        ->and(contentSearchRows($admin, $operator, 'q=mango'))->toBe([]);
+    $row = contentSearchRows($admin, $operator, 'q=pineapple')[0];
+
+    expect($row['title'])->toBe('Plain title')
+        ->and($row['snippet'])->toContain('Bring a pineapple and a map for the Müller stand.')
+        ->and($row['snippet'])->not->toMatch('/[*#<>\[\]]|https?:/')
+        ->and(contentSearchRows($admin, $operator, 'q=mango')[0]['snippet'])->toBe('A mango teaser')
+        // A half-typed last word still matches, an accent is not required.
+        ->and(array_column(contentSearchRows($admin, $operator, 'q=pinea'), 'title'))->toBe(['Plain title'])
+        ->and(array_column(contentSearchRows($admin, $operator, 'q=muller'), 'title'))->toBe(['Plain title']);
+});
+
+it('shows a body match exactly where the list shows the entry, and nowhere else', function (): void {
+    [$a, $b, $operator, $admin] = contentSearchWorld();
+    contentSearchEntry($a, 'Mine', ['body' => 'The secret zebra plan.']);
+    contentSearchEntry($b, 'Not mine', ['body' => 'The secret zebra plan.']);
+
+    // Brand B is outside a brand-level person's reach: its body leaks nothing.
+    $brandLevel = brandConsoleUser($a, ['platform.access-admin', ...array_map(static fn (ContentPermission $case): string => $case->value, ContentPermission::cases())]);
+
+    expect(array_column(contentSearchRows($brandLevel, $operator, 'q=zebra'), 'title'))->toBe(['Mine'])
+        ->and(array_column(contentSearchRows($admin, $operator, 'q=zebra'), 'title'))->toEqualCanonicalizing(['Mine', 'Not mine']);
+});
+
+it('offers a body match to nobody who may not search content at all', function (): void {
+    [$a, , $operator, $nobody] = contentSearchWorld(['platform.access-admin']);
+    contentSearchEntry($a, 'Hidden', ['body' => 'The secret zebra plan.']);
+
+    expect(contentSearchRows($nobody, $operator, 'q=zebra'))->toBe([]);
 });
 
 it('gives a person without the capability no group and no error', function (): void {
@@ -165,4 +195,21 @@ it('answers with the same number of queries for one hit and for many', function 
 
     expect(contentSearchRows($admin, $operator, 'q=budget'))->toHaveCount(6)
         ->and($count())->toBe($few);
+});
+
+it('answers any term, whatever syntax it carries, without an error and as plain characters', function (): void {
+    [$a, , $operator, $admin] = contentSearchWorld();
+    contentSearchEntry($a, 'Save 100% today snake_case', ['body' => 'Spend the time with names & other tricks.']);
+    contentSearchEntry($a, 'Save 1000 today snakeXcase', ['body' => 'Spend the time well.']);
+
+    // Symbols are literal and only the title and slug are read for them; words reach the body.
+    expect(array_column(contentSearchRows($admin, $operator, 'q='.urlencode('100%')), 'title'))->toBe(['Save 100% today snake_case'])
+        ->and(array_column(contentSearchRows($admin, $operator, 'q='.urlencode('e_c')), 'title'))->toBe(['Save 100% today snake_case'])
+        ->and(array_column(contentSearchRows($admin, $operator, 'q='.urlencode('"time with"')), 'title'))->toBe(['Save 100% today snake_case'])
+        ->and(array_column(contentSearchRows($admin, $operator, 'q='.urlencode('time -with')), 'title'))->toBe(['Save 1000 today snakeXcase']);
+
+    foreach (['foo & bar', 'foo | !bar', '(foo', 'foo)', ':*', 'foo:*', '<->', "'", '"', '"open', '\\', "' or 1=1 --", '-', 'or', '& |', '!!!', '%', '_', 'a:b c:d'] as $term) {
+        test()->actingAs($admin)->getJson("http://{$operator->admin_host}/admin/search/results?q=".urlencode($term))->assertOk()->assertJsonPath('incomplete', false);
+        app()->forgetScopedInstances();
+    }
 });

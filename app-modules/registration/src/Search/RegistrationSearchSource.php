@@ -12,8 +12,10 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\SearchSql;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Lookups\RegistrantDirectory;
+use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Queries\RegistrationsQuery;
@@ -51,16 +53,15 @@ final class RegistrationSearchSource implements SearchSource
     {
         $filters = $request->eventId === null ? [] : ['event' => $request->eventId];
         $term = $request->term;
-        $username = ltrim($term, '@');
+        $registrantTable = (new Registrant)->getTable();
 
-        $rows = app(ActionDispatcher::class)->as($actor)
-            ->query(RegistrationsQuery::class, $request->brandIds, $filters)
-            ->where(function (Builder $inner) use ($term, $username): void {
-                $inner->where(fn (Builder $matching) => MatchesRegistrations::apply(
-                    $matching,
-                    '%'.LikeTerm::escape($term).'%',
-                    '%'.LikeTerm::escape($username).'%',
-                ));
+        // The registrant's name sits in a read model: ranked through a subselect.
+        $ranked = [...MatchesRegistrations::RANKED, new SearchSql("(select display_name from {$registrantTable} where {$registrantTable}.id = registrations.registrant_user_id)")];
+
+        $rows = LikeTerm::rank(app(ActionDispatcher::class)->as($actor)
+            ->query(RegistrationsQuery::class, $request->brandIds, $filters), $term, $ranked)
+            ->where(function (Builder $inner) use ($term): void {
+                $inner->where(fn (Builder $matching) => MatchesRegistrations::forTerm($matching, $term));
 
                 if (Str::isUlid($term)) {
                     $inner->orWhereKey(Str::lower($term));

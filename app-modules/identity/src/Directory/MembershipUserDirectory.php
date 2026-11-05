@@ -7,6 +7,7 @@ namespace Konventix\Identity\Directory;
 use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Users\UserDirectory;
 
 /**
@@ -25,18 +26,18 @@ final class MembershipUserDirectory implements UserDirectory
             return [];
         }
 
-        $pattern = $this->likePattern($term);
-        $usernamePattern = $this->likePattern(str_starts_with($term, '@') ? substr($term, 1) : $term);
+        $username = str_starts_with($term, '@') ? substr($term, 1) : $term;
 
         return array_values(User::query()
             ->when($brandIds !== null, fn ($query) => $query->whereIn(
                 'id',
                 BrandMembership::withoutBrandScope()->whereIn('brand_id', $brandIds)->select('user_id'),
             ))
-            ->where(function ($inner) use ($pattern, $usernamePattern): void {
-                $inner->where('name', 'ilike', $pattern)
-                    ->orWhere('email', 'ilike', $pattern)
-                    ->orWhere('username', 'ilike', $usernamePattern);
+            // Accent-insensitive, served by the users trigram indexes, and a
+            // typo in the name is found in the fuzzy pass of a console search.
+            ->where(function ($inner) use ($term, $username): void {
+                LikeTerm::addMatches($inner, $term, ['name', 'email']);
+                LikeTerm::addMatches($inner, $username, ['username']);
             })
             ->orderBy('name')
             ->orderBy('id')
@@ -49,11 +50,6 @@ final class MembershipUserDirectory implements UserDirectory
                 'username' => (string) $user->username,
             ])
             ->all());
-    }
-
-    private function likePattern(string $term): string
-    {
-        return '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
     }
 
     public function namesFor(array $ids, ?array $brandIds = null): array

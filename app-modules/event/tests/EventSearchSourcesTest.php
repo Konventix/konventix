@@ -182,3 +182,15 @@ it('opens the event page a result links to', function (): void {
 
     test()->actingAs($admin)->get('http://admin.eventsadmin.test'.$row['url'])->assertOk();
 });
+
+it('finds an event by a word in its description, with a plain excerpt, and by no near-miss slug', function (): void {
+    [, $admin, $a] = eventSearchSetup();
+    eventSearchIn($a, 'Summer LAN', ['slug' => 'zz-9k3r-2026', 'description' => "Bring your **own** headset and a [map](https://example.org).\n\nParking at the Müller hall."]);
+
+    $rows = eventSearchJson($admin, 'q=headset')['groups'][0]['results'];
+
+    expect(array_column($rows, 'title'))->toBe(['Summer LAN'])
+        ->and($rows[0]['snippet'])->toBe('Bring your own headset and a map. Parking at the Müller hall.')
+        ->and(eventSearchTitles(eventSearchJson($admin, 'q=muller'), 'event'))->toBe(['Summer LAN'])
+        ->and(eventSearchTitles(eventSearchJson($admin, 'q=zz-9k3r-2027'), 'event'))->toBe([]);
+});

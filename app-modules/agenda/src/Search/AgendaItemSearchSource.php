@@ -15,6 +15,7 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\Snippet;
 
 /**
  * Programme items in the console search (#677, D-SRC-09): title and speaker,
@@ -54,6 +55,7 @@ final class AgendaItemSearchSource implements SearchSource
             $dispatcher->query(BrandAgendaItemsQuery::class, $request->brandIds),
             $request->term,
             ["{$table}.title", "{$table}.speaker"],
+            fullText: ["{$table}.title", "{$table}.description"],
         )
             ->when($request->eventId !== null, fn ($query) => $query->where("{$table}.event_id", $request->eventId))
             ->orderByRaw('coalesce(agenda_items.starts_at, agenda_items.ends_at) desc nulls last')
@@ -99,6 +101,7 @@ final class AgendaItemSearchSource implements SearchSource
                     ItemState::Cancelled => SearchResult::STATE_DANGER,
                     ItemState::Draft => null,
                 },
+                snippet: Snippet::around($item->description, $request->term),
                 exact: $item->getKey() === strtolower($request->term),
             );
         }

@@ -16,6 +16,7 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\Snippet;
 
 /**
  * Content entries in the console search (#677, D-SRC-09): title and slug, as
@@ -56,6 +57,7 @@ final class ContentEntrySearchSource implements SearchSource
             $dispatcher->query(EntriesQuery::class, $request->brandIds),
             $request->term,
             ["{$table}.title", "{$table}.slug"],
+            fullText: ["{$table}.title", "{$table}.teaser", "{$table}.body"],
         )
             ->orderByDesc("{$table}.updated_at")
             ->orderBy("{$table}.id")
@@ -85,6 +87,7 @@ final class ContentEntrySearchSource implements SearchSource
                     PublicationState::Published => SearchResult::STATE_OK,
                     default => null,
                 },
+                snippet: Snippet::around($entry->body, $request->term) ?? Snippet::around($entry->teaser, $request->term),
                 exact: $entry->getKey() === strtolower($request->term) || strcasecmp($entry->slug, $request->term) === 0,
             );
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Registration\Search;
 
 use Illuminate\Database\Eloquent\Builder;
+use Konventix\Platform\Search\LikeTerm;
 use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
 
@@ -37,4 +38,31 @@ final class MatchesRegistrations
                     ->select('id'));
         });
     }
+
+    /**
+     * The same columns for a plain term (the console search): `LikeTerm`
+     * escapes it, matches without regard to accents and, in the fuzzy pass,
+     * also finds similar names (not addresses).
+     *
+     * @param  Builder<Registration>  $query
+     * @return Builder<Registration>
+     */
+    public static function forTerm(Builder $query, string $term): Builder
+    {
+        $username = ltrim($term, '@');
+
+        return $query->where(function ($inner) use ($term, $username): void {
+            LikeTerm::addMatches($inner, $term, ['organization_name', 'billing_recipient_name', 'billing_email']);
+
+            $inner->orWhereIn('registrant_user_id', Registrant::query()
+                ->where(function ($person) use ($term, $username): void {
+                    LikeTerm::addMatches($person, $term, ['display_name', 'email']);
+                    LikeTerm::addMatches($person, $username, ['username']);
+                })
+                ->select('id'));
+        });
+    }
+
+    /** The columns `forTerm()` ranks by; the registrant's name sits behind a subquery and is left out. */
+    public const array RANKED = ['organization_name', 'billing_recipient_name', 'billing_email'];
 }

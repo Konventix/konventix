@@ -71,6 +71,13 @@ oder Nummer steht als **Genauer Treffer** ganz oben. Mit den Pfeiltasten
 wählst du, mit **Enter** öffnest du, mit **Esc** schließt du; der Fokus kehrt
 dorthin zurück, wo du warst. Auf dem Handy füllt die Palette den Bildschirm.
 
+Die Suche verzeiht Tippfehler und Akzente: „muller“ findet „Müller“, „weiss“
+findet „Weiß“, und ein etwas anders geschriebener Name („Lindkvist“ für
+„Lindqvist“) wird gefunden, wenn nichts genau passt. Sie liest auch die langen
+Texte (Neuigkeiten, Antworten, Beschreibungen, Regeln, Supportnachrichten)
+Wort für Wort und zeigt die Stelle, an der sie deine Wörter gefunden hat.
+Kennungen und Nummern müssen genau stimmen.
+
 **Wo gesucht wird:** in allem, was du sehen darfst. Eine Person auf
 Betreiberebene durchsucht alle Brands des Betreibers, eine Person mit Rollen auf
 einzelnen Brands nur die oben gewählte Brand. **Suchen in** schränkt das auf die

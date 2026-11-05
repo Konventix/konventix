@@ -72,19 +72,27 @@ final class OrderSearchSource implements SearchSource
             ->where('invoice_number', 'ilike', $pattern)
             ->select('order_id');
 
-        $rows = $dispatcher->query(OrdersQuery::class, $request->brandIds)
+        // The billing fields of a `json` column: accent-insensitive, and the
+        // two names (not the address) may match by similarity (LikeTerm).
+        $billing = ['orders.billing_party->recipientName', 'orders.billing_party->organizationName', 'orders.billing_party->email'];
+
+        $rows = LikeTerm::rank($dispatcher->query(OrdersQuery::class, $request->brandIds), $term, $billing)
             ->where('orders.status', '!=', OrderStatus::Abandoned)
             ->when($request->eventId !== null, fn (Builder $query) => $query->where('orders.event_id', $request->eventId))
-            ->where(function (Builder $inner) use ($invoices, $pattern, $term, $personIds): void {
-                $inner->where('orders.settles_id', 'ilike', $pattern)
-                    ->orWhereIn('orders.id', $invoices)
-                    ->orWhere('orders.billing_party->recipientName', 'ilike', $pattern)
-                    ->orWhere('orders.billing_party->organizationName', 'ilike', $pattern)
-                    ->orWhere('orders.billing_party->email', 'ilike', $pattern)
+            ->where(function (Builder $inner) use ($invoices, $pattern, $term, $personIds, $billing): void {
+                $inner->orWhereIn('orders.id', $invoices);
+
+                if (LikeTerm::couldBeKeyFragment($term)) {
+                    $inner->orWhere('orders.settles_id', 'ilike', $pattern);
+                }
+
+                LikeTerm::addMatches($inner, $term, $billing);
+
+                $inner
                     ->when($personIds !== [], fn (Builder $people) => $people->orWhereIn('orders.payer_user_id', $personIds))
                     // The printed reference is the tail of the id; a whole id
                     // is a ULID typed or pasted from a URL.
-                    ->when(preg_match('/^[0-9a-z]{8}$/i', $term) === 1, fn (Builder $reference) => $reference->orWhere('orders.id', 'ilike', '%'.$term))
+                    ->when(preg_match('/^[0-9a-hjkmnp-tv-z]{8}$/i', $term) === 1, fn (Builder $reference) => $reference->orWhere('orders.id', 'ilike', '%'.$term))
                     ->when(Str::isUlid($term), fn (Builder $key) => $key->orWhere('orders.id', Str::lower($term)));
             })
             ->orderByDesc('orders.created_at')

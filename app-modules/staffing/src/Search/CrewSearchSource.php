@@ -58,8 +58,11 @@ final class CrewSearchSource implements SearchSource
         $people = StafferProfile::query()
             ->select("{$profiles}.id")
             ->where(function (Builder $inner) use ($request, $username, $profiles): void {
-                $inner->where(fn (Builder $named) => LikeTerm::contains($named, $request->term, ["{$profiles}.display_name"]))
-                    ->when($username !== '', fn (Builder $query) => $query->orWhere("{$profiles}.username", 'ilike', '%'.LikeTerm::escape($username).'%'));
+                LikeTerm::addMatches($inner, $request->term, ["{$profiles}.display_name"]);
+
+                if ($username !== '') {
+                    LikeTerm::addMatches($inner, $username, ["{$profiles}.username"]);
+                }
             });
 
         $rows = $dispatcher->query(CrewMembersQuery::class, $request->brandIds)

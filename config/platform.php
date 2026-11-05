@@ -60,4 +60,23 @@ return [
         'unattached_upload_days' => (int) env('UNATTACHED_UPLOAD_DAYS', 7),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Console search
+    |--------------------------------------------------------------------------
+    |
+    | `statement_timeout_ms` bounds each pass of each search source with
+    | SET LOCAL, so one slow source loses its own group and not the search
+    | (#677, ADR-0099). `word_similarity` is `pg_trgm.word_similarity_threshold`
+    | for the fuzzy pass: how much of a typed word must be found in a stored
+    | value. Both are set per transaction, never per session: the app connects
+    | through PgBouncer in transaction mode.
+    |
+    */
+
+    'search' => [
+        'statement_timeout_ms' => (int) env('SEARCH_STATEMENT_TIMEOUT_MS', 2000),
+        'word_similarity' => (float) env('SEARCH_WORD_SIMILARITY', 0.5),
+    ],
+
 ];

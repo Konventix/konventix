@@ -75,17 +75,21 @@ final class AttendeeSearchQuery implements Query
             return $query;
         }
 
-        $pattern = '%'.LikeTerm::escape($term).'%';
         $fragment = TicketReference::searchFragment($term);
 
-        return $query->where(function (Builder $inner) use ($pattern, $fragment): void {
-            foreach (AttendeeListQuery::SEARCH_COLUMNS as $column) {
-                $inner->orWhere($column, 'ilike', $pattern);
-            }
+        // Accent-insensitive, and the holder's and buyer's names may match by
+        // similarity in the fuzzy pass (LikeTerm); the reference and ids never.
+        $query->where(function (Builder $inner) use ($term, $fragment): void {
+            LikeTerm::addMatches($inner, $term, AttendeeListQuery::SEARCH_COLUMNS);
 
             if ($fragment !== '') {
                 $inner->orWhere('admissions.id', 'ilike', '%'.LikeTerm::escape($fragment).'%');
             }
         });
+
+        return LikeTerm::rank($query, $term, [
+            'holder.display_name', 'buyer.display_name', 'holder.username', 'buyer.username',
+            'holder.email', 'buyer.email', 'summary.type_name',
+        ]);
     }
 }

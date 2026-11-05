@@ -233,3 +233,17 @@ it('answers with the same number of queries for one hit and for many', function 
     expect(competitionSearchRows(competitionSearchJson($admin, 'q=budget'), 'competition'))->toHaveCount(6)
         ->and($count())->toBe($few);
 });
+
+it('finds a competition by a word in its description or rules, with a plain excerpt', function (): void {
+    [$a] = competitionSearchBrands();
+    $eventId = competitionConsoleEvent($a, 'Summer LAN');
+    [, $admin] = competitionOperator();
+    competitionSearchCompetition($a, $eventId, 'Quake Cup', ['description' => 'A *friendly* bracket', 'rules' => 'No overtime. Bring your own Gamepad.']);
+
+    $rows = competitionSearchRows(competitionSearchJson($admin, 'q=gamepad'), 'competition');
+
+    expect(array_column($rows, 'title'))->toBe(['Quake Cup'])
+        ->and($rows[0]['snippet'])->toBe('No overtime. Bring your own Gamepad.')
+        ->and(competitionSearchTitles(competitionSearchJson($admin, 'q=friendly'), 'competition'))->toBe(['Quake Cup'])
+        ->and(competitionSearchRows(competitionSearchJson($admin, 'q=friendly'), 'competition')[0]['snippet'])->toBe('A friendly bracket');
+});

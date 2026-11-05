@@ -14,6 +14,7 @@ use Konventix\Platform\Search\LikeTerm;
 use Konventix\Platform\Search\SearchRequest;
 use Konventix\Platform\Search\SearchResult;
 use Konventix\Platform\Search\SearchSource;
+use Konventix\Platform\Search\Snippet;
 
 /**
  * Events in the console search (#677): name and slug, read through the same
@@ -45,7 +46,7 @@ final class EventSearchSource implements SearchSource
         $events = app(ActionDispatcher::class)->as($actor)->query(EventsAdminQuery::class, $request->brandIds);
         $table = (new Event)->getTable();
 
-        $rows = LikeTerm::containsOrKey($events, $request->term, ["{$table}.name", "{$table}.slug"])
+        $rows = LikeTerm::containsOrKey($events, $request->term, ["{$table}.name", "{$table}.slug"], fullText: ["{$table}.description"])
             ->when($request->eventId !== null, fn ($query) => $query->whereKey($request->eventId))
             ->orderByDesc("{$table}.starts_at")
             ->limit($request->limit)
@@ -72,6 +73,7 @@ final class EventSearchSource implements SearchSource
                     EventLifecycleState::Cancelled => SearchResult::STATE_DANGER,
                     default => null,
                 },
+                snippet: Snippet::around($event->description, $request->term),
                 exact: $event->getKey() === strtolower($request->term) || strcasecmp($event->slug, $request->term) === 0,
             );
         }

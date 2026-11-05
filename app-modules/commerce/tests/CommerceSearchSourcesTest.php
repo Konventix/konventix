@@ -101,7 +101,7 @@ it('finds an order by what it settles, the billing party and the payer, and show
     [$admin, $a] = comSearchSetup();
     $anna = comSearchOrder($a, 'Anna Beispiel', ['status' => OrderStatus::Paid, 'paid_at' => now()], 'anna@beispiel.example', 'Beispiel GmbH');
     $erika = comSearchOrder($a, 'Erika Musterfrau', [], 'erika@musterfrau.example');
-    $settled = comSearchOrder($a, 'Settled Person', ['settles_id' => '01SETTLEDREGISTRATIONID00']);
+    $settled = comSearchOrder($a, 'Settled Person', ['settles_id' => '01SETT3DR3G5TRAT3KN4HJKMNP']);
     app(BrandContext::class)->set($a);
     $kid = User::factory()->create(['name' => 'Kasse Kind', 'username' => 'kassenkind']);
     BrandMembership::factory()->create(['brand_id' => $a->getKey(), 'user_id' => $kid->getKey()]);
@@ -112,7 +112,7 @@ it('finds an order by what it settles, the billing party and the payer, and show
         'anna@beispiel' => $anna,
         'beispiel gmbh' => $anna,
         'musterfrau' => $erika,
-        'SETTLEDREGISTRATION' => $settled,
+        'SETT3DR3G5TRAT' => $settled,
         'kassenkind' => $kids,
         'Kasse Kind' => $kids,
     ] as $term => $expected) {
@@ -183,9 +183,9 @@ it('leaves abandoned checkouts out, as the Orders page does by default', functio
 
 it('shows an order whose billing party is missing by its reference', function (): void {
     [$admin, $a] = comSearchSetup();
-    $order = comSearchOrder($a, null, ['settles_id' => '01NOPARTYREGISTRATION0000']);
+    $order = comSearchOrder($a, null, ['settles_id' => '01NPARTYK3GSTRATNK0000000']);
 
-    $row = comSearchRows(comSearchJson($admin, 'q=noparty'), 'order')[0];
+    $row = comSearchRows(comSearchJson($admin, 'q=nparty'), 'order')[0];
 
     expect($row['title'])->toBe(SettlementInstructions::orderReference($order));
 });
@@ -412,4 +412,22 @@ it('runs the same number of queries for one hit and for many, and honours the li
     expect($count())->toBe($one)
         ->and(comSearchRows(comSearchJson($admin, 'q=bulk&limit=2'), 'order'))->toHaveCount(2)
         ->and(comSearchRows(comSearchJson($admin, 'q=bulk&limit=2'), 'coupon-code'))->toHaveCount(2);
+});
+
+it('finds an order by a billing name without regard to accents, and by a typo, but never by a near-miss number', function (): void {
+    [$admin, $a] = comSearchSetup();
+    $muller = comSearchOrder($a, 'Hans Müller', [], 'hans@mueller.example', 'Müller & Söhne GmbH');
+    $weiss = comSearchOrder($a, 'Eva Weiß');
+    $lindqvist = comSearchOrder($a, 'Mara Lindqvist');
+    comSearchInvoice($muller, 'RE-2026-00042');
+
+    expect(comSearchIds(comSearchJson($admin, 'q=muller'), 'order'))->toBe([$muller->id])
+        ->and(comSearchIds(comSearchJson($admin, 'q=soehne'), 'order'))->toBe([])
+        ->and(comSearchIds(comSearchJson($admin, 'q=s%C3%B6hne'), 'order'))->toBe([$muller->id])
+        ->and(comSearchIds(comSearchJson($admin, 'q=weiss'), 'order'))->toBe([$weiss->id])
+        ->and(comSearchIds(comSearchJson($admin, 'q=lindkvist'), 'order'))->toBe([$lindqvist->id])
+        // A number one digit off is not a match, however close it looks.
+        ->and(comSearchIds(comSearchJson($admin, 'q='.urlencode('RE-2026-00043')), 'order'))->toBe([])
+        ->and(comSearchRows(comSearchJson($admin, 'q='.urlencode('RE-2026-00043')), 'invoice'))->toBe([])
+        ->and(comSearchIds(comSearchJson($admin, 'q='.strtolower(substr($muller->id, 0, -1)).'z'), 'order'))->toBe([]);
 });

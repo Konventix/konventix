@@ -69,6 +69,12 @@ an id or number sits on top as the **Exact match**. Use the arrow keys to move,
 **Enter** to open and **Esc** to close; focus goes back to where you were. On a
 phone the palette fills the screen.
 
+The search forgives typos and accents: "muller" finds "Müller", "weiss" finds
+"Weiß", and a name that is spelled a little differently ("Lindkvist" for
+"Lindqvist") is found when nothing matches exactly. It also reads the long texts
+(news, answers, descriptions, rules, support messages) word by word and shows the
+passage where it found your words. Ids and numbers must be typed right.
+
 **Where it searches:** everything you may see. An operator-level person searches
 all brands of the operator, a person with roles on single brands only the brand
 selected in the top bar. **Search in** narrows that to the selected brand or the

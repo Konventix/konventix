@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Search;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
@@ -67,11 +68,21 @@ final class AccountSearchSource implements SearchSource
         $username = ltrim($request->term, '@');
         $table = (new User)->getTable();
 
-        $rows = $accounts
-            ->where(function (Builder $inner) use ($request, $username, $table): void {
-                $inner->where(fn (Builder $named) => LikeTerm::containsOrKey($named, $request->term, ["{$table}.name", "{$table}.email"]))
-                    ->when($username !== '', fn (Builder $query) => $query->orWhere("{$table}.username", 'ilike', '%'.LikeTerm::escape($username).'%'));
-            })
+        $matching = ["{$table}.name", "{$table}.email"];
+
+        // Accent-insensitive, with a fuzzy second pass on the name only
+        // (LikeTerm); the best matches first, then by name.
+        $rows = LikeTerm::rank($accounts->where(function (Builder $inner) use ($request, $username, $table, $matching): void {
+            LikeTerm::addMatches($inner, $request->term, $matching);
+
+            if (Str::isUlid($request->term)) {
+                $inner->orWhereKey(Str::lower($request->term));
+            }
+
+            if ($username !== '') {
+                LikeTerm::addMatches($inner, $username, ["{$table}.username"]);
+            }
+        }), $request->term, $matching)
             ->orderBy("{$table}.name")
             ->limit($request->limit)
             ->get();

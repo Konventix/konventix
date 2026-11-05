@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Search;
 
+use Closure;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -22,10 +24,30 @@ use Throwable;
  * inside a failure guard: one that throws is reported, loses its own group and
  * marks the answer `incomplete`; the other groups stay.
  *
+ * **Bounded and in two passes (D-SRC-05).** Each pass of a source runs in its
+ * own transaction with `SET LOCAL statement_timeout`, so a slow source fails
+ * into the guard above and loses its group, not the search. `SET LOCAL` is
+ * what PgBouncer's transaction pooling allows; a session `SET` would leak into
+ * the next client of that server connection. The plain pass runs first. Only
+ * when it returned too few rows, the term is long enough to be a typo of
+ * something, and the source has name-like columns (`SearchPass`), the source
+ * runs once more with similarity on; that pass returns the plain hits too,
+ * ranked first (`LikeTerm::rank`), so its rows replace the first pass's.
+ *
  * A singleton holding boot-time registrations only.
  */
 final class SearchRegistry
 {
+    /**
+     * Fewer plain rows than this and a source may look for similar values.
+     * Measured on a name corpus: one plain hit is what the person typed,
+     * adding "similar" people to it is noise ("mara" must not pull in "Maria").
+     */
+    public const int FUZZY_BELOW = 1;
+
+    /** Shorter terms are too close to too many words to be a typo of one. */
+    public const int FUZZY_MIN_LENGTH = 5;
+
     /** @var array<string, SearchSource> keyed by type */
     private array $sources = [];
 
@@ -77,17 +99,43 @@ final class SearchRegistry
      */
     public function search(Actor $actor, SearchRequest $request, array $types = []): SearchOutcome
     {
+        $plan = $this->sourcesFor($actor, $request->brandIds, $types);
+
+        if ($plan === []) {
+            return new SearchOutcome([], false);
+        }
+
+        return $this->bounded(fn (): SearchOutcome => $this->searchAll($actor, $plan, $request));
+    }
+
+    /**
+     * @param  list<array{source: SearchSource, brandIds: list<string>}>  $plan
+     */
+    private function searchAll(Actor $actor, array $plan, SearchRequest $request): SearchOutcome
+    {
         $groups = [];
         $incomplete = false;
 
-        foreach ($this->sourcesFor($actor, $request->brandIds, $types) as ['source' => $source, 'brandIds' => $brands]) {
+        foreach ($plan as ['source' => $source, 'brandIds' => $brands]) {
+            $narrowed = $request->withBrands($brands);
+
             try {
-                $rows = $source->results($actor, $request->withBrands($brands));
+                [$rows, $canBeFuzzy] = $this->run($source, $actor, $narrowed, false);
             } catch (Throwable $e) {
                 report($e);
                 $incomplete = true;
 
                 continue;
+            }
+
+            if ($canBeFuzzy && count($rows) < self::FUZZY_BELOW && mb_strlen($request->term) >= self::FUZZY_MIN_LENGTH) {
+                try {
+                    [$rows] = $this->run($source, $actor, $narrowed, true);
+                } catch (Throwable $e) {
+                    // The plain answer stands; the group is only incomplete.
+                    report($e);
+                    $incomplete = true;
+                }
             }
 
             $capped = count($rows) >= $request->limit;
@@ -102,6 +150,57 @@ final class SearchRegistry
         }
 
         return new SearchOutcome($groups, $incomplete);
+    }
+
+    /**
+     * One pass of one source, in its own savepoint: a statement that times out
+     * aborts a Postgres transaction, and rolling back to the savepoint lets the
+     * next source go on.
+     *
+     * @return array{0: list<SearchResult>, 1: bool} the rows, and whether a fuzzy pass could add to them
+     */
+    private function run(SearchSource $source, Actor $actor, SearchRequest $request, bool $fuzzy): array
+    {
+        return DB::transaction(fn (): array => SearchPass::run($fuzzy, fn (): array => $source->results($actor, $request)));
+    }
+
+    /**
+     * Opens the one transaction a search runs in and bounds its statements
+     * with `SET LOCAL`: PgBouncer in transaction mode (the app's pooler) hands
+     * the server connection to someone else at commit, so nothing set here
+     * outlives the search. Inside a caller's transaction (tests) the settings
+     * are put back by hand instead.
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $search
+     * @return T
+     */
+    private function bounded(Closure $search): mixed
+    {
+        $nested = DB::transactionLevel() > 0;
+
+        return DB::transaction(function () use ($search, $nested): mixed {
+            /** @var object{timeout: string, similarity: string}|null $before */
+            $before = $nested
+                ? DB::selectOne("select current_setting('statement_timeout') as timeout, coalesce(current_setting('pg_trgm.word_similarity_threshold', true), '0.6') as similarity")
+                : null;
+
+            $this->bound((string) config('platform.search.statement_timeout_ms', 2000).'ms', (string) config('platform.search.word_similarity', 0.5));
+
+            try {
+                return $search();
+            } finally {
+                if ($before !== null) {
+                    $this->bound($before->timeout, $before->similarity);
+                }
+            }
+        });
+    }
+
+    private function bound(string $timeout, string $similarity): void
+    {
+        DB::select("select set_config('statement_timeout', ?, true), set_config('pg_trgm.word_similarity_threshold', ?, true)", [$timeout, $similarity]);
     }
 
     /**
