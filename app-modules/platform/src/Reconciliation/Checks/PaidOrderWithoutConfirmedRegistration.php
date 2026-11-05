@@ -15,6 +15,10 @@ use Konventix\Platform\Reconciliation\ScansInChunks;
  * money for a registration that Registration does not hold as confirmed, or
  * does not know at all. Paid orders only: an abandoned or cancelled order
  * (`abandoned`, 0.37.0) never reached the money and is never examined.
+ *
+ * Both order shapes are examined (#678): the scan yields one row per
+ * (order, registration), so a cart order is judged once for each registration
+ * on its lines; the subject of a finding is the order either way.
  */
 final class PaidOrderWithoutConfirmedRegistration implements DriftCheck
 {
