@@ -66,6 +66,12 @@ final class LikeTerm
     public const array LONG_TEXT_COLUMNS = ['message', 'body', 'teaser', 'description', 'rules', 'answer'];
 
     /**
+     * The match alone: accent-insensitive "contains" on each column, the
+     * fuzzy and full-text clauses when asked for, and no ordering. A page that
+     * has its own order (the public help page's `position`) calls this and
+     * keeps it; ranking is something a search source asks for (`rank()`, or
+     * `containsOrKey()` which does), never a side effect of matching.
+     *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $query
@@ -76,16 +82,15 @@ final class LikeTerm
      */
     public static function contains(Builder $query, string $term, array $columns, ?array $fuzzy = null, array $fullText = []): Builder
     {
-        $query->where(function (Builder $inner) use ($term, $columns, $fuzzy, $fullText): void {
+        return $query->where(function (Builder $inner) use ($term, $columns, $fuzzy, $fullText): void {
             self::addMatches($inner, $term, $columns, $fuzzy, $fullText);
         });
-
-        return self::rank($query, $term, $columns, $fuzzy);
     }
 
     /**
-     * Like `contains()`, and a row whose primary key is the term matches too
-     * (a ULID typed or pasted from a URL): the "exact id" hit of the search.
+     * The search sources' entry point: like `contains()`, and a row whose
+     * primary key is the term matches too (a ULID typed or pasted from a URL),
+     * the "exact id" hit of the search; the best matches come first (`rank()`).
      *
      * @template TModel of Model
      *
@@ -154,7 +159,7 @@ final class LikeTerm
      * it (1), is somewhere in it (2), or the row matched only by similarity
      * or by a long text (3). In the fuzzy pass, closer values come first
      * within the last tier. The source's own `orderBy` follows as the
-     * tiebreaker, so this must run before it: `contains()` does.
+     * tiebreaker, so this must run before it: `containsOrKey()` does.
      *
      * @template TModel of Model
      *
