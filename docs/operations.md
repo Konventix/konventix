@@ -1837,8 +1837,8 @@ have no event and show active sponsors only. A sponsor an event or a page
 block still uses cannot be deleted; deactivate it instead. The console's "Used on N pages" count includes draft
 pages on purpose: a draft blocks deletion too.
 
-**Roles.** Activating the module brings **Sponsor Manager** (sponsors and
-event selections) and **Event Sponsors** (event selections only); Brand
+**Roles.** Activating the module brings **Sponsor Manager** (sponsors,
+event selections and read access to the media library) and **Event Sponsors** (event selections only); Brand
 Admin holds both. `permissions:sync` runs from the migrate hook on every
 deploy.
 

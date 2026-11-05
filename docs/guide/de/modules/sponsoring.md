@@ -6,7 +6,7 @@ Sponsoring verwaltet die Sponsoren einer Brand und zeigt sie dort, wo Besucher:i
 
 ## Wer damit arbeitet
 
-- **Sponsor Manager** pflegt die Sponsoren und wählt sie für Veranstaltungen und Wettbewerbe aus. **Event Sponsors** darf nur auswählen, nicht pflegen. **Brand Admin** darf beides ([Rollen und Benutzer:innen](../06-rollen-und-benutzer.md)).
+- **Sponsor Manager** pflegt die Sponsoren, wählt sie für Veranstaltungen und Wettbewerbe aus und darf die Medienbibliothek ansehen, um ein Logo zu wählen (nur lesend; Hochladen braucht die Medien-Rolle). **Event Sponsors** darf nur auswählen, nicht pflegen. **Brand Admin** darf beides ([Rollen und Benutzer:innen](../06-rollen-und-benutzer.md)).
 - Wer Seiten bearbeitet, kann Sponsoren in die beiden Blöcke legen.
 - Besucher:innen sehen die Logos und können die Website des Sponsors öffnen.
 

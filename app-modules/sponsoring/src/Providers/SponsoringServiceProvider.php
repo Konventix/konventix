@@ -23,6 +23,7 @@ use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Mcp\McpToolRegistry;
@@ -72,19 +73,25 @@ class SponsoringServiceProvider extends ModuleServiceProvider
     /**
      * D-SPO-08, ADR-0045: two starting points per brand. The spec asks for
      * `select-event-sponsors` on "event orga roles"; a default role may
-     * only carry its own module's capabilities (`DefaultRole::of()`
-     * refuses anything else) and Event ships none — Agenda's situation
+     * only carry its own module's capabilities and Platform's
+     * (`DefaultRole::of()` refuses anything else) and Event ships none — Agenda's situation
      * exactly, answered the same way: a small role an operator hands to an
      * event organizer. Brand Admin is `everything` and holds both already.
      * Materialised on activation and by `permissions:sync`; Platform
      * appends console entry.
+     *
+     * The Sponsor Manager also holds `platform.view-media` (#664): a logo is
+     * picked by media id from `list_media`, so without it the person who may
+     * create a sponsor through the API or Claude cannot find the id. Read only:
+     * uploading stays `manage-media`. Event Sponsors only selects, so it gets
+     * none.
      *
      * @return list<DefaultRole>
      */
     public function defaultRoles(): array
     {
         return [
-            DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', ...Permission::cases()),
+            DefaultRole::of('sponsoring.sponsor-manager', 'Sponsor Manager', PlatformPermission::ViewMedia, ...Permission::cases()),
             DefaultRole::of('sponsoring.event-sponsors', 'Event Sponsors', Permission::SelectEventSponsors),
         ];
     }

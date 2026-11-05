@@ -74,7 +74,7 @@ Declared in `src/Enums/Permission.php` (ADR-0013):
 - `sponsoring.manage-sponsors` — the console's Sponsors list and form.
 - `sponsoring.select-event-sponsors` — Event › Sponsors.
 
-Default roles (ADR-0045): **Sponsor Manager** (both) and **Event Sponsors**
+Default roles (ADR-0045): **Sponsor Manager** (both, plus `platform.view-media` to pick a logo, #664) and **Event Sponsors**
 (`select-event-sponsors`). Brand Admin holds both through `everything`. The
 block editors' sponsor list also answers `platform.manage-static-pages`.
 

@@ -11,10 +11,13 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Konventix\Sponsoring\Enums\Permission;
 use Konventix\Sponsoring\Models\Sponsor;
 use Laravel\Pennant\Feature;
+use Spatie\Permission\PermissionRegistrar;
 
 /**
  * Sponsoring's MCP tools (#664, ADR-0096): each stands for one `/v1` route
@@ -142,4 +145,44 @@ it('replaces an event\'s selection through the tool, dropping the sponsors not n
 
     expect($after['data']['sponsorIds'])->toBe([$b->id])
         ->and(sponsoringSelectionOf($event))->toBe([$b->id]);
+});
+
+it('lets the default Sponsor Manager list the media of their own brand, and only that one (#664)', function (): void {
+    [$operator, $user] = mcpPersonFor([]);
+    $mine = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'mine']);
+    $theirs = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'theirs']);
+    app(BrandContext::class)->set($mine);
+    test()->activateModule('sponsoring', $mine);
+
+    // The shipped default, materialized the way activation and `permissions:sync` do.
+    app(MaterializeDefaultRoles::class)->handle($mine);
+    $role = Role::query()->where('brand_id', $mine->getKey())->where('default_key', 'sponsoring.sponsor-manager')->firstOrFail();
+    app(PermissionRegistrar::class)->setPermissionsTeamId($mine->getKey());
+    $user->assignRole($role);
+    app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+
+    $own = sponsoringLogo($mine);
+    sponsoringLogo($theirs);
+
+    expect(sponsoringMcpNames())->toContain('list_media', 'list_sponsors', 'create_sponsor');
+
+    [$isError, $data] = sponsoringMcpCall('list_media', ['brand' => 'mine']);
+    expect($isError)->toBeFalse()->and(array_column($data['data'], 'id'))->toBe([$own]);
+
+    [$isError] = sponsoringMcpCall('list_media', ['brand' => 'theirs']);
+    expect($isError)->toBeTrue();
+});
+
+it('keeps list_media away from the Event Sponsors default', function (): void {
+    [$operator, $user] = mcpPersonFor([]);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'mine']);
+    app(BrandContext::class)->set($brand);
+    test()->activateModule('sponsoring', $brand);
+    app(MaterializeDefaultRoles::class)->handle($brand);
+    $role = Role::query()->where('brand_id', $brand->getKey())->where('default_key', 'sponsoring.event-sponsors')->firstOrFail();
+    app(PermissionRegistrar::class)->setPermissionsTeamId($brand->getKey());
+    $user->assignRole($role);
+    app(PermissionRegistrar::class)->setPermissionsTeamId(null);
+
+    expect(sponsoringMcpNames())->not->toContain('list_media', 'list_sponsors');
 });

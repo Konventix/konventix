@@ -6,7 +6,7 @@ Sponsoring manages a brand's sponsors and shows them where visitors and attendee
 
 ## Who works with it
 
-- **Sponsor Manager** maintains the sponsors and picks them for events and competitions. **Event Sponsors** may only pick, not maintain. **Brand Admin** may do both ([Roles and users](../06-roles-and-users.md)).
+- **Sponsor Manager** maintains the sponsors, picks them for events and competitions, and may look through the media library to choose a logo (read only; uploading needs the media role). **Event Sponsors** may only pick, not maintain. **Brand Admin** may do both ([Roles and users](../06-roles-and-users.md)).
 - Whoever edits pages can put sponsors into the two blocks.
 - Visitors see the logos and can open the sponsor's website.
 

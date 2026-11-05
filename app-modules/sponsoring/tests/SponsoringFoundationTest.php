@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeDefaultRoles;
 use Konventix\Sponsoring\Models\Sponsor;
 
 /**
@@ -22,13 +23,34 @@ it('materialises Sponsor Manager and Event Sponsors with console entry when the 
 
     // Derivation: each default carries its own capabilities plus the
     // `platform.access-admin` Platform appends to every brand default
-    // (ADR-0045, amendment 2026-09-25); sorted as strings.
+    // (ADR-0045, amendment 2026-09-25); the Sponsor Manager also reads the
+    // media library to pick a logo (#664); sorted as strings.
     expect($manager->name)->toBe('Sponsor Manager')
         ->and($manager->permissions->pluck('name')->sort()->values()->all())
-        ->toBe(['platform.access-admin', 'sponsoring.manage-sponsors', 'sponsoring.select-event-sponsors'])
+        ->toBe(['platform.access-admin', 'platform.view-media', 'sponsoring.manage-sponsors', 'sponsoring.select-event-sponsors'])
         ->and($picker->name)->toBe('Event Sponsors')
         ->and($picker->permissions->pluck('name')->sort()->values()->all())
         ->toBe(['platform.access-admin', 'sponsoring.select-event-sponsors']);
+});
+
+it('hands platform.view-media to an untouched Sponsor Manager on the next sync and leaves a customised one alone (#664)', function (): void {
+    $untouched = $this->withBrand();
+    $customised = Brand::factory()->create(['operator_id' => $untouched->operator_id, 'slug' => 'spo-media-custom']);
+    app(UpdateBrandModules::class)->handle($untouched, ['sponsoring' => true]);
+    app(UpdateBrandModules::class)->handle($customised, ['sponsoring' => true]);
+
+    $roleOf = fn (Brand $brand): Role => Role::query()->where('brand_id', $brand->getKey())->where('default_key', 'sponsoring.sponsor-manager')->firstOrFail();
+
+    // What a brand had before this release: the role without the media grant.
+    $roleOf($untouched)->revokePermissionTo('platform.view-media');
+    $roleOf($customised)->revokePermissionTo('platform.view-media');
+    $roleOf($customised)->forceFill(['customized_at' => now()])->save();
+
+    app(MaterializeDefaultRoles::class)->handle($untouched);
+    app(MaterializeDefaultRoles::class)->handle($customised);
+
+    expect($roleOf($untouched)->hasPermissionTo('platform.view-media'))->toBeTrue()
+        ->and($roleOf($customised)->hasPermissionTo('platform.view-media'))->toBeFalse();
 });
 
 it('stamps the brand on a new sponsor and keeps other brands\' sponsors out of reach', function (): void {

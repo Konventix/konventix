@@ -40,9 +40,9 @@ final readonly class DefaultRole
         )));
 
         foreach ($values as $value) {
-            if (Str::before($value, '.') !== Str::before($key, '.')) {
+            if (! in_array(Str::before($value, '.'), [Str::before($key, '.'), 'platform'], true)) {
                 throw new InvalidArgumentException(
-                    "Default role [{$key}] may only grant its own module's capabilities; [{$value}] is not one (ADR-0013)."
+                    "Default role [{$key}] may only grant its own module's or Platform's capabilities; [{$value}] is not one (ADR-0013)."
                 );
             }
         }
