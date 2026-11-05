@@ -48,7 +48,7 @@ final class EventAdmissionStats
 
     /**
      * "Checked in of issued" (#92 D3): the guests' tickets only — a crew
-     * admission carries an `assignment_id` (D-STF-01) and a revoked one is no
+     * admission has no registration (D-STF-01, #661) and a revoked one is no
      * longer an access right. Checked in = a standing accepted `in` scan on
      * `$dayId` (the door's own day, see `LatestAcceptedCheckIn`), or on any
      * day when it is null, however often the guest went out again.
@@ -58,7 +58,7 @@ final class EventAdmissionStats
     public function guestCheckIns(Builder $admissions, string $brandId, ?string $dayId): GuestCheckIns
     {
         $guestIds = (clone $admissions)
-            ->whereNull('assignment_id')
+            ->whereNotNull('registration_id')
             ->where('state', '<>', AdmissionState::Revoked->value)
             ->select('id');
 

@@ -122,7 +122,13 @@ final class RecordCheckIn implements AuthorizesRows, AuthorizingAction
             // rejection: an admission is valid *on a day* (D-ADM-04), and a
             // scan at 3am between days has no day to be valid on. An event
             // with no calendar at all is not day-scoped, so it passes.
-            if ($profile !== null && ($profile->days ?? []) !== [] && $dayId === null) {
+            //
+            // **Crew is exempt** (D-CRW-01, #661): a crew member has entry to
+            // the event, not to its programme days, and arrives before the
+            // doors open (build-up) and leaves after they close. A crew ticket
+            // is the one with no registration. Everything below still applies,
+            // a revoked crew ticket included.
+            if ($profile !== null && ($profile->days ?? []) !== [] && $dayId === null && $admission->registration_id !== null) {
                 return $this->reject($brandId, $eventId, $admission->id, null, $clientScanId, $at, $checkpoint, $device, $direction, CheckInRejectionReason::OutsideEventDay, $actorUserId, operatorUserId: $operatorUserId, operatorLabel: $operatorLabel);
             }
 

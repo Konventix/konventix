@@ -20,10 +20,10 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Exceptions\NotEnoughFreeAdmissionsException;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationAmended;
 use Konventix\Admission\Listeners\IssueAdmissionsOnRegistrationConfirmed;
-use Konventix\Admission\Listeners\IssueCrewAdmissionOnAssignmentAccepted;
+use Konventix\Admission\Listeners\IssueCrewAdmissionOnCrewMemberAdded;
 use Konventix\Admission\Listeners\MintEntranceSigningKeyOnBrandCreated;
 use Konventix\Admission\Listeners\RevokeAdmissionsOnRegistrationCancelled;
-use Konventix\Admission\Listeners\RevokeCrewAdmissionOnAssignmentReleased;
+use Konventix\Admission\Listeners\RevokeCrewAdmissionOnCrewMemberRemoved;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Tokens\ClaimLinkUrl;
@@ -36,8 +36,8 @@ use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
-use Konventix\Staffing\Events\AssignmentAccepted;
-use Konventix\Staffing\Events\AssignmentReleased;
+use Konventix\Staffing\Events\CrewMemberAdded;
+use Konventix\Staffing\Events\CrewMemberRemoved;
 
 /**
  * ADR-0015 step 2 for Admission's services, inner Actions and system paths
@@ -87,8 +87,8 @@ dataset('admission system-only actions', [
     'RecordScan' => [RecordScan::class, ['token', 'brand', 'event', 'scan-1']],
     'CancelCheckIn' => [CancelCheckIn::class, ['device', ['client_cancel_id' => 'c-1', 'client_scan_id' => 's-1', 'requested_at' => '2026-10-16T20:00:00+02:00']]],
     'IssueAdmissionsForRegistration' => [IssueAdmissionsForRegistration::class, ['registration', 'event', 'brand', 'registrant', []]],
-    'IssueCrewAdmission' => [IssueCrewAdmission::class, ['assignment', 'event', 'brand', 'user', 'crew']],
-    'RevokeCrewAdmission' => [RevokeCrewAdmission::class, ['assignment', 'brand']],
+    'IssueCrewAdmission' => [IssueCrewAdmission::class, ['event', 'brand', 'user', 'crew']],
+    'RevokeCrewAdmission' => [RevokeCrewAdmission::class, ['event', 'brand', 'user']],
     'RevokeAdmissionsForRegistration' => [RevokeAdmissionsForRegistration::class, ['registration']],
     'RevokeUnitsForRegistration' => [RevokeUnitsForRegistration::class, ['registration', 'reduction', 1]],
     'EnsureEntranceSigningKey' => [EnsureEntranceSigningKey::class, ['brand']],
@@ -229,26 +229,21 @@ it('issues and revokes a crew admission as admission:crew-issue and admission:cr
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
 
-    $issuedBy = admissionSystemPathActor('admissions', fn () => app(IssueCrewAdmissionOnAssignmentAccepted::class)->handle(new AssignmentAccepted(
-        assignmentId: 'asg-system-path',
-        shiftId: 'shift-1',
-        shiftRoleId: 'role-1',
+    $issuedBy = admissionSystemPathActor('admissions', fn () => app(IssueCrewAdmissionOnCrewMemberAdded::class)->handle(new CrewMemberAdded(
+        crewMemberId: 'crew-system-path',
         eventId: $eventId,
         brandId: $brand->id,
         userId: $userId,
-        role: 'crew',
-        startsAt: now()->toIso8601String(),
-        endsAt: now()->addHours(4)->toIso8601String(),
-        acceptedAt: now()->toIso8601String(),
+        addedAt: now()->toIso8601String(),
     )));
 
-    $revokedBy = admissionSystemPathActor('admissions', fn () => app(RevokeCrewAdmissionOnAssignmentReleased::class)->handle(
-        new AssignmentReleased('asg-system-path', 'shift-1', $eventId, $brand->id, $userId, 'released', now()->toIso8601String()),
+    $revokedBy = admissionSystemPathActor('admissions', fn () => app(RevokeCrewAdmissionOnCrewMemberRemoved::class)->handle(
+        new CrewMemberRemoved('crew-system-path', $eventId, $brand->id, $userId, now()->toIso8601String()),
     ));
 
     expect($issuedBy)->toBe('admission:crew-issue')
         ->and($revokedBy)->toBe('admission:crew-revoke')
-        ->and(Admission::query()->where('assignment_id', 'asg-system-path')->sole()->state)->toBe(AdmissionState::Revoked);
+        ->and(Admission::query()->crew()->where('holder_user_id', $userId)->sole()->state)->toBe(AdmissionState::Revoked);
 });
 
 it('mints a new brand\'s signing key as admission:signing-key', function (): void {

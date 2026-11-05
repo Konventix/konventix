@@ -47,7 +47,7 @@ it('counts the person\'s own ticket and their crew badge, and nothing they only 
     // Bought, but nobody — or somebody else — holds it.
     Admission::factory()->create(['event_id' => $eventId, 'buyer_user_id' => $buyer, 'holder_user_id' => null]);
     holdingTestTicket($eventId, (string) Str::ulid(), ['buyer_user_id' => $buyer]);
-    $badge = app(IssueCrewAdmission::class)->handle('asg-holding', $eventId, $brand->getKey(), $crew, 'crew');
+    $badge = app(IssueCrewAdmission::class)->handle($eventId, $brand->getKey(), $crew, 'crew');
     holdingTestTicket($eventId, $revokedHolder, ['state' => AdmissionState::Revoked]);
     holdingTestTicket($eventId, $expiredHolder, ['state' => AdmissionState::Expired]);
 
@@ -76,7 +76,7 @@ it('picks the oldest of several tickets, a registration\'s before a crew badge',
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
 
-    $badge = app(IssueCrewAdmission::class)->handle('asg-oldest', $eventId, $brand->getKey(), $userId, 'crew');
+    $badge = app(IssueCrewAdmission::class)->handle($eventId, $brand->getKey(), $userId, 'crew');
     $badge->forceFill(['created_at' => now()->subDays(3)])->save();
     $newer = holdingTestTicket($eventId, $userId, ['created_at' => now()->subDay()]);
     $older = holdingTestTicket($eventId, $userId, ['created_at' => now()->subDays(2)]);

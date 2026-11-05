@@ -216,7 +216,7 @@ it('revokes the crew badge of a released helper even after they checked in', fun
     $team = app(CreateTeam::class)->handle($summary, 'Entrance', null, false);
     $shift = app(PublishShift::class)->handle(app(CreateShift::class)->handle($summary, $team, staffingInput($team->id)));
     $assignment = app(ClaimShiftRole::class)->handle($shift->shiftRoles()->firstOrFail(), (string) Str::ulid());
-    $badge = Admission::query()->where('assignment_id', $assignment->id)->firstOrFail();
+    $badge = Admission::query()->crew()->where('holder_user_id', $assignment->user_id)->firstOrFail();
     CheckIn::factory()->create(['admission_id' => $badge->getKey(), 'holder_user_id' => $assignment->user_id]);
 
     app(ReleaseAssignment::class)->handle($assignment, actorUserId: null);
@@ -240,7 +240,7 @@ it('revokes each crew badge exactly once when a shift is cancelled, however ofte
 
     Event::assertDispatchedTimes(AdmissionRevoked::class, 2);
     foreach ([$first, $second] as $assignment) {
-        $badge = Admission::query()->where('assignment_id', $assignment->id)->firstOrFail();
+        $badge = Admission::query()->crew()->where('holder_user_id', $assignment->user_id)->firstOrFail();
         expect($badge->state)->toBe(AdmissionState::Revoked)
             ->and(EntranceDeltaEntry::withoutBrandScope()->where('admission_id', $badge->getKey())->where('kind', EntranceDeltaEntry::KIND_REVOKED)->count())->toBe(1);
     }

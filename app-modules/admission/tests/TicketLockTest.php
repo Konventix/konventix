@@ -34,7 +34,7 @@ use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
-use Konventix\Staffing\Events\AssignmentReleased;
+use Konventix\Staffing\Events\CrewMemberRemoved;
 
 /**
  * Ticket locks (D-ADM-08, ADR-0085): set and released by the Platform
@@ -324,21 +324,21 @@ it('releases the lock of a unit a quantity reduction takes', function (): void {
         && $e->revocationReasonCode === 'registration_quantity_reduced');
 });
 
-it('releases the lock of a crew badge whose shift assignment was released', function (): void {
+it('releases the lock of a crew ticket whose holder is no longer crew', function (): void {
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
     $userId = (string) Str::ulid();
-    $badge = app(IssueCrewAdmission::class)->handle('asg-locked', $eventId, $brand->getKey(), $userId, 'crew');
+    $badge = app(IssueCrewAdmission::class)->handle($eventId, $brand->getKey(), $userId, 'crew');
     event(lockTestRequest($badge));
     Event::fake([AdmissionUnlocked::class]);
 
-    event(new AssignmentReleased('asg-locked', 'shift-1', $eventId, $brand->getKey(), $userId, 'released', now()->toIso8601String()));
+    event(new CrewMemberRemoved('crew-locked', $eventId, $brand->getKey(), $userId, now()->toIso8601String()));
 
     expect($badge->fresh()->state)->toBe(AdmissionState::Revoked)
         ->and(AdmissionLock::withoutBrandScope()->where('admission_id', $badge->id)->exists())->toBeFalse();
     Event::assertDispatched(AdmissionUnlocked::class, fn (AdmissionUnlocked $e): bool => $e->admissionId === $badge->id
         && $e->reason === 'revoked'
-        && $e->revocationReasonCode === 'assignment_released'
+        && $e->revocationReasonCode === 'crew_removed'
         && $e->holderUserId === $userId);
 });
 

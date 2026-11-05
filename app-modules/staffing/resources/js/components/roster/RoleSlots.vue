@@ -171,10 +171,6 @@ async function onDecline(assignment: Assignment): Promise<void> {
     <div class="flex flex-col gap-2">
         <h4 class="text-sm font-medium">
             {{ role.name }}
-            <span class="font-normal text-text-muted">
-                ·
-                {{ $t('badge role :role', { role: role.admissionRole }) }}
-            </span>
         </h4>
         <ul class="flex flex-wrap gap-2">
             <AssignmentChip

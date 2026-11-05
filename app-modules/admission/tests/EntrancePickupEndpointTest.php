@@ -247,7 +247,7 @@ it('audits each handover with the device and its name tag the way a scan attribu
     ['lane' => $lane, 'order' => $order, 'line' => $line, 'brand' => $brand] = entrancePickupCounter(6);
     $headers = entranceTestHeaders($lane['token']);
     $crew = ticketPerson();
-    app(IssueCrewAdmission::class)->handle('asg-pickup-1', $lane['eventId'], $brand->getKey(), $crew->id, 'crew');
+    app(IssueCrewAdmission::class)->handle($lane['eventId'], $brand->getKey(), $crew->id, 'crew');
 
     $this->postJson('/api/entrance/pickups/hand-over', entrancePickupBody($order, $line, 1, ['operator_label' => 'Kai, Infopoint']), $headers)->assertOk();
     $this->postJson('/api/entrance/pickups/hand-over', entrancePickupBody($order, $line, 1, ['operator_user_id' => $crew->id]), $headers)->assertOk();

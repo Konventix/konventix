@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Listeners;
 
+use Konventix\Admission\Actions\CollapseCrewAdmissions;
+use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\BadgeSetting;
@@ -14,10 +16,9 @@ use Konventix\Platform\Accounts\AccountMergeReport;
 
 /**
  * #285 (spec B8): the person's tickets move — the ones they hold and the
- * ones they bought, for themselves or for others (a crew badge follows its
- * assignment, see `moveCrewBadgesAndScans()`) — with the claim links
- * they used, the scans made on them (`check_ins.holder_user_id`, so attendance
- * follows the person) and their presence per event. No event is announced: every
+ * ones they bought, for themselves or for others, crew tickets included —
+ * with the claim links they used, the scans made on them (`check_ins.holder_user_id`, so attendance
+ * follows the person) and their presence per event. No event is announced (but for the `AdmissionRevoked` of a duplicate crew ticket): every
  * module that projects a holder (Platform's hub access, Resources,
  * Competition) moves its own copy on the same `AccountsMerged`.
  *
@@ -44,19 +45,18 @@ final class MoveAdmissionDataOnAccountsMerged
         $to = $event->survivingUserId;
 
         // #655: the label switches a holder chose follow the tickets that
-        // actually move (a crew badge kept on the closed account keeps its
-        // settings with it). The ids are read before the tickets move.
-        $moving = Admission::withoutBrandScope()->where('holder_user_id', $from)->whereNull('assignment_id')->pluck('id')->all();
+        // actually move. The ids are read before the tickets move. Crew tickets
+        // move with the rest (#661): a crew ticket belongs to the person, not
+        // to an assignment, and Staffing moves the crew list row the same way.
+        $moving = Admission::withoutBrandScope()->where('holder_user_id', $from)->pluck('id')->all();
 
         $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->whereIn('id', $moving)->update(['holder_user_id' => $to]));
         $report->record(self::MODULE, 'Tickets bought', Admission::withoutBrandScope()->where('buyer_user_id', $from)->update(['buyer_user_id' => $to]));
         $report->record(self::MODULE, 'Claimed ticket links', AdmissionClaimLink::withoutBrandScope()->where('claimed_by_user_id', $from)->update(['claimed_by_user_id' => $to]));
         $report->record(self::MODULE, 'Badge label settings', BadgeSetting::withoutBrandScope()->where('holder_user_id', $from)->whereIn('admission_id', $moving)->update(['holder_user_id' => $to]));
+        $report->record(self::MODULE, 'Ticket scans', CheckIn::withoutBrandScope()->where('holder_user_id', $from)->update(['holder_user_id' => $to]));
 
-        // Crew badges and the scans on them follow their assignment, which
-        // Staffing may have left on the closed account: decided after every
-        // listener has run (#432).
-        $report->afterListeners(fn () => $this->moveCrewBadgesAndScans($from, $to, $report));
+        $this->collapseCrewTickets($to, $report);
 
         $this->carryDoorState($from, $to);
 
@@ -75,31 +75,29 @@ final class MoveAdmissionDataOnAccountsMerged
     }
 
     /**
-     * A crew badge (`assignment_id` set) stays with its assignment: where
-     * Staffing kept a completed shift on the closed account, the badge and
-     * the scans made on it stay there too instead of the person holding a
-     * badge for a shift their account no longer owns. Every other badge and
-     * scan moves, together with the ticket scans of the ordinary tickets.
+     * Two accounts that were both crew of an event bring two crew tickets to
+     * the survivor; the person has one ticket per event (D-CRW-01), so the
+     * extras collapse the way the migration's do ({@see CollapseCrewAdmissions}).
+     * A preview rolls this back with everything else.
      */
-    private function moveCrewBadgesAndScans(string $from, string $to, AccountMergeReport $report): void
+    private function collapseCrewTickets(string $survivor, AccountMergeReport $report): void
     {
-        $kept = $report->keptOnClosedAccount('staffing.assignment');
-        $keptBadges = $kept === [] ? [] : Admission::withoutBrandScope()->whereIn('assignment_id', $kept)->pluck('id')->all();
+        $events = Admission::withoutBrandScope()
+            ->crew()
+            ->where('holder_user_id', $survivor)
+            ->whereIn('state', [AdmissionState::Issued->value, AdmissionState::Assigned->value])
+            ->select('brand_id', 'event_id')
+            ->groupBy('brand_id', 'event_id')
+            ->havingRaw('count(*) > 1')
+            ->get();
 
-        $crew = Admission::withoutBrandScope()
-            ->where('holder_user_id', $from)
-            ->whereNotNull('assignment_id')
-            ->when($keptBadges !== [], fn ($query) => $query->whereNotIn('id', $keptBadges))
-            ->pluck('id')
-            ->all();
+        foreach ($events as $row) {
+            $collapsed = app(CollapseCrewAdmissions::class)->handle($row->brand_id, $row->event_id, $survivor);
 
-        $report->record(self::MODULE, 'Tickets held', Admission::withoutBrandScope()->whereIn('id', $crew)->update(['holder_user_id' => $to]));
-        $report->record(self::MODULE, 'Badge label settings', BadgeSetting::withoutBrandScope()->where('holder_user_id', $from)->whereIn('admission_id', $crew)->update(['holder_user_id' => $to]));
-
-        $report->record(self::MODULE, 'Ticket scans', CheckIn::withoutBrandScope()
-            ->where('holder_user_id', $from)
-            ->when($keptBadges !== [], fn ($query) => $query->where(fn ($inner) => $inner->whereNull('admission_id')->orWhereNotIn('admission_id', $keptBadges)))
-            ->update(['holder_user_id' => $to]));
+            if ($collapsed->revokedIds !== []) {
+                $report->conflict(self::MODULE, 'Crew ticket of the same event', 'Both accounts were crew of the event; the surviving account keeps one ticket and the other was revoked.');
+            }
+        }
     }
 
     private function carryDoorState(string $from, string $to): void

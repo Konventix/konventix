@@ -7,11 +7,13 @@ namespace Konventix\Staffing\Roster;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Models\CrewMember;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
 use Konventix\Staffing\Models\Team;
 use Konventix\Staffing\Queries\AssignmentsQuery;
+use Konventix\Staffing\Queries\CrewMembersQuery;
 use Konventix\Staffing\Queries\EventSummaryQuery;
 use Konventix\Staffing\Queries\ShiftRolesQuery;
 use Konventix\Staffing\Queries\ShiftsQuery;
@@ -55,6 +57,13 @@ final readonly class EventRows
         return $this->dispatcher->query(TeamsQuery::class, [$summary->brand_id])
             ->where('event_id', $summary->event_id)
             ->findOrFail($team);
+    }
+
+    public function crewMember(EventSummary $summary, string $member): CrewMember
+    {
+        return $this->dispatcher->query(CrewMembersQuery::class, [$summary->brand_id])
+            ->where('event_id', $summary->event_id)
+            ->findOrFail($member);
     }
 
     public function shift(EventSummary $summary, string $shift): Shift

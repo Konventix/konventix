@@ -7,20 +7,22 @@ namespace Konventix\Staffing\Public;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Staffing\Data\CrewMemberData;
 use Konventix\Staffing\Data\CrewSectionData;
 use Konventix\Staffing\Data\CrewTeamData;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Models\Assignment;
+use Konventix\Staffing\Models\CrewMember;
 use Konventix\Staffing\Models\StafferMembership;
 use Konventix\Staffing\Models\StafferProfile;
 
 /**
- * The public crew section of an event (#130, design §4.6): its teams and
- * the people holding an accepted assignment on a published, not cancelled
- * shift of each — only those who allow being listed and have a handle
- * (ADR-0064's opt-in, ADR-0065's handles-only rule).
+ * The public crew section of an event (#130, design §4.6, #661): its teams and
+ * the people in each, as the crew list has them, and the crew in no team — only
+ * those who allow being listed and have a handle (ADR-0064's opt-in, ADR-0065's
+ * handles-only rule). The function a person has in a team is not shown.
  *
  * The page is public and hot, so the member lists are cached per event for
  * a minute and `ForgetCrewSectionCache` drops the entry whenever a roster
@@ -42,6 +44,11 @@ final class CrewSection
         return "staffing.crew.{$brandId}.{$eventId}";
     }
 
+    public static function forget(string $brandId, string $eventId): void
+    {
+        Cache::forget(self::cacheKey($brandId, $eventId));
+    }
+
     /**
      * Null when the brand has Staffing off or nobody on the event's crew
      * can be listed.
@@ -52,7 +59,7 @@ final class CrewSection
             return null;
         }
 
-        /** @var list<array{name: string, area: ?string, memberCount: int, members: list<array{handle: string, displayName: string, avatarUrl: ?string, windows: list<array{0: int, 1: int}>}>}> $teams */
+        /** @var list<array{name: ?string, area: ?string, memberCount: int, members: list<array{handle: string, displayName: string, avatarUrl: ?string, windows: list<array{0: int, 1: int}>}>}> $teams */
         $teams = Cache::remember(
             self::cacheKey($brandId, $eventId),
             self::TTL_SECONDS,
@@ -86,33 +93,39 @@ final class CrewSection
 
     /**
      * The cacheable half: teams by name, each with its listable members by
-     * handle and the windows of their shifts. An event with nobody to show
-     * caches as an empty list — `Cache::remember()` would not keep a null.
+     * handle and the windows of their shifts, then the crew in no team, which
+     * a small event with no teams and shifts is made of. An event with nobody
+     * to show caches as an empty list — `Cache::remember()` would not keep a
+     * null.
      *
-     * @return list<array{name: string, area: ?string, memberCount: int, members: list<array{handle: string, displayName: string, avatarUrl: ?string, windows: list<array{0: int, 1: int}>}>}>
+     * The members of a team are the cells of the crew matrix (#661, D-CRW-04),
+     * so a person is in a team as the lead put them or as their shift put them.
+     * The function the matrix keeps is never read here (decision 3 of #661):
+     * what the public sees is who, never what they do. The windows still come
+     * from shifts alone, because "on duty" is a fact about a shift.
+     *
+     * @return list<array{name: ?string, area: ?string, memberCount: int, members: list<array{handle: string, displayName: string, avatarUrl: ?string, windows: list<array{0: int, 1: int}>}>}>
      */
     private function build(string $eventId, string $brandId): array
     {
-        $rows = Assignment::withoutBrandScope()
-            ->join('shifts', 'shifts.id', '=', 'assignments.shift_id')
-            ->join('teams', 'teams.id', '=', 'shifts.team_id')
-            ->where('assignments.brand_id', $brandId)
-            ->where('shifts.brand_id', $brandId)
-            ->where('shifts.event_id', $eventId)
-            ->where('assignments.state', AssignmentState::Accepted->value)
-            ->whereNotNull('shifts.published_at')
-            ->whereNull('shifts.cancelled_at')
-            ->withCasts(['starts_at' => 'datetime', 'ends_at' => 'datetime'])
-            ->get([
-                'teams.id as team_id', 'teams.name as team_name', 'teams.area as team_area',
-                'assignments.user_id', 'shifts.starts_at', 'shifts.ends_at',
-            ]);
+        $cells = DB::table('crew_team_memberships as cell')
+            ->join('crew_members as member', 'member.id', '=', 'cell.crew_member_id')
+            ->join('teams', 'teams.id', '=', 'cell.team_id')
+            ->where('member.brand_id', $brandId)
+            ->where('member.event_id', $eventId)
+            ->get(['teams.id as team_id', 'teams.name as team_name', 'teams.area as team_area', 'member.user_id']);
 
-        if ($rows->isEmpty()) {
+        $teamless = CrewMember::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('event_id', $eventId)
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('crew_team_memberships')->whereColumn('crew_team_memberships.crew_member_id', 'crew_members.id'))
+            ->pluck('user_id');
+
+        $userIds = $cells->pluck('user_id')->merge($teamless)->unique()->values()->all();
+
+        if ($userIds === []) {
             return [];
         }
-
-        $userIds = $rows->pluck('user_id')->unique()->values()->all();
 
         $profiles = StafferProfile::query()
             ->whereIn('id', $userIds)
@@ -121,38 +134,76 @@ final class CrewSection
             ->get(['id', 'username', 'display_name'])
             ->keyBy('id');
 
+        if ($profiles->isEmpty()) {
+            return [];
+        }
+
         $avatars = StafferMembership::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->whereIn('user_id', $profiles->keys()->all())
             ->pluck('avatar_url', 'user_id');
 
+        $shifts = Assignment::withoutBrandScope()
+            ->join('shifts', 'shifts.id', '=', 'assignments.shift_id')
+            ->where('assignments.brand_id', $brandId)
+            ->where('shifts.brand_id', $brandId)
+            ->where('shifts.event_id', $eventId)
+            ->whereIn('assignments.user_id', $profiles->keys()->all())
+            ->where('assignments.state', AssignmentState::Accepted->value)
+            ->whereNotNull('shifts.published_at')
+            ->whereNull('shifts.cancelled_at')
+            ->withCasts(['starts_at' => 'datetime', 'ends_at' => 'datetime'])
+            ->get(['shifts.team_id', 'assignments.user_id', 'shifts.starts_at', 'shifts.ends_at']);
+
+        /** @var array<string, list<array{0: int, 1: int}>> $windows */
+        $windows = [];
+
+        foreach ($shifts as $shift) {
+            $startsAt = $shift->getAttribute('starts_at');
+            $endsAt = $shift->getAttribute('ends_at');
+
+            if ($startsAt instanceof CarbonInterface && $endsAt instanceof CarbonInterface) {
+                $windows[$shift->getAttribute('team_id').'|'.$shift->user_id][] = [$startsAt->getTimestamp(), $endsAt->getTimestamp()];
+            }
+        }
+
+        $member = static fn (StafferProfile $profile, array $windowsOfTeam): array => [
+            'handle' => (string) $profile->username,
+            'displayName' => $profile->display_name,
+            'avatarUrl' => $avatars->get($profile->id),
+            'windows' => $windowsOfTeam,
+        ];
+
         $teams = [];
 
-        foreach ($rows as $row) {
-            $profile = $profiles->get($row->user_id);
-            $teamId = $row->getAttribute('team_id');
-            $teamName = $row->getAttribute('team_name');
-            $teamArea = $row->getAttribute('team_area');
-            $startsAt = $row->getAttribute('starts_at');
-            $endsAt = $row->getAttribute('ends_at');
+        foreach ($cells as $cell) {
+            $profile = $profiles->get($cell->user_id);
 
-            if ($profile === null || $profile->username === null || ! is_string($teamId) || ! is_string($teamName)
-                || ! $startsAt instanceof CarbonInterface || ! $endsAt instanceof CarbonInterface) {
+            if ($profile === null) {
                 continue;
             }
 
-            $teams[$teamId] ??= ['name' => $teamName, 'area' => is_string($teamArea) ? $teamArea : null, 'members' => []];
-            $teams[$teamId]['members'][$profile->id] ??= [
-                'handle' => $profile->username,
-                'displayName' => $profile->display_name,
-                'avatarUrl' => $avatars->get($profile->id),
-                'windows' => [],
-            ];
-            $teams[$teamId]['members'][$profile->id]['windows'][] = [$startsAt->getTimestamp(), $endsAt->getTimestamp()];
+            $teams[$cell->team_id] ??= ['name' => (string) $cell->team_name, 'area' => $cell->team_area === null ? null : (string) $cell->team_area, 'members' => []];
+            $teams[$cell->team_id]['members'][$profile->id] = $member($profile, $windows[$cell->team_id.'|'.$profile->id] ?? []);
         }
 
         $teams = array_values($teams);
         usort($teams, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+
+        // The crew who are in no team form one group of their own, last.
+        $loose = [];
+
+        foreach ($teamless as $userId) {
+            $profile = $profiles->get($userId);
+
+            if ($profile !== null) {
+                $loose[$profile->id] = $member($profile, []);
+            }
+        }
+
+        if ($loose !== []) {
+            $teams[] = ['name' => null, 'area' => null, 'members' => $loose];
+        }
 
         return array_map(static function (array $team): array {
             $members = array_values($team['members']);

@@ -31,7 +31,7 @@ function operatorScanSetup(Brand $brand): array
 it('stores a crew member as the operator of an accepted scan', function (): void {
     ['lane' => $lane, 'token' => $token] = operatorScanSetup($this->withBrand());
     $person = ticketPerson();
-    app(IssueCrewAdmission::class)->handle('asg-op-1', $lane['eventId'], $lane['device']->brand_id, $person->id, 'crew');
+    app(IssueCrewAdmission::class)->handle($lane['eventId'], $lane['device']->brand_id, $person->id, 'crew');
 
     $this->postJson('/api/entrance/scans', ['scans' => [[
         'token' => $token,
@@ -50,7 +50,7 @@ it('stores a crew member as the operator of an accepted scan', function (): void
 it('keeps the operator id of crew whose badge was revoked after the tablet fetched its list', function (): void {
     ['lane' => $lane, 'token' => $token] = operatorScanSetup($this->withBrand());
     $person = ticketPerson();
-    $crew = app(IssueCrewAdmission::class)->handle('asg-op-2', $lane['eventId'], $lane['device']->brand_id, $person->id, 'crew');
+    $crew = app(IssueCrewAdmission::class)->handle($lane['eventId'], $lane['device']->brand_id, $person->id, 'crew');
     $crew->forceFill(['state' => AdmissionState::Revoked])->save();
 
     $this->postJson('/api/entrance/scans', ['scans' => [[

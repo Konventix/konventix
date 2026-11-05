@@ -35,6 +35,8 @@ use Konventix\Staffing\Audience\StaffingEventAudience;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\AssignmentAccepted;
 use Konventix\Staffing\Events\AssignmentReleased;
+use Konventix\Staffing\Events\CrewMemberAdded;
+use Konventix\Staffing\Events\CrewMemberRemoved;
 use Konventix\Staffing\Events\ShiftCancelled;
 use Konventix\Staffing\Events\ShiftChanged;
 use Konventix\Staffing\Events\ShiftPublished;
@@ -157,7 +159,7 @@ class StaffingServiceProvider extends ModuleServiceProvider
 
         // The public crew section's cache (#130). Ungated as well: a brand
         // switching the module off and on again must not find a stale list.
-        foreach ([AssignmentAccepted::class, AssignmentReleased::class, ShiftPublished::class, ShiftCancelled::class, ShiftChanged::class] as $rosterEvent) {
+        foreach ([AssignmentAccepted::class, AssignmentReleased::class, ShiftPublished::class, ShiftCancelled::class, ShiftChanged::class, CrewMemberAdded::class, CrewMemberRemoved::class] as $rosterEvent) {
             Event::listen($rosterEvent, [ForgetCrewSectionCache::class, 'handleRoster']);
         }
 

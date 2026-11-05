@@ -540,7 +540,7 @@ it('checks a crew badge in from the console without a registration behind it (#3
     $brand = $this->withBrand();
     $event = consoleCheckInEvent($brand);
     $holder = ticketPerson();
-    $crew = app(IssueCrewAdmission::class)->handle((string) Str::ulid(), $event['eventId'], $brand->id, $holder->id, 'crew');
+    $crew = app(IssueCrewAdmission::class)->handle($event['eventId'], $brand->id, $holder->id, 'crew');
 
     $seen = [];
     Event::listen(AdmissionCheckedIn::class, function (AdmissionCheckedIn $checkedIn) use (&$seen): void {
@@ -565,7 +565,7 @@ it('accepts a crew badge scanned at the door without an error (#333)', function 
     $brand = $this->withBrand();
     ticketSigningKey($brand);
     $lane = entranceTestLane();
-    $crew = app(IssueCrewAdmission::class)->handle((string) Str::ulid(), $lane['eventId'], $brand->id, (string) Str::ulid(), 'crew');
+    $crew = app(IssueCrewAdmission::class)->handle($lane['eventId'], $brand->id, (string) Str::ulid(), 'crew');
 
     $this->postJson('/api/entrance/scans', ['scans' => [[
         'token' => app(IssueAdmissionToken::class)->current($crew),

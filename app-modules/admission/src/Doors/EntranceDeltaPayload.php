@@ -67,6 +67,9 @@ final class EntranceDeltaPayload
                 EventDoorCheckData::ofProfile($profile),
             ),
             'crew' => EventCrew::for($device->brand_id, $checkpoint->event_id),
+            // Crew tickets are not held to the event days (D-CRW-01, #661), and
+            // an offline door cannot tell them from the token alone.
+            'crew_admissions' => EventCrew::admissionIds($device->brand_id, $checkpoint->event_id),
             // The door's own PIN lock (#657): null removes it. A door older
             // than the lock ignores the key.
             'lock' => $device->lockPayload(),

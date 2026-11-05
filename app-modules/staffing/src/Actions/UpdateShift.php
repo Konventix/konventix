@@ -14,7 +14,9 @@ use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Staffing\Actions\Concerns\ResolvesShiftWindow;
+use Konventix\Staffing\Crew\CrewMembership;
 use Konventix\Staffing\Data\ShiftInput;
+use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\RosterActionRecorded;
 use Konventix\Staffing\Events\ShiftChanged;
@@ -24,6 +26,7 @@ use Konventix\Staffing\Exceptions\ShiftRoleGone;
 use Konventix\Staffing\Exceptions\ShiftVersionConflict;
 use Konventix\Staffing\Exceptions\StaffingRefused;
 use Konventix\Staffing\Exceptions\TeamGone;
+use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Models\Shift;
 use Konventix\Staffing\Models\ShiftRole;
@@ -150,6 +153,8 @@ final class UpdateShift implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 || ! $locked->ends_at->equalTo($end)
                 || $locked->team_id !== $team->id;
 
+            $teamChanged = $locked->team_id !== $team->id;
+
             $locked->forceFill([
                 'team_id' => $team->id,
                 'title' => $input->title,
@@ -157,6 +162,20 @@ final class UpdateShift implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 'ends_at' => $end,
                 'version' => $locked->version + 1,
             ])->save();
+
+            // A shift moved to another team takes the cells it made with it:
+            // the people on it are in the new team now (#661).
+            if ($teamChanged) {
+                $crew = new CrewMembership;
+
+                Assignment::withoutBrandScope()
+                    ->where('brand_id', $locked->brand_id)
+                    ->where('shift_id', $locked->id)
+                    ->whereIn('state', array_map(static fn (AssignmentState $state): string => $state->value, CrewMembership::ACTIVE))
+                    ->pluck('user_id')
+                    ->unique()
+                    ->each(fn (mixed $userId) => $crew->reconcile($locked->brand_id, $locked->event_id, (string) $userId));
+            }
 
             if ($timeOrTeamChanged && $locked->isPublished()) {
                 $this->announce(new ShiftChanged(

@@ -113,7 +113,7 @@ it('assigns a member outright, issues the crew badge, and audits the token', fun
     $assignment = Assignment::withoutBrandScope()->sole();
     // A token is no user: nobody is recorded as the placing lead, the audit names the token.
     expect($assignment->assigned_by_user_id)->toBeNull()
-        ->and(Admission::withoutBrandScope()->where('assignment_id', $assignment->id)->exists())->toBeTrue();
+        ->and(Admission::withoutBrandScope()->crew()->where('holder_user_id', $assignment->user_id)->exists())->toBeTrue();
 
     $entry = DB::table('audit_log_entries')->where('action', 'staffing.assigned')->sole();
     expect($entry->subject_id)->toBe($assignment->id)->and($entry->actor_type)->toBe('api_token');
@@ -176,7 +176,7 @@ it('releases an assignment, revokes the badge, and answers a second release with
     $this->postJson(staffingApiPath($event, "assignments/{$held->id}/release"), [], $headers)->assertOk()->assertJsonPath('data.state', 'released');
 
     expect(array_count_values(staffingApiAudited())['staffing.released'])->toBe(1)
-        ->and(Admission::withoutBrandScope()->where('assignment_id', $held->id)->sole()->state->value)->toBe('revoked');
+        ->and(Admission::withoutBrandScope()->crew()->where('holder_user_id', $held->user_id)->sole()->state->value)->toBe('revoked');
 });
 
 it('refuses every assignment write without manage-assignments', function (): void {

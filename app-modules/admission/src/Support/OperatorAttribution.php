@@ -46,7 +46,7 @@ final class OperatorAttribution
         return $this->crew[$brandId.$eventId.$userId] ??= Admission::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
-            ->whereNotNull('assignment_id')
+            ->crew()
             ->where('holder_user_id', $userId)
             ->exists();
     }

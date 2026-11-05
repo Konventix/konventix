@@ -155,7 +155,7 @@ it('issues a crew admission with no registration behind it', function (): void {
 
     $assignment = app(ClaimShiftRole::class)->handle($role, $userId);
 
-    $admission = Admission::query()->where('assignment_id', $assignment->id)->firstOrFail();
+    $admission = Admission::query()->crew()->where('holder_user_id', $assignment->user_id)->firstOrFail();
 
     expect($admission->registration_id)->toBeNull()
         ->and($admission->holder_user_id)->toBe($userId)
@@ -165,7 +165,7 @@ it('issues a crew admission with no registration behind it', function (): void {
         ->and($admission->state)->toBe(AdmissionState::Assigned);
 });
 
-it('issues one crew badge however often the acceptance is replayed', function (): void {
+it('issues one crew ticket however often the acceptance is replayed', function (): void {
     $this->withBrand();
 
     $offered = app(ClaimShiftRole::class)->handle(staffingTestRole(requiresApproval: true), (string) Str::ulid());
@@ -173,12 +173,12 @@ it('issues one crew badge however often the acceptance is replayed', function ()
     app(ConfirmAssignment::class)->handle($offered);
     app(ConfirmAssignment::class)->handle($offered->fresh());
 
-    expect(Admission::query()->where('assignment_id', $offered->id)->count())->toBe(1);
+    expect(Admission::query()->crew()->where('holder_user_id', $offered->user_id)->count())->toBe(1);
 });
 
-it('carries the shift role admission role onto the badge', function (): void {
-    // Staffing knows what someone is rostered as; Admission only knows what
-    // to print.
+it('gives the person the role crew whatever badge role the shift role still stores', function (): void {
+    // One ticket per person (D-CRW-01, #661): the shift role's old badge role no
+    // longer reaches the ticket.
     $this->withBrand();
 
     $role = staffingTestRole();
@@ -186,6 +186,5 @@ it('carries the shift role admission role onto the badge', function (): void {
 
     $assignment = app(ClaimShiftRole::class)->handle($role, (string) Str::ulid());
 
-    expect(Admission::query()->where('assignment_id', $assignment->id)->firstOrFail()->role)
-        ->toBe('exhibitor_crew');
+    expect(Admission::query()->crew()->where('holder_user_id', $assignment->user_id)->sole()->role)->toBe('crew');
 });

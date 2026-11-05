@@ -20,10 +20,10 @@ it('serves the event-wide checks and the crew of the device\'s own event in the 
     $kim = ticketPerson(['display_name' => 'Kim Kraft']);
     $adam = ticketPerson(['display_name' => 'Adam Aal']);
     $elsewhere = ticketPerson(['display_name' => 'Mo Elsewhere']);
-    $issue->handle('asg-d-kim', $lane['eventId'], $brand->getKey(), $kim->id, 'crew');
-    $issue->handle('asg-d-adam', $lane['eventId'], $brand->getKey(), $adam->id, 'crew');
-    $issue->handle('asg-d-mo', (string) Str::ulid(), $brand->getKey(), $elsewhere->id, 'crew');
-    $issue->handle('asg-d-ola', $lane['eventId'], Brand::factory()->create()->getKey(), ticketPerson(['display_name' => 'Ola Otherbrand'])->id, 'crew');
+    $issue->handle($lane['eventId'], $brand->getKey(), $kim->id, 'crew');
+    $issue->handle($lane['eventId'], $brand->getKey(), $adam->id, 'crew');
+    $issue->handle((string) Str::ulid(), $brand->getKey(), $elsewhere->id, 'crew');
+    $issue->handle($lane['eventId'], Brand::factory()->create()->getKey(), ticketPerson(['display_name' => 'Ola Otherbrand'])->id, 'crew');
 
     $response = $this->getJson('/api/entrance/delta', entranceTestHeaders($lane['token']))->assertOk();
 

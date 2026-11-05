@@ -18,9 +18,23 @@ final class ShiftRoleInput extends Data
     public function __construct(
         public readonly ?string $id,
         public readonly string $name,
-        public readonly string $admissionRole,
         public readonly int $requiredHeadcount,
+        public readonly string $admissionRole = 'crew',
     ) {}
+
+    /**
+     * The badge role is no longer an input (#661, D-CRW-01): a crew member has
+     * one ticket with the role `crew`. The field is still accepted so a client
+     * that sends it, or a stored role that has one, is never refused; a value
+     * that is too long is cut rather than rejected, an empty one reads `crew`.
+     */
+    public static function prepareForPipeline(array $properties): array
+    {
+        $role = trim((string) ($properties['admissionRole'] ?? ''));
+        $properties['admissionRole'] = $role === '' ? 'crew' : mb_substr($role, 0, 40);
+
+        return $properties;
+    }
 
     /**
      * @return array<string, list<string>>
@@ -30,7 +44,7 @@ final class ShiftRoleInput extends Data
         return [
             'id' => ['nullable', 'ulid'],
             'name' => ['required', 'string', 'max:80'],
-            'admissionRole' => ['required', 'string', 'max:40'],
+            'admissionRole' => ['nullable', 'string'],
             'requiredHeadcount' => ['required', 'integer', 'min:0', 'max:500'],
         ];
     }

@@ -123,7 +123,7 @@ function admissionSliceFloorStandInForTest(): ShowcaseSlice
 
             if ($phase === ShowcasePhase::Catalogue) {
                 foreach ($crew as $member) {
-                    $context->as('admission')->dispatch(IssueCrewAdmission::class, (string) Str::ulid(), $event->event->getKey(), $context->brand()->getKey(), $member->getKey(), 'crew');
+                    $context->as('admission')->dispatch(IssueCrewAdmission::class, $event->event->getKey(), $context->brand()->getKey(), $member->getKey(), 'crew');
                 }
             }
         }

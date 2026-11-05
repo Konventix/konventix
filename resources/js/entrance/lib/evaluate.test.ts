@@ -179,6 +179,34 @@ describe('offline decision', () => {
         });
     });
 
+    it('admits crew outside every event day, but not a revoked crew ticket', () => {
+        const { token, key } = mintToken({});
+        const days = [
+            { day_id: 'd1', date: '2026-08-20', sequence: 1, label: null },
+        ];
+        const crewAdmissions = new Set(['01ADMISSION']);
+
+        expect(
+            evaluateScan(
+                token,
+                state({ keys: [key], days, crewAdmissions }),
+                NOW,
+            ),
+        ).toEqual({ accepted: true, admissionId: '01ADMISSION', dayId: null });
+        expect(
+            evaluateScan(
+                token,
+                state({
+                    keys: [key],
+                    days,
+                    crewAdmissions,
+                    revoked: new Set(['01ADMISSION']),
+                }),
+                NOW,
+            ),
+        ).toMatchObject({ reason: REJECTION.AdmissionNotValid });
+    });
+
     it('rejects a day-scoped token on a day it does not cover', () => {
         const days = [
             { day_id: 'd1', date: '2026-08-12', sequence: 1, label: null },

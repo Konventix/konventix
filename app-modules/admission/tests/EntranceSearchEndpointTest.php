@@ -63,7 +63,7 @@ it('audits each search with the device, the name tag and the number of hits — 
     // The name tag is resolved like on a scan (Task 3.3's `OperatorAttribution`):
     // the id is kept only for crew of this event, so the operator is a crew person.
     $crew = ticketPerson();
-    app(IssueCrewAdmission::class)->handle('asg-search-1', $lane['eventId'], $brand->id, $crew->id, 'crew');
+    app(IssueCrewAdmission::class)->handle($lane['eventId'], $brand->id, $crew->id, 'crew');
     $operatorId = $crew->id;
 
     $this->getJson('/api/entrance/search?'.http_build_query([

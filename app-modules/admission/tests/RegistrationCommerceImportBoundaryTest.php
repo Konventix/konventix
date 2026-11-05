@@ -79,7 +79,7 @@ it('never imports Konventix\Registration outside its Events\ namespace', functio
 
 it('never imports Konventix\Staffing outside its Events\ namespace', function (): void {
     // D-STF-01 gives Admission a second sanctioned foreign import: Staffing's
-    // AssignmentAccepted, which produces a crew badge. The same rule applies
+    // CrewMemberAdded and CrewMemberRemoved, which produce and revoke a crew ticket. The same rule applies
     // as for Registration — the Events\ namespace is the contract, and a
     // Model or Action never is (ADR-0004). Without this case the boundary
     // would hold only by the accident of Staffing having been empty.

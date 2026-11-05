@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Actions\Concerns\ChecksConsoleBrand;
+use Konventix\Staffing\Crew\CrewMembership;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Enums\Permission;
 use Konventix\Staffing\Events\AssignmentReleased;
@@ -71,6 +72,7 @@ final class ReleaseAssignment implements AuthorizesRows, AuthorizingAction, DryR
             }
 
             $wasAccepted = $assignment->state === AssignmentState::Accepted;
+            $wasCrew = in_array($assignment->state, CrewMembership::ACTIVE, true);
 
             $assignment->forceFill([
                 'state' => $wasAccepted ? AssignmentState::Released : AssignmentState::Declined,
@@ -78,6 +80,14 @@ final class ReleaseAssignment implements AuthorizesRows, AuthorizingAction, DryR
             ])->save();
 
             $shift = $assignment->shift()->withoutGlobalScopes()->firstOrFail();
+
+            // The person stays crew while another assignment or the list holds
+            // them; otherwise the list row goes and Admission takes the ticket
+            // back (#661, D-CRW-02). An offer that was never accepted changes
+            // nothing about the crew.
+            if ($wasCrew) {
+                (new CrewMembership)->reconcile($assignment->brand_id, $shift->event_id, $assignment->user_id);
+            }
 
             $this->announce(new AssignmentReleased(
                 assignmentId: $assignment->id,
