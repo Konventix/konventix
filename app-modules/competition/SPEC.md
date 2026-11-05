@@ -750,7 +750,8 @@ route for: a client cannot find the ids the writes address otherwise. Finish,
 the entrants, the check-in, tournament and chat desks (results, brackets, call
 to play) and the self-service routes have no endpoint and no tool; that is an
 operator decision.
-Reading takes `view-competitions` (disciplines: `manage-disciplines`), writing
+Reading takes `view-competitions` (disciplines: `manage-disciplines`, the list also
+`manage-competitions`, #666), writing
 `manage-competitions` (competitions, stages, lifecycle) / `manage-schedule`
 (plan, pauses) / `manage-disciplines`; each endpoint checks `ModuleGate`
 itself. A competition read carries every field of the form (an update takes it

@@ -168,6 +168,8 @@ it('shows the writing tools to the organizer role and the discipline tools to th
 
     expect($names)->toContain('create_competition', 'update_competition', 'publish_competition', 'unpublish_competition', 'cancel_competition', 'replace_competition_prizes')
         ->not->toContain('create_competition_discipline');
+    // The discipline lookup is readable with manage-competitions (#666); the writes are not.
+    expect($names)->toContain('list_competition_disciplines')->not->toContain('update_competition_discipline');
 });
 
 it('lists no competition tool to a person who holds a different role', function (): void {

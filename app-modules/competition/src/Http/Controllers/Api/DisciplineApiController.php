@@ -10,10 +10,13 @@ use Konventix\Competition\Actions\CreateDiscipline;
 use Konventix\Competition\Actions\UpdateDiscipline;
 use Konventix\Competition\Data\DisciplineApiData;
 use Konventix\Competition\Data\DisciplineData;
+use Konventix\Competition\Enums\Permission;
 use Konventix\Competition\Http\Controllers\Api\Concerns\ResolvesPlanningRows;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Queries\DisciplineLookupQuery;
 use Konventix\Competition\Queries\DisciplinesAdminQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
@@ -21,7 +24,8 @@ use Konventix\Platform\Http\Api\ListEnvelope;
 /**
  * A brand's disciplines through the token API (#666): the console's discipline
  * pages (`Admin\DisciplineAdminController`) over the same finder Query and
- * Actions, all behind `competition.manage-disciplines`. No delete: the console
+ * Actions, writes behind `competition.manage-disciplines`, the list also readable with
+ * `competition.manage-competitions` (`DisciplineLookupQuery`). No delete: the console
  * has none either.
  */
 final class DisciplineApiController
@@ -35,7 +39,12 @@ final class DisciplineApiController
         $brandId = (string) $this->brand($request)->getKey();
         $search = $request->validate(['search' => ['nullable', 'string', 'max:255']])['search'] ?? null;
 
-        $page = $dispatcher->query(DisciplinesAdminQuery::class, [$brandId], $search)
+        // `manage-competitions` may read the list too (#666): whoever manages
+        // disciplines gets the admin finder, everyone else the lookup, which
+        // the dispatcher refuses without `manage-competitions`.
+        $query = Actor::fromPrincipal($request->user())->can(Permission::ManageDisciplines) ? DisciplinesAdminQuery::class : DisciplineLookupQuery::class;
+
+        $page = $dispatcher->query($query, [$brandId], $search)
             ->orderBy('id')
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 

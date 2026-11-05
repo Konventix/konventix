@@ -502,3 +502,21 @@ it('opens no endpoint of the tournament desk, the entrants or finishing', functi
         'api.v1.competition.stages.plan', 'api.v1.competition.stages.store',
     ]);
 });
+
+it('lists the disciplines for a person who manages competitions but not disciplines, and still refuses them the writes (#666)', function (): void {
+    ['secret' => $secret, 'discipline' => $discipline] = competitionApiWorld(['competition.manage-competitions']);
+    $headers = apiHeaders($secret);
+
+    $this->getJson(competitionApiPath('disciplines'), $headers)->assertOk()->assertJsonPath('meta.count', 1)->assertJsonPath('data.0.id', $discipline->getKey());
+    $this->getJson(competitionApiPath('disciplines?search=rocket'), $headers)->assertOk()->assertJsonPath('meta.count', 1);
+    $this->getJson(competitionApiPath('disciplines?search=zzz'), $headers)->assertOk()->assertJsonPath('meta.count', 0);
+
+    $this->postJson(competitionApiPath('disciplines'), competitionApiDisciplineBody(), $headers)->assertForbidden();
+    $this->putJson(competitionApiPath("disciplines/{$discipline->getKey()}"), competitionApiDisciplineBody(), $headers)->assertForbidden();
+});
+
+it('lists the disciplines for a person who manages disciplines only', function (): void {
+    ['secret' => $secret] = competitionApiWorld(['competition.manage-disciplines']);
+
+    $this->getJson(competitionApiPath('disciplines'), apiHeaders($secret))->assertOk()->assertJsonPath('meta.count', 1);
+});
