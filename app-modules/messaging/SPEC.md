@@ -413,6 +413,23 @@ Proposed catalogue: `ViewMessageLog`, `ViewMessageContent`, `ResendMessage`,
 body are separate capabilities, since the body usually contains personal data.
 `ManageSuppressionList` reads and lifts the Sperrliste and is granted to Operator Admin by migration (#562).
 
+- **Token API and MCP tools, read only** (#665, ADR-0073, ADR-0096) under
+  `/v1/brands/{brand}/…` (`routes/api/v1/messaging.php`): `GET messages` and
+  `GET messages/{id}` (the delivery log as metadata), `GET suppressions`,
+  `GET templates` (keys, locales, overridden yes/no) and `GET mail-quota`,
+  over the console's own Queries (`view-message-log`,
+  `manage-suppression-list`, `manage-message-templates`,
+  `manage-sender-identity`), narrowed to the console scope and to the brand of
+  the path. Operator decision 2026-11-05: an AI client sends and retries
+  nothing, so there is no write endpoint (no resend, test mail, suppression
+  change, template edit, chain or on-call) and nothing about SMTP/IMAP.
+  No mail text either: no subject, body, payload, attachment names, provider
+  id or bounce diagnostic, and no template source. A recipient is the address
+  and person id as the console list shows them, unmasked, so the three tools
+  that return them are `personalData` reads. Messaging is a kernel module, so
+  no `ModuleGate` check applies. Lists are cursor-paged (the template
+  catalogue, code, by key).
+
 **Authorization is ADR-0015 (spec 2026-10-05 Part D).** Writes are authorizing Actions reached through `ActionDispatcher`; reads are `Query` classes under `Queries/`. The send API moved out of `Actions` into `Konventix\Messaging\Sending` in 0.27.0, because it is a service every module calls, not an operation for an actor. The held-mail sweep dispatches `FlushHeldMessages` as the system actor `messaging:flush-held`. The app-wide guard (`tests/Unit/ArchitectureTest.php`) walks every module, this one included; there is no module list.
 
 ## Mail
