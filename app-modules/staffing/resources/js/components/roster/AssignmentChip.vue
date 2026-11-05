@@ -8,7 +8,9 @@ import { Button } from '@/components/ui/button';
  * the handle beside it, never an email (ADR-0065) — and what the viewer may
  * do with the row. Empty: "Open", and on the role's first open slot the
  * ways to fill it. The parent decides what is allowed; the chip only offers
- * it and says which button was pressed.
+ * it and says which button was pressed. A long name or handle breaks inside
+ * the word and the chip never grows past its row, so the panel of a phone
+ * does not scroll sideways (#674).
  */
 const props = defineProps<{
     assignment: Konventix.Staffing.Data.RosterAssignmentData | null;
@@ -41,7 +43,7 @@ const offered = computed(() => props.assignment?.state === 'offered');
 
 <template>
     <li
-        class="flex flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-sm"
+        class="flex max-w-full flex-wrap items-center gap-2 rounded-md border px-2 py-1 text-sm"
         :class="
             assignment === null
                 ? 'border-dashed border-border text-text-muted'
@@ -51,10 +53,15 @@ const offered = computed(() => props.assignment?.state === 'offered');
         "
     >
         <template v-if="assignment !== null">
-            <span class="font-medium text-text">
+            <span
+                class="min-w-0 font-medium [overflow-wrap:anywhere] text-text"
+            >
                 {{ assignment.displayName ?? $t('Unnamed member') }}
             </span>
-            <span v-if="assignment.username" class="text-text-muted">
+            <span
+                v-if="assignment.username"
+                class="min-w-0 [overflow-wrap:anywhere] text-text-muted"
+            >
                 @{{ assignment.username }}
             </span>
             <Badge v-if="offered" variant="outline" class="border-warning">

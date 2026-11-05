@@ -16,6 +16,13 @@ type Shift = Konventix.Staffing.Data.RosterShiftData;
  * title, team, state and "filled / required", the left edge tinted by
  * coverage with the coverage in words beside it. The whole summary is one
  * button that expands the shift panel.
+ *
+ * Narrow screens (#674) stack it: title and team on top, then time, state
+ * and count, the chevron fixed at the right edge. From `lg` up it is the
+ * one-line row; `contents` hands the time, state and count to the button's
+ * own flex line and `order` puts them back in their desktop sequence. The
+ * title may wrap and break inside a long word, so it never runs under its
+ * neighbours.
  */
 const props = defineProps<{
     shift: Shift;
@@ -109,43 +116,52 @@ async function onCancel(): Promise<void> {
     >
         <button
             type="button"
-            class="flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-l-4 px-4 py-3 text-left hover:bg-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            class="grid min-h-11 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-l-4 px-4 py-3 text-left hover:bg-subtle focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none lg:flex lg:flex-wrap lg:gap-x-4"
             :class="coverageTone(shift.coverage)"
             :aria-expanded="expanded"
             :aria-controls="expanded ? panelId : undefined"
             @click="expanded = !expanded"
         >
-            <span class="min-w-28 shrink-0 font-mono text-sm tabular-nums">
-                {{
-                    formatRange(
-                        shift.startsAt,
-                        shift.endsAt,
-                        roster.event.timezone,
-                    )
-                }}
-            </span>
-            <span class="min-w-0 flex-1">
+            <span
+                class="col-start-1 row-start-1 min-w-0 [overflow-wrap:anywhere] lg:order-2 lg:flex-[1_1_12rem]"
+            >
                 <span class="block font-medium">{{ shift.title }}</span>
                 <span class="block text-sm text-text-muted">{{
                     teamName
                 }}</span>
             </span>
-            <Badge
-                v-if="shift.state !== 'published'"
-                as="span"
-                variant="outline"
+            <span
+                class="col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 lg:contents"
             >
-                {{ stateLabel }}
-            </Badge>
-            <span v-if="coverageLabel" class="text-sm">{{
-                coverageLabel
-            }}</span>
-            <span class="text-sm tabular-nums">
-                {{ shift.filled }} / {{ shift.required }}
-                <span class="sr-only">{{ $t('slots filled') }}</span>
+                <span
+                    class="font-mono text-sm tabular-nums lg:order-1 lg:min-w-28 lg:shrink-0"
+                >
+                    {{
+                        formatRange(
+                            shift.startsAt,
+                            shift.endsAt,
+                            roster.event.timezone,
+                        )
+                    }}
+                </span>
+                <Badge
+                    v-if="shift.state !== 'published'"
+                    as="span"
+                    variant="outline"
+                    class="lg:order-3"
+                >
+                    {{ stateLabel }}
+                </Badge>
+                <span v-if="coverageLabel" class="text-sm lg:order-3">{{
+                    coverageLabel
+                }}</span>
+                <span class="text-sm tabular-nums lg:order-3">
+                    {{ shift.filled }} / {{ shift.required }}
+                    <span class="sr-only">{{ $t('slots filled') }}</span>
+                </span>
             </span>
             <ChevronDown
-                class="size-4 shrink-0 transition-transform"
+                class="col-start-2 row-span-2 row-start-1 size-4 shrink-0 transition-transform lg:order-4"
                 :class="{ 'rotate-180': expanded }"
                 aria-hidden="true"
             />
