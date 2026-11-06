@@ -896,6 +896,27 @@ it('puts the purchase texts and the withdrawal exemption on the cart confirmatio
             ->where('consentSlots.0.props.exemptionNotice', CheckoutLegalTexts::EXEMPTION_NOTICE));
 });
 
+it('leaves the ticket withdrawal sentence off a merch-only cart and keeps the texts (#703)', function (): void {
+    $brand = cartCheckoutBrand();
+    cartCheckoutLegalTexts();
+    $user = User::factory()->create();
+    $cart = app(OpenCart::class)->handle($brand->getKey(), $user->getKey());
+    app(AddProductToCart::class)->handle($cart, cartCheckoutVariant(), 2);
+
+    $account = cartCheckoutAccount();
+    test()->actingAs($user)->post('/cart/choose', ['account' => $account->id]);
+
+    test()->actingAs($user)
+        ->get('/cart/confirm')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('cart/Confirm')
+            ->where('consentSlots.0.props.required', true)
+            ->where('consentSlots.0.props.policies.0.slug', 'terms')
+            ->where('consentSlots.0.props.notices.0.slug', 'withdrawal')
+            ->where('consentSlots.0.props.exemptionNotice', null));
+});
+
 it('claims no agreement on the cart confirmation step of an instance with no published texts', function (): void {
     $brand = cartCheckoutBrand();
     $user = User::factory()->create();

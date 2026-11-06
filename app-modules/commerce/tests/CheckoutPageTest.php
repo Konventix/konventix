@@ -276,6 +276,27 @@ it('puts the purchase texts and the withdrawal exemption on the confirmation ste
             ->where('consentSlots.0.props.exemptionNotice', CheckoutLegalTexts::EXEMPTION_NOTICE));
 });
 
+it('leaves the ticket withdrawal sentence off an order of goods only, and keeps it where a line is unknown (#703)', function (): void {
+    [$registrationId] = checkoutPageOrder();
+    checkoutPageLegalTexts();
+
+    OrderLine::query()->update(['settles_kind' => 'product']);
+
+    $this->get('/pay/registration/'.$registrationId.'/confirm')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('consentSlots.0.props.required', true)
+            ->where('consentSlots.0.props.exemptionNotice', null));
+
+    // A line that does not say what it settles is treated as a ticket.
+    OrderLine::query()->update(['settles_kind' => null]);
+
+    $this->get('/pay/registration/'.$registrationId.'/confirm')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('consentSlots.0.props.exemptionNotice', CheckoutLegalTexts::EXEMPTION_NOTICE));
+});
+
 it('claims no agreement on the confirmation step of an instance with no published texts', function (): void {
     [$registrationId] = checkoutPageOrder();
 

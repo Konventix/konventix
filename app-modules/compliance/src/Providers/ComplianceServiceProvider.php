@@ -593,7 +593,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                         'required' => false,
                         'policies' => [],
                         'notices' => [],
-                        'exemptionNotice' => __(CheckoutLegalTexts::EXEMPTION_NOTICE),
+                        'exemptionNotice' => self::showsExemptionNotice($context) ? __(CheckoutLegalTexts::EXEMPTION_NOTICE) : null,
                     ];
                 }
 
@@ -604,7 +604,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                         self::checkoutBindingContext($brandId, $context),
                         $subjectId === null ? null : (string) $subjectId,
                     ),
-                    'exemptionNotice' => __(CheckoutLegalTexts::EXEMPTION_NOTICE),
+                    'exemptionNotice' => self::showsExemptionNotice($context) ? __(CheckoutLegalTexts::EXEMPTION_NOTICE) : null,
                 ];
             },
             order: 10,
@@ -784,6 +784,22 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         $bag['order_id'] = is_string($context['orderId'] ?? null) ? $context['orderId'] : null;
 
         return BindingContext::ofArray($bag, $brandId);
+    }
+
+    /**
+     * The § 312g Abs. 2 Nr. 9 BGB sentence is a statement about tickets for a
+     * leisure event, so it is shown only where the checkout holds one (#703).
+     * Commerce says so through `containsTicket` in the slot context, true or
+     * false from the lines' kinds; anything else, including a context that
+     * does not carry the key at all, is unknown and shows the sentence as
+     * before. No wording for goods is written here: that waits for the
+     * operator's lawyer.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private static function showsExemptionNotice(array $context): bool
+    {
+        return ($context['containsTicket'] ?? true) !== false;
     }
 
     /**

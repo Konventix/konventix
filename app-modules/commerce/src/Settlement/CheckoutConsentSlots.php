@@ -47,7 +47,9 @@ final class CheckoutConsentSlots
      * The contributions as an Inertia page receives them.
      *
      * `$context` is what the rendering surface knows about this purchase —
-     * `bindingContext`, `settlementProvider` and `orderId`. An empty context
+     * `bindingContext`, `settlementProvider`, `orderId` and `containsTicket`
+     * (false only when every line is known to be goods, #703; absent means
+     * unknown, and a contribution then treats it as a ticket). An empty context
      * is the brand-wide question, which is what a page with no provider
      * chosen yet asks.
      *
