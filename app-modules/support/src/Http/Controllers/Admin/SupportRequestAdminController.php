@@ -27,6 +27,7 @@ use Konventix\Support\Actions\TransitionSupportRequest;
 use Konventix\Support\Actions\ViewSupportRequest;
 use Konventix\Support\Data\SupportAssigneeInputData;
 use Konventix\Support\Data\SupportAssigneeOptionData;
+use Konventix\Support\Data\SupportBrandOptionData;
 use Konventix\Support\Data\SupportExternalReferenceInputData;
 use Konventix\Support\Data\SupportInboxRowData;
 use Konventix\Support\Data\SupportKnownIssueInputData;
@@ -118,10 +119,7 @@ final class SupportRequestAdminController
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
             'states' => SupportRequestState::values(),
             'categories' => SupportCategory::values(),
-            'brands' => $brands->map(fn ($brand): array => [
-                'id' => (string) $brand->getKey(),
-                'name' => $brand->name,
-            ])->all(),
+            'brands' => SupportBrandOptionData::ofBrands($brands),
             'offersConsoleFilter' => $offersConsoleFilter,
             // No single row on the inbox: the flag reads the capability of the
             // writes' finder (R3).

@@ -45,13 +45,11 @@ import { formatTime } from '@/lib/datetime';
 // including the ones this card does not print, so the shell's
 // `v-bind="card.payload"` has nothing left to fall through onto the root
 // element as an attribute.
-type Props = {
+const props = defineProps<{
     now: Konventix.Agenda.Data.ProgrammeCellData | null;
     next: Konventix.Agenda.Data.ProgrammeCellData | null;
     programmeUrl: string;
-};
-
-const props = defineProps<Props>();
+}>();
 </script>
 
 <template>

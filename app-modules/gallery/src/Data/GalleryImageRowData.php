@@ -39,4 +39,19 @@ final class GalleryImageRowData extends Data
             originalFilename: $image->original_filename ?? '',
         );
     }
+
+    /**
+     * @param  iterable<GalleryImage>  $images
+     * @return list<self>
+     */
+    public static function ofModels(iterable $images): array
+    {
+        $rows = [];
+
+        foreach ($images as $image) {
+            $rows[] = self::ofModel($image);
+        }
+
+        return $rows;
+    }
 }

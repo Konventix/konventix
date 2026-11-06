@@ -32,16 +32,14 @@ import { formatEventDateTime } from '../public/eventTime';
 // Spelled out rather than `Konventix.Competition.Data.NextGamesCardData`: a
 // bare namespaced type fails the SFC compiler's macro type resolver (see
 // `agenda/hub/NowNextCard.vue`). Mirrors the Data class field for field.
-type Props = {
+const props = defineProps<{
     games: Konventix.Competition.Data.NextGameData[];
     hasMore: boolean;
     myTournamentsUrl: string;
     nextGamesUrl: string;
     eventTimezone: string | null;
     pollSeconds: number | null;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const card = ref<Konventix.Competition.Data.NextGamesCardData>({
     games: props.games,

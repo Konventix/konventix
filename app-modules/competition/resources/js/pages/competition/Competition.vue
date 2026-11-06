@@ -32,18 +32,12 @@ import { usePollWhile } from '../../components/public/usePollWhile';
  * with raw HTML stripped and unsafe link targets dropped
  * (`TournamentPages::markdown()`), which is what makes `v-html` safe here.
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
 type Tab = 'overview' | 'chat';
 
 const props = defineProps<{
     page: Konventix.Competition.Data.CompetitionPageData;
     /** Community's room panel, only for readers of the competition room (spec A6). */
-    chat: SlotContribution[];
+    chat: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
 
 usePollWhile(() => props.page.pollSeconds);

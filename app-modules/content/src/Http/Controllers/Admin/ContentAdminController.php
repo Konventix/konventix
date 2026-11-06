@@ -13,6 +13,7 @@ use Inertia\Response;
 use Konventix\Content\Actions\CreateEntry;
 use Konventix\Content\Actions\UpdateEntry;
 use Konventix\Content\Data\ContentEntryData;
+use Konventix\Content\Data\ContentEntryRowData;
 use Konventix\Content\Enums\Audience;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\NotificationAudience;
@@ -109,25 +110,14 @@ class ContentAdminController
             ->all();
 
         return Inertia::render('admin/content/Index', [
-            'entries' => $entries->through(fn (ContentEntry $entry): array => [
-                'id' => $entry->getKey(),
-                'brandName' => $brandNames[$entry->brand_id] ?? '—',
-                'title' => $entry->title,
-                'slug' => $entry->slug,
-                'authorName' => $entry->author_user_id === null
+            'entries' => $entries->through(fn (ContentEntry $entry): ContentEntryRowData => ContentEntryRowData::ofModel(
+                $entry,
+                $brandNames[$entry->brand_id] ?? '—',
+                $entry->author_user_id === null
                     ? null
                     : ($authorNames[$entry->author_user_id] ?? __('Participant')),
-                'type' => $entry->type->value,
-                'state' => $entry->state->value,
-                // ISO with an offset, not naked UTC digits: the console
-                // renders these through `formatDateTime()` in the reader's own
-                // zone, and a zone-less string is parsed as their wall clock —
-                // the console would confirm the very value that is wrong
-                // (#208, #246).
-                'publishedAt' => $entry->published_at?->toIso8601String(),
-                'updatedAt' => $entry->updated_at?->toIso8601String(),
-                'publicUrl' => $this->publicUrl($entry, $brandBases[$entry->brand_id] ?? null),
-            ]),
+                $this->publicUrl($entry, $brandBases[$entry->brand_id] ?? null),
+            )),
             'brands' => $scope->brandOptions(),
             'types' => $this->typeValues(),
             'states' => $this->stateValues(),

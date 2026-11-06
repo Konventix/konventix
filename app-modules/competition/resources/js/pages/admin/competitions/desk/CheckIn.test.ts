@@ -91,10 +91,10 @@ const competition = {
     selfServiceIsOpen: false,
 };
 
-const entrants = [
+const entrants: Konventix.Competition.Data.CheckInDeskRowData[] = [
     {
         id: 'e1',
-        state: 'entered',
+        state: 'registered',
         teamName: 'Rocket',
         checkedInAt: null,
         ready: false,
@@ -114,11 +114,7 @@ const entrants = [
 ];
 
 function mountDesk(
-    slots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[] = [slot],
+    slots: Konventix.Competition.Data.CompetitionSlotData[] = [slot],
 ) {
     return mount(CheckIn, {
         props: { competition, entrants, slots },

@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/composables/useConfirm';
+import type { Paginated } from '@/composables/useDataTable';
 import { formatDateTime } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
 import {
@@ -25,17 +26,8 @@ import {
  */
 type Row = Konventix.Community.Data.HiddenProfileData;
 
-interface Paginated {
-    data: Row[];
-    current_page: number;
-    last_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    profiles: Paginated;
+    profiles: Paginated<Row>;
     brands: Konventix.Community.Data.BlockableBrandData[];
 }>();
 

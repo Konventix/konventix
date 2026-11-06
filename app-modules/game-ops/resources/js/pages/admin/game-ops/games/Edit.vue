@@ -25,16 +25,14 @@ import ModeEditor from '../../../../components/admin/ModeEditor.vue';
  * game to Competition's picker (`GameCatalogued`). Retiring takes it out of
  * the picker without touching the disciplines that already chose it.
  */
-type Props = {
+const props = defineProps<{
     game: Konventix.GameOps.Data.GameEditData;
     engines: string[];
     media: Konventix.Platform.Data.MediaItemData[];
     /** The brand's live Spawnpoint templates; `null` when Spawnpoint is not there. */
     templates?: Konventix.GameOps.Data.TemplateOptionData[] | null;
     can: { retire: boolean };
-};
-
-const props = defineProps<Props>();
+}>();
 const ask = useConfirm();
 
 function seed() {

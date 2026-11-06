@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Competition\Pages;
 
 use Illuminate\Database\Eloquent\Collection;
+use Konventix\Competition\Data\MyTeamData;
+use Konventix\Competition\Data\MyTeamEntryData;
+use Konventix\Competition\Data\MyTeamMemberData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Models\Competition;
@@ -90,55 +93,54 @@ final class MyTournamentsPage
                 // only, like the code they are made of.
                 $joinUrl = $isCaptain ? $this->joinLink->for($brandId, $team->invite_code) : null;
 
-                return [
-                    'id' => (string) $team->getKey(),
-                    'name' => $team->name,
-                    'eventId' => $team->event_id,
-                    'eventTimezone' => $timezones[$team->event_id] ?? null,
-                    'isCaptain' => $isCaptain,
+                return (new MyTeamData(
+                    id: (string) $team->getKey(),
+                    name: $team->name,
+                    eventId: $team->event_id,
+                    eventTimezone: $timezones[$team->event_id] ?? null,
+                    isCaptain: $isCaptain,
                     // The code is a shared secret: only the captain sees it,
                     // because only the captain is accountable for where it
                     // ends up (§5.2).
-                    'inviteCode' => $isCaptain ? $team->invite_code : null,
-                    'joinUrl' => $joinUrl,
-                    'joinQrSvg' => $joinUrl === null ? null : $this->joinQr->svg($joinUrl),
-                    'members' => array_map(
-                        fn (string $memberId): array => [
-                            'username' => ($roster[$memberId] ?? null)?->username,
-                            'profileUrl' => ($roster[$memberId] ?? null)?->profileUrl,
-                            'isYou' => $memberId === $userId,
-                        ],
+                    inviteCode: $isCaptain ? $team->invite_code : null,
+                    joinUrl: $joinUrl,
+                    joinQrSvg: $joinUrl === null ? null : $this->joinQr->svg($joinUrl),
+                    members: array_map(
+                        fn (string $memberId): MyTeamMemberData => new MyTeamMemberData(
+                            username: ($roster[$memberId] ?? null)?->username,
+                            profileUrl: ($roster[$memberId] ?? null)?->profileUrl,
+                            isYou: $memberId === $userId,
+                        ),
                         $team->memberUserIds(),
                     ),
-                    'entries' => $entrants->get((string) $team->getKey(), collect())
-                        ->map(function (Entrant $entrant) use ($competitions, $isCaptain): array {
+                    entries: array_values($entrants->get((string) $team->getKey(), collect())
+                        ->map(function (Entrant $entrant) use ($competitions, $isCaptain): MyTeamEntryData {
                             /** @var Competition|null $competition */
                             $competition = $competitions->get($entrant->competition_id);
 
-                            return [
-                                'id' => (string) $entrant->getKey(),
-                                'state' => $entrant->state->value,
-                                'withdrawalReason' => $entrant->withdrawal_reason?->value,
-                                'withdrawalLabel' => $entrant->withdrawal_reason?->label(),
-                                'competitionName' => $competition->name ?? '—',
-                                'competitionStatus' => $competition?->status->value,
+                            return new MyTeamEntryData(
+                                id: (string) $entrant->getKey(),
+                                state: $entrant->state,
+                                withdrawalReason: $entrant->withdrawal_reason,
+                                withdrawalLabel: $entrant->withdrawal_reason?->label(),
+                                competitionName: $competition->name ?? '—',
+                                competitionStatus: $competition?->status,
                                 // Check-in (§6). `checkInMode` is sent so the
                                 // page can say *why* there is no button.
-                                'checkInMode' => $competition?->check_in_mode->value,
-                                'checkedInAt' => $entrant->checked_in_at?->toIso8601String(),
-                                'checkInOpensAt' => $competition?->selfServiceCheckInOpensAt()?->toIso8601String(),
+                                checkInMode: $competition?->check_in_mode,
+                                checkedInAt: $entrant->checked_in_at?->toIso8601String(),
+                                checkInOpensAt: $competition?->selfServiceCheckInOpensAt()?->toIso8601String(),
                                 // The captain's button. Membership alone is
                                 // not enough — §6 says the captain does it —
                                 // and the Action refuses anything this misses.
-                                'canCheckIn' => $isCaptain
+                                canCheckIn: $isCaptain
                                     && $entrant->state === EntrantState::Registered
                                     && $competition !== null
                                     && $competition->selfServiceCheckInIsOpen(),
-                            ];
+                            );
                         })
-                        ->values()
-                        ->all(),
-                ];
+                        ->all()),
+                ))->toArray();
             })->values()->all(),
         ];
     }

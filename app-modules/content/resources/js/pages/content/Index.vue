@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
 import { Button } from '@/components/ui/button';
+import type { Paginated } from '@/composables/useDataTable';
 import { formatDateTime } from '@/lib/datetime';
 import { show as showEntry } from '@/routes/content';
 
@@ -13,14 +14,8 @@ import { show as showEntry } from '@/routes/content';
  */
 type Entry = Konventix.Content.Data.PublicEntryData;
 
-interface PaginatedEntries {
-    data: Entry[];
-    current_page: number;
-    last_page: number;
-}
-
 const props = defineProps<{
-    entries: PaginatedEntries;
+    entries: Paginated<Entry>;
 }>();
 
 function formatDate(value: string | null): string {

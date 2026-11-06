@@ -11,6 +11,7 @@ import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -38,18 +39,8 @@ import {
  */
 type SessionRow = Konventix.GameOps.Data.SessionRowData;
 
-interface PaginatedSessions {
-    data: SessionRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    sessions: PaginatedSessions;
+    sessions: Paginated<SessionRow>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     filters: DataTableFilters & {

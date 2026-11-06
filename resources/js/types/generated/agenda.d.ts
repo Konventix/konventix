@@ -1,6 +1,21 @@
 declare namespace Konventix {
     namespace Agenda {
         namespace Data {
+            export type AgendaEditorItemData = {
+                readonly id: string | null;
+                readonly title: string;
+                readonly description: string | null;
+                readonly trackId: string | null;
+                readonly locationId: string | null;
+                readonly locationNote: string | null;
+                readonly speaker: string | null;
+                readonly startsAt: string | null;
+                readonly endsAt: string | null;
+                readonly competitionPause: string | null;
+                readonly competitionPauseFactor: number | null;
+                readonly state: Konventix.Agenda.Enums.ItemState;
+                readonly cancelledReason: string | null;
+            };
             export type AgendaItemData = {
                 readonly id: string | null;
                 readonly title: string;

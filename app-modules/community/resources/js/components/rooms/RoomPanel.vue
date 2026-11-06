@@ -14,21 +14,22 @@ import type { WallLine } from './wall';
  * `id="chat"` is the anchor Next games links to. The panel sizes the wall
  * (#324: the wall fills it).
  */
-type Props = {
-    kind: string;
-    subjectId: string;
-    messagesUrl: string;
-    postUrl: string;
-    readUrl: string;
-    presenceUrl: string;
-    sideNames: Record<string, string>;
-    /** False where the host already names the panel (a tab labelled "Chat"). */
-    showHeading?: boolean;
-    /** Shown under the composer while the viewer can write. */
-    composerHint?: string | null;
-};
-
-const props = withDefaults(defineProps<Props>(), { showHeading: true });
+const props = withDefaults(
+    defineProps<{
+        kind: string;
+        subjectId: string;
+        messagesUrl: string;
+        postUrl: string;
+        readUrl: string;
+        presenceUrl: string;
+        sideNames: Record<string, string>;
+        /** False where the host already names the panel (a tab labelled "Chat"). */
+        showHeading?: boolean;
+        /** Shown under the composer while the viewer can write. */
+        composerHint?: string | null;
+    }>(),
+    { showHeading: true },
+);
 
 const page = usePage();
 const viewerId = computed(() => String(page.props.auth?.user?.id ?? ''));

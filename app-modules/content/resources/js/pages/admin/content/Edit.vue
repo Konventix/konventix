@@ -41,7 +41,7 @@ import { publishedAtInstant } from './publishForm';
  * events. `transitions` comes from the server, so the console cannot offer a
  * move the Actions would refuse.
  */
-type Props = {
+const props = defineProps<{
     // The editable half is the backend's own `ContentEntryData` (ADR-0009 —
     // no hand-written payload types), plus the read-only context the editor
     // shows around it.
@@ -65,9 +65,7 @@ type Props = {
     mailLogUrl: string | null;
     /** The test send's prefill: the operator's own address. */
     testMailAddresses: string[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 const form = useForm({
     type: props.entry.type,

@@ -23,6 +23,8 @@ use Konventix\Competition\Console\CompetitionEditorReader;
 use Konventix\Competition\Console\CompetitionListReader;
 use Konventix\Competition\Console\CompetitionTransitions;
 use Konventix\Competition\Data\CompetitionData;
+use Konventix\Competition\Data\CompetitionSlotData;
+use Konventix\Competition\Data\DisciplineOptionData;
 use Konventix\Competition\Data\PrizeRowData;
 use Konventix\Competition\Data\PrizesPanelData;
 use Konventix\Competition\Enums\CheckInMode;
@@ -35,8 +37,6 @@ use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Exceptions\IllegalCompetitionStateTransitionException;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Competition\Models\Competition;
-use Konventix\Competition\Models\CompetitionPrize;
-use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Queries\CompetitionPrizesQuery;
 use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\ConsoleCompetitionsQuery;
@@ -190,10 +190,7 @@ class CompetitionAdminController
             // The Prizes section (competition sponsors and prizes design §4).
             'prizes' => (new PrizesPanelData(
                 brandId: $model->brand_id,
-                prizes: array_values($dispatcher->query(CompetitionPrizesQuery::class, $model)
-                    ->get()
-                    ->map(fn (CompetitionPrize $prize): PrizeRowData => PrizeRowData::ofPrize($prize))
-                    ->all()),
+                prizes: PrizeRowData::ofPrizes($dispatcher->query(CompetitionPrizesQuery::class, $model)->get()),
                 sponsors: $sponsors->choices($model->brand_id),
                 media: $library->pickableImages($model->brand_id),
             ))->toArray(),
@@ -202,14 +199,10 @@ class CompetitionAdminController
             // the ambient brand and the admin host resolves none).
             'slots' => $brand === null ? [] : app(BrandContext::class)->withBrand(
                 $brand,
-                fn (): array => $slots->for('competition.admin.edit', [
+                fn (): array => CompetitionSlotData::ofEntries($slots->for('competition.admin.edit', [
                     'competitionId' => (string) $model->getKey(),
                     'brandId' => $model->brand_id,
-                ])->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])->all(),
+                ])),
             ),
         ]);
     }
@@ -279,7 +272,7 @@ class CompetitionAdminController
      * The disciplines the form may offer (`DisciplineChoicesQuery`), with
      * their brand so the create form can narrow them to the brand picked.
      *
-     * @return list<array{id: string, name: string, brandId: string, teamSize: int, hasGame: bool, gameServerResults: string}>
+     * @return list<DisciplineOptionData>
      */
     private function disciplineOptions(ActionDispatcher $dispatcher, ?string $brandId = null): array
     {
@@ -287,17 +280,7 @@ class CompetitionAdminController
             ? $this->operatorBrandIds()
             : array_values(array_intersect($this->operatorBrandIds(), [$brandId]));
 
-        return array_values($dispatcher->query(DisciplineChoicesQuery::class, $brandIds)
-            ->get()
-            ->map(fn (Discipline $discipline): array => [
-                'id' => (string) $discipline->getKey(),
-                'name' => $discipline->name,
-                'brandId' => $discipline->brand_id,
-                'teamSize' => $discipline->team_size,
-                'hasGame' => $discipline->game_id !== null,
-                'gameServerResults' => $discipline->game_server_results->value,
-            ])
-            ->all());
+        return DisciplineOptionData::ofDisciplines($dispatcher->query(DisciplineChoicesQuery::class, $brandIds)->get());
     }
 
     /**

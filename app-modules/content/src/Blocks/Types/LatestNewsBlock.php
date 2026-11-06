@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Content\Blocks\Types;
 
 use Konventix\Content\Data\LatestNewsBlockData;
+use Konventix\Content\Data\LatestNewsEntryData;
 use Konventix\Content\Enums\ContentType;
 use Konventix\Content\Enums\PublicationState;
 use Konventix\Content\Models\ContentEntry;
@@ -64,13 +65,7 @@ final class LatestNewsBlock implements BlockType, HasBlockEditor, ResolvesBlockP
             ->orderByDesc('published_at')
             ->limit($config->limit)
             ->get()
-            ->map(fn (ContentEntry $entry): array => [
-                'id' => $entry->id,
-                'slug' => $entry->slug,
-                'title' => $entry->title,
-                'teaser' => $entry->teaser,
-                'published_at' => $entry->published_at?->toIso8601String(),
-            ])
+            ->map(static fn (ContentEntry $entry): array => LatestNewsEntryData::ofModel($entry)->toArray())
             ->all();
 
         return ['heading' => $config->heading, 'entries' => $entries];

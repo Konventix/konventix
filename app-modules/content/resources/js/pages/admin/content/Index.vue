@@ -30,6 +30,7 @@ import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
 import { preselectBrandId } from '@/lib/selectionFilters';
@@ -48,33 +49,10 @@ import { contentTypeLabel, publicationStateLabel } from '../../../lib/labels';
  * index keeps. Brand defaults to the console selection; there is no event
  * filter yet, because Content has no event read model (see its TODO.md).
  */
-type EntryRow = {
-    id: string;
-    brandName: string;
-    title: string;
-    slug: string;
-    /** Null where the entry is credited to nobody. */
-    authorName: string | null;
-    type: Konventix.Content.Enums.ContentType;
-    state: Konventix.Content.Enums.PublicationState;
-    publishedAt: string | null;
-    updatedAt: string | null;
-    /** Absent while the entry is not live — a draft has no reader-facing page. */
-    publicUrl: string | null;
-};
-
-interface PaginatedEntries {
-    data: EntryRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type EntryRow = Konventix.Content.Data.ContentEntryRowData;
 
 const props = defineProps<{
-    entries: PaginatedEntries;
+    entries: Paginated<EntryRow>;
     brands: { id: string; name: string }[];
     types: Konventix.Content.Enums.ContentType[];
     states: Konventix.Content.Enums.PublicationState[];

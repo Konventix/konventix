@@ -61,4 +61,19 @@ final class TrackData extends Data
             position: $track->position,
         );
     }
+
+    /**
+     * @param  iterable<Track>  $tracks
+     * @return list<self>
+     */
+    public static function ofModels(iterable $tracks): array
+    {
+        $rows = [];
+
+        foreach ($tracks as $track) {
+            $rows[] = self::fromModel($track);
+        }
+
+        return $rows;
+    }
 }

@@ -8,7 +8,6 @@ use BackedEnum;
 use Illuminate\Http\Request;
 use Konventix\Gallery\Data\GalleryImageRowData;
 use Konventix\Gallery\Models\Gallery;
-use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Gallery\Providers\GalleryServiceProvider;
 use Konventix\Gallery\Queries\GalleriesQuery;
 use Konventix\Gallery\Queries\GalleryImagesQuery;
@@ -58,13 +57,11 @@ trait ScopesToOperator
      */
     private function imageRowsOf(ActionDispatcher $dispatcher, Gallery $gallery): array
     {
-        return array_values($dispatcher->query(GalleryImagesQuery::class, app(ConsoleScope::class)->brandIds())
+        return GalleryImageRowData::ofModels($dispatcher->query(GalleryImagesQuery::class, app(ConsoleScope::class)->brandIds())
             ->where('gallery_id', $gallery->id)
             ->orderBy('sort_key')
             ->orderBy('id')
-            ->get()
-            ->map(static fn (GalleryImage $image): GalleryImageRowData => GalleryImageRowData::ofModel($image))
-            ->all());
+            ->get());
     }
 
     private function ensureOperatorOwns(string $brandId): void

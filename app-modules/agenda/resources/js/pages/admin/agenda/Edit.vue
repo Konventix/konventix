@@ -56,12 +56,11 @@ import { itemStateLabel } from '../../../lib/labels';
  * are read back out on the public page, which is why the operator's clock
  * here and the participant's clock there are not the same number.
  */
-type ItemRow = Konventix.Agenda.Data.AgendaItemData & {
-    state: Konventix.Agenda.Enums.ItemState;
-    cancelledReason: string | null;
-};
+type ItemRow = Konventix.Agenda.Data.AgendaEditorItemData;
 
+// local-type: the form's editable copy of `TrackData` (the generated one is readonly); form state.
 type TrackRow = { id: string | null; name: string; position: number };
+// local-type: the form's editable copy of `LocationData` (the generated one is readonly); form state.
 type LocationRow = {
     id: string | null;
     name: string;
@@ -69,7 +68,7 @@ type LocationRow = {
     position: number;
 };
 
-type Props = {
+const props = defineProps<{
     event: {
         id: string;
         name: string | null;
@@ -81,9 +80,7 @@ type Props = {
     items: ItemRow[];
     days: { day_id: string; date: string; label: string | null }[];
     competitions: Konventix.Agenda.Data.CompetitionSelectionRowData[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 const form = useForm({
     tracks: props.tracks.map((track): TrackRow => ({ ...track })),

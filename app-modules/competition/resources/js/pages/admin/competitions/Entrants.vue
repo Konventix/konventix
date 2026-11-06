@@ -50,20 +50,7 @@ import {
  * a11y: each checkbox has a real `<label>`, and the two decisions are
  * `<button>`s with text, not icons — `.ai/rules/js.md`.
  */
-type Member = { userId: string; displayName: string };
-
-type EntrantRow = {
-    id: string;
-    state: string;
-    withdrawalReason: string | null;
-    teamId: string;
-    teamName: string;
-    inviteCode: string | null;
-    missing: number;
-    members: Member[];
-};
-
-type Interested = { userId: string; displayName: string; note: string | null };
+type EntrantRow = Konventix.Competition.Data.EntrantRosterRowData;
 
 const props = defineProps<{
     competition: {
@@ -73,8 +60,8 @@ const props = defineProps<{
         teamSize: number;
         maxEntrants: number | null;
     };
-    entrants: EntrantRow[];
-    interested: Interested[];
+    entrants: Konventix.Competition.Data.EntrantRosterRowData[];
+    interested: Konventix.Competition.Data.EntrantInterestedData[];
     teams: { id: string; name: string }[];
     canManage: boolean;
     people?: Konventix.Competition.Data.PersonOptionData[];

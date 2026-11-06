@@ -24,15 +24,13 @@ import WallLine from '../rooms/WallLine.vue';
  * The card keeps only its last few lines as new ones arrive, so a busy
  * wall does not grow the hub.
  */
-type Props = {
+const props = defineProps<{
     wall: Konventix.Community.Data.ShoutboxWallData;
     roomUrl: string;
     messagesUrl: string;
     postUrl: string;
     presenceUrl: string;
-};
-
-const props = defineProps<Props>();
+}>();
 
 /** `WallReader::CARD_LINES` — what the server opened the card with. */
 const CARD_LINES = 5;

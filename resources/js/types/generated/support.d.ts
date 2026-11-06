@@ -13,6 +13,10 @@ declare namespace Konventix {
                 readonly name: string | null;
                 readonly email: string | null;
             };
+            export type SupportBrandOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
             export type SupportClientContextData = {
                 readonly pageCorrelationId: string | null;
                 readonly url: string | null;
@@ -46,6 +50,10 @@ declare namespace Konventix {
             };
             export type SupportExternalReferenceInputData = {
                 readonly externalReference: string | null;
+            };
+            export type SupportFormSlotData = {
+                readonly component: string;
+                readonly props: Record<string, any>;
             };
             export type SupportInboxRowData = {
                 readonly id: string;

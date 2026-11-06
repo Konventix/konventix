@@ -66,6 +66,7 @@ function sessionBadge(match: Match): string | null {
     return match.sessionState ? (labels[match.sessionState] ?? null) : null;
 }
 
+// local-type: the rounds the board groups the matches into, built here for rendering; not a backend shape.
 type Round = {
     key: string;
     bracket: string | null;

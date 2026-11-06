@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -30,18 +31,8 @@ import {
  */
 type SponsorRow = Konventix.Sponsoring.Data.SponsorRowData;
 
-interface PaginatedSponsors {
-    data: SponsorRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    sponsors: PaginatedSponsors;
+    sponsors: Paginated<SponsorRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null; status: string | null };
 }>();

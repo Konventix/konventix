@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Competition\Console;
 
 use Illuminate\Database\Eloquent\Collection;
+use Konventix\Competition\Data\CheckInDeskMemberData;
+use Konventix\Competition\Data\CheckInDeskRowData;
 use Konventix\Competition\Models\AdmissionPresence;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionTeam;
@@ -67,21 +69,21 @@ final class CheckInPageReader
             'entrants' => array_values($entrants->map(function (Entrant $entrant) use ($teams, $rosters, $names, $atTheDoor, $competition): array {
                 $roster = $rosters[(string) $entrant->getKey()];
 
-                return [
-                    'id' => (string) $entrant->getKey(),
-                    'state' => $entrant->state->value,
-                    'teamName' => $teams->get($entrant->competition_team_id)->name ?? '—',
-                    'checkedInAt' => $entrant->checked_in_at?->toIso8601String(),
-                    'ready' => $entrant->isReadyFor($competition->check_in_mode),
-                    'members' => array_map(
-                        fn (string $userId): array => [
-                            'userId' => $userId,
-                            'displayName' => $names[$userId] ?? '—',
-                            'atTheDoor' => in_array($userId, $atTheDoor, true),
-                        ],
+                return (new CheckInDeskRowData(
+                    id: (string) $entrant->getKey(),
+                    state: $entrant->state,
+                    teamName: $teams->get($entrant->competition_team_id)->name ?? '—',
+                    checkedInAt: $entrant->checked_in_at?->toIso8601String(),
+                    ready: $entrant->isReadyFor($competition->check_in_mode),
+                    members: array_map(
+                        fn (string $userId): CheckInDeskMemberData => new CheckInDeskMemberData(
+                            userId: $userId,
+                            displayName: $names[$userId] ?? '—',
+                            atTheDoor: in_array($userId, $atTheDoor, true),
+                        ),
                         $roster,
                     ),
-                ];
+                ))->toArray();
             })->all()),
         ];
     }

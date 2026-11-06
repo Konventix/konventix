@@ -39,7 +39,7 @@ import {
  * (ADR-0062), together with one of its modes and the map pool the veto runs
  * over (GameOps design §9.1). Null for every kind that is not a video game.
  */
-type Props = {
+const props = defineProps<{
     discipline: Konventix.Competition.Data.DisciplineData & {
         id: string;
         brandName: string;
@@ -51,9 +51,7 @@ type Props = {
     };
     competitions: number;
     catalogue: Konventix.Competition.Data.GameCatalogueOptionData[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 function seed() {
     return {

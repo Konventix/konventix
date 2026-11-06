@@ -48,16 +48,9 @@ import { undo as undoCheckIn } from '@/routes/admin/entrants/check-in';
  * carries its own text (.ai/rules/js.md); "Show seats" is a toggle
  * (`aria-pressed`) named for its team.
  */
-type Member = { userId: string; displayName: string; atTheDoor: boolean };
+type Member = Konventix.Competition.Data.CheckInDeskMemberData;
 
-type EntrantRow = {
-    id: string;
-    state: string;
-    teamName: string;
-    checkedInAt: string | null;
-    ready: boolean;
-    members: Member[];
-};
+type EntrantRow = Konventix.Competition.Data.CheckInDeskRowData;
 
 const props = defineProps<{
     competition: {
@@ -74,11 +67,7 @@ const props = defineProps<{
     };
     entrants: EntrantRow[];
     /** Other modules' panels for the desk (`competition.desk.check-in`). */
-    slots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[];
+    slots: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
 
 // The team whose seats are shown, by entrant id.

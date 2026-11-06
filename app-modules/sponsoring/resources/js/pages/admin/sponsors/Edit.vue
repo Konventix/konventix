@@ -37,14 +37,12 @@ import {
  * The description preview is the *saved* text rendered server-side
  * (`descriptionHtml`) — no Markdown library in the browser.
  */
-type Props = {
+const props = defineProps<{
     sponsor: Konventix.Sponsoring.Data.SponsorEditData | null;
     brand: { id: string; name: string };
     brands: { id: string; name: string }[];
     media: Konventix.Platform.Data.MediaItemData[];
-};
-
-const props = defineProps<Props>();
+}>();
 const { canManageMedia } = useAdminCapabilities();
 
 const form = useForm({

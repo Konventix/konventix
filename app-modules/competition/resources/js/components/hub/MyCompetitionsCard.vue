@@ -20,14 +20,12 @@ import { statusLabel } from '../public/labels';
  */
 // Spelled out rather than `Konventix.Competition.Data.MyCompetitionsCardData`
 // (see `agenda/hub/NowNextCard.vue`). Mirrors the Data class field for field.
-type Props = {
+const props = defineProps<{
     entries: Konventix.Competition.Data.MyCompetitionEntryData[];
     hasMore: boolean;
     myTournamentsUrl: string;
     tournamentsUrl: string;
-};
-
-const props = defineProps<Props>();
+}>();
 </script>
 
 <template>

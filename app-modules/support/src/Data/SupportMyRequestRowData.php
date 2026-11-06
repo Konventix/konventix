@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Support\Data;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Models\SupportRequest;
@@ -42,6 +43,25 @@ final class SupportMyRequestRowData extends Data
         public readonly ?string $createdAt,
         public readonly ?string $lastUpdateAt,
     ) {}
+
+    /**
+     * The reporter's own requests, each with when something they can see last
+     * happened on it.
+     *
+     * @param  iterable<SupportRequest>  $requests
+     * @param  Collection<array-key, mixed>  $lastExternal  that moment per request id
+     * @return list<self>
+     */
+    public static function ofRequests(iterable $requests, Collection $lastExternal): array
+    {
+        $rows = [];
+
+        foreach ($requests as $request) {
+            $rows[] = self::ofRequest($request, $lastExternal->get((string) $request->getKey()));
+        }
+
+        return $rows;
+    }
 
     public static function ofRequest(SupportRequest $request, ?CarbonImmutable $lastExternalMessageAt): self
     {

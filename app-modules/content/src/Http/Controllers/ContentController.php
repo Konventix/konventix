@@ -113,9 +113,7 @@ final class ContentController
             ->get();
 
         return response()->json([
-            'announcements' => $announcements
-                ->map(fn (ContentEntry $entry): array => PublicEntryData::ofModel($entry, withBody: false)->toArray())
-                ->all(),
+            'announcements' => PublicEntryData::ofModels($announcements, withBody: false),
         ]);
     }
 
@@ -151,6 +149,7 @@ final class ContentController
 
         $authors = $reader->query(AuthorsQuery::class)->whereKey($ids)->get();
         $openable = OpenableProfiles::among(
+            // map-ok: the ids of the authors with a handle, handed to `OpenableProfiles`; nothing is serialized here.
             $authors->filter(fn (Author $author): bool => $author->username !== null)->map(fn (Author $author): string => (string) $author->getKey())->all(),
             auth()->user(),
             app(ModuleGate::class)->isActive('community'),

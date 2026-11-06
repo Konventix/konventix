@@ -12,7 +12,6 @@ use Konventix\Competition\Data\CompetitionPrizesInput;
 use Konventix\Competition\Data\PrizeRowData;
 use Konventix\Competition\Http\Controllers\Api\Concerns\ResolvesPlanningRows;
 use Konventix\Competition\Models\Competition;
-use Konventix\Competition\Models\CompetitionPrize;
 use Konventix\Competition\Queries\CompetitionPrizesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
@@ -49,9 +48,6 @@ final class CompetitionPrizesApiController
 
     private function prizes(ActionDispatcher $dispatcher, Competition $competition): CompetitionPrizesApiData
     {
-        return new CompetitionPrizesApiData(array_values($dispatcher->query(CompetitionPrizesQuery::class, $competition)
-            ->get()
-            ->map(fn (CompetitionPrize $prize): PrizeRowData => PrizeRowData::ofPrize($prize))
-            ->all()));
+        return new CompetitionPrizesApiData(PrizeRowData::ofPrizes($dispatcher->query(CompetitionPrizesQuery::class, $competition)->get()));
     }
 }

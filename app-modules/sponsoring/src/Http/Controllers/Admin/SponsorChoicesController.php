@@ -48,13 +48,10 @@ final class SponsorChoicesController
             return response()->json([]);
         }
 
-        $choices = $rows
+        $choices = SponsorOptionData::ofModels($rows
             ->forBrand($brandId)
             ->orderBy('name')
-            ->get()
-            ->map(fn (Sponsor $sponsor): array => SponsorOptionData::ofModel($sponsor, $library)->toArray())
-            ->values()
-            ->all();
+            ->get(), $library);
 
         return response()->json($choices);
     }

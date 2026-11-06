@@ -8,6 +8,16 @@ declare namespace Konventix {
                 readonly nextId: string | null;
                 readonly interactions: Konventix.Platform.Data.Interactions.SubjectInteractionsData;
             };
+            export type GalleryChoiceData = {
+                readonly id: string;
+                readonly name: string;
+                readonly state: Konventix.Gallery.Enums.GalleryState;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+            };
+            export type GalleryCommentModeData = {
+                readonly value: string;
+                readonly label: string;
+            };
             export type GalleryEditData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -72,6 +82,10 @@ declare namespace Konventix {
                 readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
                 readonly commentMode: Konventix.Platform.Enums.CommentMode;
                 readonly coverImageId: string | null;
+            };
+            export type GalleryOptionData = {
+                readonly id: string;
+                readonly name: string;
             };
             export type GalleryRowData = {
                 readonly id: string;

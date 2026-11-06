@@ -49,6 +49,7 @@ import UploadDropZone from './UploadDropZone.vue';
  * for the keyboard). While an image is still processing the grid polls the
  * gallery's image list every three seconds and stops when none is.
  */
+// local-type: the editable working copy of a generated grid row (readonly stripped) that the grid reorders and captions in place.
 type Row = {
     -readonly [
         K in keyof Konventix.Gallery.Data.GalleryImageRowData
@@ -59,7 +60,7 @@ const props = defineProps<{
     galleryId: string;
     images: Row[];
     coverImageId: string | null;
-    targets: { id: string; name: string }[];
+    targets: Konventix.Gallery.Data.GalleryOptionData[];
 }>();
 
 const rows = ref<Row[]>(props.images.map((image) => ({ ...image })));

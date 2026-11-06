@@ -35,4 +35,19 @@ final class PrizeRowData extends Data
             sponsorId: $prize->sponsor_id,
         );
     }
+
+    /**
+     * @param  iterable<CompetitionPrize>  $prizes
+     * @return list<self>
+     */
+    public static function ofPrizes(iterable $prizes): array
+    {
+        $rows = [];
+
+        foreach ($prizes as $prize) {
+            $rows[] = self::ofPrize($prize);
+        }
+
+        return $rows;
+    }
 }

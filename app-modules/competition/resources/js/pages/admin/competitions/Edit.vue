@@ -52,7 +52,7 @@ import {
  * The format of a drawn bracket is frozen: the matches that exist have its
  * shape, and a redraw is a deliberate act of its own.
  */
-type Props = {
+const props = defineProps<{
     prizes: Konventix.Competition.Data.PrizesPanelData;
     competition: Konventix.Competition.Data.CompetitionData & {
         id: string;
@@ -65,14 +65,7 @@ type Props = {
     events: { id: string; name: string; brandId: string }[];
     /** Event ULID => its start as an instant, for the signup-close suggestion (D-CMP-42). */
     eventStarts: Record<string, string>;
-    disciplines: {
-        id: string;
-        name: string;
-        brandId: string;
-        teamSize: number;
-        hasGame: boolean;
-        gameServerResults: string;
-    }[];
+    disciplines: Konventix.Competition.Data.DisciplineOptionData[];
     options: {
         stageFormat: string[];
         checkInMode: string[];
@@ -84,14 +77,8 @@ type Props = {
     stages: Konventix.Competition.Data.StageRowData[];
     stageOptions: { format: string[]; entrySource: string[] };
     canManage: boolean;
-    slots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[];
-};
-
-const props = defineProps<Props>();
+    slots: Konventix.Competition.Data.CompetitionSlotData[];
+}>();
 
 const form = useForm({
     eventId: props.competition.eventId,

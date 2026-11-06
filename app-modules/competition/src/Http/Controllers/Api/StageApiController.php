@@ -60,9 +60,7 @@ final class StageApiController
 
         $plans = $dispatcher->query(StagePlansQuery::class, [$model->brand_id])->whereIn('stage_id', $stages->modelKeys())->get()->keyBy('stage_id');
 
-        return response()->json(['data' => (new CompetitionStagesApiData(array_values($stages
-            ->map(fn (Stage $stage): StageApiData => StageApiData::ofStage($stage, $plans->get($stage->getKey())))
-            ->all())))->toArray()]);
+        return response()->json(['data' => (new CompetitionStagesApiData(StageApiData::ofStages($stages, $plans)))->toArray()]);
     }
 
     #[Endpoint(summary: 'Add a stage behind the last one', errors: ['validation_failed', 'http_409'], request: StageData::class)]

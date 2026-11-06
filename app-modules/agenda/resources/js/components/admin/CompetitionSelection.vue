@@ -38,6 +38,7 @@ import { update as updateCompetitions } from '@/routes/admin/events/agenda/compe
  * order *is* the programme order: the selected rows are numbered from zero
  * in the order they stand here when the form is posted.
  */
+// local-type: the form's editable row, a copy of the server's `CompetitionSelectionRowData` without its position; form state.
 type Row = {
     competitionId: string;
     name: string;

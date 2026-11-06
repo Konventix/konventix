@@ -13,21 +13,21 @@ use Konventix\Gallery\Actions\DeleteGallery;
 use Konventix\Gallery\Actions\PublishGallery;
 use Konventix\Gallery\Actions\UnpublishGallery;
 use Konventix\Gallery\Actions\UpdateGallery;
+use Konventix\Gallery\Data\GalleryCommentModeData;
 use Konventix\Gallery\Data\GalleryEditData;
 use Konventix\Gallery\Data\GalleryInput;
+use Konventix\Gallery\Data\GalleryOptionData;
 use Konventix\Gallery\Data\GalleryRowData;
 use Konventix\Gallery\Enums\GalleryState;
 use Konventix\Gallery\Enums\GalleryVisibility;
 use Konventix\Gallery\Exceptions\GalleryRefused;
 use Konventix\Gallery\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Gallery\Models\EventSummary;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Providers\GalleryServiceProvider;
 use Konventix\Gallery\Queries\EventSummariesQuery;
 use Konventix\Gallery\Queries\GalleriesQuery;
 use Konventix\Gallery\Queries\GalleryImagesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
-use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\Permission as PlatformPermission;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Interactions\InteractionsReader;
@@ -91,7 +91,7 @@ final class GalleryAdminController
         $eventNames = $dispatcher->query(EventSummariesQuery::class, $brandIds)
             ->whereIn('event_id', $page->pluck('event_id')->filter()->unique()->all())
             ->pluck('name', 'event_id');
-        $reports = $this->openReportsPerGallery($dispatcher, $interactions, array_values($page->map(static fn (Gallery $gallery): string => $gallery->id)->all()));
+        $reports = $this->openReportsPerGallery($dispatcher, $interactions, array_values($page->pluck('id')->all()));
 
         return Inertia::render('admin/galleries/Index', [
             'galleries' => $galleries->through(fn (Gallery $gallery): array => (new GalleryRowData(
@@ -231,15 +231,10 @@ final class GalleryAdminController
         $brandIds = app(ConsoleScope::class)->brandIds();
 
         return [
-            'brand' => ['id' => $brandId, 'name' => app(ConsoleScope::class)->brandNames()[$brandId] ?? '—'],
-            'events' => $dispatcher->query(EventSummariesQuery::class, $brandIds)->where('brand_id', $brandId)->orderBy('name')->get()
-                ->map(static fn (EventSummary $event): array => ['id' => $event->event_id, 'name' => $event->name ?? $event->event_id])->all(),
-            'galleries' => $dispatcher->query(GalleriesQuery::class, $brandIds)->where('brand_id', $brandId)->orderBy('name')->get(['id', 'name'])
-                ->map(static fn (Gallery $gallery): array => ['id' => $gallery->id, 'name' => $gallery->name])->all(),
-            'commentModes' => array_map(
-                static fn (CommentMode $mode): array => ['value' => $mode->value, 'label' => $mode->label()],
-                CommentMode::cases(),
-            ),
+            'brand' => new GalleryOptionData($brandId, app(ConsoleScope::class)->brandNames()[$brandId] ?? '—'),
+            'events' => GalleryOptionData::ofEvents($dispatcher->query(EventSummariesQuery::class, $brandIds)->where('brand_id', $brandId)->orderBy('name')->get()),
+            'galleries' => GalleryOptionData::ofGalleries($dispatcher->query(GalleriesQuery::class, $brandIds)->where('brand_id', $brandId)->orderBy('name')->get(['id', 'name'])),
+            'commentModes' => GalleryCommentModeData::cases(),
             'canModerate' => $this->holds($request, PlatformPermission::ModerateInteractions),
         ];
     }

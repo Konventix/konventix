@@ -47,13 +47,11 @@ import { timeLabel } from './programmeTime';
  * The track filter narrows *columns*, not data: `columns` is the indices of
  * the tracks to show, into `day.trackNames` and into every `row.cells`.
  */
-type Props = {
+const props = defineProps<{
     day: Konventix.Agenda.Data.ProgrammeDayData;
     /** Indices into `day.trackNames`, in display order. */
     columns: number[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 /**
  * Per row, the columns a block begun in an earlier row is still occupying.

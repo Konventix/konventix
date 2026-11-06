@@ -6,8 +6,8 @@ namespace Konventix\Gallery\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Konventix\Gallery\Data\GalleryChoiceData;
 use Konventix\Gallery\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Queries\GalleriesQuery;
 use Konventix\Gallery\Queries\PageEditorGalleriesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -45,18 +45,10 @@ final class GalleryChoicesController
             return response()->json([]);
         }
 
-        $choices = $rows
+        $choices = GalleryChoiceData::ofGalleries($rows
             ->where('brand_id', $brandId)
             ->orderBy('name')
-            ->get()
-            ->map(fn (Gallery $gallery): array => [
-                'id' => $gallery->id,
-                'name' => $gallery->name,
-                'state' => $gallery->state->value,
-                'visibility' => $gallery->visibility->value,
-            ])
-            ->values()
-            ->all();
+            ->get());
 
         return response()->json($choices);
     }

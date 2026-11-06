@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Data;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Konventix\Competition\Actions\EnsureStagePlan;
 use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Models\Stage;
@@ -33,6 +34,24 @@ final class StageApiData extends Data
         public readonly bool $generated,
         public readonly StagePlanData $plan,
     ) {}
+
+    /**
+     * A competition's stages with their plans, in the order given.
+     *
+     * @param  iterable<Stage>  $stages
+     * @param  Collection<array-key, StagePlan>  $plans  keyed by stage id
+     * @return list<self>
+     */
+    public static function ofStages(iterable $stages, Collection $plans): array
+    {
+        $rows = [];
+
+        foreach ($stages as $stage) {
+            $rows[] = self::ofStage($stage, $plans->get($stage->getKey()));
+        }
+
+        return $rows;
+    }
 
     public static function ofStage(Stage $stage, ?StagePlan $plan): self
     {

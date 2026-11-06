@@ -7,6 +7,7 @@ namespace Konventix\Support\Http\Controllers;
 use Illuminate\Http\JsonResponse;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Support\Data\SupportFormSlotData;
 
 /**
  * What other modules put above the report form, read when the dialog opens.
@@ -22,10 +23,7 @@ final class FormSlotsController
         abort_if($brandContext->id() === null, 404);
 
         return response()
-            ->json(['slots' => $slots->for('support.form.before')
-                ->map(static fn (array $contribution): array => ['component' => $contribution['component'], 'props' => $contribution['props']])
-                ->values()
-                ->all()])
+            ->json(['slots' => SupportFormSlotData::ofEntries($slots->for('support.form.before'))])
             ->header('Cache-Control', 'private, no-store');
     }
 }

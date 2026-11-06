@@ -56,4 +56,19 @@ final class LocationData extends Data
             position: $location->position,
         );
     }
+
+    /**
+     * @param  iterable<Location>  $locations
+     * @return list<self>
+     */
+    public static function ofModels(iterable $locations): array
+    {
+        $rows = [];
+
+        foreach ($locations as $location) {
+            $rows[] = self::fromModel($location);
+        }
+
+        return $rows;
+    }
 }

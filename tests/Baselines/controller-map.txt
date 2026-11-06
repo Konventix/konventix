@@ -5,8 +5,6 @@ app-modules/admission/src/Http/Controllers/Admin/EntranceDeviceController.php	3
 app-modules/admission/src/Http/Controllers/Admin/LabelStationController.php	3
 app-modules/admission/src/Http/Controllers/Admin/TicketDetailController.php	1
 app-modules/admission/src/Http/Controllers/EntranceController.php	1
-app-modules/agenda/src/Http/Controllers/Admin/AgendaAdminController.php	1
-app-modules/agenda/src/Http/Controllers/Api/ProgrammeApiController.php	2
 app-modules/commerce/src/Http/Controllers/Admin/CouponAdminController.php	2
 app-modules/commerce/src/Http/Controllers/Admin/OrderAdminController.php	3
 app-modules/commerce/src/Http/Controllers/Admin/PosController.php	6
@@ -17,16 +15,12 @@ app-modules/commerce/src/Http/Controllers/CartController.php	1
 app-modules/commerce/src/Http/Controllers/MyCouponsController.php	3
 app-modules/commerce/src/Http/Controllers/MyOrdersController.php	1
 app-modules/commerce/src/Http/Controllers/ShopController.php	2
-app-modules/competition/src/Http/Controllers/Admin/CompetitionAdminController.php	3
-app-modules/competition/src/Http/Controllers/Api/CompetitionPrizesApiController.php	1
-app-modules/competition/src/Http/Controllers/Api/StageApiController.php	1
 app-modules/compliance/src/Http/Controllers/Admin/PolicyAdminController.php	1
 app-modules/compliance/src/Http/Controllers/Admin/RetentionRuleController.php	2
 app-modules/compliance/src/Http/Controllers/Admin/SubjectRequestController.php	1
 app-modules/compliance/src/Http/Controllers/Api/ConsentImportController.php	1
 app-modules/compliance/src/Http/Controllers/PolicyController.php	1
 app-modules/compliance/src/Http/Controllers/PrivacyController.php	4
-app-modules/content/src/Http/Controllers/ContentController.php	2
 app-modules/event/src/Http/Controllers/Admin/EventAdminController.php	4
 app-modules/event/src/Http/Controllers/EventLandingController.php	1
 app-modules/event/src/Http/Controllers/VenueLandingController.php	1
@@ -36,10 +30,6 @@ app-modules/extensibility/src/Http/Controllers/Admin/McpClientsAdminController.p
 app-modules/faq/src/Http/Controllers/Admin/FaqAdminController.php	2
 app-modules/faq/src/Http/Controllers/Admin/FaqEntryAdminController.php	1
 app-modules/faq/src/Http/Controllers/HelpController.php	2
-app-modules/gallery/src/Http/Controllers/Admin/Concerns/ScopesToOperator.php	1
-app-modules/gallery/src/Http/Controllers/Admin/GalleryAdminController.php	3
-app-modules/gallery/src/Http/Controllers/Admin/GalleryChoicesController.php	1
-app-modules/game-ops/src/Http/Controllers/Admin/ConnectionAdminController.php	2
 app-modules/identity/src/Http/Controllers/Admin/ConsoleSsoSettingsController.php	2
 app-modules/identity/src/Http/Controllers/Admin/UserAdminController.php	4
 app-modules/identity/src/Http/Controllers/ProfileController.php	1
@@ -65,10 +55,6 @@ app-modules/registration/src/Http/Controllers/Admin/RegistrationTypeAdminControl
 app-modules/registration/src/Http/Controllers/MyRegistrationsController.php	3
 app-modules/registration/src/Http/Controllers/RegistrationController.php	1
 app-modules/resources/src/Http/Controllers/Admin/SeatAssignmentAdminController.php	3
-app-modules/sponsoring/src/Http/Controllers/Admin/SponsorChoicesController.php	1
 app-modules/staffing/src/Http/Controllers/Admin/AssignmentController.php	1
 app-modules/staffing/src/Http/Controllers/Admin/StaffingIndexController.php	1
 app-modules/staffing/src/Http/Controllers/Api/RosterApiController.php	1
-app-modules/support/src/Http/Controllers/Admin/SupportRequestAdminController.php	1
-app-modules/support/src/Http/Controllers/FormSlotsController.php	1
-app-modules/support/src/Http/Controllers/MySupportRequestsController.php	2

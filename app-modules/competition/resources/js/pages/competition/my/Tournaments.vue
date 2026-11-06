@@ -59,38 +59,13 @@ import { usePollWhile } from '../../../components/public/usePollWhile';
  * Copy comes from the catalog (ADR-0068). A teammate is a handle from the
  * server's `ParticipantProfile` read model, never a real name (ADR-0065).
  */
-type Member = Konventix.Competition.Data.RosterMemberData & { isYou: boolean };
+type Entry = Konventix.Competition.Data.MyTeamEntryData;
 
-type Entry = {
-    id: string;
-    state: string;
-    withdrawalReason: string | null;
-    withdrawalLabel: string | null;
-    competitionName: string;
-    competitionStatus: string | null;
-    checkInMode: string | null;
-    checkedInAt: string | null;
-    checkInOpensAt: string | null;
-    canCheckIn: boolean;
-};
-
-type Team = {
-    id: string;
-    name: string;
-    eventId: string;
-    eventTimezone: string | null;
-    isCaptain: boolean;
-    inviteCode: string | null;
-    /** The absolute join link and its QR code as SVG markup, for the captain (D-CMP-47). */
-    joinUrl: string | null;
-    joinQrSvg: string | null;
-    members: Member[];
-    entries: Entry[];
-};
+type Team = Konventix.Competition.Data.MyTeamData;
 
 const props = defineProps<{
     brandId: string;
-    teams: Team[];
+    teams: Konventix.Competition.Data.MyTeamData[];
     pendingConfirmations: Konventix.Competition.Data.PendingConfirmationData[];
     scoreEntries: Konventix.Competition.Data.MyScoreEntryData[];
     pollSeconds: number | null;

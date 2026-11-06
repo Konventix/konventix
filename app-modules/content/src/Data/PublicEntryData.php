@@ -57,4 +57,19 @@ final class PublicEntryData extends Data
             commentsEnabled: $entry->comments_enabled,
         );
     }
+
+    /**
+     * @param  iterable<ContentEntry>  $entries
+     * @return list<self>
+     */
+    public static function ofModels(iterable $entries, bool $withBody = true): array
+    {
+        $rows = [];
+
+        foreach ($entries as $entry) {
+            $rows[] = self::ofModel($entry, withBody: $withBody);
+        }
+
+        return $rows;
+    }
 }
