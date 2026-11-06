@@ -1,6 +1,7 @@
 # Module Map
 
-Mapping from the predecessor's 29 domains to Konventix's 21 modules. The renames are
+Mapping from the predecessor's 29 domains to Konventix's modules (20 in use;
+Newsletter was dropped, see below). The renames are
 not cosmetic — they force generic data models instead of relabeled LAN concepts.
 
 ## Kernel (always active)
@@ -34,8 +35,8 @@ not cosmetic — they force generic data models instead of relabeled LAN concept
 | **Agenda** | Program | |
 | **Community** | Chat, Presence, Achievements | Cross-event participant community |
 | **Sponsoring** | Sponsoring | Thin in LanCore; port late |
-| **Newsletter** | Newsletter | Listmonk client behind a contract |
-| **Extensibility** | Integration, Webhook, Api | Token API (ADR-0073): host, tokens, errors, OpenAPI; webhooks and OAuth apps remain post-release |
+| ~~**Newsletter**~~ | Newsletter | **Dropped** (D-V1-03): `app-modules/newsletter` is an empty skeleton (SPEC, TODO, an empty provider) and nothing depends on it; no mailing-list integration is planned |
+| **Extensibility** | Integration, Webhook, Api | Token API (ADR-0073): host, tokens, errors, OpenAPI. Also the MCP server and its OAuth 2.1 authorization server (ADR-0096), off by default per operator. Webhooks and third-party OAuth apps remain post-release |
 | **Gallery** | (Community gallery plan, ROADMAP slice 26) | Brand photo galleries: console upload, protected delivery, public pages, blocks (ADR-0077) |
 | **FAQ** | (Eventula help pages) | Brand help page: categories, questions with Markdown answers, search, token API import |
 
@@ -51,8 +52,8 @@ Support ships with the release too, and is always on: the report channel
 is the operator's early-warning system at go-live (#88, ADR-0063), not a
 feature a brand opts into.
 
-Deliberately after release: Community, Agenda, Sponsoring, Newsletter,
-Extensibility.
+Deliberately after release: Community, Agenda, Sponsoring, Extensibility.
+Newsletter was on this list and has been dropped instead (D-V1-03).
 
 ## The satellites are gone
 

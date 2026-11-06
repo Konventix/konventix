@@ -40,7 +40,8 @@ use Konventix\Registration\Models\WaitlistEntry;
  * populated from Identity's account events and never cleaned up by them: an
  * account Identity later anonymizes leaves its old address sitting in this
  * projection, reachable only by the address itself once the account no
- * longer resolves to it. That is this module's email branch (ADR-0050 §3).
+ * longer resolves to it. That is this module's email branch (ADR-0050 §3);
+ * an account-backed subject's own row is scrubbed by id (#697).
  */
 final class RegistrationGdprHandler implements GdprHandler
 {
@@ -147,6 +148,21 @@ final class RegistrationGdprHandler implements GdprHandler
 
         $subjectId = $subject->userId;
         $scrub = array_fill_keys(self::BILLING_FIELDS, null);
+
+        // The display read model of the account itself (#697). Identity's
+        // erasure announces `UserAnonymized` only, never a profile event,
+        // and nothing here listens to it, so without this the row keeps the
+        // real name, address and handle — and `listed`, which is what puts
+        // the name on a public attendee list. The values are the tombstone
+        // Identity writes and `identity:replay-profiles` projects back, so
+        // this handler may run before or after Identity's and a later replay
+        // converges on the same row. Same in both modes; idempotent.
+        Registrant::query()->whereKey($subjectId)->update([
+            'display_name' => 'Deleted account',
+            'email' => 'anonymized-'.$subjectId.'@invalid',
+            'username' => 'deleted-'.strtolower((string) $subjectId),
+            'listed' => false,
+        ]);
 
         Registration::withoutBrandScope()
             ->where('registrant_user_id', $subjectId)

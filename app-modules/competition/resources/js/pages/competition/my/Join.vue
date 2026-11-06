@@ -169,6 +169,13 @@ function assignTicketToMe(admissionId: string): void {
                     id="invite-code-error"
                     :message="form.errors.code"
                 />
+                <p class="text-sm text-text-muted">
+                    {{
+                        $t(
+                            'Playing locks your ticket, so you cannot pass it on to someone else. It is released when you leave the team or the tournament is over.',
+                        )
+                    }}
+                </p>
                 <p v-if="missingLinkedAccount" class="text-sm text-text">
                     <Link
                         :href="editLinkedAccounts().url"

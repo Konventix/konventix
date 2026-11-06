@@ -44,7 +44,9 @@ Two-tier extensibility:
   internal Laravel events.
 - **External apps**: out-of-process, through the token API of the Extensibility
   module (ADR-0073): a versioned JSON interface under `/v1` used with tokens
-  that carry roles. Webhooks and OAuth apps remain post-release.
+  that carry roles. The same module hosts the MCP server on its own host, with
+  Konventix as the OAuth 2.1 authorization server for people (ADR-0096). Webhooks
+  and OAuth apps for third parties remain post-release.
 
 ## Layering
 
@@ -52,7 +54,7 @@ Two-tier extensibility:
 |---|---|---|
 | Kernel | Platform, Identity, Event, Compliance, Messaging, Support | Always active, not gateable |
 | Core | Registration, Admission, Commerce, Content | Every brand needs them |
-| Modules | Staffing, Resources, Competition, GameOps, Agenda, Community, Sponsoring, Gallery, FAQ, Newsletter, Extensibility | Pennant-gated per brand |
+| Modules | Staffing, Resources, Competition, GameOps, Agenda, Community, Sponsoring, Gallery, FAQ, Extensibility (Newsletter was dropped, D-V1-03) | Pennant-gated per brand |
 
 ## Module anatomy (canonical layout)
 
@@ -120,4 +122,6 @@ brand, with the summary committed under `tests/Load/results/`.
 - No classical multi-tenancy / tenant self-signup at release.
 - No support-only revenue model; commercial path is AGPL open core + hosted
   SaaS + proprietary plugins (ADR-0011).
-- No public webhook/OAuth API until internal module contracts are stable.
+- No public webhook API, and no OAuth for third-party apps, until internal
+  module contracts are stable. OAuth 2.1 exists only as the sign-in of the MCP
+  server (ADR-0096), for a person's own rights.

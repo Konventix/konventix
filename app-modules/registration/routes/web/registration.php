@@ -60,6 +60,7 @@ Route::middleware(['auth'])->group(function (): void {
             ->name('registration.show');
 
         Route::post('/events/{event_ulid}/register/{type}', [RegistrationController::class, 'store'])
+            ->middleware('throttle:registration-submit')
             ->name('registration.store');
     });
 

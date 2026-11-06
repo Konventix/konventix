@@ -98,6 +98,16 @@ final class SendAnnouncementNotifications implements ShouldQueue
 
     public string $queue = 'messaging';
 
+    /**
+     * Push the job only once the publishing transaction has committed, like
+     * every other queued listener: `after_commit` is false on the queues, so
+     * without this a wave dispatched from inside a transaction could start
+     * before the entry it announces is visible, or outlive a rollback.
+     * `PublishEntry` already fires the event after commit; this keeps any
+     * other dispatcher safe too.
+     */
+    public bool $afterCommit = true;
+
     /** @var list<int> */
     public array $backoff = [30, 120];
 

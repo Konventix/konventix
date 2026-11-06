@@ -307,6 +307,26 @@ it('refuses an unsafe preview draft with a 422, before ever rendering it', funct
         ->assertJsonStructure(['message']);
 });
 
+it('refuses a component tag in a preview draft with a 422, before ever rendering it (#691)', function (string $body): void {
+    [, $admin] = templateAdminOperator();
+    $brand = Brand::factory()->create(['slug' => 'ta-preview-component']);
+
+    $this->actingAs($admin)
+        ->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey()])
+        ->postJson('http://admin.templates.test/admin/messages/templates/commerce.invoice-issued/preview', [
+            'subject' => 'Broken',
+            'body' => $body,
+            'locale' => 'de',
+        ])
+        ->assertStatus(422)
+        ->assertJsonStructure(['message']);
+})->with([
+    'a bound component attribute' => ['<x-probe-marker :value="1" />'],
+    'a spaced component tag' => ['< x-probe-marker />'],
+    'a livewire tag' => ['<livewire:probe-marker />'],
+    'a wire key' => ['<p wire:key="probe-marker">x</p>'],
+]);
+
 it('refuses to preview without a brand selected', function (): void {
     [, $admin] = templateAdminOperator();
 

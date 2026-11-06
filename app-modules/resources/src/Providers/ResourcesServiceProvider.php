@@ -322,6 +322,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 order: 42,
                 query: PlansViewQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'l',
             ),
         );
     }
@@ -809,7 +810,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             // must not stack a second pass on top of the first's, which
             // would let both select the same lapsed row and both emit
             // `ResourceBookingReleased` for it.
-            $schedule->command(ExpireResourceHoldsCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(ExpireResourceHoldsCommand::class)->everyMinute()->withoutOverlapping(10);
 
             // The row-seat reminders (#614, D-RES-13): 09:00 in each event's own
             // zone is a wall-clock moment, so the sweep runs every quarter hour

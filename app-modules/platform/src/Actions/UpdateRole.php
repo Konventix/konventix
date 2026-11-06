@@ -40,7 +40,11 @@ final class UpdateRole implements AuthorizesRows, AuthorizingAction
     {
         return DB::transaction(function () use ($role, $name, $permissions): Role {
             $this->guardName((string) $role->getAttribute('brand_id'), $name, $role->getKey());
-            $granted = $this->guardPermissions($permissions, (string) $role->getAttribute('brand_id'));
+            $granted = $this->guardPermissions(
+                $permissions,
+                (string) $role->getAttribute('brand_id'),
+                array_values(array_map('strval', $role->permissions()->pluck('name')->all())),
+            );
 
             // The operator touched it: from now on `permissions:sync` leaves
             // this row alone (ADR-0045). Stamped on every edit, not only on a

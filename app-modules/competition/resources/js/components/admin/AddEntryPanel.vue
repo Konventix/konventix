@@ -73,6 +73,14 @@ function add(userId: string): void {
             }}
         </p>
 
+        <p class="text-sm text-text-muted">
+            {{
+                $t(
+                    'Entering a person locks their ticket, so its holder cannot change. The lock ends when the entry is withdrawn or the competition is over.',
+                )
+            }}
+        </p>
+
         <div class="grid gap-1">
             <Label for="add-entry-search">{{ $t('Person') }}</Label>
             <Input

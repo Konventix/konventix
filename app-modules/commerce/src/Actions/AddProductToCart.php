@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\AdjustsVariantStockLast;
 use Konventix\Commerce\Actions\Concerns\ChecksPayer;
 use Konventix\Commerce\Actions\Concerns\GuardsPreOrderDeadline;
@@ -61,6 +62,14 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
     use GuardsPreOrderDeadline;
     use LocksTheCartBeforeItsLines;
 
+    /**
+     * The most of one variant a cart line may hold (#693 review S3): the
+     * same ten `AddToCartData` and `CartLineQuantityData` allow per request.
+     * Repeating the add merged into the line without bound, so a script could
+     * park a variant's whole stock in a cart; the line total is what is capped.
+     */
+    public const int MAX_LINE_QUANTITY = 10;
+
     public function __construct(private readonly CartFulfillment $fulfillment) {}
 
     public static function capability(): BackedEnum
@@ -111,6 +120,12 @@ final class AddProductToCart implements AuthorizesRows, AuthorizingAction
                 ->first();
 
             if ($line !== null) {
+                if ($line->quantity + $quantity > self::MAX_LINE_QUANTITY) {
+                    throw ValidationException::withMessages([
+                        'quantity' => __('You can have at most :max of one item in your cart. Check out first, then order more.', ['max' => self::MAX_LINE_QUANTITY]),
+                    ]);
+                }
+
                 $line->quantity += $quantity;
                 $line->save();
             } else {

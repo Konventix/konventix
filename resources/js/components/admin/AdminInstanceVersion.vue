@@ -10,16 +10,23 @@ import { formatDateTime } from '@/lib/datetime';
  * is null for anyone else), and brand-facing pages never receive more than
  * Major.Minor, so there is no visibility rule here: whatever arrives is shown.
  * Collapsed to icons the sidebar has no room for text, so the block steps
- * aside rather than showing a clipped string.
+ * aside rather than showing a clipped string. On a phone it sits in the user
+ * menu instead (`inMenu`), on the menu's surface rather than the sidebar's.
  */
 defineProps<{
     instance: Konventix.Platform.Data.InstanceVersionData;
+    inMenu?: boolean;
 }>();
 </script>
 
 <template>
     <div
-        class="px-2 text-xs leading-snug text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden"
+        class="px-2 text-xs leading-snug"
+        :class="
+            inMenu
+                ? 'py-1.5 text-text-muted'
+                : 'text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden'
+        "
         data-test="admin-instance-version"
     >
         <p class="truncate font-medium">

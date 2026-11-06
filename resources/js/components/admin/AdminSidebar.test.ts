@@ -2,9 +2,9 @@
 import { mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import AdminSidebar from '@/components/admin/AdminSidebar.vue';
-import { SidebarProvider } from '@/components/ui/sidebar';
+import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useSearchPalette } from '@/composables/useSearchPalette';
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -95,6 +95,83 @@ function mountSidebar() {
     return wrapper;
 }
 
+describe('AdminSidebar footer', () => {
+    afterEach(() => {
+        wrapper?.unmount();
+        wrapper = null;
+        vi.unstubAllGlobals();
+        document.body.innerHTML = '';
+    });
+
+    function stubViewport(mobile: boolean): void {
+        vi.stubGlobal('matchMedia', () => ({
+            matches: mobile,
+            addEventListener() {},
+            removeEventListener() {},
+            addListener() {},
+            removeListener() {},
+        }));
+    }
+
+    it('shows the cookie settings and the shortcut help on a desktop', () => {
+        stubViewport(false);
+        const view = mountSidebar();
+
+        expect(view.text()).toContain('Cookie settings');
+        expect(view.find('[data-test=shortcut-help-button]').exists()).toBe(
+            true,
+        );
+    });
+
+    it('leaves them to the user menu on a phone', async () => {
+        stubViewport(true);
+        mountSidebar();
+
+        // The sheet renders into the body and only while it is open.
+        const trigger = document.createElement('div');
+        document.body.append(trigger);
+        const opener = mount(
+            defineComponent({
+                setup() {
+                    return () =>
+                        h(SidebarProvider, null, {
+                            default: () => [
+                                h(AdminSidebar),
+                                h(SidebarTrigger, {
+                                    'data-test': 'open-sheet',
+                                }),
+                            ],
+                        });
+                },
+            }),
+            {
+                attachTo: trigger,
+                global: {
+                    stubs: {
+                        ...stubs,
+                        NavUser: { template: '<div data-test="nav-user" />' },
+                    },
+                    mocks: { $t: (key: string) => key },
+                },
+            },
+        );
+        await nextTick();
+        await opener.get('[data-test=open-sheet]').trigger('click');
+
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[data-test=nav-user]'),
+            ).not.toBeNull(),
+        );
+        expect(
+            document.querySelector('[data-test=shortcut-help-button]'),
+        ).toBeNull();
+        expect(document.body.textContent).not.toContain('Cookie settings');
+
+        opener.unmount();
+    });
+});
+
 describe('AdminSidebar search field', () => {
     beforeEach(() => {
         vi.stubGlobal('fetch', vi.fn());
@@ -148,6 +225,32 @@ describe('AdminSidebar search field', () => {
         );
         expect(view.text()).toContain('No menu item matches.');
         expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('clears the text, brings the menu back and leaves the field on Esc', async () => {
+        const view = mountSidebar();
+        const field = view.get('input[type=text]');
+
+        await field.setValue('ord');
+        (field.element as HTMLInputElement).focus();
+        expect(document.activeElement).toBe(field.element);
+
+        await field.trigger('keydown', { key: 'Escape' });
+
+        expect((field.element as HTMLInputElement).value).toBe('');
+        expect(document.activeElement).not.toBe(field.element);
+        expect(view.findAll('[data-test=item]')).toHaveLength(2);
+        expect(view.find('[data-test=search-everything]').exists()).toBe(false);
+    });
+
+    it('leaves the empty field on Esc too, as after / or s', async () => {
+        const view = mountSidebar();
+        const field = view.get('input[type=text]');
+
+        (field.element as HTMLInputElement).focus();
+        await field.trigger('keydown', { key: 'Escape' });
+
+        expect(document.activeElement).not.toBe(field.element);
     });
 
     it('opens the palette with the typed text on Enter, on the button and on the row', async () => {

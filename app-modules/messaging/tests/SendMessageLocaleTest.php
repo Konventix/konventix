@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
@@ -10,6 +11,7 @@ use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Messaging\Models\TemplateOverride;
 use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
@@ -106,4 +108,80 @@ it('renders __() inside a template in the envelope\'s locale, whatever the worke
 
     expect($rendered->body)->toBe('Hallo')
         ->and(app()->getLocale())->toBe('en');
+});
+
+/**
+ * #691: an override stored before the guard learned a rule must not run at
+ * send time. The default template is used, an error is logged without the
+ * template text, and the mail still renders.
+ */
+it('renders the default instead of a stored override that fails the guard, and logs an error', function (): void {
+    Log::spy();
+    $brand = Brand::factory()->create();
+    app(TemplateRegistry::class)->register(new MessageTemplate(
+        key: 'send-message-locale.guarded',
+        subjects: ['en' => 'Default subject'],
+        bodies: ['en' => '<p>Default body</p>'],
+        defaultLocale: 'en',
+    ));
+    $override = new TemplateOverride;
+    $override->forceFill([
+        'brand_id' => $brand->getKey(),
+        'template_key' => 'send-message-locale.guarded',
+        'locale' => 'en',
+        'subject' => 'Override subject',
+        'body' => '<x-probe-marker :value="1" />',
+    ])->save();
+
+    $rendered = app(TemplateRenderer::class)->render(new SendMessageData(
+        messageId: (string) Str::ulid(),
+        brandId: $brand->getKey(),
+        recipientId: null,
+        recipientEmail: 'ada@example.test',
+        recipientLocale: 'en',
+        templateKey: 'send-message-locale.guarded',
+        payload: new AnnouncementData(title: 'unused'),
+        channel: Channel::Mail->value,
+    ));
+
+    expect($rendered->subject)->toBe('Default subject')
+        ->and($rendered->body)->toBe('<p>Default body</p>');
+
+    Log::shouldHaveReceived('error')->once()->withArgs(
+        fn (string $message, array $context): bool => ! str_contains(json_encode($context, JSON_THROW_ON_ERROR), 'probe-marker')
+            && ! str_contains($message, 'probe-marker')
+            && $context['override_id'] === $override->getKey(),
+    );
+});
+
+it('still renders a stored override that passes the guard', function (): void {
+    $brand = Brand::factory()->create();
+    app(TemplateRegistry::class)->register(new MessageTemplate(
+        key: 'send-message-locale.allowed',
+        subjects: ['en' => 'Default subject'],
+        bodies: ['en' => '<p>Default body</p>'],
+        defaultLocale: 'en',
+    ));
+    $override = new TemplateOverride;
+    $override->forceFill([
+        'brand_id' => $brand->getKey(),
+        'template_key' => 'send-message-locale.allowed',
+        'locale' => 'en',
+        'subject' => 'Override subject',
+        'body' => '<p>{{ $title }}</p>',
+    ])->save();
+
+    $rendered = app(TemplateRenderer::class)->render(new SendMessageData(
+        messageId: (string) Str::ulid(),
+        brandId: $brand->getKey(),
+        recipientId: null,
+        recipientEmail: 'ada@example.test',
+        recipientLocale: 'en',
+        templateKey: 'send-message-locale.allowed',
+        payload: new AnnouncementData(title: 'Marker title'),
+        channel: Channel::Mail->value,
+    ));
+
+    expect($rendered->subject)->toBe('Override subject')
+        ->and($rendered->body)->toBe('<p>Marker title</p>');
 });

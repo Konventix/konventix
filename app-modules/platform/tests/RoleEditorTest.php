@@ -96,7 +96,8 @@ it('renders the grant screen from the discovered catalogue', function (): void {
 });
 
 it('renames a role and syncs its grants, refusing undeclared capabilities', function (): void {
-    [$operator, $admin] = roleEditorOperator();
+    // The editor holds what it grants (#695).
+    [$operator, $admin] = roleEditorOperator(['platform.access-admin', 'platform.manage-roles', 'admission.print-badge', 'commerce.view-orders']);
     $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-update']);
 
     $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
@@ -124,6 +125,22 @@ it('renames a role and syncs its grants, refusing undeclared capabilities', func
     expect($role->refresh()->permissions)->toHaveCount(2);
 });
 
+it('refuses, with a message on the permissions field, a grant the editor does not hold (#695)', function (): void {
+    [$operator, $admin] = roleEditorOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-held']);
+
+    $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
+
+    $this->actingAs($admin)
+        ->put("http://admin.roleedit.test/admin/roles/{$role->getKey()}", [
+            'name' => 'Door Crew',
+            'permissions' => ['admission.print-badge'],
+        ])
+        ->assertSessionHasErrors('permissions');
+
+    expect($role->refresh()->permissions)->toHaveCount(0);
+});
+
 it('requires manage-roles for the editor', function (): void {
     [$operator, $admin] = roleEditorOperator(permissions: ['platform.access-admin']);
     $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-perm']);
@@ -136,7 +153,7 @@ it('requires manage-roles for the editor', function (): void {
 });
 
 it('stamps a role as customized the moment the operator edits it', function (): void {
-    [$operator, $admin] = roleEditorOperator();
+    [$operator, $admin] = roleEditorOperator(['platform.access-admin', 'platform.manage-roles', 'admission.print-badge']);
     $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-stamp']);
 
     $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey(), 'default_key' => 'admission.entrance-staff']);

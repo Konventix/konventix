@@ -6,11 +6,13 @@ use Illuminate\Support\Facades\Event;
 use Konventix\Compliance\Enums\LawfulBasis;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
+use Konventix\Identity\Database\Factories\UserFactory;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
+use PragmaRX\Google2FA\Google2FA;
 
 /**
  * One callback, three outcomes: sign in somebody we recognise, link a new
@@ -260,4 +262,88 @@ it('sends a social sign-in with an outstanding contract text to the consent scre
         ->assertRedirect(route('policies.required', absolute: false));
 
     expect(auth()->id())->toBe($user->getKey());
+});
+
+/**
+ * #693 review S4: a linked provider is a first factor, not a way round the
+ * second. The callback parks the person at Fortify's own challenge; nobody is
+ * signed in until the code is right.
+ */
+it('sends an account with two-factor to the challenge instead of signing it in', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->withTwoFactor()->create();
+    SocialIdentity::factory()->for($user)->create(['provider' => 'steam', 'provider_user_id' => '76561198000000060']);
+
+    identityCallbackFrom($this, '76561198000000060')
+        ->assertRedirect(route('two-factor.login'))
+        ->assertSessionHas('login.id', $user->getKey())
+        ->assertSessionHas('login.remember', false);
+
+    expect(auth()->check())->toBeFalse();
+});
+
+it('finishes a social sign-in through the challenge and keeps the remember choice', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->withTwoFactor()->create();
+    SocialIdentity::factory()->for($user)->create(['provider' => 'steam', 'provider_user_id' => '76561198000000061']);
+
+    $this->withSession(['identity.social.remember' => true]);
+
+    identityCallbackFrom($this, '76561198000000061')
+        ->assertRedirect(route('two-factor.login'))
+        ->assertSessionHas('login.remember', true);
+
+    $this->post(route('two-factor.login.store'), [
+        'code' => app(Google2FA::class)->getCurrentOtp(UserFactory::twoFactorSecret()),
+    ])
+        ->assertRedirect(route('dashboard', absolute: false))
+        ->assertCookie(auth()->guard('web')->getRecallerName());
+
+    expect(auth()->id())->toBe($user->getKey());
+});
+
+it('refuses a wrong code after a social sign-in on a two-factor account', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->withTwoFactor()->create();
+    SocialIdentity::factory()->for($user)->create(['provider' => 'steam', 'provider_user_id' => '76561198000000062']);
+
+    identityCallbackFrom($this, '76561198000000062');
+
+    $this->post(route('two-factor.login.store'), ['code' => '000000'])->assertSessionHasErrors();
+
+    expect(auth()->check())->toBeFalse();
+});
+
+it('still applies the consent gate after the challenge of a social sign-in', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->withTwoFactor()->create();
+    SocialIdentity::factory()->for($user)->create(['provider' => 'steam', 'provider_user_id' => '76561198000000063']);
+
+    PolicyVersion::factory()->for(Policy::factory()->terms())->published()->create([
+        'requires_consent' => true,
+        'lawful_basis' => LawfulBasis::Contract,
+    ]);
+
+    identityCallbackFrom($this, '76561198000000063')->assertRedirect(route('two-factor.login'));
+
+    $this->post(route('two-factor.login.store'), [
+        'code' => app(Google2FA::class)->getCurrentOtp(UserFactory::twoFactorSecret()),
+    ])->assertRedirect(route('policies.required', absolute: false));
+});
+
+it('refuses a locked account with two-factor before any challenge', function (): void {
+    $this->withBrand();
+
+    $user = User::factory()->withTwoFactor()->create(['state' => AccountState::Locked]);
+    SocialIdentity::factory()->for($user)->create(['provider' => 'steam', 'provider_user_id' => '76561198000000064']);
+
+    identityCallbackFrom($this, '76561198000000064')
+        ->assertRedirect(route('login'))
+        ->assertSessionMissing('login.id');
+
+    expect(auth()->check())->toBeFalse();
 });

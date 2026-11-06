@@ -160,6 +160,36 @@ class Registration extends Model
     }
 
     /**
+     * A registration somebody is still sitting on without having paid
+     * (#693 review S3): not cancelled or rejected, money still owed, and
+     * nothing that says the buyer's part is done or the hold is over.
+     *
+     * Excluded on purpose, so that a person who abandons a checkout and tries
+     * again never meets the per-person cap: a cart hold whose time has run
+     * out but whose cancelling sweep has not come yet (`cart_hold_expires_at`
+     * in the past), a lapsed payable, and a payment already on its way by
+     * transfer (`settlement_deferred_via`). Paid and free registrations carry
+     * no `Pending` status to begin with.
+     *
+     * @param  Builder<Registration>  $query
+     */
+    public function scopeOpenUnpaid(Builder $query): void
+    {
+        $query->whereIn('registrations.status', [
+            RegistrationStatus::Submitted,
+            RegistrationStatus::Approved,
+            RegistrationStatus::Confirmed,
+        ])
+            ->where('registrations.payment_status', PaymentStatus::Pending)
+            ->whereNull('registrations.payable_lapsed_at')
+            ->whereNull('registrations.settlement_deferred_via')
+            ->where(function (Builder $hold): void {
+                $hold->whereNull('registrations.cart_hold_expires_at')
+                    ->orWhere('registrations.cart_hold_expires_at', '>', now());
+            });
+    }
+
+    /**
      * @return list<string>
      */
     private static function cartHoldReasonCodes(): array

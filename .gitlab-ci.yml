@@ -1474,6 +1474,64 @@ build:image:
       docker logs smoke | tail -40
       docker stop smoke
       test "$ok" = "1"
+    # #711: the same image as the Horizon role. 0.41.0 shipped with a master
+    # memory limit of 64 MB, Horizon logged `Memory limit exceeded: Using
+    # 65/64MB` and exited with code 12, and every check above passed because
+    # they only ever start web. Horizon is the one role that needs Redis to
+    # run at all, so a throwaway Redis joins it on a private network (web
+    # never needed one). The proof is what failed that night: the process
+    # is still alive well after its first memory checks (the master measures
+    # itself every second) and `horizon:status` says running. The stop after
+    # `horizon:terminate` is only reported (warning), never enforced.
+    - |
+      docker network create smoke-net
+      for i in 1 2 3; do docker pull redis:7-alpine && break; sleep 5; done
+      docker run -d --name redis --network smoke-net redis:7-alpine
+      docker run -d --name smoke-horizon --network smoke-net \
+        -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
+        -e APP_ENV=production -e APP_DEBUG=false \
+        -e DB_HOST=postgres -e DB_DATABASE=konventix \
+        -e DB_USERNAME=konventix -e DB_PASSWORD=password \
+        -e REDIS_HOST=redis -e SESSION_DRIVER=redis \
+        -e CACHE_STORE=redis -e QUEUE_CONNECTION=redis \
+        -e REVERB_APP_ID= -e REVERB_APP_KEY= -e REVERB_APP_SECRET= \
+        -e INERTIA_SSR_ENABLED=false -e AUTO_MIGRATE=false -e LOG_CHANNEL=stderr \
+        "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" php artisan horizon
+      # Twenty seconds: boot takes a few, then the master has run its memory
+      # check about fifteen times. Running is polled, not assumed: a master
+      # that exits early (code 12) is reported with its log, not a timeout.
+      running=
+      for i in $(seq 1 20); do
+        sleep 1
+        state=$(docker inspect --format '{{ .State.Status }}' smoke-horizon)
+        if [ "$state" != "running" ]; then
+          echo "horizon exited early, exit code $(docker inspect --format '{{ .State.ExitCode }}' smoke-horizon)" >&2
+          docker logs smoke-horizon | tail -40
+          exit 1
+        fi
+        if [ "$i" -ge 8 ] && docker exec smoke-horizon php artisan horizon:status | grep -q 'Horizon is running'; then
+          running=1
+        fi
+      done
+      if [ -z "$running" ]; then
+        echo "horizon:status never reported running" >&2
+        docker logs smoke-horizon | tail -40
+        exit 1
+      fi
+      state=$(docker inspect --format '{{ .State.Status }}' smoke-horizon)
+      test "$state" = "running" || { echo "horizon died while the status was checked" >&2; docker logs smoke-horizon | tail -40; exit 1; }
+      docker exec smoke-horizon php artisan horizon:terminate
+      # The stop is reported, not enforced: a slow or non-zero stop must not
+      # block a release; the crash class is caught by the checks above.
+      code=
+      if timeout 120 docker wait smoke-horizon > horizon-exit.txt; then
+        code=$(cat horizon-exit.txt)
+      else
+        echo "warning: horizon did not stop within 120 s"
+      fi
+      docker logs smoke-horizon | tail -20
+      docker rm -f smoke-horizon redis > /dev/null
+      test "$code" = "0" || echo "warning: horizon stopped with exit code '$code'"
     - |
       if [ -n "${PUBLISH_IMAGE:-}" ]; then
         # Parked, not published. `publish:image` names this same manifest a

@@ -16,6 +16,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Database\Factories\OrderFactory;
+use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
@@ -297,6 +298,19 @@ class Order extends Model
             ->latest('created_at')
             ->orderByDesc('id')
             ->first();
+    }
+
+    /**
+     * Whether every line is known to settle goods, a product or its deposit
+     * (#703). A line that names no kind, or a registration, is not goods; an
+     * order without lines is not either. Read through the loaded `lines`
+     * relation, so the caller decides what is eager-loaded.
+     */
+    public function holdsOnlyGoods(): bool
+    {
+        return $this->lines->isNotEmpty() && $this->lines->every(
+            fn (OrderLine $line): bool => in_array($line->settles_kind, [CartLineKind::Product->value, OrderLine::KIND_DEPOSIT], true),
+        );
     }
 
     /**

@@ -917,8 +917,12 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // must not stack a second sweep's provider calls on top of the
             // first's — the two entries carry different command strings, so
             // they take different mutexes and never block each other.
-            $schedule->command(ReconcilePayments::class, ['--pending'])->hourly()->withoutOverlapping();
-            $schedule->command(ReconcilePayments::class, ['--settled'])->dailyAt('06:40')->withoutOverlapping();
+            // The mutex lifetimes (#712): the pending sweep makes one provider call
+            // per open payment, so it gets an hour, the cadence; the settled one
+            // re-reads ninety days and gets two. A lock must outlast a healthy run
+            // or two runs overlap, and must not outlive a hard kill by a day.
+            $schedule->command(ReconcilePayments::class, ['--pending'])->hourly()->withoutOverlapping(60);
+            $schedule->command(ReconcilePayments::class, ['--settled'])->dailyAt('06:40')->withoutOverlapping(120);
 
             // ADR-0057 point 4's deadline sweep, in the morning beside the
             // dunning sweep it hands checked-in orders to. Daily because
@@ -934,7 +938,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // makes one run take longer than fifteen minutes must not stack
             // a second run on top of it.
             // Offset from the other sweeps and from the minute and five-minute jobs (E23).
-            $schedule->command('commerce:expire-carts')->cron('3,18,33,48 * * * *')->withoutOverlapping();
+            $schedule->command('commerce:expire-carts')->cron('3,18,33,48 * * * *')->withoutOverlapping(15);
 
             // The same question for an order that never had a cart (#131):
             // a direct registration order placed straight from the
@@ -943,14 +947,14 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // forever. Same cadence and same window as the sweep above,
             // because it is the same deadline seen from the other side.
             // Offset from the other sweeps and from the minute and five-minute jobs (E23).
-            $schedule->command('commerce:expire-registration-orders')->cron('8,23,38,53 * * * *')->withoutOverlapping();
+            $schedule->command('commerce:expire-registration-orders')->cron('8,23,38,53 * * * *')->withoutOverlapping(15);
 
             // The waiting room's own heartbeat (ADR-0047 point 5, Task 13):
             // every minute, stagger up to twelve admission batches per busy
             // brand across that minute. `withoutOverlapping()` for the same
             // reason as the sweep above — a slow run must not stack a
             // second tick's dispatches on top of the first's.
-            $schedule->command(WaitingRoomTick::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(WaitingRoomTick::class)->everyMinute()->withoutOverlapping(10);
 
             // F5c (D-COM-32): the pickup reminder is due at 09:00 on the
             // event's own clock, so the sweep runs every quarter hour and
@@ -965,7 +969,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
             // and at night, off the quarter-hour sweeps and the morning
             // money jobs; the retention is days, so a once-a-day run is as
             // exact as it needs to be.
-            $schedule->command(PurgeAbandonedCheckoutsCommand::class)->dailyAt('03:17')->withoutOverlapping();
+            $schedule->command(PurgeAbandonedCheckoutsCommand::class)->dailyAt('03:17')->withoutOverlapping(60);
         });
     }
 
@@ -2588,6 +2592,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 order: 24,
                 query: ProductsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'i',
             ),
         );
 
@@ -2651,6 +2656,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 order: 28,
                 query: CouponsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'k',
             ),
         );
 

@@ -85,7 +85,7 @@ it('declares the letters the operator asked for', function (): void {
         ->filter(fn (NavigationItem $item): bool => $item->area === NavigationItem::AREA_ADMIN && $item->shortcut !== null)
         ->mapWithKeys(fn (NavigationItem $item): array => [$item->shortcut => $item->url]);
 
-    expect($byLetter->only(['d', 'e', 'o', 'c', 'u', 'n', 's', 'r'])->all())->toEqual([
+    $asked = [
         'd' => '/admin',
         'e' => '/admin/events',
         'o' => '/admin/orders',
@@ -94,7 +94,22 @@ it('declares the letters the operator asked for', function (): void {
         'n' => '/admin/content',
         's' => '/admin/staffing',
         'r' => '/admin/registrations',
-    ]);
+        // #726
+        'm' => '/admin/messages',
+        'g' => '/admin/game-ops/servers',
+        'h' => '/admin/support-requests',
+        't' => '/admin/registration-types',
+        'p' => '/admin/galleries',
+        'i' => '/admin/products',
+        'l' => '/admin/seating/plan',
+        'k' => '/admin/coupons',
+        'v' => '/admin/venues',
+        'b' => '/admin/brands',
+        'a' => '/admin/audit',
+        'q' => '/'.config('horizon.path'),
+    ];
+
+    expect($byLetter->only(array_keys($asked))->all())->toEqual($asked);
 });
 
 it('hands the shell only the letters of entries the person can see', function (): void {

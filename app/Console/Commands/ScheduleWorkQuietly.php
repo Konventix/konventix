@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Application;
 use Illuminate\Console\Scheduling\ScheduleWorkCommand;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\ProcessUtils;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -39,12 +40,27 @@ final class ScheduleWorkQuietly extends ScheduleWorkCommand
             $this->getLaravel()->environment('local') ? OutputInterface::VERBOSITY_NORMAL : OutputInterface::VERBOSITY_VERBOSE,
         );
 
+        $this->clearStaleLocks();
+
         $this->listenForSignals();
 
         return (int) $this->work(self::scheduleRunCommand(
             whisper: (bool) $this->option('whisper'),
             runOutputFile: $this->option('run-output-file'),
         ));
+    }
+
+    /**
+     * Drops every `withoutOverlapping()` mutex left behind by a hard kill
+     * (OOM, node loss, grace period over), which SIGTERM never leaves (#712).
+     * Safe only because the chart runs exactly one scheduler pod with the
+     * `Recreate` strategy: no other scheduler can be mid-run while this one
+     * starts, so any lock found here is stale. Do not call this from a second
+     * scheduler replica.
+     */
+    public function clearStaleLocks(): void
+    {
+        Artisan::call('schedule:clear-cache');
     }
 
     public static function scheduleRunCommand(bool $whisper, ?string $runOutputFile): string

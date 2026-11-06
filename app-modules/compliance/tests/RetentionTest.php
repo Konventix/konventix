@@ -263,15 +263,15 @@ it('403s the retention console without the capability, and creates a rule with i
     $this->actingAs($admin)
         ->post('http://admin.retention.test/admin/retention', [
             'brand_id' => null,
-            'data_category' => 'admission.check-ins',
+            'data_category' => 'registration.entry-condition-assertions',
             'retention_months' => 24,
             'clock_start' => 'event_concluded',
-            'description' => 'Check-in records after an event.',
+            'description' => 'Declarations after an event.',
             'active' => true,
         ])
         ->assertRedirect();
 
-    expect(RetentionRule::query()->where('data_category', 'admission.check-ins')->exists())->toBeTrue();
+    expect(RetentionRule::query()->where('data_category', 'registration.entry-condition-assertions')->exists())->toBeTrue();
 });
 
 it('refuses a second rule for the same category and scope', function (): void {
@@ -301,29 +301,29 @@ it('refuses a brand user writing a retention rule for a sibling brand or operato
         'brand_id' => $brandId,
         'data_category' => $category,
         'retention_months' => 12,
-        'clock_start' => 'record_age',
+        'clock_start' => 'event_concluded',
         'active' => true,
     ];
 
     $this->actingAs($user)
         ->from('http://admin.retention.test/admin/retention')
-        ->post('http://admin.retention.test/admin/retention', $rule($b->getKey(), 'vb.sibling'))
+        ->post('http://admin.retention.test/admin/retention', $rule($b->getKey(), 'registration.entry-condition-assertions'))
         ->assertSessionHasErrors('brand_id');
 
     $this->actingAs($user)
-        ->post('http://admin.retention.test/admin/retention', $rule(null, 'vb.operator'))
+        ->post('http://admin.retention.test/admin/retention', $rule(null, 'registration.entry-condition-assertions'))
         ->assertForbidden();
 
     $this->actingAs($admin)
         ->from('http://admin.retention.test/admin/retention')
-        ->post('http://admin.retention.test/admin/retention', $rule(null, 'vb.operator'))
+        ->post('http://admin.retention.test/admin/retention', $rule(null, 'registration.entry-condition-assertions'))
         ->assertSessionHasNoErrors();
 
     // Nor may the brand user rewrite the operator-wide rule in place.
-    $existing = RetentionRule::query()->where('data_category', 'vb.operator')->sole();
+    $existing = RetentionRule::query()->where('data_category', 'registration.entry-condition-assertions')->sole();
 
     $this->actingAs($user)
-        ->put("http://admin.retention.test/admin/retention/{$existing->getKey()}", $rule($a->getKey(), 'vb.operator'))
+        ->put("http://admin.retention.test/admin/retention/{$existing->getKey()}", $rule($a->getKey(), 'registration.entry-condition-assertions'))
         ->assertNotFound();
 });
 
@@ -394,4 +394,77 @@ it('offers a brand user no operator-wide rule to create and marks the operator r
         ->get('http://admin.retention.test/admin/retention')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('canManageOperatorWide', true));
+});
+
+// #698: a rule for a category nobody discharges saved, showed as active and
+// deleted nothing.
+it('refuses a category no module discharges, and a clock its listener ignores', function (): void {
+    [, $admin] = complianceRetentionOperator();
+    $rule = fn (string $category, string $clock): array => [
+        'brand_id' => null,
+        'data_category' => $category,
+        'retention_months' => 12,
+        'clock_start' => $clock,
+        'active' => true,
+    ];
+
+    $this->actingAs($admin)
+        ->from('http://admin.retention.test/admin/retention')
+        ->post('http://admin.retention.test/admin/retention', $rule('registration.registrant-details', 'event_concluded'))
+        ->assertSessionHasErrors('data_category');
+
+    // Known category, but the entry-condition listener only acts on an event's clock.
+    $this->actingAs($admin)
+        ->from('http://admin.retention.test/admin/retention')
+        ->post('http://admin.retention.test/admin/retention', $rule('registration.entry-condition-assertions', 'record_age'))
+        ->assertSessionHasErrors('clock_start');
+
+    expect(RetentionRule::query()->where('data_category', 'registration.registrant-details')->exists())->toBeFalse();
+});
+
+it('offers exactly the categories modules register, with their clocks', function (): void {
+    [, $admin] = complianceRetentionOperator();
+
+    $this->actingAs($admin)
+        ->get('http://admin.retention.test/admin/retention')
+        ->assertInertia(fn ($page) => $page
+            ->where('categories', [
+                ['value' => 'compliance.audit-trail', 'clockStart' => 'record_age'],
+                ['value' => 'messaging.delivery-log', 'clockStart' => 'record_age'],
+                ['value' => 'registration.entry-condition-assertions', 'clockStart' => 'event_concluded'],
+            ]));
+});
+
+it('keeps a rule with a legacy category readable and editable, but not movable to another unknown one', function (): void {
+    [, $admin] = complianceRetentionOperator();
+    $legacy = RetentionRule::query()->create([
+        'brand_id' => null,
+        'data_category' => 'legacy.nothing-listens',
+        'retention_months' => 12,
+        'clock_start' => 'record_age',
+        'active' => true,
+    ]);
+    $payload = fn (string $category, bool $active): array => [
+        'brand_id' => null,
+        'data_category' => $category,
+        'retention_months' => 12,
+        'clock_start' => 'record_age',
+        'active' => $active,
+    ];
+
+    $this->actingAs($admin)
+        ->get('http://admin.retention.test/admin/retention')
+        ->assertInertia(fn ($page) => $page->has('rules', 3));
+
+    $this->actingAs($admin)
+        ->from('http://admin.retention.test/admin/retention')
+        ->put("http://admin.retention.test/admin/retention/{$legacy->getKey()}", $payload('legacy.nothing-listens', false))
+        ->assertSessionHasNoErrors();
+
+    expect($legacy->refresh()->active)->toBeFalse();
+
+    $this->actingAs($admin)
+        ->from('http://admin.retention.test/admin/retention')
+        ->put("http://admin.retention.test/admin/retention/{$legacy->getKey()}", $payload('legacy.other-nothing', false))
+        ->assertSessionHasErrors('data_category');
 });

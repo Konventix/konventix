@@ -50,7 +50,11 @@ const props = defineProps<{
      * contribution written before ADR-0066 carried none.
      */
     notices?: ConsentPolicy[];
-    exemptionNotice: string;
+    /**
+     * Null for a checkout without a ticket (#703): the sentence is about
+     * tickets for a leisure event and says nothing true of goods.
+     */
+    exemptionNotice: string | null;
     error?: string;
     /**
      * Where the payer has to settle an outstanding *contract* agreement
@@ -70,10 +74,13 @@ const props = defineProps<{
 }>();
 
 // ADR-0055, #180: the error is linked to the control, not merely printed
-// near it — and the exemption notice, always rendered, is its hint. Posted
+// near it — and the exemption notice, when there is one (a ticket is in the checkout), is its hint. Posted
 // as `accept_terms`; the `checkout` scope keeps the ids clear of anything
 // else on the page.
-const field = useFormField('accept_terms', { scope: 'checkout', hint: true });
+const field = useFormField('accept_terms', {
+    scope: 'checkout',
+    hint: props.exemptionNotice != null,
+});
 
 // The wording lives in a pure function, not in the template: Vue's default
 // `whitespace: 'condense'` drops a whitespace-only text node between two
@@ -135,7 +142,11 @@ const anything = computed(() => props.required || notices.value.length > 0);
             </template>
         </p>
 
-        <p :id="field.hintId" class="text-xs text-text-muted">
+        <p
+            v-if="props.exemptionNotice"
+            :id="field.hintId"
+            class="text-xs text-text-muted"
+        >
             {{ props.exemptionNotice }}
         </p>
 

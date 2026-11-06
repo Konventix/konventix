@@ -98,8 +98,8 @@ that applies to you.
 | **/** or **s** | Puts focus in the search field of the sidebar (or opens the search palette when the sidebar is collapsed or closed) |
 | **Ctrl+K** (**Cmd+K** on a Mac) | Opens the search palette |
 | **Ctrl+B** (**Cmd+B** on a Mac) | Shows or hides the sidebar |
-| **Esc** | Closes the dialog or palette that is open |
-| **g**, then a letter | Goes to an area: **g d** Dashboard, **g e** Events, **g o** Orders, **g r** Registrations, **g s** Staffing, **g c** Competitions, **g u** Users, **g n** Content |
+| **Esc** | Closes the dialog or palette that is open. In the search field it clears the text and leaves the field. After a shortcut it removes the focus ring around the page. |
+| **g**, then a letter | Goes to an area: **g d** Dashboard, **g e** Events, **g o** Orders, **g r** Registrations, **g s** Staffing, **g c** Competitions, **g u** Users, **g n** Content, **g m** Messages, **g g** Game servers, **g h** Support requests, **g t** Registration types, **g p** Galleries, **g i** Products, **g l** Plan view, **g k** Coupons, **g v** Venues, **g b** Brands, **g a** Audit trail, **g q** Queues. Only the areas a person may open have a key. |
 
 The letters are shown next to the menu entries in the sidebar and in the
 palette's menu hits. An entry you cannot open has no key. After **g** you have

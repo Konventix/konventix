@@ -181,3 +181,16 @@ it('lets no scan job into the publishing chain', function (): void {
         ->and($release)->not->toContain('scan:gate:image')
         ->and($release)->not->toContain('container_scanning');
 });
+
+/**
+ * #711: 0.41.0 shipped a Horizon master that exited with code 12 (memory
+ * limit) because the image smoke only ever started web. The build job has to
+ * start the horizon role from the built image and ask horizon:status.
+ */
+it('smoke-tests the horizon role from the built image', function (): void {
+    $ci = (string) file_get_contents(base_path('.gitlab-ci.yml'));
+
+    expect($ci)->toContain('php artisan horizon')
+        ->and($ci)->toContain('horizon:status')
+        ->and($ci)->toContain('horizon:terminate');
+});

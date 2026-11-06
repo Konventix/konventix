@@ -103,8 +103,8 @@ Mit **?** siehst du die Liste, die für dich gilt.
 | **/** oder **s** | Setzt den Fokus ins Suchfeld der Seitenleiste (oder öffnet die Such-Palette, wenn die Seitenleiste eingeklappt oder geschlossen ist) |
 | **Strg+K** (**Cmd+K** auf dem Mac) | Öffnet die Such-Palette |
 | **Strg+B** (**Cmd+B** auf dem Mac) | Blendet die Seitenleiste ein oder aus |
-| **Esc** | Schließt den geöffneten Dialog oder die Palette |
-| **g**, dann ein Buchstabe | Springt zu einem Bereich: **g d** Übersicht, **g e** Events, **g o** Bestellungen, **g r** Anmeldungen, **g s** Einsatzplanung, **g c** Wettbewerbe, **g u** Benutzer, **g n** Inhalte |
+| **Esc** | Schließt den geöffneten Dialog oder die Palette. Im Suchfeld leert die Taste den Text und verlässt das Feld. Nach einem Tastenkürzel entfernt sie den Fokusrahmen um die Seite. |
+| **g**, dann ein Buchstabe | Springt zu einem Bereich: **g d** Übersicht, **g e** Events, **g o** Bestellungen, **g r** Anmeldungen, **g s** Einsatzplanung, **g c** Wettbewerbe, **g u** Benutzer, **g n** Inhalte, **g m** Nachrichten, **g g** Game-Server, **g h** Support-Anfragen, **g t** Anmeldearten, **g p** Galerien, **g i** Produkte, **g l** Planansicht, **g k** Rabatte, **g v** Veranstaltungsorte, **g b** Brands, **g a** Prüfprotokoll, **g q** Warteschlangen. Eine Taste gibt es nur für Bereiche, die die Person öffnen darf. |
 
 Die Buchstaben stehen in der Seitenleiste neben den Menüpunkten und bei den
 Menü-Treffern der Palette. Was du nicht öffnen darfst, hat keine Taste. Nach

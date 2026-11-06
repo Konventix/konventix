@@ -117,7 +117,13 @@ const areas = computed(() =>
                             >{{ 'Esc' }}</kbd
                         >
                     </dt>
-                    <dd class="text-text-muted">{{ $t('Close a dialog') }}</dd>
+                    <dd class="text-text-muted">
+                        {{
+                            $t(
+                                'Close a dialog, or clear and leave the search field',
+                            )
+                        }}
+                    </dd>
                 </dl>
             </section>
 

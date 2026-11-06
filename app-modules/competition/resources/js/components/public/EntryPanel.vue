@@ -281,6 +281,14 @@ function withdrawInterest(): void {
                 </form>
 
                 <p class="text-sm text-text-muted">
+                    {{
+                        $t(
+                            'Playing locks your ticket, so you cannot pass it on to someone else. It is released when you leave the team or the tournament is over.',
+                        )
+                    }}
+                </p>
+
+                <p class="text-sm text-text-muted">
                     {{ $t('Got an invite code?') }}
                     <Link
                         :href="join().url"

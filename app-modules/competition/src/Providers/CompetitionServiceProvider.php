@@ -301,7 +301,7 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(SignupWindowTickCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(SignupWindowTickCommand::class)->everyMinute()->withoutOverlapping(10);
             $schedule->command(BoardTickCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
         });
     }

@@ -802,6 +802,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 order: 10,
                 query: BrandsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'b',
             ),
             new NavigationItem(
                 module: 'platform',
@@ -923,6 +924,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 visible: static fn (): bool => self::viewsDiagnostics(),
                 area: NavigationItem::AREA_ADMIN,
                 external: true,
+                shortcut: 'q',
             ),
             new NavigationItem(
                 module: 'platform',

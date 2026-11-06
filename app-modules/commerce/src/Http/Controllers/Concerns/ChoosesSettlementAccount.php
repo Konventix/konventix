@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Http\Controllers\Concerns;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection as SupportCollection;
 use Konventix\Commerce\Data\BillingPartyData;
+use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
@@ -246,6 +247,10 @@ trait ChoosesSettlementAccount
             ),
             'settlementProvider' => $settlementProvider,
             'orderId' => (string) $order->getKey(),
+            // D1 (#703): false only when every line is known to be goods.
+            // A line without a kind (an invoice order a registration placed)
+            // or of the registration kind is a ticket, or could be.
+            'containsTicket' => ! $order->holdsOnlyGoods(),
         ];
     }
 
@@ -258,15 +263,23 @@ trait ChoosesSettlementAccount
     private function bindingContextForCart(Cart $cart, iterable $lines, ?string $settlementProvider): array
     {
         $bags = [];
+        $goodsOnly = true;
+        $any = false;
 
         foreach ($lines as $line) {
             $bags[] = $line->binding_context;
+            $any = true;
+            $goodsOnly = $goodsOnly && $line->kind === CartLineKind::Product;
         }
 
         return [
             'bindingContext' => CheckoutConsentSlots::unionOfBags($bags),
             'settlementProvider' => $settlementProvider,
             'orderId' => null,
+            // D1 (#703): the compliance slot shows the leisure-event
+            // withdrawal sentence only when this is true; an empty cart is
+            // not a reason to hide it.
+            'containsTicket' => ! ($any && $goodsOnly),
         ];
     }
 }

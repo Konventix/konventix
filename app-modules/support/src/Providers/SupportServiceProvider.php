@@ -260,6 +260,7 @@ class SupportServiceProvider extends ModuleServiceProvider
                 query: SupportRequestsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 badge: fn (): int => app(ActionDispatcher::class)->query(SupportRequestsQuery::class)->open()->count(),
+                shortcut: 'h',
             ),
         );
 
@@ -663,7 +664,7 @@ class SupportServiceProvider extends ModuleServiceProvider
         // The escalation's every-minute tick is Messaging's
         // `messaging:advance-notices` since #649 AP4; `support:escalate` is gone.
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(PurgeSupportRequestsCommand::class)->dailyAt('03:20')->withoutOverlapping();
+            $schedule->command(PurgeSupportRequestsCommand::class)->dailyAt('03:20')->withoutOverlapping(60);
         });
     }
 

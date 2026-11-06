@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
@@ -25,8 +28,10 @@ use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
+use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Compliance\Retention\RetentionCategoryRegistry;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventAttendeeListPolicyChanged;
@@ -333,6 +338,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // publishes the rule and never touches this module's table; the
         // listener ignores every category but its own.
         Event::listen(RetentionPeriodElapsed::class, PruneEntryConditionAssertions::class);
+        $this->app->make(RetentionCategoryRegistry::class)->register(PruneEntryConditionAssertions::CATEGORY, RetentionClockStart::EventConcluded);
 
         // ADR-0066 §6.4, D-ADM-06: the door's answer, written back onto the
         // declaration it was checking. Admission's own event, which is the
@@ -395,6 +401,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 order: 21,
                 query: RegistrationTypesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 't',
             ),
             // ADR-0066 §9.1 / D-REG-24: what a reduced fare rests on. Its
             // own capability, beside the offer it belongs to.
@@ -843,6 +850,13 @@ class RegistrationServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
+        // #693 (review S3): the registration POST. Keyed by account, never by
+        // address: a LAN venue shares one public address and a rush at sales
+        // start must not throttle the hall. Thirty a minute is far above a
+        // person correcting a form again and again, and still bounds a script.
+        RateLimiter::for('registration-submit', static fn (Request $request): Limit => Limit::perMinute(30)
+            ->by('registration-submit:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
         $this->commands([ExpireWaitlistOffersCommand::class, AnnounceRegistrationOwnershipCommand::class, AnnounceRegistrationStandingCommand::class, PurgeAbandonedRegistrationsCommand::class]);
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
@@ -857,11 +871,11 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             // second time once the winner commits. Capacity is then invented
             // out of nothing and the queue over-promises it.
             // Offset from the other sweeps and from the minute and five-minute jobs (E23).
-            $schedule->command('registration:expire-waitlist-offers')->cron('13,28,43,58 * * * *')->withoutOverlapping();
+            $schedule->command('registration:expire-waitlist-offers')->cron('13,28,43,58 * * * *')->withoutOverlapping(15);
 
             // D-CHK-06: abandoned checkouts are kept thirty days, then go.
             // Off the quarter-hour sweeps and the minute jobs.
-            $schedule->command('registration:purge-abandoned')->dailyAt('03:40')->withoutOverlapping();
+            $schedule->command('registration:purge-abandoned')->dailyAt('03:40')->withoutOverlapping(60);
         });
     }
 

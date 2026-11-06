@@ -36,7 +36,7 @@ const { admin, groupsFor } = useAdminNavigation();
 
 const { favorites, isPinned, toggle, reorder } = useAdminFavorites();
 const { open: openCookieSettings } = useCookieSettingsDialog();
-const { openMobile, setOpenMobile } = useSidebar();
+const { isMobile, openMobile, setOpenMobile } = useSidebar();
 
 /**
  * `AdminLayout` keeps this sidebar mounted across visits (`resources/js/app.ts`),
@@ -209,35 +209,38 @@ function searchEverything(): void {
         </SidebarContent>
 
         <SidebarFooter>
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                class="justify-start text-text-muted"
-                @click="openCookieSettings()"
-            >
-                {{ $t('Cookie settings') }}
-            </Button>
-            <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                class="justify-start text-text-muted"
-                data-test="shortcut-help-button"
-                @click="shortcutHelp.open()"
-            >
-                {{ $t('Keyboard shortcuts') }}
-                <kbd
-                    v-if="plainKeys"
-                    class="ml-auto rounded border border-sidebar-border px-1 text-[11px]"
-                    aria-hidden="true"
-                    >?</kbd
+            <!-- On a phone these three live in the user menu (NavUser). -->
+            <template v-if="!isMobile">
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="justify-start text-text-muted"
+                    @click="openCookieSettings()"
                 >
-            </Button>
-            <AdminInstanceVersion
-                v-if="admin?.instance"
-                :instance="admin.instance"
-            />
+                    {{ $t('Cookie settings') }}
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="justify-start text-text-muted"
+                    data-test="shortcut-help-button"
+                    @click="shortcutHelp.open()"
+                >
+                    {{ $t('Keyboard shortcuts') }}
+                    <kbd
+                        v-if="plainKeys"
+                        class="ml-auto rounded border border-sidebar-border px-1 text-[11px]"
+                        aria-hidden="true"
+                        >?</kbd
+                    >
+                </Button>
+                <AdminInstanceVersion
+                    v-if="admin?.instance"
+                    :instance="admin.instance"
+                />
+            </template>
             <NavUser />
         </SidebarFooter>
     </Sidebar>

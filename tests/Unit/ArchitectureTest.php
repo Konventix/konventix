@@ -131,9 +131,11 @@ it('never imports another module internals across a boundary', function (): void
             // `Audit\AuditableEvent` is implemented by a module's own event
             // so Compliance's wildcard subscriber records it (Round 6
             // D-BATCH), and `Audit\AuditRecorder` is what a module calls for
-            // an action with no event to subscribe to. Compliance's models
-            // stay forbidden.
-            if ($importedModule === 'Compliance' && in_array($segments[2] ?? null, ['Gdpr', 'Audit', 'Enums'], true)) {
+            // an action with no event to subscribe to. `Retention\
+            // RetentionCategoryRegistry` is where a module declares the
+            // retention category it discharges, next to its own listener
+            // (#698). Compliance's models stay forbidden.
+            if ($importedModule === 'Compliance' && in_array($segments[2] ?? null, ['Gdpr', 'Audit', 'Enums', 'Retention'], true)) {
                 continue;
             }
 
