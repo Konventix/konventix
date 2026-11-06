@@ -13,10 +13,9 @@ app-modules/commerce/resources/js/pages/shop/Show.vue	333
 app-modules/competition/resources/js/pages/admin/competitions/desk/CheckIn.vue	402
 app-modules/competition/resources/js/pages/competition/Competition.vue	406
 app-modules/competition/resources/js/pages/competition/my/Tournaments.vue	504
-app-modules/messaging/resources/js/pages/notifications/Index.vue	334
 app-modules/registration/resources/js/pages/admin/registrations/Index.vue	301
 app-modules/registration/resources/js/pages/registration/Register.vue	311
 app-modules/resources/resources/js/pages/admin/seating/Unplaced.vue	317
 app-modules/resources/resources/js/pages/seating/Pick.vue	381
 app-modules/resources/resources/js/pages/seating/RowSwitch.vue	301
-resources/js/pages/settings/Profile.vue	880
+resources/js/pages/settings/Profile.vue	845

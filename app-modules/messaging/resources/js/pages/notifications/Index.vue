@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { Archive, ArchiveRestore, Check, Settings } from '@lucide/vue';
+import { Archive, Check, Settings } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { nextTick, ref, watch } from 'vue';
-import NoticeAcknowledgement from '@/components/notices/NoticeAcknowledgement.vue';
 import { Button } from '@/components/ui/button';
 import type { Paginated } from '@/composables/useDataTable';
-import { formatDateTime } from '@/lib/datetime';
 import { edit as notificationSettings } from '@/routes/notification-preferences';
 import {
-    acknowledge as notificationsAcknowledge,
     archive as notificationsArchive,
     archiveRead as notificationsArchiveRead,
     index as notificationsIndex,
@@ -17,6 +14,8 @@ import {
     readAll as notificationsReadAll,
     unarchive as notificationsUnarchive,
 } from '@/routes/notifications';
+import NotificationPager from '../../components/NotificationPager.vue';
+import NotificationRow from '../../components/NotificationRow.vue';
 import { useInboxRevision } from '../../components/useNotificationInbox';
 
 /**
@@ -115,11 +114,6 @@ function goToPage(page: number): void {
     );
 }
 
-/** Notification bodies are stored as HTML; the list shows plain text. */
-function plainBody(body: string): string {
-    return body.replace(/<[^>]*>/g, '');
-}
-
 const hasRead = () =>
     props.view === 'inbox' &&
     props.notifications.data.some((notification) => notification.readAt);
@@ -214,121 +208,30 @@ const hasRead = () =>
         </p>
 
         <ul v-else ref="rowList" class="flex flex-col gap-2">
-            <li
+            <NotificationRow
                 v-for="notification in props.notifications.data"
                 :key="notification.id"
-                class="flex items-start gap-3 rounded-surfaces-panel edge-surfaces border-border bg-surface p-4"
-                :class="{ 'border-l-2 border-l-accent': !notification.readAt }"
-            >
-                <div class="flex min-w-0 flex-1 flex-col gap-1">
-                    <component
-                        :is="notification.url ? 'a' : 'span'"
-                        :href="notification.url ?? undefined"
-                        class="font-medium text-text"
-                        :class="{ 'hover:underline': notification.url }"
-                    >
-                        {{ notification.title }}
-                    </component>
-                    <p class="text-sm text-text-muted">
-                        {{ plainBody(notification.body) }}
-                    </p>
-                    <p class="text-xs text-text-muted">
-                        {{ formatDateTime(notification.createdAt) }}
-                    </p>
-                    <!-- #649 AP3 (D-NTF-04): a notice row carries its acknowledgement. -->
-                    <div v-if="notification.notice" class="pt-1">
-                        <NoticeAcknowledgement
-                            :state="notification.notice"
-                            :url="
-                                notificationsAcknowledge({
-                                    notification: notification.id,
-                                }).url
-                            "
-                        />
-                    </div>
-                </div>
-                <template v-if="props.view === 'inbox'">
-                    <Button
-                        v-if="!notification.readAt"
-                        variant="ghost"
-                        size="icon"
-                        :aria-label="
-                            $t('Mark “:title” as read', {
-                                title: notification.title,
-                            })
-                        "
-                        @click="
-                            post(
-                                notificationsRead({
-                                    notification: notification.id,
-                                }).url,
-                            )
-                        "
-                    >
-                        <Check class="size-4" />
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        :aria-label="
-                            $t('Archive “:title”', {
-                                title: notification.title,
-                            })
-                        "
-                        @click="archive(notification)"
-                    >
-                        <Archive class="size-4" />
-                    </Button>
-                </template>
-                <Button
-                    v-else
-                    variant="ghost"
-                    size="icon"
-                    :aria-label="
-                        $t('Move “:title” back to the inbox', {
-                            title: notification.title,
-                        })
-                    "
-                    @click="unarchive(notification)"
-                >
-                    <ArchiveRestore class="size-4" />
-                </Button>
-            </li>
+                :notification="notification"
+                :view="props.view"
+                @read="
+                    post(
+                        notificationsRead({ notification: notification.id })
+                            .url,
+                    )
+                "
+                @archive="archive(notification)"
+                @unarchive="unarchive(notification)"
+            />
         </ul>
 
-        <nav
+        <NotificationPager
             v-if="props.notifications.last_page > 1"
-            class="flex items-center justify-between"
-            :aria-label="$t('Notification pages')"
-        >
-            <Button
-                variant="outline"
-                size="sm"
-                :disabled="props.notifications.current_page <= 1"
-                @click="goToPage(props.notifications.current_page - 1)"
-            >
-                {{ $t('Previous') }}
-            </Button>
-            <span class="text-sm text-text-muted">
-                {{
-                    $t('Showing :from–:to of :total', {
-                        from: String(props.notifications.from ?? 0),
-                        to: String(props.notifications.to ?? 0),
-                        total: String(props.notifications.total),
-                    })
-                }}
-            </span>
-            <Button
-                variant="outline"
-                size="sm"
-                :disabled="
-                    props.notifications.current_page >=
-                    props.notifications.last_page
-                "
-                @click="goToPage(props.notifications.current_page + 1)"
-            >
-                {{ $t('Next') }}
-            </Button>
-        </nav>
+            :current-page="props.notifications.current_page"
+            :last-page="props.notifications.last_page"
+            :from="props.notifications.from"
+            :to="props.notifications.to"
+            :total="props.notifications.total"
+            @page="goToPage"
+        />
     </div>
 </template>
