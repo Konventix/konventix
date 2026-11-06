@@ -54,7 +54,7 @@ Two-tier extensibility:
 |---|---|---|
 | Kernel | Platform, Identity, Event, Compliance, Messaging, Support | Always active, not gateable |
 | Core | Registration, Admission, Commerce, Content | Every brand needs them |
-| Modules | Staffing, Resources, Competition, GameOps, Agenda, Community, Sponsoring, Gallery, FAQ, Extensibility (Newsletter was dropped, D-V1-03) | Pennant-gated per brand |
+| Modules | Staffing, Resources, Competition, GameOps, Agenda, Community, Sponsoring, Gallery, FAQ, Extensibility (Newsletter is an empty scaffold, not built) | Pennant-gated per brand |
 
 ## Module anatomy (canonical layout)
 
