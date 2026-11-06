@@ -118,7 +118,36 @@ database rather than trust a hook that may not have targeted it yet:
 kubectl -n konventix exec deploy/konventix-web -- php artisan konventix:migrate
 ```
 
-## 6. Verify the invoice and credit-note archive
+## 6. Erase again the people who were erased
+
+A backup holds people who have been erased since it was taken (monthly
+backups are kept four months, yearly ones two years, `config/backup.php`),
+so a restore brings them back with name, address and handle. The fulfilled
+deletion requests are the record of what was promised; re-run them:
+
+```
+kubectl -n konventix exec deploy/konventix-web -- php artisan compliance:reapply-deletions --since=2026-09-01 --dry-run
+kubectl -n konventix exec deploy/konventix-web -- php artisan compliance:reapply-deletions --since=2026-09-01
+```
+
+`--since` is the date of the oldest backup that fed the restored database; a
+too-early date only costs time, because every handler is idempotent. The
+command calls the same module handlers as the original deletion and nothing
+else: it leaves the requests, their per-module responses and `closed_at`
+untouched, fires no `UserDeletionCompleted` and sends no mail. A failing
+module is printed and the command exits non-zero; run it again once fixed.
+
+The requests have to be newer than the data. A database restored as a whole
+only knows the requests of its own moment, so a deletion fulfilled after the
+backup is not in it at all. Before the old database is discarded, copy its
+`data_subject_requests` rows closed after the backup into the restored one
+(for example `pg_dump --data-only --inserts --on-conflict-do-nothing -t
+data_subject_requests` from the old database, loaded with `psql` into the
+restored one), or, if the old database is gone, file those requests again from
+the mails and tickets that opened them. Run the command last, after step 5.
+This step has not been rehearsed yet; the first restore rehearsal should try it.
+
+## 7. Verify the invoice and credit-note archive
 
 ```
 kubectl -n konventix exec deploy/konventix-web -- php artisan commerce:verify-invoice-documents
@@ -130,7 +159,7 @@ actually still on the recovered (or still-intact) bucket. A non-zero exit
 means the database and the bucket did not come back to the same moment;
 read the missing-document lines it prints before doing anything else.
 
-## 7. Smoke test
+## 8. Smoke test
 
 - `GET /up` answers 200.
 - A brand's public home page loads.
