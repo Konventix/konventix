@@ -119,6 +119,10 @@ declare namespace Konventix {
                 readonly email: string;
                 readonly settingsUrl: string | null;
             };
+            export type EmailChangedOldAddressMailData = {
+                readonly brandName: string;
+                readonly newEmailMasked: string;
+            };
             export type LinkedAccountData = {
                 readonly provider: string;
                 readonly label: string;

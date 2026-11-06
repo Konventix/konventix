@@ -262,7 +262,10 @@ it('marks the new address verified without mail when the operator ticks the box'
 
     expect($user->fresh()->email)->toBe('new@undeliv.test')
         ->and($user->fresh()->hasVerifiedEmail())->toBeTrue();
-    Queue::assertNotPushed(SendQueuedMessage::class);
+    // No confirmation link to the new address; the old one gets the #748 notice.
+    Queue::assertNotPushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->recipientEmail === 'new@undeliv.test');
+    Queue::assertPushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->recipientEmail === 'old@undeliv.test'
+        && $job->message->templateKey === 'identity.email-changed-old-address');
 });
 
 it('audits an address change with actor, old and new address and the verified flag', function (): void {

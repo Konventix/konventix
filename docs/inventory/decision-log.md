@@ -946,6 +946,9 @@ Source: GitLab #689. The scope grew from "the last modules" to as much of the co
 | D-V1-11 | Stays out | **The API and MCP switches, settlement bank details, pairing door devices and the check-in scan, reading secrets back, tokens minting tokens, the tournament desk, Messaging writes.** Account merge isn't built: it needs a person as the actor. | #689, #742, default |
 | D-V1-12 | Blocking a profile | **Direct blocking in the console and the API, with a required reason,** without a report behind it. | #737 |
 | D-V1-13 | Door planning on closed events | **Stays editable,** in the console and the API. | #684 |
+| D-V1-14 | The order import | **Stays open to tokens, protected:** operator-only right, imported accounts and registrations only, API only, every batch audited. | #744 |
+| D-V1-15 | Module switches on MCP | **Stay a tool,** marked destructive, like the console they warn and refuse nothing. | #741 |
+| D-V1-16 | Telling the old address | **A notice goes to the old address whenever someone else changes it, in 0.42.0,** with the new one masked. | #748 |
 
 ## Round 30 — the whole-repo review of v0.41.0 (2026-11-06, operator)
 

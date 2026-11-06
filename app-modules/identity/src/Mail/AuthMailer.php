@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\URL;
 use Konventix\Identity\Data\AccountMergedClosedMailData;
 use Konventix\Identity\Data\AccountMergedSurvivorMailData;
 use Konventix\Identity\Data\EmailChangedMailData;
+use Konventix\Identity\Data\EmailChangedOldAddressMailData;
 use Konventix\Identity\Data\EmailMissingNoticeData;
 use Konventix\Identity\Data\EmailUndeliverableNoticeData;
 use Konventix\Identity\Data\PasswordResetMailData;
@@ -19,6 +20,7 @@ use Konventix\Identity\Data\VerifyEmailMailData;
 use Konventix\Identity\Data\WelcomeMailData;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Profile\MaskedEmail;
 use Konventix\Messaging\Data\SendMessageRequest;
 use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Brands\BrandContext;
@@ -324,6 +326,53 @@ final class AuthMailer
     }
 
     /**
+     * #748 (D-V1-16): the notice to the address an account no longer has,
+     * after somebody other than the holder changed it. Contractual, so no
+     * topic and no preference can hide it; urgent, because it is a security
+     * notice and should not wait for the brand's mail budget. Sent to
+     * `$oldEmail` explicitly with the account as recipient: Messaging then
+     * keys the delivery-log row to the account, so an erasure
+     * (`MessagingGdprHandler::delete()`) overwrites that address like any
+     * other on the account's rows, and nothing here keeps it elsewhere. The
+     * payload holds the new address masked only. An address Messaging
+     * refuses (suppression list, reserved TLD) is logged there as
+     * suppressed/skipped and never sent. On the operator console host there
+     * is no ambient brand, so the send runs inside the resolved one, as for
+     * the undeliverable notice.
+     */
+    public function sendEmailChangedNotice(User $user, string $oldEmail): void
+    {
+        $brandId = $this->resolveBrandId($user);
+
+        if ($brandId === null) {
+            $this->logSkipped('Address-changed notice (old address)', $user);
+
+            return;
+        }
+
+        $brand = Brand::query()->find($brandId);
+
+        if ($brand === null) {
+            $this->logSkipped('Address-changed notice (old address)', $user);
+
+            return;
+        }
+
+        $deliver = fn () => $this->send($user, $brandId, 'identity.email-changed-old-address', new EmailChangedOldAddressMailData(
+            brandName: $brand->name,
+            newEmailMasked: MaskedEmail::of($user->email),
+        ), urgent: true, recipientEmail: $oldEmail);
+
+        if (app(OperatorContext::class)->hasOperator()) {
+            app(BrandContext::class)->withBrand($brand, $deliver);
+
+            return;
+        }
+
+        $deliver();
+    }
+
+    /**
      * The in-app nudge for an account on a placeholder address (#293): a
      * row in its inbox pointing at the page that collects a real one. Not a
      * mail — there is nowhere to send one — so the topic carries the in-app
@@ -429,14 +478,14 @@ final class AuthMailer
      * (#648) and the two account-merged notices are courtesy mails and wait
      * like any other.
      */
-    private function send(User $user, string $brandId, string $templateKey, Data $payload, ?string $topicKey = null, bool $urgent = false): void
+    private function send(User $user, string $brandId, string $templateKey, Data $payload, ?string $topicKey = null, bool $urgent = false, ?string $recipientEmail = null): void
     {
         try {
             $this->sendMessage->handle(new SendMessageRequest(
                 recipientId: $user->id,
                 templateKey: $templateKey,
                 payload: $payload,
-                recipientEmail: $user->email,
+                recipientEmail: $recipientEmail ?? $user->email,
                 // ADR-0068 §5: SendMessage resolves the effective locale
                 // (the person's, else the brand's) at send time.
                 recipientLocale: null,

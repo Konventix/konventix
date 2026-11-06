@@ -947,7 +947,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
      * is the only gate — `identity.welcome` and `identity.email-missing`
      * declare one each (`registerMessageTopics()` below). #648's two
      * address-change keys, `identity.verify-email-change` and
-     * `identity.email-changed`, are contractual too.
+     * `identity.email-changed`, are contractual too, and so is #748's
+     * `identity.email-changed-old-address`.
      */
     protected function registerMessageTemplates(): void
     {
@@ -1207,6 +1208,43 @@ class IdentityServiceProvider extends ModuleServiceProvider
                 'brandName' => 'SXLan',
                 'email' => 'new-address@example.test',
                 'settingsUrl' => 'https://example.test/settings/profile',
+            ],
+        ));
+
+        // #748 (D-V1-16): the notice to the address an account LOST, whenever
+        // somebody other than the account holder changed it (console or
+        // token), also when the new one is marked verified. Contractual like
+        // its siblings: no topic, so no preference hides it. The new address
+        // is masked, nobody is named, and there is no link that reverses the
+        // change: the person writes to the brand, who can check it.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'identity.email-changed-old-address',
+            subjects: [
+                'de' => 'Die E-Mail-Adresse deines Kontos wurde geändert',
+                'en' => 'The email address of your account was changed',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Die E-Mail-Adresse deines Kontos bei {{ $brandName }} wurde
+                    geändert. Sie lautet jetzt {{ $newEmailMasked }}. Diese
+                    Nachricht geht noch an die bisherige Adresse, künftige
+                    Nachrichten erreichen dich unter der neuen.</p>
+                    <p>Falls du diese Änderung nicht erwartet hast, melde dich
+                    bitte bei uns.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>The email address of your account at {{ $brandName }} was
+                    changed. It is now {{ $newEmailMasked }}. This message still
+                    goes to your previous address; future messages will reach you
+                    at the new one.</p>
+                    <p>If you did not expect this change, please get in touch
+                    with us.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'brandName' => 'SXLan',
+                'newEmailMasked' => 'ne***@example.test',
             ],
         ));
 
