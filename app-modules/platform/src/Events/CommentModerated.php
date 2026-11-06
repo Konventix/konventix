@@ -10,7 +10,7 @@ use Konventix\Compliance\Audit\AuditEntry;
 
 /**
  * A moderator changed a comment's state (hid, restored, approved or removed
- * it). Audited.
+ * it). Audited. The moderator is null when an API token did it; the audit entry then names the token.
  */
 final class CommentModerated implements AuditableEvent
 {
@@ -23,7 +23,7 @@ final class CommentModerated implements AuditableEvent
         public readonly string $subjectType,
         public readonly string $subjectId,
         public readonly string $state,
-        public readonly string $moderatedByUserId,
+        public readonly ?string $moderatedByUserId,
     ) {}
 
     public function auditEntry(): AuditEntry

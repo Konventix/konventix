@@ -814,6 +814,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
             'api.v1.operator.settings.update' => 'The operator\'s legal seller prints on invoices: API-only (operator\'s decision, #741).',
             'api.v1.brands.storage-settings.show' => 'Storage settings carry credentials: API-only (operator\'s decision, #741).',
             'api.v1.brands.storage-settings.update' => 'Storage settings carry credentials and an endpoint: API-only (operator\'s decision, #741).',
+            'api.v1.brands.moderation.index' => 'Comment moderation is API-only (scout decision, #741): the words are personal data.',
+            'api.v1.brands.moderation.approve' => 'Comment moderation is API-only (scout decision, #741).',
+            'api.v1.brands.moderation.hide' => 'Comment moderation is API-only (scout decision, #741).',
+            'api.v1.brands.moderation.remove' => 'Comment moderation is API-only (scout decision, #741).',
             'api.v1.roles.revoke' => 'Taking a role from a person changes rights: API-only (operator\'s decision, #741).',
         ] as $route => $reason) {
             $tools->exempt($route, $reason);

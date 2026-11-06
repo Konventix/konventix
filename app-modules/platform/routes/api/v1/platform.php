@@ -9,6 +9,7 @@ use Konventix\Platform\Http\Controllers\Api\BrandMenuController;
 use Konventix\Platform\Http\Controllers\Api\FooterLinkController;
 use Konventix\Platform\Http\Controllers\Api\ImportSummaryController;
 use Konventix\Platform\Http\Controllers\Api\MediaController;
+use Konventix\Platform\Http\Controllers\Api\ModerationController;
 use Konventix\Platform\Http\Controllers\Api\OperatorController;
 use Konventix\Platform\Http\Controllers\Api\OperatorSettingsController;
 use Konventix\Platform\Http\Controllers\Api\RoleApiController;
@@ -60,5 +61,10 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::get('storage-settings', [StorageSettingsController::class, 'show'])->name('api.v1.brands.storage-settings.show');
     Route::put('storage-settings', [StorageSettingsController::class, 'update'])->defaults('dryRunSafe', true)->name('api.v1.brands.storage-settings.update');
     Route::delete('media/{media}', [MediaController::class, 'destroy'])->whereUlid('media')->name('api.v1.brands.media.destroy');
+    // The moderation queue (#741): API-only. A comment's words are personal data. No dryRun: the recount is not a DB-only effect to roll back blindly.
+    Route::get('moderation', [ModerationController::class, 'index'])->defaults('personalData', true)->name('api.v1.brands.moderation.index');
+    Route::post('moderation/comments/{comment}:approve', [ModerationController::class, 'approve'])->whereUlid('comment')->name('api.v1.brands.moderation.approve');
+    Route::post('moderation/comments/{comment}:hide', [ModerationController::class, 'hide'])->whereUlid('comment')->name('api.v1.brands.moderation.hide');
+    Route::post('moderation/comments/{comment}:remove', [ModerationController::class, 'remove'])->whereUlid('comment')->name('api.v1.brands.moderation.remove');
     Route::get('imports/summary', ImportSummaryController::class)->name('api.v1.imports.summary');
 });

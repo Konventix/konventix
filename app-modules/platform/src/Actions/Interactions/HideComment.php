@@ -31,7 +31,7 @@ final class HideComment implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, ...$arguments);
     }
 
-    public function handle(InteractionComment $comment, string $moderatorUserId): InteractionComment
+    public function handle(InteractionComment $comment, ?string $moderatorUserId): InteractionComment
     {
         return $this->transition($comment, CommentState::Hidden, [CommentState::Visible, CommentState::Pending], $moderatorUserId);
     }
