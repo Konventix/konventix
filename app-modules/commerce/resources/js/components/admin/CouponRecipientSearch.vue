@@ -21,12 +21,7 @@ import { users as couponUsers } from '@/routes/admin/coupons';
  * Emits each picked account; the parent keeps the list. Same guard and
  * debounce as Platform's `UserSearchCombobox` (#377).
  */
-export type RecipientHit = {
-    id: string;
-    name: string;
-    email: string;
-    username: string;
-};
+export type RecipientHit = Konventix.Commerce.Data.CouponRecipientHitData;
 
 const props = defineProps<{ id: string; couponId: string }>();
 const emit = defineEmits<{ pick: [hit: RecipientHit] }>();

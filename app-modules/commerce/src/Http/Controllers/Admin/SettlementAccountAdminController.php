@@ -19,6 +19,8 @@ use Konventix\Commerce\Data\ConnectBankTransferData;
 use Konventix\Commerce\Data\ConnectOnSiteData;
 use Konventix\Commerce\Data\OnSiteDetailsData;
 use Konventix\Commerce\Data\SaveStripeSettingsData;
+use Konventix\Commerce\Data\SettlementBrandCardData;
+use Konventix\Commerce\Data\SlotContributionData;
 use Konventix\Commerce\Data\StripeSetupData;
 use Konventix\Commerce\Data\UpdateSettlementAccountLabelData;
 use Konventix\Commerce\Exceptions\BrandAlreadyHasLiveProviderException;
@@ -90,13 +92,7 @@ class SettlementAccountAdminController
             // Compliance owns that fact and Commerce may not ask it directly
             // (ADR-0004), so the page declares a slot and renders whatever
             // comes back, exactly as the public shop does for Registration.
-            'slots' => $slots->for('admin.settlement-accounts')
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
+            'slots' => SlotContributionData::ofEntries($slots->for('admin.settlement-accounts')),
             // This instance's own Stripe account (ADR-0058 point 2): the
             // console is where an operator sets or rotates the key, and
             // where they find out one is missing — so it carries which
@@ -107,28 +103,7 @@ class SettlementAccountAdminController
             // D-SEL-01: one card per brand, so the selection preselects (the
             // selected brand's card comes first) instead of filtering.
             'selectedBrandId' => $selection->brandId(),
-            'brands' => $selection->selectedFirst($scope->brands())
-                ->map(function (Brand $brand) use ($accounts, $offered): array {
-                    $brandAccounts = $accounts->get((string) $brand->getKey()) ?? collect();
-
-                    return [
-                        'id' => (string) $brand->getKey(),
-                        'name' => $brand->name,
-                        'accounts' => $brandAccounts
-                            ->map(fn (SettlementAccount $account): array => $this->accountProps($account))
-                            ->values()
-                            ->all(),
-                        'connectableProviders' => array_values(array_diff(
-                            SettlementProviders::CONNECTABLE,
-                            $brandAccounts->pluck('provider')->all(),
-                        )),
-                        // ADR-0081 point 3: nothing a payer can choose, so paid
-                        // registrations and products cannot be checked out here.
-                        'takesNoPayment' => $offered->forBrand((string) $brand->getKey())->isEmpty(),
-                    ];
-                })
-                ->values()
-                ->all(),
+            'brands' => SettlementBrandCardData::ofBrands($selection->selectedFirst($scope->brands()), $accounts, $offered),
         ]);
     }
 
@@ -408,30 +383,5 @@ class SettlementAccountAdminController
         abort_if($model === null, 404);
 
         return $model;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function accountProps(SettlementAccount $account): array
-    {
-        return [
-            'id' => $account->id,
-            'provider' => $account->provider,
-            'label' => $account->label,
-            'checkoutLabel' => $account->checkout_label,
-            'statementDescriptorSuffix' => $account->statement_descriptor_suffix,
-            'providerAccountId' => $account->provider_account_id,
-            'connectedAt' => $account->connected_at?->toDateString(),
-            'offered' => $account->isOffered(),
-            // ADR-0071 point 6: the console is the one surface that reads a
-            // deferred row's details; every payer-facing prop goes through
-            // `CheckoutAccountData`, which has no such field.
-            'details' => match ($account->provider) {
-                SettlementProviders::BANK_TRANSFER => BankTransferDetailsData::ofDetails($account->details ?? [])->toArray(),
-                SettlementProviders::ON_SITE => OnSiteDetailsData::ofDetails($account->details ?? [])->toArray(),
-                default => null,
-            },
-        ];
     }
 }

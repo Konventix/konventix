@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
  * objects (`BankTransferDetailsData`, `OnSiteDetailsData`) own the rules;
  * this only lays the fields out and wires their errors (ADR-0055).
  */
+// local-type: form state of the bank details fields; the payload sent back is BankTransferDetailsData's rules
 export type BankTransferDetailsForm = {
     accountHolder: string;
     iban: string;
@@ -20,6 +21,7 @@ export type BankTransferDetailsForm = {
     paymentWindowDays: number;
 };
 
+// local-type: form state of the door instructions field; the payload sent back is OnSiteDetailsData's rules
 export type OnSiteDetailsForm = {
     instructions: string;
 };

@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useDataTable } from '@/composables/useDataTable';
-import type { DataTableFilters } from '@/composables/useDataTable';
+import type { DataTableFilters, Paginated } from '@/composables/useDataTable';
 import {
     csv as codesCsv,
     disable as disableCode,
@@ -35,19 +35,9 @@ import CouponTabs from '../../../components/admin/CouponTabs.vue';
  */
 type CodeRow = Konventix.Commerce.Data.CouponCodeRowData;
 
-interface PaginatedCodes {
-    data: CodeRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
     coupon: { id: string; name: string; brandName: string; status: string };
-    codes: PaginatedCodes;
+    codes: Paginated<CodeRow>;
     events: { id: string; name: string }[];
     filters: { search: string | null };
 }>();

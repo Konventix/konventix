@@ -31,7 +31,6 @@ import type {
     OnSiteDetailsForm,
 } from '../../../components/admin/DeferredProviderFields.vue';
 import SettlementAccountCard from '../../../components/admin/SettlementAccountCard.vue';
-import type { SettlementAccount } from '../../../components/admin/SettlementAccountCard.vue';
 import StripeAccountCard from '../../../components/admin/StripeAccountCard.vue';
 
 /**
@@ -44,30 +43,6 @@ import StripeAccountCard from '../../../components/admin/StripeAccountCard.vue';
  */
 type Provider = 'stripe' | 'mollie' | 'unzer' | 'bank_transfer' | 'on_site';
 type DeferredProvider = 'bank_transfer' | 'on_site';
-
-type Props = {
-    /** The console selection: its card comes first and is marked (D-SEL-01). */
-    selectedBrandId: string | null;
-    brands: {
-        id: string;
-        name: string;
-        accounts: SettlementAccount[];
-        connectableProviders: Provider[];
-        takesNoPayment: boolean;
-    }[];
-    stripeSetup: Konventix.Commerce.Data.StripeSetupData;
-    /**
-     * Whatever other modules have to say about selling for these brands
-     * (#222) — today Compliance's warning about a brand whose checkout
-     * resolves no AGB and no Widerrufsbelehrung. This page never learns
-     * what they are.
-     */
-    slots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[];
-};
 
 function providerLabel(provider: Provider): string {
     const labels: Record<Provider, string> = {
@@ -85,7 +60,19 @@ function isDeferred(provider: Provider): provider is DeferredProvider {
     return provider === 'bank_transfer' || provider === 'on_site';
 }
 
-const props = defineProps<Props>();
+const props = defineProps<{
+    /** The console selection: its card comes first and is marked (D-SEL-01). */
+    selectedBrandId: string | null;
+    brands: Konventix.Commerce.Data.SettlementBrandCardData[];
+    stripeSetup: Konventix.Commerce.Data.StripeSetupData;
+    /**
+     * Whatever other modules have to say about selling for these brands
+     * (#222) — today Compliance's warning about a brand whose checkout
+     * resolves no AGB and no Widerrufsbelehrung. This page never learns
+     * what they are.
+     */
+    slots: Konventix.Commerce.Data.SlotContributionData[];
+}>();
 
 const connectingBrandId = ref<string | null>(null);
 
@@ -122,7 +109,9 @@ const connectErrors = computed(
     () => form.errors as Partial<Record<string, string>>,
 );
 
-function beginConnect(brand: Props['brands'][number]): void {
+function beginConnect(
+    brand: Konventix.Commerce.Data.SettlementBrandCardData,
+): void {
     connectingBrandId.value = brand.id;
     form.reset();
     form.clearErrors();

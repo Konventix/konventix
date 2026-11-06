@@ -114,6 +114,16 @@ declare namespace Konventix {
                 readonly provider: string;
                 readonly label: string;
             };
+            export type CommerceBookkeepingSettingsData = {
+                readonly consultantNumber: number | null;
+                readonly clientNumber: number | null;
+                readonly glAccountLength: number;
+                readonly debtorAccount: string;
+                readonly revenueStandard: string;
+                readonly revenueReduced: string;
+                readonly revenueReverseCharge: string;
+                readonly revenueSmallBusiness: string;
+            };
             export type CommerceBrandSettingsData = {
                 readonly reversalRepaymentDays: number;
                 readonly defaultPaymentMethod: undefined | string | null;
@@ -169,6 +179,11 @@ declare namespace Konventix {
                 readonly uses: number;
                 readonly disabled: boolean;
             };
+            export type CouponEditorAudienceData = {
+                readonly rule: string;
+                readonly eventId: string;
+                readonly label: string | null;
+            };
             export type CouponEditorData = {
                 readonly id: string;
                 readonly brandName: string;
@@ -183,18 +198,21 @@ declare namespace Konventix {
                 readonly maxUsesPerPerson: number | null;
                 readonly maxUnitsPerOrder: number | null;
                 readonly status: string;
-                readonly targets: {
-                    kind: string;
-                    targetId: string;
-                    label: string | null;
-                }[];
-                readonly audiences: {
-                    rule: string;
-                    eventId: string;
-                    label: string | null;
-                }[];
+                readonly targets: Konventix.Commerce.Data.CouponEditorTargetData[];
+                readonly audiences: Konventix.Commerce.Data.CouponEditorAudienceData[];
                 readonly uses: number;
                 readonly codes: number;
+            };
+            export type CouponEditorTargetData = {
+                readonly kind: string;
+                readonly targetId: string;
+                readonly label: string | null;
+            };
+            export type CouponRecipientHitData = {
+                readonly id: string;
+                readonly name: string;
+                readonly email: string;
+                readonly username: string;
             };
             export type CouponRedemptionRowData = {
                 readonly id: string;
@@ -578,6 +596,10 @@ declare namespace Konventix {
                 readonly defaultPreOrderDeadlineAt: string | null;
                 readonly productCount: number;
             };
+            export type ProductCategoryOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
             export type ProductCategoryRowData = {
                 readonly id: string;
                 readonly name: string;
@@ -716,6 +738,29 @@ declare namespace Konventix {
                 readonly webhookSecret: string;
                 readonly publishableKey: string | null;
             };
+            export type SettlementAccountCardData = {
+                readonly id: string;
+                readonly provider: string;
+                readonly label: string | null;
+                readonly checkoutLabel: string | null;
+                readonly statementDescriptorSuffix: string | null;
+                readonly providerAccountId: string | null;
+                readonly connectedAt: string | null;
+                readonly offered: boolean;
+                readonly details:
+                    | Konventix.Commerce.Data.BankTransferDetailsData
+                    | Konventix.Commerce.Data.OnSiteDetailsData
+                    | null;
+            };
+            export type SettlementBrandCardData = {
+                readonly id: string;
+                readonly name: string;
+                readonly accounts: Konventix.Commerce.Data.SettlementAccountCardData[];
+                readonly connectableProviders: Array<
+                    'stripe' | 'mollie' | 'unzer' | 'bank_transfer' | 'on_site'
+                >;
+                readonly takesNoPayment: boolean;
+            };
             export type ShopCategoryData = {
                 readonly id: string;
                 readonly name: string;
@@ -751,6 +796,11 @@ declare namespace Konventix {
                 readonly remaining: number;
                 readonly depositNet: string | null;
                 readonly depositGross: string | null;
+            };
+            export type SlotContributionData = {
+                readonly module: string;
+                readonly component: string;
+                readonly props: Record<string, any>;
             };
             export type StripeSetupData = {
                 readonly webhookUrl: string;

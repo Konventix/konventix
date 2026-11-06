@@ -13,6 +13,7 @@ use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Attributes\Validation\Required;
 use Spatie\LaravelData\Attributes\Validation\StringType;
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * The operator's bookkeeping export settings (ADR-0040, #744): the DATEV
@@ -20,6 +21,7 @@ use Spatie\LaravelData\Data;
  * Account numbers of the chart of accounts, never a bank account. One shape for
  * the read, the replace and the console form's rules.
  */
+#[TypeScript]
 final class CommerceBookkeepingSettingsData extends Data
 {
     public function __construct(

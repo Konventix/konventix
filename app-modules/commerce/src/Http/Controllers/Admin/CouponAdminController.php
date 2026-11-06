@@ -236,6 +236,7 @@ final class CouponAdminController
 
         $labels = $coupon->targets
             ->take(3)
+            // map-ok: joins display labels into one summary string; the row itself is CouponRowData.
             ->map(fn (CouponTarget $target): string => $targets->labelFor($target->kind->value, (string) $target->target_id) ?? __('Unknown'))
             ->implode(', ');
         $rest = $coupon->targets->count() - 3;
@@ -252,6 +253,7 @@ final class CouponAdminController
         $events = $coupon->audiences->pluck('event_id')->unique()->values();
         $labels = $events
             ->take(3)
+            // map-ok: joins display labels into one summary string; the row itself is CouponRowData.
             ->map(fn (mixed $eventId): string => $targets->labelFor('event', (string) $eventId) ?? __('Unknown'))
             ->implode(', ');
 

@@ -26,9 +26,7 @@ import {
  * last four characters, so this card can never render a key it was not
  * given — because it was never given one.
  */
-type Props = { setup: Konventix.Commerce.Data.StripeSetupData };
-
-const props = defineProps<Props>();
+const props = defineProps<{ setup: Konventix.Commerce.Data.StripeSetupData }>();
 
 const form = useForm({
     secretKey: '',

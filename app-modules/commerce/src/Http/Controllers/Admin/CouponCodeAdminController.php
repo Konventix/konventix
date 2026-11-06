@@ -17,6 +17,7 @@ use Konventix\Commerce\Actions\GenerateCouponCodes;
 use Konventix\Commerce\Actions\IssuePersonalCouponCodes;
 use Konventix\Commerce\Coupons\CouponRecipients;
 use Konventix\Commerce\Data\CouponCodeRowData;
+use Konventix\Commerce\Data\CouponRecipientHitData;
 use Konventix\Commerce\Enums\CouponStatus;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponCode;
@@ -221,7 +222,7 @@ final class CouponCodeAdminController
             return response()->json(['users' => []]);
         }
 
-        return response()->json(['users' => $directory->search($term, [(string) $model->brand_id], self::SEARCH_LIMIT)]);
+        return response()->json(['users' => CouponRecipientHitData::collect($directory->search($term, [(string) $model->brand_id], self::SEARCH_LIMIT))]);
     }
 
     /** A cell a spreadsheet would read as a formula gets a leading apostrophe (CSV injection). */

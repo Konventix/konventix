@@ -12,6 +12,7 @@ import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -31,18 +32,8 @@ import type { CouponRow } from './columns';
  * for whom, how often it was used and how much it granted. Archived coupons
  * show only under their own status filter.
  */
-interface PaginatedCoupons {
-    data: CouponRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    coupons: PaginatedCoupons;
+    coupons: Paginated<CouponRow>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string }[];
     filters: DataTableFilters & {

@@ -39,7 +39,7 @@ const props = defineProps<{
     priceDisplays: Konventix.Commerce.Enums.PriceDisplay[];
     ageRestrictions: Konventix.Commerce.Enums.AgeRestriction[];
     /** F5a: the product's brand's categories, in shop order. */
-    categories: { id: string; name: string }[];
+    categories: Konventix.Commerce.Data.ProductCategoryOptionData[];
     media: Konventix.Platform.Data.MediaItemData[];
     events: { id: string; name: string; brandId: string }[];
     /** F5b (D-COM-21, D-COM-28): every type, `shipping` not selectable yet. */

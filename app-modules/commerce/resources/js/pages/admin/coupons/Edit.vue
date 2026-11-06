@@ -42,8 +42,6 @@ import {
  */
 type Editor = Konventix.Commerce.Data.CouponEditorData;
 type Option = Konventix.Platform.Data.TargetOptionData;
-type TargetRow = { kind: string; targetId: string; label: string | null };
-type AudienceRow = { rule: string; eventId: string; label: string | null };
 
 const props = defineProps<{
     coupon: Editor | null;
@@ -68,8 +66,8 @@ const form = useForm({
     maxUses: props.coupon?.maxUses ?? null,
     maxUsesPerPerson: props.coupon?.maxUsesPerPerson ?? null,
     maxUnitsPerOrder: props.coupon?.maxUnitsPerOrder ?? null,
-    targets: (props.coupon?.targets ?? []) as TargetRow[],
-    audiences: (props.coupon?.audiences ?? []) as AudienceRow[],
+    targets: props.coupon?.targets ?? [],
+    audiences: props.coupon?.audiences ?? [],
 });
 
 useUnsavedChanges(() => form.isDirty);

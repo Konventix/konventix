@@ -1,8 +1,5 @@
-app-modules/commerce/src/Http/Controllers/Admin/CouponAdminController.php	2
 app-modules/commerce/src/Http/Controllers/Admin/OrderAdminController.php	3
 app-modules/commerce/src/Http/Controllers/Admin/PosController.php	6
-app-modules/commerce/src/Http/Controllers/Admin/ProductAdminController.php	1
-app-modules/commerce/src/Http/Controllers/Admin/SettlementAccountAdminController.php	3
 app-modules/commerce/src/Http/Controllers/Api/OrderImportController.php	1
 app-modules/commerce/src/Http/Controllers/CartController.php	1
 app-modules/commerce/src/Http/Controllers/MyCouponsController.php	3

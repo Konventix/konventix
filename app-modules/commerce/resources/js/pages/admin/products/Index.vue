@@ -20,7 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
+import type { DataTableFilters, Paginated } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
@@ -34,18 +34,8 @@ import {
 import { productColumns } from './columns';
 import type { ProductRow } from './columns';
 
-interface PaginatedProducts {
-    data: ProductRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    products: PaginatedProducts;
+    products: Paginated<ProductRow>;
     brands: { id: string; name: string }[];
     /** The brand filter's events, from the platform's event sources. */
     events: { id: string; name: string }[];

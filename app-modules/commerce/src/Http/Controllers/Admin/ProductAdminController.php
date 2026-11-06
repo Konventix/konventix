@@ -12,6 +12,7 @@ use Inertia\Response;
 use Konventix\Commerce\Actions\DeleteProduct;
 use Konventix\Commerce\Actions\SaveProduct;
 use Konventix\Commerce\Data\PickupPointStatusData;
+use Konventix\Commerce\Data\ProductCategoryOptionData;
 use Konventix\Commerce\Data\ProductData;
 use Konventix\Commerce\Data\ProductRowData;
 use Konventix\Commerce\Data\SaveProductData;
@@ -23,7 +24,6 @@ use Konventix\Commerce\Fulfillment\OperatorPickupAddress;
 use Konventix\Commerce\Fulfillment\PickupPointResolution;
 use Konventix\Commerce\Fulfillment\PickupPoints;
 use Konventix\Commerce\Models\Product;
-use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Queries\ManagedProductsQuery;
 use Konventix\Commerce\Queries\ProductCategoriesQuery;
 use Konventix\Commerce\Queries\ProductsQuery;
@@ -161,10 +161,7 @@ class ProductAdminController
             'priceDisplays' => array_map(fn (PriceDisplay $case): string => $case->value, PriceDisplay::cases()),
             'ageRestrictions' => array_map(fn (AgeRestriction $case): string => $case->value, AgeRestriction::cases()),
             // F5a: the product's own brand's categories, in shop order.
-            'categories' => $dispatcher->query(ProductCategoriesQuery::class, [$model->brand_id])->get()
-                ->map(fn (ProductCategory $category): array => ['id' => $category->getKey(), 'name' => $category->name])
-                ->values()
-                ->all(),
+            'categories' => ProductCategoryOptionData::ofModels($dispatcher->query(ProductCategoriesQuery::class, [$model->brand_id])->get()),
             'media' => $library->pickableImages($brand->getKey()),
             'events' => $brandEvents,
             // F5b (D-COM-25, D-COM-28): how each event of the brand stands
