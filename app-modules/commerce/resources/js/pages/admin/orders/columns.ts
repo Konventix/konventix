@@ -14,51 +14,9 @@ import {
     settlesTypeLabel,
     taxTreatmentLabel,
 } from '../../../lib/labels';
-import type { OrderReversal, UnappliedPayment } from './reversals';
 import { repaymentDeadline, reversalKindLabel } from './reversals';
 
-export type OrderRow = {
-    id: string;
-    /** The short order reference the payer says at the desk (#359). */
-    reference: string;
-    /** Who owes the order; named only in the awaiting-settlement view. */
-    payerName: string | null;
-    /** The pending deferred payment's provider (#359, awaiting-settlement view). */
-    pendingProvider: string | null;
-    pendingProviderLabel: string | null;
-    /** Calendar date (Y-m-d) the transfer or door payment is due. */
-    settlementDueOn: string | null;
-    /** When the payer was last reminded (ISO instant), or null. */
-    remindedAt: string | null;
-    /** Whole days past the due day in the brand's calendar; 0 when not overdue. */
-    daysOverdue: number;
-    settlesType: string;
-    settlesId: string;
-    status: string;
-    currency: string;
-    totalNet: string;
-    totalGross: string;
-    taxTreatment: string;
-    provider: string | null;
-    /** The provider's label and the booked method, if any (#359). */
-    providerLabel: string | null;
-    method: string | null;
-    methodLabel: string | null;
-    /** #295: the predecessor system a hand-copied order was paid in. */
-    legacySource: string | null;
-    /** Today in the brand's own calendar — the booking dialog's default day (#359). */
-    brandToday: string;
-    reversals: OrderReversal[];
-    unappliedPayment: UnappliedPayment | null;
-    paidAt: string | null;
-    createdAt: string | null;
-    invoice: {
-        id: string;
-        number: string;
-        dueOn: string;
-        documentReady: boolean;
-    } | null;
-};
+export type OrderRow = Konventix.Commerce.Data.OrderRowData;
 
 const statusVariants: Record<string, BadgeVariants['variant']> = {
     pending: 'outline',

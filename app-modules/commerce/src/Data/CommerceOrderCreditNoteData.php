@@ -6,8 +6,10 @@ namespace Konventix\Commerce\Data;
 
 use Konventix\Commerce\Models\CreditNote;
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /** A credit note against an order; the PDF is a separate download. */
+#[TypeScript]
 final class CommerceOrderCreditNoteData extends Data
 {
     public function __construct(

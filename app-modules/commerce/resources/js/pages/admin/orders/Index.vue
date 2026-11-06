@@ -13,6 +13,7 @@ import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -37,18 +38,8 @@ import {
 import type { OrderListRow, OrderRow } from './columns';
 import { canBookPayment } from './reversals';
 
-interface PaginatedOrders {
-    data: OrderRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    orders: PaginatedOrders;
+    orders: Paginated<OrderRow>;
     canDownloadDocuments: boolean;
     /** #359: reminder, extension and cancellation of unpaid orders. */
     canManageUnpaid: boolean;

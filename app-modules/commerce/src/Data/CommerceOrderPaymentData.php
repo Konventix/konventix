@@ -7,8 +7,10 @@ namespace Konventix\Commerce\Data;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /** One payment attempt of an order. */
+#[TypeScript]
 final class CommerceOrderPaymentData extends Data
 {
     public function __construct(

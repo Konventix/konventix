@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Data;
 use Konventix\Commerce\Models\SettlementAccount;
 use Konventix\Commerce\Settlement\InvoiceRoute;
 use Konventix\Commerce\Settlement\SettlementAdapter;
+use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -38,6 +39,23 @@ final class CheckoutAccountData extends Data
             provider: $account->provider,
             label: $account->checkoutLabel($adapter),
         );
+    }
+
+    /**
+     * Each account of the choice list, in the order given, with its adapter's label.
+     *
+     * @param  iterable<SettlementAccount>  $accounts
+     * @return list<self>
+     */
+    public static function ofAccounts(iterable $accounts, SettlementAdapterRegistry $registry): array
+    {
+        $rows = [];
+
+        foreach ($accounts as $account) {
+            $rows[] = self::ofAccount($account, $registry->forProvider($account->provider));
+        }
+
+        return $rows;
     }
 
     /**

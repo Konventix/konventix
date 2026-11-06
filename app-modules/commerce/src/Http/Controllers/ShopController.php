@@ -9,6 +9,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Cart\ShopProductCache;
 use Konventix\Commerce\Data\ShopProductData;
+use Konventix\Commerce\Data\SlotContributionData;
 use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Fulfillment\OperatorPickupAddress;
 use Konventix\Commerce\Fulfillment\PickupPoints;
@@ -76,13 +77,7 @@ final class ShopController
             // The props pass through untouched since #234: a contributor
             // asks Platform's `Pricing\EndPriceCalculator` for its own end
             // price, so this slot has no payload rule left to enforce.
-            'slots' => $this->slots->for('shop.index')
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
+            'slots' => SlotContributionData::ofEntries($this->slots->for('shop.index')),
         ]);
     }
 
@@ -129,6 +124,7 @@ final class ShopController
             fn (?string $id): bool => $id !== null,
         ))), absolute: false);
 
+        // map-ok: fills the cache with ShopProductData rows (the Data class owns the shape); the response is built from those rows.
         return array_values($products
             ->map(fn (Product $product): array => ShopProductData::ofModel(
                 $product,

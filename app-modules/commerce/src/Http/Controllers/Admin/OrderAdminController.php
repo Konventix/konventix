@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers\Admin;
 
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,10 +23,11 @@ use Konventix\Commerce\Actions\RemindDeferredPayment;
 use Konventix\Commerce\Actions\ReturnOrderStock;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Data\BookPaymentData;
-use Konventix\Commerce\Data\OrderReversalData;
+use Konventix\Commerce\Data\BulkCancelOutcomeData;
+use Konventix\Commerce\Data\OrderRowData;
+use Konventix\Commerce\Data\OverdueOrderPreviewData;
 use Konventix\Commerce\Data\RefundOrderData;
 use Konventix\Commerce\Data\StockReleaseRequestData;
-use Konventix\Commerce\Data\UnappliedPaymentData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
@@ -38,7 +38,6 @@ use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
 use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
-use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
@@ -55,7 +54,6 @@ use Konventix\Commerce\Queries\OrdersToRefundQuery;
 use Konventix\Commerce\Queries\OverdueBankTransferOrdersQuery;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\ProviderLabels;
-use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -243,68 +241,20 @@ class OrderAdminController
 
         return Inertia::render('admin/orders/Index', [
             'orders' => $orders->through(function (Order $order) use ($invoices, $providerByOrder, $methodByOrder, $reversalsByOrder, $unappliedByOrder, $window, &$todayByBrand, $pendingProviderByOrder, $payerNames): array {
-                /** @var Invoice|null $invoice */
-                $invoice = $invoices->get($order->id);
-
-                /** @var Payment|null $unapplied */
-                $unapplied = $unappliedByOrder->get($order->id);
-
+                // The brand's own calendar day, once per brand on the page (#359).
                 $today = $todayByBrand[$order->brand_id] ??= $window->brandToday($order->brand_id);
-                $pendingProvider = $pendingProviderByOrder[$order->id] ?? null;
-                $dueOn = $order->settlement_due_on?->toDateString();
 
-                return [
-                    'id' => $order->getKey(),
-                    'reference' => SettlementInstructions::orderReference($order),
-                    'payerName' => $payerNames[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
-                    // The awaiting-settlement view (#359): the due day as a
-                    // calendar date and whole days past it in the brand's own
-                    // calendar (0 when not overdue); empty elsewhere.
-                    'pendingProvider' => $pendingProvider,
-                    'pendingProviderLabel' => $pendingProvider === null ? null : ProviderLabels::labelFor($pendingProvider),
-                    'settlementDueOn' => $dueOn,
-                    // #359: when the payer was last reminded (ISO instant).
-                    'remindedAt' => $order->settlement_reminded_at?->toIso8601String(),
-                    'daysOverdue' => $pendingProvider === null || $dueOn === null || $dueOn >= $today
-                        ? 0
-                        : (int) Carbon::parse($dueOn)->diffInDays(Carbon::parse($today)),
-                    'settlesType' => $order->settles_type,
-                    'settlesId' => $order->settles_id,
-                    'eventId' => $order->event_id,
-                    'status' => $order->status->value,
-                    'currency' => $order->currency,
-                    'totalNet' => $order->total_net,
-                    'totalGross' => $order->total_gross,
-                    'taxTreatment' => $order->tax_treatment->value,
-                    'provider' => $providerByOrder[$order->id] ?? null,
-                    'providerLabel' => isset($providerByOrder[$order->id]) ? ProviderLabels::labelFor($providerByOrder[$order->id]) : null,
-                    // #359: the booked method (cash, card terminal, ...); never
-                    // taken from an unapplied row on a cancelled order.
-                    'method' => ($methodByOrder[$order->id] ?? null)?->value,
-                    'methodLabel' => ($methodByOrder[$order->id] ?? null)?->label(),
-                    'reversals' => $reversalsByOrder->get($order->id, collect())
-                        ->map(fn (PaymentReversal $reversal): array => OrderReversalData::ofReversal($reversal)->toArray())
-                        ->values()
-                        ->all(),
-                    'unappliedPayment' => $unapplied === null
-                        ? null
-                        : UnappliedPaymentData::ofPayment($unapplied)->toArray(),
-                    // ISO instants, formatted in the reader's own zone by
-                    // `formatDateTime()` (#208, #238): the console printed
-                    // UTC to everyone before this.
-                    'paidAt' => $order->paid_at?->toIso8601String(),
-                    'createdAt' => $order->created_at?->toIso8601String(),
-                    // #295: a sale copied in from Eventula, so the list can
-                    // badge it; null for every order this instance sold.
-                    'legacySource' => $order->legacy_source,
-                    'brandToday' => $today,
-                    'invoice' => $invoice === null ? null : [
-                        'id' => $invoice->getKey(),
-                        'number' => $invoice->invoice_number,
-                        'dueOn' => $invoice->due_on->toDateString(),
-                        'documentReady' => $invoice->document_path !== null,
-                    ],
-                ];
+                return OrderRowData::ofOrder(
+                    $order,
+                    $invoices->get($order->id),
+                    $unappliedByOrder->get($order->id),
+                    $reversalsByOrder->get($order->id, collect()),
+                    $providerByOrder[$order->id] ?? null,
+                    $methodByOrder[$order->id] ?? null,
+                    $today,
+                    $pendingProviderByOrder[$order->id] ?? null,
+                    $payerNames[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+                )->toArray();
             }),
             'canDownloadDocuments' => $this->canDownloadDocuments($request),
             // #359: the row actions and the bulk button of the awaiting view.
@@ -617,23 +567,12 @@ class OrderAdminController
             ->get();
 
         $names = $users->namesFor(
+            // map-ok: the payer ids handed to the user directory, not a response.
             array_values(array_unique(array_filter($orders->map(fn (Order $order): ?string => $order->payer_user_id)->all()))),
             $brandIds,
         );
 
-        return response()->json([
-            'orders' => $orders->map(fn (Order $order): array => [
-                'id' => $order->getKey(),
-                'reference' => SettlementInstructions::orderReference($order),
-                'payerName' => $names[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
-                'currency' => $order->currency,
-                'totalGross' => $order->total_gross,
-                'settlementDueOn' => $order->settlement_due_on?->toDateString(),
-                'daysOverdue' => $order->settlement_due_on === null
-                    ? 0
-                    : (int) $order->settlement_due_on->copy()->startOfDay()->diffInDays(Carbon::parse($window->brandToday($order->brand_id))),
-            ])->values()->all(),
-        ]);
+        return response()->json(['orders' => OverdueOrderPreviewData::ofOrders($orders, $names, $window)]);
     }
 
     /**
@@ -654,7 +593,7 @@ class OrderAdminController
 
         $outcome = $dispatcher->dispatch(CancelOverdueBankTransferOrders::class, $scope->brandIds(), array_values($validated['orderIds']));
 
-        Inertia::flash('bulkCancel', $outcome->toArray());
+        Inertia::flash('bulkCancel', BulkCancelOutcomeData::ofOutcome($outcome)->toArray());
 
         return back();
     }

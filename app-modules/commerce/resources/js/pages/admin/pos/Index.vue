@@ -18,16 +18,9 @@ import CancelUncollectedDialog from '../../../components/admin/CancelUncollected
  * issued. After 30 s the payment stays booked and the row points to the
  * attendee list.
  */
-type PosOrder = {
-    id: string;
-    reference: string;
-    buyerName: string | null;
-    email: string | null;
-    currency: string;
-    totalGross: string;
-    reversed: boolean;
-};
+type PosOrder = Konventix.Commerce.Data.PosOrderData;
 
+// local-type: the desk's own row state while a booking confirms; never sent by the backend
 type Booked = {
     order: PosOrder;
     state: 'confirming' | 'ready' | 'timeout' | 'error';
@@ -168,11 +161,12 @@ async function poll(): Promise<void> {
                     return;
                 }
 
-                const body = await response.json();
+                const body: Konventix.Commerce.Data.PosStatusData =
+                    await response.json();
 
                 if (body.ready) {
                     row.tickets = body.tickets.map(
-                        (ticket: { reference: string }) => ticket.reference,
+                        (ticket) => ticket.reference,
                     );
                     row.state = 'ready';
 

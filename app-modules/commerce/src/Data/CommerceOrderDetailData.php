@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Data;
 
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /**
  * One order end to end: the order, its lines with what is left of each to
@@ -14,6 +15,7 @@ use Spatie\LaravelData\Data;
  * `Orders\OrderDetailReader` result, so the page and the endpoint cannot
  * disagree; the page's property names are this class's.
  */
+#[TypeScript]
 final class CommerceOrderDetailData extends Data
 {
     public function __construct(

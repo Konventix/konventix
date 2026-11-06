@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Data;
 
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\URL;
 use Konventix\Commerce\Cart\ProductPageUrls;
 use Konventix\Commerce\Coupons\OrderDiscounts;
@@ -74,6 +76,25 @@ final class MyOrderData extends Data
         public readonly array $creditNotes = [],
         public readonly ?MySettledExternallyData $settledExternally = null,
     ) {}
+
+    /**
+     * The payer's whole list: each order with its newest invoice and its credit
+     * notes, both looked up once for the page by the caller.
+     *
+     * @param  Collection<int, Order>  $orders  with their lines loaded
+     * @param  Collection<int|string, Invoice>  $invoices  keyed by order id
+     * @param  Collection<array-key, EloquentCollection<int, CreditNote>>  $creditNotes  grouped by order id, oldest first
+     * @return list<self>
+     */
+    public static function ofOrders(Collection $orders, Collection $invoices, Collection $creditNotes): array
+    {
+        return array_values($orders->map(static function (Order $order) use ($invoices, $creditNotes): self {
+            /** @var list<CreditNote> $orderCreditNotes */
+            $orderCreditNotes = $creditNotes->get($order->getKey(), collect())->values()->all();
+
+            return self::ofOrder($order, $invoices->get($order->getKey()), $orderCreditNotes);
+        })->all());
+    }
 
     /**
      * `of*`, never `from*` (.ai/rules/data.md).

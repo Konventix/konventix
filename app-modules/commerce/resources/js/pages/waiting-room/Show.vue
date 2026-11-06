@@ -17,14 +17,12 @@ import { status as waitingRoomStatus } from '@/routes/commerce/waiting-room';
  * JavaScript disabled, at the cost of a full reload instead of a quiet
  * poll.
  */
-type Props = {
+const props = defineProps<{
     position: number;
     depth: number;
     admitPerInterval: number;
     intervalSeconds: number;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const position = ref(props.position);
 const depth = ref(props.depth);

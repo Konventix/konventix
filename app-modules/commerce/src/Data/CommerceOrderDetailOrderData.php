@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
 /** The order block of {@see CommerceOrderDetailData}. */
+#[TypeScript]
 final class CommerceOrderDetailOrderData extends Data
 {
     public function __construct(

@@ -61,6 +61,17 @@ declare namespace Konventix {
                 readonly countryCode: string | null;
                 readonly vatId: string | null;
             };
+            export type BulkCancelItemData = {
+                readonly orderId: string;
+                readonly reference: string;
+                readonly cancelled: boolean;
+                readonly reason: string | null;
+            };
+            export type BulkCancelOutcomeData = {
+                readonly cancelled: number;
+                readonly skipped: number;
+                readonly items: Konventix.Commerce.Data.BulkCancelItemData[];
+            };
             export type CartCouponData = {
                 readonly id: string;
                 readonly code: string;
@@ -150,6 +161,94 @@ declare namespace Konventix {
                 readonly paid: Konventix.Commerce.Data.CommerceEventPaidData[];
                 readonly open: Konventix.Commerce.Data.CommerceEventOpenData[];
                 readonly reversed: Konventix.Commerce.Data.CommerceEventReversedData[];
+            };
+            export type CommerceOrderBillingPartyData = {
+                readonly organizationName: string | null;
+                readonly recipientName: string | null;
+                readonly email: string | null;
+                readonly addressLine: string | null;
+                readonly postalCode: string | null;
+                readonly city: string | null;
+                readonly countryCode: string | null;
+                readonly vatId: string | null;
+                readonly hasPostalAddress: boolean;
+            };
+            export type CommerceOrderCreditNoteData = {
+                readonly id: string;
+                readonly number: string;
+                readonly totalGross: string;
+                readonly reasonCode: string | null;
+                readonly issuedOn: string;
+                readonly documentReady: boolean;
+            };
+            export type CommerceOrderDetailData = {
+                readonly order: Konventix.Commerce.Data.CommerceOrderDetailOrderData;
+                readonly lines: Konventix.Commerce.Data.OrderCreditLineData[];
+                readonly invoice: Konventix.Commerce.Data.CommerceOrderInvoiceData | null;
+                readonly payments: Konventix.Commerce.Data.CommerceOrderPaymentData[];
+                readonly reversals: Konventix.Commerce.Data.OrderReversalData[];
+                readonly unappliedPayment: Konventix.Commerce.Data.UnappliedPaymentData | null;
+                readonly creditNotes: Konventix.Commerce.Data.CommerceOrderCreditNoteData[];
+            };
+            export type CommerceOrderDetailOrderData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly brand: string;
+                readonly settlesType: string;
+                readonly settlesId: string;
+                readonly status: string;
+                readonly currency: string;
+                readonly totalNet: string;
+                readonly totalTax: string;
+                readonly totalGross: string;
+                readonly taxTreatment: string;
+                readonly provider: string | null;
+                readonly providerLabel: string | null;
+                readonly method: string | null;
+                readonly methodLabel: string | null;
+                readonly brandToday: string;
+                readonly settlementDueOn: string | null;
+                readonly remindedAt: string | null;
+                readonly paidAt: string | null;
+                readonly createdAt: string | null;
+                readonly stockNote: string | null;
+                readonly legacy: Konventix.Commerce.Data.CommerceOrderLegacyData | null;
+                readonly billingAddressRequired: boolean;
+                readonly billingParty: Konventix.Commerce.Data.CommerceOrderBillingPartyData | null;
+            };
+            export type CommerceOrderInvoiceData = {
+                readonly id: string;
+                readonly number: string;
+                readonly issuedOn: string;
+                readonly dueOn: string;
+                readonly totalGross: string;
+                readonly documentReady: boolean;
+                readonly billingParty: Konventix.Commerce.Data.CommerceOrderInvoicePartyData;
+            };
+            export type CommerceOrderInvoicePartyData = {
+                readonly name: string;
+                readonly email: string | null;
+                readonly city: string | null;
+                readonly countryCode: string | null;
+                readonly vatId: string | null;
+            };
+            export type CommerceOrderLegacyData = {
+                readonly source: string | null;
+                readonly reference: string | null;
+            };
+            export type CommerceOrderPaymentData = {
+                readonly id: string;
+                readonly provider: string;
+                readonly providerLabel: string;
+                readonly methodLabel: string | null;
+                readonly reference: string | null;
+                readonly status: string;
+                readonly amount: string;
+                readonly currency: string;
+                readonly externalId: string | null;
+                readonly failureReason: string | null;
+                readonly receivedAt: string | null;
+                readonly failedAt: string | null;
             };
             export type ConnectBankTransferData = {
                 readonly brandId: string;
@@ -260,6 +359,14 @@ declare namespace Konventix {
             export type DroppedCouponData = {
                 readonly code: string;
                 readonly reason: string;
+            };
+            export type EventRevenueStatsData = {
+                readonly paid: Konventix.Commerce.Data.CommerceEventPaidData[];
+                readonly open: Konventix.Commerce.Data.CommerceEventOpenData[];
+                readonly reversed: Konventix.Commerce.Data.CommerceEventReversedData[];
+                readonly canBook: boolean;
+                readonly canHandOver: boolean;
+                readonly pickupOrders: number;
             };
             export type FulfillmentData = {
                 readonly type: Konventix.Commerce.Enums.FulfillmentType;
@@ -446,6 +553,60 @@ declare namespace Konventix {
                 readonly finalizedAt: string | null;
                 readonly repayDueOn: string | null;
             };
+            export type OrderRowData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly payerName: string | null;
+                readonly pendingProvider: string | null;
+                readonly pendingProviderLabel: string | null;
+                readonly settlementDueOn: string | null;
+                readonly remindedAt: string | null;
+                readonly daysOverdue: number;
+                readonly settlesType: string;
+                readonly settlesId: string;
+                readonly eventId: string | null;
+                readonly status: string;
+                readonly currency: string;
+                readonly totalNet: string;
+                readonly totalGross: string;
+                readonly taxTreatment: string;
+                readonly provider: string | null;
+                readonly providerLabel: string | null;
+                readonly method: string | null;
+                readonly methodLabel: string | null;
+                readonly reversals: Konventix.Commerce.Data.OrderReversalData[];
+                readonly unappliedPayment: Konventix.Commerce.Data.UnappliedPaymentData | null;
+                readonly paidAt: string | null;
+                readonly createdAt: string | null;
+                readonly legacySource: string | null;
+                readonly brandToday: string;
+                readonly invoice: Konventix.Commerce.Data.OrderRowInvoiceData | null;
+            };
+            export type OrderRowInvoiceData = {
+                readonly id: string;
+                readonly number: string;
+                readonly dueOn: string;
+                readonly documentReady: boolean;
+            };
+            export type OverdueOrderPreviewData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly payerName: string | null;
+                readonly currency: string;
+                readonly totalGross: string;
+                readonly settlementDueOn: string | null;
+                readonly daysOverdue: number;
+            };
+            export type PayOrderData = {
+                readonly id: string;
+                readonly status: string;
+                readonly currency: string;
+                readonly smallBusinessScheme: boolean;
+                readonly totalNet: string;
+                readonly totalTax: string;
+                readonly totalGross: string;
+                readonly lines: Konventix.Commerce.Data.MyOrderLineData[];
+            };
             export type PaymentFailedMailData = {
                 readonly orderNumberShort: string;
                 readonly reason: string;
@@ -584,6 +745,25 @@ declare namespace Konventix {
                 readonly orderUrl: string;
                 readonly ordersUrl: string;
                 readonly qrContentId: string | null;
+            };
+            export type PosOrderData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly buyerName: string | null;
+                readonly email: string | null;
+                readonly currency: string;
+                readonly totalGross: string;
+                readonly reversed: boolean;
+            };
+            export type PosStatusData = {
+                readonly paid: boolean;
+                readonly expected: number;
+                readonly tickets: Konventix.Commerce.Data.PosTicketData[];
+                readonly ready: boolean;
+            };
+            export type PosTicketData = {
+                readonly reference: string;
+                readonly issuedAt: string;
             };
             export type ProductCategoryData = {
                 readonly id: string;
@@ -822,6 +1002,13 @@ declare namespace Konventix {
                 readonly currency: string;
                 readonly externalId: string | null;
                 readonly receivedAt: string | null;
+            };
+            export type UncollectedOrderData = {
+                readonly id: string;
+                readonly reference: string;
+                readonly payerName: string | null;
+                readonly currency: string;
+                readonly totalGross: string;
             };
             export type UpdateSettlementAccountLabelData = {
                 readonly checkoutLabel: string | null;

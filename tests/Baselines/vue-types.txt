@@ -1,14 +1,3 @@
-app-modules/commerce/resources/js/components/EventRevenueCard.vue	4
-app-modules/commerce/resources/js/components/admin/CancelOverdueDialog.vue	2
-app-modules/commerce/resources/js/components/admin/CancelUncollectedDialog.vue	2
-app-modules/commerce/resources/js/components/admin/OrderRefundDialog.vue	1
-app-modules/commerce/resources/js/pages/admin/orders/Index.vue	1
-app-modules/commerce/resources/js/pages/admin/orders/Show.vue	1
-app-modules/commerce/resources/js/pages/admin/pos/Index.vue	2
-app-modules/commerce/resources/js/pages/pay/Order.vue	1
-app-modules/commerce/resources/js/pages/pay/Show.vue	1
-app-modules/commerce/resources/js/pages/shop/Index.vue	1
-app-modules/commerce/resources/js/pages/waiting-room/Show.vue	1
 app-modules/community/resources/js/pages/community/Contacts.vue	2
 app-modules/community/resources/js/pages/community/Profile.vue	1
 resources/js/components/admin/MergeAccountsCard.vue	1

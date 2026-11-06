@@ -54,12 +54,14 @@ final class MyCouponsController
 
         $usable = $this->validate
             ->availablePersonalCodes($brandId, (string) $request->user()?->getKey())
+            // map-ok: the ids of the codes usable now, compared below; not a response.
             ->map(static fn (CouponCode $code): string => (string) $code->getKey())
             ->all();
 
         $now = now();
 
         $coupons = $codes
+            // map-ok: builds the MyCouponData objects sorted below; no array is shaped here.
             ->map(fn (CouponCode $code): MyCouponData => MyCouponData::ofCode(
                 $code,
                 in_array((string) $code->getKey(), $usable, true),
@@ -72,10 +74,9 @@ final class MyCouponsController
                 $coupon->validUntil === null ? PHP_INT_MAX : strtotime($coupon->validUntil),
             ])
             ->values()
-            ->map(static fn (MyCouponData $coupon): array => $coupon->toArray())
             ->all();
 
-        return Inertia::render('commerce/my/Coupons', ['coupons' => $coupons]);
+        return Inertia::render('commerce/my/Coupons', ['coupons' => MyCouponData::collect($coupons)]);
     }
 
     /**

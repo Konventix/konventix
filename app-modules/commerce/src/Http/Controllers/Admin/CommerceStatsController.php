@@ -6,6 +6,7 @@ namespace Konventix\Commerce\Http\Controllers\Admin;
 
 use Illuminate\Http\JsonResponse;
 use Konventix\Commerce\Actions\CancelUncollectedOnSiteOrders;
+use Konventix\Commerce\Data\EventRevenueStatsData;
 use Konventix\Commerce\Orders\EventCommerceStats;
 use Konventix\Commerce\Queries\EventCreditNotesQuery;
 use Konventix\Commerce\Queries\EventOrdersQuery;
@@ -41,14 +42,14 @@ final class CommerceStatsController
         );
         $canHandOver = $dispatcher->canQuery(PickupOrdersQuery::class);
 
-        return response()->json([
-            ...$figures->toArray(),
+        return response()->json(EventRevenueStatsData::ofStats(
+            $figures,
             // The cash desk's own capability, `BookPayment` (ADR-0018).
-            'canBook' => $dispatcher->can(CancelUncollectedOnSiteOrders::class, $event, $brandIds),
+            canBook: $dispatcher->can(CancelUncollectedOnSiteOrders::class, $event, $brandIds),
             // The pickup point's console (F5d, D-COM-31): offered to whoever may hand
             // goods over, and only once the event has a paid pickup order to hand over.
-            'canHandOver' => $canHandOver,
-            'pickupOrders' => $canHandOver ? $dispatcher->query(PickupOrdersQuery::class, $brandIds, $event)->count() : 0,
-        ]);
+            canHandOver: $canHandOver,
+            pickupOrders: $canHandOver ? $dispatcher->query(PickupOrdersQuery::class, $brandIds, $event)->count() : 0,
+        ));
     }
 }

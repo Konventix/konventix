@@ -29,23 +29,10 @@ import { describedByIds } from '../../lib/paymentChoice';
  * single account never sees this page — the server redirects straight to the
  * confirmation with that provider resolved.
  */
-type Props = {
+const props = defineProps<{
     registrationId: string;
-    order: {
-        id: string;
-        status: string;
-        currency: string;
-        /**
-         * The §19 UStG election as settlement resolved it for this order
-         * (#244): no VAT is charged at all then, and the total's label says
-         * so rather than claiming one.
-         */
-        smallBusinessScheme: boolean;
-        totalNet: string;
-        totalTax: string;
-        totalGross: string;
-        lines: Konventix.Commerce.Data.MyOrderLineData[];
-    };
+    /** The totals as snapshotted on the order and its lines (`PayOrderData`; #244 for the §19 UStG election). */
+    order: Konventix.Commerce.Data.PayOrderData;
     accounts: Konventix.Commerce.Data.CheckoutAccountData[];
     /** The account id ticked in advance (`DefaultPaymentMethod`), null while nothing is offered. */
     defaultChoice: string | null;
@@ -76,9 +63,7 @@ type Props = {
     awaitingSettlementVia: string | null;
     /** The transfer's due day (a calendar date), null at the entrance. */
     settlementDueOn: string | null;
-};
-
-const props = defineProps<Props>();
+}>();
 
 // A refused account (unknown, not offered, or another brand's) comes back
 // as a redirect-with-errors, same as any other rejected form field —

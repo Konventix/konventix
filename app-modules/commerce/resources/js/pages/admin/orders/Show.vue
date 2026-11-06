@@ -55,7 +55,7 @@ import {
  * notes. Booking a bank transfer by hand lives here as well as on the
  * index (separate capability, ADR-0013).
  */
-type Props = {
+const props = defineProps<{
     /** `commerce.view-invoices`: the PDF downloads answer 403 without it. */
     canDownloadDocuments: boolean;
     /** #442: a pending transfer/door order the user may give up. */
@@ -63,98 +63,24 @@ type Props = {
     /** #359: a reminder could go out now (bank transfer, none sent today). */
     canRemind: boolean;
     canExtendDeadline: boolean;
-    order: {
-        id: string;
-        brand: string;
-        settlesType: string;
-        settlesId: string;
-        status: string;
-        currency: string;
-        totalNet: string;
-        totalTax: string;
-        totalGross: string;
-        taxTreatment: string;
-        provider: string | null;
-        providerLabel: string | null;
-        methodLabel: string | null;
-        /** Today in the brand's own calendar — the booking dialog's default day (#359). */
-        brandToday: string;
-        /** The transfer's due day (Y-m-d), and when the payer was last reminded. */
-        settlementDueOn: string | null;
-        remindedAt: string | null;
-        /** #190: the sweep left product stock alone; check what was handed out. */
-        stockNote: string | null;
-        paidAt: string | null;
-        createdAt: string | null;
-        /** #4: §14 Abs. 4 UStG applies above GermanVat's small-amount ceiling. */
-        billingAddressRequired: boolean;
-        billingParty: {
-            organizationName: string | null;
-            recipientName: string | null;
-            email: string | null;
-            addressLine: string | null;
-            postalCode: string | null;
-            city: string | null;
-            countryCode: string | null;
-            vatId: string | null;
-            hasPostalAddress: boolean;
-        } | null;
-        /**
-         * #295: paid in a predecessor system and copied in by hand — no
-         * invoice, refund or payment is ever booked on it here.
-         */
-        legacy: { source: string; reference: string | null } | null;
-    };
+    /**
+     * The seven reads behind the page are `OrderDetailReader`'s (#744), the
+     * generated `CommerceOrderDetailData` blocks: the token API answers the same.
+     */
+    order: Konventix.Commerce.Data.CommerceOrderDetailOrderData;
     /**
      * Each line with what is left of it to credit (#7, D-0.8.2-1). The
-     * generated `Data` type, never a hand-written shape (ADR-0009) — the
      * refund dialog's picker reads `remainingQuantity` off it.
      */
     lines: Konventix.Commerce.Data.OrderCreditLineData[];
-    invoice: {
-        id: string;
-        number: string;
-        issuedOn: string;
-        dueOn: string;
-        totalGross: string;
-        documentReady: boolean;
-        billingParty: {
-            name: string;
-            email: string | null;
-            city: string | null;
-            countryCode: string | null;
-            vatId: string | null;
-        };
-    } | null;
-    payments: {
-        id: string;
-        provider: string;
-        providerLabel: string;
-        methodLabel: string | null;
-        reference: string | null;
-        status: string;
-        amount: string;
-        currency: string;
-        externalId: string | null;
-        failureReason: string | null;
-        receivedAt: string | null;
-        failedAt: string | null;
-    }[];
-    creditNotes: {
-        id: string;
-        number: string;
-        totalGross: string;
-        reasonCode: string;
-        issuedOn: string;
-        documentReady: boolean;
-    }[];
+    invoice: Konventix.Commerce.Data.CommerceOrderInvoiceData | null;
+    payments: Konventix.Commerce.Data.CommerceOrderPaymentData[];
+    creditNotes: Konventix.Commerce.Data.CommerceOrderCreditNoteData[];
     /** ADR-0057 point 8 — every row the order has, withdrawn ones included. */
     reversals: OrderReversal[];
     /** ADR-0057 point 9 / #6 — money the order could not take. */
     unappliedPayment: UnappliedPayment | null;
-};
-
-const props = defineProps<Props>();
+}>();
 
 /** A payment's recorded failure reason; only the app's own codes get a label. */
 function failureReasonLabel(reason: string): string {
@@ -198,7 +124,9 @@ function paymentVariant(
 }
 
 /** The instant the "When" column shows: when money arrived, else when the attempt failed. */
-function paymentInstant(payment: Props['payments'][number]): string | null {
+function paymentInstant(
+    payment: Konventix.Commerce.Data.CommerceOrderPaymentData,
+): string | null {
     return payment.receivedAt ?? payment.failedAt;
 }
 

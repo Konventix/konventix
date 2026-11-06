@@ -18,10 +18,10 @@ use Konventix\Commerce\Cart\ProductPageUrls;
 use Konventix\Commerce\Data\BillingPartyData;
 use Konventix\Commerce\Data\CheckoutAccountData;
 use Konventix\Commerce\Data\MyOrderLineData;
+use Konventix\Commerce\Data\PayOrderData;
 use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
-use Konventix\Commerce\Enums\TaxTreatment;
 use Konventix\Commerce\Events\CheckoutConsentGiven;
 use Konventix\Commerce\Http\Controllers\Concerns\ChoosesSettlementAccount;
 use Konventix\Commerce\Models\Order;
@@ -164,20 +164,7 @@ class CheckoutController
 
         return Inertia::render('pay/Show', [
             'registrationId' => $registration,
-            'order' => [
-                'id' => $order->id,
-                'status' => $order->status->value,
-                'currency' => $order->currency,
-                // #244: an order carries the treatment settlement
-                // resolved for it, and under the §19 election there is no
-                // VAT in this total at all — the label says so instead of
-                // claiming one. The snapshot, never `total_tax === '0.00'`.
-                'smallBusinessScheme' => $order->tax_treatment === TaxTreatment::SmallBusiness,
-                'totalNet' => $order->total_net,
-                'totalTax' => $order->total_tax,
-                'totalGross' => $order->total_gross,
-                'lines' => self::lineProps($order),
-            ],
+            'order' => PayOrderData::ofOrder($order, self::lineProps($order)),
             'accounts' => $this->choiceListOf($order, $accounts, $invoiceOffered),
             // ADR-0091 point 3: the radio step one ticks in advance.
             'defaultChoice' => $this->defaultChoiceOf($order, $accounts, $invoiceOffered),
@@ -429,20 +416,7 @@ class CheckoutController
         }
 
         return Inertia::render('pay/Order', [
-            'order' => [
-                'id' => $model->getKey(),
-                'status' => $model->status->value,
-                'currency' => $model->currency,
-                // #244: an order carries the treatment settlement
-                // resolved for it, and under the §19 election there is no
-                // VAT in this total at all — the label says so instead of
-                // claiming one. The snapshot, never `total_tax === '0.00'`.
-                'smallBusinessScheme' => $model->tax_treatment === TaxTreatment::SmallBusiness,
-                'totalNet' => $model->total_net,
-                'totalTax' => $model->total_tax,
-                'totalGross' => $model->total_gross,
-                'lines' => self::lineProps($model),
-            ],
+            'order' => PayOrderData::ofOrder($model, self::lineProps($model)),
             'accounts' => $this->choiceListOf($model, $accounts, $invoiceOffered),
             'defaultChoice' => $this->defaultChoiceOf($model, $accounts, $invoiceOffered),
             'paymentStatus' => $latestPayment?->status->value,
@@ -741,20 +715,7 @@ class CheckoutController
     private function confirmationProps(ActionDispatcher $dispatcher, Order $order, SettlementAccount|InvoiceRoute $choice, bool $single): array
     {
         return [
-            'order' => [
-                'id' => $order->getKey(),
-                'status' => $order->status->value,
-                'currency' => $order->currency,
-                // #244: an order carries the treatment settlement
-                // resolved for it, and under the §19 election there is no
-                // VAT in this total at all — the label says so instead of
-                // claiming one. The snapshot, never `total_tax === '0.00'`.
-                'smallBusinessScheme' => $order->tax_treatment === TaxTreatment::SmallBusiness,
-                'totalNet' => $order->total_net,
-                'totalTax' => $order->total_tax,
-                'totalGross' => $order->total_gross,
-                'lines' => self::lineProps($order),
-            ],
+            'order' => PayOrderData::ofOrder($order, self::lineProps($order)),
             'account' => ($choice instanceof InvoiceRoute
                 ? CheckoutAccountData::ofInvoice(InvoiceRoute::termsDaysOf($order->lines))
                 : CheckoutAccountData::ofAccount($choice, $this->registry->forProvider($choice->provider))
@@ -1154,7 +1115,7 @@ class CheckoutController
      * links to its registration and a product line to its shop page
      * (bugfix round 2026-09-21, Task 17b) instead of printing plain labels.
      *
-     * @return list<array<string, mixed>>
+     * @return list<MyOrderLineData>
      */
     private static function lineProps(Order $order): array
     {
@@ -1163,7 +1124,7 @@ class CheckoutController
         );
 
         return array_values($order->lines->map(
-            fn (OrderLine $line): array => MyOrderLineData::ofLine($line, $productUrls)->toArray(),
+            fn (OrderLine $line): MyOrderLineData => MyOrderLineData::ofLine($line, $productUrls),
         )->all());
     }
 
