@@ -949,6 +949,7 @@ Source: GitLab #689. The scope grew from "the last modules" to as much of the co
 | D-V1-14 | The order import | **Stays open to tokens, protected:** operator-only right, imported accounts and registrations only, API only, every batch audited. | #744 |
 | D-V1-15 | Module switches on MCP | **Stay a tool,** marked destructive, like the console they warn and refuse nothing. | #741 |
 | D-V1-16 | Telling the old address | **A notice goes to the old address whenever someone else changes it, in 0.42.0,** with the new one masked. | #748 |
+| D-V1-17 | Cancelling an unpaid order by token | **Allowed, outside the money limit.** No money moves, though the cancellation voids the unpaid invoice. Audited. | #744 |
 
 ## Round 30 — the whole-repo review of v0.41.0 (2026-11-06, operator)
 
@@ -968,6 +969,7 @@ Source: the review of 2026-11-06, issues #690 to #725.
 | D-RV-10 | A cart without an account | **A cart keeps needing an account** (ADR-0047, ADR-0080). | default kept |
 | D-RV-11 | Focus ring after a shortcut | **Stays, and goes on Esc.** | #726 |
 | D-RV-12 | Seat plans on ended events | **No names gate and no organiser switch.** Names follow the event's switch and the person's own setting; unpublish the plan to hide it. | !277 |
+| D-RV-13 | Long pages before SX31 | **All of them get split in this run,** the door, money and seat pages included. Those move only what is presentational. | #746 |
 
 ## Open
 
