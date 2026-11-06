@@ -2272,3 +2272,99 @@ it('finds a listener by its registration and by its handler, and not in Identity
     expect(array_keys($found))->toBe(['ProjectPayer', 'ProjectOther'])
         ->and(array_diff(array_keys($found), array_keys(profileProjections())))->toBe(['ProjectPayer', 'ProjectOther']);
 });
+
+/*
+|--------------------------------------------------------------------------
+| No hand-built serialization in controllers (ADR-0009, #746)
+|--------------------------------------------------------------------------
+|
+| A controller answers through a `Data` class: `ListEnvelope::from($page,
+| fn (Sponsor $s): array => SponsorData::ofModel($s)->toArray())` for a list,
+| a `Data` object for a single answer. A `->map(fn ...)` that builds the
+| response array by hand is what ADR-0009 forbids and what leaves the
+| generated TypeScript types without a source.
+|
+| The cases that existed when the rule was enforced are recorded per file in
+| tests/Baselines/controller-map.txt (a ratchet: counts only go down). A
+| `->map` that is not serialization (it builds a lookup of ids, say) carries a
+| `// map-ok: <reason>` comment on its own line or the line above; it is not
+| counted. `ListEnvelope::from($page, fn ...)` never matches.
+*/
+
+/**
+ * @param  array<string, string>  $sources  relative path => contents (the single phpSources() read)
+ * @return array<string, int> path => number of unmarked hand-built `->map(fn|function)` calls
+ */
+function controllerMapCounts(array $sources): array
+{
+    $counts = [];
+
+    foreach ($sources as $path => $contents) {
+        if (! str_contains($path, '/Http/Controllers/') || ! str_contains($contents, '->map(')) {
+            continue;
+        }
+
+        $lines = explode("\n", $contents);
+
+        foreach ($lines as $i => $line) {
+            if (preg_match('/->map\(\s*(static\s+)?(fn|function)\b/', $line) !== 1) {
+                continue;
+            }
+
+            if (str_contains($line, '// map-ok:') || ($i > 0 && str_contains($lines[$i - 1], '// map-ok:'))) {
+                continue;
+            }
+
+            $counts[$path] = ($counts[$path] ?? 0) + 1;
+        }
+    }
+
+    ksort($counts);
+
+    return $counts;
+}
+
+/**
+ * @return array<string, int>
+ */
+function readGuardBaseline(string $file): array
+{
+    $baseline = [];
+
+    foreach (file(projectPath("tests/Baselines/{$file}"), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        [$path, $count] = explode("\t", $line);
+        $baseline[$path] = (int) $count;
+    }
+
+    return $baseline;
+}
+
+it('builds no new serialization by hand in a controller (ADR-0009)', function (): void {
+    $counts = controllerMapCounts(phpSources('app-modules', 'app'));
+
+    if (getenv('UPDATE_GUARD_BASELINES') === '1') {
+        file_put_contents(
+            projectPath('tests/Baselines/controller-map.txt'),
+            implode('', array_map(fn (string $p, int $n): string => "{$p}\t{$n}\n", array_keys($counts), $counts)),
+        );
+    }
+
+    $baseline = readGuardBaseline('controller-map.txt');
+    $rose = [];
+    $fell = [];
+
+    foreach ($counts + $baseline as $path => $_) {
+        $now = $counts[$path] ?? 0;
+        $was = $baseline[$path] ?? 0;
+
+        if ($now > $was) {
+            $rose[] = "{$path}: {$was} -> {$now}";
+        } elseif ($now < $was) {
+            $fell[] = "{$path}: {$was} -> {$now}";
+        }
+    }
+
+    expect($baseline)->not->toBeEmpty()
+        ->and($rose)->toBe([], 'A controller serializes by hand (ADR-0009). Return a Data class instead: ListEnvelope::from($page, fn (Foo $f): array => FooData::ofModel($f)->toArray()) for a list. If this ->map is not serialization, put "// map-ok: <reason>" on its line or the line above. Do NOT raise the baseline.')
+        ->and($fell)->toBe([], 'A hand-built ->map is gone: lower tests/Baselines/controller-map.txt (UPDATE_GUARD_BASELINES=1 $KVX test <slug> tests/Unit/ArchitectureTest.php --filter="serialization by hand", then commit the file) so the count only goes down.');
+});
