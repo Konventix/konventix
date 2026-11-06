@@ -231,6 +231,7 @@ class EventServiceProvider extends ModuleServiceProvider
                 order: 16,
                 query: VenuesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'v',
             ),
         );
     }

@@ -720,6 +720,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
                 order: 32,
                 query: AuditLogQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'a',
             ),
             new NavigationItem(
                 module: 'compliance',

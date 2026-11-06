@@ -401,6 +401,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 order: 21,
                 query: RegistrationTypesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 't',
             ),
             // ADR-0066 §9.1 / D-REG-24: what a reduced fare rests on. Its
             // own capability, beside the offer it belongs to.

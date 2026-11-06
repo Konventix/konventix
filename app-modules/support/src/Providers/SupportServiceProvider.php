@@ -260,6 +260,7 @@ class SupportServiceProvider extends ModuleServiceProvider
                 query: SupportRequestsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
                 badge: fn (): int => app(ActionDispatcher::class)->query(SupportRequestsQuery::class)->open()->count(),
+                shortcut: 'h',
             ),
         );
 

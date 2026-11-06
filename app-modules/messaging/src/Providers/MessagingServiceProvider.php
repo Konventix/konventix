@@ -221,6 +221,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
                 order: 41,
                 query: MessageLogQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'm',
             ),
         );
 

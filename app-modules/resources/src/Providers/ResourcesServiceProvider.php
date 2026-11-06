@@ -322,6 +322,7 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 order: 42,
                 query: PlansViewQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'l',
             ),
         );
     }

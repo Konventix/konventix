@@ -276,6 +276,23 @@ describe('g then a letter', () => {
         expect(second.defaultPrevented).toBe(true);
     });
 
+    it('takes g as the second key: g g goes to its entry and waits no longer', () => {
+        const servers = {
+            shortcut: 'g',
+            url: '/admin/game-ops/servers',
+            label: 'Game servers',
+            external: false,
+        };
+        const { calls } = start({ targets: [servers, ...TARGETS] });
+
+        press('g');
+        press('g');
+        expect(calls.visit).toHaveBeenCalledExactlyOnceWith(servers);
+
+        press('e');
+        expect(calls.visit).toHaveBeenCalledTimes(1);
+    });
+
     it('does nothing on the first key alone', () => {
         const { calls } = start();
 

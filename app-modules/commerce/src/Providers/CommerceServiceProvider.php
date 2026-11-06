@@ -2592,6 +2592,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 order: 24,
                 query: ProductsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'i',
             ),
         );
 
@@ -2655,6 +2656,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 order: 28,
                 query: CouponsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'k',
             ),
         );
 

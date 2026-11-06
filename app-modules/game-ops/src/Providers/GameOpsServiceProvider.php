@@ -243,6 +243,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 order: 43,
                 query: StaticServersQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'g',
             ),
         );
     }
