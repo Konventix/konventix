@@ -39,7 +39,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     DB::setDefaultConnection($this->lockRaceMain);
-    DB::statement('SET lock_timeout = 0');
+    DB::statement('RESET lock_timeout');
 
     $race = DB::connection(LOCK_RACE_CONNECTION);
 
@@ -90,7 +90,7 @@ it('makes a release wait for a lock of the same reference still in flight, and t
     expect(fn () => app(ReleaseAdmissionLocks::class)->handle($ticket->brand_id, 'competition', $reference))
         ->toThrow(QueryException::class, 'lock timeout');
 
-    DB::statement('SET lock_timeout = 0');
+    DB::statement('RESET lock_timeout');
     DB::connection(LOCK_RACE_CONNECTION)->commit();
 
     expect(app(ReleaseAdmissionLocks::class)->handle($ticket->brand_id, 'competition', $reference))->toBe(1)
@@ -110,7 +110,7 @@ it('makes a holder change wait for a lock in flight, and then refuse it', functi
     expect(fn () => app(UnassignHolder::class)->handle($ticket, UnassignHolder::ACTOR_MANAGER, $buyer->id, UnassignHolder::REASON_MANAGER))
         ->toThrow(QueryException::class, 'lock timeout');
 
-    DB::statement('SET lock_timeout = 0');
+    DB::statement('RESET lock_timeout');
     DB::connection(LOCK_RACE_CONNECTION)->commit();
 
     expect(fn () => app(UnassignHolder::class)->handle($ticket, UnassignHolder::ACTOR_MANAGER, $buyer->id, UnassignHolder::REASON_MANAGER))

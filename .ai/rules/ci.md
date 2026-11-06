@@ -155,3 +155,6 @@ Every job inherits `default: retry` — one automatic retry when the failure is 
 
 ## A push to develop never cancels the pipeline before it
 `workflow:rules` sets `auto_cancel: on_new_commit: none` on the develop rule (#731). With agents working directly on develop, a newer push used to cancel the running pipeline, so a stack of pushes left no commit with a verdict: pipelines 4362 to 4365 on 2026-11-06, and a broken guard before that. A develop pipeline is what a release freezes on, so it runs to the end, whatever lands after it. It costs runner time when pushes come quickly, so a slice still pushes once, when it is complete. Merge request pipelines keep cancelling (`default: interruptible: true`): only the newest commit of a branch matters there.
+
+## A hung test shard fails with a name, not at the job limit
+`test:php`'s Postgres runs with `lock_timeout=120000`, so a test waiting on a lock its own second session holds fails after two minutes. A race test sets a shorter `lock_timeout` and goes back with `RESET lock_timeout`; `SET lock_timeout = 0` would switch the default off for the rest of that worker's session. A shard still running after 25 minutes prints its processes and `pg_stat_activity` under "test watchdog", so read that first when a shard times out.

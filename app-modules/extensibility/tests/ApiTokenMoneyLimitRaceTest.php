@@ -36,7 +36,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     DB::setDefaultConnection($this->moneyRaceMain);
-    DB::statement('SET lock_timeout = 0');
+    DB::statement('RESET lock_timeout');
 
     $race = DB::connection(MONEY_RACE_CONNECTION);
 
@@ -73,7 +73,7 @@ it('makes a second reservation for the last of the limit wait, and then refuses 
 
     DB::statement("SET lock_timeout = '400ms'");
     expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 10000, 'b', 'order-2')))->toThrow(QueryException::class);
-    DB::statement('SET lock_timeout = 0');
+    DB::statement('RESET lock_timeout');
 
     DB::connection(MONEY_RACE_CONNECTION)->commit();
 
@@ -88,7 +88,7 @@ it('makes a second reservation of the same key wait, and then refuses it as uncl
 
     DB::statement("SET lock_timeout = '400ms'");
     expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 1000, 'same')))->toThrow(QueryException::class);
-    DB::statement('SET lock_timeout = 0');
+    DB::statement('RESET lock_timeout');
 
     DB::connection(MONEY_RACE_CONNECTION)->commit();
 
@@ -106,7 +106,7 @@ it('makes a second form of the same order wait for the first, and then refuses i
     // The same order written another way (another key): it cannot read an empty ledger past the lock.
     DB::statement("SET lock_timeout = '400ms'");
     expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 1000, 'lines-b-a')))->toThrow(QueryException::class);
-    DB::statement('SET lock_timeout = 0');
+    DB::statement('RESET lock_timeout');
 
     DB::connection(MONEY_RACE_CONNECTION)->commit();
 
