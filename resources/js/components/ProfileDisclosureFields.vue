@@ -4,8 +4,9 @@ import { useFormField } from '@/composables/useFormField';
 
 /**
  * The two consents of the profile form that disclose where a person will be
- * (settings/profile): to be named — by username — on an event's attendee list
- * (ADR-0064 §1) and on its public seat plan (ADR-0089 §1). Two choices, never
+ * (settings/profile): to be named — by username — on an event's attendee list and
+ * its public crew section (ADR-0064 §1; one switch for both, decided
+ * 2026-11-05) and on its public seat plan (ADR-0089 §1). Two choices, never
  * one: a public profile is not a consent to be listed next to an event, and a
  * place on the plan says where somebody will sit, which a list does not.
  *
@@ -44,7 +45,7 @@ const fields = {
                 <span>
                     <span class="block">{{
                         $t(
-                            'List me as an attendee on event pages I am registered for',
+                            'List me as an attendee or crew member on event pages',
                         )
                     }}</span>
                     <span
@@ -52,7 +53,7 @@ const fields = {
                         class="block text-text-muted"
                         >{{
                             $t(
-                                'Only your username, only where the organizer shows the list, and only once your registration is confirmed.',
+                                'Only your username, and only where the organizer shows the list. This one choice covers both the attendee list and the crew section. An attendee is listed once the registration is confirmed.',
                             )
                         }}</span
                     >

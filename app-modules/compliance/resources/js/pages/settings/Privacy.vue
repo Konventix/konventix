@@ -208,6 +208,14 @@ function requestData(type: 'export' | 'deletion'): void {
             "
         />
 
+        <p class="text-sm text-text-muted">
+            {{
+                $t(
+                    'Deleting your account signs you out for good, so you can no longer open your tickets, tournament entries or orders. They are not cancelled or refunded; if you want a ticket refunded, ask the organizer first.',
+                )
+            }}
+        </p>
+
         <div class="flex flex-wrap gap-3">
             <Button
                 variant="outline"

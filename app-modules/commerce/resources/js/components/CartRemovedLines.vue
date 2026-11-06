@@ -19,8 +19,8 @@ import { restore as restoreLine } from '@/routes/commerce/cart/lines';
  * is the rest of the cart's own hold — removing a line pushes that deadline
  * forward like every other cart change — and it closes by itself: at
  * checkout, or when the hold runs out, at which point the registration is
- * cancelled and the buyer is mailed about a removal rather than an expiry
- * (#220).
+ * cancelled. No mail goes out for that while nobody has paid (D-CHK-03,
+ * ADR-0094), so the copy promises none.
  *
  * Extracted rather than grown into `pages/cart/Show.vue`, which is already
  * at the ~300-line limit CLAUDE_extra sets (`.ai/rules/pages.md`).
@@ -66,7 +66,7 @@ function restore(line: RemovedLine): void {
             <p class="text-sm text-text-muted">
                 {{
                     $t(
-                        'Nothing has been cancelled yet. If you leave it out, the registration behind it is given up when your cart expires, and we will email you about it.',
+                        'Nothing has been cancelled yet. If you leave it out, the registration behind it is given up when your cart expires.',
                     )
                 }}
             </p>
