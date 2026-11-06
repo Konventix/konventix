@@ -1,20 +1,15 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, Download, RefreshCw } from '@lucide/vue';
+import { Head, Link } from '@inertiajs/vue3';
+import { ArrowLeft, Download } from '@lucide/vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
 import {
-    acceptConsentWithdrawal as acceptConsentWithdrawalRequest,
     download as downloadArchive,
     index as requestsIndex,
-    redispatch as redispatchRequest,
-    refuse as refuseRequest,
 } from '@/routes/admin/subject-requests';
+import SubjectRequestActionsCard from '../../../components/admin/subject-requests/SubjectRequestActionsCard.vue';
 import {
     deletionModeLabel,
     moduleResponseStateLabel,
@@ -68,31 +63,6 @@ const responseClasses: Record<
     completed: 'bg-success/15 text-success',
     failed: 'bg-danger/15 text-danger',
 };
-
-const refusal = useForm({ reasonCode: '' });
-
-function redispatch(): void {
-    router.post(
-        redispatchRequest(props.request.id).url,
-        {},
-        { preserveScroll: true },
-    );
-}
-
-function refuse(): void {
-    refusal.post(refuseRequest(props.request.id).url, {
-        preserveScroll: true,
-        onSuccess: () => refusal.reset(),
-    });
-}
-
-function acceptConsentWithdrawal(): void {
-    router.post(
-        acceptConsentWithdrawalRequest(props.request.id).url,
-        {},
-        { preserveScroll: true },
-    );
-}
 </script>
 
 <template>
@@ -244,74 +214,12 @@ function acceptConsentWithdrawal(): void {
                     </CardContent>
                 </Card>
 
-                <Card v-if="props.canHandle">
-                    <CardHeader>
-                        <CardTitle>{{ $t('Actions') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <div class="flex flex-col gap-2">
-                            <Button variant="outline" @click="redispatch">
-                                <RefreshCw class="size-4" />
-                                {{ $t('Re-dispatch fan-out') }}
-                            </Button>
-                            <p class="text-xs text-text-muted">
-                                {{
-                                    $t(
-                                        "Re-runs every module's handler, not only the failed ones — handlers are idempotent by contract, and Compliance never learns which rows one already touched.",
-                                    )
-                                }}
-                            </p>
-                        </div>
-
-                        <div
-                            v-if="
-                                props.request.type === 'consent_withdrawal' &&
-                                props.request.state !== 'fulfilled'
-                            "
-                            class="flex flex-col gap-2"
-                        >
-                            <Button
-                                variant="outline"
-                                @click="acceptConsentWithdrawal"
-                            >
-                                {{ $t('Accept withdrawal') }}
-                            </Button>
-                            <p class="text-xs text-text-muted">
-                                {{
-                                    $t(
-                                        'Withdraws the named consent and closes this request as fulfilled.',
-                                    )
-                                }}
-                            </p>
-                        </div>
-
-                        <form
-                            v-if="props.request.state !== 'fulfilled'"
-                            class="flex flex-col gap-2"
-                            @submit.prevent="refuse"
-                        >
-                            <Label for="refusal-reason">
-                                {{ $t('Refuse, with legal ground') }}
-                            </Label>
-                            <Input
-                                id="refusal-reason"
-                                v-model="refusal.reasonCode"
-                                :placeholder="'art_17_3_b_legal_obligation'"
-                            />
-                            <InputError :message="refusal.errors.reasonCode" />
-                            <Button
-                                type="submit"
-                                variant="outline"
-                                :disabled="
-                                    refusal.processing ||
-                                    refusal.reasonCode === ''
-                                "
-                            >
-                                {{ $t('Refuse request') }}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
+                <SubjectRequestActionsCard
+                    v-if="props.canHandle"
+                    :request-id="props.request.id"
+                    :type="props.request.type"
+                    :state="props.request.state"
+                />
             </div>
         </div>
     </div>
