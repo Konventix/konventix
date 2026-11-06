@@ -1,25 +1,14 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import { computed, nextTick, onMounted, ref } from 'vue';
-import Heading from '@/components/Heading.vue';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
-import { page as competitionPage } from '@/routes/competition';
-import { tournaments } from '@/routes/competition/event';
-import BracketView from '../../components/bracket/BracketView.vue';
-import GrandPrixRaces from '../../components/grandprix/GrandPrixRaces.vue';
-import GrandPrixStandings from '../../components/grandprix/GrandPrixStandings.vue';
+import CompetitionFormatSections from '../../components/public/CompetitionFormatSections.vue';
+import CompetitionHeader from '../../components/public/CompetitionHeader.vue';
+import CompetitionStageSwitcher from '../../components/public/CompetitionStageSwitcher.vue';
+import CompetitionTexts from '../../components/public/CompetitionTexts.vue';
 import EntryPanel from '../../components/public/EntryPanel.vue';
-import { formatEventDateTime } from '../../components/public/eventTime';
 import FieldList from '../../components/public/FieldList.vue';
-import {
-    formatLabel,
-    statusLabel,
-    teamSizeLabel,
-} from '../../components/public/labels';
 import PrizeShowcase from '../../components/public/PrizeShowcase.vue';
-import ScheduleList from '../../components/public/ScheduleList.vue';
-import ScoreEntryForm from '../../components/public/ScoreEntryForm.vue';
-import Standings from '../../components/public/Standings.vue';
 import { usePollWhile } from '../../components/public/usePollWhile';
 
 /**
@@ -90,99 +79,12 @@ async function select(tab: Tab, focus = false): Promise<void> {
     />
 
     <div class="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-6">
-        <div class="flex flex-col gap-2">
-            <Link
-                :href="tournaments(props.page.event.slug).url"
-                class="text-sm text-text-muted underline-offset-4 hover:underline"
-            >
-                {{
-                    $t('All tournaments – :event', {
-                        event: props.page.event.name,
-                    })
-                }}
-            </Link>
-            <Heading
-                as="h1"
-                :title="props.page.competition.name"
-                :description="`${props.page.competition.disciplineName} · ${teamSizeLabel(props.page.competition.teamSize)} · ${formatLabel(props.page.competition.format)}`"
-            />
-            <p class="text-sm text-text">
-                <span
-                    :class="
-                        props.page.competition.status === 'cancelled'
-                            ? 'text-danger'
-                            : 'text-text'
-                    "
-                    >{{ statusLabel(props.page.competition.status) }}</span
-                >
-                ·
-                <template v-if="props.page.competition.maxEntrants !== null">{{
-                    $t(':count / :max teams', {
-                        count: String(props.page.competition.entrants),
-                        max: String(props.page.competition.maxEntrants),
-                    })
-                }}</template>
-                <template v-else>{{
-                    $tChoice(
-                        '{1} :count team|[0,*] :count teams',
-                        props.page.competition.entrants,
-                    )
-                }}</template>
-                <template v-if="props.page.competition.startsAt">
-                    ·
-                    {{
-                        $t('Start :time', {
-                            time: formatEventDateTime(
-                                props.page.competition.startsAt,
-                                props.page.event.timezone,
-                            ),
-                        })
-                    }}
-                </template>
-            </p>
-        </div>
+        <CompetitionHeader :page="props.page" />
 
-        <nav
+        <CompetitionStageSwitcher
             v-if="props.page.stages.length > 1"
-            :aria-label="$t('Stages')"
-            class="flex flex-wrap gap-1 border-b border-border"
-            data-testid="stage-switcher"
-        >
-            <Link
-                v-for="stage in props.page.stages"
-                :key="stage.id"
-                :href="
-                    competitionPage(
-                        {
-                            slug: props.page.event.slug,
-                            competition: props.page.competition.slug,
-                        },
-                        { query: { stage: stage.id } },
-                    ).url
-                "
-                preserve-scroll
-                :aria-current="
-                    stage.id === props.page.stageId ? 'page' : undefined
-                "
-                class="-mb-px border-b-2 px-3 py-2 text-sm font-medium focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none"
-                :class="
-                    stage.id === props.page.stageId
-                        ? 'border-accent text-text'
-                        : 'border-transparent text-text-muted hover:text-text'
-                "
-            >
-                {{ stage.name }}
-                <span v-if="stage.current" class="text-xs text-text-muted">
-                    ({{ $t('running') }})
-                </span>
-                <span
-                    v-else-if="!stage.started"
-                    class="text-xs text-text-muted"
-                >
-                    ({{ $t('not started') }})
-                </span>
-            </Link>
-        </nav>
+            :page="props.page"
+        />
 
         <div
             v-if="props.chat.length > 0"
@@ -226,36 +128,7 @@ async function select(tab: Tab, focus = false): Promise<void> {
             "
             class="flex flex-col gap-8"
         >
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <div
-                v-if="props.page.competition.descriptionHtml"
-                class="flex flex-col gap-3 text-text [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                :lang="
-                    $page.props.contentLocale !== $page.props.locale
-                        ? $page.props.contentLocale
-                        : undefined
-                "
-                v-html="props.page.competition.descriptionHtml"
-            />
-
-            <details
-                v-if="props.page.competition.rulesHtml"
-                class="rounded-surfaces edge-surfaces border-border p-4 shadow-surfaces-flat"
-            >
-                <summary class="cursor-pointer font-medium text-text">
-                    {{ $t('Rules') }}
-                </summary>
-                <!-- eslint-disable-next-line vue/no-v-html -->
-                <div
-                    class="mt-3 flex flex-col gap-3 text-text [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5"
-                    :lang="
-                        $page.props.contentLocale !== $page.props.locale
-                            ? $page.props.contentLocale
-                            : undefined
-                    "
-                    v-html="props.page.competition.rulesHtml"
-                />
-            </details>
+            <CompetitionTexts :competition="props.page.competition" />
 
             <PrizeShowcase
                 :prizes="props.page.prizes"
@@ -272,109 +145,10 @@ async function select(tab: Tab, focus = false): Promise<void> {
                 :viewer="props.page.viewer"
             />
 
-            <template v-if="props.page.competition.format === 'leaderboard'">
-                <ScoreEntryForm
-                    v-if="props.page.viewer.canSubmitScore && shownIsCurrent"
-                    :competition="props.page.competition"
-                    :entrant-id="props.page.viewer.entrantId"
-                />
-
-                <section
-                    class="flex flex-col gap-3"
-                    aria-labelledby="board-heading"
-                >
-                    <h2
-                        id="board-heading"
-                        class="text-lg font-medium text-text"
-                    >
-                        {{ $t('Leaderboard') }}
-                    </h2>
-                    <Standings
-                        :standings="props.page.standings"
-                        :unit="props.page.competition.unit"
-                        :decimals="props.page.competition.decimals"
-                    />
-                </section>
-            </template>
-
-            <template
-                v-else-if="
-                    props.page.competition.format === 'grand_prix' &&
-                    props.page.competition.grandPrix
-                "
-            >
-                <section
-                    class="flex flex-col gap-3"
-                    aria-labelledby="races-heading"
-                >
-                    <h2
-                        id="races-heading"
-                        class="text-lg font-medium text-text"
-                    >
-                        {{ $t('Races') }}
-                    </h2>
-                    <GrandPrixRaces
-                        v-if="props.page.bracket"
-                        :matches="props.page.bracket.matches"
-                        :grand-prix="props.page.competition.grandPrix"
-                        :event-slug="props.page.event.slug"
-                        :competition-slug="props.page.competition.slug"
-                    />
-                    <p v-else class="text-sm text-text-muted">
-                        {{ $t('The lobbies are drawn after signup closes.') }}
-                    </p>
-                </section>
-
-                <GrandPrixStandings
-                    :standings="props.page.standings"
-                    :grand-prix="props.page.competition.grandPrix"
-                />
-            </template>
-
-            <template v-else>
-                <section
-                    class="flex flex-col gap-3"
-                    aria-labelledby="bracket-heading"
-                >
-                    <h2
-                        id="bracket-heading"
-                        class="text-lg font-medium text-text"
-                    >
-                        {{ $t('Bracket') }}
-                    </h2>
-                    <BracketView
-                        v-if="props.page.bracket"
-                        :bracket="props.page.bracket"
-                        :event-slug="props.page.event.slug"
-                        :competition-slug="props.page.competition.slug"
-                        :event-timezone="props.page.event.timezone"
-                    />
-                    <p v-else class="text-sm text-text-muted">
-                        {{ $t('The bracket is drawn after signup closes.') }}
-                    </p>
-                </section>
-
-                <ScheduleList
-                    v-if="props.page.bracket"
-                    :event-slug="props.page.event.slug"
-                    :competition-slug="props.page.competition.slug"
-                    :matches="props.page.bracket.matches"
-                    :event-timezone="props.page.event.timezone"
-                />
-
-                <section
-                    class="flex flex-col gap-3"
-                    aria-labelledby="standings-heading"
-                >
-                    <h2
-                        id="standings-heading"
-                        class="text-lg font-medium text-text"
-                    >
-                        {{ $t('Standings') }}
-                    </h2>
-                    <Standings :standings="props.page.standings" :unit="null" />
-                </section>
-            </template>
+            <CompetitionFormatSections
+                :page="props.page"
+                :shown-is-current="shownIsCurrent"
+            />
 
             <FieldList
                 :event-slug="props.page.event.slug"

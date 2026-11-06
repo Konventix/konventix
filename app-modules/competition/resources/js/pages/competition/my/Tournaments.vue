@@ -3,17 +3,18 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
 import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/composables/useConfirm';
-import { page as matchPage } from '@/routes/competition/match';
 import { join } from '@/routes/competition/my';
 import {
     checkIn as checkInEntry,
     withdraw as withdrawEntry,
 } from '@/routes/competition/my/entries';
 import { inviteCode, leave as leaveTeam } from '@/routes/competition/my/teams';
-import { formatEventDateTime } from '../../../components/public/eventTime';
+import MyPendingConfirmations from '../../../components/public/MyPendingConfirmations.vue';
+import MySubmittedResults from '../../../components/public/MySubmittedResults.vue';
+import MyTeamEntryRow from '../../../components/public/MyTeamEntryRow.vue';
+import MyTeamJoinQr from '../../../components/public/MyTeamJoinQr.vue';
 import PersonHandle from '../../../components/public/PersonHandle.vue';
 import { usePollWhile } from '../../../components/public/usePollWhile';
 
@@ -72,58 +73,6 @@ const props = defineProps<{
 }>();
 
 usePollWhile(() => props.pollSeconds);
-
-function scoreStateLabel(state: string): string {
-    const labels: Record<string, string> = {
-        pending: trans('Waiting for the organizers'),
-        verified: trans('Confirmed'),
-        rejected: trans('Rejected'),
-    };
-
-    return labels[state] ?? state;
-}
-
-function confirmationHref(
-    item: Konventix.Competition.Data.PendingConfirmationData,
-): string | null {
-    return item.eventSlug === null
-        ? null
-        : matchPage({
-              slug: item.eventSlug,
-              competition: item.competitionSlug,
-              match: item.matchId,
-          }).url;
-}
-
-function claim(scores: Record<number, number | null>): string {
-    return Object.values(scores)
-        .map((score) => (score === null ? '–' : String(score)))
-        .join(' : ');
-}
-
-function stateLabel(state: string): string {
-    const labels: Record<string, string> = {
-        incomplete: trans('Not complete yet'),
-        registered: trans('Signed up'),
-        checked_in: trans('Checked in'),
-        withdrawn: trans('Withdrawn'),
-        disqualified: trans('Disqualified'),
-    };
-
-    return labels[state] ?? state;
-}
-
-function stateClass(state: string): string {
-    if (state === 'registered' || state === 'checked_in') {
-        return 'text-success';
-    }
-
-    if (state === 'incomplete') {
-        return 'text-warning';
-    }
-
-    return 'text-text-muted';
-}
 
 /**
  * `canCheckIn` says the mode and the window allow it; it does **not** know
@@ -224,48 +173,6 @@ function checkIn(entry: Entry): void {
         },
     );
 }
-
-/**
- * What to say about check-in when there is no button: the window has not
- * opened yet, the desk does it, or the team is already in. An empty string
- * means there is nothing worth saying. The opening time is on the event's
- * wall clock (ADR-0027), which is why the team, whose event it is, comes too.
- */
-function checkInHint(entry: Entry, team: Team): string {
-    if (entry.state === 'checked_in') {
-        return trans('Your team is checked in.');
-    }
-
-    if (entry.checkInMode === 'desk') {
-        return trans('The organizers check you in at the tournament desk.');
-    }
-
-    if (entry.checkInMode === 'self_service' && !entry.canCheckIn) {
-        return entry.checkInOpensAt
-            ? trans('Check-in from :time.', {
-                  time: formatEventDateTime(
-                      entry.checkInOpensAt,
-                      team.eventTimezone,
-                  ),
-              })
-            : trans(
-                  'Check-in opens once the organizers have set a start time.',
-              );
-    }
-
-    return '';
-}
-
-function canWithdraw(entry: Entry): boolean {
-    return (
-        (entry.state === 'incomplete' ||
-            entry.state === 'registered' ||
-            entry.state === 'checked_in') &&
-        entry.competitionStatus !== 'running' &&
-        entry.competitionStatus !== 'finished' &&
-        entry.competitionStatus !== 'cancelled'
-    );
-}
 </script>
 
 <template>
@@ -288,75 +195,15 @@ function canWithdraw(entry: Entry): boolean {
             >.
         </p>
 
-        <section
+        <MyPendingConfirmations
             v-if="props.pendingConfirmations.length > 0"
-            class="flex flex-col gap-2 rounded-surfaces edge-surfaces border-warning p-4 shadow-surfaces-flat"
-            aria-labelledby="pending-heading"
-        >
-            <h2 id="pending-heading" class="text-lg font-medium text-text">
-                {{ $t('Results to confirm') }}
-            </h2>
-            <ul class="flex flex-col gap-1">
-                <li
-                    v-for="item in props.pendingConfirmations"
-                    :key="item.matchId"
-                    class="text-sm text-text"
-                >
-                    {{
-                        $t(':competition: :opponent reports :score.', {
-                            competition: item.competitionName,
-                            opponent: item.opponentName,
-                            score: claim(item.scores),
-                        })
-                    }}
-                    <Link
-                        v-if="confirmationHref(item)"
-                        :href="confirmationHref(item)!"
-                        class="underline underline-offset-4"
-                        >{{ $t('Confirm or dispute') }}</Link
-                    >
-                </li>
-            </ul>
-        </section>
+            :items="props.pendingConfirmations"
+        />
 
-        <section
+        <MySubmittedResults
             v-if="props.scoreEntries.length > 0"
-            class="flex flex-col gap-2"
-            aria-labelledby="scores-heading"
-        >
-            <h2 id="scores-heading" class="text-lg font-medium text-text">
-                {{ $t('Submitted results') }}
-            </h2>
-            <ul class="flex flex-col gap-1">
-                <li
-                    v-for="(entry, index) in props.scoreEntries"
-                    :key="index"
-                    class="text-sm text-text"
-                >
-                    {{ entry.competitionName }} · {{ entry.teamName }}
-                    <template v-if="entry.heat !== null">
-                        ·
-                        {{
-                            $t('Heat :heat', { heat: String(entry.heat) })
-                        }}</template
-                    >
-                    · {{ entry.value }} ·
-                    <span
-                        :class="
-                            entry.state === 'verified'
-                                ? 'text-success'
-                                : entry.state === 'rejected'
-                                  ? 'text-danger'
-                                  : 'text-text-muted'
-                        "
-                        >{{ scoreStateLabel(entry.state) }}</span
-                    >
-                    <template v-if="entry.rejectionNote">
-                        – {{ entry.rejectionNote }}</template
-                    >
-                </li>
-            </ul>
-        </section>
+            :entries="props.scoreEntries"
+        />
 
         <p v-if="props.teams.length === 0" class="text-sm text-text-muted">
             {{
@@ -395,36 +242,7 @@ function canWithdraw(entry: Entry): boolean {
                 }}</Button>
             </div>
 
-            <!-- D-CMP-47: the join link as a QR code; server-rendered SVG from bacon/bacon-qr-code, not user input. -->
-            <div
-                v-if="team.joinQrSvg && team.joinUrl"
-                class="flex flex-wrap items-center gap-4"
-            >
-                <div
-                    class="w-36 max-w-full shrink-0 overflow-hidden rounded-controls-xs [&>svg]:size-full"
-                    role="img"
-                    :aria-label="
-                        $t('QR code of the join link for :team', {
-                            team: team.name,
-                        })
-                    "
-                    data-test="join-qr"
-                    v-html="team.joinQrSvg"
-                />
-                <div class="flex min-w-0 flex-1 flex-col gap-1 text-sm">
-                    <span class="text-text-muted">{{
-                        $t(
-                            'Teammates scan this with their phone camera, or open the link, to join the team.',
-                        )
-                    }}</span>
-                    <a
-                        :href="team.joinUrl"
-                        class="break-all text-text underline"
-                        data-test="join-link"
-                        >{{ team.joinUrl }}</a
-                    >
-                </div>
-            </div>
+            <MyTeamJoinQr :team="team" />
 
             <ul class="flex flex-col gap-1">
                 <li
@@ -440,54 +258,15 @@ function canWithdraw(entry: Entry): boolean {
             </ul>
 
             <ul v-if="team.entries.length > 0" class="flex flex-col gap-2">
-                <li
+                <MyTeamEntryRow
                     v-for="entry in team.entries"
                     :key="entry.id"
-                    class="flex flex-wrap items-center justify-between gap-2 rounded-surfaces-panel edge-surfaces border-border px-3 py-2"
-                >
-                    <div class="flex min-w-0 flex-col">
-                        <span class="truncate text-sm text-text">{{
-                            entry.competitionName
-                        }}</span>
-                        <span class="text-xs" :class="stateClass(entry.state)">
-                            {{ stateLabel(entry.state) }}
-                            <template v-if="entry.withdrawalLabel">
-                                — {{ entry.withdrawalLabel }}</template
-                            >
-                        </span>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span
-                            v-if="checkInHint(entry, team)"
-                            class="text-xs text-text-muted"
-                        >
-                            {{ checkInHint(entry, team) }}
-                        </span>
-
-                        <Button
-                            v-if="entry.canCheckIn"
-                            size="sm"
-                            @click="checkIn(entry)"
-                            >{{ $t('Check in') }}</Button
-                        >
-
-                        <Button
-                            v-if="team.isCaptain && canWithdraw(entry)"
-                            variant="outline"
-                            size="sm"
-                            @click="withdraw(entry)"
-                        >
-                            {{ $t('Withdraw entry') }}
-                        </Button>
-                    </div>
-
-                    <InputError
-                        class="w-full"
-                        role="alert"
-                        :message="refusals[entry.id]"
-                    />
-                </li>
+                    :entry="entry"
+                    :team="team"
+                    :refusal="refusals[entry.id]"
+                    @check-in="checkIn(entry)"
+                    @withdraw="withdraw(entry)"
+                />
             </ul>
 
             <p v-else class="text-sm text-text-muted">
