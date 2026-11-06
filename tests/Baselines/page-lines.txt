@@ -46,8 +46,8 @@ app-modules/platform/resources/js/pages/admin/settings/Operator.vue	501
 app-modules/registration/resources/js/pages/admin/registrations/Index.vue	301
 app-modules/registration/resources/js/pages/registration/Register.vue	311
 app-modules/resources/resources/js/pages/admin/seating/Unplaced.vue	317
-app-modules/resources/resources/js/pages/seating/Pick.vue	390
-app-modules/resources/resources/js/pages/seating/RowSwitch.vue	323
+app-modules/resources/resources/js/pages/seating/Pick.vue	381
+app-modules/resources/resources/js/pages/seating/RowSwitch.vue	301
 resources/js/pages/admin/brands/Edit.vue	506
 resources/js/pages/admin/users/Edit.vue	439
 resources/js/pages/settings/Profile.vue	880

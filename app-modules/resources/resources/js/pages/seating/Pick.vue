@@ -6,7 +6,6 @@ import { computed, ref, watch } from 'vue';
 import AdmissionSeatController from '@/actions/Konventix/Resources/Http/Controllers/AdmissionSeatController';
 import SeatAvailabilityController from '@/actions/Konventix/Resources/Http/Controllers/SeatAvailabilityController';
 import { show as showTicket } from '@/routes/admission/tickets';
-import { show as showEvent } from '@/routes/event';
 import { show as showRegistration } from '@/routes/registration/mine';
 import type { Reason } from '../../components/plan/eligibility';
 import {
@@ -26,6 +25,7 @@ import {
 import PlanTabs from '../../components/plan/PlanTabs.vue';
 import SeatPickPanel from '../../components/plan/SeatPickPanel.vue';
 import { useAvailabilityPoll } from '../../components/plan/useAvailabilityPoll';
+import SeatPageHeading from '../../components/seating/SeatPageHeading.vue';
 
 /**
  * Choose your seat (design §7.4). One tab per published plan; each plan's
@@ -279,20 +279,11 @@ watch(availability, (places) => {
             </Link>
 
             <header class="mb-8 space-y-0.5">
-                <h1 class="text-xl font-semibold tracking-tight">
-                    {{ pageTitle
-                    }}<template v-if="props.claim.eventName">
-                        —
-                        <Link
-                            v-if="props.claim.eventSlug"
-                            :href="showEvent(props.claim.eventSlug).url"
-                            class="underline-offset-4 hover:underline"
-                        >
-                            {{ props.claim.eventName }}
-                        </Link>
-                        <template v-else>{{ props.claim.eventName }}</template>
-                    </template>
-                </h1>
+                <SeatPageHeading
+                    :title="pageTitle"
+                    :event-name="props.claim.eventName"
+                    :event-slug="props.claim.eventSlug"
+                />
                 <p class="text-sm text-text-muted">{{ pageDescription }}</p>
             </header>
         </div>

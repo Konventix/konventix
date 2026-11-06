@@ -7,12 +7,13 @@ import RowSwitchController from '@/actions/Konventix/Resources/Http/Controllers/
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
-import { show as showEvent } from '@/routes/event';
 import { show as showRegistration } from '@/routes/registration/mine';
 import PlanRowOutlines from '../../components/plan/PlanRowOutlines.vue';
 import PlanTabs from '../../components/plan/PlanTabs.vue';
 import SeatPlanScene from '../../components/plan/SeatPlanScene.vue';
+import RowSwitchCurrentRow from '../../components/seating/RowSwitchCurrentRow.vue';
 import { rowTicketFigures } from '../../components/seating/rowTickets';
+import SeatPageHeading from '../../components/seating/SeatPageHeading.vue';
 
 /**
  * Change row (ADR-0090 point 6, design §7.4, D-RES-10): a row ticket's buyer
@@ -148,20 +149,11 @@ const pageTitle = computed(() => trans('Change row'));
             </Link>
 
             <header class="space-y-1">
-                <h1 class="text-xl font-semibold tracking-tight">
-                    {{ pageTitle
-                    }}<template v-if="props.claim.eventName">
-                        —
-                        <Link
-                            v-if="props.claim.eventSlug"
-                            :href="showEvent(props.claim.eventSlug).url"
-                            class="underline-offset-4 hover:underline"
-                        >
-                            {{ props.claim.eventName }}
-                        </Link>
-                        <template v-else>{{ props.claim.eventName }}</template>
-                    </template>
-                </h1>
+                <SeatPageHeading
+                    :title="pageTitle"
+                    :event-name="props.claim.eventName"
+                    :event-slug="props.claim.eventSlug"
+                />
                 <p class="text-sm text-text-muted">
                     {{
                         $t(
@@ -172,26 +164,12 @@ const pageTitle = computed(() => trans('Change row'));
             </header>
         </div>
 
-        <section
-            class="flex flex-col gap-1 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
-            aria-labelledby="current-row-heading"
-        >
-            <h2 id="current-row-heading" class="text-sm font-medium">
-                {{ $t('Your row') }}
-            </h2>
-            <p class="text-base text-text">
-                {{ props.currentRow?.label ?? $t('No row yet') }}
-                <span v-if="props.groupName" class="text-text-muted">
-                    · {{ props.groupName }}</span
-                >
-            </p>
-            <p v-if="props.currentRow" class="text-sm text-text-muted">
-                {{ rowTicketFigures(props.people, props.currentRow.seatCount)
-                }}<template v-if="where(props.currentRow)">
-                    · {{ where(props.currentRow) }}</template
-                >
-            </p>
-        </section>
+        <RowSwitchCurrentRow
+            :current-row="props.currentRow"
+            :group-name="props.groupName"
+            :people="props.people"
+            :where="props.currentRow ? where(props.currentRow) : ''"
+        />
 
         <p
             v-if="!props.mayChange"
