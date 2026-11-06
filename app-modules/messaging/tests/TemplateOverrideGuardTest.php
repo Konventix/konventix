@@ -69,6 +69,29 @@ dataset('overrideGuardUnsafeFragments', [
     'a translation call with a literal params argument' => ["{{ __(\$detail, 'literal') }}"],
     'a translation call with a nested function' => ["{{ __(exec('id')) }}"],
     'a translation call with three arguments' => ['{{ __($title, $titleParams, $locale) }}'],
+    // #691: Blade compiles these before the echo and directive passes.
+    'a component tag' => ['<x-probe-marker />'],
+    'a component tag with a bound attribute' => ['<x-probe-marker :value="1" />'],
+    'an opening component tag' => ['<x-probe-marker>text</x-probe-marker>'],
+    'a closing component tag alone' => ['text</x-probe-marker>'],
+    'a colon-style component tag' => ['<x:probe-marker />'],
+    'whitespace after the bracket' => ['< x-probe-marker />'],
+    'a newline after the bracket' => ["<\nx-probe-marker />"],
+    'whitespace before the slash of a closing tag' => ['</ x-probe-marker>'],
+    'upper case' => ['<X-PROBE-MARKER />'],
+    'a slot tag' => ['<x-slot name="probe">text</x-slot>'],
+    'a livewire tag' => ['<livewire:probe-marker />'],
+    'a spaced livewire tag' => ['<  livewire-probe-marker />'],
+    'a flux tag' => ['<flux:probe-marker />'],
+    'a wire key attribute' => ['<p wire:key="probe-marker">text</p>'],
+    'a spaced wire key attribute' => ['<p wire:key = "probe-marker">text</p>'],
+    'a component tag in the subject-sized text' => ['Hello <x-probe-marker/>'],
+    // The field grammar must not reach PHP's own variables.
+    'a superglobal echo' => ["{{ \$_ENV['PROBE_MARKER'] }}"],
+    'a server superglobal echo' => ["{{ \$_SERVER['PROBE_MARKER'] }}"],
+    'the globals array' => ["{{ \$GLOBALS['PROBE_MARKER'] }}"],
+    'a superglobal in a condition' => ["@if (\$_ENV['PROBE_MARKER'])\nA\n@endif"],
+    'a blade internal' => ['{{ $__env }}'],
 ]);
 
 // The guard's own grammar, verbatim — independent of any real template's
@@ -85,6 +108,13 @@ dataset('overrideGuardSafeFragments', [
     'a literal email address' => ['<p>Fragen? info@example.com</p>'],
     'an email address in a signature block' => ["Mit freundlichen Gruessen\nDas Team\nsupport@konventix.de\n{{ \$name }}"],
     'a mailto link' => ['<a href="mailto:info@example.com">Mail</a>'],
+    // #691: ordinary markup that merely begins with an x stays allowed —
+    // Blade needs `x-` or `x:` right after the bracket.
+    'an xml tag' => ['<xml>data</xml>'],
+    'an xmp tag' => ['<xmp>text</xmp>'],
+    'a bare x tag' => ['<x>text</x>'],
+    'a less-than sign before an x' => ['if a < x then'],
+    'wire as a word' => ['Pay by wire: IBAN above'],
     // #9: the shape `compliance.deadline-warning` needs in order to say the
     // same thing without a ternary — a numeric comparison in an `@if`.
     'a less-than comparison' => ["@if (\$daysLeft < 0)\nOverdue\n@else\nOn time\n@endif"],
@@ -222,3 +252,10 @@ it('accepts a safe override end to end on preview', function (string $key, strin
         ->assertOk()
         ->assertJsonStructure(['subject', 'html']);
 })->with('overrideGuardSafeIntegrationFragments');
+
+it('registers no Blade extension the guard cannot see (canary for #691)', function (): void {
+    // Extensions run on every inline-HTML chunk after the guard's view of
+    // the text. The app registers none today; adding one must come with a
+    // review of this guard, so this fails until someone has done that.
+    expect(app('blade.compiler')->getExtensions())->toBe([]);
+});

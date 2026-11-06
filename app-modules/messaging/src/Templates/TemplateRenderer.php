@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Templates;
 
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Log;
 use Konventix\Messaging\Data\SendMessageData;
 use Konventix\Messaging\Enums\Channel;
+use Konventix\Messaging\Exceptions\UnsafeTemplateException;
 use Konventix\Messaging\Models\TemplateOverride;
 use Konventix\Platform\Locales\Locales;
 
@@ -45,6 +47,8 @@ final class TemplateRenderer
             ->where('locale', $locale)
             ->first();
 
+        $override = $this->safeOverride($override, $message, $locale);
+
         $data = $message->payload->toArray();
         $subjectTemplate = $override === null || $override->subject === null
             ? $template->subjectFor($locale)
@@ -58,6 +62,42 @@ final class TemplateRenderer
             body: $this->withAcknowledgeLink(Blade::render($bodyTemplate, $data), $data, $message->channel),
             locale: $locale,
         ));
+    }
+
+    /**
+     * The guard runs on save and preview, so an override stored before it
+     * learned a rule (#691: component tags, `wire:key`, superglobals) would
+     * still execute here. A stored override that fails the guard is
+     * therefore not used: the code's default template is rendered instead
+     * and an error is logged, so the mail still goes out. The log carries
+     * identifiers only, never the template text or the refused fragment.
+     */
+    private function safeOverride(?TemplateOverride $override, SendMessageData $message, string $locale): ?TemplateOverride
+    {
+        if ($override === null) {
+            return null;
+        }
+
+        $guard = new TemplateOverrideGuard;
+
+        try {
+            foreach ([$override->subject, $override->body] as $blade) {
+                if ($blade !== null) {
+                    $guard->assertSafe($blade);
+                }
+            }
+        } catch (UnsafeTemplateException) {
+            Log::error('A stored template override failed the safety guard and was skipped; the default template was used.', [
+                'template_key' => $message->templateKey,
+                'brand_id' => $message->brandId,
+                'locale' => $locale,
+                'override_id' => $override->getKey(),
+            ]);
+
+            return null;
+        }
+
+        return $override;
     }
 
     /**

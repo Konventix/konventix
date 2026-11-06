@@ -88,8 +88,59 @@ final class TemplateOverrideGuard
             }
         }
 
+        $this->assertNoCompiledMarkup($blade);
         $this->assertEchoesSafe($blade);
         $this->assertDirectivesSafe($blade);
+    }
+
+    /**
+     * Blade rewrites more than echoes and directives, and it does so
+     * *before* the echo and directive passes this guard reasons about
+     * (`BladeCompiler::compileString()`): `ComponentTagCompiler` turns
+     * `<x-…>` / `<x:…>` tags and `<x-slot>` into PHP whose bound attributes
+     * (`:attr="…"`) are evaluated expressions, and the Livewire precompiler
+     * this app boots does the same for `<livewire:…>` (a Flux package would
+     * add `<flux:…>`; refused too, so installing one cannot reopen this).
+     * Blade's regexes allow whitespace after `<` and before `/`, and the
+     * guard matches case-insensitively on top, so no spelling is left
+     * that Blade still reads. Plain HTML that merely starts with an `x`
+     * (`<xml>`, `<xmp>`, `<x>`) is not touched: Blade needs the `-` or `:`
+     * right after the `x`.
+     *
+     * Livewire's wire-key precompiler also splices a `wire:key="…"`
+     * attribute value into generated PHP, in a plain element and with no
+     * component tag around it, so that attribute is refused as well.
+     *
+     * `@verbatim`/`@php` stores and registered extensions are covered by the
+     * allow-list (no such directive is allowed) and by the canary test that
+     * fails if the app ever registers a Blade extension.
+     */
+    private function assertNoCompiledMarkup(string $blade): void
+    {
+        $patterns = [
+            '/<\s*\/?\s*(?:x|livewire|flux)[-:]/i',
+            '/wire\s*:\s*key/i',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $blade, $match, PREG_OFFSET_CAPTURE) === 1) {
+                throw new UnsafeTemplateException($match[0][0], $match[0][1]);
+            }
+        }
+    }
+
+    /**
+     * A variable a payload cannot be: PHP's superglobals (`$_ENV`,
+     * `$_SERVER`, `$GLOBALS`, …), `$this`, and Blade's own `$__env`-style
+     * internals. The field grammar is otherwise "any identifier plus quoted
+     * indexes", and `{{ $_ENV['…'] }}` fits it — a read of the process
+     * environment without a single function call.
+     */
+    private function assertNotReservedVariable(string $fragment, int $offset): void
+    {
+        if (preg_match('/\$(?:GLOBALS|this|_[A-Z]+|__[A-Za-z0-9_]*)(?![A-Za-z0-9_])/', $fragment) === 1) {
+            throw new UnsafeTemplateException($fragment, $offset);
+        }
     }
 
     /**
@@ -125,6 +176,8 @@ final class TemplateOverrideGuard
                 if (! preg_match($allowed, $echo)) {
                     throw new UnsafeTemplateException($echo, $offset);
                 }
+
+                $this->assertNotReservedVariable($echo, $offset);
             }
         }
 
@@ -167,6 +220,8 @@ final class TemplateOverrideGuard
         foreach ($matches[0] as $index => [$fragment, $offset]) {
             $name = $matches[1][$index][0];
             $args = trim($matches[2][$index][0] ?? '');
+
+            $this->assertNotReservedVariable($args, $offset);
 
             // The glued-directive trap (.ai/rules/app-modules-src.md):
             // Blade's own directive regex needs a non-word boundary on
