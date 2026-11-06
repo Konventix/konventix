@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('./blocks/PublicSeatplanBlock.vue', () => ({
-    default: {
-        props: ['planName', 'planUrl'],
-        template: '<section data-block>{{ planName }}</section>',
-    },
-}));
+const block = vi.hoisted(() => ({ loads: 0 }));
+
+vi.mock('./blocks/PublicSeatplanBlock.vue', () => {
+    block.loads++;
+
+    return {
+        default: {
+            props: ['planName', 'planUrl'],
+            template: '<section data-block>{{ planName }}</section>',
+        },
+    };
+});
 
 import EventSeatplansSection from './EventSeatplansSection.vue';
 
@@ -33,10 +39,19 @@ describe('EventSeatplansSection', () => {
         expect(wrapper.find('[data-event-seatplans]').exists()).toBe(false);
     });
 
-    it('draws one block per plan, in the order the server gave', () => {
+    it('does not load the block for an event without plans, whose page is still selling', async () => {
+        mount(EventSeatplansSection, { props: { plans: [] } });
+        await flushPromises();
+
+        expect(block.loads).toBe(0);
+    });
+
+    it('draws one block per plan, in the order the server gave', async () => {
         const wrapper = mount(EventSeatplansSection, {
             props: { plans: [resolved('Hall'), resolved('Gallery')] },
         });
+        await vi.dynamicImportSettled();
+        await flushPromises();
 
         expect(
             wrapper.findAll('[data-block]').map((block) => block.text()),

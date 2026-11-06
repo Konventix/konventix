@@ -189,7 +189,14 @@ workflow:
         on_job_failure: all
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "main"
+    # Every push to develop finishes its pipeline (#731). With several agents on
+    # develop, a newer push cancelled the running pipeline, so on 2026-11-06 four
+    # in a row (4362 to 4365) ended without a verdict and a failure stayed unseen
+    # until a later run. A develop pipeline is the record of that commit and what
+    # a release freezes on, so it is worth a runner. Merge requests still cancel.
     - if: $CI_COMMIT_BRANCH == "develop"
+      auto_cancel:
+        on_new_commit: none
     # Once a merge request is open its pipeline is the one anybody reads, and
     # running both would spend a runner twice on the same commit.
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
