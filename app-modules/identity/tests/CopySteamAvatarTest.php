@@ -419,16 +419,18 @@ it('gives up when the download passes its deadline', function (): void {
     $action = new CopySteamAvatar(
         app(MembershipImages::class),
         app(StoreMediaUpload::class),
-        0.05,
+        0.3,
     );
 
     expect(function () use ($action, $user): void {
         $action->handle($user);
     })->toThrow(ValidationException::class);
 
-    // Three 20 ms reads at most fit inside 50 ms; the ceiling would have taken
-    // eighty. Anything near that means the deadline is not being consulted.
-    expect($reads)->toBeGreaterThan(0)->and($reads)->toBeLessThan(10);
+    // About fifteen 20 ms reads fit inside 300 ms; the ceiling would have taken
+    // eighty. Anything near that means the deadline is not being consulted. The
+    // bound is 300 ms, not 50: the clock starts before the request, so on a
+    // loaded runner a 50 ms bound was gone before the first read (pipeline 4435).
+    expect($reads)->toBeGreaterThan(0)->and($reads)->toBeLessThan(40);
 });
 
 /**
