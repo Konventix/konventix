@@ -41,6 +41,260 @@ parts), which makes a new key. A timeout or a network failure is not
 replayed this way: Stripe stores no result for a request it never finished,
 so the retry is a real one.
 
+## Paid, but the seat is gone
+
+A buyer's money moved and the thing they paid for is not theirs any more. The
+application tells operators about the first case below through a notice chain
+(`commerce.payment-unapplied`), and that chain runs on **Horizon** (the
+listener), the **scheduler** (`messaging:advance-notices` fires the stages) and
+**mail**. When any of the three is down, nothing may arrive, so this section
+starts from the database and the console, which need none of them. The notice
+is a convenience, never the record.
+
+### The three cases
+
+| Case | What happened | Where it shows |
+|---|---|---|
+| **A. Unapplied money** | A payment succeeded for an order the sweeps had already called off (`cancelled`, or `abandoned`, D-CHK-01). The money is recorded `succeeded`, the order stays called off, the registration is gone (ADR-0057 point 9, `PaymentUnapplied`) | console: **Orders > Reversals & unapplied money** (`/admin/orders?view=reversals`) |
+| **B. Paid order, dead registration** | The order is `paid` but the registration it settles is `cancelled` (for instance cancelled by hand while the money was on its way) | database only, query B |
+| **C. Row ticket without a row** | A row ticket is paid (or its transfer is owed) and holds no row: the checkout hold ran out and every fitting row was taken (ADR-0090, design 6.4) | `KonventixRowTicketWithoutRow`; console: event seat assignment `admin/events/{event}/seating/unplaced`, listed first |
+
+A single ticket whose seat claim is `unplaced` is not this case: it only waits
+for the registrant to pick a seat.
+
+### Finding them without Horizon, the scheduler or mail
+
+Open the console and filter the orders list to **Reversals & unapplied money**
+(case A), and the event's seat assignment page (case C). Both are plain page
+loads. If the console is down too, run read-only SQL against the database (a
+replica, or `kubectl cnpg psql` as in "Slow queries"). The first query is
+`Payment::scopeUnapplied()` written out, so it is the definition, not an
+approximation:
+
+```sql
+-- A. Unapplied money: succeeded payment, order called off
+select o.brand_id, right(o.id, 8) ref, o.id order_id, o.status order_status,
+       p.provider, p.amount, p.currency, p.created_at paid_at
+from payments p join orders o on o.id = p.order_id
+where p.status = 'succeeded' and o.status in ('cancelled', 'abandoned')
+order by p.created_at;
+
+-- B. Paid order whose registration is cancelled
+select o.brand_id, o.id order_id, o.paid_at, o.total_gross, r.id registration_id, r.status, r.payment_status
+from orders o join registrations r on o.settles_type = 'registration' and r.id = o.settles_id
+where o.status = 'paid' and r.status = 'cancelled'
+order by o.paid_at;
+
+-- C. Row tickets that are confirmed but hold no row
+select brand_id, event_id, registration_id, confirmed_at
+from resource_claims
+where row_seats_min is not null and state = 'unplaced' and confirmed_at is not null
+order by confirmed_at;
+```
+
+Case B has no notice and no alert; it is found only by this query (or by the
+buyer writing in). A buyer who says "I paid and my ticket is gone" is looked up
+the same way: the orders list searches by payer name or e-mail, and the order
+page shows the order's payments and reversals. The provider's own
+dashboard (Stripe, Mollie, Unzer) is the third witness: a payment it shows as
+paid that the console shows `pending` is a lost notification (below).
+
+If you suspect the **payment itself** was never recorded (the buyer was charged
+and the order still says unpaid), run the reconciliation by hand. It asks each
+provider what happened to payments of the last seven days that the application
+still holds as `pending`, and books the answer through the normal path:
+
+```
+kubectl -n konventix exec deploy/konventix-scheduler -- php artisan commerce:reconcile-payments --pending
+```
+
+A payment it finds settled lands in case A when the order was already called
+off, and settles the order normally otherwise. It is safe to run any time and
+at any frequency the provider tolerates (`--brand=<id>` narrows it).
+
+### What to do
+
+**Case A.** Decide per payment, in this order of preference:
+
+1. **The registration can be saved.** There is no "reinstate" button
+   (ADR-0057 point 9 did not build one). If the event still has quota, ask the
+   buyer to register again, then refund the old payment (next point) or book
+   it against the new order as a manual payment, so the buyer pays once.
+2. **Refund it.** Open the order (`/admin/orders/{order}`), press **Refund
+   unapplied payment**. The money goes back through the account it came from,
+   without a credit note, and the payment leaves `succeeded`, which takes it
+   off the list and refuses a second press. For `manual` payments the
+   organizer wires the money back outside the platform; the button still
+   records it (reference `manual:<order>`). Stripe replays a refused refund
+   for 24 hours, see "Retrying a Stripe refund".
+3. **Tell the buyer.** The application sends the buyer **nothing** for
+   unapplied money (a mail saying "we have your money and did nothing" before
+   an operator decided would be worse than silence). Write to them yourself.
+
+**Case B.** Decide whether the cancellation or the payment is right. If the
+cancellation was a mistake, the registration has to be re-created by the
+organizer; if the payment stands, refund the order from its page (a full
+refund of a `paid` order issues the credit note and `OrderRefunded`, which is
+the right path here, unlike case A).
+
+**Case C.** Open the event's seat assignment page, where the case is listed
+first. Free a fitting row and move the row ticket into it, or cancel and refund
+the registration. Many at once point at the checkout outliving the row hold:
+see `KonventixRowTicketWithoutRow` for `RESOURCES_ROW_HOLD_MINUTES`.
+
+### When the notice never came
+
+The notice for case A is raised when the payment is booked, by a listener on
+`PaymentUnapplied` that records it for Messaging's chain; the chain's stages
+are fired by `messaging:advance-notices` (scheduler) and the mails and pushes
+go out on the `messaging` queue (Horizon). It carries the dedupe key
+`payment-unapplied:{paymentId}`, so raising it again never doubles it. Once
+Horizon and the scheduler are back, a recorded notice advances on the next
+tick and its mail leaves with the backlog; nothing needs replaying for a notice
+that merely arrived late. A stage mail that exhausted its attempts is in
+Horizon's failed jobs (see "Replaying failed jobs after an outage"). A notice
+that was never recorded (the request died, Redis lost the event) is exactly
+what the queries above find: the payments table is the truth, the notice only
+the pager.
+
+During an outage of the three, check the three queries at the start and the
+end of the watch and after every deploy; they cost nothing.
+
+## Replaying failed jobs after an outage
+
+When Horizon, Redis or a dependency (mail transport, a provider API) was down,
+jobs end up in one of three states. Tell them apart first, because only one of
+them needs you.
+
+| State | What it means | Action |
+|---|---|---|
+| **Waiting** | Queued in Redis while the workers were down | none; Horizon works them off when it is back. Watch `KonventixQueueBacklog` drain |
+| **Failed** | Used up its attempts; a row in `failed_jobs` and in Horizon's failed list | this section |
+| **Never queued** | Redis lost its queue (flush, failover without persistence), or the dispatch itself threw | not in any list; use the replay commands at the end |
+
+### Seeing them
+
+- Horizon, `admin/horizon/failed`: class, queue, time, exception, with a retry
+  button per job. Horizon keeps failed jobs for a week
+  (`config/horizon.php` `trim.failed` 10080 minutes), the `failed_jobs` table
+  for 336 hours (the scheduler runs `queue:prune-failed --hours=336` daily).
+- `kubectl -n konventix exec deploy/konventix-horizon -c horizon -- php artisan queue:failed` lists the table (`--json` for a script); the failed jobs are stored with `database-uuids`, so ids are UUIDs.
+- The Logs dashboard "Failed jobs by class" panel and `queue.job` records with
+  `outcome=failed` give the class and the exception without the payload.
+- Count by class and time in SQL:
+
+```sql
+select queue, left(payload::json->>'displayName', 90) job, count(*) n,
+       min(failed_at), max(failed_at)
+from failed_jobs
+group by 1, 2 order by n desc;
+```
+
+Group by the exception's first line when one class has two causes
+(`left(exception, 120)`).
+
+### Why so many fail at once: attempts
+
+The default Horizon supervisor runs `tries => 1` (`config/horizon.php`
+`defaults`), so a queued class without its own `$tries` fails on its first
+exception. Most queued listeners and jobs set their own (3 or 5 attempts, with
+backoffs of 10 and 60 seconds; `SendQueuedMessage` 3 attempts at 10 s, 60 s
+and 5 minutes). Those that do not: `RefundUnitsOnRegistrationQuantityReduced`
+(on purpose, see below), `PurgeBrandMedia`, and the two time-bounded ones
+(`SendAnnouncementNotifications`, `RekeyGalleryMedia`, `retryUntil`). An outage
+longer than the backoff therefore exhausts the retries of nearly everything it
+touched, which is why a stack builds up.
+
+### Retrying: by class, by queue, by time
+
+Retry only after the cause is fixed, and in small steps, so you can watch the
+first few succeed before the rest.
+
+```
+NS=konventix; H="kubectl -n $NS exec deploy/konventix-horizon -c horizon --"
+$H php artisan queue:retry <uuid> [<uuid> ...]   # chosen jobs
+$H php artisan queue:retry --queue=messaging      # every failed job of one queue
+$H php artisan queue:retry all                    # everything: avoid, see below
+```
+
+`queue:retry` takes ids, a queue or `all`; it has no class or time filter. To
+retry **by class or by time window**, select the ids in SQL and pass them in:
+
+```
+$H php artisan queue:retry $(kubectl -n konventix exec deploy/konventix-web -- php artisan tinker --execute 'echo DB::table("failed_jobs")->where("failed_at", ">=", "2026-11-20 10:00")->where("failed_at", "<", "2026-11-20 12:30")->where("payload", "like", "%ClassNameFragment%")->pluck("uuid")->implode(" ");')
+```
+
+or open the filtered rows in Horizon and retry them there. A retried job gets
+its attempts back and its original payload, run by the current code.
+A job that fails again lands in the list again, so a second pass never loops.
+
+To drop jobs that must not run (see below) use `php artisan queue:forget <uuid>`,
+or `queue:flush --queue=<name>` for a whole queue. Dropping a job is final: write
+down what it was first.
+
+### What is safe to replay, and what is not
+
+Replaying a job is safe when running it twice does what running it once does.
+That holds for these, by their own guards:
+
+- **Projection and bookkeeping listeners** (Admission's presence projections,
+  Resources' seat and station projections, Registration's
+  `RecordOrderPaidForRegistration`, which skips a registration already `paid`,
+  gallery re-keying, which skips what already moved): they recompute from the
+  source or guard themselves. Retry freely, still one of each class first.
+- **Operator notices**: deduped by key per subject (`payment-unapplied:{paymentId}`,
+  `payment-failed:{orderId}`, ...). A replay is at worst a late notice.
+- **Mail with a correlation key**: the registration mails
+  (`registration.submitted`, `registration.confirmed`), the order confirmation,
+  the payment-failed mail, the pickup-code mails, announcement waves and
+  reply notices ask `MessageAlreadyLogged` before sending and send nothing a
+  second time. A retry of the *listener* is safe even when the first run died
+  after the mail was logged.
+- **Announcement waves**: resume where they stopped; "a manual retry there is
+  safe" (see "An announcement wave").
+
+Do **not** replay blindly:
+
+- **Anything that mails, when the mail was already sent.** `SendQueuedMessage`
+  itself has no guard of its own: it sends what it is handed. A job that failed
+  *after* the transport accepted the mail (the quota or log write threw) sends
+  again on retry. Before retrying a `messaging` queue backlog, check the message
+  log (`status = failed` rows are safe: nothing went out; `sent` rows must not
+  be re-sent), and read the next point.
+- **Mail that went stale.** A "complete your payment" or "your ticket is
+  waiting" mail from three days ago, for an order that was paid or cancelled
+  since, is wrong the moment it lands. For an outage longer than a few hours,
+  look at the failed `messaging` jobs by age and `queue:forget` the ones whose
+  moment has passed instead of retrying them.
+- **`RefundUnitsOnRegistrationQuantityReduced`**: moves money and is built to
+  run once; a refusal becomes an operator notice, not a retry. If one is in the
+  failed list, look at the order's reversals first, then refund by hand.
+- **Provider calls** (GameOps lease, configure and release jobs, Stripe, Mollie
+  and Unzer refunds): check the provider's side first. These jobs are unique
+  or lock-guarded, so a second copy is skipped rather than doubled, but the
+  provider's state still decides whether the retry is wanted at all.
+- **Anything older than what it acts on.** Waiting-room batches (`waiting-room`
+  queue) of an ended sale admit nobody; the sale's `commerce:waiting-room-tick`
+  is the source, not the failed job.
+
+A first retry step that costs nothing: retry **one** job of each class, look at
+the Logs dashboard for the `queue.job` outcome, then retry the rest of that
+class.
+
+### Never queued: the replay commands
+
+When the queue itself was lost, the read models are rebuilt from their sources,
+not from failed jobs. These are idempotent and send nothing (the same repairs
+as in "Staffing" and "Backfilling ..."): `event:replay-details`,
+`identity:replay-profiles`, `admission:replay-presence`, `resources:replay-seats`,
+`resources:replay-stations`, `registration:announce-standing`,
+`registration:announce-ownership`, `admission:announce-ownership`,
+`competition:announce-entrants`, `agenda:announce-items`. Mail and payments are
+not rebuilt this way: for payments run
+`commerce:reconcile-payments --pending` (see "Paid, but the seat is gone"), for
+mail find the registrations and orders without a message-log row under the
+template and correlation key above and resend from the console.
+
 ## Slow queries
 
 Three log records, all off by default and switched on per deployment

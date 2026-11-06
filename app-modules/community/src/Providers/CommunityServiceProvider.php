@@ -164,7 +164,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
-            $schedule->command(SweepExpiredRoomsCommand::class)->daily()->withoutOverlapping();
+            $schedule->command(SweepExpiredRoomsCommand::class)->daily()->withoutOverlapping(60);
         });
     }
 

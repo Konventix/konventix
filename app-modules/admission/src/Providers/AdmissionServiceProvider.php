@@ -222,9 +222,9 @@ class AdmissionServiceProvider extends ModuleServiceProvider
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
             // Design §4.2: a flip per row plus one event each; a run that falls
             // behind must not stack a second pass and emit twice.
-            $schedule->command(CloseExpiredPresenceWindowsCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(CloseExpiredPresenceWindowsCommand::class)->everyMinute()->withoutOverlapping(10);
             // #655: label jobs expire after 30 minutes and are pruned after 30 days.
-            $schedule->command(ExpireLabelJobsCommand::class)->everyMinute()->withoutOverlapping();
+            $schedule->command(ExpireLabelJobsCommand::class)->everyMinute()->withoutOverlapping(10);
         });
     }
 

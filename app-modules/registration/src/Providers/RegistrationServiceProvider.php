@@ -857,11 +857,11 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             // second time once the winner commits. Capacity is then invented
             // out of nothing and the queue over-promises it.
             // Offset from the other sweeps and from the minute and five-minute jobs (E23).
-            $schedule->command('registration:expire-waitlist-offers')->cron('13,28,43,58 * * * *')->withoutOverlapping();
+            $schedule->command('registration:expire-waitlist-offers')->cron('13,28,43,58 * * * *')->withoutOverlapping(15);
 
             // D-CHK-06: abandoned checkouts are kept thirty days, then go.
             // Off the quarter-hour sweeps and the minute jobs.
-            $schedule->command('registration:purge-abandoned')->dailyAt('03:40')->withoutOverlapping();
+            $schedule->command('registration:purge-abandoned')->dailyAt('03:40')->withoutOverlapping(60);
         });
     }
 
