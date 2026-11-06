@@ -168,7 +168,7 @@ it('keeps going when a member has no recipient projection', function (): void {
         ->and(MessageRecord::withoutBrandScope()->where('recipient_id', $unprojected->getKey())->count())->toBe(0);
 });
 
-it('queues one wave per entry at a time, retried where it stopped', function (): void {
+it('queues one wave per entry at a time, retried where it stopped, after the commit (#719)', function (): void {
     $brand = $this->withBrand();
     Queue::fake();
     $this->freezeTime();
@@ -195,6 +195,7 @@ it('queues one wave per entry at a time, retried where it stopped', function ():
         $locks = collect($job->middleware)->filter(fn (object $middleware): bool => $middleware instanceof WithoutOverlapping);
 
         return $job->class === SendAnnouncementNotifications::class
+            && $job->afterCommit === true
             && $job->tries === null
             && $job->retryUntil?->getTimestamp() === now()->addMinutes(30)->getTimestamp()
             && $job->backoff === [30, 120]
