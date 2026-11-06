@@ -2735,7 +2735,6 @@ class CommerceServiceProvider extends ModuleServiceProvider
             new McpToolSpec('disable_coupon', 'commerce', 'api.v1.coupons.disable', 'Disable a coupon', null, true, true),
             new McpToolSpec('list_coupon_redemptions', 'commerce', 'api.v1.coupons.redemptions.index', 'List coupon redemptions'),
             new McpToolSpec('list_imported_orders', 'commerce', 'api.v1.imports.orders.index', 'List imported orders', personalData: true),
-            new McpToolSpec('import_orders', 'commerce', 'api.v1.imports.orders.store', 'Import orders', null, true, true),
             new McpToolSpec('get_coupon', 'commerce', 'api.v1.coupons.show', 'Show a coupon'),
             new McpToolSpec('enable_coupon', 'commerce', 'api.v1.coupons.enable', 'Switch a coupon back on', null, false, true),
             new McpToolSpec('archive_coupon', 'commerce', 'api.v1.coupons.archive', 'Archive a coupon', 'Takes it out of the index and switches it off; codes and uses stay.', true, true),
@@ -2776,5 +2775,8 @@ class CommerceServiceProvider extends ModuleServiceProvider
         $tools->exempt('api.v1.credit-notes.document', 'A PDF of the archive that names the buyer: a download, no use for a model.');
         $tools->exempt('api.v1.bookkeeping.datev', 'The financial export of the whole operator, a file for the tax advisor.');
         $tools->exempt('api.v1.bookkeeping.journal', 'The financial export of the whole operator, a file for the tax advisor.');
+
+        // D-V1-14 (#744): the order import settles orders as paid elsewhere, which is money.
+        $tools->exempt('api.v1.imports.orders.store', 'The order import books purchases as paid without a payment provider: money is API only, by decision (#744).');
     }
 }

@@ -14,12 +14,14 @@ use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Identity\Actions\Imports\ImportAccount;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
+use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Models\Brand;
 use Konventix\Registration\Actions\Imports\ImportRegistration;
 use Konventix\Registration\Models\Registration;
@@ -305,4 +307,37 @@ it('refuses a registration already on a checkout order line', function (): void 
     OrderLine::factory()->forOrder($order)->create(['settles_kind' => 'registration', 'settles_ref' => $registrationId]);
 
     orderImportPost($secret, [orderImportItem()])->assertJsonPath('data.0.problem.code', 'registration_already_settled');
+});
+
+it('audits a batch once with the counts and the token, and no item data', function (): void {
+    [, $secret] = orderImportFixture();
+    $token = ApiToken::query()->sole();
+
+    orderImportPost($secret, [
+        orderImportItem(),
+        orderImportItem(['reference' => 'purchase:561', 'lines' => [['registration' => 'ticket:999', 'label' => 'x', 'unitAmountNet' => '15.00', 'taxClass' => 'standard']], 'expectedGross' => '15.00']),
+    ])->assertOk();
+    orderImportPost($secret, [orderImportItem()])->assertOk()->assertJsonPath('data.0.status', 'existing');
+
+    $entries = DB::table('audit_log_entries')->where('action', 'platform.import-batch')->orderBy('id')->get();
+    expect($entries)->toHaveCount(2)
+        ->and($entries[0]->actor_id)->toBe((string) $token->getKey())
+        ->and(json_decode($entries[0]->context, true))->toBe(['kind' => 'orders', 'source' => 'eventula', 'created' => 1, 'existing' => 0, 'failed' => 1])
+        ->and(json_decode($entries[1]->context, true))->toMatchArray(['kind' => 'orders', 'created' => 0, 'existing' => 1, 'failed' => 0])
+        ->and($entries[0]->brand_id)->toBe((string) Brand::query()->where('slug', 'sxlan')->value('id'))
+        ->and($entries[0]->context)->not->toContain('purchase:560')->not->toContain('user:902');
+});
+
+it('audits nothing for a dry run', function (): void {
+    [, $secret] = orderImportFixture();
+
+    orderImportPost($secret, [orderImportItem()], '&dryRun=true')->assertOk();
+
+    expect(DB::table('audit_log_entries')->where('action', 'platform.import-batch')->count())->toBe(0);
+});
+
+it('has no MCP tool: money is API only, the listing stays', function (): void {
+    $tools = collect(app(McpToolRegistry::class)->all())->keys();
+
+    expect($tools)->not->toContain('import_orders')->and($tools)->toContain('list_imported_orders');
 });
