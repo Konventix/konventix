@@ -471,5 +471,6 @@
     "You can switch the single-key shortcuts off in your profile settings.": "In den Profileinstellungen kannst du die Tastenkürzel mit einer einzelnen Taste ausschalten.",
     "Ctrl": "Strg",
     "Not a module that can be switched: :modules": "Kein Modul, das sich schalten lässt: :modules",
-    "Not a brand feature: :features": "Kein Marken-Feature: :features"
+    "Not a brand feature: :features": "Kein Marken-Feature: :features",
+    "This address may not contain a user name or password.": "Diese Adresse darf keinen Benutzernamen und kein Passwort enthalten."
 }
