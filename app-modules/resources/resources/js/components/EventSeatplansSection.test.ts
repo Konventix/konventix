@@ -8,6 +8,8 @@ vi.mock('./blocks/PublicSeatplanBlock.vue', () => {
     block.loads++;
 
     return {
+        // `defineAsyncComponent` only unwraps `default` from an ES module.
+        __esModule: true,
         default: {
             props: ['planName', 'planUrl'],
             template: '<section data-block>{{ planName }}</section>',
@@ -50,8 +52,9 @@ describe('EventSeatplansSection', () => {
         const wrapper = mount(EventSeatplansSection, {
             props: { plans: [resolved('Hall'), resolved('Gallery')] },
         });
-        await vi.dynamicImportSettled();
-        await flushPromises();
+        await vi.waitFor(() =>
+            expect(wrapper.findAll('[data-block]')).toHaveLength(2),
+        );
 
         expect(
             wrapper.findAll('[data-block]').map((block) => block.text()),
