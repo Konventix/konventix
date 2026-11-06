@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Actions\ConfirmSubjectRequestVerification;
 use Konventix\Compliance\Actions\RequestSubjectRequestVerification;
+use Konventix\Compliance\Data\PublicRequestOpenedData;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -86,7 +87,7 @@ final class PublicDataRequestController
         abort_if($request === null, 404);
 
         return Inertia::render('privacy/RequestData', [
-            'opened' => ['deadline' => $request->deadline_at->toDateString()],
+            'opened' => new PublicRequestOpenedData($request->deadline_at->toDateString()),
         ]);
     }
 }

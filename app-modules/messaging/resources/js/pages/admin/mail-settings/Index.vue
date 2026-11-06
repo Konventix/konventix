@@ -22,16 +22,7 @@ import { edit as editOperatorMailbox } from '@/routes/admin/mail-settings/operat
  * row sends through the application's default mailer — a legitimate state,
  * shown as such.
  */
-type BrandRow = {
-    id: string;
-    name: string;
-    fromName: string | null;
-    fromAddress: string | null;
-    timezone: string | null;
-    customTransport: boolean;
-    mailQuotaPerHour: number | null;
-    mailQuotaPerDay: number | null;
-};
+type BrandRow = Konventix.Messaging.Data.MailSettingsBrandRowData;
 
 defineProps<{
     brands: BrandRow[];

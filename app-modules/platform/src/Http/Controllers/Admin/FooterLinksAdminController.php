@@ -15,6 +15,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Blocks\BlockEditorContexts;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Data\Blocks\BlockTypeOptionData;
+use Konventix\Platform\Data\BrandOptionData;
 use Konventix\Platform\Data\FooterColumnData;
 use Konventix\Platform\Data\FooterColumnsData;
 use Konventix\Platform\Data\FooterLinkData;
@@ -64,10 +65,7 @@ class FooterLinksAdminController
         $types = array_intersect_key($registry->editable(), array_flip(UpdateFooterColumns::FOOTER_BLOCKS));
 
         return Inertia::render('admin/settings/FooterLinks', [
-            'brands' => $brands->map(fn (Brand $candidate): array => [
-                'id' => $candidate->getKey(),
-                'name' => $candidate->name,
-            ])->all(),
+            'brands' => BrandOptionData::ofModels($brands),
             // Only an operator user may replace the operator-wide footer; a
             // brand user's save of it would be a 403, so the forms stay out (#370).
             'canEditOperatorWide' => $scope->allBrandsAllowed(),
@@ -90,17 +88,15 @@ class FooterLinksAdminController
 
     /**
      * @param  Builder<FooterLink>  $links
-     * @return array<int, FooterLinkData>
+     * @return list<array<string, mixed>>
      */
     private function linksOf(Builder $links, ?string $brandId): array
     {
-        return $links
+        return FooterLinkData::ofModels($links
             ->when($brandId === null, fn ($query) => $query->whereNull('brand_id'))
             ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
             ->inDisplayOrder()
-            ->get()
-            ->map(fn (FooterLink $link): FooterLinkData => FooterLinkData::ofModel($link))
-            ->all();
+            ->get());
     }
 
     /**
@@ -109,16 +105,11 @@ class FooterLinksAdminController
      */
     private function columnsOf(Builder $columns, ?string $brandId): array
     {
-        return $columns
+        return FooterColumnData::ofColumns($columns
             ->when($brandId === null, fn ($query) => $query->whereNull('brand_id'))
             ->when($brandId !== null, fn ($query) => $query->where('brand_id', $brandId))
             ->orderBy('position')
-            ->get()
-            // `items()`, not `toArray()`: the constructor takes actual
-            // BlockData instances (StaticPageData::ofModel does the same),
-            // and DataCollectionOf's cast only applies through `::from()`.
-            ->map(fn (FooterColumn $column): FooterColumnData => new FooterColumnData($column->heading, $column->blocks?->items() ?? []))
-            ->all();
+            ->get());
     }
 
     public function update(

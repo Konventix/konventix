@@ -9,11 +9,12 @@ import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -34,18 +35,8 @@ import ModerationActionDialog from '../../../components/dialogs/ModerationAction
  */
 type Row = Konventix.Platform.Data.Interactions.ModerationRowData;
 
-interface PaginatedRows {
-    data: Row[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    rows: PaginatedRows;
+    rows: Paginated<Row>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     filters: DataTableFilters & {

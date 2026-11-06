@@ -27,7 +27,7 @@ import TokenMoneyLimitDialog from '../../../components/TokenMoneyLimitDialog.vue
 import TokenRolesDialog from '../../../components/TokenRolesDialog.vue';
 
 type Row = Konventix.Extensibility.Data.ApiTokenRowData;
-type RoleOption = { id: string; name: string };
+type RoleOption = Konventix.Extensibility.Data.ApiTokenRoleOptionData;
 
 /**
  * Settings → API tokens (ADR-0073). A token is its own principal holding

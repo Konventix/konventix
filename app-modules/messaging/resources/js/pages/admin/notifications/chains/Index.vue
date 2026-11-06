@@ -43,7 +43,7 @@ import NoticeGroupsCard from '../../../../components/notices/NoticeGroupsCard.vu
  * of the stages. While a type has no chain, its default chain applies and is
  * shown in words.
  */
-type Props = {
+const props = defineProps<{
     types: Konventix.Messaging.Data.NoticeTypeOptionData[];
     type: string | null;
     delivery: Konventix.Messaging.Notices.NoticeDelivery | null;
@@ -61,9 +61,7 @@ type Props = {
         secondDefault: number;
         laterDefault: number;
     };
-};
-
-const props = defineProps<Props>();
+}>();
 const ask = useConfirm();
 
 const info = reactive<Record<string, MemberInfo>>({});

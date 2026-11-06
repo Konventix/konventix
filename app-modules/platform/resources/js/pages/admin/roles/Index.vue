@@ -37,22 +37,10 @@ import {
  * contract; an account that no longer exists arrives without them and shows
  * its ULID. The assign field is a type-ahead over the accounts in reach (#377).
  */
-type Member = { id: string; name: string | null; email: string | null };
-
-type RoleRow = {
-    id: string;
-    name: string;
-    displayName: string;
-    permissions: string[];
-    members: Member[];
-    defaultKey: string | null;
-    customized: boolean;
-};
-
 const props = defineProps<{
     brands: { id: string; name: string; operator?: boolean }[];
     selectedBrandId: string | null;
-    roles: RoleRow[];
+    roles: Konventix.Platform.Data.RoleRowData[];
 }>();
 
 /**

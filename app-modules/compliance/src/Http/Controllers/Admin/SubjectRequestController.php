@@ -15,11 +15,13 @@ use Konventix\Compliance\Actions\ApproveConsentWithdrawal;
 use Konventix\Compliance\Actions\DownloadSubjectExport;
 use Konventix\Compliance\Actions\RedispatchSubjectRequest;
 use Konventix\Compliance\Actions\RefuseSubjectRequest;
+use Konventix\Compliance\Data\SubjectRequestDetailData;
+use Konventix\Compliance\Data\SubjectRequestResponseRowData;
+use Konventix\Compliance\Data\SubjectRequestRowData;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Models\DataSubjectRequest;
-use Konventix\Compliance\Models\DataSubjectRequestResponse;
 use Konventix\Compliance\Queries\SubjectRequestsQuery;
 use Konventix\Compliance\Support\SubjectRequestConsoleReader;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -87,22 +89,7 @@ class SubjectRequestController
         $pending = $reader->openModuleCounts(array_values(array_map(strval(...), $requests->getCollection()->pluck('id')->all())));
 
         return Inertia::render('admin/subject-requests/Index', [
-            'requests' => $requests->through(fn (DataSubjectRequest $subjectRequest): array => [
-                'id' => $subjectRequest->getKey(),
-                // An email-only subject has no ULID (ADR-0050 §3) — the
-                // address is the only identity there is to show.
-                'subjectId' => $subjectRequest->subject_id ?? $subjectRequest->subject_email,
-                'subjectName' => $people[$subjectRequest->subject_id ?? '']['name'] ?? null,
-                'subjectEmail' => $subjectRequest->subject_email ?? ($people[$subjectRequest->subject_id ?? '']['email'] ?? null),
-                'brandName' => $brandNames[$subjectRequest->filed_on_brand_id] ?? '—',
-                'type' => $subjectRequest->type->value,
-                'state' => $subjectRequest->state->value,
-                'deadlineAt' => $subjectRequest->deadline_at->toDateString(),
-                // Days left rather than a date the reader has to subtract:
-                // the statutory clock is the whole reason this queue exists.
-                'daysLeft' => (int) now()->startOfDay()->diffInDays($subjectRequest->deadline_at->startOfDay(), false),
-                'openModules' => (int) ($pending[$subjectRequest->getKey()] ?? 0),
-            ]),
+            'requests' => $requests->through(fn (DataSubjectRequest $subjectRequest): array => SubjectRequestRowData::ofRequest($subjectRequest, $people, $brandNames, $pending)->toArray()),
             'states' => array_column(DataSubjectRequestState::cases(), 'value'),
             'types' => array_column(DataSubjectRequestType::cases(), 'value'),
             'brands' => $this->brandOptions(),
@@ -142,36 +129,8 @@ class SubjectRequestController
         $actor = Actor::fromPrincipal($request->user());
 
         return Inertia::render('admin/subject-requests/Show', [
-            'request' => [
-                'id' => $model->getKey(),
-                'subjectId' => $model->subject_id ?? $model->subject_email,
-                'subjectName' => $person['name'] ?? null,
-                'subjectEmail' => $model->subject_email ?? ($person['email'] ?? null),
-                'brandName' => $scope->brandNames()[$model->filed_on_brand_id] ?? '—',
-                'type' => $model->type->value,
-                'state' => $model->state->value,
-                'mode' => $model->mode?->value,
-                // Instants as ISO 8601 with the offset (#243): the page renders them
-                // in the reader's own zone, and an offsetless string would be read
-                // as their local clock and then shifted again.
-                //
-                // The statutory deadline is the exception: it is a day (Art.
-                // 12(3), `OpenSubjectRequest`), so it goes out as one and is
-                // printed with `formatCalendarDate()`. Sent as an instant it
-                // moved with the reader and the console named a different day
-                // from the mail (branch review finding 16).
-                'deadlineAt' => $model->deadline_at->toDateString(),
-                'openedAt' => $model->created_at?->toIso8601String(),
-                'closedAt' => $model->closed_at?->toIso8601String(),
-                'reasonCode' => $model->reason_code,
-                'archiveExpiresAt' => $model->archive_expires_at?->toIso8601String(),
-                'archiveAvailable' => $model->hasDownloadableArchive(),
-            ],
-            'responses' => $responses->map(fn (DataSubjectRequestResponse $response): array => [
-                'module' => $response->module,
-                'state' => $response->state->value,
-                'respondedAt' => $response->responded_at?->toIso8601String(),
-            ])->all(),
+            'request' => SubjectRequestDetailData::ofRequest($model, $person, $scope->brandNames()),
+            'responses' => SubjectRequestResponseRowData::ofModels($responses),
             'missingModules' => $missing,
             'canHandle' => $actor->can(RefuseSubjectRequest::capability()),
             'canDownload' => $actor->can(DownloadSubjectExport::capability()),

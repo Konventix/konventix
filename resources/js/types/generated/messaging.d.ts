@@ -90,6 +90,16 @@ declare namespace Konventix {
             export type MailQuotaCardData = {
                 readonly budgets: Konventix.Messaging.Data.MailQuotaBudgetData[];
             };
+            export type MailSettingsBrandRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly fromName: string | null;
+                readonly fromAddress: string | null;
+                readonly timezone: string | null;
+                readonly customTransport: boolean;
+                readonly mailQuotaPerHour: number | null;
+                readonly mailQuotaPerDay: number | null;
+            };
             export type MailSettingsData = {
                 fromName: string;
                 fromAddress: string;
@@ -230,6 +240,10 @@ declare namespace Konventix {
                 readonly delivery: Konventix.Messaging.Notices.NoticeDelivery;
                 readonly configured: boolean;
             };
+            export type NotificationChannelData = {
+                readonly channel: string;
+                readonly enabled: boolean;
+            };
             export type NotificationData = {
                 readonly id: string;
                 readonly topicKey: string | null;
@@ -240,6 +254,20 @@ declare namespace Konventix {
                 readonly archivedAt: string | null;
                 readonly createdAt: string;
                 readonly notice: Konventix.Messaging.Data.NoticeStateData | null;
+            };
+            export type NotificationTopicData = {
+                readonly key: string;
+                readonly label: string;
+                readonly suppressible: boolean;
+                readonly channels: Konventix.Messaging.Data.NotificationChannelData[];
+            };
+            export type OnCallGapData = {
+                readonly startsAt: string;
+                readonly endsAt: string;
+            };
+            export type OnCallLimitsData = {
+                readonly maxSlots: number;
+                readonly maxPeople: number;
             };
             export type OnCallOverrideData = {
                 readonly id: string;
@@ -269,6 +297,11 @@ declare namespace Konventix {
                 readonly startsAt: string;
                 readonly endsAt: string;
                 readonly userIds: string[];
+            };
+            export type OnCallStatusData = {
+                readonly members: Konventix.Messaging.Data.ChainMemberData[];
+                readonly overridden: boolean;
+                readonly asOf: string;
             };
             export type OperatorBounceMailboxData = {
                 readonly address: string | null;

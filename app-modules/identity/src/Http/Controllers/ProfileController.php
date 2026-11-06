@@ -20,6 +20,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Identity\Queries\MyMembershipQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Data\SlotContributionData;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -69,13 +70,7 @@ class ProfileController
             // Modules contribute to the settings page without Identity knowing
             // them (ADR-0003 enforcement point 3): Community adds the link to
             // the public profile and the notice of a moderator's block.
-            'slots' => $slots->for('settings.profile')
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
+            'slots' => SlotContributionData::ofEntries($slots->for('settings.profile')),
         ]);
     }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Data;
 
 use Konventix\Identity\Models\ConsoleOidcRoleMapping;
+use Konventix\Platform\Data\Concerns\OfModels;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -15,6 +16,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class ConsoleOidcRoleMappingData extends Data
 {
+    use OfModels;
+
     public function __construct(
         public readonly string $group,
         public readonly string $roleId,

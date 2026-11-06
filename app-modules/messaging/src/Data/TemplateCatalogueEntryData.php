@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Data;
 
+use Illuminate\Support\Collection;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Spatie\LaravelData\Data;
 
@@ -28,6 +29,22 @@ final class TemplateCatalogueEntryData extends Data
         public readonly bool $overridden,
         public readonly array $overriddenLocales,
     ) {}
+
+    /**
+     * @param  iterable<MessageTemplate>  $templates
+     * @param  Collection<array-key, array<mixed>>  $overridden  the overridden locales per template key
+     * @return list<self>
+     */
+    public static function ofTemplates(iterable $templates, Collection $overridden): array
+    {
+        $rows = [];
+
+        foreach ($templates as $template) {
+            $rows[] = self::ofTemplate($template, array_values(array_map(strval(...), $overridden->get($template->key, []))));
+        }
+
+        return $rows;
+    }
 
     /**
      * @param  list<string>  $overriddenLocales

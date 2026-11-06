@@ -20,8 +20,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -35,18 +36,8 @@ import {
 
 type MediaRow = Konventix.Platform.Data.MediaItemData;
 
-interface PaginatedMedia {
-    data: MediaRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    media: PaginatedMedia;
+    media: Paginated<MediaRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null };
 }>();

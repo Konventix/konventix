@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Faq\Data;
 
 use Konventix\Faq\Models\FaqCategory;
+use Konventix\Platform\Data\Concerns\OfModels;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -15,6 +16,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class FaqCategoryRowData extends Data
 {
+    use OfModels;
+
     public function __construct(
         public readonly string $id,
         public readonly string $title,

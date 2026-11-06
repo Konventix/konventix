@@ -53,27 +53,8 @@ import { toInstant, versionFormValues } from './versionForm';
  * the moment a version leaves draft, and the way forward is a new version,
  * not an edit. The console refuses exactly what `UpdatePolicyVersion` would.
  */
-type VersionRow = {
-    id: string;
-    version: string;
-    state: Konventix.Compliance.Enums.PolicyVersionState;
-    requiresConsent: boolean;
-    effectiveAt: string | null;
-    publishedAt: string | null;
-    consents: number;
-    editable: boolean;
-};
-
-type Props = {
-    policy: Konventix.Compliance.Data.PolicyData & {
-        id: string;
-        /** 'operator' when every brand inherits this text (GitLab #76). */
-        scope: 'operator' | 'brand';
-        /** An operator-wide text a brand user reads but may not change (#370). */
-        inherited: boolean;
-        brandName: string;
-        slugFrozen: boolean;
-    };
+const props = defineProps<{
+    policy: Konventix.Compliance.Data.PolicyEditData;
     /**
      * The role this policy's slug plays at checkout, null where it plays
      * none (#200) — and the whole catalogue, so the editor can say what
@@ -95,18 +76,9 @@ type Props = {
     bindingOptions: Konventix.Platform.Data.TargetOptionData[];
     bindingKinds: BindingKind[];
     canManageBindings: boolean;
-    versions: VersionRow[];
-    selected:
-        | (Konventix.Compliance.Data.PolicyVersionData & {
-              id: string;
-              state: Konventix.Compliance.Enums.PolicyVersionState;
-              editable: boolean;
-              preview: string;
-          })
-        | null;
-};
-
-const props = defineProps<Props>();
+    versions: Konventix.Compliance.Data.PolicyVersionLineData[];
+    selected: Konventix.Compliance.Data.PolicyVersionEditData | null;
+}>();
 
 const policyForm = useForm({
     name: props.policy.name,

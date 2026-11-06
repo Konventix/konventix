@@ -44,17 +44,7 @@ import { retentionClockStartLabel } from '../../../lib/labels';
  * Nothing here deletes anything. Compliance publishes the rule; the module
  * that holds the data acts on it when the sweep signals.
  */
-type RuleRow = {
-    id: string;
-    dataCategory: string;
-    retentionMonths: number;
-    clockStart: Konventix.Compliance.Enums.RetentionClockStart;
-    description: string | null;
-    active: boolean;
-    brandName: string | null;
-    brandId: string | null;
-    currentCutoff: string | null;
-};
+type RuleRow = Konventix.Compliance.Data.RetentionRuleRowData;
 
 const props = defineProps<{
     rules: RuleRow[];
@@ -64,10 +54,7 @@ const props = defineProps<{
     filters: { brand: string | null };
     clockStarts: Konventix.Compliance.Enums.RetentionClockStart[];
     /** Only the categories a module discharges (#698), each with its clock. */
-    categories: {
-        value: string;
-        clockStart: Konventix.Compliance.Enums.RetentionClockStart;
-    }[];
+    categories: Konventix.Compliance.Data.RetentionCategoryOptionData[];
     clocks: number;
 }>();
 

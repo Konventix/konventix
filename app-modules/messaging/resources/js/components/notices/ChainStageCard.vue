@@ -19,11 +19,10 @@ import type { StageDraft } from './chainStages';
  * (D-NTF-03), whoever is on call (D-NTF-10) and the people, groups and roles
  * paged. The page owns the draft; this card only reports changes.
  */
-export type MemberInfo = {
-    name: string | null;
-    email: string | null;
-    lacksAccess: string[];
-};
+export type MemberInfo = Pick<
+    Konventix.Messaging.Data.ChainMemberData,
+    'name' | 'email' | 'lacksAccess'
+>;
 
 const props = defineProps<{
     stage: StageDraft;

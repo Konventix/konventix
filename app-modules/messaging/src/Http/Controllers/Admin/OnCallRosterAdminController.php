@@ -14,12 +14,14 @@ use Konventix\Messaging\Actions\AddOnCallOverride;
 use Konventix\Messaging\Actions\RemoveOnCallOverride;
 use Konventix\Messaging\Actions\SaveOnCallPattern;
 use Konventix\Messaging\Data\ChainMemberData;
+use Konventix\Messaging\Data\OnCallGapData;
+use Konventix\Messaging\Data\OnCallLimitsData;
 use Konventix\Messaging\Data\OnCallOverrideData;
 use Konventix\Messaging\Data\OnCallOverrideInputData;
 use Konventix\Messaging\Data\OnCallPatternInputData;
 use Konventix\Messaging\Data\OnCallSlotData;
 use Konventix\Messaging\Data\OnCallSlotInputData;
-use Konventix\Messaging\Models\OnCallOverride;
+use Konventix\Messaging\Data\OnCallStatusData;
 use Konventix\Messaging\Notices\StoredOnCallRoster;
 use Konventix\Messaging\Queries\OnCallPatternQuery;
 use Konventix\Messaging\Queries\OnCallRosterQuery;
@@ -80,24 +82,14 @@ final class OnCallRosterAdminController
                 endsAt: $slot['endsAt'],
                 members: $slot['members'],
             ), $grouped)),
-            'overrides' => $overrides->map(fn (OnCallOverride $override): OnCallOverrideData => new OnCallOverrideData(
-                id: $override->id,
-                startsAt: $override->starts_at->setTimezone($plan->zone)->toIso8601String(),
-                endsAt: $override->ends_at->setTimezone($plan->zone)->toIso8601String(),
-                member: $override->user_id === null ? null : $member($override->user_id),
-                note: $override->note,
-                active: $override->starts_at->lte($now),
-            ))->values()->all(),
-            'onCall' => [
-                'members' => array_map($member, $onCall),
-                'overridden' => $plan->overriddenAt($now),
-                'asOf' => $now->setTimezone($plan->zone)->toIso8601String(),
-            ],
-            'gaps' => array_map(fn (array $gap): array => [
-                'startsAt' => $gap[0]->setTimezone($plan->zone)->toIso8601String(),
-                'endsAt' => $gap[1]->setTimezone($plan->zone)->toIso8601String(),
-            ], array_slice($gaps, 0, self::GAP_LIMIT)),
-            'limits' => ['maxSlots' => SaveOnCallPattern::MAX_SLOTS, 'maxPeople' => SaveOnCallPattern::MAX_PEOPLE],
+            'overrides' => OnCallOverrideData::ofOverrides($overrides, $plan->zone, $now, $member),
+            'onCall' => new OnCallStatusData(
+                array_map($member, $onCall),
+                $plan->overriddenAt($now),
+                $now->setTimezone($plan->zone)->toIso8601String(),
+            ),
+            'gaps' => OnCallGapData::ofGaps(array_slice($gaps, 0, self::GAP_LIMIT), $plan->zone),
+            'limits' => new OnCallLimitsData(SaveOnCallPattern::MAX_SLOTS, SaveOnCallPattern::MAX_PEOPLE),
         ]);
     }
 

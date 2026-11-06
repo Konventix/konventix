@@ -8,9 +8,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Compliance\Data\PolicyPublicData;
+use Konventix\Compliance\Data\RequiredPolicyVersionData;
 use Konventix\Compliance\Http\Middleware\EnsureContractConsent;
 use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
-use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Queries\PublicPolicyVersionsQuery;
 use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Compliance\Support\PolicyLookup;
@@ -64,19 +65,7 @@ final class PolicyController
         abort_if($version === null, 404);
 
         return Inertia::render('policies/Show', array_filter([
-            'policy' => [
-                'name' => $policy->name,
-                'slug' => $policy->slug,
-                // Which of the two texts this is. The page says so out loud:
-                // "published by the operator" is a different statement from
-                // "published by this brand", and a visitor comparing two
-                // brands' terms deserves to know which one they are reading.
-                'scope' => $policy->isOperatorWide() ? 'operator' : 'brand',
-                'version' => $version->version,
-                'effectiveAt' => $version->effective_at?->toIso8601String(),
-                'requiresConsent' => $version->requires_consent,
-                'html' => $markdown->toHtml($version->content),
-            ],
+            'policy' => PolicyPublicData::ofVersion($policy, $version, $markdown),
             // The privacy page lists what the site actually sets, straight
             // from the registry (#11); no other policy carries the key.
             'cookieDeclarations' => $slug === 'privacy' ? $cookies->grouped() : null,
@@ -131,14 +120,7 @@ final class PolicyController
             // records. Root-relative — a brand answers on several domains
             // (ADR-0001).
             'notNowUrl' => '/',
-            'versions' => $versions->map(fn (PolicyVersion $version): array => [
-                'id' => $version->getKey(),
-                'name' => $version->policy->name,
-                'slug' => $version->policy->slug,
-                'version' => $version->version,
-                'effectiveAt' => $version->effective_at?->toIso8601String(),
-                'html' => $markdown->toHtml($version->content),
-            ])->all(),
+            'versions' => RequiredPolicyVersionData::ofVersions($versions, $markdown),
         ]);
     }
 }

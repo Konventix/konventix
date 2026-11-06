@@ -10,8 +10,8 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Messaging\Actions\UpdateNotificationPreferences;
+use Konventix\Messaging\Data\NotificationTopicData;
 use Konventix\Messaging\Enums\Channel;
-use Konventix\Messaging\Models\NotificationPreference;
 use Konventix\Messaging\Queries\NotificationPreferencesQuery;
 use Konventix\Messaging\Topics\Topic;
 use Konventix\Messaging\Topics\VisibleTopics;
@@ -53,33 +53,7 @@ class NotificationPreferencesController
             // browser needs it to subscribe this device; null hides the
             // push section entirely.
             'vapidPublicKey' => config('services.webpush.public_key'),
-            'topics' => collect($topics->for($recipientId))
-                ->map(fn (Topic $topic): array => [
-                    'key' => $topic->key,
-                    'label' => __($topic->label),
-                    'suppressible' => $topic->suppressible,
-                    'channels' => [
-                        ...array_map(
-                            fn (Channel $channel): array => [
-                                'channel' => $channel->value,
-                                'enabled' => ! $disabled->get($topic->key)
-                                    ?->contains(fn (NotificationPreference $p): bool => $p->channel === $channel),
-                            ],
-                            $topic->defaultChannels,
-                        ),
-                        // An opt-in channel is on only where the person said so.
-                        ...array_map(
-                            fn (Channel $channel): array => [
-                                'channel' => $channel->value,
-                                'enabled' => (bool) $enabled->get($topic->key)
-                                    ?->contains(fn (NotificationPreference $p): bool => $p->channel === $channel),
-                            ],
-                            $topic->optInChannels,
-                        ),
-                    ],
-                ])
-                ->values()
-                ->all(),
+            'topics' => NotificationTopicData::ofTopics($topics->for($recipientId), $disabled->all(), $enabled->all()),
         ]);
     }
 

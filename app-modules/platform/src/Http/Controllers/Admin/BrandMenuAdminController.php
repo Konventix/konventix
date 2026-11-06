@@ -12,8 +12,8 @@ use Konventix\Platform\Actions\UpdateBrandMenu;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\BrandMenuData;
 use Konventix\Platform\Data\BrandMenuItemData;
+use Konventix\Platform\Data\BrandOptionData;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Navigation\BrandMenuReader;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -47,17 +47,12 @@ class BrandMenuAdminController
         $brand = $brandId === null ? null : $brands->firstWhere('id', $brandId);
 
         return Inertia::render('admin/pages/Menu', [
-            'brands' => $brands->map(fn (Brand $candidate): array => [
-                'id' => $candidate->getKey(),
-                'name' => $candidate->name,
-            ])->all(),
+            'brands' => BrandOptionData::ofModels($brands),
             'brand' => $brand === null ? null : ['id' => $brand->getKey(), 'name' => $brand->name],
-            'items' => $brand === null ? null : $items
+            'items' => $brand === null ? null : BrandMenuItemData::ofModels($items
                 ->forBrand($brand->getKey())
                 ->inDisplayOrder()
-                ->get()
-                ->map(fn (BrandMenuItem $item): BrandMenuItemData => BrandMenuItemData::ofModel($item))
-                ->all(),
+                ->get()),
             'pages' => $brand === null ? [] : $pages->pagesOf($brand->getKey()),
         ]);
     }

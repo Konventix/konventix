@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Data;
 
+use Konventix\Platform\Data\Concerns\OfModels;
 use Konventix\Platform\Enums\FooterLinkKind;
 use Konventix\Platform\Links\LinkTarget;
 use Konventix\Platform\Models\FooterLink;
@@ -18,6 +19,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 class FooterLinkData extends Data
 {
+    use OfModels;
+
     public function __construct(
         public string $label,
         public FooterLinkKind $kind,

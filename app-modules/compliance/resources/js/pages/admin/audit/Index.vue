@@ -15,8 +15,9 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -30,35 +31,10 @@ import { index as auditIndex } from '@/routes/admin/audit';
  *
  * Read-only: there is no write endpoint to call.
  */
-type AuditRow = {
-    id: string;
-    action: string;
-    actorUserId: string | null;
-    actorName: string | null;
-    actorUsername: string | null;
-    onBehalfOfName: string | null;
-    subjectName: string | null;
-    actorType: 'user' | 'api_token' | 'system';
-    actorId: string | null;
-    onBehalfOfUserId: string | null;
-    subjectId: string | null;
-    brandName: string | null;
-    context: Record<string, unknown>;
-    occurredAt: string;
-};
-
-interface PaginatedEntries {
-    data: AuditRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type AuditRow = Konventix.Compliance.Data.AuditLogRowData;
 
 const props = defineProps<{
-    entries: PaginatedEntries;
+    entries: Paginated<AuditRow>;
     actions: string[];
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null };

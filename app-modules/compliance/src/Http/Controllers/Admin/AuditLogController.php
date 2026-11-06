@@ -7,6 +7,7 @@ namespace Konventix\Compliance\Http\Controllers\Admin;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Compliance\Data\AuditLogRowData;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Compliance\Queries\AuditLogQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -81,25 +82,7 @@ class AuditLogController
         );
 
         return Inertia::render('admin/audit/Index', [
-            'entries' => $entries->through(fn (AuditLogEntry $entry): array => [
-                'id' => $entry->getKey(),
-                'action' => $entry->action,
-                'actorUserId' => $entry->actor_user_id,
-                'actorName' => $people[$entry->actor_user_id ?? '']['name'] ?? null,
-                'actorUsername' => $people[$entry->actor_user_id ?? '']['username'] ?? null,
-                'onBehalfOfName' => $people[$entry->on_behalf_of_user_id ?? '']['name'] ?? null,
-                'subjectName' => $people[$entry->subject_id ?? '']['name'] ?? null,
-                'actorType' => $entry->actor_type,
-                'actorId' => $entry->actor_id,
-                'onBehalfOfUserId' => $entry->on_behalf_of_user_id,
-                'subjectId' => $entry->subject_id,
-                'brandName' => $entry->brand_id === null ? null : ($brandNames[$entry->brand_id] ?? $entry->brand_id),
-                'context' => $entry->context ?? [],
-                // An ISO instant (#238): the trail is read by operators in
-                // more than one zone, and the page formats it in the
-                // reader's own through `formatDateTime()`.
-                'occurredAt' => $entry->occurred_at->toIso8601String(),
-            ]),
+            'entries' => $entries->through(fn (AuditLogEntry $entry): array => AuditLogRowData::ofEntry($entry, $people, $brandNames)->toArray()),
             // The actions actually present, so the filter offers what the
             // trail contains rather than a catalogue nobody maintains.
             'actions' => $dispatcher->query(AuditLogQuery::class)

@@ -22,7 +22,11 @@ use Konventix\Identity\Data\AccountMergeReportData;
 use Konventix\Identity\Data\AdminUpdateUserData;
 use Konventix\Identity\Data\ConsoleOidcIdentityData;
 use Konventix\Identity\Data\MergeUserAccountData;
-use Konventix\Identity\Models\BrandMembership;
+use Konventix\Identity\Data\UserEditData;
+use Konventix\Identity\Data\UserMembershipLineData;
+use Konventix\Identity\Data\UserMergedAccountData;
+use Konventix\Identity\Data\UserRoleLineData;
+use Konventix\Identity\Data\UserRowData;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Profile\UndeliverableReason;
 use Konventix\Identity\Queries\AccountsInScopeQuery;
@@ -83,6 +87,7 @@ class UserAdminController
         // them (#370): the hits pass the same tie test as the merge they feed.
         $inScope = $dispatcher->query(MergeCandidatesQuery::class, array_column($hits, 'id'))
             ->pluck('id')
+            // map-ok: ids for an in_array test below, not a response
             ->map(fn (mixed $id): string => (string) $id)
             ->all();
 
@@ -116,19 +121,12 @@ class UserAdminController
             ->withQueryString();
 
         $membershipCounts = $reader->membershipCounts(
+            // map-ok: ids handed to the reader's count query, not a response
             $users->getCollection()->pluck('id')->map(fn (mixed $id): string => (string) $id)->all(),
         );
 
         return Inertia::render('admin/users/Index', [
-            'users' => $users->through(fn (User $user): array => [
-                'id' => $user->getKey(),
-                'name' => $user->name,
-                'email' => $user->email,
-                'state' => $user->state->value,
-                'verified' => $user->hasVerifiedEmail(),
-                'undeliverable' => $user->isEmailUndeliverable(),
-                'brandCount' => $membershipCounts[(string) $user->getKey()] ?? 0,
-            ]),
+            'users' => $users->through(fn (User $user): array => UserRowData::ofUser($user, $membershipCounts[(string) $user->getKey()] ?? 0)->toArray()),
             'brands' => $this->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand, 'undeliverable' => $filters['undeliverable']]),
         ]);
@@ -143,44 +141,10 @@ class UserAdminController
         $actor = Actor::fromPrincipal($request->user());
 
         return Inertia::render('admin/users/Edit', [
-            'user' => [
-                'id' => $account->getKey(),
-                'name' => $account->name,
-                'email' => $account->email,
-                'locale' => $account->locale,
-                'timezone' => $account->timezone,
-                'state' => $account->state->value,
-                'verified' => $account->hasVerifiedEmail(),
-                'emailUndeliverableAt' => $account->email_undeliverable_at?->toIso8601String(),
-                'emailUndeliverableReason' => $account->email_undeliverable_reason,
-                'twoFactor' => $account->two_factor_confirmed_at !== null,
-                'createdAt' => $account->created_at?->toDateString(),
-                'mergedInto' => $mergedInto === null ? null : [
-                    'id' => $mergedInto->getKey(),
-                    'email' => $mergedInto->email,
-                ],
-            ],
-            'mergedAccounts' => $reader->mergedAccounts($account)
-                ->map(fn (User $merged): array => [
-                    'id' => $merged->getKey(),
-                    'email' => $merged->email,
-                    // Best available marker: merging is the last write a
-                    // closed account's row gets under ordinary operation.
-                    'mergedAt' => $merged->updated_at?->toIso8601String(),
-                ])
-                ->values()
-                ->all(),
-            'memberships' => $reader->memberships($account)
-                ->map(fn (BrandMembership $membership): array => [
-                    'brand' => $brandNames[$membership->brand_id] ?? $membership->brand_id,
-                    'firstSeenAt' => $membership->first_seen_at->toDateString(),
-                ])
-                ->values()
-                ->all(),
-            'roles' => array_map(fn (array $role): array => [
-                'name' => $role['name'],
-                'brand' => $brandNames[$role['brandId']] ?? $role['brandId'],
-            ], $reader->roles($account, $scope)),
+            'user' => UserEditData::ofUser($account, $mergedInto),
+            'mergedAccounts' => UserMergedAccountData::ofModels($reader->mergedAccounts($account)),
+            'memberships' => UserMembershipLineData::ofMemberships($reader->memberships($account), $brandNames),
+            'roles' => UserRoleLineData::ofRoles($reader->roles($account, $scope), $brandNames),
             // #285: the preview the operator asked for, and after a merge
             // what moved — one request each, read from the session flash.
             'canMerge' => $actor->can(MergeUserAccounts::capability()),

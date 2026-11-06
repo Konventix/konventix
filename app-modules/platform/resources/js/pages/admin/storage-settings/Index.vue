@@ -20,17 +20,8 @@ import { edit as editStorageSettings } from '@/routes/admin/storage-settings';
  * brand without settings uses the deployment's media disk — the normal case,
  * shown as such rather than as something missing.
  */
-type BrandRow = {
-    id: string;
-    name: string;
-    bucket: string | null;
-    publicDirect: boolean;
-    diskForNewUploads: string;
-    itemsInOwnBucket: number;
-};
-
 defineProps<{
-    brands: BrandRow[];
+    brands: Konventix.Platform.Data.StorageBrandRowData[];
     deploymentDisk: string;
     /** The console selection: its row comes first and is marked (D-SEL-01). */
     selectedBrandId: string | null;

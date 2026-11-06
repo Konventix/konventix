@@ -32,6 +32,17 @@ declare namespace Konventix {
                 slug: string;
                 hosts: string[];
             };
+            export type BrandEditData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly currency: string;
+                readonly hosts: string[];
+                readonly logoMediaId: string | null;
+                readonly logoDarkMediaId: string | null;
+                readonly faviconMediaId: string | null;
+                readonly locale: string | null;
+            };
             export type BrandFeatureData = {
                 name: string;
                 label: string;
@@ -73,6 +84,24 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly published: boolean;
                 readonly visibility: Konventix.Platform.Enums.PageVisibility;
+            };
+            export type BrandModuleData = {
+                readonly module: string;
+                readonly active: boolean;
+            };
+            export type BrandOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
+            export type BrandRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly hosts: string[];
+            };
+            export type BrandSettingsCardData = {
+                readonly component: string;
+                readonly props: Record<string, any>;
             };
             export type BrandStorageSettingsData = {
                 useOwnStorage: boolean;
@@ -322,6 +351,33 @@ declare namespace Konventix {
                 readonly label: string;
                 readonly connected: boolean;
             };
+            export type PermissionGroupData = {
+                readonly module: string;
+                readonly permissions: string[];
+            };
+            export type RoleDetailData = {
+                readonly id: string;
+                readonly name: string;
+                readonly displayName: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly defaultKey: string | null;
+                readonly customized: boolean;
+            };
+            export type RoleMemberData = {
+                readonly id: string;
+                readonly name: string | null;
+                readonly email: string | null;
+            };
+            export type RoleRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly displayName: string;
+                readonly permissions: string[];
+                readonly members: Konventix.Platform.Data.RoleMemberData[];
+                readonly defaultKey: string | null;
+                readonly customized: boolean;
+            };
             export type SearchGroupData = {
                 readonly type: string;
                 readonly label: string;
@@ -347,6 +403,11 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly slug: string;
                 readonly url: string;
+            };
+            export type SlotContributionData = {
+                readonly module: string;
+                readonly component: string;
+                readonly props: Record<string, any>;
             };
             export type SlotEntryData = {
                 readonly module: string;
@@ -388,6 +449,26 @@ declare namespace Konventix {
                 readonly brandName: string;
                 readonly published: boolean;
                 readonly updatedAt: string | null;
+            };
+            export type StorageBrandRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly bucket: string | null;
+                readonly publicDirect: boolean;
+                readonly diskForNewUploads: string;
+                readonly itemsInOwnBucket: number;
+            };
+            export type StorageSettingsViewData = {
+                readonly useOwnStorage: boolean;
+                readonly bucket: string | null;
+                readonly region: string | null;
+                readonly endpoint: string | null;
+                readonly prefix: string | null;
+                readonly usePathStyleEndpoint: boolean;
+                readonly publicDirect: boolean;
+                readonly url: string | null;
+                readonly accessKeyId: string | null;
+                readonly hasSecretAccessKey: boolean;
             };
             export type TargetOptionData = {
                 readonly kind: string;

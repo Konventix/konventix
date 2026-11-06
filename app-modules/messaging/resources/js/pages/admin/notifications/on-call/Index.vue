@@ -49,20 +49,14 @@ import type { SlotDraft } from '../../../../components/notices/onCallRoster';
  * stage with the "on call" target reads this plan when it fires; a gap makes
  * the stage reach nobody and the next stage follow at once.
  */
-type Props = {
+const props = defineProps<{
     zone: string;
     slots: Konventix.Messaging.Data.OnCallSlotData[];
     overrides: Konventix.Messaging.Data.OnCallOverrideData[];
-    onCall: {
-        members: Konventix.Messaging.Data.ChainMemberData[];
-        overridden: boolean;
-        asOf: string;
-    };
-    gaps: { startsAt: string; endsAt: string }[];
-    limits: { maxSlots: number; maxPeople: number };
-};
-
-const props = defineProps<Props>();
+    onCall: Konventix.Messaging.Data.OnCallStatusData;
+    gaps: Konventix.Messaging.Data.OnCallGapData[];
+    limits: Konventix.Messaging.Data.OnCallLimitsData;
+}>();
 const ask = useConfirm();
 
 const info = reactive<MemberInfoMap>({});

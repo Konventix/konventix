@@ -6,6 +6,7 @@ namespace Konventix\Messaging\Data;
 
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Models\MessageRecord;
+use Konventix\Platform\Data\Concerns\OfModels;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -17,6 +18,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class MessageResendRowData extends Data
 {
+    use OfModels;
+
     public function __construct(
         public readonly string $id,
         public readonly string $queuedAt,

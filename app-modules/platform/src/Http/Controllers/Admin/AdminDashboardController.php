@@ -15,6 +15,7 @@ use Konventix\Platform\Dashboard\DashboardSelection;
 use Konventix\Platform\Data\AttentionItemData;
 use Konventix\Platform\Data\DashboardCardData;
 use Konventix\Platform\Data\DashboardPeriodData;
+use Konventix\Platform\Data\SlotContributionData;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -67,13 +68,7 @@ class AdminDashboardController
             // The operator zone (and its system links) is an operator user's,
             // with or without an operator card they may read.
             'operatorUser' => $scope->isOperatorUser(),
-            'slots' => $this->slots->for('admin.dashboard', ['user' => $user])
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
+            'slots' => SlotContributionData::ofEntries($this->slots->for('admin.dashboard', ['user' => $user])),
             'period' => DashboardPeriodData::ofPeriod(DashboardPeriod::fromRequest($request, $selection->timezone())),
             'cards' => DashboardCardData::listOf($this->cards->visibleFor($brandIds)),
             'attentionOffered' => $attentionOffered,

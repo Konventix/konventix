@@ -20,8 +20,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -40,47 +41,13 @@ import CheckoutLegalTextGapNotice from '../../../components/CheckoutLegalTextGap
  * "published": a policy with versions but nothing published binds nobody,
  * and a required one that is published is in front of every user.
  */
-type PolicyRow = {
-    id: string;
-    name: string;
-    slug: string;
-    /** 'operator' when every brand inherits this text (GitLab #76). */
-    scope: 'operator' | 'brand';
-    /** An operator-wide text a brand user reads but may not change (#370). */
-    inherited: boolean;
-    brandName: string;
-    /** Brands that override this operator text with one of their own. */
-    shadowedByBrands: number;
-    /** Whether this brand row is such an override. */
-    shadowsOperator: boolean;
-    /**
-     * ADR-0066 D-CPL-04: whether this text is bound to anything. Unbound —
-     * the default and the case for every text that existed before bindings
-     * did — means it applies everywhere the brand sells, so only the
-     * exception is marked.
-     */
-    bound: boolean;
-    versions: number;
-    publishedVersion: string | null;
-    requiresConsent: boolean;
-    effectiveAt: string | null;
-};
-
-interface PaginatedPolicies {
-    data: PolicyRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type PolicyRow = Konventix.Compliance.Data.PolicyRowData;
 
 type CheckoutRole = Konventix.Compliance.Data.CheckoutLegalTextRoleData;
 type CheckoutGap = Konventix.Compliance.Data.CheckoutLegalTextGapData;
 
 const props = defineProps<{
-    policies: PaginatedPolicies;
+    policies: Paginated<PolicyRow>;
     brands: { id: string; name: string }[];
     /** False for a brand user: the operator-wide scope is not theirs to write (#370). */
     canManageOperatorWide: boolean;

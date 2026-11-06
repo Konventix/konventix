@@ -14,6 +14,9 @@ use Konventix\Platform\Actions\CreateRole;
 use Konventix\Platform\Actions\RevokeRoleFromUser;
 use Konventix\Platform\Actions\UpdateRole;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Data\PermissionGroupData;
+use Konventix\Platform\Data\RoleDetailData;
+use Konventix\Platform\Data\RoleRowData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -61,46 +64,28 @@ class RoleAssignmentController
             ? $requested
             : ($selection->brandId() ?? ($brands[0]['id'] ?? null));
 
-        $memberIds = [];
-
         $roles = $brandId === null ? collect() : $dispatcher->query(RolesQuery::class, $brandId)
             ->with('permissions')
             ->orderBy('name')
-            ->get()
-            ->map(function (Role $role) use ($reader, &$memberIds): array {
-                $members = $reader->memberIds($role);
+            ->get();
 
-                array_push($memberIds, ...$members);
+        $memberIdsByRole = [];
 
-                return [
-                    'id' => $role->getKey(),
-                    'name' => $role->name,
-                    'displayName' => $role->displayName(),
-                    'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
-                    'members' => $members,
-                    'defaultKey' => $role->default_key,
-                    'customized' => $role->customized_at !== null,
-                ];
-            });
+        foreach ($roles as $role) {
+            $memberIdsByRole[(string) $role->getKey()] = $reader->memberIds($role);
+        }
 
         // One directory call for the whole page. A member whose account no
         // longer exists keeps the ULID and gets no name.
         $names = $directory->namesFor(
-            array_values(array_unique($memberIds)),
+            array_values(array_unique(array_merge([], ...array_values($memberIdsByRole)))),
             $scope->allBrandsAllowed() ? null : $scope->brandIds(),
         );
 
         return Inertia::render('admin/roles/Index', [
             'brands' => $brands,
             'selectedBrandId' => $brandId,
-            'roles' => $roles->map(fn (array $role): array => [
-                ...$role,
-                'members' => array_map(fn (string $id): array => [
-                    'id' => $id,
-                    'name' => ($names[$id]['name'] ?? '') !== '' ? $names[$id]['name'] : null,
-                    'email' => $names[$id]['email'] ?? null,
-                ], $role['members']),
-            ])->all(),
+            'roles' => RoleRowData::ofRoles($roles, $memberIdsByRole, $names),
         ]);
     }
 
@@ -157,25 +142,11 @@ class RoleAssignmentController
         $operatorScope = $brandId === $scope->operatorId();
 
         return Inertia::render('admin/roles/Edit', [
-            'role' => [
-                'id' => $role->getKey(),
-                'name' => $role->name,
-                'displayName' => $role->displayName(),
-                'brandId' => $brandId,
-                'brandName' => $operatorScope ? __('Operator') : ($scope->brandNames()[$brandId] ?? $brandId),
-                'defaultKey' => $role->default_key,
-                'customized' => $role->customized_at !== null,
-            ],
+            'role' => RoleDetailData::ofRole($role, $brandId, $operatorScope ? __('Operator') : ($scope->brandNames()[$brandId] ?? $brandId)),
             'granted' => $role->permissions->pluck('name')->sort()->values()->all(),
             'operatorScope' => $operatorScope,
             'consoleEntry' => Permission::AccessAdmin->value,
-            'catalog' => collect($catalog->grouped(brandRoles: ! $operatorScope))
-                ->map(fn (array $permissions, string $module): array => [
-                    'module' => $module,
-                    'permissions' => $permissions,
-                ])
-                ->values()
-                ->all(),
+            'catalog' => PermissionGroupData::ofGrouped($catalog->grouped(brandRoles: ! $operatorScope)),
         ]);
     }
 

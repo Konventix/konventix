@@ -18,7 +18,6 @@ use Konventix\Faq\Data\FaqCategoryRowData;
 use Konventix\Faq\Data\FaqEntryRowData;
 use Konventix\Faq\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\Faq\Models\FaqCategory;
-use Konventix\Faq\Models\FaqEntry;
 use Konventix\Faq\Providers\FaqServiceProvider;
 use Konventix\Faq\Queries\FaqCategoriesQuery;
 use Konventix\Faq\Queries\FaqEntriesQuery;
@@ -60,7 +59,7 @@ final class FaqAdminController
         return Inertia::render('admin/faq/Index', [
             'brand' => ['id' => $brandId, 'name' => app(ConsoleScope::class)->brandNames()[$brandId] ?? '—'],
             'brands' => array_values(array_filter(app(ConsoleScope::class)->brandOptions(), fn (array $brand): bool => in_array($brand['id'], $brandIds, true))),
-            'categories' => $categories->map(static fn (FaqCategory $category): array => FaqCategoryRowData::ofModel($category)->toArray())->all(),
+            'categories' => FaqCategoryRowData::ofModels($categories),
         ]);
     }
 
@@ -107,7 +106,7 @@ final class FaqAdminController
         return Inertia::render('admin/faq/CategoryEdit', [
             'brand' => $this->brandProp($model->brand_id),
             'category' => FaqCategoryEditData::ofModel($model)->toArray(),
-            'entries' => $entries->map(static fn (FaqEntry $entry): array => FaqEntryRowData::ofModel($entry)->toArray())->all(),
+            'entries' => FaqEntryRowData::ofModels($entries),
         ]);
     }
 

@@ -18,7 +18,7 @@ import {
 } from '@/routes/admin/messages/templates';
 
 type TemplateEdit = Konventix.Messaging.Data.TemplateEditData;
-type LocaleText = { subject: string; body: string };
+type LocaleText = Konventix.Messaging.Data.TemplateEditData['defaults'][string];
 
 const props = defineProps<{ template: TemplateEdit }>();
 

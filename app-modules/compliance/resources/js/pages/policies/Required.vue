@@ -36,14 +36,7 @@ import { show as showPolicy } from '@/routes/policies';
  * `v-html` on the rendered text: see `policies/Show.vue` for why that is
  * safe here.
  */
-type PolicyVersionRow = {
-    id: string;
-    name: string;
-    slug: string;
-    version: string;
-    effectiveAt: string | null;
-    html: string;
-};
+type PolicyVersionRow = Konventix.Compliance.Data.RequiredPolicyVersionData;
 
 const props = withDefaults(
     defineProps<{

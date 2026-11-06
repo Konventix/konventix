@@ -5,6 +5,7 @@ import { trans } from 'laravel-vue-i18n';
 import { nextTick, ref, watch } from 'vue';
 import NoticeAcknowledgement from '@/components/notices/NoticeAcknowledgement.vue';
 import { Button } from '@/components/ui/button';
+import type { Paginated } from '@/composables/useDataTable';
 import { formatDateTime } from '@/lib/datetime';
 import { edit as notificationSettings } from '@/routes/notification-preferences';
 import {
@@ -29,17 +30,8 @@ import { useInboxRevision } from '../../components/useNotificationInbox';
  */
 type Notification = Konventix.Messaging.Data.NotificationData;
 
-type PaginatedNotifications = {
-    data: Notification[];
-    current_page: number;
-    last_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-};
-
 const props = defineProps<{
-    notifications: PaginatedNotifications;
+    notifications: Paginated<Notification>;
     view: 'inbox' | 'archive';
     unread: number;
     archived: number;

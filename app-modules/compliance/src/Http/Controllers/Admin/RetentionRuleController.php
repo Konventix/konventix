@@ -10,6 +10,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Actions\CreateRetentionRule;
 use Konventix\Compliance\Actions\UpdateRetentionRule;
+use Konventix\Compliance\Data\RetentionCategoryOptionData;
+use Konventix\Compliance\Data\RetentionRuleRowData;
 use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Models\RetentionRule;
 use Konventix\Compliance\Queries\RetentionClocksQuery;
@@ -53,28 +55,9 @@ class RetentionRuleController
             // ones (read-only for them), never a sibling brand's (#163).
             // RetentionRule is not BelongsToBrand — a null brand is the
             // operator-wide rule — so the scope is stated here.
-            'rules' => $dispatcher->query(RetentionRulesQuery::class, $brand)
+            'rules' => RetentionRuleRowData::ofRules($dispatcher->query(RetentionRulesQuery::class, $brand)
                 ->orderBy('data_category')
-                ->get()
-                ->map(fn (RetentionRule $rule): array => [
-                    'id' => $rule->getKey(),
-                    'dataCategory' => $rule->data_category,
-                    'retentionMonths' => $rule->retention_months,
-                    'clockStart' => $rule->clock_start->value,
-                    'description' => $rule->description,
-                    'active' => $rule->active,
-                    // Null brand is the operator-wide rule, not a missing one.
-                    'brandName' => $rule->brand_id === null
-                        ? null
-                        : ($brandNames[$rule->brand_id] ?? $rule->brand_id),
-                    'brandId' => $rule->brand_id,
-                    // What the next sweep would use. Only meaningful for
-                    // record-age rules; an event-scoped one has a cutoff per
-                    // event, shown as the clock count instead.
-                    'currentCutoff' => $rule->clock_start === RetentionClockStart::RecordAge
-                        ? now()->subMonths($rule->retention_months)->toDateString()
-                        : null,
-                ])->all(),
+                ->get(), $brandNames),
             'brands' => $this->brandOptions(),
             // Operator-wide rules are an operator user's to write (#370).
             'canManageOperatorWide' => $scope->allBrandsAllowed(),
@@ -82,10 +65,7 @@ class RetentionRuleController
             'clockStarts' => array_column(RetentionClockStart::cases(), 'value'),
             // #698: only the categories a module discharges; the clock is the
             // one its listener acts on.
-            'categories' => collect(app(RetentionCategoryRegistry::class)->all())
-                ->map(fn (RetentionClockStart $clock, string $category): array => ['value' => $category, 'clockStart' => $clock->value])
-                ->values()
-                ->all(),
+            'categories' => RetentionCategoryOptionData::ofRegistry(app(RetentionCategoryRegistry::class)->all()),
             // How many events have concluded and are therefore counting.
             'clocks' => $dispatcher->query(RetentionClocksQuery::class)->count(),
         ]);

@@ -31,11 +31,7 @@ import {
  * its handler after this request opened shows up as missing rather than
  * silently absent — re-dispatch is what fixes that.
  */
-type ResponseRow = {
-    module: string;
-    state: Konventix.Compliance.Enums.ModuleResponseState;
-    respondedAt: string | null;
-};
+type ResponseRow = Konventix.Compliance.Data.SubjectRequestResponseRowData;
 
 const props = defineProps<{
     request: {

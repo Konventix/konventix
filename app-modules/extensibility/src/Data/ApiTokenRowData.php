@@ -41,6 +41,22 @@ final class ApiTokenRowData extends Data
         public readonly string $status,
     ) {}
 
+    /**
+     * @param  iterable<ApiToken>  $tokens
+     * @param  array<string, int>  $used  cents used in the money window, by token id
+     * @return list<self>
+     */
+    public static function ofTokens(iterable $tokens, array $used): array
+    {
+        $rows = [];
+
+        foreach ($tokens as $token) {
+            $rows[] = self::ofModel($token, $used[(string) $token->getKey()] ?? 0);
+        }
+
+        return $rows;
+    }
+
     public static function ofModel(ApiToken $token, int $moneyUsedCents = 0): self
     {
         // Read the pivot directly: the spatie relation is filtered by the

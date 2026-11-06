@@ -15,7 +15,11 @@ use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandConsoleReader;
 use Konventix\Platform\Data\BrandData;
+use Konventix\Platform\Data\BrandEditData;
 use Konventix\Platform\Data\BrandFeatureData;
+use Konventix\Platform\Data\BrandModuleData;
+use Konventix\Platform\Data\BrandRowData;
+use Konventix\Platform\Data\BrandSettingsCardData;
 use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
@@ -63,12 +67,7 @@ class BrandAdminController
             ->withQueryString();
 
         return Inertia::render('admin/brands/Index', [
-            'brands' => $brands->through(fn (Brand $brand): array => [
-                'id' => $brand->getKey(),
-                'name' => $brand->name,
-                'slug' => $brand->slug,
-                'hosts' => $brand->domains->pluck('host')->all(),
-            ]),
+            'brands' => $brands->through(fn (Brand $brand): array => BrandRowData::ofModel($brand)->toArray()),
             'filters' => $this->currentFilters($request, $sort, $perPage),
         ]);
     }
@@ -89,28 +88,13 @@ class BrandAdminController
         $gateable = collect($gate->gateableModuleNames())->sort()->values();
 
         return Inertia::render('admin/brands/Edit', [
-            'brand' => [
-                'id' => $brand->getKey(),
-                'name' => $brand->name,
-                'slug' => $brand->slug,
-                'currency' => $brand->currency,
-                'hosts' => $brand->domains()->orderByDesc('is_primary')->pluck('host')->all(),
-                'logoMediaId' => $brand->logo_media_id,
-                'logoDarkMediaId' => $brand->logo_dark_media_id,
-                'faviconMediaId' => $brand->favicon_media_id,
-                'locale' => $brand->locale,
-            ],
+            'brand' => BrandEditData::ofModel($brand),
             // What the asset pickers choose from (brand-owned library images).
             'media' => $reader->pickableMedia($brand, $library),
             // Per-brand module activation (ADR-0003): gateable modules with
             // their Pennant state for THIS brand; everything else is always
             // on and only listed so the page tells the whole story.
-            'modules' => $gateable
-                ->map(fn (string $module): array => [
-                    'module' => $module,
-                    'active' => Feature::for($brand)->active($gate->featureName($module)),
-                ])
-                ->all(),
+            'modules' => BrandModuleData::ofModules($gateable, $brand, $gate),
             'alwaysOn' => collect($gate->allModuleNames())
                 ->reject(fn (string $module): bool => $gateable->contains($module))
                 ->sort()
@@ -118,16 +102,10 @@ class BrandAdminController
                 ->all(),
             // Per-brand features with no module gate behind them (ADR-0047):
             // Pennant state for THIS brand, same idiom as 'modules' above.
-            'features' => collect($features->all())
-                ->map(fn ($feature): array => BrandFeatureData::ofFeature(
-                    $feature,
-                    active: Feature::for($brand)->active($feature->name),
-                    brand: $brand,
-                )->toArray())
-                ->all(),
+            'features' => BrandFeatureData::ofFeatures($features->all(), $brand),
             // Cards a module adds without a feature behind them; each module
             // decides per viewer whether its card shows (#434).
-            'settingsCards' => $cards->for($brand),
+            'settingsCards' => BrandSettingsCardData::ofCards($cards->for($brand)),
         ]);
     }
 

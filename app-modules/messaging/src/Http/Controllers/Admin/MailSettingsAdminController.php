@@ -20,9 +20,9 @@ use Konventix\Messaging\Branding\BrandMailIdentityResolver;
 use Konventix\Messaging\Data\BounceMailboxFormData;
 use Konventix\Messaging\Data\BounceMailboxTestData;
 use Konventix\Messaging\Data\MailBounceRowData;
+use Konventix\Messaging\Data\MailSettingsBrandRowData;
 use Konventix\Messaging\Data\MailSettingsData;
 use Konventix\Messaging\Models\BrandMailSettings;
-use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Queries\MailBouncesQuery;
 use Konventix\Messaging\Queries\MailSettingsBrandQuery;
 use Konventix\Messaging\Queries\MailSettingsQuery;
@@ -57,24 +57,7 @@ class MailSettingsAdminController
             // D-SEL-01: one record per brand, so the selection preselects (the
             // selected brand's row comes first) instead of filtering.
             'selectedBrandId' => $selection->brandId(),
-            'brands' => $selection->selectedFirst($scope->brands())
-                ->map(function (Brand $brand) use ($settings): array {
-                    /** @var BrandMailSettings|null $row */
-                    $row = $settings->get((string) $brand->getKey());
-
-                    return [
-                        'id' => (string) $brand->getKey(),
-                        'name' => $brand->name,
-                        'fromName' => $row?->from_name,
-                        'fromAddress' => $row?->from_address,
-                        'timezone' => $row?->timezone,
-                        'customTransport' => $row?->transport !== null,
-                        'mailQuotaPerHour' => $row?->mail_quota_per_hour,
-                        'mailQuotaPerDay' => $row?->mail_quota_per_day,
-                    ];
-                })
-                ->values()
-                ->all(),
+            'brands' => MailSettingsBrandRowData::ofBrands($selection->selectedFirst($scope->brands()), $settings),
             'quotaDefaults' => $this->quotaDefaults(),
             // #562 D24: the way to the operator's bounce mailbox, for operator users only.
             'operatorMailbox' => $dispatcher->can(SaveOperatorBounceMailbox::class)
@@ -200,13 +183,11 @@ class MailSettingsAdminController
             return null;
         }
 
-        return array_values($dispatcher->query(MailBouncesQuery::class, [$brandId])
+        return MailBounceRowData::ofModels($dispatcher->query(MailBouncesQuery::class, [$brandId])
             ->where('messaging_mail_bounces.received_at', '>=', now()->subDays(30))
             ->orderByDesc('messaging_mail_bounces.received_at')
             ->limit(50)
-            ->get()
-            ->map(fn (MailBounce $bounce): array => MailBounceRowData::ofModel($bounce)->toArray())
-            ->all());
+            ->get());
     }
 
     /**

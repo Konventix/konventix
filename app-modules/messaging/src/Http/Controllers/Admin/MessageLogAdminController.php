@@ -17,7 +17,6 @@ use Konventix\Messaging\Data\MessageLogRowData;
 use Konventix\Messaging\Data\MessageResendRowData;
 use Konventix\Messaging\Enums\Channel;
 use Konventix\Messaging\Enums\MessageStatus;
-use Konventix\Messaging\Models\MailBounce;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Messaging\Queries\MailBouncesQuery;
 use Konventix\Messaging\Queries\MessageContentQuery;
@@ -121,12 +120,10 @@ class MessageLogAdminController
         // page itself renders.
         $canViewContent = $dispatcher->canQuery(MessageContentQuery::class);
 
-        $resends = array_values($dispatcher->query(MessageQuery::class)
+        $resends = MessageResendRowData::listOfModels($dispatcher->query(MessageQuery::class)
             ->where('resent_from_id', $record->getKey())
             ->orderByDesc('queued_at')
-            ->get()
-            ->map(fn (MessageRecord $resend): MessageResendRowData => MessageResendRowData::ofModel($resend))
-            ->all());
+            ->get());
 
         // The recipient as a person, within the reader's reach (#486); the
         // link only for a reader who may open the users page. The capability
@@ -141,13 +138,11 @@ class MessageLogAdminController
 
         // #562 §8.5: the panel reads under this page's own capability; the
         // diagnostic is server text, not the mail body.
-        $bounces = array_values($dispatcher->query(MailBouncesQuery::class)
+        $bounces = MailBounceRowData::listOfModels($dispatcher->query(MailBouncesQuery::class)
             ->where('messaging_mail_bounces.message_id', $record->getKey())
             ->orderByDesc('messaging_mail_bounces.received_at')
             ->limit(5)
-            ->get()
-            ->map(fn (MailBounce $bounce): MailBounceRowData => MailBounceRowData::ofModel($bounce))
-            ->all());
+            ->get());
 
         return Inertia::render('admin/messages/Show', [
             'message' => MessageLogDetailData::ofModel(

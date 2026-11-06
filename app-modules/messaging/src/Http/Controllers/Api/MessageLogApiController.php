@@ -71,13 +71,11 @@ final class MessageLogApiController
         /** @var MessageRecord $record */
         $record = $dispatcher->query(MessageQuery::class, $message)->where('brand_id', $brand->getKey())->firstOrFail();
 
-        $resends = array_values($dispatcher->query(MessageQuery::class)
+        $resends = MessageResendRowData::listOfModels($dispatcher->query(MessageQuery::class)
             ->where('resent_from_id', $record->getKey())
             ->orderByDesc('queued_at')
             ->limit(50)
-            ->get()
-            ->map(fn (MessageRecord $resend): MessageResendRowData => MessageResendRowData::ofModel($resend))
-            ->all());
+            ->get());
 
         return response()->json(['data' => MessageMetadataData::ofModel($record, $brand->name, $resends)->toArray()]);
     }

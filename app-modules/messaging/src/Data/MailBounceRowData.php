@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Messaging\Data;
 
 use Konventix\Messaging\Models\MailBounce;
+use Konventix\Platform\Data\Concerns\OfModels;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -16,6 +17,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 final class MailBounceRowData extends Data
 {
+    use OfModels;
+
     public function __construct(
         public readonly string $id,
         public readonly string $messageId,
