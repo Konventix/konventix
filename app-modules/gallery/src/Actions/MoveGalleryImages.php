@@ -8,13 +8,16 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Gallery\Enums\Permission;
+use Konventix\Gallery\Events\GalleryActionRecorded;
 use Konventix\Gallery\Exceptions\GalleryRefused;
 use Konventix\Gallery\Jobs\RekeyGalleryMedia;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\ProtectedMedia;
 
 /**
@@ -27,7 +30,7 @@ use Konventix\Platform\Media\ProtectedMedia;
  * queued after commit, moves them to fresh keys in bounded slices. Nothing
  * is re-keyed inside the web request, however many images move.
  */
-final class MoveGalleryImages implements AuthorizesRows, AuthorizingAction
+final class MoveGalleryImages implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -83,6 +86,8 @@ final class MoveGalleryImages implements AuthorizesRows, AuthorizingAction
             } elseif (! $fromPublic) {
                 $this->media->release($mediaIds);
             }
+
+            AfterCommit::dispatch(new GalleryActionRecorded('gallery.images-moved', $from->id, $from->brand_id, ['target' => $to->id, 'images' => count($mediaIds)]));
         });
 
         if ($rekeyIds !== []) {

@@ -31,6 +31,10 @@ declare namespace Konventix {
                 readonly eventUrl: string | null;
                 readonly imageCount: number;
             };
+            export type GalleryImageCaptionInput = {
+                readonly caption: string | null;
+                readonly altText: string | null;
+            };
             export type GalleryImageData = {
                 readonly id: string;
                 readonly thumbUrl: string;
@@ -39,6 +43,13 @@ declare namespace Konventix {
                 readonly caption: string | null;
                 readonly likeCount: number;
                 readonly position: number;
+            };
+            export type GalleryImageIdsInput = {
+                readonly imageIds: string[];
+            };
+            export type GalleryImageMoveInput = {
+                readonly targetGalleryId: string;
+                readonly imageIds: string[];
             };
             export type GalleryImagePageData = {
                 readonly images: Konventix.Gallery.Data.GalleryImageData[];

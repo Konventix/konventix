@@ -1451,7 +1451,8 @@ it('keeps the gallery module to Platform and other modules\' events', function (
         foreach ($file['imports'] as $import) {
             $segments = explode('\\', $import);
 
-            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events') {
+            // Compliance's audit contract is the sanctioned door for the audit event (ADR-0004 exceptions, #685).
+            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events' && ! str_starts_with($import, 'Konventix\\Compliance\\Audit\\')) {
                 $violations[] = "{$file['path']} imports {$import}";
             }
         }

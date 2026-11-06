@@ -10,15 +10,18 @@ use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Gallery\Actions\Concerns\WritesGalleryInput;
 use Konventix\Gallery\Data\GalleryInput;
 use Konventix\Gallery\Enums\Permission;
+use Konventix\Gallery\Events\GalleryActionRecorded;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * A new gallery starts as a draft (D-GAL-01); publishing is its own step.
  */
-final class CreateGallery implements AuthorizesRows, AuthorizingAction
+final class CreateGallery implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use WritesGalleryInput;
@@ -35,6 +38,12 @@ final class CreateGallery implements AuthorizesRows, AuthorizingAction
 
     public function handle(string $brandId, GalleryInput $input): Gallery
     {
-        return DB::transaction(fn (): Gallery => $this->write($brandId, null, $input));
+        return DB::transaction(function () use ($brandId, $input): Gallery {
+            $gallery = $this->write($brandId, null, $input);
+
+            AfterCommit::dispatch(new GalleryActionRecorded('gallery.gallery-created', $gallery->id, $brandId, ['name' => $gallery->name]));
+
+            return $gallery;
+        });
     }
 }
