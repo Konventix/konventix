@@ -2039,3 +2039,233 @@ it('follows a showcase call into the demo seeders it reaches', function (): void
             ['Database\\Seeders\\Demo\\DemoPlatformSeeder', 'retroNineties'],
         ]);
 });
+
+/*
+|--------------------------------------------------------------------------
+| Read models of Identity's personal data (#733)
+|--------------------------------------------------------------------------
+|
+| `UserRegistered` and `UserProfileUpdated` carry a name, an e-mail address and
+| a handle, and a module that projects them keeps a copy. P1 (#697) happened
+| because `registration_registrants` held a name and an address and nothing
+| cleared them on erasure. So a listener on either event must name, here, the
+| way its copy is cleared on erasure and the way it is rebuilt, and both are
+| checked against the code, not only listed.
+|
+| Adding a projection fails the first test below until it is listed; the second
+| test then holds each entry to what it claims.
+*/
+
+/**
+ * The one repair path every projection shares: it re-emits `UserProfileUpdated`
+ * for every account, and each listener upserts from it. A projection that needs
+ * its own command lists that instead.
+ */
+const PROFILE_REPLAY = [
+    'command' => 'app-modules/identity/src/Console/ReplayProfilesCommand.php',
+    'signature' => 'identity:replay-profiles',
+    'provider' => 'app-modules/identity/src/Providers/IdentityServiceProvider.php',
+];
+
+/**
+ * Listeners that hold no personal data of their own. Each needs a reason.
+ *
+ * @return array<string, string> listener class => why it keeps nothing
+ */
+function profileEventListenersHoldingNothing(): array
+{
+    return [
+        'ForgetCrewSectionCache' => 'drops a cache entry; the copy it invalidates is StafferProfile, listed below',
+    ];
+}
+
+/**
+ * Every projection of an Identity name, address or handle.
+ *
+ * `erasure` is the class that clears the copy and `touches` the files that
+ * name the model while doing it (they can differ: Competition's handler calls
+ * `ForgetPerson`, Resources' listener calls `PublicSeatNames`). `registered`
+ * is the provider that must wire the erasure class in, or it never runs.
+ *
+ * @return array<string, array{module: string, model: string, erasure: string, touches: list<string>, repair: array{command: string, signature: string, provider: string}}>
+ */
+function profileProjections(): array
+{
+    return [
+        'ProjectPerson' => [
+            'module' => 'admission', 'model' => 'Person', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/admission/src/Gdpr/AdmissionGdprHandler.php',
+            'touches' => ['app-modules/admission/src/Gdpr/AdmissionGdprHandler.php'],
+        ],
+        'ProjectCommunityProfile' => [
+            'module' => 'community', 'model' => 'CommunityProfile', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/community/src/Gdpr/CommunityGdprHandler.php',
+            'touches' => ['app-modules/community/src/Gdpr/CommunityGdprHandler.php'],
+        ],
+        'ProjectParticipantProfile' => [
+            'module' => 'competition', 'model' => 'ParticipantProfile', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/competition/src/Gdpr/CompetitionGdprHandler.php',
+            'touches' => ['app-modules/competition/src/Gdpr/ForgetPerson.php'],
+        ],
+        'ProjectAuthor' => [
+            'module' => 'content', 'model' => 'Author', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/content/src/Gdpr/ContentGdprHandler.php',
+            'touches' => ['app-modules/content/src/Gdpr/ContentGdprHandler.php'],
+        ],
+        'ProjectRecipient' => [
+            'module' => 'messaging', 'model' => 'Recipient', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/messaging/src/Gdpr/MessagingGdprHandler.php',
+            'touches' => ['app-modules/messaging/src/Gdpr/MessagingGdprHandler.php'],
+        ],
+        'ProjectRegistrant' => [
+            'module' => 'registration', 'model' => 'Registrant', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/registration/src/Gdpr/RegistrationGdprHandler.php',
+            'touches' => ['app-modules/registration/src/Gdpr/RegistrationGdprHandler.php'],
+        ],
+        'ProjectSeatPerson' => [
+            'module' => 'resources', 'model' => 'SeatPerson', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/resources/src/Listeners/ForgetAnonymizedSeatPerson.php',
+            'touches' => ['app-modules/resources/src/Support/PublicSeatNames.php'],
+        ],
+        'ProjectStafferProfile' => [
+            'module' => 'staffing', 'model' => 'StafferProfile', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/staffing/src/Gdpr/StaffingGdprHandler.php',
+            'touches' => ['app-modules/staffing/src/Gdpr/StaffingGdprHandler.php'],
+        ],
+    ];
+}
+
+/**
+ * Listener classes on the two events, by short name => the files that register
+ * or declare them. Found two ways, so neither a provider registration nor a
+ * handler picked up by type hint slips past.
+ *
+ * @param  array<string, string>  $sources
+ * @return array<string, list<string>>
+ */
+function profileEventListeners(array $sources): array
+{
+    $found = [];
+
+    foreach ($sources as $path => $contents) {
+        // Identity emits the events; its own files are not listeners on them.
+        if (str_starts_with($path, 'app-modules/identity/')) {
+            continue;
+        }
+
+        if (preg_match_all('/Event::listen\(\s*(?:UserProfileUpdated|UserRegistered)::class,\s*\[?\s*(\w+)::class/', $contents, $m) > 0) {
+            foreach ($m[1] as $class) {
+                $found[$class][] = $path;
+            }
+        }
+
+        if (str_contains($path, '/Listeners/')
+            && preg_match('/function\s+\w+\([^)]*\b(?:UserProfileUpdated|UserRegistered)\b/', $contents) === 1) {
+            $found[basename($path, '.php')][] = $path;
+        }
+    }
+
+    return $found;
+}
+
+it('lists every listener on UserRegistered or UserProfileUpdated, with its erasure and repair path', function (): void {
+    $listeners = array_keys(profileEventListeners(phpSources('app-modules', 'app')));
+    $known = array_merge(array_keys(profileProjections()), array_keys(profileEventListenersHoldingNothing()));
+    $unlisted = array_values(array_diff($listeners, $known));
+
+    expect($unlisted)->toBe(
+        [],
+        'These listeners are on UserRegistered or UserProfileUpdated, which carry a name, an e-mail address '
+        .'and a handle, but tests/Unit/ArchitectureTest.php does not know them: '.implode(', ', $unlisted).'. '
+        .'A read model that copies them must be cleared when the person is erased and rebuilt by a repair command (P1, #697). '
+        .'Add an entry to profileProjections() with the model, the GDPR handler or UserAnonymized listener that clears it, '
+        .'and its repair command, or to profileEventListenersHoldingNothing() with the reason it stores nothing.',
+    );
+
+    // The list must not outlive the code: an entry for a listener that is gone hides the next real one.
+    expect(array_values(array_diff($known, $listeners)))->toBe([], 'profileProjections() names a listener that no longer exists.')
+        ->and(count($listeners))->toBeGreaterThan(7);
+});
+
+it('holds each listed projection to its erasure path and its repair path', function (): void {
+    $sources = phpSources('app-modules');
+    $listeners = profileEventListeners($sources);
+    $problems = [];
+
+    foreach (profileProjections() as $listener => $entry) {
+        $module = $entry['module'];
+        $model = $entry['model'];
+        $providers = array_filter(
+            $sources,
+            fn (string $path): bool => str_starts_with($path, "app-modules/{$module}/src/Providers/"),
+            ARRAY_FILTER_USE_KEY,
+        );
+        $providerCode = implode("\n", $providers);
+
+        // The copy: the listener exists in the module and writes the model.
+        $listenerPath = "app-modules/{$module}/src/Listeners/{$listener}.php";
+        if (! isset($sources[$listenerPath])) {
+            $problems[] = "{$listener}: {$listenerPath} does not exist";
+        } elseif (preg_match("/^use Konventix\\\\\\w+\\\\Models\\\\{$model};/m", $sources[$listenerPath]) !== 1) {
+            $problems[] = "{$listener}: does not import the {$model} model, so the entry's model is wrong";
+        }
+
+        // Erasure: the class exists, is wired in by the module's provider, and reaches the model.
+        $erasure = $entry['erasure'];
+        $erasureClass = basename($erasure, '.php');
+        if (! isset($sources[$erasure])) {
+            $problems[] = "{$listener}: erasure class {$erasure} does not exist";
+        } elseif (! str_contains($providerCode, $erasureClass)) {
+            $problems[] = "{$listener}: {$erasureClass} is never registered in the {$module} provider, so it never runs";
+        }
+
+        $reachesModel = false;
+        foreach ($entry['touches'] as $touched) {
+            if (! isset($sources[$touched])) {
+                $problems[] = "{$listener}: {$touched} does not exist";
+            } elseif (preg_match("/\\b{$model}::/", $sources[$touched]) === 1) {
+                $reachesModel = true;
+            }
+        }
+        if (! $reachesModel) {
+            $problems[] = "{$listener}: nothing in ".implode(', ', $entry['touches'])." uses {$model}::, so erasure does not clear that copy";
+        }
+
+        // Repair: a registered command that re-emits the event the listener hears.
+        $repair = $entry['repair'];
+        $command = $sources[$repair['command']] ?? null;
+        if ($command === null) {
+            $problems[] = "{$listener}: repair command {$repair['command']} does not exist";
+        } else {
+            if (! str_contains($command, "'{$repair['signature']}")) {
+                $problems[] = "{$listener}: {$repair['command']} no longer has the signature {$repair['signature']}";
+            }
+            if (! str_contains($sources[$repair['provider']] ?? '', basename($repair['command'], '.php').'::class')) {
+                $problems[] = "{$listener}: the repair command is not registered in {$repair['provider']}";
+            }
+            if (! str_contains($command, 'new UserProfileUpdated(')) {
+                $problems[] = "{$listener}: the repair command does not re-emit UserProfileUpdated";
+            }
+            $hearsReplay = false;
+            foreach ($listeners[$listener] ?? [] as $path) {
+                $hearsReplay = $hearsReplay || preg_match('/Event::listen\(\s*UserProfileUpdated::class,\s*\[?\s*'.$listener.'::class/', $sources[$path]) === 1;
+            }
+            if (! $hearsReplay) {
+                $problems[] = "{$listener}: not registered for UserProfileUpdated, so {$repair['signature']} cannot rebuild it";
+            }
+        }
+    }
+
+    expect($problems)->toBe([]);
+});
+
+it('finds a listener by its registration and by its handler, and not in Identity\'s own files', function (): void {
+    $found = profileEventListeners([
+        'app-modules/billing/src/Providers/BillingServiceProvider.php' => 'Event::listen(UserProfileUpdated::class, ProjectPayer::class);',
+        'app-modules/billing/src/Listeners/ProjectOther.php' => 'public function handle(UserRegistered|UserProfileUpdated $event): void {}',
+        'app-modules/identity/src/Actions/UpdateOwnProfile.php' => 'function x() { event(new UserProfileUpdated()); }',
+    ]);
+
+    expect(array_keys($found))->toBe(['ProjectPayer', 'ProjectOther'])
+        ->and(array_diff(array_keys($found), array_keys(profileProjections())))->toBe(['ProjectPayer', 'ProjectOther']);
+});
