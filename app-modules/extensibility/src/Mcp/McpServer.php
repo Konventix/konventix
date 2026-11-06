@@ -32,9 +32,9 @@ final class McpServer extends Server
     ];
 
     /** One page holds every tool: clients do not all follow `nextCursor` on tools/list. */
-    public int $maxPaginationLength = 200;
+    public int $maxPaginationLength = 400;
 
-    public int $defaultPaginationLength = 200;
+    public int $defaultPaginationLength = 400;
 
     protected function boot(): void
     {
