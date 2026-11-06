@@ -2289,25 +2289,30 @@ it('finds a listener by its registration and by its handler, and not in Identity
 | `->map` that is not serialization (it builds a lookup of ids, say) carries a
 | `// map-ok: <reason>` comment on its own line or the line above; it is not
 | counted. `ListEnvelope::from($page, fn ...)` never matches.
+|
+| `->through`, `->mapWithKeys`, `->flatMap` and `array_map` are the same thing
+| under other names when their closure builds an array by hand, so they count
+| too: a closure that opens an array within a few lines and names no `Data`
+| class. `->through(fn (Foo $f) => FooData::ofModel($f))` doesn't count.
 */
 
 /**
  * @param  array<string, string>  $sources  relative path => contents (the single phpSources() read)
- * @return array<string, int> path => number of unmarked hand-built `->map(fn|function)` calls
+ * @return array<string, int> path => number of unmarked hand-built `->map(fn|function)` calls and closures like it
  */
 function controllerMapCounts(array $sources): array
 {
     $counts = [];
 
     foreach ($sources as $path => $contents) {
-        if (! str_contains($path, '/Http/Controllers/') || ! str_contains($contents, '->map(')) {
+        if (! str_contains($path, '/Http/Controllers/')) {
             continue;
         }
 
         $lines = explode("\n", $contents);
 
         foreach ($lines as $i => $line) {
-            if (preg_match('/->map\(\s*(static\s+)?(fn|function)\b/', $line) !== 1) {
+            if (preg_match('/->map\(\s*(static\s+)?(fn|function)\b/', $line) !== 1 && ! closureBuildsArrayByHand($lines, $i)) {
                 continue;
             }
 
@@ -2322,6 +2327,23 @@ function controllerMapCounts(array $sources): array
     ksort($counts);
 
     return $counts;
+}
+
+/**
+ * @param  list<string>  $lines
+ */
+function closureBuildsArrayByHand(array $lines, int $i): bool
+{
+    if (preg_match('/(->through|->mapWithKeys|->flatMap|\barray_map)\(\s*(static\s+)?(fn|function)\b/', $lines[$i]) !== 1) {
+        return false;
+    }
+
+    $closure = implode("\n", array_slice($lines, $i, 9));
+    $firstLines = implode("\n", array_slice($lines, $i, 2));
+
+    return ! str_contains($firstLines, 'Data::')
+        && ! str_contains($firstLines, 'Data(')
+        && preg_match('/=>\s*\[|return\s*\[/', $closure) === 1;
 }
 
 /**
@@ -2365,6 +2387,6 @@ it('builds no new serialization by hand in a controller (ADR-0009)', function ()
     }
 
     expect($baseline)->not->toBeEmpty()
-        ->and($rose)->toBe([], 'A controller serializes by hand (ADR-0009). Return a Data class instead: ListEnvelope::from($page, fn (Foo $f): array => FooData::ofModel($f)->toArray()) for a list. If this ->map is not serialization, put "// map-ok: <reason>" on its line or the line above. Do NOT raise the baseline.')
+        ->and($rose)->toBe([], 'A controller serializes by hand (ADR-0009). Return a Data class instead: ListEnvelope::from($page, fn (Foo $f): array => FooData::ofModel($f)->toArray()) for a list. If this closure is not serialization, put "// map-ok: <reason>" on its line or the line above. Do NOT raise the baseline.')
         ->and($fell)->toBe([], 'A hand-built ->map is gone: lower tests/Baselines/controller-map.txt (UPDATE_GUARD_BASELINES=1 $KVX test <slug> tests/Unit/ArchitectureTest.php --filter="serialization by hand", then commit the file) so the count only goes down.');
 });
