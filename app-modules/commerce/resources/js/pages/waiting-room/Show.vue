@@ -10,6 +10,9 @@ import { status as waitingRoomStatus } from '@/routes/commerce/waiting-room';
  * five seconds and leaves the moment it reports `admitted` — no
  * Echo/WebSocket subscription: a thousand of those is exactly the load
  * ADR-0047 rejected ("Alternatives rejected: Echo for the holding page").
+ * The position is not a live region: it changes with every poll, and a
+ * region that re-reads a ticking value is noise. A `role="status"` announces
+ * only that the visitor is in the next batch (#709).
  * A `<noscript>` meta refresh keeps the page making progress even with
  * JavaScript disabled, at the cost of a full reload instead of a quiet
  * poll.
@@ -127,11 +130,23 @@ onBeforeUnmount(() => {
         <div
             class="flex w-full flex-col items-center gap-3 rounded-surfaces edge-surfaces border-border bg-surface-raised p-10 shadow-surfaces-flat"
         >
-            <p class="text-lg text-text" aria-live="polite">
+            <p class="text-lg text-text">
                 {{ $t('Your position in the queue:') }}
                 <span class="text-3xl font-semibold text-text tabular-nums">
                     {{ position }}
                 </span>
+            </p>
+
+            <!--
+                The one thing worth announcing is a state change, not the
+                number ticking down every poll (.ai/rules/js.md): the position
+                itself is plain text a reader can ask for, and this region
+                speaks once, when the visitor is in the next batch.
+            -->
+            <p role="status" class="sr-only">
+                <template v-if="position <= props.admitPerInterval">{{
+                    $t('You are next in line.')
+                }}</template>
             </p>
 
             <p class="text-sm text-text-muted">
