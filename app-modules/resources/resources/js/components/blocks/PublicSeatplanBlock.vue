@@ -82,6 +82,12 @@ import { usePublicSeatplan } from '../plan/usePublicSeatplan';
  * when a refresh replaces the names. A guest asks nothing, and a failure leaves
  * the guest links.
  *
+ * An ended event (`ended` on the plan answer): the plan is a record now, so
+ * "free" stops being a promise. The summary says how many places were taken,
+ * and neither it nor the key appears when nobody is known to have sat anywhere,
+ * because "270 of 270 are free" would be read as an empty hall. There is
+ * nothing left to refresh either.
+ *
  * The props are `Konventix.Resources.Data.PublicSeatplanResolvedData`,
  * spelled out because the SFC compiler cannot expand a global namespace
  * type inside `defineProps<>`.
@@ -198,12 +204,23 @@ const heading = computed(() =>
         ? `${props.planName ?? ''} — ${props.floorLabel}`
         : (props.planName ?? ''),
 );
-const summary = computed(() =>
-    trans(':free of :total places are free', {
+const ended = computed(() => seatplan.plan.value?.ended === true);
+const hasRecord = computed(() => counts.value.occupied > 0);
+const summary = computed(() => {
+    if (ended.value) {
+        return hasRecord.value
+            ? trans(':occupied of :total places were taken', {
+                  occupied: String(counts.value.occupied),
+                  total: String(counts.value.total),
+              })
+            : null;
+    }
+
+    return trans(':free of :total places are free', {
         free: String(counts.value.free),
         total: String(counts.value.total),
-    }),
-);
+    });
+});
 const description = computed(() =>
     [
         trans(
@@ -311,7 +328,7 @@ async function toggleList(): Promise<void> {
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h2 :id="headingId" class="text-lg font-medium">{{ heading }}</h2>
             <p
-                v-if="seatplan.status.value === 'ready'"
+                v-if="seatplan.status.value === 'ready' && summary !== null"
                 class="text-sm text-text-muted"
                 data-seatplan-summary
             >
@@ -349,7 +366,7 @@ async function toggleList(): Promise<void> {
 
         <template v-else>
             <PublicSeatplanLegend
-                v-if="showLegend"
+                v-if="showLegend && (!ended || hasRecord)"
                 :categories="categories"
                 :counts="counts"
                 :has-own="seatplan.ownPlaceIds.value.length > 0"
@@ -481,7 +498,9 @@ async function toggleList(): Promise<void> {
             />
 
             <div
+                v-if="!ended"
                 class="flex flex-wrap items-center gap-3 text-xs text-text-muted"
+                data-seatplan-freshness
             >
                 <span v-if="seatplan.loadedAt.value">
                     {{

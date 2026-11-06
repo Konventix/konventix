@@ -305,6 +305,7 @@ declare namespace Konventix {
                 readonly eventId: string;
                 readonly plan: Konventix.Resources.Data.PlanViewData;
                 readonly categories: Konventix.Resources.Data.CategoryData[];
+                readonly ended: boolean;
             };
             export type PublicSeatplanEditorOptionsData = {
                 readonly plans: Konventix.Resources.Data.PublicSeatplanEditorPlanData[];

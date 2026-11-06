@@ -75,7 +75,7 @@ it('serves the plan\'s public subset: the hall, its places and the categories th
     $response = $this->getJson(seatplanPlanUrl($scene))->assertOk();
     $payload = $response->json();
 
-    expect(array_keys($payload))->toBe(['eventId', 'plan', 'categories'])
+    expect(array_keys($payload))->toBe(['eventId', 'plan', 'categories', 'ended'])
         ->and($payload['eventId'])->toBe($scene['eventId'])
         ->and($payload['plan']['id'])->toBe($scene['plan']->id)
         ->and($payload['plan']['name'])->toBe($scene['plan']->name)

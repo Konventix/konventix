@@ -9,8 +9,10 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PlanViewData;
 use Konventix\Resources\Data\PublicRowBlockData;
+use Konventix\Resources\Data\PublicSeatplanBlockData;
 use Konventix\Resources\Data\PublicSeatplanData;
 use Konventix\Resources\Data\PublicSeatplanOccupancyData;
+use Konventix\Resources\Data\PublicSeatplanResolvedData;
 use Konventix\Resources\Enums\ElementKind;
 use Konventix\Resources\Enums\PublicPlaceState;
 use Konventix\Resources\Models\Plan;
@@ -87,6 +89,43 @@ final class PublicSeatplanReader
             ->whereNotNull('published_at')
             ->whereKey($planId)
             ->first();
+    }
+
+    /**
+     * The props of every published plan of a publicly listed event that has
+     * ended, for that event's own page. Empty before it has ended: while the
+     * event is ahead its page sells, and the plan is the picker's business.
+     *
+     * Only the columns the props are built from, because a plan's document can
+     * hold 2,000 elements and this runs on every view of the page.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function endedEventPlans(string $eventId): array
+    {
+        $window = ResourceEventWindow::query()
+            ->listedPublicly()
+            ->where('event_id', $eventId)
+            ->first();
+
+        if ($window === null || ! $window->hasEnded()) {
+            return [];
+        }
+
+        /** @var list<array<string, mixed>> */
+        return Plan::query()
+            ->select(['id', 'event_id', 'name', 'floor_label'])
+            ->where('event_id', $eventId)
+            ->whereNotNull('published_at')
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get()
+            ->map(static fn (Plan $plan): array => PublicSeatplanResolvedData::ofPlan(
+                $plan,
+                new PublicSeatplanBlockData(eventId: $eventId, planId: $plan->id),
+            )->toArray())
+            ->values()
+            ->all();
     }
 
     /**
@@ -184,6 +223,7 @@ final class PublicSeatplanReader
                 document: $document,
             ),
             categories: $categories,
+            ended: ResourceEventWindow::query()->where('event_id', $eventId)->first()?->hasEnded() ?? false,
         ))->toArray()));
     }
 
