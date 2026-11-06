@@ -12,12 +12,14 @@ use Konventix\GameOps\Catalogue\CatalogueAnnouncement;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameModeInput;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 use LogicException;
 
@@ -30,10 +32,14 @@ use LogicException;
  * is deleted. A saved mode's `key` never changes — disciplines store it, and
  * a renamed key would silently orphan every discipline that picked it.
  *
+ * Dry-run safe (#686): every effect outside the database follows the commit
+ * (the announcement and the audit entry, `game-ops.game-created` or
+ * `game-ops.game-updated`), so a rolled-back call tells and records nothing.
+ *
  * The brand comes from the caller, not from context: the admin host
  * resolves none (ADR-0029), so `brand_id` is force-filled before the save.
  */
-final class SaveGame implements AuthorizesRows, AuthorizingAction
+final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesBrandRows;
 
@@ -64,6 +70,7 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction
 
             $previousIcon = $game?->icon_media_id;
 
+            $created = $game === null;
             $game ??= new Game;
             $game->forceFill([
                 'brand_id' => $brandId,
@@ -78,6 +85,7 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction
             $this->trackIconUsage($game, $previousIcon);
 
             AfterCommit::dispatch(CatalogueAnnouncement::of($game));
+            AfterCommit::dispatch(new GameOpsActionRecorded($created ? 'game-ops.game-created' : 'game-ops.game-updated', (string) $game->getKey(), $brandId, ['name' => $game->name, 'slug' => $game->slug]));
 
             return $game;
         });
