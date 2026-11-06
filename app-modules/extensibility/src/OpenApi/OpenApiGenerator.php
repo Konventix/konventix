@@ -43,6 +43,8 @@ final class OpenApiGenerator
         'in_use' => 409,
         'internal_error' => 500,
         'invalid_token' => 401,
+        'money_limit_exceeded' => 403,
+        'money_movement_unclear' => 409,
         'not_acceptable' => 406,
         'not_found' => 404,
         'quota_exhausted' => 422,

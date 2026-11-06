@@ -2761,6 +2761,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
             new McpToolSpec('get_bookkeeping_settings', 'commerce', 'api.v1.bookkeeping.settings.show', 'Show the bookkeeping export settings'),
         );
 
+        $tools->exempt('api.v1.orders.refund', 'Sends money back to a payer: API only, within the token\'s money limit; a model moves no money.');
         $tools->exempt('api.v1.orders.book-payment', 'Marks an order paid and counts its gross against the token\'s money limit: API only, a model books no money.');
         $tools->exempt('api.v1.orders.cancel-unpaid', 'Gives up an order and voids its invoice: API only.');
         $tools->exempt('api.v1.orders.return-stock', 'Puts a cancelled order\'s stock back: API only, order writes are not tools.');

@@ -30,6 +30,7 @@ use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Concerns\ResolvesApiActor;
 use Konventix\Platform\Money\MoneyLimitExceeded;
+use Konventix\Platform\Money\MoneyMovementUnclear;
 use RuntimeException;
 
 /**
@@ -55,7 +56,7 @@ final class OrderActionApiController
 
     #[Endpoint(
         summary: 'Book a payment that arrived outside the platform (transfer, cash, card terminal); counts against the token\'s money limit',
-        errors: ['validation_failed'],
+        errors: ['validation_failed', 'money_limit_exceeded', 'money_movement_unclear'],
         request: BookPaymentData::class,
     )]
     #[Returns(data: CommerceOrderStateData::class)]
@@ -72,7 +73,7 @@ final class OrderActionApiController
 
         try {
             $dispatcher->dispatch(BookPayment::class, $model, $data->method, $data->amount, $receivedAt, $data->reference, $data->note);
-        } catch (MoneyLimitExceeded $e) {
+        } catch (MoneyLimitExceeded|MoneyMovementUnclear $e) {
             // The token's limit is a 403 of its own (`money_limit_exceeded`), not a refusal of the booking.
             throw $e;
         } catch (RuntimeException $e) {

@@ -37,6 +37,7 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\ChecksMoneyLimit;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Money\MoneyActor;
 use Konventix\Platform\Money\MoneyLimit;
@@ -115,7 +116,7 @@ use Throwable;
  * has happened but not yet arrived. That is a risk the ADR takes knowingly
  * rather than a hole in this guard.
  */
-final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMoneyLimit
+final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMoneyLimit, DryRunSafe
 {
     /**
      * The audit entry every whole refund leaves, whoever asked for it

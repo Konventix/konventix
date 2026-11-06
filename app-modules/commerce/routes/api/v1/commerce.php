@@ -10,6 +10,7 @@ use Konventix\Commerce\Http\Controllers\Api\DocumentApiController;
 use Konventix\Commerce\Http\Controllers\Api\OrderActionApiController;
 use Konventix\Commerce\Http\Controllers\Api\OrderApiController;
 use Konventix\Commerce\Http\Controllers\Api\OrderImportController;
+use Konventix\Commerce\Http\Controllers\Api\OrderRefundApiController;
 use Konventix\Commerce\Http\Controllers\Api\ProductApiController;
 use Konventix\Commerce\Http\Controllers\Api\ProductCategoryApiController;
 
@@ -58,9 +59,11 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::get('orders', [OrderApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.orders.index');
     Route::get('orders/overdue-bank-transfers', [OrderApiController::class, 'overdue'])->defaults('personalData', true)->name('api.v1.orders.overdue');
     Route::get('orders/{order}', [OrderApiController::class, 'show'])->where('order', '[^/:]+')->defaults('personalData', true)->name('api.v1.orders.show');
-    // The writes on an order: a colon on the resource (D-V1-01). API only; only
-    // `extend-deadline` runs dry (booking announces, a reminder mails, an address may issue an invoice).
+    // The writes on an order: a colon on the resource (D-V1-01). API only; only the refund and
+    // `extend-deadline` run dry (booking announces, a reminder mails, an address may issue an invoice).
     Route::post('orders/{order}:book-payment', [OrderActionApiController::class, 'bookPayment'])->where('order', '[^/:]+')->name('api.v1.orders.book-payment');
+    // The refund asks the token's money limit inside the Action; dry run computes and answers the verdict, calls no provider.
+    Route::post('orders/{order}:refund', [OrderRefundApiController::class, 'refund'])->where('order', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.orders.refund');
     Route::post('orders/{order}:cancel-unpaid', [OrderActionApiController::class, 'cancelUnpaid'])->where('order', '[^/:]+')->name('api.v1.orders.cancel-unpaid');
     Route::post('orders/{order}:return-stock', [OrderActionApiController::class, 'returnStock'])->where('order', '[^/:]+')->name('api.v1.orders.return-stock');
     Route::post('orders/{order}:remind', [OrderActionApiController::class, 'remind'])->where('order', '[^/:]+')->name('api.v1.orders.remind');
