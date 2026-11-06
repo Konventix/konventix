@@ -866,7 +866,11 @@ test:php:
       # until the 45-minute job limit (three shards on 2026-11-06). Now it is a
       # failing test with a name. A race test sets its own shorter one and
       # goes back with RESET, not `= 0`, or this would stop applying.
-      command: ["postgres", "-c", "max_locks_per_transaction=512", "-c", "lock_timeout=120000"]
+      #
+      # `statement_timeout`: the watchdog below then caught a shard's worker
+      # with no lock wait at all, seven minutes into one `FittingSeatRows`
+      # count. A statement that long fails too, naming its test.
+      command: ["postgres", "-c", "max_locks_per_transaction=512", "-c", "lock_timeout=120000", "-c", "statement_timeout=180000"]
     - name: redis:7-alpine
       alias: redis
   variables:
@@ -976,7 +980,7 @@ test:php:
         sleep 1500
         echo "--- test watchdog: still running after 25 minutes"
         ps -eo pid,etimes,stat,wchan:20,cmd --sort=-etimes 2>/dev/null | head -20 | cut -c1-160 || true
-        php -r '$pdo = new PDO("pgsql:host=postgres;dbname=testing", "konventix", "password"); foreach ($pdo->query("select datname, pid, state, wait_event_type, wait_event, now() - query_start as running, left(query, 300) as query from pg_stat_activity where datname like \x27testing%\x27 and pid <> pg_backend_pid()", PDO::FETCH_ASSOC) as $row) { echo json_encode($row), PHP_EOL; }' || true
+        php -r '$pdo = new PDO("pgsql:host=postgres;dbname=testing", "konventix", "password"); foreach ($pdo->query("select datname, pid, state, wait_event_type, wait_event, now() - query_start as running, left(query, 1500) as query from pg_stat_activity where datname like \x27testing%\x27 and pid <> pg_backend_pid()", PDO::FETCH_ASSOC) as $row) { echo json_encode($row), PHP_EOL; }' || true
       ) &
       watchdog=$!
       status=0
