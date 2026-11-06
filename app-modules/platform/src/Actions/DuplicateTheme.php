@@ -8,9 +8,12 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
 
@@ -22,7 +25,7 @@ use Konventix\Platform\Theming\CompileThemeStylesheet;
  *
  * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class DuplicateTheme implements AuthorizesRows, AuthorizingAction
+final class DuplicateTheme implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -48,6 +51,8 @@ final class DuplicateTheme implements AuthorizesRows, AuthorizingAction
             $copy->scope = Theme::SCOPE_CATALOGUE;
             $copy->created_by_user_id = $createdByUserId;
             $copy->save();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.theme-duplicated', (string) $copy->getKey(), null, ['source' => (string) $source->getKey()]));
 
             return $this->compile->handle($copy);
         });

@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Platform\Http\Controllers\Api\BackfillController;
 use Konventix\Platform\Http\Controllers\Api\BrandController;
 use Konventix\Platform\Http\Controllers\Api\BrandMenuController;
+use Konventix\Platform\Http\Controllers\Api\BrandThemeApiController;
 use Konventix\Platform\Http\Controllers\Api\FooterLinkController;
 use Konventix\Platform\Http\Controllers\Api\ImportSummaryController;
 use Konventix\Platform\Http\Controllers\Api\MediaController;
@@ -16,6 +17,8 @@ use Konventix\Platform\Http\Controllers\Api\RoleApiController;
 use Konventix\Platform\Http\Controllers\Api\RoleSyncController;
 use Konventix\Platform\Http\Controllers\Api\StaticPageController;
 use Konventix\Platform\Http\Controllers\Api\StorageSettingsController;
+use Konventix\Platform\Http\Controllers\Api\ThemeCatalogueApiController;
+use Konventix\Platform\Http\Controllers\Api\ThemeFontApiController;
 
 Route::get('operator', OperatorController::class)->name('api.v1.operator');
 // The operator's settings without the API and MCP switches (#741): API-only.
@@ -35,6 +38,25 @@ Route::prefix('roles')->group(function (): void {
     Route::put('{role}', [RoleApiController::class, 'update'])->whereUlid('role')->defaults('dryRunSafe', true)->name('api.v1.roles.update');
     Route::post('{role}/members', [RoleApiController::class, 'assign'])->whereUlid('role')->defaults('dryRunSafe', true)->name('api.v1.roles.assign');
     Route::delete('{role}/members/{user}', [RoleApiController::class, 'revoke'])->whereUlid(['role', 'user'])->defaults('dryRunSafe', true)->name('api.v1.roles.revoke');
+});
+
+// The operator's theme catalogue and font list (#741): operator-only, no brand. A file (a theme document, a
+// WOFF2 font) is a multipart upload with the limiter of the media upload; a font upload writes a file, so it
+// has no dryRun, the theme imports write rows only.
+Route::prefix('theme-catalogue')->group(function (): void {
+    Route::get('/', [ThemeCatalogueApiController::class, 'index'])->name('api.v1.theme-catalogue.index');
+    Route::post('/', [ThemeCatalogueApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.theme-catalogue.store');
+    Route::put('{theme}', [ThemeCatalogueApiController::class, 'update'])->whereUlid('theme')->defaults('dryRunSafe', true)->name('api.v1.theme-catalogue.update');
+    Route::delete('{theme}', [ThemeCatalogueApiController::class, 'destroy'])->whereUlid('theme')->defaults('dryRunSafe', true)->name('api.v1.theme-catalogue.destroy');
+    Route::post('{theme}:duplicate', [ThemeCatalogueApiController::class, 'duplicate'])->whereUlid('theme')->defaults('dryRunSafe', true)->name('api.v1.theme-catalogue.duplicate');
+    Route::get('{theme}:export', [ThemeCatalogueApiController::class, 'export'])->whereUlid('theme')->name('api.v1.theme-catalogue.export');
+});
+Route::post('theme-catalogue:import', [ThemeCatalogueApiController::class, 'import'])->middleware('throttle:api-upload')->defaults('dryRunSafe', true)->name('api.v1.theme-catalogue.import');
+Route::prefix('theme-fonts')->group(function (): void {
+    Route::get('/', [ThemeFontApiController::class, 'index'])->name('api.v1.theme-fonts.index');
+    Route::post('/', [ThemeFontApiController::class, 'store'])->middleware('throttle:api-upload')->name('api.v1.theme-fonts.store');
+    Route::put('{font}', [ThemeFontApiController::class, 'update'])->whereUlid('font')->defaults('dryRunSafe', true)->name('api.v1.theme-fonts.update');
+    Route::delete('{font}', [ThemeFontApiController::class, 'destroy'])->whereUlid('font')->defaults('dryRunSafe', true)->name('api.v1.theme-fonts.destroy');
 });
 
 Route::prefix('brands/{brand}')->group(function (): void {
@@ -71,5 +93,12 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::post('moderation/comments/{comment}:remove', [ModerationController::class, 'remove'])->whereUlid('comment')->defaults('dryRunSafe', true)->name('api.v1.brands.moderation.remove');
     // Closing the reports on one target, all in one decision (#741). The target is the module's own subject type and id.
     Route::post('moderation/targets/{module}/{type}/{id}:resolve', [ModerationController::class, 'resolve'])->where(['module' => '[a-z][a-z-]{0,31}', 'type' => '[a-z][a-z-]{0,31}'])->whereUlid('id')->defaults('dryRunSafe', true)->name('api.v1.brands.moderation.resolve');
+    // A brand's theme (#741). `theme:import` is a file upload; the reset forgets visitors' choices.
+    Route::get('theme', [BrandThemeApiController::class, 'show'])->name('api.v1.brands.theme.show');
+    Route::put('theme', [BrandThemeApiController::class, 'update'])->defaults('dryRunSafe', true)->name('api.v1.brands.theme.update');
+    Route::post('theme:import', [BrandThemeApiController::class, 'import'])->middleware('throttle:api-upload')->defaults('dryRunSafe', true)->name('api.v1.brands.theme.import');
+    Route::get('theme:export', [BrandThemeApiController::class, 'export'])->name('api.v1.brands.theme.export');
+    Route::put('theme/settings', [BrandThemeApiController::class, 'settings'])->defaults('dryRunSafe', true)->name('api.v1.brands.theme.settings');
+    Route::post('theme:reset-choices', [BrandThemeApiController::class, 'resetChoices'])->defaults('dryRunSafe', true)->name('api.v1.brands.theme.reset-choices');
     Route::get('imports/summary', ImportSummaryController::class)->name('api.v1.imports.summary');
 });

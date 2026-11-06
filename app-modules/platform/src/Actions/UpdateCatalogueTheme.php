@@ -8,10 +8,13 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\CatalogueThemeData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeDocumentValidator;
@@ -23,7 +26,7 @@ use LogicException;
  *
  * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class UpdateCatalogueTheme implements AuthorizesRows, AuthorizingAction
+final class UpdateCatalogueTheme implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -54,6 +57,8 @@ final class UpdateCatalogueTheme implements AuthorizesRows, AuthorizingAction
 
         return DB::transaction(function () use ($theme, $data, $document): Theme {
             $theme->fill(['name' => trim($data->name), 'document' => $document])->save();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.theme-updated', (string) $theme->getKey(), null, ['name' => $theme->name]));
 
             return $this->compile->handle($theme);
         });

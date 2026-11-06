@@ -798,6 +798,20 @@ class PlatformServiceProvider extends ModuleServiceProvider
             new McpToolSpec('set_brand_menu', 'platform', 'api.v1.brands.menu.update', 'Replace a brand\'s whole menu', 'Replaces the whole menu as sent: read it first and send every entry. Children name their parent by key.', true, true),
             new McpToolSpec('get_brand_footer', 'platform', 'api.v1.brands.footer.show', 'Show a brand\'s own footer'),
             new McpToolSpec('set_footer_columns', 'platform', 'api.v1.brands.footer-columns', 'Replace the footer columns of a brand', 'Replaces all columns as sent (at most 4).', true, true),
+            new McpToolSpec('get_brand_theme', 'platform', 'api.v1.brands.theme.show', 'Show a brand\'s theme and theme settings'),
+            new McpToolSpec('export_brand_theme', 'platform', 'api.v1.brands.theme.export', 'Export a brand\'s theme with every token at its effective value'),
+            new McpToolSpec('set_brand_theme', 'platform', 'api.v1.brands.theme.update', 'Replace a brand\'s theme', 'Replaces the whole document as sent: tokens, darkTokens, shape, fonts. Colours must pass the contrast check or it is refused.', true, true),
+            new McpToolSpec('set_brand_theme_settings', 'platform', 'api.v1.brands.theme.settings', 'Set which catalogue themes a brand offers and its default', null, true, true),
+            new McpToolSpec('reset_brand_theme_choices', 'platform', 'api.v1.brands.theme.reset-choices', 'Reset every visitor\'s own theme choice on a brand', 'Everybody follows the brand default again.', true, true),
+            new McpToolSpec('list_theme_catalogue', 'platform', 'api.v1.theme-catalogue.index', 'List the catalogue themes'),
+            new McpToolSpec('create_catalogue_theme', 'platform', 'api.v1.theme-catalogue.store', 'Create a catalogue theme', 'Operator-only. Same document as a brand theme, plus a name.'),
+            new McpToolSpec('update_catalogue_theme', 'platform', 'api.v1.theme-catalogue.update', 'Replace a catalogue theme', 'Operator-only. Replaces the whole document as sent; brands offering it change at once.', true, true),
+            new McpToolSpec('duplicate_catalogue_theme', 'platform', 'api.v1.theme-catalogue.duplicate', 'Copy a catalogue theme'),
+            new McpToolSpec('delete_catalogue_theme', 'platform', 'api.v1.theme-catalogue.destroy', 'Delete a catalogue theme', 'Refused while a brand offers it or defaults to it.', true, true),
+            new McpToolSpec('export_catalogue_theme', 'platform', 'api.v1.theme-catalogue.export', 'Export a catalogue theme with every token at its effective value'),
+            new McpToolSpec('list_theme_fonts', 'platform', 'api.v1.theme-fonts.index', 'List the fonts themes can name'),
+            new McpToolSpec('update_theme_font', 'platform', 'api.v1.theme-fonts.update', 'Replace a font\'s name, family, weights and styles', 'Operator-only. The family cannot change while a theme uses it.', true, true),
+            new McpToolSpec('delete_theme_font', 'platform', 'api.v1.theme-fonts.destroy', 'Delete a font', 'Refused while a theme uses its family.', true, true),
             new McpToolSpec('set_static_page', 'platform', 'api.v1.brands.static-pages', 'Set a static page of a brand', null, true, true),
         );
 
@@ -820,6 +834,15 @@ class PlatformServiceProvider extends ModuleServiceProvider
             'api.v1.brands.moderation.remove' => 'Comment moderation is API-only (scout decision, #741).',
             'api.v1.brands.moderation.resolve' => 'Closing reports can remove another module\'s subject or reset a person\'s profile: moderation is API-only (operator\'s decision, #741).',
             'api.v1.roles.revoke' => 'Taking a role from a person changes rights: API-only (operator\'s decision, #741).',
+        ] as $route => $reason) {
+            $tools->exempt($route, $reason);
+        }
+
+        // Files that become themes or fonts are binary parts, which a tool call does not carry (operator's decision, #736, #741).
+        foreach ([
+            'api.v1.brands.theme.import' => 'A theme file is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); set the theme with set_brand_theme instead.',
+            'api.v1.theme-catalogue.import' => 'A theme file is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); create the theme with create_catalogue_theme instead.',
+            'api.v1.theme-fonts.store' => 'A font is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); API-only.',
         ] as $route => $reason) {
             $tools->exempt($route, $reason);
         }

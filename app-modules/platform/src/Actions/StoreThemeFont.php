@@ -9,10 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\ThemeFontUploadData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
@@ -83,6 +85,8 @@ final class StoreThemeFont implements AuthorizesRows, AuthorizingAction
                 'size_bytes' => strlen($bytes),
                 'uploaded_by_user_id' => $uploadedByUserId,
             ])->save();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.theme-font-uploaded', (string) $font->getKey(), null, ['family' => $font->family, 'size_bytes' => $font->size_bytes]));
 
             foreach ($this->usage->themesUsingFamily($font->family) as $theme) {
                 $this->compile->handle($theme);

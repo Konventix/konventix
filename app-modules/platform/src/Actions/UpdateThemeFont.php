@@ -9,10 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\ThemeFontUpdateData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Theming\CompileThemeStylesheet;
 use Konventix\Platform\Theming\ThemeUsage;
@@ -25,7 +28,7 @@ use Konventix\Platform\Theming\ThemeUsage;
  *
  * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class UpdateThemeFont implements AuthorizesRows, AuthorizingAction
+final class UpdateThemeFont implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -61,6 +64,8 @@ final class UpdateThemeFont implements AuthorizesRows, AuthorizingAction
                 'weights' => StoreThemeFont::weights($data->weights),
                 'styles' => StoreThemeFont::styles($data->styles),
             ])->save();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.theme-font-updated', (string) $font->getKey(), null, ['family' => $family]));
 
             foreach ($this->usage->themesUsingFamily($family) as $theme) {
                 $this->compile->handle($theme);

@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\ThemeFont;
 use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Theming\ThemeUsage;
@@ -22,7 +25,7 @@ use Konventix\Platform\Theming\ThemeUsage;
  *
  * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class DeleteThemeFont implements AuthorizesRows, AuthorizingAction
+final class DeleteThemeFont implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -54,6 +57,8 @@ final class DeleteThemeFont implements AuthorizesRows, AuthorizingAction
 
         DB::transaction(function () use ($font, $disk, $path): void {
             $font->delete();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.theme-font-deleted', (string) $font->getKey(), null, ['family' => $font->family]));
 
             DB::afterCommit(fn () => rescue(fn () => $this->disks->filesystem($disk)->delete($path), report: false));
         });
