@@ -8,9 +8,11 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\GuardsRoleWrites;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\RoleActionRecorded;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -62,9 +64,13 @@ final class AssignRoleToUser implements AuthorizesRows, AuthorizingAction
                 return;
             }
 
+            $this->guardRoleHeld($role);
+
             $role->users()->attach($userId, [
                 $teamKey => $role->getAttribute($teamKey),
             ]);
+
+            AfterCommit::dispatch(new RoleActionRecorded('platform.role-assigned', (string) $role->getKey(), (string) $role->getAttribute($teamKey), ['user_id' => $userId]));
         });
 
         $this->registrar->forgetCachedPermissions();

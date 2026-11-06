@@ -8,9 +8,11 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\GuardsRoleWrites;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\RoleActionRecorded;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -54,6 +56,8 @@ final class CreateRole implements AuthorizesRows, AuthorizingAction
             $role->syncPermissions($granted);
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+            AfterCommit::dispatch(new RoleActionRecorded('platform.role-created', (string) $role->getKey(), $teamId, ['name' => $name, 'permissions' => implode(',', $permissions)]));
 
             return $role;
         });

@@ -8,9 +8,11 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\GuardsRoleWrites;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\RoleActionRecorded;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -40,11 +42,8 @@ final class UpdateRole implements AuthorizesRows, AuthorizingAction
     {
         return DB::transaction(function () use ($role, $name, $permissions): Role {
             $this->guardName((string) $role->getAttribute('brand_id'), $name, $role->getKey());
-            $granted = $this->guardPermissions(
-                $permissions,
-                (string) $role->getAttribute('brand_id'),
-                array_values(array_map('strval', $role->permissions()->pluck('name')->all())),
-            );
+            $before = array_values(array_map('strval', $role->permissions()->pluck('name')->all()));
+            $granted = $this->guardPermissions($permissions, (string) $role->getAttribute('brand_id'), $before);
 
             // The operator touched it: from now on `permissions:sync` leaves
             // this row alone (ADR-0045). Stamped on every edit, not only on a
@@ -53,6 +52,12 @@ final class UpdateRole implements AuthorizesRows, AuthorizingAction
             $role->syncPermissions($granted);
 
             app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+            AfterCommit::dispatch(new RoleActionRecorded('platform.role-updated', (string) $role->getKey(), (string) $role->getAttribute('brand_id'), [
+                'name' => $name,
+                'added' => implode(',', array_values(array_diff($permissions, $before))),
+                'removed' => implode(',', array_values(array_diff($before, $permissions))),
+            ]));
 
             return $role;
         });

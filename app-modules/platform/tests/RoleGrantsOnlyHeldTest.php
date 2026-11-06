@@ -2,8 +2,11 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Actions\AssignRoleToUser;
 use Konventix\Platform\Actions\CreateRole;
+use Konventix\Platform\Actions\RevokeRoleFromUser;
 use Konventix\Platform\Actions\UpdateRole;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -74,6 +77,76 @@ it('has a German and an English refusal', function (): void {
     foreach (['en', 'de'] as $locale) {
         app()->setLocale($locale);
         $text = __('You can only grant capabilities you hold yourself: :capabilities', ['capabilities' => 'x']);
+        expect($text)->toContain('x');
+        if ($locale === 'de') {
+            expect($text)->toContain('selbst');
+        }
+    }
+});
+
+/**
+ * #734: assigning a role hands over everything it grants, so the same rule
+ * applies as when editing one.
+ */
+it('refuses to assign a role holding a capability the assigner does not hold', function (): void {
+    [$brand, $dispatcher] = heldGrantFixture();
+    $role = Role::query()->create(['name' => 'Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
+    $role->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'messaging.manage-message-templates', 'guard_name' => 'web']));
+    $target = brandConsoleUser($brand, ['platform.access-admin']);
+
+    expect(fn () => $dispatcher->dispatch(AssignRoleToUser::class, $role, (string) $target->getKey()))
+        ->toThrow(ValidationException::class, 'messaging.manage-message-templates');
+
+    expect($role->users()->count())->toBe(0);
+});
+
+it('assigns a role whose capabilities the assigner holds, and audits it', function (): void {
+    [$brand, $dispatcher] = heldGrantFixture();
+    $role = Role::query()->create(['name' => 'Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
+    $role->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'platform.view-media', 'guard_name' => 'web']));
+    $target = brandConsoleUser($brand, ['platform.access-admin']);
+
+    $dispatcher->dispatch(AssignRoleToUser::class, $role, (string) $target->getKey());
+    $dispatcher->dispatch(RevokeRoleFromUser::class, $role, (string) $target->getKey());
+
+    expect($role->users()->count())->toBe(0)
+        ->and(DB::table('audit_log_entries')->where('action', 'platform.role-assigned')->where('subject_id', $role->getKey())->count())->toBe(1)
+        ->and(DB::table('audit_log_entries')->where('action', 'platform.role-revoked')->where('subject_id', $role->getKey())->count())->toBe(1);
+});
+
+it('leaves an existing assignment alone and does not constrain system or actor-less assignment', function (): void {
+    [$brand, $dispatcher] = heldGrantFixture();
+    $role = Role::query()->create(['name' => 'Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
+    $role->givePermissionTo(Permission::query()->firstOrCreate(['name' => 'messaging.manage-message-templates', 'guard_name' => 'web']));
+    $target = brandConsoleUser($brand, ['platform.access-admin']);
+
+    app(AssignRoleToUser::class)->handle($role, (string) $target->getKey());
+    $dispatcher->dispatch(AssignRoleToUser::class, $role, (string) $target->getKey());
+    $viaSystem = brandConsoleUser($brand, ['platform.access-admin']);
+    $dispatcher->as(Actor::system('test'))->dispatch(AssignRoleToUser::class, $role, (string) $viaSystem->getKey());
+
+    expect($role->users()->count())->toBe(2);
+});
+
+it('audits creating and updating a role with what changed', function (): void {
+    [$brand, $dispatcher] = heldGrantFixture();
+
+    $role = $dispatcher->dispatch(CreateRole::class, (string) $brand->getKey(), 'Crew', ['platform.view-media']);
+    $dispatcher->dispatch(UpdateRole::class, $role, 'Crew', ['platform.access-admin']);
+
+    $created = DB::table('audit_log_entries')->where('action', 'platform.role-created')->sole();
+    $updated = DB::table('audit_log_entries')->where('action', 'platform.role-updated')->sole();
+
+    expect($created->subject_id)->toBe($role->getKey())
+        ->and($created->brand_id)->toBe((string) $brand->getKey())
+        ->and((string) $updated->context)->toContain('platform.access-admin')
+        ->and((string) $updated->context)->toContain('platform.view-media');
+});
+
+it('has a German and an English refusal for assigning', function (): void {
+    foreach (['en', 'de'] as $locale) {
+        app()->setLocale($locale);
+        $text = __('You can only assign a role whose capabilities you hold yourself: :capabilities', ['capabilities' => 'x']);
         expect($text)->toContain('x');
         if ($locale === 'de') {
             expect($text)->toContain('selbst');

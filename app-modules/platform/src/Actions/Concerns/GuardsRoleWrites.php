@@ -35,6 +35,35 @@ trait GuardsRoleWrites
             && ($scope->allows($teamId) || ($scope->isOperatorUser() && $teamId === $scope->operatorId()));
     }
 
+    /**
+     * Assigning a role hands over everything it grants, so a person assigns
+     * only a role whose every capability they hold themselves (#734, the
+     * #695 rule on the other side of the door): otherwise a role manager
+     * could give themselves or anyone a stronger role than their own. What
+     * is already assigned stays. A system actor, and a call with no actor in
+     * context (sync and import write through `handle()` directly), are not
+     * constrained.
+     */
+    private function guardRoleHeld(Role $role): void
+    {
+        $actor = app(ActorContext::class)->current();
+
+        if ($actor === null || $actor->type === ActorType::System) {
+            return;
+        }
+
+        $notHeld = array_values(array_filter(
+            array_map('strval', $role->permissions()->pluck('name')->all()),
+            fn (string $name): bool => ! $actor->can($name),
+        ));
+
+        if ($notHeld !== []) {
+            throw ValidationException::withMessages([
+                'user_id' => __('You can only assign a role whose capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)]),
+            ]);
+        }
+    }
+
     private function guardName(string $brandId, string $name, ?string $ignoreRoleId): void
     {
         $exists = Role::query()

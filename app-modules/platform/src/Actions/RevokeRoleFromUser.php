@@ -8,9 +8,11 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\GuardsRoleWrites;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\RoleActionRecorded;
 use Konventix\Platform\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -44,9 +46,13 @@ final class RevokeRoleFromUser implements AuthorizesRows, AuthorizingAction
         DB::transaction(function () use ($role, $userId): void {
             $teamKey = (string) config('permission.column_names.team_foreign_key');
 
-            $role->users()
+            $detached = $role->users()
                 ->wherePivot($teamKey, $role->getAttribute($teamKey))
                 ->detach($userId);
+
+            if ($detached > 0) {
+                AfterCommit::dispatch(new RoleActionRecorded('platform.role-revoked', (string) $role->getKey(), (string) $role->getAttribute($teamKey), ['user_id' => $userId]));
+            }
         });
 
         $this->registrar->forgetCachedPermissions();

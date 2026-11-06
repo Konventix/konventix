@@ -12,9 +12,17 @@ use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Imports\ImportSummaryContributor;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Permissions\PermissionCatalog;
 
-function accountImportFixture(array $permissions = ['platform.import-data', 'platform.manage-roles']): array
+/**
+ * Granting a role needs every capability in it (#734), so the token that
+ * imports "Brand Admin" holders holds all of a brand role's capabilities.
+ */
+function accountImportFixture(?array $permissions = null): array
 {
+    $catalog = app(PermissionCatalog::class);
+    $permissions ??= array_values(array_unique(['platform.import-data', 'platform.manage-roles', ...array_diff($catalog->all(), $catalog->operatorOnly())]));
+
     [$operator, , $secret] = apiTokenFor($permissions);
     $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
     Artisan::call('permissions:sync');
@@ -279,7 +287,7 @@ it('refuses roles to an import-only token, per item and on PUT roles, and grants
 });
 
 it('lets a token with manage-roles import accounts with roles', function (): void {
-    [, $secret] = accountImportFixture(['platform.import-data', 'platform.manage-roles']);
+    [, $secret] = accountImportFixture();
 
     importAccounts($this, $secret, [accountItem()])->assertJsonPath('data.0.status', 'created');
     expect(importedRoleKeys(User::query()->where('username', 'mawiguko')->sole()))->toBe(['platform.brand-admin']);

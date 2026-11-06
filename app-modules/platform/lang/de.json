@@ -179,6 +179,7 @@
     "Operator": "Betreiber",
     "Operator settings": "Betreibereinstellungen",
     "Operator settings updated.": "Betreibereinstellungen aktualisiert.",
+    "You can only assign a role whose capabilities you hold yourself: :capabilities": "Sie können nur Rollen zuweisen, deren Fähigkeiten Sie selbst haben: :capabilities",
     "You can only grant capabilities you hold yourself: :capabilities": "Sie können nur Fähigkeiten vergeben, die Sie selbst haben: :capabilities",
     "Operator-only capabilities cannot be granted to a brand role: :capabilities": "Nur-Betreiber-Fähigkeiten können keiner Brand-Rolle zugewiesen werden: :capabilities",
     "Operator-wide": "Für den ganzen Betreiber",
