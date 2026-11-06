@@ -16,6 +16,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
+use Konventix\Commerce\Exceptions\PaymentNoLongerUnappliedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundBlockedByCheckInException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
@@ -297,8 +298,8 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         if ($unapplied !== null) {
             try {
                 $refunded = $this->refundUnapplied($order, $unapplied, $amount);
-            } catch (ProviderRefusedRefundException $e) {
-                // The provider said no: nothing moved, the room goes back.
+            } catch (ProviderRefusedRefundException|PaymentNoLongerUnappliedException $e) {
+                // The provider said no, or was never asked: nothing moved, the room goes back.
                 $reservation->release();
 
                 throw $e;
@@ -441,6 +442,8 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
             subjectId: (string) $order->getKey(),
             key: $key,
             brandId: $order->brand_id,
+            // A reduction is one business event the listener may retry; a refund keyed by its look is not.
+            repeatable: $reductionKey !== null,
         );
     }
 
@@ -666,7 +669,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
             $locked = $this->lockPayment($unapplied->id);
 
             if ($locked === null || $locked->status !== PaymentStatus::Succeeded) {
-                throw new RuntimeException(sprintf(
+                throw new PaymentNoLongerUnappliedException(sprintf(
                     'Payment [%s] is no longer unapplied money; nothing was refunded.',
                     $unapplied->id,
                 ));

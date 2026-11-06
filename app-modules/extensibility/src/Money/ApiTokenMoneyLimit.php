@@ -15,6 +15,7 @@ use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Money\MoneyLimit;
 use Konventix\Platform\Money\MoneyLimitExceeded;
 use Konventix\Platform\Money\MoneyMovement;
+use Konventix\Platform\Money\MoneyMovementUnclear;
 use Konventix\Platform\Money\MoneyReservation;
 use Konventix\Platform\Money\NoMoneyReservation;
 
@@ -49,6 +50,8 @@ final class ApiTokenMoneyLimit implements MoneyLimit
     public const int WINDOW_HOURS = 24;
 
     public const string AUDIT_EXCEEDED = 'extensibility.api-token.money-limit-exceeded';
+
+    public const string AUDIT_UNCLEAR = 'extensibility.api-token.money-movement-refused';
 
     public function __construct(
         private readonly DryRunContext $dryRun,
@@ -89,7 +92,13 @@ final class ApiTokenMoneyLimit implements MoneyLimit
         if ($this->dryRun->active()) {
             $token = ApiToken::query()->find($movement->actor->id);
             $existing = $token === null ? null : $this->existing($token->getKey(), $movement);
-            $status = $this->status($token, $movement, $existing !== null && $existing->status !== ApiTokenMoneyMovement::RELEASED);
+            $held = $existing !== null && $existing->status !== ApiTokenMoneyMovement::RELEASED;
+
+            if ($held && ! $movement->repeatable) {
+                throw new MoneyMovementUnclear;
+            }
+
+            $status = $this->status($token, $movement, $held);
 
             if (! $status->allowed) {
                 throw new MoneyLimitExceeded($status);
@@ -98,23 +107,29 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             return new NoMoneyReservation($status);
         }
 
-        [$row, $status, $token] = DB::transaction(function () use ($movement): array {
+        [$row, $status, $token, $unclear] = DB::transaction(function () use ($movement): array {
             $token = ApiToken::query()->whereKey($movement->actor->id)->lockForUpdate()->first();
 
             if ($token === null) {
-                return [null, $this->status(null, $movement, false), null];
+                return [null, $this->status(null, $movement, false), null, false];
             }
 
             $existing = $this->existing((string) $token->getKey(), $movement);
             $counted = $existing !== null && $existing->status !== ApiTokenMoneyMovement::RELEASED;
             $status = $this->status($token, $movement, $counted);
 
+            // The same key again, not released, and not a movement that may legitimately come twice: it is in flight
+            // or its outcome is unknown. It must not pass for free (two identical refunds would move twice, one charge).
+            if ($counted && ! $movement->repeatable) {
+                return [null, $status, $token, true];
+            }
+
             if (! $status->allowed) {
-                return [null, $status, $token];
+                return [null, $status, $token, false];
             }
 
             if ($counted) {
-                return [$existing, $status, $token];
+                return [$existing, $status, $token, false];
             }
 
             $attributes = [
@@ -133,17 +148,23 @@ final class ApiTokenMoneyLimit implements MoneyLimit
                 // Released earlier: this retry takes the room up again, now.
                 $existing->forceFill($attributes + ['created_at' => now()])->save();
 
-                return [$existing, $status, $token];
+                return [$existing, $status, $token, false];
             }
 
             $row = new ApiTokenMoneyMovement($attributes);
             $row->forceFill(['api_token_id' => $token->getKey(), 'movement_key' => $movement->key])->save();
 
-            return [$row, $status, $token];
+            return [$row, $status, $token, false];
         });
 
+        if ($unclear) {
+            $this->auditDenial($movement, $status, $token, self::AUDIT_UNCLEAR);
+
+            throw new MoneyMovementUnclear;
+        }
+
         if ($row === null) {
-            $this->auditDenial($movement, $status, $token);
+            $this->auditDenial($movement, $status, $token, self::AUDIT_EXCEEDED);
 
             throw new MoneyLimitExceeded($status);
         }
@@ -185,10 +206,10 @@ final class ApiTokenMoneyLimit implements MoneyLimit
      * take an earlier write with it only if one were open, which the Actions
      * calling this do not hold).
      */
-    private function auditDenial(MoneyMovement $movement, MoneyLimitStatusData $status, ?ApiToken $token): void
+    private function auditDenial(MoneyMovement $movement, MoneyLimitStatusData $status, ?ApiToken $token, string $action): void
     {
         $this->audit->record(
-            action: self::AUDIT_EXCEEDED,
+            action: $action,
             subjectId: $movement->actor->id,
             brandId: $movement->brandId,
             context: [

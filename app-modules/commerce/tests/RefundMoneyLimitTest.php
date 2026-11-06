@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Exceptions\PaymentNoLongerUnappliedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Models\CreditNote;
@@ -16,6 +19,8 @@ use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Compliance\Models\AuditLogEntry;
+use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
+use Konventix\Extensibility\Http\Problems\ProblemRenderer;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Extensibility\Models\ApiTokenMoneyMovement;
 use Konventix\Identity\Models\User;
@@ -26,6 +31,8 @@ use Konventix\Platform\Money\MoneyActor;
 use Konventix\Platform\Money\MoneyLimit;
 use Konventix\Platform\Money\MoneyLimitExceeded;
 use Konventix\Platform\Money\MoneyMovement;
+use Konventix\Platform\Money\MoneyMovementUnclear;
+use Konventix\Platform\Money\MoneyReservation;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 
 /**
@@ -210,7 +217,7 @@ it('gives the room back when the provider definitely refuses, and records nothin
         ->and(ApiTokenMoneyMovement::query()->sole()->status)->toBe('confirmed');
 });
 
-it('keeps the reservation when the outcome is unclear, and a retry is not counted twice', function (): void {
+it('keeps the reservation when the outcome is unclear, and refuses the same refund again instead of passing it for free', function (): void {
     $this->withBrand();
     [$order, $spy] = moneyLimitOrder('119.00');
     $token = moneyLimitToken(11900);
@@ -221,12 +228,70 @@ it('keeps the reservation when the outcome is unclear, and a retry is not counte
     // The money may have gone: the room stays taken.
     expect(ApiTokenMoneyMovement::query()->sole()->status)->toBe('reserved');
 
-    // The same refund again (a retry) finds its own entry: no second charge, so it still fits.
+    // The same refund again would ask the provider again and (Mollie stamps a new key per request) could pay twice:
+    // 409, no provider call, no new row, audited.
     $spy->failWith = null;
+    $thrown = null;
 
-    expect(moneyLimitRefundAs($token, $order)->status)->toBe(OrderStatus::Refunded)
+    try {
+        moneyLimitRefundAs($token, $order);
+    } catch (MoneyMovementUnclear $e) {
+        $thrown = $e;
+    }
+
+    expect($thrown)->toBeInstanceOf(MoneyMovementUnclear::class)
+        ->and($thrown->getStatusCode())->toBe(409)
+        ->and($thrown->problemCode)->toBe('money_movement_unclear')
+        ->and($spy->refunds)->toBe([])
         ->and(ApiTokenMoneyMovement::query()->count())->toBe(1)
-        ->and(ApiTokenMoneyMovement::query()->sole()->status)->toBe('confirmed');
+        ->and($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and(AuditLogEntry::query()->where('action', 'extensibility.api-token.money-movement-refused')->sole()->subject_id)->toBe($token->id);
+});
+
+it('renders the unclear-movement refusal as a 409 problem', function (): void {
+    $request = Request::create('https://api.x.test/v1/y', 'POST');
+    $request->attributes->set(ResolveApiHost::ATTRIBUTE, true);
+
+    $response = ProblemRenderer::render(new MoneyMovementUnclear, $request);
+
+    expect($response->getStatusCode())->toBe(409)
+        ->and($response->getData(true)['code'])->toBe('money_movement_unclear');
+});
+
+it('gives the room back when the unapplied money turns out to be gone before the provider is asked', function (): void {
+    $this->withBrand();
+    $order = Order::factory()->create(['status' => OrderStatus::Cancelled, 'settles_type' => 'cart', 'total_gross' => '119.00']);
+    $payment = Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => 'spy',
+        'settlement_account_id' => (string) Str::ulid(),
+        'amount' => '119.00',
+        'currency' => $order->currency,
+    ]);
+    app(SettlementAdapterRegistry::class)->register('spy', MoneyLimitSpyAdapter::class);
+    $spy = app(MoneyLimitSpyAdapter::class);
+    app()->instance(MoneyLimitSpyAdapter::class, $spy);
+    $token = moneyLimitToken(11900);
+
+    // A concurrent sweep reverses the payment between the unlocked read and the payment lock.
+    $real = app(MoneyLimit::class);
+    app()->bind(MoneyLimit::class, fn () => new class($real, $payment) implements MoneyLimit
+    {
+        public function __construct(private MoneyLimit $inner, private Payment $payment) {}
+
+        public function reserve(MoneyMovement $movement): MoneyReservation
+        {
+            $reservation = $this->inner->reserve($movement);
+            Payment::withoutBrandScope()->whereKey($this->payment->id)->update(['status' => PaymentStatus::Reversed]);
+
+            return $reservation;
+        }
+    });
+
+    expect(fn () => moneyLimitRefundAs($token, $order))->toThrow(PaymentNoLongerUnappliedException::class);
+
+    expect($spy->refunds)->toBe([])
+        ->and(ApiTokenMoneyMovement::query()->sole()->status)->toBe('released');
 });
 
 it('keeps a refund counted when the record fails after the provider has paid', function (): void {
@@ -282,7 +347,7 @@ it('takes the token row lock before it counts, so two refunds cannot both pass o
         ->and($lock)->toBeLessThan($sum);
 });
 
-it('charges a retried refund once when the same key comes twice, and a second partial refund as a new movement', function (): void {
+it('refuses the same key twice for a refund, counts a repeatable reduction once, and checks another key against what is left', function (): void {
     $this->withBrand();
     [$order] = moneyLimitOrder('119.00');
     $token = moneyLimitToken(11900);
@@ -300,9 +365,16 @@ it('charges a retried refund once when the same key comes twice, and a second pa
     );
 
     $limit->reserve($movement);
-    $limit->reserve($movement);
 
-    expect(ApiTokenMoneyMovement::query()->count())->toBe(1);
+    // A movement keyed by its look does not pass twice for free ...
+    expect(fn () => $limit->reserve($movement))->toThrow(MoneyMovementUnclear::class);
+
+    // ... a repeatable one (a reduction) is the same business event and is counted once.
+    $reduction = new MoneyMovement($movement->actor, 1000, 'EUR', 'commerce.refund', 'order', $order->id, 'red:x', repeatable: true);
+    $limit->reserve($reduction);
+    $limit->reserve($reduction);
+
+    expect(ApiTokenMoneyMovement::query()->count())->toBe(2);
 
     // Another key is another movement and is checked against what is left.
     $other = new MoneyMovement($movement->actor, 4000, 'EUR', 'commerce.refund', 'order', $order->id, 'other');
