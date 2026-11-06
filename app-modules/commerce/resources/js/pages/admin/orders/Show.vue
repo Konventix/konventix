@@ -1,53 +1,35 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { AlertCircle, FileText, Landmark, Undo2, XCircle } from '@lucide/vue';
+import { AlertCircle, Landmark, Undo2, XCircle } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import InputError from '@/components/InputError.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Table,
-    TableBody,
-    TableCaption,
-    TableCell,
-    TableFooter,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
 import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
-import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
-import { formatMoney } from '@/lib/money';
-import { document as creditNoteDocument } from '@/routes/admin/credit-notes';
-import { document as invoiceDocument } from '@/routes/admin/invoices';
+import { formatDateTime } from '@/lib/datetime';
 import { billingAddress, cancelUnpaid, remind } from '@/routes/admin/orders';
 import BookPaymentDialog from '../../../components/admin/BookPaymentDialog.vue';
 import ExtendDeadlineDialog from '../../../components/admin/ExtendDeadlineDialog.vue';
+import OrderBillingAddressCard from '../../../components/admin/OrderBillingAddressCard.vue';
+import OrderCreditNotesCard from '../../../components/admin/OrderCreditNotesCard.vue';
+import OrderInvoiceCard from '../../../components/admin/OrderInvoiceCard.vue';
+import OrderLinesCard from '../../../components/admin/OrderLinesCard.vue';
+import OrderPaymentsCard from '../../../components/admin/OrderPaymentsCard.vue';
 import OrderRefundDialog from '../../../components/admin/OrderRefundDialog.vue';
+import OrderReversalsCard from '../../../components/admin/OrderReversalsCard.vue';
 import OrderStockDialog from '../../../components/admin/OrderStockDialog.vue';
+import OrderUnappliedAlert from '../../../components/admin/OrderUnappliedAlert.vue';
 import {
     legacySourceLabel,
     orderStatusLabel,
-    paymentStatusLabel,
-    refundReasonLabel,
-    reversalStatusLabel,
     settlesTypeLabel,
-    taxTreatmentLabel,
 } from '../../../lib/labels';
 import type { OrderReversal, UnappliedPayment } from './reversals';
-import {
-    canBookPayment,
-    repaymentDeadline,
-    reversalKindLabel,
-} from './reversals';
+import { canBookPayment, repaymentDeadline } from './reversals';
 
 /**
  * One order end to end: lines, invoice with billing party, payment
@@ -82,13 +64,6 @@ const props = defineProps<{
     unappliedPayment: UnappliedPayment | null;
 }>();
 
-/** A payment's recorded failure reason; only the app's own codes get a label. */
-function failureReasonLabel(reason: string): string {
-    return reason === 'superseded'
-        ? trans('Replaced by another way to pay')
-        : reason;
-}
-
 function statusVariant(
     status: string,
 ): 'default' | 'secondary' | 'destructive' {
@@ -105,30 +80,6 @@ function statusVariant(
 const deadline = computed<string | null>(() =>
     repaymentDeadline(props.reversals),
 );
-
-/**
- * A reversed payment is not "some non-succeeded state" (ADR-0057's
- * consequences say the detail page must show it as what it is): the money
- * arrived and left again, which reads as loss, not as pending.
- */
-function paymentVariant(
-    status: string,
-): 'default' | 'secondary' | 'destructive' {
-    if (status === 'succeeded') {
-        return 'default';
-    }
-
-    return status === 'failed' || status === 'reversed'
-        ? 'destructive'
-        : 'secondary';
-}
-
-/** The instant the "When" column shows: when money arrived, else when the attempt failed. */
-function paymentInstant(
-    payment: Konventix.Commerce.Data.CommerceOrderPaymentData,
-): string | null {
-    return payment.receivedAt ?? payment.failedAt;
-}
 
 const bookOpen = ref(false);
 
@@ -408,279 +359,20 @@ const refundOpen = ref(false);
             :creditable="invoice !== null"
         />
 
-        <Alert v-if="unappliedPayment">
-            <AlertCircle class="size-4" />
-            <AlertTitle>{{ $t('Unapplied payment') }}</AlertTitle>
-            <AlertDescription>
-                {{
-                    unappliedPayment.receivedAt
-                        ? $t(
-                              ':provider reported :amount received :time, and this order is not paid.',
-                              {
-                                  provider: unappliedPayment.provider,
-                                  amount: formatMoney(
-                                      unappliedPayment.amount,
-                                      unappliedPayment.currency,
-                                  ),
-                                  time: formatDateTime(
-                                      unappliedPayment.receivedAt,
-                                  ),
-                              },
-                          )
-                        : $t(
-                              ':provider reported :amount received at an unknown time, and this order is not paid.',
-                              {
-                                  provider: unappliedPayment.provider,
-                                  amount: formatMoney(
-                                      unappliedPayment.amount,
-                                      unappliedPayment.currency,
-                                  ),
-                              },
-                          )
-                }}
-                {{
-                    $t(
-                        'The money moved; what happens to it is yours to decide — “Refund unapplied payment” sends it back through the account it came from, without a credit note, since a cancelled order has no document to correct.',
-                    )
-                }}
-                <span
-                    v-if="unappliedPayment.externalId"
-                    class="font-mono text-xs"
-                >
-                    {{ unappliedPayment.externalId }}
-                </span>
-            </AlertDescription>
-        </Alert>
+        <OrderUnappliedAlert
+            v-if="unappliedPayment"
+            :unapplied="unappliedPayment"
+        />
 
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
-            <Card class="min-w-0 xl:col-span-2">
-                <CardHeader>
-                    <CardTitle>{{ $t('Lines') }}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>
-                                    {{ $t('Item') }}
-                                </TableHead>
-                                <TableHead align="right">
-                                    {{ $t('Qty') }}
-                                </TableHead>
-                                <TableHead align="right">
-                                    {{ $t('Unit net') }}
-                                </TableHead>
-                                <TableHead align="right">
-                                    {{ $t('Tax %') }}
-                                </TableHead>
-                                <TableHead align="right">
-                                    {{ $t('Gross') }}
-                                </TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            <template v-for="line in lines" :key="line.id">
-                                <TableRow>
-                                    <TableCell>{{ line.label }}</TableCell>
-                                    <TableCell align="right">
-                                        {{ line.quantity }}
-                                    </TableCell>
-                                    <TableCell align="right">
-                                        {{
-                                            formatMoney(
-                                                line.unitAmountNet,
-                                                order.currency,
-                                            )
-                                        }}
-                                    </TableCell>
-                                    <TableCell align="right">
-                                        {{ line.taxRate }}
-                                    </TableCell>
-                                    <TableCell align="right">
-                                        {{
-                                            formatMoney(
-                                                line.listGross ??
-                                                    line.lineGross,
-                                                order.currency,
-                                            )
-                                        }}
-                                    </TableCell>
-                                </TableRow>
-                                <TableRow
-                                    v-for="discount in line.discounts"
-                                    :key="`${line.id}-${discount.code}`"
-                                    class="text-text-muted"
-                                >
-                                    <TableCell colspan="4" class="pl-6">
-                                        −
-                                        {{
-                                            $t('Discount (:code)', {
-                                                code: discount.code,
-                                            })
-                                        }}
-                                    </TableCell>
-                                    <TableCell align="right">
-                                        {{
-                                            '−' +
-                                            formatMoney(
-                                                discount.discountGross,
-                                                order.currency,
-                                            )
-                                        }}
-                                    </TableCell>
-                                </TableRow>
-                            </template>
-                        </TableBody>
-                        <TableFooter>
-                            <TableRow>
-                                <TableCell colspan="3">
-                                    {{ $t('Total') }}
-                                </TableCell>
-                                <TableCell
-                                    align="right"
-                                    class="text-text-muted"
-                                >
-                                    {{
-                                        $t('+ :amount tax', {
-                                            amount: formatMoney(
-                                                order.totalTax,
-                                                order.currency,
-                                            ),
-                                        })
-                                    }}
-                                </TableCell>
-                                <TableCell align="right">
-                                    {{
-                                        formatMoney(
-                                            order.totalGross,
-                                            order.currency,
-                                        )
-                                    }}
-                                </TableCell>
-                            </TableRow>
-                        </TableFooter>
-                    </Table>
-                    <p class="mt-2 text-xs text-text-muted">
-                        {{
-                            $t('Tax treatment: :treatment', {
-                                treatment: taxTreatmentLabel(
-                                    order.taxTreatment,
-                                ),
-                            })
-                        }}
-                        <template v-if="order.paidAt">
-                            ·
-                            {{
-                                $t('paid :time', {
-                                    time: formatDateTime(order.paidAt),
-                                })
-                            }}
-                        </template>
-                        <template v-if="order.provider">
-                            ·
-                            {{
-                                $t('via :provider', {
-                                    provider:
-                                        order.providerLabel ?? order.provider,
-                                })
-                            }}
-                            <template v-if="order.methodLabel">
-                                · {{ order.methodLabel }}
-                            </template>
-                        </template>
-                    </p>
-                </CardContent>
-            </Card>
+            <OrderLinesCard :order="order" :lines="lines" />
 
             <div class="flex min-w-0 flex-col gap-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Invoice') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-3 text-sm">
-                        <template v-if="invoice">
-                            <div
-                                class="flex flex-wrap items-center justify-between gap-2"
-                            >
-                                <span
-                                    class="min-w-0 font-medium wrap-anywhere"
-                                    >{{ invoice.number }}</span
-                                >
-                                <Button
-                                    v-if="
-                                        canDownloadDocuments &&
-                                        invoice.documentReady
-                                    "
-                                    as-child
-                                    variant="outline"
-                                    size="sm"
-                                >
-                                    <a :href="invoiceDocument(invoice.id).url">
-                                        <FileText class="size-4" />
-                                        {{ 'PDF' }}
-                                    </a>
-                                </Button>
-                            </div>
-                            <dl class="grid grid-cols-2 gap-1 text-text-muted">
-                                <dt>{{ $t('Issued') }}</dt>
-                                <dd class="text-right text-text">
-                                    {{ formatCalendarDate(invoice.issuedOn) }}
-                                </dd>
-                                <dt>{{ $t('Due') }}</dt>
-                                <dd class="text-right text-text">
-                                    {{ formatCalendarDate(invoice.dueOn) }}
-                                </dd>
-                                <dt>{{ $t('Amount') }}</dt>
-                                <dd class="text-right text-text">
-                                    {{
-                                        formatMoney(
-                                            invoice.totalGross,
-                                            order.currency,
-                                        )
-                                    }}
-                                </dd>
-                            </dl>
-                            <div class="border-t border-border pt-2">
-                                <span
-                                    class="text-xs font-medium text-text-muted"
-                                >
-                                    {{ $t('Billing party') }}
-                                </span>
-                                <p>{{ invoice.billingParty.name }}</p>
-                                <p class="wrap-anywhere text-text-muted">
-                                    {{ invoice.billingParty.email ?? '—' }}
-                                </p>
-                                <p class="text-text-muted">
-                                    {{
-                                        [
-                                            invoice.billingParty.city,
-                                            invoice.billingParty.countryCode,
-                                        ]
-                                            .filter(Boolean)
-                                            .join(', ') || '—'
-                                    }}
-                                </p>
-                                <p
-                                    v-if="invoice.billingParty.vatId"
-                                    class="text-text-muted"
-                                >
-                                    {{
-                                        $t('VAT ID :id', {
-                                            id: invoice.billingParty.vatId,
-                                        })
-                                    }}
-                                </p>
-                            </div>
-                        </template>
-                        <p v-else class="text-text-muted">
-                            {{
-                                $t(
-                                    'No invoice — this order settles without one.',
-                                )
-                            }}
-                        </p>
-                    </CardContent>
-                </Card>
+                <OrderInvoiceCard
+                    :order="order"
+                    :invoice="invoice"
+                    :can-download-documents="canDownloadDocuments"
+                />
 
                 <!--
                     #4: above the 250 € small-amount ceiling (§33 UStDV),
@@ -691,472 +383,25 @@ const refundOpen = ref(false);
                     already-paid order the invoice is issued the moment
                     this form is saved.
                 -->
-                <Card
+                <OrderBillingAddressCard
                     v-if="order.legacy === null && order.billingAddressRequired"
-                >
-                    <CardHeader>
-                        <CardTitle>{{ $t('Billing address') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-3 text-sm">
-                        <template v-if="showBillingAddressForm">
-                            <Alert>
-                                <AlertCircle class="size-4" />
-                                <AlertTitle>{{
-                                    $t('Address needed')
-                                }}</AlertTitle>
-                                <AlertDescription>
-                                    {{
-                                        $t(
-                                            'This order is over 250 € and has no billing address, so no invoice has been issued yet. Complete it below to produce the invoice.',
-                                        )
-                                    }}
-                                </AlertDescription>
-                            </Alert>
-                            <form
-                                class="flex flex-col gap-3"
-                                @submit.prevent="submitBillingAddress"
-                            >
-                                <div class="grid gap-2">
-                                    <Label for="billing-recipient">{{
-                                        $t('Recipient or organization')
-                                    }}</Label>
-                                    <Input
-                                        id="billing-recipient"
-                                        v-model="
-                                            billingAddressForm.recipientName
-                                        "
-                                        :placeholder="$t('Recipient name')"
-                                        :aria-invalid="
-                                            billingAddressForm.errors
-                                                .recipientName
-                                                ? true
-                                                : undefined
-                                        "
-                                    />
-                                    <Input
-                                        id="billing-organization"
-                                        v-model="
-                                            billingAddressForm.organizationName
-                                        "
-                                        :placeholder="
-                                            $t('Organization (optional)')
-                                        "
-                                    />
-                                    <InputError
-                                        :message="
-                                            billingAddressForm.errors
-                                                .recipientName
-                                        "
-                                    />
-                                </div>
-                                <div class="grid gap-2">
-                                    <Label for="billing-address-line">{{
-                                        $t('Street and number')
-                                    }}</Label>
-                                    <Input
-                                        id="billing-address-line"
-                                        v-model="billingAddressForm.addressLine"
-                                        :aria-invalid="
-                                            billingAddressForm.errors
-                                                .addressLine
-                                                ? true
-                                                : undefined
-                                        "
-                                    />
-                                    <InputError
-                                        :message="
-                                            billingAddressForm.errors
-                                                .addressLine
-                                        "
-                                    />
-                                </div>
-                                <div class="grid grid-cols-3 gap-2">
-                                    <div class="grid gap-2">
-                                        <Label for="billing-postal-code">{{
-                                            $t('Postal code')
-                                        }}</Label>
-                                        <Input
-                                            id="billing-postal-code"
-                                            v-model="
-                                                billingAddressForm.postalCode
-                                            "
-                                            :aria-invalid="
-                                                billingAddressForm.errors
-                                                    .postalCode
-                                                    ? true
-                                                    : undefined
-                                            "
-                                        />
-                                        <InputError
-                                            :message="
-                                                billingAddressForm.errors
-                                                    .postalCode
-                                            "
-                                        />
-                                    </div>
-                                    <div class="col-span-2 grid gap-2">
-                                        <Label for="billing-city">{{
-                                            $t('City')
-                                        }}</Label>
-                                        <Input
-                                            id="billing-city"
-                                            v-model="billingAddressForm.city"
-                                            :aria-invalid="
-                                                billingAddressForm.errors.city
-                                                    ? true
-                                                    : undefined
-                                            "
-                                        />
-                                        <InputError
-                                            :message="
-                                                billingAddressForm.errors.city
-                                            "
-                                        />
-                                    </div>
-                                </div>
-                                <div class="grid grid-cols-2 gap-2">
-                                    <div class="grid gap-2">
-                                        <Label for="billing-country-code">{{
-                                            $t('Country code')
-                                        }}</Label>
-                                        <Input
-                                            id="billing-country-code"
-                                            v-model="
-                                                billingAddressForm.countryCode
-                                            "
-                                            maxlength="2"
-                                            class="uppercase"
-                                            :aria-invalid="
-                                                billingAddressForm.errors
-                                                    .countryCode
-                                                    ? true
-                                                    : undefined
-                                            "
-                                        />
-                                        <InputError
-                                            :message="
-                                                billingAddressForm.errors
-                                                    .countryCode
-                                            "
-                                        />
-                                    </div>
-                                    <div class="grid gap-2">
-                                        <Label for="billing-vat-id">{{
-                                            $t('VAT ID (optional)')
-                                        }}</Label>
-                                        <Input
-                                            id="billing-vat-id"
-                                            v-model="billingAddressForm.vatId"
-                                        />
-                                        <InputError
-                                            :message="
-                                                billingAddressForm.errors.vatId
-                                            "
-                                        />
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-3">
-                                    <Button
-                                        type="submit"
-                                        :disabled="
-                                            billingAddressForm.processing
-                                        "
-                                    >
-                                        {{ $t('Save billing address') }}
-                                    </Button>
-                                    <span
-                                        v-if="billingAddressForm.isDirty"
-                                        role="status"
-                                        class="text-sm text-warning"
-                                    >
-                                        {{ $t('Unsaved changes') }}
-                                    </span>
-                                </div>
-                            </form>
-                        </template>
-                        <template v-else-if="order.billingParty">
-                            <p>
-                                {{
-                                    order.billingParty.organizationName ??
-                                    order.billingParty.recipientName ??
-                                    '—'
-                                }}
-                            </p>
-                            <p class="text-text-muted">
-                                {{
-                                    [
-                                        order.billingParty.addressLine,
-                                        [
-                                            order.billingParty.postalCode,
-                                            order.billingParty.city,
-                                        ]
-                                            .filter(Boolean)
-                                            .join(' '),
-                                        order.billingParty.countryCode,
-                                    ]
-                                        .filter(Boolean)
-                                        .join(', ') || '—'
-                                }}
-                            </p>
-                        </template>
-                        <p v-else class="text-text-muted">
-                            {{ $t('No billing party on this order.') }}
-                        </p>
-                    </CardContent>
-                </Card>
+                    :order="order"
+                    :billing-form="billingAddressForm"
+                    :show-form="showBillingAddressForm"
+                    @submit="submitBillingAddress"
+                />
 
-                <Card v-if="creditNotes.length">
-                    <CardHeader>
-                        <CardTitle>{{ $t('Credit notes') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-2 text-sm">
-                        <div
-                            v-for="note in creditNotes"
-                            :key="note.id"
-                            class="flex items-center justify-between gap-2"
-                        >
-                            <div>
-                                <p class="font-medium">{{ note.number }}</p>
-                                <p class="text-xs text-text-muted">
-                                    {{ refundReasonLabel(note.reasonCode) }} ·
-                                    {{ formatCalendarDate(note.issuedOn) }}
-                                </p>
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <span>{{
-                                    '-' +
-                                    formatMoney(note.totalGross, order.currency)
-                                }}</span>
-                                <Button
-                                    v-if="
-                                        canDownloadDocuments &&
-                                        note.documentReady
-                                    "
-                                    as-child
-                                    variant="outline"
-                                    size="sm"
-                                >
-                                    <a
-                                        :href="creditNoteDocument(note.id).url"
-                                        :aria-label="`Download credit note ${note.number} PDF`"
-                                    >
-                                        <FileText class="size-4" />
-                                        {{ 'PDF' }}
-                                    </a>
-                                </Button>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                <OrderCreditNotesCard
+                    v-if="creditNotes.length"
+                    :order="order"
+                    :credit-notes="creditNotes"
+                    :can-download-documents="canDownloadDocuments"
+                />
             </div>
         </div>
 
-        <Card>
-            <CardHeader>
-                <CardTitle>{{ $t('Payments') }}</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <p v-if="payments.length === 0" class="text-sm text-text-muted">
-                    {{ $t('No payment attempts yet.') }}
-                </p>
-                <Table v-else>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>
-                                {{ $t('Provider') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('Status') }}
-                            </TableHead>
-                            <TableHead align="right">
-                                {{ $t('Amount') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('Reference') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('When') }}
-                            </TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        <TableRow v-for="payment in payments" :key="payment.id">
-                            <TableCell>
-                                {{ payment.providerLabel }}
-                                <p
-                                    v-if="payment.methodLabel"
-                                    class="text-xs text-text-muted"
-                                >
-                                    {{ payment.methodLabel }}
-                                    <template v-if="payment.reference">
-                                        · {{ payment.reference }}
-                                    </template>
-                                </p>
-                            </TableCell>
-                            <TableCell>
-                                <Badge
-                                    :variant="paymentVariant(payment.status)"
-                                >
-                                    {{ paymentStatusLabel(payment.status) }}
-                                </Badge>
-                                <p
-                                    v-if="payment.failureReason"
-                                    class="mt-1 text-xs text-text-muted"
-                                >
-                                    {{
-                                        failureReasonLabel(
-                                            payment.failureReason,
-                                        )
-                                    }}
-                                </p>
-                            </TableCell>
-                            <TableCell align="right">
-                                {{
-                                    formatMoney(
-                                        payment.amount,
-                                        payment.currency,
-                                    )
-                                }}
-                            </TableCell>
-                            <TableCell class="text-text-muted">
-                                {{ payment.externalId ?? '—' }}
-                            </TableCell>
-                            <TableCell class="text-text-muted">
-                                <time
-                                    v-if="paymentInstant(payment)"
-                                    :datetime="paymentInstant(payment)!"
-                                    >{{
-                                        formatDateTime(paymentInstant(payment))
-                                    }}</time
-                                >
-                                <template v-else>—</template>
-                            </TableCell>
-                        </TableRow>
-                    </TableBody>
-                </Table>
-            </CardContent>
-        </Card>
+        <OrderPaymentsCard :payments="payments" />
 
-        <Card v-if="reversals.length">
-            <CardHeader>
-                <CardTitle>{{ $t('Reversals') }}</CardTitle>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-3">
-                <p class="text-sm text-text-muted">
-                    {{
-                        $t(
-                            'Money that left again after it had settled. The sale stands and the invoice is unchanged; a final reversal revives the receivable until the deadline below.',
-                        )
-                    }}
-                </p>
-                <Table>
-                    <TableCaption class="sr-only">
-                        {{ $t('Reversals recorded against this order') }}
-                    </TableCaption>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>
-                                {{ $t('Kind') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('Status') }}
-                            </TableHead>
-                            <TableHead align="right">
-                                {{ $t('Amount') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('Reference') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('Reason') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('Owed again until') }}
-                            </TableHead>
-                            <TableHead>
-                                {{ $t('When') }}
-                            </TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        <TableRow
-                            v-for="reversal in reversals"
-                            :key="reversal.id"
-                        >
-                            <TableCell>
-                                {{ reversalKindLabel(reversal.kind) }}
-                                <span class="text-xs text-text-muted">
-                                    · {{ reversal.provider }}
-                                </span>
-                            </TableCell>
-                            <TableCell>
-                                <Badge
-                                    :variant="
-                                        reversal.status === 'final'
-                                            ? 'destructive'
-                                            : 'secondary'
-                                    "
-                                >
-                                    {{ reversalStatusLabel(reversal.status) }}
-                                </Badge>
-                            </TableCell>
-                            <TableCell align="right">
-                                {{
-                                    formatMoney(
-                                        reversal.amount,
-                                        reversal.currency,
-                                    )
-                                }}
-                                <!-- ADR-0007: the provider's fee is the
-                                         organizer's own cost, never a line on
-                                         our invoice — and only Stripe
-                                         disputes report one. -->
-                                <p
-                                    v-if="reversal.feeAmount"
-                                    class="text-xs text-text-muted"
-                                >
-                                    {{
-                                        $t('+ :amount fee', {
-                                            amount: formatMoney(
-                                                reversal.feeAmount,
-                                                reversal.currency,
-                                            ),
-                                        })
-                                    }}
-                                </p>
-                            </TableCell>
-                            <TableCell
-                                class="font-mono text-xs text-text-muted"
-                            >
-                                {{ reversal.providerReference }}
-                            </TableCell>
-                            <TableCell class="text-text-muted">
-                                {{ reversal.reasonCode ?? '—' }}
-                            </TableCell>
-                            <TableCell class="text-text-muted">
-                                {{
-                                    formatCalendarDate(reversal.repayDueOn) ||
-                                    '—'
-                                }}
-                            </TableCell>
-                            <TableCell class="text-text-muted">
-                                <time
-                                    :datetime="
-                                        reversal.finalizedAt ??
-                                        reversal.occurredAt
-                                    "
-                                    >{{
-                                        formatDateTime(
-                                            reversal.finalizedAt ??
-                                                reversal.occurredAt,
-                                        )
-                                    }}</time
-                                >
-                            </TableCell>
-                        </TableRow>
-                    </TableBody>
-                </Table>
-            </CardContent>
-        </Card>
+        <OrderReversalsCard v-if="reversals.length" :reversals="reversals" />
     </div>
 </template>

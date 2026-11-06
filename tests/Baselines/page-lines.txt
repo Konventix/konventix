@@ -2,14 +2,12 @@ app-modules/admission/resources/js/pages/admin/entrance/CheckIn.vue	470
 app-modules/admission/resources/js/pages/admin/entrance/Checkpoints.vue	403
 app-modules/admission/resources/js/pages/admin/entrance/Devices.vue	502
 app-modules/admission/resources/js/pages/admin/entrance/LabelStations.vue	372
-app-modules/commerce/resources/js/pages/admin/orders/Show.vue	1162
-app-modules/commerce/resources/js/pages/admin/pickups/Index.vue	432
-app-modules/commerce/resources/js/pages/admin/pos/Index.vue	434
+app-modules/commerce/resources/js/pages/admin/orders/Show.vue	407
+app-modules/commerce/resources/js/pages/admin/pickups/Index.vue	353
+app-modules/commerce/resources/js/pages/admin/pos/Index.vue	390
 app-modules/commerce/resources/js/pages/cart/Show.vue	677
-app-modules/commerce/resources/js/pages/commerce/my/Show.vue	441
 app-modules/commerce/resources/js/pages/pay/Order.vue	396
 app-modules/commerce/resources/js/pages/pay/Show.vue	347
-app-modules/commerce/resources/js/pages/shop/Show.vue	333
 app-modules/competition/resources/js/pages/admin/competitions/desk/CheckIn.vue	402
 app-modules/competition/resources/js/pages/competition/Competition.vue	406
 app-modules/competition/resources/js/pages/competition/my/Tournaments.vue	504
