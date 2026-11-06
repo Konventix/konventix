@@ -13,13 +13,16 @@ use InvalidArgumentException;
  * per (token, key), so the same refund asked for twice counts once. Build it
  * from what identifies the movement, never from the time or a random value.
  *
- * **`$repeatable`** says whether finding the same key again is legitimate. A
- * business event with its own replay guard (a registration reduction, which a
- * queued listener retries) is repeatable: the second ask passes uncharged. A
- * movement keyed only by what it looks like (two identical partial refunds
- * look the same) is not: its key may belong to a refund that is still in
- * flight or whose outcome is unknown, so a second ask is refused instead of
- * passing for free.
+ * A key found again and not released is never passed, whatever the movement:
+ * it belongs to money that is in flight, unclear, or paid but not recorded, and
+ * a finished movement doesn't get this far (its caller's replay guard returns
+ * first). Asking the provider again could pay twice.
+ *
+ * **`$standsAlone`** says whether this is separate money from other movements
+ * on the same subject. Two registration reductions on one order are two events
+ * and don't hold each other up. A refund keyed by what it looks like may be the
+ * same money written differently, so it waits while another movement on the
+ * subject is unresolved.
  */
 final readonly class MoneyMovement
 {
@@ -32,7 +35,7 @@ final readonly class MoneyMovement
         public string $subjectId,
         public string $key,
         public ?string $brandId = null,
-        public bool $repeatable = false,
+        public bool $standsAlone = false,
     ) {
         if ($cents < 0) {
             throw new InvalidArgumentException('A movement of money cannot be negative.');

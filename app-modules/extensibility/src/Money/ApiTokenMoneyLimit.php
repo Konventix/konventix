@@ -42,14 +42,16 @@ use Konventix\Platform\Money\NoMoneyReservation;
  *
  * **Why the subject check:** the key is a hash of how a refund is written, so
  * the same refund written differently (or a whole-order refund beside a line
- * refund) finds no row of its own. A non-repeatable movement is therefore also
+ * refund) finds no row of its own. A movement that doesn't stand alone is also
  * refused while the same token holds another unresolved `reserved` row on the
  * same subject in the window (#744); a person looks at the order first.
  *
  * **Why the key:** the ledger is unique per (token, key). A retry of the same
- * movement finds its row and is not charged again; a row the provider
- * definitely refused (released) is taken up again by the retry, and checked
- * again.
+ * movement finds its row and is refused, because the first may have paid: a row
+ * still `reserved` has an unknown outcome, and a `confirmed` one that reaches
+ * this point was paid but not recorded (a recorded one stops at the caller's
+ * replay guard). Only a row the provider definitely refused (released) is taken
+ * up again by the retry, and checked again.
  */
 final class ApiTokenMoneyLimit implements MoneyLimit
 {
@@ -100,7 +102,7 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             $existing = $token === null ? null : $this->existing($token->getKey(), $movement);
             $held = $existing !== null && $existing->status !== ApiTokenMoneyMovement::RELEASED;
 
-            if (($held || ($token !== null && $this->otherUnresolvedOnSubject((string) $token->getKey(), $movement))) && ! $movement->repeatable) {
+            if ($held || ($token !== null && ! $movement->standsAlone && $this->otherUnresolvedOnSubject((string) $token->getKey(), $movement))) {
                 throw new MoneyMovementUnclear;
             }
 
@@ -124,9 +126,9 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             $counted = $existing !== null && $existing->status !== ApiTokenMoneyMovement::RELEASED;
             $status = $this->status($token, $movement, $counted);
 
-            // The same key again, not released, and not a movement that may legitimately come twice: it is in flight
-            // or its outcome is unknown. It must not pass for free (two identical refunds would move twice, one charge).
-            if ($counted && ! $movement->repeatable) {
+            // The same key again, not released: in flight, unclear, or paid but not recorded. It must not ask the
+            // provider again (two identical refunds would move twice, one charge).
+            if ($counted) {
                 return [null, $status, $token, true];
             }
 
@@ -134,16 +136,12 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             // refund) has another key but is still the same order: while this token's earlier movement on the subject
             // is unresolved, a movement that may not come twice waits for a person. Under the token lock, so two
             // forms racing cannot both read an empty ledger.
-            if (! $movement->repeatable && $this->otherUnresolvedOnSubject((string) $token->getKey(), $movement)) {
+            if (! $movement->standsAlone && $this->otherUnresolvedOnSubject((string) $token->getKey(), $movement)) {
                 return [null, $status, $token, true];
             }
 
             if (! $status->allowed) {
                 return [null, $status, $token, false];
-            }
-
-            if ($counted) {
-                return [$existing, $status, $token, false];
             }
 
             $attributes = [

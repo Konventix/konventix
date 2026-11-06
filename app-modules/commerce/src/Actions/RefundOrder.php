@@ -484,7 +484,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         // and [B:1, A:1], or [A:1, A:1] and [A:2], must find the same key, or
         // a second provider call starts while the first waits. Merged by line
         // and sorted before hashing. (`ApiTokenMoneyLimit` also refuses any
-        // non-repeatable movement beside an unresolved one on the same order,
+        // refund that doesn't stand alone beside an unresolved one on the order,
         // which covers the forms a key cannot, e.g. a whole-order refund.)
         $picked = [];
 
@@ -517,7 +517,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
             key: $key,
             brandId: $order->brand_id,
             // A reduction is one business event the listener may retry; a refund keyed by its look is not.
-            repeatable: $reductionKey !== null,
+            standsAlone: $reductionKey !== null,
         );
     }
 

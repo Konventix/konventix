@@ -366,7 +366,7 @@ it('takes the token row lock before it counts, so two refunds cannot both pass o
         ->and($lock)->toBeLessThan($sum);
 });
 
-it('refuses the same key twice for a refund, counts a repeatable reduction once, and checks another key against what is left', function (): void {
+it('refuses the same key twice, for a refund and for a reduction, and checks another key against what is left', function (): void {
     $this->withBrand();
     [$order] = moneyLimitOrder('119.00');
     $token = moneyLimitToken(11900);
@@ -388,12 +388,12 @@ it('refuses the same key twice for a refund, counts a repeatable reduction once,
     // A movement keyed by its look does not pass twice for free ...
     expect(fn () => $limit->reserve($movement))->toThrow(MoneyMovementUnclear::class);
 
-    // ... a repeatable one (a reduction) is the same business event and is counted once.
-    $reduction = new MoneyMovement($movement->actor, 1000, 'EUR', 'commerce.refund', 'order', $order->id, 'red:x', repeatable: true);
-    $limit->reserve($reduction);
+    // ... and neither does a reduction: a finished one stops at RefundOrder's replay guard, so one that gets here may have paid.
+    $reduction = new MoneyMovement($movement->actor, 1000, 'EUR', 'commerce.refund', 'order', $order->id, 'red:x', standsAlone: true);
     $limit->reserve($reduction);
 
-    expect(ApiTokenMoneyMovement::query()->count())->toBe(2);
+    expect(fn () => $limit->reserve($reduction))->toThrow(MoneyMovementUnclear::class)
+        ->and(ApiTokenMoneyMovement::query()->count())->toBe(2);
 
     // Another key on another subject is another movement and is checked against what is left.
     $other = new MoneyMovement($movement->actor, 4000, 'EUR', 'commerce.refund', 'order', 'another-order', 'other');
@@ -671,7 +671,7 @@ it('refuses a movement on a subject where the same token holds an unresolved res
     $this->withBrand();
     $token = moneyLimitToken(100000);
     $limit = app(MoneyLimit::class);
-    $on = fn (string $key, string $subject = 'order-1', bool $repeatable = false): MoneyMovement => new MoneyMovement(MoneyActor::token($token->id), 1000, 'EUR', 'commerce.refund', 'order', $subject, $key, repeatable: $repeatable);
+    $on = fn (string $key, string $subject = 'order-1', bool $standsAlone = false): MoneyMovement => new MoneyMovement(MoneyActor::token($token->id), 1000, 'EUR', 'commerce.refund', 'order', $subject, $key, standsAlone: $standsAlone);
 
     $first = $limit->reserve($on('a'));
 
@@ -683,7 +683,7 @@ it('refuses a movement on a subject where the same token holds an unresolved res
     // A dry run answers the same.
     expect(fn () => app(DryRunContext::class)->run(fn () => $limit->reserve($on('b'))))->toThrow(MoneyMovementUnclear::class);
 
-    // Another order, a repeatable reduction and another token are not held up by it.
+    // Another order, a reduction, which stands alone, and another token are not held up by it.
     expect($limit->reserve($on('c', 'order-2')))->toBeInstanceOf(MoneyReservation::class)
         ->and($limit->reserve($on('red:r', 'order-1', true)))->toBeInstanceOf(MoneyReservation::class);
     $otherToken = moneyLimitToken(100000);
@@ -705,4 +705,34 @@ it('lets the window run out on an unresolved reservation of the same subject', f
     ApiTokenMoneyMovement::query()->update(['created_at' => now()->subHours(25)]);
 
     expect($limit->reserve($on('b')))->toBeInstanceOf(MoneyReservation::class);
+});
+
+/**
+ * The reviewer's proof 5 (#744): a reduction's key may not pass again while the
+ * first ask's outcome is unknown, or a repeat of the event would pay twice.
+ */
+it('does not ask the provider again for a reduction whose first refund ended unclear', function (): void {
+    $this->withBrand();
+    [$order] = moneyLimitOrder('119.00');
+    $token = moneyLimitToken(100000);
+    $limit = app(MoneyLimit::class);
+    $reduction = new MoneyMovement(MoneyActor::token($token->id), 5950, 'EUR', 'commerce.refund', 'order', $order->id, 'red:r-1', standsAlone: true);
+
+    $unclear = $limit->reserve($reduction);
+
+    expect(fn () => $limit->reserve($reduction))->toThrow(MoneyMovementUnclear::class);
+
+    // Paid but not recorded reads the same: a recorded one stops at RefundOrder's replay guard.
+    $unclear->confirm();
+
+    expect(fn () => $limit->reserve($reduction))->toThrow(MoneyMovementUnclear::class);
+
+    // Only a definite refusal frees the key.
+    ApiTokenMoneyMovement::query()->where('movement_key', 'red:r-1')->update(['status' => ApiTokenMoneyMovement::RELEASED]);
+
+    expect($limit->reserve($reduction))->toBeInstanceOf(MoneyReservation::class);
+});
+
+it('never runs the unit refund listener a second time', function (): void {
+    expect((new ReflectionClass(RefundUnitsOnRegistrationQuantityReduced::class))->getDefaultProperties()['tries'])->toBe(1);
 });

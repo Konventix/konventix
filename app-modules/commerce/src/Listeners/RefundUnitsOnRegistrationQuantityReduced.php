@@ -88,8 +88,10 @@ use Throwable;
  * notice says to look in the provider's dashboard *before* sending anything.
  * Nothing retries it: the exception is caught here, and `$tries = 1` keeps a
  * worker that died mid-call (or a failing notice) from running the job a
- * second time, which would ask the provider again under a `red:` key that is
- * repeatable by design and pay twice.
+ * second time. A token's ledger refuses that repeat; the system has no ledger,
+ * so for a console reduction this is what stops a second payment. Replaying the
+ * event by hand after an unclear outcome would still ask the provider again,
+ * which is why the notice says to send nothing.
  */
 final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
 {
