@@ -72,18 +72,7 @@ final class ProductData extends Data
             unitAmountNet: $product->unit_amount_net,
             priceDisplay: $product->price_display,
             published: $product->published_at !== null,
-            variants: array_values($variants
-                ->map(fn (ProductVariant $variant): ProductVariantData => new ProductVariantData(
-                    id: $variant->getKey(),
-                    label: $variant->label,
-                    sku: $variant->sku,
-                    unitAmountNet: $variant->unit_amount_net,
-                    stockCapacity: $variant->stock_capacity,
-                    position: $variant->position,
-                    remaining: $variant->remaining(),
-                    depositGross: $variant->deposit_gross,
-                ))
-                ->all()),
+            variants: array_values($variants->map(fn (ProductVariant $variant): ProductVariantData => ProductVariantData::ofModel($variant))->all()),
             categoryId: $product->category_id,
             ageRestriction: $product->age_restriction,
             preOrderDeadlineAt: $product->pre_order_deadline_at?->toIso8601String(),

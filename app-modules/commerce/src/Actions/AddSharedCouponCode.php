@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponCode;
 use Konventix\Platform\Authorization\Actor;
@@ -72,6 +73,7 @@ final class AddSharedCouponCode implements AuthorizesRows, AuthorizingAction, Dr
                 'disabled_at' => null,
             ]);
             $model->save();
+            CommerceActionRecorded::dispatch('commerce.coupon-code.added', (string) $model->getKey(), (string) $coupon->brand_id, ['coupon_id' => (string) $coupon->getKey()]);
 
             return $model;
         });

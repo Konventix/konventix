@@ -22,10 +22,8 @@ use Konventix\Commerce\Actions\ExtendSettlementDeadline;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Actions\RemindDeferredPayment;
 use Konventix\Commerce\Actions\ReturnOrderStock;
-use Konventix\Commerce\Coupons\OrderDiscounts;
 use Konventix\Commerce\Data\AddOrderBillingAddressData;
 use Konventix\Commerce\Data\BookPaymentData;
-use Konventix\Commerce\Data\OrderCreditLineData;
 use Konventix\Commerce\Data\OrderReversalData;
 use Konventix\Commerce\Data\RefundOrderData;
 use Konventix\Commerce\Data\StockReleaseRequestData;
@@ -38,18 +36,13 @@ use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
-use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
-use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Orders\OrderConsoleFigures;
-use Konventix\Commerce\Queries\OrderCreditedLinesQuery;
-use Konventix\Commerce\Queries\OrderCreditNotesQuery;
+use Konventix\Commerce\Orders\OrderDetailReader;
 use Konventix\Commerce\Queries\OrderInvoicesQuery;
-use Konventix\Commerce\Queries\OrderLineDiscountsQuery;
-use Konventix\Commerce\Queries\OrderLinesQuery;
 use Konventix\Commerce\Queries\OrderPaymentsQuery;
 use Konventix\Commerce\Queries\OrderReversalsQuery;
 use Konventix\Commerce\Queries\OrdersAwaitingSettlementQuery;
@@ -61,7 +54,6 @@ use Konventix\Commerce\Queries\OverdueBankTransferOrdersQuery;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Commerce\Settlement\SettlementInstructions;
-use Konventix\Commerce\Tax\GermanVat;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -338,53 +330,12 @@ class OrderAdminController
      * One order end to end: lines, invoice, payment attempts and credit
      * notes. Every related read is its own Query, scoped to the console's brands.
      */
-    public function show(Request $request, string $order, ActionDispatcher $dispatcher, ConsoleScope $scope, PaymentWindow $window): Response
+    public function show(Request $request, string $order, ActionDispatcher $dispatcher, ConsoleScope $scope, OrderDetailReader $reader): Response
     {
         $brandIds = $scope->brandIds();
 
         /** @var Order $model */
         $model = $dispatcher->query(OrdersQuery::class, $brandIds)->findOrFail($order);
-
-        /** @var Invoice|null $invoice */
-        $invoice = $dispatcher->query(OrderInvoicesQuery::class, $brandIds)->where('order_id', $model->getKey())->first();
-
-        $provider = $this->providersByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), [$model->getKey()])->get($model->getKey());
-        $method = OrderConsoleFigures::methodByOrder($dispatcher->query(OrderPaymentsQuery::class, $brandIds), [$model->getKey()])->get($model->getKey());
-
-        // ADR-0057 point 9 / #6: a succeeded payment on an order that is not
-        // paid. What to do about it is the operator's decision, so the page
-        // states the fact and offers no button.
-        /** @var Payment|null $unapplied */
-        $unapplied = $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
-            ->unapplied()
-            ->where('order_id', $model->getKey())
-            ->orderByDesc('received_at')
-            ->first();
-
-        $lines = $dispatcher->query(OrderLinesQuery::class, $brandIds)
-            ->where('order_id', $model->getKey())
-            ->orderBy('position')
-            ->get();
-
-        $creditedQuantities = $this->creditedQuantities(
-            $dispatcher,
-            $brandIds,
-            $model->brand_id,
-            array_values($lines->map(fn (OrderLine $line): string => (string) $line->getKey())->all()),
-        );
-
-        // The variants whose goods were sold with a deposit line (D-COM-26;
-        // `OrderLine::KIND_DEPOSIT`, spelled out here because a controller
-        // does not reach a model's members, ADR-0015).
-        $depositRefs = array_values($lines
-            ->where('settles_kind', 'deposit')
-            ->pluck('settles_ref')
-            ->all());
-
-        // Spec §9: each line's coupon allowances and codes.
-        $discounts = OrderDiscounts::ofRows($dispatcher->query(OrderLineDiscountsQuery::class, $brandIds)
-            ->whereIn('order_line_discounts.order_line_id', $lines->modelKeys())
-            ->get());
 
         return Inertia::render('admin/orders/Show', [
             'canDownloadDocuments' => $this->canDownloadDocuments($request),
@@ -399,133 +350,8 @@ class OrderAdminController
                 && ! $model->isLegacy()
                 && $model->awaitsBankTransfer()
                 && $dispatcher->can(ExtendSettlementDeadline::class, $model),
-            'order' => [
-                'id' => $model->getKey(),
-                'brand' => $scope->brandNames()[$model->brand_id] ?? $model->brand_id,
-                'settlesType' => $model->settles_type,
-                'settlesId' => $model->settles_id,
-                'status' => $model->status->value,
-                'currency' => $model->currency,
-                'totalNet' => $model->total_net,
-                'totalTax' => $model->total_tax,
-                'totalGross' => $model->total_gross,
-                'taxTreatment' => $model->tax_treatment->value,
-                'provider' => $provider,
-                'providerLabel' => $provider === null ? null : ProviderLabels::labelFor($provider),
-                'method' => $method?->value,
-                'methodLabel' => $method?->label(),
-                // The booking dialog's default received day (#359).
-                'brandToday' => $window->brandToday($model->brand_id),
-                'settlementDueOn' => $model->settlement_due_on?->toDateString(),
-                'remindedAt' => $model->settlement_reminded_at?->toIso8601String(),
-                'paidAt' => $model->paid_at?->toIso8601String(),
-                'createdAt' => $model->created_at?->toIso8601String(),
-                // #295: where a sale copied in by hand was really settled,
-                // and its key there — the page hides its money actions.
-                // #190: the sweep's "stock not released" hint, if any.
-                'stockNote' => $model->stock_note === null ? null : __('Stock not released - check handed-out items'),
-                'legacy' => $model->isLegacy() ? [
-                    'source' => $model->legacy_source,
-                    'reference' => $model->legacy_reference,
-                ] : null,
-                // #4: whether §14 Abs. 4 UStG applies to this order at all
-                // (`GermanVat::requiresBillingAddress()`) — the console
-                // shows the retrofit form only where it could possibly be
-                // needed, the same check `PlaceOrderFromCart` and
-                // `IssueInvoiceOnOrderPaid` already make.
-                'billingAddressRequired' => GermanVat::requiresBillingAddress($model->total_gross),
-                'billingParty' => $model->billing_party === null ? null : [
-                    'organizationName' => $model->billing_party->organizationName,
-                    'recipientName' => $model->billing_party->recipientName,
-                    'email' => $model->billing_party->email,
-                    'addressLine' => $model->billing_party->addressLine,
-                    'postalCode' => $model->billing_party->postalCode,
-                    'city' => $model->billing_party->city,
-                    'countryCode' => $model->billing_party->countryCode,
-                    'vatId' => $model->billing_party->vatId,
-                    'hasPostalAddress' => $model->billing_party->hasPostalAddress(),
-                ],
-            ],
-            // Each line with what is left of it to credit (#7,
-            // D-0.8.2-1) — the refund dialog's line picker reads the
-            // remaining quantity off this, and it is a `Data` class with
-            // `#[TypeScript]` rather than the inline array it used to be
-            // (ADR-0009), because a page that offers to move money must
-            // not be typed by hand.
-            'lines' => $lines
-                ->map(fn (OrderLine $line): array => OrderCreditLineData::ofLine(
-                    $line,
-                    $creditedQuantities[$line->getKey()] ?? 0,
-                    $discounts->forLine((string) $line->getKey()),
-                    // D-COM-26: a goods line sold with a deposit takes it along.
-                    $line->settles_kind === 'product' && in_array($line->settles_ref, $depositRefs, true),
-                )->toArray())
-                ->values()
-                ->all(),
-            'invoice' => $invoice === null ? null : [
-                'id' => $invoice->getKey(),
-                'number' => $invoice->invoice_number,
-                'issuedOn' => $invoice->issued_on->toDateString(),
-                'dueOn' => $invoice->due_on->toDateString(),
-                'totalGross' => $invoice->total_gross,
-                'documentReady' => $invoice->document_path !== null,
-                'billingParty' => [
-                    'name' => $invoice->billing_party->displayName(),
-                    'email' => $invoice->billing_party->email,
-                    'city' => $invoice->billing_party->city,
-                    'countryCode' => $invoice->billing_party->countryCode,
-                    'vatId' => $invoice->billing_party->vatId,
-                ],
-            ],
-            'payments' => $dispatcher->query(OrderPaymentsQuery::class, $brandIds)
-                ->where('order_id', $model->getKey())
-                ->orderByDesc('created_at')
-                ->get()
-                ->map(fn (Payment $payment): array => [
-                    'id' => $payment->getKey(),
-                    'provider' => $payment->provider,
-                    'providerLabel' => ProviderLabels::labelFor($payment->provider),
-                    'methodLabel' => $payment->method?->label(),
-                    'reference' => $payment->reference,
-                    'status' => $payment->status->value,
-                    'amount' => $payment->amount,
-                    'currency' => $payment->currency,
-                    'externalId' => $payment->external_id,
-                    'failureReason' => $payment->failure_reason,
-                    'receivedAt' => $payment->received_at?->toIso8601String(),
-                    'failedAt' => $payment->failed_at?->toIso8601String(),
-                ])
-                ->values()
-                ->all(),
-            // ADR-0057 point 8. Every row the order has, withdrawn disputes
-            // included: the console is where an operator reconstructs what
-            // the provider did, and a won dispute is part of that story —
-            // unlike the index list, which shows only what is still owed.
-            'reversals' => $dispatcher->query(OrderReversalsQuery::class, $brandIds)
-                ->where('order_id', $model->getKey())
-                ->orderByDesc('occurred_at')
-                ->get()
-                ->map(fn (PaymentReversal $reversal): array => OrderReversalData::ofReversal($reversal)->toArray())
-                ->values()
-                ->all(),
-            'unappliedPayment' => $unapplied === null
-                ? null
-                : UnappliedPaymentData::ofPayment($unapplied)->toArray(),
-            'creditNotes' => $dispatcher->query(OrderCreditNotesQuery::class, $brandIds)
-                ->where('order_id', $model->getKey())
-                ->orderByDesc('created_at')
-                ->get()
-                ->map(fn (CreditNote $note): array => [
-                    'id' => $note->getKey(),
-                    'number' => $note->credit_note_number,
-                    'totalGross' => $note->total_gross,
-                    'reasonCode' => $note->reason_code,
-                    'issuedOn' => $note->issued_on->toDateString(),
-                    // Mirrors the invoice card's documentReady, above.
-                    'documentReady' => $note->document_path !== null,
-                ])
-                ->values()
-                ->all(),
+            // The seven reads behind the page are `OrderDetailReader`'s (#744): the token API answers the same.
+            ...$reader->read($dispatcher, $model, $brandIds, $scope->brandNames()[$model->brand_id] ?? $model->brand_id)->toArray(),
         ]);
     }
 
@@ -559,23 +385,6 @@ class OrderAdminController
     private function providersByOrder(Builder $payments, iterable $orderIds): Collection
     {
         return OrderConsoleFigures::providerByOrder($payments, $orderIds);
-    }
-
-    /**
-     * What is already credited per order line (#7, D-0.8.2-1), pinned to the
-     * order's own brand.
-     *
-     * @param  list<string>  $brandIds
-     * @param  list<string>  $orderLineIds
-     * @return array<string, int>
-     */
-    private function creditedQuantities(ActionDispatcher $dispatcher, array $brandIds, string $brandId, array $orderLineIds): array
-    {
-        return OrderConsoleFigures::creditedQuantities(
-            $dispatcher->query(OrderCreditedLinesQuery::class, $brandIds),
-            $brandId,
-            $orderLineIds,
-        );
     }
 
     /**

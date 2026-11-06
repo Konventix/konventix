@@ -2736,6 +2736,36 @@ class CommerceServiceProvider extends ModuleServiceProvider
             new McpToolSpec('list_coupon_redemptions', 'commerce', 'api.v1.coupons.redemptions.index', 'List coupon redemptions'),
             new McpToolSpec('list_imported_orders', 'commerce', 'api.v1.imports.orders.index', 'List imported orders', personalData: true),
             new McpToolSpec('import_orders', 'commerce', 'api.v1.imports.orders.store', 'Import orders', null, true, true),
+            new McpToolSpec('get_coupon', 'commerce', 'api.v1.coupons.show', 'Show a coupon'),
+            new McpToolSpec('enable_coupon', 'commerce', 'api.v1.coupons.enable', 'Switch a coupon back on', null, false, true),
+            new McpToolSpec('archive_coupon', 'commerce', 'api.v1.coupons.archive', 'Archive a coupon', 'Takes it out of the index and switches it off; codes and uses stay.', true, true),
+            new McpToolSpec('list_coupon_codes', 'commerce', 'api.v1.coupons.codes.index', 'List the codes of a coupon', personalData: true),
+            new McpToolSpec('disable_coupon_code', 'commerce', 'api.v1.coupons.codes.disable', 'Switch one coupon code off', null, true, true),
+            new McpToolSpec('list_products', 'commerce', 'api.v1.products.index', 'List shop products'),
+            new McpToolSpec('get_product', 'commerce', 'api.v1.products.show', 'Show a product with its variants'),
+            new McpToolSpec('list_product_variants', 'commerce', 'api.v1.products.variants.index', 'List the variants of a product'),
+            new McpToolSpec('create_product', 'commerce', 'api.v1.products.store', 'Create a product with its variants'),
+            new McpToolSpec('update_product', 'commerce', 'api.v1.products.update', 'Replace a product and its variants', 'Send every field and the whole variant list; a variant left out is deleted.', true, true),
+            new McpToolSpec('delete_product', 'commerce', 'api.v1.products.destroy', 'Delete a product no order refers to', null, true, true),
+            new McpToolSpec('list_product_categories', 'commerce', 'api.v1.product-categories.index', 'List shop categories'),
+            new McpToolSpec('get_product_category', 'commerce', 'api.v1.product-categories.show', 'Show a shop category'),
+            new McpToolSpec('create_product_category', 'commerce', 'api.v1.product-categories.store', 'Create a shop category'),
+            new McpToolSpec('update_product_category', 'commerce', 'api.v1.product-categories.update', 'Replace a shop category', null, true, true),
+            new McpToolSpec('delete_product_category', 'commerce', 'api.v1.product-categories.destroy', 'Delete a shop category that holds no products', null, true, true),
+            new McpToolSpec('list_orders', 'commerce', 'api.v1.orders.index', 'List orders', personalData: true),
+            new McpToolSpec('get_order', 'commerce', 'api.v1.orders.show', 'Show an order with lines, payments and credit notes', personalData: true),
+            new McpToolSpec('list_overdue_orders', 'commerce', 'api.v1.orders.overdue', 'List bank-transfer orders past their due day', personalData: true),
+            new McpToolSpec('list_settlement_accounts', 'commerce', 'api.v1.settlement-accounts.index', 'List the brand\'s settlement accounts', 'Provider and label only; no bank details.'),
+            new McpToolSpec('get_commerce_settings', 'commerce', 'api.v1.commerce-settings.show', 'Show the brand\'s Commerce settings'),
+            new McpToolSpec('get_waiting_room_settings', 'commerce', 'api.v1.waiting-room-settings.show', 'Show the brand\'s waiting-room settings'),
+            new McpToolSpec('get_commerce_event_stats', 'commerce', 'api.v1.events.commerce-stats', 'Money numbers of an event'),
+            new McpToolSpec('get_bookkeeping_settings', 'commerce', 'api.v1.bookkeeping.settings.show', 'Show the bookkeeping export settings'),
         );
+
+        $tools->exempt('api.v1.coupons.redemptions.give-back', 'Gives a spent coupon use back: it changes what a buyer may claim, API only.');
+        $tools->exempt('api.v1.invoices.document', 'A PDF of the archive that names the buyer: a download, no use for a model.');
+        $tools->exempt('api.v1.credit-notes.document', 'A PDF of the archive that names the buyer: a download, no use for a model.');
+        $tools->exempt('api.v1.bookkeeping.datev', 'The financial export of the whole operator, a file for the tax advisor.');
+        $tools->exempt('api.v1.bookkeeping.journal', 'The financial export of the whole operator, a file for the tax advisor.');
     }
 }

@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Actions;
 use BackedEnum;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -36,6 +37,7 @@ final class DisableCoupon implements AuthorizesRows, AuthorizingAction, DryRunSa
     {
         if ($coupon->disabled_at === null) {
             $coupon->forceFill(['disabled_at' => now()])->save();
+            CommerceActionRecorded::dispatch('commerce.coupon.disabled', (string) $coupon->getKey(), (string) $coupon->brand_id);
         }
 
         return $coupon;

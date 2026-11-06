@@ -11,6 +11,7 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Coupons\CouponCodeGenerator;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponCode;
 use Konventix\Platform\Authorization\Actor;
@@ -77,6 +78,8 @@ final class GenerateCouponCodes implements AuthorizesRows, AuthorizingAction, Dr
             foreach (array_chunk($rows, 500) as $chunk) {
                 CouponCode::withoutBrandScope()->insert($chunk);
             }
+
+            CommerceActionRecorded::dispatch('commerce.coupon-codes.generated', (string) $coupon->getKey(), (string) $coupon->brand_id, ['count' => count($ids)]);
 
             return array_values(CouponCode::withoutBrandScope()->whereIn('id', $ids)->orderBy('id')->get()->all());
         });

@@ -13,12 +13,14 @@ use Konventix\Commerce\Actions\Concerns\GuardsProductVariantReferences;
 use Konventix\Commerce\Data\ProductVariantData;
 use Konventix\Commerce\Data\SaveProductData;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleEventSources;
@@ -53,7 +55,7 @@ use Konventix\Platform\Operators\ConsoleEventSources;
  * sold yet and is refused; `pickup_at_event` needs an event, because the
  * pickup point and the ticket the buyer must hold are that event's.
  */
-final class SaveProduct implements AuthorizesRows, AuthorizingAction
+final class SaveProduct implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsProductVariantReferences;
@@ -128,6 +130,11 @@ final class SaveProduct implements AuthorizesRows, AuthorizingAction
 
             $this->syncVariants($brand, $model, $data);
             $this->syncMediaUsage($model, $beforeMediaId, $data->imageMediaId);
+
+            CommerceActionRecorded::dispatch('commerce.product.saved', (string) $model->getKey(), (string) $brand->getKey(), [
+                'created' => $product === null,
+                'published' => $model->published_at !== null,
+            ]);
 
             return $model->refresh();
         });

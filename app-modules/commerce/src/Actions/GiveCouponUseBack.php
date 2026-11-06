@@ -99,7 +99,9 @@ final class GiveCouponUseBack implements AuthorizesRows, AuthorizingAction
                 'coupon_code_id' => (string) $released->coupon_code_id,
                 'order_id' => $released->order_id === null ? null : (string) $released->order_id,
             ],
-            actorUserId: $userId,
+            // The token is its own actor (ADR-0073): only a person is passed as the user; for a token the
+            // ambient actor names it, and `released_by_user_id` keeps the person who issued the token.
+            actorUserId: $actor?->type === ActorType::User ? $userId : null,
         );
 
         return $released;

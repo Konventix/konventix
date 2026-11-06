@@ -36,4 +36,10 @@ final class WaitingRoomSettingsData extends Data
             admissionTtlMinutes: $settings->admission_ttl_minutes,
         );
     }
+
+    /** The saved row, or the model's defaults for a brand that never opened the form. */
+    public static function ofRow(?WaitingRoomSettings $settings): self
+    {
+        return self::ofModel($settings ?? new WaitingRoomSettings);
+    }
 }

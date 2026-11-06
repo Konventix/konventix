@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Data;
 
 use Konventix\Commerce\Actions\SaveProduct;
+use Konventix\Commerce\Models\ProductVariant;
 use Spatie\LaravelData\Attributes\Validation\IntegerType;
 use Spatie\LaravelData\Attributes\Validation\Max;
 use Spatie\LaravelData\Attributes\Validation\Min;
@@ -57,4 +58,19 @@ final class ProductVariantData extends Data
         #[Nullable, Regex('/^\d+(\.\d{1,2})?$/')]
         public readonly ?string $depositGross = null,
     ) {}
+
+    /** A saved variant as the editor and the token API read it. */
+    public static function ofModel(ProductVariant $variant): self
+    {
+        return new self(
+            id: $variant->getKey(),
+            label: $variant->label,
+            sku: $variant->sku,
+            unitAmountNet: $variant->unit_amount_net,
+            stockCapacity: $variant->stock_capacity,
+            position: $variant->position,
+            remaining: $variant->remaining(),
+            depositGross: $variant->deposit_gross,
+        );
+    }
 }

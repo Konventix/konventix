@@ -118,6 +118,29 @@ declare namespace Konventix {
                 readonly reversalRepaymentDays: number;
                 readonly defaultPaymentMethod: undefined | string | null;
             };
+            export type CommerceEventOpenData = {
+                readonly provider: string;
+                readonly providerLabel: string;
+                readonly currency: string;
+                readonly count: number;
+                readonly gross: string;
+            };
+            export type CommerceEventPaidData = {
+                readonly currency: string;
+                readonly gross: string;
+                readonly count: number;
+                readonly refunded: string;
+            };
+            export type CommerceEventReversedData = {
+                readonly currency: string;
+                readonly count: number;
+                readonly gross: string;
+            };
+            export type CommerceEventStatsData = {
+                readonly paid: Konventix.Commerce.Data.CommerceEventPaidData[];
+                readonly open: Konventix.Commerce.Data.CommerceEventOpenData[];
+                readonly reversed: Konventix.Commerce.Data.CommerceEventReversedData[];
+            };
             export type ConnectBankTransferData = {
                 readonly brandId: string;
                 readonly checkoutLabel: string | null;

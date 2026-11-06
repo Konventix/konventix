@@ -290,6 +290,8 @@ final class OpenApiGenerator
 
         if ($endpoint->noContent) {
             $responses['204'] = ['description' => 'No content.'];
+        } elseif ($endpoint->file !== null) {
+            $responses['200'] = ['description' => 'The file.', 'content' => [$endpoint->file => ['schema' => ['type' => 'string', 'format' => 'binary']]]];
         } elseif ($returns === null) {
             // JSON the controller does not build as an envelope (a stored document, the description itself).
             $responses['200'] = ['description' => 'Success.', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]];

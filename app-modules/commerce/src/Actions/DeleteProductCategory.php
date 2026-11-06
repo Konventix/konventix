@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Deletes a product category (F5a), refusing while any product still belongs
@@ -22,7 +24,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * to its products, and goods that were closed for ordering would open again
  * the moment the category went. Move the products first.
  */
-final class DeleteProductCategory implements AuthorizesRows, AuthorizingAction
+final class DeleteProductCategory implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -50,6 +52,7 @@ final class DeleteProductCategory implements AuthorizesRows, AuthorizingAction
             }
 
             $category->delete();
+            CommerceActionRecorded::dispatch('commerce.product-category.deleted', (string) $category->getKey(), (string) $category->brand_id);
         });
     }
 }

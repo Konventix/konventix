@@ -7,13 +7,11 @@ app-modules/admission/src/Http/Controllers/Admin/TicketDetailController.php	1
 app-modules/admission/src/Http/Controllers/EntranceController.php	1
 app-modules/agenda/src/Http/Controllers/Admin/AgendaAdminController.php	1
 app-modules/agenda/src/Http/Controllers/Api/ProgrammeApiController.php	2
-app-modules/commerce/src/Http/Controllers/Admin/CommerceStatsController.php	2
 app-modules/commerce/src/Http/Controllers/Admin/CouponAdminController.php	2
-app-modules/commerce/src/Http/Controllers/Admin/OrderAdminController.php	8
+app-modules/commerce/src/Http/Controllers/Admin/OrderAdminController.php	3
 app-modules/commerce/src/Http/Controllers/Admin/PosController.php	6
 app-modules/commerce/src/Http/Controllers/Admin/ProductAdminController.php	1
 app-modules/commerce/src/Http/Controllers/Admin/SettlementAccountAdminController.php	3
-app-modules/commerce/src/Http/Controllers/Api/CouponApiController.php	2
 app-modules/commerce/src/Http/Controllers/Api/OrderImportController.php	1
 app-modules/commerce/src/Http/Controllers/CartController.php	1
 app-modules/commerce/src/Http/Controllers/MyCouponsController.php	3

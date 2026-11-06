@@ -14,6 +14,7 @@ use Konventix\Commerce\Data\SaveCouponData;
 use Konventix\Commerce\Enums\CouponKind;
 use Konventix\Commerce\Enums\CouponRedemptionState;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Commerce\Models\CouponAudience;
 use Konventix\Commerce\Models\CouponTarget;
@@ -93,6 +94,7 @@ final class SaveCoupon implements AuthorizesRows, AuthorizingAction, DryRunSafe
 
             $this->syncTargets($model, $data->targets);
             $this->syncAudiences($model, $data->audiences);
+            CommerceActionRecorded::dispatch('commerce.coupon.saved', (string) $model->getKey(), (string) $model->brand_id, ['created' => $coupon === null]);
 
             return $model->refresh();
         });
