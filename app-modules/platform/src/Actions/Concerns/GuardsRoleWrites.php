@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Actions\Concerns;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
@@ -90,11 +91,13 @@ trait GuardsRoleWrites
      * and materialization write roles directly, never through here), are not
      * constrained.
      *
+     * Only checks: it writes nothing, so a dry run (#741) can run every guard
+     * and stop before {@see self::permissionRows()}.
+     *
      * @param  list<string>  $permissions
      * @param  list<string>  $existing  Capabilities the role already holds.
-     * @return list<Permission>
      */
-    private function guardPermissions(array $permissions, string $scopeId, array $existing = []): array
+    private function guardPermissions(array $permissions, string $scopeId, array $existing = []): void
     {
         $catalog = app(PermissionCatalog::class);
         $declared = $catalog->all();
@@ -131,6 +134,17 @@ trait GuardsRoleWrites
             }
         }
 
+    }
+
+    /**
+     * The rows for names that passed `guardPermissions()`; a name no row
+     * exists for yet is created, as `permissions:sync` would.
+     *
+     * @param  list<string>  $permissions
+     * @return list<Permission>
+     */
+    private function permissionRows(array $permissions): array
+    {
         return array_map(
             fn (string $name): Permission => Permission::query()->firstOrCreate([
                 'name' => $name,
@@ -138,5 +152,21 @@ trait GuardsRoleWrites
             ]),
             $permissions,
         );
+    }
+
+    /**
+     * What a role would look like after a dry-run write (#741), without a row
+     * or a cache entry: spatie's cache is built from the database, and a
+     * rolled-back grant read into it inside the dry run's transaction would
+     * outlive the rollback. The capability names ride on the relation.
+     *
+     * @param  list<string>  $permissions
+     */
+    private function simulatedRole(Role $role, array $permissions): Role
+    {
+        return $role->setRelation('permissions', new Collection(array_map(
+            static fn (string $name): Permission => (new Permission)->forceFill(['name' => $name, 'guard_name' => 'web']),
+            $permissions,
+        )));
     }
 }

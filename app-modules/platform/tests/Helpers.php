@@ -351,7 +351,7 @@ function interactionsFakeSubjectType(array $visible, array $writable = [], Comme
             return new SubjectDescription('Thing '.$id, '/things/'.$id, null, null, true);
         }
 
-        public function removeSubject(string $id, string $reason, string $moderatorUserId): void
+        public function removeSubject(string $id, string $reason, ?string $moderatorUserId): void
         {
             $this->removed[] = $id;
         }

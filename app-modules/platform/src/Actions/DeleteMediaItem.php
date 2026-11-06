@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\MediaItem;
@@ -23,7 +24,7 @@ use Konventix\Platform\Storage\DiskResolver;
  * reference exists (ADR-0035: usage references make cleanup *possible*;
  * deleting under a live reference would break the referencing entity).
  */
-final class DeleteMediaItem implements AuthorizesRows, AuthorizingAction
+final class DeleteMediaItem implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 

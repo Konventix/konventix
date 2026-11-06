@@ -11,6 +11,8 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\RoleActionRecorded;
 use Konventix\Platform\Models\Role;
@@ -20,7 +22,7 @@ use Spatie\Permission\PermissionRegistrar;
  * Revokes a brand role from a user referenced by ULID — the inverse of
  * `AssignRoleToUser`, same boundary reasoning (D-BATCH, ADR-0004).
  */
-final class RevokeRoleFromUser implements AuthorizesRows, AuthorizingAction
+final class RevokeRoleFromUser implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use GuardsRoleWrites;
 
@@ -46,6 +48,12 @@ final class RevokeRoleFromUser implements AuthorizesRows, AuthorizingAction
         DB::transaction(function () use ($role, $userId): void {
             $teamKey = (string) config('permission.column_names.team_foreign_key');
 
+            // Dry run (#741): there is no guard beyond the row rule; nothing is detached and the
+            // cache is left alone.
+            if (app(DryRunContext::class)->active()) {
+                return;
+            }
+
             $detached = $role->users()
                 ->wherePivot($teamKey, $role->getAttribute($teamKey))
                 ->detach($userId);
@@ -55,6 +63,6 @@ final class RevokeRoleFromUser implements AuthorizesRows, AuthorizingAction
             }
         });
 
-        $this->registrar->forgetCachedPermissions();
+        app(DryRunContext::class)->unlessDryRun(fn () => $this->registrar->forgetCachedPermissions());
     }
 }

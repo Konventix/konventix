@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Identity\Models\User;
@@ -292,8 +293,110 @@ it('refuses every role endpoint to a token without the capability, including one
     expect(roleApiAudited())->toBe([]);
 });
 
-it('does not offer a dry run on a role write', function (): void {
-    ['secret' => $secret] = roleApiWorld();
+/**
+ * Plants a marker where spatie keeps its permission cache: any code that forgets the cache, or rebuilds
+ * it from a transaction, removes it. The registrar is loaded first so the request itself never needs the store.
+ */
+function roleApiPlantCacheMarker(): array
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->getPermissions();
+    $store = Cache::store(config('permission.cache.store') === 'default' ? null : config('permission.cache.store'));
+    $store->put($registrar->cacheKey, 'marker', 600);
 
-    $this->postJson(apiUrl('roles?dryRun=true'), ['name' => 'X'], apiHeaders($secret))->assertStatus(400)->assertJsonPath('code', 'dry_run_unsupported');
+    return [$store, $registrar->cacheKey];
+}
+
+it('answers a dry run of a role write with the role as it would be, writes nothing and leaves the permission cache alone', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = roleApiWorld();
+    $headers = apiHeaders($secret);
+    $role = roleApiRole($brand->getKey(), 'Crew', ['platform.view-media']);
+    $user = User::factory()->create();
+    $permissionRows = PermissionModel::query()->count();
+    $roleRows = Role::query()->count();
+    [$store, $key] = roleApiPlantCacheMarker();
+    $before = roleApiAudited();
+
+    $created = $this->postJson(apiUrl('roles?dryRun=true'), ['name' => 'Library', 'brand' => 'sxlan', 'permissions' => ['platform.manage-media']], $headers)
+        ->assertCreated()->assertHeader('Konventix-Dry-Run', 'true')
+        ->assertJsonPath('data.name', 'Library')->assertJsonPath('data.teamId', $brand->getKey())->assertJsonPath('data.permissions', ['platform.manage-media']);
+
+    $this->putJson(apiUrl("roles/{$role->getKey()}?dryRun=true"), ['name' => 'Crew+', 'permissions' => ['platform.manage-media']], $headers)
+        ->assertOk()->assertHeader('Konventix-Dry-Run', 'true')
+        ->assertJsonPath('data.name', 'Crew+')->assertJsonPath('data.customized', true)->assertJsonPath('data.permissions', ['platform.manage-media']);
+
+    $this->postJson(apiUrl("roles/{$role->getKey()}/members?dryRun=true"), ['userId' => $user->getKey()], $headers)
+        ->assertOk()->assertHeader('Konventix-Dry-Run', 'true')->assertJsonPath('data.memberIds', [$user->getKey()]);
+
+    $role->users()->attach($user->getKey(), [(string) config('permission.column_names.team_foreign_key') => $brand->getKey()]);
+    $store->put($key, 'marker', 600);
+    $this->deleteJson(apiUrl("roles/{$role->getKey()}/members/{$user->getKey()}?dryRun=true"), [], $headers)->assertNoContent()->assertHeader('Konventix-Dry-Run', 'true');
+
+    expect($created->json('data.id'))->not->toBe('')
+        ->and(Role::query()->count())->toBe($roleRows)
+        ->and(PermissionModel::query()->count())->toBe($permissionRows)
+        ->and($role->fresh()->name)->toBe('Crew')
+        ->and($role->fresh()->customized_at)->toBeNull()
+        ->and($role->fresh()->permissions()->pluck('name')->all())->toBe(['platform.view-media'])
+        ->and($role->users()->count())->toBe(1)
+        ->and(roleApiAudited())->toBe($before)
+        // Nothing forgot the cache or rebuilt it from the dry run's transaction.
+        ->and($store->get($key))->toBe('marker');
+});
+
+it('proves the marker would notice: a real role write forgets the permission cache', function (): void {
+    ['secret' => $secret] = roleApiWorld();
+    [$store, $key] = roleApiPlantCacheMarker();
+
+    $this->postJson(apiUrl('roles'), ['name' => 'Real', 'permissions' => ['platform.manage-media']], apiHeaders($secret))->assertCreated();
+
+    expect($store->get($key))->not->toBe('marker');
+});
+
+it('refuses in a dry run exactly what the real call refuses', function (): void {
+    ['secret' => $secret, 'brand' => $brand, 'operator' => $operator] = roleApiWorld();
+    $headers = apiHeaders($secret);
+    $role = roleApiRole($brand->getKey(), 'Crew', ['platform.view-media']);
+    $held = roleApiRole($brand->getKey(), 'Strong', ['platform.view-media']);
+    app(MaterializeOperatorAdminRole::class)->handle($operator);
+    $admin = Role::query()->where('brand_id', $operator->getKey())->where('default_key', MaterializeOperatorAdminRole::DEFAULT_KEY)->sole();
+    $user = User::factory()->create();
+    roleApiRole($brand->getKey(), 'Taken');
+
+    $cases = [
+        ['POST', 'roles', ['name' => 'Mail', 'brand' => 'sxlan', 'permissions' => ['messaging.manage-message-templates']], 'permissions'],
+        ['POST', 'roles', ['name' => 'Roles', 'brand' => 'sxlan', 'permissions' => ['platform.manage-roles']], 'permissions'],
+        ['POST', 'roles', ['name' => 'Nope', 'brand' => 'sxlan', 'permissions' => ['no.such-thing']], 'permissions'],
+        ['POST', 'roles', ['name' => 'Taken', 'brand' => 'sxlan'], 'name'],
+        ['PUT', "roles/{$role->getKey()}", ['name' => 'Crew', 'permissions' => ['messaging.manage-message-templates']], 'permissions'],
+        ['PUT', "roles/{$role->getKey()}", ['name' => 'Taken'], 'name'],
+        ['POST', "roles/{$admin->getKey()}/members", ['userId' => $user->getKey()], 'userId'],
+    ];
+
+    foreach ($cases as [$method, $path, $body, $field]) {
+        $real = $this->json($method, apiUrl($path), $body, $headers)->assertStatus(422)->assertJsonValidationErrors($field);
+        $dry = $this->json($method, apiUrl($path.'?dryRun=true'), $body, $headers)->assertStatus(422)->assertJsonValidationErrors($field);
+
+        expect($dry->json('errors'))->toBe($real->json('errors'));
+    }
+
+    // Not there for this token at all: 404, dry or not.
+    $foreign = Role::query()->create(['name' => 'Theirs', 'guard_name' => 'web', 'brand_id' => Brand::factory()->create(['operator_id' => Operator::factory()->create()->getKey()])->getKey()]);
+    $this->putJson(apiUrl("roles/{$foreign->getKey()}?dryRun=true"), ['name' => 'Mine'], $headers)->assertNotFound();
+    $this->postJson(apiUrl("roles/{$foreign->getKey()}/members?dryRun=true"), ['userId' => $user->getKey()], $headers)->assertNotFound();
+    $this->postJson(apiUrl('roles?dryRun=true'), ['name' => 'Mine', 'brand' => 'foreign-brand'], $headers)->assertNotFound();
+
+    expect($admin->users()->count())->toBe(0)->and($held->fresh()->name)->toBe('Strong')->and(roleApiAudited())->toBe([]);
+});
+
+it('refuses a dry run of a role write to a token without the capability', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = roleApiWorld(['platform.view-media']);
+    $headers = apiHeaders($secret);
+    $role = roleApiRole($brand->getKey(), 'Crew');
+    $user = User::factory()->create();
+
+    $this->postJson(apiUrl('roles?dryRun=true'), ['name' => 'X', 'brand' => 'sxlan'], $headers)->assertForbidden();
+    $this->putJson(apiUrl("roles/{$role->getKey()}?dryRun=true"), ['name' => 'X'], $headers)->assertForbidden();
+    $this->postJson(apiUrl("roles/{$role->getKey()}/members?dryRun=true"), ['userId' => $user->getKey()], $headers)->assertForbidden();
+    $this->deleteJson(apiUrl("roles/{$role->getKey()}/members/{$user->getKey()}?dryRun=true"), [], $headers)->assertForbidden();
 });

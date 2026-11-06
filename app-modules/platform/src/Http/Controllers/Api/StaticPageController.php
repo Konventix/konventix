@@ -7,13 +7,11 @@ namespace Konventix\Platform\Http\Controllers\Api;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Konventix\Platform\Actions\CreateStaticPage;
 use Konventix\Platform\Actions\DeleteStaticPage;
 use Konventix\Platform\Actions\SaveStaticPage;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\Api\PlatformStaticPageData;
 use Konventix\Platform\Data\Api\PlatformStaticPageRowData;
-use Konventix\Platform\Data\CreateStaticPageData;
 use Konventix\Platform\Data\UpdateStaticPageData;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
@@ -61,8 +59,9 @@ final class StaticPageController
         $request->merge(['slug' => $slug]);
         $data = UpdateStaticPageData::from($request);
 
-        $page = $dispatcher->query(EditableStaticPagesQuery::class, [(string) $brand->getKey()])->where('slug', $slug)->first()
-            ?? $dispatcher->dispatch(CreateStaticPage::class, $brand, CreateStaticPageData::from(['title' => $data->title, 'slug' => $slug]));
+        // A page that does not exist yet is created by the save itself, after its guards: a refused
+        // save leaves no empty draft for a retry to trip over.
+        $page = $dispatcher->query(EditableStaticPagesQuery::class, [(string) $brand->getKey()])->where('slug', $slug)->first() ?? $brand;
 
         $page = $dispatcher->dispatch(SaveStaticPage::class, $page, $data);
 

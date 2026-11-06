@@ -57,14 +57,38 @@ it('creates, lists, shows and deletes a page by slug, and audits each write with
     expect($entry->actor_type)->toBe('api_token')->and($entry->actor_id)->toBe((string) $token->getKey());
 });
 
-it('refuses blocks the console would refuse, and leaves only an unpublished empty draft', function (): void {
+it('refuses blocks the console would refuse, and leaves nothing behind for a retry', function (): void {
     ['secret' => $secret, 'brand' => $brand] = siteApiWorld();
 
-    $this->putJson(apiUrl('brands/sxlan/static-pages/bad'), ['title' => 'Bad', 'slug' => 'bad', 'published' => true, 'blocks' => [['type' => 'no-such-block', 'data' => []]]], apiHeaders($secret))
-        ->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+    foreach (range(1, 2) as $_) {
+        $this->putJson(apiUrl('brands/sxlan/static-pages/bad'), ['title' => 'Bad', 'slug' => 'bad', 'published' => true, 'blocks' => [['type' => 'no-such-block', 'data' => []]]], apiHeaders($secret))
+            ->assertStatus(422)->assertJsonPath('code', 'validation_failed');
+    }
 
-    $page = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('slug', 'bad')->first();
-    expect($page?->published_at)->toBeNull()->and($page?->blocks?->toArray() ?? [])->toBe([]);
+    expect(StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(0)
+        ->and(siteApiAudited())->toBe([]);
+});
+
+it('runs a dry run of each site write and leaves the database as it was', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = siteApiWorld();
+    $headers = apiHeaders($secret);
+    $this->putJson(apiUrl('brands/sxlan/static-pages/about'), ['title' => 'About', 'slug' => 'about', 'published' => true, 'blocks' => []], $headers)->assertOk();
+    $before = siteApiAudited();
+
+    $this->putJson(apiUrl('brands/sxlan/static-pages/new?dryRun=true'), ['title' => 'New', 'slug' => 'new', 'published' => true, 'blocks' => []], $headers)
+        ->assertOk()->assertHeader('Konventix-Dry-Run', 'true')->assertJsonPath('data.title', 'New');
+    $this->putJson(apiUrl('brands/sxlan/static-pages/about?dryRun=true'), ['title' => 'Changed', 'slug' => 'about', 'published' => false, 'blocks' => []], $headers)->assertOk()->assertJsonPath('data.title', 'Changed');
+    $this->putJson(apiUrl('brands/sxlan/static-pages/bad?dryRun=true'), ['title' => 'Bad', 'slug' => 'bad', 'blocks' => [['type' => 'no-such-block', 'data' => []]]], $headers)->assertStatus(422);
+    $this->putJson(apiUrl('brands/sxlan/menu?dryRun=true'), ['items' => [['key' => 'a', 'kind' => 'url', 'label' => 'Home', 'url' => '/']]], $headers)->assertOk()->assertJsonCount(1, 'data.items');
+    $this->putJson(apiUrl('brands/sxlan/footer-links?dryRun=true'), ['links' => [['label' => 'Imprint', 'kind' => 'url', 'url' => '/imprint']]], $headers)->assertOk();
+    $this->putJson(apiUrl('brands/sxlan/footer-columns?dryRun=true'), ['columns' => [['heading' => 'Info', 'blocks' => []]]], $headers)->assertOk();
+    $this->deleteJson(apiUrl('brands/sxlan/static-pages/about?dryRun=true'), [], $headers)->assertNoContent()->assertHeader('Konventix-Dry-Run', 'true');
+
+    expect(StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->pluck('title', 'slug')->all())->toBe(['about' => 'About'])
+        ->and(BrandMenuItem::withoutBrandScope()->forBrand($brand->getKey())->count())->toBe(0)
+        ->and(FooterColumn::query()->count())->toBe(0)
+        ->and(DB::table('footer_links')->count())->toBe(0)
+        ->and(siteApiAudited())->toBe($before);
 });
 
 it('answers 404 for another operator\'s brand and writes nothing', function (): void {
@@ -119,7 +143,7 @@ it('shows a brand\'s footer and replaces its links and columns, audited', functi
         ->and(siteApiAudited())->toBe(['platform.footer-links-saved', 'platform.footer-columns-saved', 'platform.footer-columns-saved']);
 });
 
-it('refuses each write to a token without that capability, and offers no dry run', function (): void {
+it('refuses each write to a token without that capability, dry run or not', function (): void {
     ['secret' => $secret, 'brand' => $brand] = siteApiWorld(['platform.view-static-pages']);
     $headers = apiHeaders($secret);
     $page = new StaticPage(['title' => 'X', 'slug' => 'x', 'blocks' => []]);
@@ -133,7 +157,7 @@ it('refuses each write to a token without that capability, and offers no dry run
     $this->putJson(apiUrl('brands/sxlan/menu'), ['items' => []], $headers)->assertForbidden();
     $this->getJson(apiUrl('brands/sxlan/footer'), $headers)->assertForbidden();
     $this->putJson(apiUrl('brands/sxlan/footer-columns'), ['columns' => []], $headers)->assertForbidden();
-    $this->putJson(apiUrl('brands/sxlan/menu?dryRun=true'), ['items' => []], $headers)->assertStatus(400);
+    $this->putJson(apiUrl('brands/sxlan/menu?dryRun=true'), ['items' => []], $headers)->assertForbidden();
 
     expect(siteApiAudited())->toBe([]);
 });

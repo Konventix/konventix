@@ -18,6 +18,7 @@ use Konventix\Platform\Data\Api\PlatformRoleCandidatesData;
 use Konventix\Platform\Data\Api\PlatformRoleData;
 use Konventix\Platform\Data\Api\PlatformRoleInput;
 use Konventix\Platform\Data\Api\PlatformRoleMemberInput;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
@@ -83,7 +84,7 @@ final class RoleApiController
 
         $role = $dispatcher->dispatch(CreateRole::class, $teamId, $input->name, $input->permissions);
 
-        return response()->json(['data' => $this->data($role->load('permissions'), $reader, $operators)->toArray()], 201);
+        return response()->json(['data' => $this->data($role, $reader, $operators)->toArray()], 201);
     }
 
     #[Endpoint(summary: 'Rename a role and replace its capabilities', errors: ['not_found', 'validation_failed'], request: PlatformRoleInput::class)]
@@ -95,12 +96,12 @@ final class RoleApiController
 
         $model = $dispatcher->dispatch(UpdateRole::class, $model, $input->name, $input->permissions);
 
-        return response()->json(['data' => $this->data($model->load('permissions'), $reader, $operators)->toArray()]);
+        return response()->json(['data' => $this->data($model, $reader, $operators)->toArray()]);
     }
 
     #[Endpoint(summary: 'Give a role to a person; refused for a role holding a capability the caller does not hold', errors: ['not_found', 'validation_failed'], request: PlatformRoleMemberInput::class)]
     #[Returns(data: PlatformRoleData::class)]
-    public function assign(Request $request, string $role, ActionDispatcher $dispatcher, RoleConsoleReader $reader, OperatorContext $operators): JsonResponse
+    public function assign(Request $request, string $role, ActionDispatcher $dispatcher, RoleConsoleReader $reader, OperatorContext $operators, DryRunContext $dryRun): JsonResponse
     {
         $model = $this->find($dispatcher, $role);
         $input = PlatformRoleMemberInput::validateAndCreate($request->all());
@@ -112,7 +113,10 @@ final class RoleApiController
             throw ValidationException::withMessages(['userId' => $e->errors()['user_id'] ?? Arr::flatten($e->errors())]);
         }
 
-        return response()->json(['data' => $this->data($model->refresh(), $reader, $operators)->toArray()]);
+        // A dry run attached nobody: the Action says who would hold the role.
+        $memberIds = $dryRun->notes()['roleMemberIds'] ?? null;
+
+        return response()->json(['data' => $this->data($model->refresh(), $reader, $operators, is_array($memberIds) ? array_values(array_map('strval', $memberIds)) : null)->toArray()]);
     }
 
     #[Endpoint(summary: 'Take a role away from a person', errors: ['not_found'], noContent: true)]
@@ -142,8 +146,9 @@ final class RoleApiController
         return $dispatcher->query(RolesQuery::class)->with('permissions')->whereKey($role)->firstOrFail();
     }
 
-    private function data(Role $role, RoleConsoleReader $reader, OperatorContext $operators): PlatformRoleData
+    /** @param  list<string>|null  $memberIds  Who holds the role when the database does not say (a dry run). */
+    private function data(Role $role, RoleConsoleReader $reader, OperatorContext $operators, ?array $memberIds = null): PlatformRoleData
     {
-        return PlatformRoleData::ofModel($role->loadMissing('permissions'), $reader->memberIds($role), (string) $operators->current()?->getKey());
+        return PlatformRoleData::ofModel($role->loadMissing('permissions'), $memberIds ?? $reader->memberIds($role), (string) $operators->current()?->getKey());
     }
 }

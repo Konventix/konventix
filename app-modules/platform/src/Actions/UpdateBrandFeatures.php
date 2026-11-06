@@ -10,6 +10,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Features\BrandFeatureRegistry;
@@ -22,7 +23,7 @@ use Laravel\Pennant\Feature;
  * Unknown names are ignored, not errors, so a stale or forged form changes
  * nothing it should not.
  */
-final class UpdateBrandFeatures implements AuthorizesRows, AuthorizingAction
+final class UpdateBrandFeatures implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 

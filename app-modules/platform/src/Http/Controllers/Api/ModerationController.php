@@ -8,12 +8,19 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Konventix\Platform\Actions\Interactions\ApproveComment;
 use Konventix\Platform\Actions\Interactions\HideComment;
 use Konventix\Platform\Actions\Interactions\RemoveComment;
+use Konventix\Platform\Actions\Interactions\ResolveReport;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\Api\PlatformModerationDecisionData;
+use Konventix\Platform\Data\Api\PlatformModerationResolutionData;
+use Konventix\Platform\Data\Api\PlatformModerationResolveInput;
 use Konventix\Platform\Data\Api\PlatformModerationRowData;
+use Konventix\Platform\Enums\ReportResolution;
+use Konventix\Platform\Enums\ReportState;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Interactions\InteractionRefused;
@@ -78,6 +85,37 @@ final class ModerationController
     public function remove(Request $request, string $comment, ActionDispatcher $dispatcher): JsonResponse
     {
         return $this->decide($request, $comment, $dispatcher, RemoveComment::class);
+    }
+
+    #[Endpoint(summary: 'Close every open report on one target in one decision: upheld or dismissed, with what was done (hide or remove a comment, remove the subject, reset profile fields, or nothing)', errors: ['not_found', 'validation_failed'], request: PlatformModerationResolveInput::class)]
+    #[Returns(data: PlatformModerationResolutionData::class)]
+    public function resolve(Request $request, string $module, string $type, string $id, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $dispatcher->query(ModerationCommentsQuery::class);
+        $input = PlatformModerationResolveInput::validateAndCreate($request->all());
+        $brandId = (string) $request->attributes->get('brand')->getKey();
+
+        try {
+            $result = $dispatcher->dispatch(
+                ResolveReport::class,
+                $brandId,
+                $module,
+                $type,
+                $id,
+                ReportState::from($input->decision),
+                ReportResolution::from($input->resolution),
+                null,
+                $input->reason,
+                $input->fields,
+            );
+        } catch (InvalidArgumentException) {
+            throw ValidationException::withMessages(['resolution' => __('That decision does not fit this report.')]);
+        }
+
+        // The reports are the brand's: a target with none open in this brand (another brand's, or already closed) is not there.
+        abort_if($result['closed'] === 0, 404);
+
+        return response()->json(['data' => (new PlatformModerationResolutionData($result['closed'], $result['skippedFields']))->toArray()]);
     }
 
     /** @param  class-string  $action */

@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\OperatorSettingsData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\OperatorApiSwitched;
@@ -33,7 +34,7 @@ use Konventix\Platform\Models\Operator;
  * Capability `platform.manage-operator` is checked at the controller, matching
  * UpdateBrandTheme's precedent until the ADR-0015 dispatcher exists.
  */
-final class UpdateOperatorSettings implements AuthorizesRows, AuthorizingAction
+final class UpdateOperatorSettings implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 

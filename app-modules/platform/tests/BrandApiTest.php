@@ -192,9 +192,29 @@ it('refuses the activation read to a token without view-brands', function (): vo
     $this->getJson(apiUrl('brands/sxlan/modules'), apiHeaders($secret))->assertForbidden();
 });
 
-it('offers no dry run on a brand write', function (): void {
-    ['secret' => $secret] = brandApiWorld();
+it('offers a dry run on a brand\'s form and features, and none on creating a brand or switching modules', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = brandApiWorld();
+    $headers = apiHeaders($secret);
 
-    $this->putJson(apiUrl('brands/sxlan/modules?dryRun=true'), ['modules' => ['sponsoring' => false]], apiHeaders($secret))
-        ->assertStatus(400)->assertJsonPath('code', 'dry_run_unsupported');
+    $this->putJson(apiUrl('brands/sxlan?dryRun=true'), ['name' => 'Renamed', 'slug' => 'sxlan', 'currency' => 'EUR', 'hosts' => ['sxlan.test', 'extra.sxlan.test']], $headers)
+        ->assertOk()->assertHeader('Konventix-Dry-Run', 'true')->assertJsonPath('data.name', 'Renamed');
+    $this->putJson(apiUrl('brands/sxlan?dryRun=true'), ['name' => 'Renamed', 'slug' => 'taken', 'currency' => 'EUR', 'hosts' => ['sxlan.test']], $headers)->assertOk();
+    $this->putJson(apiUrl('brands/sxlan/features?dryRun=true'), ['features' => ['commerce:waiting-room' => true]], $headers)
+        ->assertOk()->assertHeader('Konventix-Dry-Run', 'true')->assertJsonPath('data.features.0.active', true);
+
+    // Pennant keeps resolved values in memory for the length of a request (Octane flushes it per request).
+    Feature::flushCache();
+
+    expect($brand->fresh()->name)->toBe('SXLAN')
+        ->and($brand->domains()->pluck('host')->all())->toBe(['sxlan.test'])
+        ->and(Feature::for($brand)->active('commerce:waiting-room'))->toBeFalse()
+        ->and(brandApiAudited())->toBe([]);
+
+    foreach ([['post', 'brands', ['name' => 'Fresh', 'slug' => 'fresh', 'hosts' => ['fresh.example.test']]], ['put', 'brands/sxlan/modules', ['modules' => ['sponsoring' => false]]]] as [$method, $path, $body]) {
+        $this->json($method, apiUrl($path.'?dryRun=true'), $body, $headers)->assertStatus(400)->assertJsonPath('code', 'dry_run_unsupported');
+    }
+
+    // A refused body is refused the same way.
+    $this->putJson(apiUrl('brands/sxlan?dryRun=true'), ['name' => 'Renamed', 'slug' => 'sxlan', 'currency' => 'EUR', 'hosts' => ['sxlan.test'], 'logoMediaId' => MediaItem::factory()->create(['brand_id' => Brand::factory()->create(['operator_id' => $brand->operator_id])->getKey()])->getKey()], $headers)
+        ->assertStatus(422)->assertJsonValidationErrors('logoMediaId');
 });

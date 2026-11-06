@@ -21,11 +21,14 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\InboxNotification;
 use Konventix\Platform\Actions\Interactions\ReportSubject;
+use Konventix\Platform\Actions\Interactions\ResolveReport;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Enums\ReportReason;
+use Konventix\Platform\Enums\ReportResolution;
+use Konventix\Platform\Enums\ReportState;
 use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -610,4 +613,28 @@ it('lets the console block a profile directly with a required reason, with the e
 
     $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/community/profiles")
         ->assertInertia(fn (AssertableInertia $page) => $page->has('brands', 1)->where('profiles.data.0.hiddenReason', 'Abuse'));
+});
+
+it('blocks a reported profile and resets its fields with no moderator named, as a token decision does (#741)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('community', $brand);
+    $brandId = (string) $brand->getKey();
+    [$owner] = profileModerationReported($this, $brandId);
+    profileModerationKnown($owner, $brandId);
+    $dispatcher = app(ActionDispatcher::class)->as(Actor::system('test:token-decision'));
+
+    $dispatcher->dispatch(ResolveReport::class, $brandId, 'community', 'profile', (string) $owner->getKey(), ReportState::Upheld, ReportResolution::FieldsReset, null, 'Friendly, please', ['tagline']);
+
+    $audit = DB::table('audit_log_entries')->where('action', 'community.profile.fields-reset')->sole();
+    expect($audit->actor_user_id)->toBeNull()->and(json_decode($audit->context, true))->toMatchArray(['fields' => 'tagline']);
+
+    $second = communityWallMakeAccount($brandId, 'second');
+    app(ReportSubject::class)->handle(app(Subjects::class)->resolve('community', 'profile', (string) $owner->getKey(), $second), $second, ReportReason::Spam, null);
+    $dispatcher->dispatch(ResolveReport::class, $brandId, 'community', 'profile', (string) $owner->getKey(), ReportState::Upheld, ReportResolution::SubjectRemoved, null, 'Spam');
+
+    $member = profileModerationMember($owner, $brandId);
+    expect($member->hidden_at)->not->toBeNull()
+        ->and($member->hidden_by_user_id)->toBeNull()
+        ->and($member->hidden_reason)->toBe('Spam')
+        ->and(DB::table('audit_log_entries')->where('action', 'platform.interactions.report-resolved')->whereNull('actor_user_id')->count())->toBe(2);
 });

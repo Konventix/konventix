@@ -190,3 +190,18 @@ it('deletes an unused media file and refuses one that is still used, audited', f
     expect(MediaItem::withoutBrandScope()->whereKey($used->getKey())->exists())->toBeTrue()
         ->and(DB::table('audit_log_entries')->where('action', 'platform.media-deleted')->count())->toBe(1);
 });
+
+it('runs a dry run of the operator settings and of a media delete without changing anything', function (): void {
+    ['secret' => $secret, 'brand' => $brand, 'operator' => $operator] = opApiWorld();
+    $headers = apiHeaders($secret);
+    $item = MediaItem::factory()->create(['brand_id' => $brand->getKey()]);
+    $before = $operator->fresh()->legal_name;
+
+    $this->putJson(apiUrl('operator/settings?dryRun=true'), opApiOperatorBody(['legalName' => 'Somebody Else GmbH']), $headers)
+        ->assertOk()->assertHeader('Konventix-Dry-Run', 'true')->assertJsonPath('data.legalName', 'Somebody Else GmbH');
+    $this->deleteJson(apiUrl("brands/sxlan/media/{$item->getKey()}?dryRun=true"), [], $headers)->assertNoContent()->assertHeader('Konventix-Dry-Run', 'true');
+
+    expect($operator->fresh()->legal_name)->toBe($before)
+        ->and(MediaItem::withoutBrandScope()->whereKey($item->getKey())->exists())->toBeTrue()
+        ->and(DB::table('audit_log_entries')->whereIn('action', ['platform.operator-settings-saved', 'platform.media-deleted'])->count())->toBe(0);
+});

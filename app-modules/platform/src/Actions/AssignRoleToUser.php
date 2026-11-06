@@ -11,9 +11,12 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\RoleActionRecorded;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\RoleConsoleReader;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -29,7 +32,7 @@ use Spatie\Permission\PermissionRegistrar;
  * relying on ambient registrar state — assignment happens on the operator
  * host, where no brand is resolved.
  */
-final class AssignRoleToUser implements AuthorizesRows, AuthorizingAction
+final class AssignRoleToUser implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use GuardsRoleWrites;
 
@@ -66,6 +69,14 @@ final class AssignRoleToUser implements AuthorizesRows, AuthorizingAction
 
             $this->guardRoleHeld($role);
 
+            // Dry run (#741): the guards ran; nothing is attached and the cache is left alone.
+            // The people who would hold the role go in the notes for the endpoint's answer.
+            if (app(DryRunContext::class)->active()) {
+                app(DryRunContext::class)->note('roleMemberIds', [...app(RoleConsoleReader::class)->memberIds($role), $userId]);
+
+                return;
+            }
+
             $role->users()->attach($userId, [
                 $teamKey => $role->getAttribute($teamKey),
             ]);
@@ -73,6 +84,6 @@ final class AssignRoleToUser implements AuthorizesRows, AuthorizingAction
             AfterCommit::dispatch(new RoleActionRecorded('platform.role-assigned', (string) $role->getKey(), (string) $role->getAttribute($teamKey), ['user_id' => $userId]));
         });
 
-        $this->registrar->forgetCachedPermissions();
+        app(DryRunContext::class)->unlessDryRun(fn () => $this->registrar->forgetCachedPermissions());
     }
 }

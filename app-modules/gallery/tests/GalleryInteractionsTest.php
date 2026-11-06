@@ -65,6 +65,15 @@ it('removes the image when a moderator removes the subject', function (): void {
     expect(GalleryImage::withoutBrandScope()->find($image->id))->toBeNull();
 });
 
+it('removes the image when no moderator is named, as a token decision does (#741)', function (): void {
+    $image = galleryReadyImage(Gallery::factory()->published()->create());
+    app(ReportSubject::class)->handle(app(Subjects::class)->resolve('gallery', 'image', $image->id, null), User::factory()->create(), ReportReason::PersonalRights, null);
+
+    $closed = app(ResolveReport::class)->handle((string) $this->brand->getKey(), 'gallery', 'image', $image->id, ReportState::Upheld, ReportResolution::SubjectRemoved, null, 'Personal rights');
+
+    expect($closed['closed'])->toBe(1)->and(GalleryImage::withoutBrandScope()->find($image->id))->toBeNull();
+});
+
 it('upholds a report with the subject removed end to end, leaving no image, report or counter row', function (): void {
     $image = galleryReadyImage(Gallery::factory()->published()->create());
     $subject = app(Subjects::class)->resolve('gallery', 'image', $image->id, null);

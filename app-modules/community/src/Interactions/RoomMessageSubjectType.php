@@ -95,7 +95,7 @@ final class RoomMessageSubjectType implements LimitsInteractions, SubjectType
      * `platform.moderate-interactions` (ADR-0076); Community carries the
      * removal out as a named system actor and records who asked.
      */
-    public function removeSubject(string $id, string $reason, string $moderatorUserId): void
+    public function removeSubject(string $id, string $reason, ?string $moderatorUserId): void
     {
         $message = Message::withoutBrandScope()->findOrFail($id);
 

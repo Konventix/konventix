@@ -89,12 +89,12 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, M
         );
     }
 
-    public function removeSubject(string $id, string $reason, string $moderatorUserId): void
+    public function removeSubject(string $id, string $reason, ?string $moderatorUserId): void
     {
         throw new LogicException('A profile is blocked through removeSubjectInBrand(), which names the brand.');
     }
 
-    public function removeSubjectInBrand(string $id, string $reason, string $moderatorUserId, string $brandId): void
+    public function removeSubjectInBrand(string $id, string $reason, ?string $moderatorUserId, string $brandId): void
     {
         // ResolveReport runs behind the console's `moderate-interactions` gate and
         // names the moderator; a subject type reaches Community's Actions only as a
@@ -109,7 +109,7 @@ final class ProfileSubjectType implements HasSubjectOwner, LimitsInteractions, M
      * @param  list<string>  $fields
      * @return list<string>
      */
-    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): array
+    public function resetSubjectFields(string $id, array $fields, string $reason, ?string $moderatorUserId, string $brandId): array
     {
         // Same as the block: a named system actor, the moderator rides in the event.
         /** @var list<string> $skipped */

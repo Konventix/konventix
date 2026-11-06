@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\Types\InstanceVersionBlock;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
@@ -32,7 +33,7 @@ use Konventix\Platform\Models\Operator;
  * static page uses, restricted to the block types that make sense in a
  * footer.
  */
-final class UpdateFooterColumns implements AuthorizesRows, AuthorizingAction
+final class UpdateFooterColumns implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
     use ValidatesBlockComposition;

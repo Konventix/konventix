@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\CreateStaticPageData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\PlatformActionRecorded;
@@ -23,7 +24,7 @@ use Konventix\Platform\Models\StaticPage;
  * page starts unpublished and blockless — the composer is where an operator
  * builds it out, immediately after creation.
  */
-final class CreateStaticPage implements AuthorizesRows, AuthorizingAction
+final class CreateStaticPage implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 

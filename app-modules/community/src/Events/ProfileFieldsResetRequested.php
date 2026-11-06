@@ -22,7 +22,7 @@ final readonly class ProfileFieldsResetRequested implements AuditableEvent
         public string $userId,
         public string $brandId,
         public array $fields,
-        public string $moderatorUserId,
+        public ?string $moderatorUserId,
     ) {}
 
     public function auditEntry(): AuditEntry

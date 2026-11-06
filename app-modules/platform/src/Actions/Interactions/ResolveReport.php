@@ -12,6 +12,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Enums\ReportResolution;
 use Konventix\Platform\Enums\ReportState;
@@ -41,8 +42,13 @@ use Konventix\Platform\Models\InteractionReport;
  * audit row (moderator, report reasons, outcome, the moderator's reason) is
  * the record of a removal by moderation. A field reset, like a removal, runs
  * last, and the audit row names the fields.
+ *
+ * The moderator is null when an API token decides (#741): the `ReportResolved`
+ * audit entry then names the token, and the subject types take a null moderator.
+ * Everything the decision reaches is a database write or an Action marked
+ * `DryRunSafe`, so a dry run rolls back whole and the answer is the real one.
  */
-final class ResolveReport implements AuthorizesRows, AuthorizingAction
+final class ResolveReport implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -67,7 +73,7 @@ final class ResolveReport implements AuthorizesRows, AuthorizingAction
      * @param  list<string>  $fields  keys of the subject's `describe()->resettable`; only with `FieldsReset`
      * @return array{closed: int, skippedFields: list<string>}
      */
-    public function handle(string $brandId, string $module, string $type, string $id, ReportState $decision, ReportResolution $resolution, string $moderatorUserId, ?string $reason = null, array $fields = []): array
+    public function handle(string $brandId, string $module, string $type, string $id, ReportState $decision, ReportResolution $resolution, ?string $moderatorUserId, ?string $reason = null, array $fields = []): array
     {
         $isComment = $module === InteractionComment::PLATFORM_MODULE && $type === InteractionComment::COMMENT_TYPE;
         $fields = array_values(array_unique($fields));

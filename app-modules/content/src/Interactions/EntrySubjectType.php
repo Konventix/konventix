@@ -69,7 +69,7 @@ final class EntrySubjectType implements LimitsInteractions, SubjectType
         );
     }
 
-    public function removeSubject(string $id, string $reason, string $moderatorUserId): void
+    public function removeSubject(string $id, string $reason, ?string $moderatorUserId): void
     {
         throw new LogicException('Unpublishing is an editorial act, not a moderation verb.');
     }

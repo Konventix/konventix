@@ -29,7 +29,7 @@ final class ReportResolved implements AuditableEvent
         public readonly string $subjectId,
         public readonly string $state,
         public readonly string $resolution,
-        public readonly string $resolvedByUserId,
+        public readonly ?string $resolvedByUserId,
         public readonly int $reportCount,
         public readonly ?string $reason = null,
         public readonly array $reportReasons = [],
