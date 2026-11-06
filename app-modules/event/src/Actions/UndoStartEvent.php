@@ -17,6 +17,7 @@ use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Takes back a start: Running → Published (SPEC.md "Event lifecycle", #672).
@@ -32,7 +33,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *
  * Same capability and row rule as `StartEvent`: whoever may start may undo.
  */
-final class UndoStartEvent implements AuthorizesRows, AuthorizingAction
+final class UndoStartEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

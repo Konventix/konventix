@@ -25,6 +25,7 @@ use Konventix\Event\Data\EventHeaderData;
 use Konventix\Event\Data\EventRowData;
 use Konventix\Event\Data\EventVenueLinkData;
 use Konventix\Event\Data\VenueOptionData;
+use Konventix\Event\Http\Controllers\Concerns\ReadsEventForm;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Queries\EditableEventQuery;
 use Konventix\Event\Queries\EventsAdminQuery;
@@ -59,7 +60,7 @@ use Konventix\Platform\Slots\SlotRegistry;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class EventAdminController
 {
-    use HasDataTableQuery;
+    use HasDataTableQuery, ReadsEventForm;
 
     /**
      * The Action behind each lifecycle button. The dashboard offers a button
@@ -221,58 +222,6 @@ class EventAdminController
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Event updated.')]);
 
         return to_route('admin.events.edit', $model->getKey());
-    }
-
-    /**
-     * #404: the admin form speaks one format, the wall clock its date and time
-     * fields produce, and refuses anything else rather than guessing at it
-     * ("20.12.2026 6PM", "2026/20/12 18:00"). `EventData` stays lenient for the
-     * token API, which sends ISO instants. A bare `H:i` gets its seconds
-     * (`H:i:00`) before it reaches the Actions, because `UpdateEventDetails`
-     * compares strings to decide an event was rescheduled.
-     *
-     * @return array<string, mixed>
-     */
-    private function wallClockPayload(Request $request): array
-    {
-        $wallClock = $request->validate([
-            'startsAt' => ['required', 'date_format:Y-m-d H:i:s,Y-m-d H:i'],
-            'endsAt' => ['required', 'date_format:Y-m-d H:i:s,Y-m-d H:i'],
-        ]);
-
-        return [
-            ...$request->all(),
-            ...array_map(
-                fn (string $value): string => strlen($value) === 16 ? "{$value}:00" : $value,
-                $wallClock,
-            ),
-        ];
-    }
-
-    /**
-     * `day_ends_at` is `HH:MM` on a 24-hour clock, exactly what
-     * `<input type="time">` submits (D-HUB-01); anything else is refused
-     * here rather than stored and misread by the hub's clock.
-     *
-     * @return list<array{date: string, label: string|null, day_ends_at: string|null}>
-     */
-    private function validatedDays(Request $request): array
-    {
-        $validated = $request->validate([
-            'days' => ['array'],
-            'days.*.date' => ['required', 'date_format:Y-m-d'],
-            'days.*.label' => ['nullable', 'string', 'max:255'],
-            'days.*.day_ends_at' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
-        ]);
-
-        return array_values(array_map(
-            fn (array $day): array => [
-                'date' => $day['date'],
-                'label' => $day['label'] ?? null,
-                'day_ends_at' => $day['day_ends_at'] ?? null,
-            ],
-            $validated['days'] ?? [],
-        ));
     }
 
     /**

@@ -16,6 +16,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Marks that an event has ended (SPEC.md "Event lifecycle"). This is what
@@ -28,7 +29,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * not be "started" first. Before the end those two states still refuse.
  * Controllers never write `state` or `concluded_at` directly.
  */
-final class ConcludeEvent implements AuthorizesRows, AuthorizingAction
+final class ConcludeEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

@@ -192,7 +192,7 @@ Payloads carry ULIDs and scalars — never Eloquent models.
 | `EventPublished` | The event becomes publicly visible | `event_id`, `brand_id`, `published_at` | implemented |
 | `EventUnpublished` | The event is withdrawn from public view | `event_id`, `brand_id` | implemented |
 | `EventStarted` | Published → Running — doors open, an explicit operator transition (never clock-derived) | `event_id`, `brand_id`, `started_at` | implemented |
-| `EventStateChangeRecorded` | Somebody changed an event's state (#672), for the audit log only: `event.announced`, `.published`, `.unpublished`, `.started`, `.concluded`, `.cancelled`, `.archived`. Raised by the Actions, never by a replay | `action`, `event_id`, `brand_id` |
+| `EventStateChangeRecorded` | Somebody changed an event's state (#672), for the audit log only: `event.announced`, `.published`, `.unpublished`, `.started`, `.concluded`, `.cancelled`, `.archived`; since #750 also `event.created`, `.updated`, `.hub-layout-saved`, `.venue-assigned`, `.venue-unassigned` and `venue.created`, `.updated`. Raised by the Actions, never by a replay | `action`, `event_id`, `brand_id` |
 | `EventStartUndone` | Running → Published: a start was taken back (#672). Not a second `EventPublished`; audit-logged | `event_id`, `brand_id`, `undone_at`, `actor_user_id` | implemented |
 | `EventRescheduled` | Start, end or timezone changes | `event_id`, `brand_id`, `starts_at`, `ends_at`, `timezone` | implemented |
 | `EventCancelled` | The event will not take place | `event_id`, `brand_id`, `reason_code`, `cancelled_at` | implemented |
@@ -280,3 +280,13 @@ unconditionally.
   scope object, does Event or Platform own the mapping from request to scope?
   **Decision log Round 6 (D-BATCH):** deferred — per-event Pennant scoping
   does not ship at release; mirrored in Platform's SPEC.
+
+## Token API writes (#750, D-V1-18)
+
+`/v1/brands/{brand}/events` creates and updates an event with the console's wall clock (`startsAt`, `endsAt` in the event's `timezone`), `events/{event}/hub` reads and replaces the live hub, `PUT`/`DELETE events/{event}/venues/{venue}` assign and unassign, `PUT venues/{venue}` changes a venue. The lifecycle is a colon on the event: `:announce`, `:publish`, `:unpublish`, `:start`, `:undo-start`, `:conclude`, `:cancel`, `:archive`, each the console button's Action, so the audit entry names the token (D-EVL-05). An event is a ULID or `slug:<x>`.
+
+- **One-way changes (D-EVL-02).** `:conclude`, `:cancel` and `:archive` are API only (no MCP tool) and need `name` in the body: the event's name, trimmed and compared without regard to case, exactly as the console dialog compares what a person typed (`Support\ConfirmedEventName`, mirroring `transitionConfirm.ts`). Inner whitespace and every other character count. A missing or wrong name is a 422 on `name` and nothing changes; a caller without the capability gets its 403 first. `:cancel` also needs `reasonCode` (at most 64 characters, as in the console).
+- **Start (D-EVL-03)** goes through when the event begins more than a day away and answers `warnings: [{code: "starts_more_than_a_day_away", message, days}]` (`Support\EarlyStartWarning`, the dialog's arithmetic). Every lifecycle answer is `{event, warnings}`.
+- **Undo start (D-EVL-04)** is allowed as in the console and audited as `event.start-undone`.
+- **No lifecycle call mails anyone.** The listeners of other modules only project state, close rooms, start retention clocks and (Admission, queued) end hub access. All of these Actions are `DryRunSafe`: a dry run rolls the database back, queued work is faked and the after-commit pushes and cache bumps are dropped; the console shell's cached running list is bumped inside the write, which is only an invalidation.
+- An illegal move (or `:conclude` before the event's end, D-EVT-17) is a 422 on `state`.

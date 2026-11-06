@@ -16,6 +16,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Opens the doors: Published → Running (SPEC.md "Event lifecycle"). An
@@ -23,7 +24,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * docblock) — and the missing link that made `Running` legally reachable
  * through the Action layer at all (TODO.md).
  */
-final class StartEvent implements AuthorizesRows, AuthorizingAction
+final class StartEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

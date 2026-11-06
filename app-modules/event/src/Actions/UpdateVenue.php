@@ -10,6 +10,7 @@ use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Actions\Concerns\SavesVenueDetails;
 use Konventix\Event\Data\VenueData;
 use Konventix\Event\Enums\Permission;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Events\VenueUpdated;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Authorization\Actor;
@@ -62,6 +63,8 @@ final class UpdateVenue implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 city: $venue->city,
                 countryCode: $venue->country_code,
             ));
+
+            EventStateChangeRecorded::dispatch('venue.updated', $venue->id, $venue->brand_id);
 
             return $venue->refresh();
         });

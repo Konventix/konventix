@@ -16,6 +16,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Closes an event for all operations (SPEC.md "Event lifecycle").
@@ -24,7 +25,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * is definitively over, one way or the other. Controllers never write
  * `state` or `archived_at` directly.
  */
-final class ArchiveEvent implements AuthorizesRows, AuthorizingAction
+final class ArchiveEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

@@ -10,6 +10,7 @@ use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Actions\Concerns\SavesVenueDetails;
 use Konventix\Event\Data\VenueData;
 use Konventix\Event\Enums\Permission;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Events\VenueCreated;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Authorization\Actor;
@@ -64,6 +65,8 @@ final class CreateVenue implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 city: $venue->city,
                 countryCode: $venue->country_code,
             ));
+
+            EventStateChangeRecorded::dispatch('venue.created', $venue->id, $venue->brand_id);
 
             return $venue;
         });

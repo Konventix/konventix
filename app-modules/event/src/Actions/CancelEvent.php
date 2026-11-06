@@ -16,6 +16,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Marks that an event will not take place (SPEC.md "Event lifecycle").
@@ -25,7 +26,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `Published`, `Running`. Controllers never write `state`, `reason_code` or
  * `cancelled_at` directly.
  */
-final class CancelEvent implements AuthorizesRows, AuthorizingAction
+final class CancelEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -68,7 +69,7 @@ final class CancelEvent implements AuthorizesRows, AuthorizingAction
                 cancelledAt: $event->cancelled_at->toIso8601String(),
             ));
 
-            EventStateChangeRecorded::dispatch('event.cancelled', $event->id, $event->brand_id);
+            EventStateChangeRecorded::dispatch('event.cancelled', $event->id, $event->brand_id, ['reasonCode' => $reasonCode]);
 
             return $event->refresh();
         });
