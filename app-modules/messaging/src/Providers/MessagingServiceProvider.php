@@ -7,8 +7,10 @@ namespace Konventix\Messaging\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Konventix\Commerce\Events\DunningLevelRaised;
+use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Compliance\Retention\RetentionCategoryRegistry;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\UserProfileUpdated;
@@ -330,6 +332,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
         // Compliance publishes the delivery log's retention period
         // (D-CPL-01); Messaging is the module that deletes its own rows.
         Event::listen(RetentionPeriodElapsed::class, PruneDeliveryLog::class);
+        $this->app->make(RetentionCategoryRegistry::class)->register(PruneDeliveryLog::CATEGORY, RetentionClockStart::RecordAge);
 
         // ADR-0059: Messaging's own metrics, from its own events.
         Event::listen([MessageDelivered::class, MessageFailed::class, MessageSuppressed::class], RecordMessageMetrics::class);

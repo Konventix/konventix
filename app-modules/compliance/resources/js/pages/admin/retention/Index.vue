@@ -63,6 +63,11 @@ const props = defineProps<{
     canManageOperatorWide: boolean;
     filters: { brand: string | null };
     clockStarts: Konventix.Compliance.Enums.RetentionClockStart[];
+    /** Only the categories a module discharges (#698), each with its clock. */
+    categories: {
+        value: string;
+        clockStart: Konventix.Compliance.Enums.RetentionClockStart;
+    }[];
     clocks: number;
 }>();
 
@@ -102,6 +107,20 @@ const form = useForm({
     description: '',
     active: true,
 });
+
+// The clock follows the category: a module's listener acts on one kind of
+// signal only, so the other clock would save a rule that deletes nothing.
+function pickCategory(category: string): void {
+    form.data_category = category;
+
+    const clock = props.categories.find(
+        (candidate) => candidate.value === category,
+    )?.clockStart;
+
+    if (clock) {
+        form.clock_start = clock;
+    }
+}
 
 function submit(): void {
     form.transform((data) => ({
@@ -181,15 +200,28 @@ function toggleActive(rule: RuleRow): void {
                             <Label for="rule-category">{{
                                 $t('Data category')
                             }}</Label>
-                            <Input
+                            <NativeSelect
                                 id="rule-category"
-                                v-model="form.data_category"
-                                :placeholder="'admission.check-ins'"
-                            />
+                                :model-value="form.data_category"
+                                @update:model-value="
+                                    (value) => pickCategory(String(value))
+                                "
+                            >
+                                <option value="" disabled>
+                                    {{ $t('Choose a category') }}
+                                </option>
+                                <option
+                                    v-for="category in props.categories"
+                                    :key="category.value"
+                                    :value="category.value"
+                                >
+                                    {{ category.value }}
+                                </option>
+                            </NativeSelect>
                             <p class="text-xs text-text-muted">
                                 {{
                                     $t(
-                                        'Dot-namespaced by the owning module. The module recognises its own categories; nothing here knows which tables they cover.',
+                                        'Only categories a module deletes on its own are offered; a rule for any other category would delete nothing.',
                                     )
                                 }}
                             </p>
@@ -217,6 +249,7 @@ function toggleActive(rule: RuleRow): void {
                                 <NativeSelect
                                     id="rule-clock"
                                     v-model="form.clock_start"
+                                    :disabled="form.data_category !== ''"
                                 >
                                     <option
                                         v-for="clock in props.clockStarts"

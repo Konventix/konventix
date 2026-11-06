@@ -25,8 +25,10 @@ use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Events\OrderSettlementDeferred;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Events\RegistrationLinePlacedInCart;
+use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Compliance\Retention\RetentionCategoryRegistry;
 use Konventix\Event\Events\EventAnnounced;
 use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventAttendeeListPolicyChanged;
@@ -333,6 +335,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // publishes the rule and never touches this module's table; the
         // listener ignores every category but its own.
         Event::listen(RetentionPeriodElapsed::class, PruneEntryConditionAssertions::class);
+        $this->app->make(RetentionCategoryRegistry::class)->register(PruneEntryConditionAssertions::CATEGORY, RetentionClockStart::EventConcluded);
 
         // ADR-0066 §6.4, D-ADM-06: the door's answer, written back onto the
         // declaration it was checking. Admission's own event, which is the

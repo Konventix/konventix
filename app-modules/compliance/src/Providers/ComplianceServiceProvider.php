@@ -13,10 +13,12 @@ use Konventix\Compliance\Bindings\BindingContext;
 use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Console\ApplyRetentionRulesCommand;
 use Konventix\Compliance\Console\GrantImportedConsentsCommand;
+use Konventix\Compliance\Console\ReapplyDeletionsCommand;
 use Konventix\Compliance\Console\SweepUnverifiedRequestsCommand;
 use Konventix\Compliance\Console\WatchSubjectRequestDeadlinesCommand;
 use Konventix\Compliance\Data\CheckoutLegalTextGapData;
 use Konventix\Compliance\Data\CheckoutLegalTextRoleData;
+use Konventix\Compliance\Enums\RetentionClockStart;
 use Konventix\Compliance\Events\ConsentGranted;
 use Konventix\Compliance\Events\ConsentPromptRaised;
 use Konventix\Compliance\Events\ConsentWithdrawn;
@@ -55,6 +57,7 @@ use Konventix\Compliance\Queries\AuditLogQuery;
 use Konventix\Compliance\Queries\PoliciesAdminQuery;
 use Konventix\Compliance\Queries\RetentionRulesQuery;
 use Konventix\Compliance\Queries\SubjectRequestsQuery;
+use Konventix\Compliance\Retention\RetentionCategoryRegistry;
 use Konventix\Compliance\Search\PolicySearchSource;
 use Konventix\Compliance\Support\BrandPolicies;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
@@ -119,6 +122,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     {
         $this->app->tag([ComplianceImportSummary::class], 'konventix.import-summary');
         $this->app->singleton(GdprHandlerRegistry::class);
+        $this->app->singleton(RetentionCategoryRegistry::class);
         $this->app->singleton(PolicyMarkdown::class);
 
         // Stateless: it holds two slugs and one statutory sentence, and
@@ -222,6 +226,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // module uses.
         Event::listen(EventConcluded::class, StartRetentionClock::class);
         Event::listen(RetentionPeriodElapsed::class, PruneAuditTrail::class);
+        $this->app->make(RetentionCategoryRegistry::class)->register(PruneAuditTrail::CATEGORY, RetentionClockStart::RecordAge);
 
         // GitLab #205: the login gate's question is Compliance's, and the
         // answer crosses to Identity as one session key and nothing else
@@ -533,7 +538,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ApplyRetentionRulesCommand::class, GrantImportedConsentsCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
+            $this->commands([ApplyRetentionRulesCommand::class, GrantImportedConsentsCommand::class, ReapplyDeletionsCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
