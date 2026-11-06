@@ -225,6 +225,77 @@ it('scans every src file and attributes it to the module its path says (#321)', 
         ->and($count)->toBeGreaterThan(900);
 });
 
+it('never reads another module\'s table by name (ADR-0004, #725)', function (): void {
+    // The import guards above see `use` lines; a raw `DB::table('x')` imports
+    // nothing. Table ownership comes from the migrations: the module whose
+    // migrations `Schema::create()` a table owns it. Tables nobody creates in
+    // app-modules/ (spatie's roles and model_has_roles) and Platform's tables
+    // (the kernel, `external_references` among them) are shared by design.
+    $owners = [];
+    $reads = [];
+
+    foreach (phpSources('app-modules') as $path => $contents) {
+        $module = explode('/', $path)[1];
+
+        if (str_contains($path, '/database/migrations/')) {
+            if (preg_match_all('/Schema::create\(\s*\'([a-z0-9_]+)\'/', $contents, $created) > 0) {
+                foreach ($created[1] as $table) {
+                    $owners[$table] = $module;
+                }
+            }
+
+            continue;
+        }
+
+        if (str_contains($path, '/tests/') || ! str_contains($path, '/src/')) {
+            continue;
+        }
+
+        $found = preg_match_all('/(?:DB::table|->from|->join|->leftJoin|->rightJoin)\(\s*\'([a-z0-9_]+)(?: as \w+)?\'/', $contents, $tables);
+
+        if ($found > 0) {
+            foreach (array_unique($tables[1]) as $table) {
+                $reads[] = [$path, $module, $table];
+            }
+        }
+    }
+
+    // Today's cases, named so a new one fails. Each should move onto a
+    // contract or a read model; none is a reason to add a second.
+    $known = [
+        // Issuer's display name from Identity's `users`; wants an Identity contract.
+        'app-modules/extensibility/src/Data/ApiTokenRowData.php|users',
+    ];
+
+    $violations = [];
+    $seen = [];
+
+    foreach ($reads as [$path, $module, $table]) {
+        $owner = $owners[$table] ?? null;
+
+        if ($owner === null || $owner === $module || $owner === 'platform') {
+            continue;
+        }
+
+        $key = "{$path}|{$table}";
+
+        if (in_array($key, $known, true)) {
+            $seen[] = $key;
+
+            continue;
+        }
+
+        $violations[] = "{$path} reads {$table}, owned by {$owner}";
+    }
+
+    expect($violations)->toBe([], implode("\n", [
+        'A module read another module\'s table by name (ADR-0004). Use an event, a contract or a read model.',
+        '',
+        ...$violations,
+    ]))->and($seen)->toBe($known, 'A known cross-module table read is gone: remove it from the allow-list.')
+        ->and(count($owners))->toBeGreaterThan(200);
+});
+
 /*
 |--------------------------------------------------------------------------
 | Module registration conventions

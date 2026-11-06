@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Support\TicketReference;
 use Symfony\Component\Finder\Finder;
 
@@ -91,4 +93,31 @@ it('is heard only by projections', function (): void {
     }
 
     expect($offenders)->toBe([]);
+});
+
+// #720: Commerce's refund-guarding check-in read model has no other rebuild.
+it('carries the first standing in-scan, and none for a cancelled, rejected or out scan', function (): void {
+    $this->withBrand();
+    $registrationId = (string) Str::ulid();
+    $scanned = Admission::factory()->forRegistration($registrationId)->create();
+    $cancelled = Admission::factory()->forRegistration($registrationId)->create();
+    $unscanned = Admission::factory()->forRegistration($registrationId)->create();
+
+    CheckIn::factory()->create(['admission_id' => $scanned->id, 'registration_id' => $registrationId, 'direction' => 'in', 'scanned_at' => '2026-11-20 18:00:00']);
+    CheckIn::factory()->create(['admission_id' => $scanned->id, 'registration_id' => $registrationId, 'direction' => 'in', 'scanned_at' => '2026-11-20 17:00:00']);
+    CheckIn::factory()->create(['admission_id' => $scanned->id, 'registration_id' => $registrationId, 'direction' => 'in', 'scanned_at' => '2026-11-20 16:00:00', 'cancelled_at' => now()]);
+    CheckIn::factory()->create(['admission_id' => $cancelled->id, 'registration_id' => $registrationId, 'direction' => 'in', 'scanned_at' => '2026-11-20 16:00:00', 'cancelled_at' => now()]);
+    CheckIn::factory()->create(['admission_id' => $unscanned->id, 'registration_id' => $registrationId, 'direction' => 'out', 'scanned_at' => '2026-11-20 16:00:00']);
+
+    Event::fake([AdmissionOwnershipAnnounced::class]);
+
+    $this->artisan('admission:announce-ownership')->assertSuccessful();
+
+    $first = fn (Admission $admission): ?string => collect(Event::dispatched(AdmissionOwnershipAnnounced::class))
+        ->map(fn (array $args): AdmissionOwnershipAnnounced => $args[0])
+        ->firstWhere('admissionId', $admission->id)?->firstCheckedInAt;
+
+    expect(CarbonImmutable::parse((string) $first($scanned))->utc()->toDateTimeString())->toBe('2026-11-20 17:00:00')
+        ->and($first($cancelled))->toBeNull()
+        ->and($first($unscanned))->toBeNull();
 });

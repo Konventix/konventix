@@ -597,6 +597,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // guard can know a registration was used.
         Event::listen(AdmissionCheckedIn::class, ProjectCheckInOnAdmissionCheckedIn::class);
         Event::listen(AdmissionCheckInCancelled::class, UnprojectCheckInOnAdmissionCheckInCancelled::class);
+        Event::listen(AdmissionOwnershipAnnounced::class, [ProjectCheckInOnAdmissionCheckedIn::class, 'handleOwnershipAnnounced']);
 
         // #359 (R7): which event a registration belongs to, so an order can
         // be linked to its event without reading the binding-context bag.
