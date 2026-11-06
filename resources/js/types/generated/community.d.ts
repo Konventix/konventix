@@ -47,6 +47,19 @@ declare namespace Konventix {
                 readonly hub: Konventix.Community.Data.ShoutboxPresenceData[];
                 readonly state: Konventix.Community.Data.RoomLiveStateData | null;
             };
+            export type RoomLinesData = {
+                readonly roomId: string;
+                readonly lockedAt: string | null;
+                readonly lockedReason: string | null;
+                readonly closedAt: string | null;
+                readonly lines: Array<
+                    | Konventix.Community.Data.ShoutboxLineData
+                    | Konventix.Community.Data.ShoutboxTombstoneData
+                >;
+                readonly hasMore: boolean;
+                readonly removed: Konventix.Community.Data.ShoutboxTombstoneData[];
+                readonly syncedAt: string;
+            };
             export type RoomLiveStateData = {
                 readonly notice: string | null;
                 readonly mute: string | null;
