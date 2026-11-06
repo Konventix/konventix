@@ -194,7 +194,9 @@ return [
     |
     */
 
-    'memory_limit' => 64,
+    // The master process boots the whole application, about 60 MB as of 0.41.0. Horizon exits
+    // with code 12 above this limit, so a low value is a crash loop, not a slow leak.
+    'memory_limit' => (int) env('HORIZON_MASTER_MEMORY_LIMIT', 128),
 
     /*
     |--------------------------------------------------------------------------
