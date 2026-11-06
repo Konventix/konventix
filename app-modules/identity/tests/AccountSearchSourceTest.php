@@ -39,6 +39,9 @@ function accountSearchHost(): string
 function accountSearchSetup(array $permissions = ['platform.access-admin', 'identity.view-users']): array
 {
     [$operator, $admin] = identityConsoleAdmin($permissions);
+    // The admin is searchable too, so nothing random may stay on it: a generated
+    // address once matched "mara" and failed a list comparison.
+    $admin->forceFill(['name' => 'Console Operator', 'email' => 'console-operator@acc-search.test', 'username' => 'console-operator'])->save();
     $a = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'acc-search-a', 'name' => 'Alpha']);
     $b = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'acc-search-b', 'name' => 'Beta']);
 
@@ -48,7 +51,8 @@ function accountSearchSetup(array $permissions = ['platform.access-admin', 'iden
 function accountSearchMember(Brand $brand, array $attributes = []): User
 {
     app(BrandContext::class)->set($brand);
-    $user = User::factory()->create($attributes);
+    $serial = fake()->unique()->numerify('#######');
+    $user = User::factory()->create([...['email' => "m{$serial}@acc-search.test", 'username' => "m{$serial}"], ...$attributes]);
     BrandMembership::factory()->create(['user_id' => $user->getKey()]);
 
     return $user;
@@ -243,11 +247,12 @@ it('puts exact before prefix before contains before fuzzy', function (): void {
 
 it('ranks the plain hits of a search the same way', function (): void {
     [, $admin, $a] = accountSearchSetup();
-    foreach (['Amara Zed', 'Mara Quill', 'Mara'] as $name) {
+    // A word random factory data can't contain: "mara" once matched a generated address.
+    foreach (['Aqwixl Zed', 'Qwixl Quill', 'Qwixl'] as $name) {
         accountSearchMember($a, ['name' => $name]);
     }
 
-    expect(accountSearchNames(accountSearchJson($admin, 'q=mara')))->toBe(['Mara', 'Mara Quill', 'Amara Zed']);
+    expect(accountSearchNames(accountSearchJson($admin, 'q=qwixl')))->toBe(['Qwixl', 'Qwixl Quill', 'Aqwixl Zed']);
 });
 
 it('never goes fuzzy on an id, an e-mail address or a number', function (): void {
