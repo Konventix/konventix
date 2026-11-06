@@ -6,6 +6,7 @@ namespace Konventix\Admission\Support;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Konventix\Admission\Data\AttendeeRowData;
 use Konventix\Admission\Models\Admission;
 
@@ -29,21 +30,36 @@ final class BuildAttendeePage
     {
         $page = $attendees->paginate($perPage)->withQueryString();
 
+        $built = collect($this->rows($page->getCollection(), $day))->keyBy('admissionId');
+
+        /** @var LengthAwarePaginator<int, AttendeeRowData> $rows */
+        $rows = $page->through(fn (Admission $admission): AttendeeRowData => $built->get($admission->id));
+
+        return ['rows' => $rows, 'outsideEveryDay' => $day->outsideEveryDay];
+    }
+
+    /**
+     * The list's rows for one page of admissions, with the checks the dialog
+     * will ask for those that can check in now, read in one go. The console's
+     * page and the token API's list (#684) both come through here.
+     *
+     * @param  Collection<int, Admission>  $admissions
+     * @return list<AttendeeRowData>
+     */
+    public function rows(Collection $admissions, CheckInDay $day): array
+    {
         // Outside every event day the core refuses any check-in, so no row
         // owes a check (the dialog then shows the core's own sentence).
         $owed = $day->outsideEveryDay ? [] : OwedChecks::forMany(
-            $page->getCollection()->filter(
+            $admissions->filter(
                 fn (Admission $admission): bool => AttendeeRowData::admits($admission->state, $this->lastDirection($admission)),
             )->values(),
             $day->dayId,
         );
 
-        /** @var LengthAwarePaginator<int, AttendeeRowData> $rows */
-        $rows = $page->through(
+        return array_values($admissions->map(
             fn (Admission $admission): AttendeeRowData => AttendeeRowData::ofListRow($admission, $owed[$admission->id] ?? [], $day->outsideEveryDay),
-        );
-
-        return ['rows' => $rows, 'outsideEveryDay' => $day->outsideEveryDay];
+        )->all());
     }
 
     /**

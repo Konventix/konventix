@@ -527,6 +527,7 @@
     "Social handles": "Social-Media-Namen",
     "Choose a lane of this event.": "Wähle eine Spur dieser Veranstaltung.",
     "Only a door checkpoint can have lanes.": "Nur ein Tür-Checkpoint kann Spuren haben.",
+    "Choose a checkpoint of this event.": "Wähle einen Checkpoint dieser Veranstaltung.",
     "This checkpoint already has a lane with that name.": "Dieser Checkpoint hat bereits eine Spur mit diesem Namen.",
     "Choose a lane of this device’s checkpoint.": "Wähle eine Spur des Checkpoints dieses Geräts.",
     "The lane does not belong to that checkpoint.": "Die Spur gehört nicht zu diesem Checkpoint.",
