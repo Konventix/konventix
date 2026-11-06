@@ -5,12 +5,12 @@ import { computed, ref } from 'vue';
 import ModerationController from '@/actions/Konventix/Community/Http/Controllers/ModerationController';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/admin/events';
 import MuteForm from '../../../components/moderation/MuteForm.vue';
+import ShoutboxWallStatusCard from '../../../components/moderation/ShoutboxWallStatusCard.vue';
 
 /**
  * One event's shoutbox desk (design §8): the people
@@ -83,31 +83,6 @@ function removeLine(messageId: string): void {
         preserveScroll: true,
     });
 }
-
-function lock(): void {
-    const reason = window.prompt(
-        trans(
-            'Lock the wall? Everything stays readable; nobody can post. Optional note for the desk:',
-        ),
-        '',
-    );
-
-    if (reason === null) {
-        return;
-    }
-
-    router.post(
-        ModerationController.lock(eventId.value).url,
-        { reason: reason === '' ? null : reason },
-        { preserveScroll: true },
-    );
-}
-
-function unlock(): void {
-    router.delete(ModerationController.unlock(eventId.value).url, {
-        preserveScroll: true,
-    });
-}
 </script>
 
 <template>
@@ -139,47 +114,7 @@ function unlock(): void {
         <template v-else>
             <InputError :message="errors.reason" />
 
-            <Card class="border-border bg-surface">
-                <CardHeader
-                    ><CardTitle>{{ $t('Wall status') }}</CardTitle></CardHeader
-                >
-                <CardContent class="flex flex-wrap items-center gap-3">
-                    <template v-if="room.closedAt">
-                        <Badge variant="secondary">{{ $t('Closed') }}</Badge>
-                        <span class="text-sm text-text-muted">
-                            {{
-                                $t(
-                                    'The event has concluded (:date); the wall is read-only for good.',
-                                    { date: formatDateTime(room.closedAt) },
-                                )
-                            }}
-                        </span>
-                    </template>
-                    <template v-else-if="room.lockedAt">
-                        <Badge variant="destructive">{{
-                            $t('Posting locked')
-                        }}</Badge>
-                        <span class="text-sm text-text-muted">
-                            {{
-                                $t('Since :date', {
-                                    date: formatDateTime(room.lockedAt),
-                                })
-                            }}<template v-if="room.lockedReason"
-                                >: {{ room.lockedReason }}</template
-                            >
-                        </span>
-                        <Button size="sm" variant="secondary" @click="unlock">
-                            {{ $t('Unlock the wall') }}
-                        </Button>
-                    </template>
-                    <template v-else>
-                        <Badge>{{ $t('Open') }}</Badge>
-                        <Button size="sm" variant="secondary" @click="lock">
-                            {{ $t('Lock the wall') }}
-                        </Button>
-                    </template>
-                </CardContent>
-            </Card>
+            <ShoutboxWallStatusCard :event-id="eventId" :room="room" />
 
             <MuteForm
                 v-if="muteTarget"

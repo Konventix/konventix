@@ -14,6 +14,7 @@ import {
     index as typesIndex,
     update as updateType,
 } from '@/routes/admin/resource-types';
+import ResourceTypeAppearanceCard from '../../../components/admin/ResourceTypeAppearanceCard.vue';
 import { capacityModeLabel } from '../../../components/plan/labels';
 
 /**
@@ -206,73 +207,13 @@ function submit(): void {
             </div>
 
             <div class="flex flex-col gap-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Appearance') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <div class="grid gap-2">
-                            <Label for="category-token">{{
-                                $t('Colour token')
-                            }}</Label>
-                            <div class="flex items-center gap-2">
-                                <span
-                                    class="size-4 shrink-0 rounded-full border border-border"
-                                    :style="{
-                                        backgroundColor: `var(--${form.token})`,
-                                    }"
-                                    aria-hidden="true"
-                                />
-                                <NativeSelect
-                                    id="category-token"
-                                    v-model="form.token"
-                                    class="flex-1"
-                                >
-                                    <option
-                                        v-for="value in props.options.token"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ value }}
-                                    </option>
-                                </NativeSelect>
-                            </div>
-                            <InputError :message="form.errors.token" />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="category-symbol">{{
-                                $t('Symbol')
-                            }}</Label>
-                            <Input
-                                id="category-symbol"
-                                v-model="form.symbol"
-                                :placeholder="
-                                    $t('lucide icon key, e.g. armchair')
-                                "
-                            />
-                            <p class="text-xs text-text-muted">
-                                {{
-                                    $t(
-                                        'Mandatory for the picker: a state is never told by colour alone.',
-                                    )
-                                }}
-                            </p>
-                            <InputError :message="form.errors.symbol" />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="category-order">{{
-                                $t('Sort order')
-                            }}</Label>
-                            <Input
-                                id="category-order"
-                                v-model.number="form.sortOrder"
-                                type="number"
-                                min="0"
-                            />
-                            <InputError :message="form.errors.sortOrder" />
-                        </div>
-                    </CardContent>
-                </Card>
+                <ResourceTypeAppearanceCard
+                    v-model:token="form.token"
+                    v-model:symbol="form.symbol"
+                    v-model:sort-order="form.sortOrder"
+                    :tokens="props.options.token"
+                    :errors="form.errors"
+                />
 
                 <Card>
                     <CardHeader>
