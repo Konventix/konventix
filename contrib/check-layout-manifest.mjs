@@ -80,6 +80,8 @@ const PAGE_EXCEPTIONS = {
     'admin/plans/Edit': [100, 93],
     'admin/seating/PlanBeamer': [98, 91],
     'admin/competitions/board/Board': [93, 86],
+    // Built from many small cards shared with the create page (#746), measured in CI.
+    'admin/competitions/Edit': [84, 78],
 };
 
 function pageChecks() {
