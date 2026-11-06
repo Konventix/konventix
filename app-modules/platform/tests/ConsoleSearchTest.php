@@ -289,7 +289,11 @@ it('ranks a two-character term on the plain column: exact, starts with, then the
         Brand::factory()->create(['slug' => "rank-{$i}", 'name' => $name]);
     }
 
-    $names = LikeTerm::containsOrKey(Brand::query(), 'al', ['name'])->orderBy('name')->pluck('name')->all();
+    // Only these brands: the test's own default brand has a random name, which may hold "al".
+    $names = LikeTerm::containsOrKey(Brand::query()->where('slug', 'like', 'rank-%'), 'al', ['name'])
+        ->orderBy('name')
+        ->pluck('name')
+        ->all();
 
     expect($names)->toBe(['AL', 'Alpha', 'Aal', 'Zal']);
 });

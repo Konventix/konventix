@@ -14,9 +14,9 @@ use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\Session;
-use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
+use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
