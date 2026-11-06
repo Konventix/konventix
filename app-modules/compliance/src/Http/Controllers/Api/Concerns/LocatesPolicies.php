@@ -49,6 +49,19 @@ trait LocatesPolicies
         return $visible->firstOrFail();
     }
 
+    /**
+     * The operator-only reads (subject requests, audit trail): their
+     * capabilities cannot be held by a brand-scoped role, and a token that is
+     * not operator-level is refused here as well, so it never depends on how
+     * a role was granted.
+     */
+    private function requireOperatorLevel(): void
+    {
+        if (! app(ConsoleScope::class)->allBrandsAllowed()) {
+            throw new AuthorizationException('Only an operator-level token may read this.');
+        }
+    }
+
     /** A brand slug of this operator inside the token's scope, else 404 (a brand it may not see does not exist for it). */
     private function brandId(string $slug): string
     {

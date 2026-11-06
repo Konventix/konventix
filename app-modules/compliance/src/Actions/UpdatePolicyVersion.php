@@ -10,11 +10,14 @@ use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
+use Konventix\Compliance\Events\ComplianceActionRecorded;
 use Konventix\Compliance\Exceptions\PublishedPolicyVersionIsImmutableException;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Edits a **draft** version's text and terms.
@@ -31,7 +34,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *
  * Authorizing since 0.32.0 (#385): the console edits a draft through the dispatcher.
  */
-final class UpdatePolicyVersion implements AuthorizesRows, AuthorizingAction
+final class UpdatePolicyVersion implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksComplianceScope;
 
@@ -60,6 +63,7 @@ final class UpdatePolicyVersion implements AuthorizesRows, AuthorizingAction
                 'lawful_basis' => $data->lawfulBasis,
                 'effective_at' => $data->effectiveAtInstant(),
             ])->save();
+            AfterCommit::dispatch(new ComplianceActionRecorded('compliance.policy-version-updated', (string) $version->getKey(), $version->brand_id, ['policy_id' => (string) $version->policy_id, 'version' => $version->version]));
 
             return $version->refresh();
         });

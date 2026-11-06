@@ -11,9 +11,11 @@ use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Data\PolicyData;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
+use Konventix\Compliance\Events\ComplianceActionRecorded;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
@@ -56,6 +58,7 @@ final class UpdatePolicy implements AuthorizesRows, AuthorizingAction, DryRunSaf
                 'name' => $data->name,
                 'slug' => $data->slug,
             ])->save();
+            AfterCommit::dispatch(new ComplianceActionRecorded('compliance.policy-updated', (string) $policy->getKey(), $policy->brand_id, ['slug' => $policy->slug]));
 
             return $policy->refresh();
         });

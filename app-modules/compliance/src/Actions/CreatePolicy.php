@@ -9,8 +9,10 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Data\PolicyData;
 use Konventix\Compliance\Enums\Permission;
+use Konventix\Compliance\Events\ComplianceActionRecorded;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
@@ -59,6 +61,7 @@ final class CreatePolicy implements AuthorizesRows, AuthorizingAction, DryRunSaf
             ]);
 
             $policy->forceFill(['brand_id' => $brandId])->save();
+            AfterCommit::dispatch(new ComplianceActionRecorded('compliance.policy-created', (string) $policy->getKey(), $brandId, ['slug' => $policy->slug]));
 
             return $policy;
         });

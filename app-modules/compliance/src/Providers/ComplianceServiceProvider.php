@@ -823,9 +823,23 @@ class ComplianceServiceProvider extends ModuleServiceProvider
             new McpToolSpec('set_policy_bindings', 'compliance', 'api.v1.policies.bindings', 'Set where a policy applies', null, true, true),
             new McpToolSpec('create_policy_version', 'compliance', 'api.v1.policies.versions.store', 'Create a policy version'),
             new McpToolSpec('publish_policy_version', 'compliance', 'api.v1.policies.versions.publish', 'Publish a policy version', null, true, false),
+            new McpToolSpec('list_policies', 'compliance', 'api.v1.policies.index', 'List policies'),
+            new McpToolSpec('get_policy', 'compliance', 'api.v1.policies.show', 'Show a policy with its versions and bindings'),
+            new McpToolSpec('get_policy_version', 'compliance', 'api.v1.policies.versions.show', 'Show a policy version with its text'),
+            new McpToolSpec('update_policy_version', 'compliance', 'api.v1.policies.versions.update', 'Replace a draft policy version', 'Draft only; send every field.', true, true),
+            new McpToolSpec('list_retention_rules', 'compliance', 'api.v1.retention-rules.index', 'List retention rules'),
+            new McpToolSpec('list_retention_categories', 'compliance', 'api.v1.retention-rules.categories', 'List the categories a retention rule may name'),
+            new McpToolSpec('list_retention_clocks', 'compliance', 'api.v1.retention-clocks.index', 'List the running retention clocks'),
+            new McpToolSpec('create_retention_rule', 'compliance', 'api.v1.retention-rules.store', 'Create a retention rule', 'Sets how long data is kept; a category and its clock come from list_retention_categories.'),
+            new McpToolSpec('update_retention_rule', 'compliance', 'api.v1.retention-rules.update', 'Replace a retention rule', 'Send every field; a shorter period deletes sooner at the next sweep.', true, true),
+            new McpToolSpec('list_subject_requests', 'compliance', 'api.v1.subject-requests.index', 'List data subject requests', personalData: true),
+            new McpToolSpec('get_subject_request', 'compliance', 'api.v1.subject-requests.show', 'Show a data subject request', personalData: true),
+            new McpToolSpec('list_audit_log', 'compliance', 'api.v1.audit-log.index', 'List the audit trail', personalData: true),
             new McpToolSpec('get_consent_summary', 'compliance', 'api.v1.consents.summary', 'Summarise consents'),
             new McpToolSpec('grant_imported_consents', 'compliance', 'api.v1.consents.grant-imported', 'Grant imported consents', null, true, true),
             new McpToolSpec('import_consents', 'compliance', 'api.v1.imports.consents', 'Import consents', null, true, true),
         );
+
+        $tools->exempt('api.v1.subject-requests.refuse', 'Closes a data subject request and mails the requester: API-only, a model does not refuse a person\'s rights request.');
     }
 }
