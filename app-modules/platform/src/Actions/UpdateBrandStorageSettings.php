@@ -9,10 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\BrandStorageSettingsData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
 
@@ -27,7 +30,7 @@ use Konventix\Platform\Models\MediaItem;
  * refuses to clear while any item still lives on the brand's bucket, and
  * names `storage:migrate` as the way out.
  */
-final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAction
+final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -50,6 +53,7 @@ final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAct
 
             if (! $data->useOwnStorage) {
                 $this->clear($brandId, $settings);
+                $this->record($brandId, ['own_storage' => false]);
 
                 return null;
             }
@@ -78,8 +82,24 @@ final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAct
                 'credentials' => ['key' => (string) $data->accessKeyId, 'secret' => $secret],
             ])->save();
 
+            // Never the secret, and the endpoint by host only: a URL may carry more than a host.
+            $this->record($brandId, [
+                'own_storage' => true,
+                'bucket' => $data->bucket,
+                'region' => $data->region,
+                'endpoint_host' => $data->endpoint === null ? null : parse_url($data->endpoint, PHP_URL_HOST),
+                'public_direct' => $data->publicDirect,
+                'secret_changed' => $data->secretAccessKey !== null,
+            ]);
+
             return $settings;
         });
+    }
+
+    /** @param  array<string, scalar|null>  $context */
+    private function record(string $brandId, array $context): void
+    {
+        AfterCommit::dispatch(new PlatformActionRecorded('platform.storage-settings-saved', $brandId, $brandId, $context));
     }
 
     private function clear(string $brandId, ?BrandStorageSetting $settings): void

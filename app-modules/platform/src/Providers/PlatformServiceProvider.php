@@ -793,6 +793,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
             new McpToolSpec('list_static_pages', 'platform', 'api.v1.brands.static-pages.index', 'List the pages of a brand'),
             new McpToolSpec('get_static_page', 'platform', 'api.v1.brands.static-pages.show', 'Show a page with its blocks'),
             new McpToolSpec('delete_static_page', 'platform', 'api.v1.brands.static-pages.destroy', 'Delete a page', 'The page disappears for visitors at once.', true, true),
+            new McpToolSpec('delete_media', 'platform', 'api.v1.brands.media.destroy', 'Delete a file of a brand\'s media library', 'Refused while a page, brand mark or other record still uses the file.', true, true),
             new McpToolSpec('get_brand_menu', 'platform', 'api.v1.brands.menu.show', 'Show a brand\'s menu'),
             new McpToolSpec('set_brand_menu', 'platform', 'api.v1.brands.menu.update', 'Replace a brand\'s whole menu', 'Replaces the whole menu as sent: read it first and send every entry. Children name their parent by key.', true, true),
             new McpToolSpec('get_brand_footer', 'platform', 'api.v1.brands.footer.show', 'Show a brand\'s own footer'),
@@ -809,6 +810,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
             'api.v1.roles.store' => 'Creating a role is a grant of rights: API-only (operator\'s decision, #741).',
             'api.v1.roles.update' => 'Changing what a role grants is a grant of rights: API-only (operator\'s decision, #741).',
             'api.v1.roles.assign' => 'Giving a role to a person is a grant of rights: API-only (operator\'s decision, #741).',
+            'api.v1.operator.settings.show' => 'The operator\'s legal seller and contact: API-only (operator\'s decision, #741).',
+            'api.v1.operator.settings.update' => 'The operator\'s legal seller prints on invoices: API-only (operator\'s decision, #741).',
+            'api.v1.brands.storage-settings.show' => 'Storage settings carry credentials: API-only (operator\'s decision, #741).',
+            'api.v1.brands.storage-settings.update' => 'Storage settings carry credentials and an endpoint: API-only (operator\'s decision, #741).',
             'api.v1.roles.revoke' => 'Taking a role from a person changes rights: API-only (operator\'s decision, #741).',
         ] as $route => $reason) {
             $tools->exempt($route, $reason);

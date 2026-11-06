@@ -6,6 +6,8 @@ namespace Konventix\Platform\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Konventix\Platform\Actions\DeleteMediaItem;
 use Konventix\Platform\Actions\UploadMediaItem;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\MediaListItemData;
@@ -52,6 +54,19 @@ final class MediaController
             ->cursorPaginate(max(1, min((int) $request->query('limit', 25), 50)));
 
         return ListEnvelope::from($page, fn (MediaItem $item): array => MediaListItemData::fromModel($item, $library)->toArray());
+    }
+
+    #[Endpoint(summary: 'Delete a file of a brand\'s media library; refused with 422 while anything still uses it', errors: ['validation_failed', 'not_found'], noContent: true)]
+    public function destroy(Request $request, string $media, ActionDispatcher $dispatcher): Response
+    {
+        /** @var Brand $brand */
+        $brand = $request->attributes->get('brand');
+
+        $item = $dispatcher->query(MediaItemsQuery::class, [(string) $brand->getKey()])->whereKey($media)->firstOrFail();
+
+        $dispatcher->dispatch(DeleteMediaItem::class, $item);
+
+        return response()->noContent();
     }
 
     #[Endpoint(summary: 'Upload a file (jpg, png, gif, webp or pdf, up to 10 MB; no SVG) to a brand\'s media library and get its id', errors: ['validation_failed'], multipart: ['file' => 'file!', 'altText' => '?string'])]

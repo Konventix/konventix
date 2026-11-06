@@ -21967,6 +21967,104 @@
                 }
             }
         },
+        "/brands/{brand}/media/{media}": {
+            "delete": {
+                "operationId": "brands.media.destroy",
+                "summary": "Delete a file of a brand's media library; refused with 422 while anything still uses it",
+                "tags": [
+                    "Platform"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "brand",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The brand slug."
+                    },
+                    {
+                        "name": "media",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No content."
+                    },
+                    "400": {
+                        "description": "Problem: `dry_run_unsupported`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Problem: `invalid_token`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Problem: `not_found`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Problem: `validation_failed`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Problem: `rate_limited`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/brands/{brand}/menu": {
             "get": {
                 "operationId": "brands.menu.show",
@@ -27805,6 +27903,203 @@
                 }
             }
         },
+        "/brands/{brand}/storage-settings": {
+            "get": {
+                "operationId": "brands.storage-settings.show",
+                "summary": "Show a brand's own storage settings; the secret is never returned, only whether one is set",
+                "tags": [
+                    "Platform"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "brand",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The brand slug."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PlatformStorageSettingsData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Problem: `invalid_token`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Problem: `not_found`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Problem: `rate_limited`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "brands.storage-settings.update",
+                "summary": "Set or clear a brand's own storage; a null secretAccessKey keeps the stored one",
+                "tags": [
+                    "Platform"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "brand",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The brand slug."
+                    },
+                    {
+                        "name": "dryRun",
+                        "in": "query",
+                        "required": false,
+                        "description": "Run the request in a transaction that is rolled back; the answer carries `Konventix-Dry-Run: true`. May also be sent as `dryRun` in the JSON body.",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PlatformStorageSettingsInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PlatformStorageSettingsData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Problem: `invalid_token`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Problem: `not_found`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Problem: `validation_failed`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Problem: `rate_limited`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/brands/{brand}/support-requests": {
             "get": {
                 "operationId": "support-requests.index",
@@ -29807,6 +30102,162 @@
                     },
                     "403": {
                         "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Problem: `rate_limited`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/operator/settings": {
+            "get": {
+                "operationId": "operator.settings.show",
+                "summary": "Show the operator's settings (legal seller, contact, formats, locale)",
+                "tags": [
+                    "Platform"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PlatformOperatorSettingsData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Problem: `invalid_token`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Problem: `rate_limited`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "operator.settings.update",
+                "summary": "Replace the operator's settings; an invoice already issued keeps the seller it was issued with",
+                "tags": [
+                    "Platform"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PlatformOperatorSettingsInput"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Success.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PlatformOperatorSettingsData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Problem: `dry_run_unsupported`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Problem: `invalid_token`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Problem: `validation_failed`.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -38419,6 +38870,178 @@
                     "items"
                 ]
             },
+            "PlatformOperatorSettingsData": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "legalName": {
+                        "type": "string"
+                    },
+                    "contactEmail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "addressLine": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "postalCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "city": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "countryCode": {
+                        "type": "string"
+                    },
+                    "vatId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "taxNumber": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "smallBusinessScheme": {
+                        "type": "boolean"
+                    },
+                    "signupsOpen": {
+                        "type": "boolean"
+                    },
+                    "dateFormat": {
+                        "type": "string",
+                        "enum": [
+                            "DD.MM.YYYY",
+                            "MM/DD/YYYY",
+                            "YYYY-MM-DD",
+                            "automatic"
+                        ]
+                    },
+                    "timeFormat": {
+                        "type": "string",
+                        "enum": [
+                            "24h",
+                            "12h",
+                            "automatic"
+                        ]
+                    },
+                    "locale": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "legalName",
+                    "countryCode",
+                    "smallBusinessScheme",
+                    "signupsOpen",
+                    "dateFormat",
+                    "timeFormat",
+                    "locale"
+                ]
+            },
+            "PlatformOperatorSettingsInput": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "legalName": {
+                        "type": "string"
+                    },
+                    "contactEmail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "addressLine": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "postalCode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "city": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "countryCode": {
+                        "type": "string"
+                    },
+                    "vatId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "taxNumber": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "smallBusinessScheme": {
+                        "type": "boolean"
+                    },
+                    "signupsOpen": {
+                        "type": "boolean"
+                    },
+                    "dateFormat": {
+                        "type": "string",
+                        "enum": [
+                            "DD.MM.YYYY",
+                            "MM/DD/YYYY",
+                            "YYYY-MM-DD",
+                            "automatic"
+                        ]
+                    },
+                    "timeFormat": {
+                        "type": "string",
+                        "enum": [
+                            "24h",
+                            "12h",
+                            "automatic"
+                        ]
+                    },
+                    "locale": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "name",
+                    "legalName",
+                    "countryCode",
+                    "smallBusinessScheme",
+                    "signupsOpen",
+                    "dateFormat",
+                    "timeFormat",
+                    "locale"
+                ]
+            },
             "PlatformRoleCandidateData": {
                 "type": "object",
                 "properties": {
@@ -38615,6 +39238,123 @@
                     "published",
                     "visibility"
                 ]
+            },
+            "PlatformStorageSettingsData": {
+                "type": "object",
+                "properties": {
+                    "useOwnStorage": {
+                        "type": "boolean"
+                    },
+                    "bucket": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "region": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "endpoint": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "prefix": {
+                        "type": "string"
+                    },
+                    "usePathStyleEndpoint": {
+                        "type": "boolean"
+                    },
+                    "publicDirect": {
+                        "type": "boolean"
+                    },
+                    "url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "accessKeyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "hasSecretAccessKey": {
+                        "type": "boolean"
+                    },
+                    "itemsInOwnBucket": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "useOwnStorage",
+                    "prefix",
+                    "usePathStyleEndpoint",
+                    "publicDirect",
+                    "hasSecretAccessKey",
+                    "itemsInOwnBucket"
+                ]
+            },
+            "PlatformStorageSettingsInput": {
+                "type": "object",
+                "properties": {
+                    "useOwnStorage": {
+                        "type": "boolean"
+                    },
+                    "bucket": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "region": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "endpoint": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "prefix": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "usePathStyleEndpoint": {
+                        "type": "boolean"
+                    },
+                    "publicDirect": {
+                        "type": "boolean"
+                    },
+                    "url": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "accessKeyId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "secretAccessKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
             },
             "PolicyData": {
                 "type": "object",

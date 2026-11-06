@@ -9,12 +9,14 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\OperatorSettingsData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\OperatorApiSwitched;
 use Konventix\Platform\Events\OperatorMcpSwitched;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Operator;
 
 /**
@@ -69,6 +71,13 @@ final class UpdateOperatorSettings implements AuthorizesRows, AuthorizingAction
                 'api_enabled' => $data->apiEnabled,
                 'mcp_enabled' => $data->mcpEnabled ?? $mcpWasEnabled,
             ]);
+
+            // Which fields changed, by name: the values are the operator's legal identity, not the trail's business.
+            $changed = array_values(array_diff(array_keys($operator->getChanges()), ['updated_at', 'api_enabled', 'mcp_enabled']));
+
+            if ($changed !== []) {
+                AfterCommit::dispatch(new PlatformActionRecorded('platform.operator-settings-saved', (string) $operator->getKey(), null, ['changed' => implode(',', $changed)]));
+            }
 
             if ($wasEnabled !== $data->apiEnabled) {
                 event(new OperatorApiSwitched(

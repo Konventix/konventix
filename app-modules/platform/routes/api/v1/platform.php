@@ -10,11 +10,16 @@ use Konventix\Platform\Http\Controllers\Api\FooterLinkController;
 use Konventix\Platform\Http\Controllers\Api\ImportSummaryController;
 use Konventix\Platform\Http\Controllers\Api\MediaController;
 use Konventix\Platform\Http\Controllers\Api\OperatorController;
+use Konventix\Platform\Http\Controllers\Api\OperatorSettingsController;
 use Konventix\Platform\Http\Controllers\Api\RoleApiController;
 use Konventix\Platform\Http\Controllers\Api\RoleSyncController;
 use Konventix\Platform\Http\Controllers\Api\StaticPageController;
+use Konventix\Platform\Http\Controllers\Api\StorageSettingsController;
 
 Route::get('operator', OperatorController::class)->name('api.v1.operator');
+// The operator's settings without the API and MCP switches (#741): API-only.
+Route::get('operator/settings', [OperatorSettingsController::class, 'show'])->name('api.v1.operator.settings.show');
+Route::put('operator/settings', [OperatorSettingsController::class, 'update'])->name('api.v1.operator.settings.update');
 Route::get('brands', [BrandController::class, 'index'])->name('api.v1.brands.index');
 Route::post('brands', [BrandController::class, 'store'])->name('api.v1.brands.store');
 
@@ -51,5 +56,9 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::get('media', [MediaController::class, 'index'])->name('api.v1.brands.media');
     // A file is written to disk, so no dryRun (a rollback cannot unwrite it) and a limiter of its own.
     Route::post('media', [MediaController::class, 'store'])->middleware('throttle:api-upload')->name('api.v1.brands.media.store');
+    // Storage settings (#741): API-only. The Action writes one row and contacts nothing, so a dry run is honest.
+    Route::get('storage-settings', [StorageSettingsController::class, 'show'])->name('api.v1.brands.storage-settings.show');
+    Route::put('storage-settings', [StorageSettingsController::class, 'update'])->defaults('dryRunSafe', true)->name('api.v1.brands.storage-settings.update');
+    Route::delete('media/{media}', [MediaController::class, 'destroy'])->whereUlid('media')->name('api.v1.brands.media.destroy');
     Route::get('imports/summary', ImportSummaryController::class)->name('api.v1.imports.summary');
 });
