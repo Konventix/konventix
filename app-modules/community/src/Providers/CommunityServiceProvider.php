@@ -642,7 +642,7 @@ class CommunityServiceProvider extends ModuleServiceProvider
 
         foreach ([
             'shoutbox.lock', 'shoutbox.unlock', 'shoutbox.messages.remove', 'shoutbox.mutes.store', 'shoutbox.mutes.destroy',
-            'rooms.lock', 'rooms.unlock', 'rooms.remove', 'rooms.mute', 'profiles.unhide',
+            'rooms.lock', 'rooms.unlock', 'rooms.remove', 'rooms.mute', 'profiles.block', 'profiles.unhide',
         ] as $route) {
             $tools->exempt('api.v1.community.'.$route, $why);
         }

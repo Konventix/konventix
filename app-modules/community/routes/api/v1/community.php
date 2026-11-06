@@ -42,5 +42,6 @@ Route::prefix('brands/{brand}')->group(function (): void {
     });
 
     Route::get('community/profiles/hidden', [HiddenProfilesApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.community.profiles.hidden');
+    Route::post('community/profiles/{user}/hidden', [HiddenProfilesApiController::class, 'store'])->whereUlid('user')->defaults('dryRunSafe', true)->name('api.v1.community.profiles.block');
     Route::delete('community/profiles/{user}/hidden', [HiddenProfilesApiController::class, 'destroy'])->whereUlid('user')->defaults('dryRunSafe', true)->name('api.v1.community.profiles.unhide');
 });

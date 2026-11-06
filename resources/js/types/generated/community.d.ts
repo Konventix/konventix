@@ -1,6 +1,14 @@
 declare namespace Konventix {
     namespace Community {
         namespace Data {
+            export type BlockProfileData = {
+                readonly username: string;
+                readonly reason: string;
+            };
+            export type BlockableBrandData = {
+                readonly id: string;
+                readonly name: string;
+            };
             export type HiddenProfileData = {
                 readonly id: string;
                 readonly brandId: string;

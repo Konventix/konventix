@@ -7,10 +7,12 @@ namespace Konventix\Community\Http\Controllers\Api;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Konventix\Community\Actions\HideProfile;
 use Konventix\Community\Actions\UnhideProfile;
 use Konventix\Community\Data\HiddenProfileData;
 use Konventix\Community\Http\Controllers\Api\Concerns\ResolvesCommunityRooms;
 use Konventix\Community\Models\CommunityMember;
+use Konventix\Community\Queries\BlockableProfileQuery;
 use Konventix\Community\Queries\HiddenProfilesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
@@ -39,6 +41,20 @@ final class HiddenProfilesApiController
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
         return ListEnvelope::from($page, fn (CommunityMember $member): array => HiddenProfileData::ofMember($member, $brand->name)->toArray());
+    }
+
+    #[Endpoint(summary: 'Block a profile on a brand with a reason the owner is shown; blocking a blocked profile keeps the first block', requestShape: ['reason' => 'string'], noContent: true)]
+    public function store(Request $request, string $user, ActionDispatcher $dispatcher): Response
+    {
+        $brandId = (string) $this->brand($request)->getKey();
+        $reason = (string) $request->validate(['reason' => ['required', 'string', 'max:'.HideProfile::MAX_REASON_LENGTH]])['reason'];
+
+        // A person Community knows on this brand, inside the token's reach: else 404.
+        $member = $dispatcher->query(BlockableProfileQuery::class, $brandId, $user)->firstOrFail();
+
+        $dispatcher->dispatch(HideProfile::class, $member->user_id, $brandId, $reason, $this->actorUserId());
+
+        return response()->noContent();
     }
 
     #[Endpoint(summary: 'Lift the block of a profile on a brand', noContent: true)]

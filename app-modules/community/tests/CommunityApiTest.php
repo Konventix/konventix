@@ -195,3 +195,53 @@ it('refuses the blocked-profile list and unblock without the moderation capabili
     $this->deleteJson(apiUrl("brands/sxlan/community/profiles/{$owner->getKey()}/hidden"), [], apiHeaders($secret))->assertForbidden();
     expect(CommunityMember::withoutBrandScope()->where('user_id', $owner->getKey())->value('hidden_at'))->not->toBeNull();
 });
+
+it('blocks a profile with a reason the owner is told, audits the token, keeps the first block, and lists it', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = communityApiWorld();
+    $headers = apiHeaders($secret);
+    $owner = communityWallMakeAccount((string) $brand->getKey(), 'target');
+    $url = "brands/sxlan/community/profiles/{$owner->getKey()}/hidden";
+
+    $this->postJson(apiUrl($url), [], $headers)->assertStatus(422);
+    $this->postJson(apiUrl($url), ['reason' => str_repeat('a', 256)], $headers)->assertStatus(422);
+    $this->postJson(apiUrl($url), ['reason' => 'Harassment'], $headers)->assertNoContent();
+    $this->postJson(apiUrl($url), ['reason' => 'Second'], $headers)->assertNoContent();
+
+    $member = CommunityMember::withoutBrandScope()->where('user_id', $owner->getKey())->where('brand_id', $brand->getKey())->sole();
+    expect($member->hidden_at)->not->toBeNull()
+        ->and($member->hidden_reason)->toBe('Harassment')
+        ->and($member->hidden_by_user_id)->toBeNull()
+        ->and(DB::table('audit_log_entries')->where('action', 'community.profile.hidden')->sole()->actor_type)->toBe('api_token');
+
+    $this->getJson(apiUrl('brands/sxlan/community/profiles/hidden'), $headers)->assertJsonPath('data.0.hiddenReason', 'Harassment');
+});
+
+it('refuses a block without the capability, for an unknown or another brand\'s person, with Community off, and writes nothing in a dry run', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = communityApiWorld();
+    $headers = apiHeaders($secret);
+    $owner = communityWallMakeAccount((string) $brand->getKey(), 'target');
+    $other = Brand::factory()->create(['operator_id' => $brand->operator_id, 'slug' => 'other']);
+    $this->activateModule('community', $other);
+    $stranger = communityWallMakeAccount((string) $other->getKey(), 'stranger');
+    $body = ['reason' => 'Nope'];
+    $hiddenAt = fn (User $user) => CommunityMember::withoutBrandScope()->where('user_id', $user->getKey())->value('hidden_at');
+
+    // Another brand's person through this brand's path, and an unknown id: 404.
+    $this->postJson(apiUrl("brands/sxlan/community/profiles/{$stranger->getKey()}/hidden"), $body, $headers)->assertNotFound();
+    $this->postJson(apiUrl('brands/sxlan/community/profiles/'.Str::ulid().'/hidden'), $body, $headers)->assertNotFound();
+
+    $this->postJson(apiUrl("brands/sxlan/community/profiles/{$owner->getKey()}/hidden?dryRun=true"), $body, $headers)->assertNoContent();
+    expect($hiddenAt($owner))->toBeNull()->and(DB::table('audit_log_entries')->where('action', 'community.profile.hidden')->exists())->toBeFalse();
+
+    Feature::for($brand)->deactivate(app(ModuleGate::class)->featureName('community'));
+    $this->postJson(apiUrl("brands/sxlan/community/profiles/{$owner->getKey()}/hidden"), $body, $headers)->assertForbidden();
+    expect($hiddenAt($owner))->toBeNull();
+});
+
+it('refuses a block without the moderation capability', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = communityApiWorld(['community.moderate-community']);
+    $owner = communityWallMakeAccount((string) $brand->getKey(), 'target');
+
+    $this->postJson(apiUrl("brands/sxlan/community/profiles/{$owner->getKey()}/hidden"), ['reason' => 'Nope'], apiHeaders($secret))->assertForbidden();
+    expect(CommunityMember::withoutBrandScope()->where('user_id', $owner->getKey())->value('hidden_at'))->toBeNull();
+});
