@@ -42,7 +42,8 @@ it('lists far fewer tools to a person with a narrow role, and always the ones th
 
     expect($names)->toContain('list_faq_entries', 'create_faq_entry', 'list_brands', 'whoami')
         ->not->toContain('create_coupon', 'import_orders', 'sync_roles')
-        ->and(count($names))->toBeLessThan(10);
+        // A tenth of the registry, not a fixed number: every module that joins `/v1` adds tools to the one role.
+        ->and(count($names))->toBeLessThan(count(app(McpToolRegistry::class)->all()) / 10);
 });
 
 it('takes a removed role out of the very next list', function (): void {

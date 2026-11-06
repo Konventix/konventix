@@ -15,12 +15,13 @@ use Konventix\Faq\Models\FaqEntry;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Puts one category's questions in the submitted order. The list must be
  * exactly the category's current questions.
  */
-final class ReorderFaqEntries implements AuthorizesRows, AuthorizingAction
+final class ReorderFaqEntries implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use ReordersFaqRows;

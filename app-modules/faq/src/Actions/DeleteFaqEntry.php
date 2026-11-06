@@ -14,11 +14,12 @@ use Konventix\Faq\Support\FaqMediaUsages;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Deletes one question; the audit row keeps its anchor.
  */
-final class DeleteFaqEntry implements AuthorizesRows, AuthorizingAction
+final class DeleteFaqEntry implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;

@@ -15,13 +15,14 @@ use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * A new category at the end of the brand's list (D-FAQ-01). The brand comes
  * from the caller, which checked it against the console scope. A taken slug
  * is refused (422), for the console and the importer alike.
  */
-final class CreateFaqCategory implements AuthorizesRows, AuthorizingAction
+final class CreateFaqCategory implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;

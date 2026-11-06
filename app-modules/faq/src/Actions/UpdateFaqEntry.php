@@ -18,13 +18,14 @@ use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Edits a question; publishing is the `published` flag. A blank slug keeps the
  * current one. A different `categoryId` moves the question to the end of that
  * category, which must belong to the same brand.
  */
-final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction
+final class UpdateFaqEntry implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;

@@ -15,12 +15,13 @@ use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Edits a category; publishing is the `published` flag (the first publication
  * date is kept while it stays published). A blank slug keeps the current one.
  */
-final class UpdateFaqCategory implements AuthorizesRows, AuthorizingAction
+final class UpdateFaqCategory implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;

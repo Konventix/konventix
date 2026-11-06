@@ -14,12 +14,13 @@ use Konventix\Faq\Models\FaqCategory;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Puts the brand's categories in the submitted order. The list must be
  * exactly the brand's current categories.
  */
-final class ReorderFaqCategories implements AuthorizesRows, AuthorizingAction
+final class ReorderFaqCategories implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use ReordersFaqRows;
