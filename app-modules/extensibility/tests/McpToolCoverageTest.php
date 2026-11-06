@@ -22,6 +22,7 @@ function mcpToolExemptions(): array
 {
     return [
         'api.v1.openapi' => 'The tool list is the description: every tool schema is generated from it, and the document (400 KB) exceeds a tool answer.',
+        'api.v1.brands.media.store' => 'A file upload is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); the sponsor logo journey is API-only.',
     ];
 }
 

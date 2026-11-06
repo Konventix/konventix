@@ -15,9 +15,9 @@ declare(strict_types=1);
  * cache bumps), so a dry run records and changes nothing. A `POST` takes an
  * `Idempotency-Key`, so a retried create acts once.
  *
- * Not here, on purpose: uploading a logo (the console's media library does
- * that; the API picks from `brands/{brand}/media`) and the page-builder
- * blocks.
+ * Logos are media-library ids: a client uploads the file with Platform's
+ * `POST brands/{brand}/media` (#736) or picks one from `GET brands/{brand}/media`,
+ * then sets the id here. Not here, on purpose: the page-builder blocks.
  */
 
 use Illuminate\Support\Facades\Route;

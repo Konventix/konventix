@@ -107,6 +107,9 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         // still applies, so the import limiter keys on the person when one is calling.
         RateLimiter::for('api-token', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.per_minute'))
             ->by('api-token:'.($request->user('api')?->getAuthIdentifier() ?? $request->ip())));
+        // A file upload (10 MB each) is far heavier than a call: its own, much lower ceiling per token.
+        RateLimiter::for('api-upload', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.upload_per_minute'))
+            ->by('api-upload:'.($request->user('api')?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('api-import', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.import_per_minute'))
             ->by('api-import:'.($request->user('api')?->getAuthIdentifier() ?? $this->mcpKey($request) ?? $request->ip())));
 

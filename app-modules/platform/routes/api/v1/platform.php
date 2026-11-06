@@ -22,5 +22,7 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::put('footer-links', FooterLinkController::class)->name('api.v1.brands.footer-links');
     Route::put('static-pages/{slug}', StaticPageController::class)->name('api.v1.brands.static-pages');
     Route::get('media', [MediaController::class, 'index'])->name('api.v1.brands.media');
+    // A file is written to disk, so no dryRun (a rollback cannot unwrite it) and a limiter of its own.
+    Route::post('media', [MediaController::class, 'store'])->middleware('throttle:api-upload')->name('api.v1.brands.media.store');
     Route::get('imports/summary', ImportSummaryController::class)->name('api.v1.imports.summary');
 });

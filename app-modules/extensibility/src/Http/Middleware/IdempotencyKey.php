@@ -7,6 +7,7 @@ namespace Konventix\Extensibility\Http\Middleware;
 use Closure;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
 use Konventix\Extensibility\Http\Problems\ApiProblem;
 use Konventix\Extensibility\Mcp\McpPrincipal;
@@ -54,7 +55,7 @@ final class IdempotencyKey
         $query = $request->query();
         unset($query['dryRun']);
         ksort($query);
-        $bodyHash = hash('sha256', $request->method().' '.$request->path().'?'.http_build_query($query)."\n".$request->getContent());
+        $bodyHash = hash('sha256', $request->method().' '.$request->path().'?'.http_build_query($query)."\n".$request->getContent().$this->uploadedFiles($request));
 
         $store = (string) config('cache.persistent_store');
         $cache = Cache::store($store);
@@ -101,6 +102,32 @@ final class IdempotencyKey
         } finally {
             $lock->release();
         }
+    }
+
+    /**
+     * A multipart body has no raw content to hash (PHP consumes it), so the
+     * uploaded files stand for it: name and bytes of each, by field. Without
+     * this, two different files under one key would look like the same request
+     * and the second would be answered with the first's item. The upload's one
+     * text field, `altText`, is part of it too.
+     */
+    private function uploadedFiles(Request $request): string
+    {
+        $hashes = [];
+
+        foreach ($request->allFiles() as $field => $file) {
+            foreach (Arr::wrap($file) as $upload) {
+                $hashes[] = $field.':'.$upload->getClientOriginalName().':'.(string) hash_file('sha256', $upload->getRealPath());
+            }
+        }
+
+        if ($hashes === []) {
+            return '';
+        }
+
+        $alt = $request->input('altText');
+
+        return "\nfiles:".implode(',', $hashes)."\nalt:".(is_string($alt) ? $alt : '');
     }
 
     /**

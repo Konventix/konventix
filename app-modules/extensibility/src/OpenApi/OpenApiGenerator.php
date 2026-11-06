@@ -240,6 +240,10 @@ final class OpenApiGenerator
      */
     private function requestBody(Endpoint $endpoint, DataSchemaBuilder $builder): ?array
     {
+        if ($endpoint->multipart !== []) {
+            return ['required' => true, 'content' => ['multipart/form-data' => ['schema' => $this->multipartSchema($endpoint->multipart)]]];
+        }
+
         if ($endpoint->request !== null) {
             $ref = $builder->ref($endpoint->request);
             $schema = $endpoint->items
@@ -252,6 +256,29 @@ final class OpenApiGenerator
         }
 
         return ['required' => true, 'content' => ['application/json' => ['schema' => $schema]]];
+    }
+
+    /**
+     * A form body: a `file` field is a binary part, the rest are scalars.
+     *
+     * @param  array<string, string>  $fields
+     * @return array<string, mixed>
+     */
+    private function multipartSchema(array $fields): array
+    {
+        $properties = [];
+        $required = [];
+
+        foreach ($fields as $name => $type) {
+            if (str_ends_with($type, '!')) {
+                $required[] = $name;
+            }
+
+            $type = rtrim($type, '!');
+            $properties[$name] = $type === 'file' ? ['type' => 'string', 'format' => 'binary'] : $this->typeSchema($type);
+        }
+
+        return ['type' => 'object', ...($required === [] ? [] : ['required' => $required]), 'properties' => $properties];
     }
 
     /**

@@ -88,8 +88,10 @@ block editors' sponsor list also answers `platform.manage-static-pages`.
   leave it (the sponsor stays), and a body without `sponsorIds` is refused
   rather than read as "clear". A delete the guard refuses (D-SPO-05) is
   `SponsorInUse`: a form error in the console, 409 `in_use` on the API.
-  A logo is a media id from Platform's read-only `GET brands/{brand}/media`
-  (`platform.view-media`); there is no upload and no fetch from a URL, and
+  A logo is a media id: picked from Platform's `GET brands/{brand}/media`
+  (`platform.view-media`) or uploaded with its `POST brands/{brand}/media`
+  (`platform.manage-media`, #736; API only, no MCP tool); there is no fetch
+  from a URL, and
   `GuardsSponsorLogos` answers a file of another brand, a non-library file or a
   non-landscape picture as a 422 on the logo field. Every write opts into
   `dryRun`, a `POST` takes an `Idempotency-Key`, and every write leaves a

@@ -7,6 +7,8 @@ return [
         // ADR-0073 point 7: limits are configuration, keyed per token.
         'per_minute' => (int) env('KONVENTIX_API_PER_MINUTE', 600),
         'import_per_minute' => (int) env('KONVENTIX_API_IMPORT_PER_MINUTE', 60),
+        // #736: file uploads per token per minute (10 MB each; the general limit would allow 6 GB a minute).
+        'upload_per_minute' => (int) env('KONVENTIX_API_UPLOAD_PER_MINUTE', 30),
         // #383: failed authentications one client address may make per minute
         // before it is refused without a lookup. Successful requests never count.
         'auth_failures_per_minute' => (int) env('KONVENTIX_API_AUTH_FAILURES_PER_MINUTE', 60),
