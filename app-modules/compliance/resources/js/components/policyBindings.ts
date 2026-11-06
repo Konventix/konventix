@@ -5,13 +5,7 @@
  */
 import { trans } from 'laravel-vue-i18n';
 
-export type BindingKind = {
-    value: string;
-    /** Singular, for the chip group's heading. */
-    label: string;
-    /** Plural, for the rule sentence. */
-    plural: string;
-};
+export type BindingKind = Konventix.Compliance.Data.PolicyBindingKindData;
 
 export type BindingRow = {
     id: string;

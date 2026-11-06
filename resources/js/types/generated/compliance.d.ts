@@ -55,6 +55,11 @@ declare namespace Konventix {
                 readonly downloadable: boolean;
                 readonly archiveExpiresAt: string | null;
             };
+            export type PolicyBindingKindData = {
+                readonly value: string;
+                readonly label: string;
+                readonly plural: string;
+            };
             export type PolicyData = {
                 readonly name: string;
                 readonly slug: string;

@@ -14,12 +14,12 @@ use Konventix\Compliance\Actions\CreatePolicy;
 use Konventix\Compliance\Actions\UpdatePolicy;
 use Konventix\Compliance\Data\CheckoutLegalTextGapData;
 use Konventix\Compliance\Data\CheckoutLegalTextRoleData;
+use Konventix\Compliance\Data\PolicyBindingKindData;
 use Konventix\Compliance\Data\PolicyData;
 use Konventix\Compliance\Data\PolicyEditData;
 use Konventix\Compliance\Data\PolicyRowData;
 use Konventix\Compliance\Data\PolicyVersionEditData;
 use Konventix\Compliance\Data\PolicyVersionLineData;
-use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
@@ -238,11 +238,7 @@ class PolicyAdminController
                 // operator, siblings included: offer nothing (#370).
                 $inherited ? [] : $targets->optionsFor($model->brand_id),
             ),
-            'bindingKinds' => array_map(fn (PolicyBindingKind $kind): array => [
-                'value' => $kind->value,
-                'label' => $kind->label(),
-                'plural' => $kind->pluralLabel(),
-            ], PolicyBindingKind::cases()),
+            'bindingKinds' => PolicyBindingKindData::cases(),
             // D-CPL-16: binding a text is its own capability, separate from
             // writing one. A reader without it sees the card and no controls.
             'canManageBindings' => ! $inherited && Actor::fromPrincipal($request->user())->can(BindPolicy::capability()),
