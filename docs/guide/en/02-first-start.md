@@ -98,7 +98,7 @@ that applies to you.
 | **/** or **s** | Puts focus in the search field of the sidebar (or opens the search palette when the sidebar is collapsed or closed) |
 | **Ctrl+K** (**Cmd+K** on a Mac) | Opens the search palette |
 | **Ctrl+B** (**Cmd+B** on a Mac) | Shows or hides the sidebar |
-| **Esc** | Closes the dialog or palette that is open |
+| **Esc** | Closes the dialog or palette that is open. In the search field it clears the text and leaves the field. After a shortcut it removes the focus ring around the page. |
 | **g**, then a letter | Goes to an area: **g d** Dashboard, **g e** Events, **g o** Orders, **g r** Registrations, **g s** Staffing, **g c** Competitions, **g u** Users, **g n** Content |
 
 The letters are shown next to the menu entries in the sidebar and in the

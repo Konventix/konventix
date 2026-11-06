@@ -11,6 +11,17 @@ const emit = defineEmits<{
     /** Enter in the field or a tap on its search button. */
     search: [];
 }>();
+
+/** Esc leaves the field: whatever was typed goes, and with it the menu filter. */
+function leave(event: KeyboardEvent): void {
+    // Esc during composition cancels the composition, nothing more.
+    if (event.isComposing) {
+        return;
+    }
+
+    model.value = '';
+    (event.target as HTMLElement).blur();
+}
 </script>
 
 <template>
@@ -33,6 +44,7 @@ const emit = defineEmits<{
             "
             enterkeyhint="search"
             autocomplete="off"
+            @keydown.esc="leave"
             class="h-7 w-full rounded-md border border-sidebar-border bg-sidebar-subtle/40 pr-14 pl-7 text-sm text-sidebar-foreground transition-colors outline-none placeholder:text-sidebar-foreground/50 focus-visible:border-sidebar-ring focus-visible:ring-1 focus-visible:ring-sidebar-ring"
         />
         <button

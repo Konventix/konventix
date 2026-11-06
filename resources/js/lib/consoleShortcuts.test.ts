@@ -199,6 +199,72 @@ describe('the keys', () => {
     });
 });
 
+describe('Esc', () => {
+    function focusedMain(): HTMLElement {
+        const main = mount('<main id="main-content" tabindex="-1"></main>');
+        main.focus();
+
+        return main;
+    }
+
+    it('takes focus off the main content, where a visit put it', () => {
+        const main = focusedMain();
+        start();
+
+        press('Escape', {}, main);
+
+        expect(document.activeElement).not.toBe(main);
+    });
+
+    it('does so with plain keys switched off, since it is not one', () => {
+        const main = focusedMain();
+        start({ plainKeys: false });
+
+        press('Escape', {}, main);
+
+        expect(document.activeElement).not.toBe(main);
+    });
+
+    it('leaves a focused button alone, so someone tabbing keeps their place', () => {
+        const button = mount('<button type="button">Save</button>');
+        button.focus();
+        start();
+
+        press('Escape', {}, button);
+
+        expect(document.activeElement).toBe(button);
+    });
+
+    it('leaves the focus alone while a dialog is open, which has its own Esc', () => {
+        const main = focusedMain();
+        mount('<div role="dialog"></div>');
+        start();
+
+        press('Escape', {}, main);
+
+        expect(document.activeElement).toBe(main);
+    });
+
+    it('stays out of a page that owns its keys', () => {
+        const main = focusedMain();
+        start({ suppressed: true });
+
+        press('Escape', {}, main);
+
+        expect(document.activeElement).toBe(main);
+    });
+
+    it('cancels a g that was waiting', () => {
+        const { calls } = start();
+
+        press('g');
+        press('Escape');
+        press('e');
+
+        expect(calls.visit).not.toHaveBeenCalled();
+    });
+});
+
 describe('g then a letter', () => {
     it('goes to the area the letter belongs to', () => {
         const { calls } = start();

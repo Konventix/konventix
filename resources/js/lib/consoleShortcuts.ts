@@ -22,6 +22,11 @@
  *    2.1.4 asks that single-character shortcuts can be turned off, and this
  *    one has a modifier. On a Mac only `Cmd+K` counts, because `Ctrl+K` there
  *    deletes to the end of the line in text fields.
+ *  - `Esc` takes focus off the main content. A visit puts it there for screen
+ *    readers (`focusOnNavigate`), and after a keyboard shortcut the browser
+ *    draws its ring around the whole page. Not a plain key either, so the
+ *    switch does not govern it. It leaves every other element alone: a dialog
+ *    or a menu has its own `Esc`, and someone tabbing keeps their place.
  */
 
 /** How long `g` waits for its second key; GitLab's sequences wait one second too. */
@@ -68,6 +73,9 @@ const OWN_KEY_ROLES =
     '[role="textbox"],[role="searchbox"],[role="combobox"],[role="spinbutton"],[role="listbox"],[role="menu"],[role="menubar"]';
 
 const OPEN_DIALOG = '[role="dialog"],[role="alertdialog"],dialog[open]';
+
+/** Where a visit puts the focus (`focusOnNavigate`). */
+const MAIN_CONTENT_ID = 'main-content';
 
 export function isMacPlatform(
     nav:
@@ -172,6 +180,21 @@ export function createConsoleShortcuts(options: ShortcutOptions) {
             // person has not answered; with the palette open it is a no-op.
             if (doc === null || !hasOpenDialog(doc)) {
                 options.openPalette();
+            }
+
+            return;
+        }
+
+        if (event.key === 'Escape') {
+            reset();
+
+            if (
+                !options.suppressed() &&
+                !modified(event) &&
+                doc?.activeElement?.id === MAIN_CONTENT_ID &&
+                !hasOpenDialog(doc)
+            ) {
+                (doc.activeElement as HTMLElement).blur();
             }
 
             return;

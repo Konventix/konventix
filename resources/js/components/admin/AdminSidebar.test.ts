@@ -227,6 +227,32 @@ describe('AdminSidebar search field', () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    it('clears the text, brings the menu back and leaves the field on Esc', async () => {
+        const view = mountSidebar();
+        const field = view.get('input[type=text]');
+
+        await field.setValue('ord');
+        (field.element as HTMLInputElement).focus();
+        expect(document.activeElement).toBe(field.element);
+
+        await field.trigger('keydown', { key: 'Escape' });
+
+        expect((field.element as HTMLInputElement).value).toBe('');
+        expect(document.activeElement).not.toBe(field.element);
+        expect(view.findAll('[data-test=item]')).toHaveLength(2);
+        expect(view.find('[data-test=search-everything]').exists()).toBe(false);
+    });
+
+    it('leaves the empty field on Esc too, as after / or s', async () => {
+        const view = mountSidebar();
+        const field = view.get('input[type=text]');
+
+        (field.element as HTMLInputElement).focus();
+        await field.trigger('keydown', { key: 'Escape' });
+
+        expect(document.activeElement).not.toBe(field.element);
+    });
+
     it('opens the palette with the typed text on Enter, on the button and on the row', async () => {
         const view = mountSidebar();
         const palette = useSearchPalette();

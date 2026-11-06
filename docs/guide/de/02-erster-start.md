@@ -103,7 +103,7 @@ Mit **?** siehst du die Liste, die für dich gilt.
 | **/** oder **s** | Setzt den Fokus ins Suchfeld der Seitenleiste (oder öffnet die Such-Palette, wenn die Seitenleiste eingeklappt oder geschlossen ist) |
 | **Strg+K** (**Cmd+K** auf dem Mac) | Öffnet die Such-Palette |
 | **Strg+B** (**Cmd+B** auf dem Mac) | Blendet die Seitenleiste ein oder aus |
-| **Esc** | Schließt den geöffneten Dialog oder die Palette |
+| **Esc** | Schließt den geöffneten Dialog oder die Palette. Im Suchfeld leert die Taste den Text und verlässt das Feld. Nach einem Tastenkürzel entfernt sie den Fokusrahmen um die Seite. |
 | **g**, dann ein Buchstabe | Springt zu einem Bereich: **g d** Übersicht, **g e** Events, **g o** Bestellungen, **g r** Anmeldungen, **g s** Einsatzplanung, **g c** Wettbewerbe, **g u** Benutzer, **g n** Inhalte |
 
 Die Buchstaben stehen in der Seitenleiste neben den Menüpunkten und bei den
