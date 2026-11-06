@@ -61,7 +61,8 @@ import { useAvailabilityPoll } from '../../components/plan/useAvailabilityPoll';
 // SFC compiler's macro type resolver ("Unresolvable type reference"); every
 // other page nests a whole Data object as a field instead (e.g.
 // `admin/resource-types/Edit.vue`'s `Props.type`). Mirrors `SeatPickerData`.
-type Props = {
+
+const props = defineProps<{
     registrationId: string;
     claim: Konventix.Resources.Data.SeatClaimData;
     categories: Konventix.Resources.Data.CategoryData[];
@@ -77,9 +78,7 @@ type Props = {
     mayPick?: boolean;
     /** The event is concluded, archived or cancelled: the plan is shown read-only. */
     eventClosed?: boolean;
-};
-
-const props = defineProps<Props>();
+}>();
 
 /**
  * Per-ticket mode (#292 §6.4): the same picker opened for one admission —

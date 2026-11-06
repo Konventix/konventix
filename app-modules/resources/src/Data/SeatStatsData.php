@@ -7,6 +7,7 @@ namespace Konventix\Resources\Data;
 use Illuminate\Support\Collection;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 use stdClass;
 
 /**
@@ -14,6 +15,7 @@ use stdClass;
  * dashboard's card shows and the token API answers. `plans` is empty without
  * a published plan. `unplaced` counts the claims that need an organiser's hand.
  */
+#[TypeScript]
 final class SeatStatsData extends Data
 {
     /**

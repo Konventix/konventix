@@ -127,6 +127,7 @@ type Claim = Konventix.Resources.Data.SeatClaimData;
 type Element = Konventix.Resources.Data.PlanElementData;
 type PlaceState = Konventix.Resources.Enums.PlaceState;
 
+// local-type: an element with its computed placement on the sheet, derived in the component
 type Placed = { element: Element; origin: Point; center: Point; box: Bbox };
 type RenderedPlace = Placed & {
     category: Category | undefined;

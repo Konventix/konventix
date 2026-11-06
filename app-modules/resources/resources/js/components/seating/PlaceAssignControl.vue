@@ -19,12 +19,10 @@ import { NativeSelect } from '@/components/ui/native-select';
  * is not offered either — the table's row action is not, and the server would
  * refuse.
  */
-type Claim = {
-    id: string;
-    registrantName: string | null;
-    registrationId: string;
-    quantity: number;
-};
+type Claim = Pick<
+    Konventix.Resources.Data.UnplacedClaimRowData,
+    'id' | 'registrantName' | 'registrationId' | 'quantity'
+>;
 
 const props = defineProps<{
     claims: Claim[];

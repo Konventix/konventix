@@ -27,7 +27,9 @@ import { rowTicketFigures } from '../../components/seating/rowTickets';
  * `MoveRowClaim` decides and re-checks everything under the row's lock).
  */
 // Mirrors `RowSwitchData` (a bare alias fails the SFC macro resolver, see Pick.vue).
-type Props = {
+type PlaceState = Konventix.Resources.Enums.PlaceState;
+
+const props = defineProps<{
     registrationId: string;
     claim: Konventix.Resources.Data.SeatClaimData;
     currentRow: Konventix.Resources.Data.RowTargetData | null;
@@ -38,10 +40,7 @@ type Props = {
     targets: Konventix.Resources.Data.RowTargetData[];
     plans: Konventix.Resources.Data.PlanViewData[];
     categories: Konventix.Resources.Data.CategoryData[];
-};
-type PlaceState = Konventix.Resources.Enums.PlaceState;
-
-const props = defineProps<Props>();
+}>();
 
 const field = useFormField('seatRowId');
 const selected = ref('');

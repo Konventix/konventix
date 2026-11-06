@@ -53,20 +53,12 @@ import PlaceCombobox from './PlaceCombobox.vue';
  * backend unbinds instead of releasing, so a cleared ticket's seat stays the
  * row's and two tickets can trade places in one save.
  */
-type Claim = {
-    id: string;
-    registrantName: string | null;
-    quantity: number;
-    admissions: { id: string; holderName: string | null }[];
-};
+type Claim = Pick<
+    Konventix.Resources.Data.UnplacedClaimRowData,
+    'id' | 'registrantName' | 'quantity' | 'admissions'
+>;
 
-type Current = {
-    placeId: string;
-    ref: string;
-    zone: string | null;
-    category: string;
-    admissionId: string | null;
-};
+type Current = Konventix.Resources.Data.CurrentPlaceData;
 
 const props = defineProps<{
     claim: Claim | null;

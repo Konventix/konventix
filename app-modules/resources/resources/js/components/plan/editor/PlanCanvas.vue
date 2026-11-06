@@ -21,6 +21,7 @@ import type { PlanStore } from './usePlanStore';
  */
 type PlaceState = Konventix.Resources.Enums.PlaceState;
 
+// local-type: pointer-gesture state of the editor canvas
 type Drag = {
     pointerId: number;
     origin: Point;
@@ -28,7 +29,9 @@ type Drag = {
     ids: string[];
     offset: Point;
 };
+// local-type: pointer-gesture state of the editor canvas
 type Marquee = { pointerId: number; origin: Point; corner: Point };
+// local-type: an element's computed bounding box, derived in the component
 type Box = { id: string; box: Bbox };
 
 const props = defineProps<{

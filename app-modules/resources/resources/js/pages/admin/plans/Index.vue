@@ -22,6 +22,7 @@ import {
     publish as publishPlan,
     unpublish as unpublishPlan,
 } from '@/routes/admin/plans';
+import type { Paginated } from '@/types/pagination';
 import PlanCreateDialog from '../../../components/admin/PlanCreateDialog.vue';
 import PlanImportDialog from '../../../components/admin/PlanImportDialog.vue';
 
@@ -37,18 +38,8 @@ import PlanImportDialog from '../../../components/admin/PlanImportDialog.vue';
  */
 type PlanRow = Konventix.Resources.Data.PlanRowData;
 
-interface PaginatedPlans {
-    data: PlanRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    plans: PaginatedPlans;
+    plans: Paginated<PlanRow>;
     brands: { id: string; name: string }[];
     events: {
         id: string;

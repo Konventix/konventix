@@ -31,7 +31,8 @@ import { capacityModeLabel } from '../../../components/plan/labels';
  * places here and still have the server refuse an axis change — the form
  * disables what it can from the hint it has, the server has the last word.
  */
-type Props = {
+
+const props = defineProps<{
     type: Konventix.Resources.Data.ResourceTypeData & {
         id: string;
         brandName: string;
@@ -39,9 +40,7 @@ type Props = {
     events: { id: string; name: string; brandId: string }[];
     options: { mode: string[]; token: string[] };
     places: number;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const form = useForm({
     eventId: props.type.eventId,

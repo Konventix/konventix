@@ -46,6 +46,7 @@ const props = withDefaults(
     { orientation: () => IDENTITY_ORIENTATION },
 );
 
+// local-type: the outline the component draws around a row, derived from the plan document
 type Outline = {
     id: string;
     box: Bbox;

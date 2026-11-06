@@ -43,19 +43,7 @@ import UnpickedRowHoldersPanel from '../../../components/seating/UnpickedRowHold
  * is moved to a row, never seated place by place, so its action opens the
  * move dialog and the plan's "Give this place to" does not offer it.
  */
-type ClaimRow = {
-    id: string;
-    registrationId: string;
-    registrationUrl: string | null;
-    registrantName: string | null;
-    quantity: number;
-    seatingMode: 'pick' | 'assign';
-    categoryNames: string[];
-    createdAt: string | null;
-    partial: boolean;
-    isRowTicket: boolean;
-    admissions: { id: string; holderName: string | null }[];
-};
+type ClaimRow = Konventix.Resources.Data.UnplacedClaimRowData;
 
 const props = defineProps<{
     event: { id: string; name: string | null };

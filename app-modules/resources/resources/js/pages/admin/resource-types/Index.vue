@@ -17,6 +17,7 @@ import {
     edit as editType,
     index as typesIndex,
 } from '@/routes/admin/resource-types';
+import type { Paginated } from '@/types/pagination';
 import ResourceTypeCreateDialog from '../../../components/admin/ResourceTypeCreateDialog.vue';
 import { capacityModeLabel } from '../../../components/plan/labels';
 
@@ -36,18 +37,8 @@ import { capacityModeLabel } from '../../../components/plan/labels';
  */
 type TypeRow = Konventix.Resources.Data.ResourceTypeRowData;
 
-interface PaginatedTypes {
-    data: TypeRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    types: PaginatedTypes;
+    types: Paginated<TypeRow>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     options: { mode: string[]; token: string[] };
