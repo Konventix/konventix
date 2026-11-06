@@ -6,6 +6,8 @@ namespace Konventix\Extensibility\Data;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Extensibility\Models\ApiToken;
+use Konventix\Extensibility\Money\ApiTokenMoneyLimit;
+use Konventix\Platform\Money\Cents;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -31,11 +33,15 @@ final class ApiTokenRowData extends Data
         public readonly string $createdAt,
         public readonly ?string $expiresAt,
         public readonly ?string $lastUsedAt,
+        /** Decimal string, e.g. '50.00' (the browser never computes money). */
+        public readonly string $moneyLimit,
+        public readonly string $moneyUsed,
+        public readonly int $moneyWindowHours,
         #[LiteralTypeScriptType("'active' | 'expired' | 'revoked'")]
         public readonly string $status,
     ) {}
 
-    public static function ofModel(ApiToken $token): self
+    public static function ofModel(ApiToken $token, int $moneyUsedCents = 0): self
     {
         // Read the pivot directly: the spatie relation is filtered by the
         // ambient team id, which the console does not set to the operator.
@@ -60,6 +66,9 @@ final class ApiTokenRowData extends Data
             createdAt: $token->created_at?->toIso8601String() ?? '',
             expiresAt: $token->expires_at?->toIso8601String(),
             lastUsedAt: $token->last_used_at?->toIso8601String(),
+            moneyLimit: Cents::format((int) $token->money_limit_cents),
+            moneyUsed: Cents::format($moneyUsedCents),
+            moneyWindowHours: ApiTokenMoneyLimit::WINDOW_HOURS,
             status: match (true) {
                 $token->revoked_at !== null => 'revoked',
                 ! $token->isUsableAt(now()) => 'expired',

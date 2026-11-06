@@ -31,6 +31,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 
 /**
  * The webhook-side reversal transition (ADR-0057 point 7), shared by every
@@ -70,7 +71,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * All reads escape BrandScope explicitly (ADR-0010): this runs on the
  * stateless api surface, where no brand is resolved from the host.
  */
-final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction
+final class RecordPaymentReversal implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use LocksMoneyRowsInOneOrder;
 

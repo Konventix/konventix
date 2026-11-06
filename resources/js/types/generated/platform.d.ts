@@ -277,6 +277,15 @@ declare namespace Konventix {
                 variantsPending: boolean;
                 uploadedAt: string | null;
             };
+            export type MoneyLimitStatusData = {
+                readonly limited: boolean;
+                readonly allowed: boolean;
+                readonly limitCents: number | null;
+                readonly usedCents: number | null;
+                readonly requestedCents: number;
+                readonly remainingCents: number | null;
+                readonly windowHours: number;
+            };
             export type OperatorBrandLinkData = {
                 readonly id: string;
                 readonly name: string;

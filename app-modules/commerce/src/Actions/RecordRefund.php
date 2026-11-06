@@ -25,6 +25,7 @@ use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 
 /**
  * The **domain leg** of a refund (ADR-0037): the credit note where an
@@ -103,7 +104,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * none. That the relay is a queued job is the other half — see its docblock,
  * and `SPEC.md`'s refund section for the window that remains.
  */
-final class RecordRefund implements AuthorizesRows, AuthorizingAction
+final class RecordRefund implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use ChecksConsoleBrand;
     use LocksMoneyRowsInOneOrder;

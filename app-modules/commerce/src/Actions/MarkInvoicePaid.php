@@ -14,6 +14,7 @@ use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 use Konventix\Platform\Locales\Locales;
 
 /**
@@ -30,7 +31,7 @@ use Konventix\Platform\Locales\Locales;
  * `paid_via` is translated in the invoice's own locale, as `IssueInvoice`
  * does, so the row never speaks two languages.
  */
-final class MarkInvoicePaid implements AuthorizesRows, AuthorizingAction
+final class MarkInvoicePaid implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use ChecksConsoleBrand;
 

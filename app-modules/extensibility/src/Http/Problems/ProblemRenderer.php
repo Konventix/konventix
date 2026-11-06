@@ -15,6 +15,7 @@ use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Platform\DryRun\DryRunBlocked;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
+use Konventix\Platform\Money\MoneyLimitExceeded;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -75,6 +76,9 @@ final class ProblemRenderer
             $headers['RateLimit-Reset'] = (string) ($headers['Retry-After'] ?? 60);
         }
 
+        // #743: a refusal by the money limit carries the numbers behind it.
+        $moneyLimit = $e instanceof MoneyLimitExceeded ? $e->status->toArray() : null;
+
         $body = array_filter([
             'type' => 'https://konventix.de/problems/'.$code,
             'title' => Response::$statusTexts[$status] ?? 'Error',
@@ -82,6 +86,7 @@ final class ProblemRenderer
             'detail' => $detail,
             'code' => $code,
             'errors' => $errors === [] ? null : $errors,
+            'moneyLimit' => $moneyLimit,
         ], fn ($value) => $value !== null);
 
         return new JsonResponse($body, $status, [...$headers, 'Content-Type' => 'application/problem+json']);

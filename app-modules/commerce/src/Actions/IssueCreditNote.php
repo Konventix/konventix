@@ -22,6 +22,7 @@ use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 
 /**
  * Issues a credit note against an order — the only way to correct an issued
@@ -86,7 +87,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *
  * The number is drawn inside this transaction so a rollback returns it unused.
  */
-final class IssueCreditNote implements AuthorizesRows, AuthorizingAction
+final class IssueCreditNote implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use ChecksConsoleBrand;
 

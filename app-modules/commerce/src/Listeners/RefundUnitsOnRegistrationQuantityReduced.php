@@ -20,6 +20,7 @@ use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Money\MoneyActor;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Throwable;
 
@@ -156,6 +157,7 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
                     orderLineId: (string) $line->getKey(),
                     quantity: $units,
                 )],
+                chargeTo: $event->reducedByTokenId === null ? null : MoneyActor::token($event->reducedByTokenId),
             );
 
             // The explicit half of the audit trail (Round 6, D-BATCH), the

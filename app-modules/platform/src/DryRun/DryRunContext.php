@@ -44,6 +44,9 @@ final class DryRunContext
 {
     private bool $active = false;
 
+    /** @var array<string, mixed> */
+    private array $notes = [];
+
     public function active(): bool
     {
         return $this->active;
@@ -65,6 +68,7 @@ final class DryRunContext
 
         $restore = $this->closeDoors();
         $this->active = true;
+        $this->notes = [];
 
         try {
             return $callback();
@@ -75,6 +79,24 @@ final class DryRunContext
                 $undo();
             }
         }
+    }
+
+    /**
+     * What an Action found out while computing instead of acting (#743), for
+     * the endpoint to put in its answer: the money limit's verdict, say.
+     * Only kept inside a dry run.
+     */
+    public function note(string $key, mixed $value): void
+    {
+        if ($this->active) {
+            $this->notes[$key] = $value;
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function notes(): array
+    {
+        return $this->notes;
     }
 
     /** Stops an effect that has no honest simulation. A no-op outside a dry run. */

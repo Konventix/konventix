@@ -23,6 +23,7 @@ use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 use RuntimeException;
 
 /**
@@ -70,7 +71,7 @@ use RuntimeException;
  * where no brand is resolved from the host — a console command and the
  * operator admin host.
  */
-final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingAction
+final class CancelOrderForUnpaidReversal implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use ChecksConsoleBrand;
 

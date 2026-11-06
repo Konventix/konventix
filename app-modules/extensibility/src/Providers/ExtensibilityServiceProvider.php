@@ -42,6 +42,7 @@ use Konventix\Extensibility\Mcp\McpPrincipal;
 use Konventix\Extensibility\Mcp\McpTokenVerifier;
 use Konventix\Extensibility\Metrics\ExtensibilityMetrics;
 use Konventix\Extensibility\Models\McpClient;
+use Konventix\Extensibility\Money\ApiTokenMoneyLimit;
 use Konventix\Extensibility\OAuth\Bridge\GrantAwareAccessTokenRepository;
 use Konventix\Extensibility\OAuth\Bridge\GuardedAuthCodeRepository;
 use Konventix\Extensibility\OAuth\Bridge\GuardedRefreshTokenRepository;
@@ -59,6 +60,7 @@ use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Money\MoneyLimit;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
@@ -211,6 +213,9 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         Passport::ignoreRoutes();
 
         $this->app->bind(McpTokenVerifier::class, PassportTokenVerifier::class);
+
+        // #743: the per-token money limit Commerce asks through Platform's contract.
+        $this->app->bind(MoneyLimit::class, ApiTokenMoneyLimit::class);
 
         // Replay detection, the absolute grant lifetime, the real code lifetime (review items 2, L2).
         $this->app->scoped(GrantContext::class);

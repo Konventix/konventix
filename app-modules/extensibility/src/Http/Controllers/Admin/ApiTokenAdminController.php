@@ -11,13 +11,16 @@ use Inertia\Response;
 use Konventix\Extensibility\Actions\ChangeApiTokenRoles;
 use Konventix\Extensibility\Actions\IssueApiToken;
 use Konventix\Extensibility\Actions\RevokeApiToken;
+use Konventix\Extensibility\Actions\SetApiTokenMoneyLimit;
 use Konventix\Extensibility\Data\ApiTokenRowData;
 use Konventix\Extensibility\Data\IssueApiTokenData;
 use Konventix\Extensibility\Models\ApiToken;
+use Konventix\Extensibility\Money\ApiTokenMoneyLimit;
 use Konventix\Extensibility\Queries\ApiTokensQuery;
 use Konventix\Extensibility\Queries\AssignableTokenRolesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Money\Cents;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -39,9 +42,11 @@ final class ApiTokenAdminController
         // keeps back-navigation from replaying it out of the browser cache.
         Inertia::encryptHistory();
 
+        $used = ApiTokenMoneyLimit::usedInWindow(array_map(strval(...), $tokens->modelKeys()));
+
         return Inertia::render('admin/api-tokens/Index', [
             'tokens' => $tokens
-                ->map(fn (ApiToken $token): ApiTokenRowData => ApiTokenRowData::ofModel($token))
+                ->map(fn (ApiToken $token): ApiTokenRowData => ApiTokenRowData::ofModel($token, $used[(string) $token->getKey()] ?? 0))
                 ->all(),
             'roles' => $roles
                 ->map(fn (Role $role): array => ['id' => (string) $role->getKey(), 'name' => $role->displayName()])
@@ -73,6 +78,20 @@ final class ApiTokenAdminController
         $roleIds = $request->validate(['roleIds' => ['array'], 'roleIds.*' => ['string']])['roleIds'] ?? [];
 
         $dispatcher->dispatch(ChangeApiTokenRoles::class, $token, array_values($roleIds));
+
+        return back();
+    }
+
+    /** #743: only a person reaches this; the Action refuses a token as actor. */
+    public function moneyLimit(Request $request, ApiToken $token, ConsoleScope $scope, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $this->ownedBy($token, $scope);
+
+        $amount = (string) $request->validate([
+            'moneyLimit' => ['required', 'string', 'regex:'.Cents::AMOUNT_PATTERN],
+        ])['moneyLimit'];
+
+        $dispatcher->dispatch(SetApiTokenMoneyLimit::class, $token, Cents::parse($amount));
 
         return back();
     }

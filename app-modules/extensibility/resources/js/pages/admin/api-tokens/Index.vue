@@ -8,13 +8,6 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RowActions } from '@/components/ui/row-actions';
@@ -27,8 +20,11 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { formatDate, formatDateTime, toInstant } from '@/lib/datetime';
+import { formatMoney } from '@/lib/money';
 import type { RowAction } from '@/lib/rowActions';
-import { revoke, roles as rolesRoute, store } from '@/routes/admin/api-tokens';
+import { revoke, store } from '@/routes/admin/api-tokens';
+import TokenMoneyLimitDialog from '../../../components/TokenMoneyLimitDialog.vue';
+import TokenRolesDialog from '../../../components/TokenRolesDialog.vue';
 
 type Row = Konventix.Extensibility.Data.ApiTokenRowData;
 type RoleOption = { id: string; name: string };
@@ -38,7 +34,7 @@ type RoleOption = { id: string; name: string };
  * operator-scope roles; the secret reaches this page once, in `issuedSecret`,
  * and a reload drops it. The list never carries a hash.
  */
-const props = defineProps<{
+defineProps<{
     tokens: Row[];
     roles: RoleOption[];
     issuedSecret: string | null;
@@ -52,15 +48,16 @@ const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
 
 const copied = ref(false);
 const changing = ref<Row | null>(null);
+const limiting = ref<Row | null>(null);
 
 const form = useForm<{
     name: string;
     roleIds: string[];
     expiry: 'default' | 'date' | 'never';
     date: string;
-}>({ name: '', roleIds: [], expiry: 'default', date: '' });
+    moneyLimit: string;
+}>({ name: '', roleIds: [], expiry: 'default', date: '', moneyLimit: '0' });
 
-const rolesForm = useForm<{ roleIds: string[] }>({ roleIds: [] });
 const revokeForm = useForm({});
 
 function toggle(
@@ -81,6 +78,7 @@ function submit(): void {
     form.transform((data) => ({
         name: data.name,
         roleIds: data.roleIds,
+        moneyLimit: data.moneyLimit,
         neverExpires: data.expiry === 'never',
         expiresAt:
             data.expiry === 'date' && data.date !== ''
@@ -95,32 +93,12 @@ function submit(): void {
     });
 }
 
-/** Roles on the token that the viewer cannot hand out: shown, kept, not editable. */
-function unheldRoles(row: Row): { id: string; name: string }[] {
-    const held = new Set(props.roles.map((role) => role.id));
-
-    return row.roleIds
-        .map((id, at) => ({ id, name: row.roles[at] }))
-        .filter((role) => !held.has(role.id));
-}
-
 function openRoles(row: Row): void {
-    rolesForm.clearErrors();
-    rolesForm.roleIds = [...row.roleIds];
     changing.value = row;
 }
 
-function saveRoles(): void {
-    if (changing.value === null) {
-        return;
-    }
-
-    rolesForm.put(rolesRoute({ token: changing.value.id }).url, {
-        preserveScroll: true,
-        onSuccess: () => {
-            changing.value = null;
-        },
-    });
+function openLimit(row: Row): void {
+    limiting.value = row;
 }
 
 function revokeToken(row: Row): void {
@@ -137,6 +115,13 @@ function tokenActions(row: Row): RowAction[] {
             ariaLabel: trans('Change roles of :token', { token: row.name }),
             inline: true,
             onSelect: () => openRoles(row),
+        },
+        {
+            label: trans('Change money limit'),
+            ariaLabel: trans('Change money limit of :token', {
+                token: row.name,
+            }),
+            onSelect: () => openLimit(row),
         },
         {
             label: trans('Revoke'),
@@ -285,6 +270,26 @@ function statusLabel(status: Row['status']): string {
                         <InputError :message="form.errors.roleIds" />
                     </fieldset>
 
+                    <div class="grid gap-2">
+                        <Label for="token-money-limit">{{
+                            $t('Money limit per 24 hours (EUR)')
+                        }}</Label>
+                        <Input
+                            id="token-money-limit"
+                            v-model="form.moneyLimit"
+                            inputmode="decimal"
+                            class="w-44"
+                        />
+                        <p class="text-xs text-text-muted">
+                            {{
+                                $t(
+                                    'How much money the token may send back (refunds) within any 24 hours. 0 means none: the token moves no money until you set a limit.',
+                                )
+                            }}
+                        </p>
+                        <InputError :message="form.errors.moneyLimit" />
+                    </div>
+
                     <fieldset class="grid gap-2">
                         <legend class="text-sm font-medium">
                             {{ $t('Valid for') }}
@@ -370,6 +375,7 @@ function statusLabel(status: Row['status']): string {
                     <TableHead>{{ $t('Name') }}</TableHead>
                     <TableHead>{{ $t('Issued by') }}</TableHead>
                     <TableHead>{{ $t('Roles') }}</TableHead>
+                    <TableHead>{{ $t('Money limit') }}</TableHead>
                     <TableHead>{{ $t('Created') }}</TableHead>
                     <TableHead>{{ $t('Expires') }}</TableHead>
                     <TableHead>{{ $t('Last used') }}</TableHead>
@@ -385,6 +391,17 @@ function statusLabel(status: Row['status']): string {
                     <TableCell>{{ row.issuedBy ?? '—' }}</TableCell>
                     <TableCell>
                         {{ row.roles.length ? row.roles.join(', ') : '—' }}
+                    </TableCell>
+                    <TableCell
+                        class="whitespace-nowrap"
+                        data-test="money-limit"
+                    >
+                        {{
+                            $t(':used of :limit used in 24 hours', {
+                                used: formatMoney(row.moneyUsed, 'EUR'),
+                                limit: formatMoney(row.moneyLimit, 'EUR'),
+                            })
+                        }}
                     </TableCell>
                     <TableCell class="whitespace-nowrap">
                         {{ formatDateTime(row.createdAt) }}
@@ -419,84 +436,11 @@ function statusLabel(status: Row['status']): string {
             </TableBody>
         </Table>
 
-        <Dialog
-            :open="changing !== null"
-            @update:open="(open: boolean) => !open && (changing = null)"
-        >
-            <DialogContent v-if="changing">
-                <DialogHeader>
-                    <DialogTitle>
-                        {{ $t('Roles of :token', { token: changing.name }) }}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {{
-                            $t(
-                                'The token acts with exactly these roles from its next request.',
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <div class="grid gap-2">
-                    <div
-                        v-for="role in roles"
-                        :key="role.id"
-                        class="flex items-center gap-3"
-                    >
-                        <Checkbox
-                            :id="`change-role-${role.id}`"
-                            :model-value="rolesForm.roleIds.includes(role.id)"
-                            @update:model-value="
-                                (on) => toggle(rolesForm.roleIds, role.id, on)
-                            "
-                        />
-                        <Label :for="`change-role-${role.id}`">{{
-                            role.name
-                        }}</Label>
-                    </div>
-                    <div
-                        v-for="role in unheldRoles(changing)"
-                        :key="role.id"
-                        class="flex items-center gap-3"
-                    >
-                        <Checkbox
-                            :id="`kept-role-${role.id}`"
-                            :model-value="true"
-                            disabled
-                        />
-                        <Label :for="`kept-role-${role.id}`">{{
-                            role.name
-                        }}</Label>
-                    </div>
-                    <p
-                        v-if="unheldRoles(changing).length > 0"
-                        class="text-xs text-text-muted"
-                    >
-                        {{
-                            $t(
-                                'Roles you do not hold yourself stay on the token; only someone who holds them can change them.',
-                            )
-                        }}
-                    </p>
-                    <InputError :message="rolesForm.errors.roleIds" />
-                </div>
-                <div class="flex items-center gap-3">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        :disabled="rolesForm.processing"
-                        @click="changing = null"
-                    >
-                        {{ $t('Cancel') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        :disabled="rolesForm.processing"
-                        @click="saveRoles"
-                    >
-                        {{ $t('Save changes') }}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
+        <TokenMoneyLimitDialog :row="limiting" @close="limiting = null" />
+        <TokenRolesDialog
+            :row="changing"
+            :roles="roles"
+            @close="changing = null"
+        />
     </div>
 </template>

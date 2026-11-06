@@ -31,8 +31,15 @@ use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\ChecksMoneyLimit;
+use Konventix\Platform\DryRun\DryRunContext;
+use Konventix\Platform\Money\MoneyActor;
+use Konventix\Platform\Money\MoneyLimit;
+use Konventix\Platform\Money\MoneyMovement;
 use RuntimeException;
 use Throwable;
 
@@ -107,7 +114,7 @@ use Throwable;
  * has happened but not yet arrived. That is a risk the ADR takes knowingly
  * rather than a hole in this guard.
  */
-final class RefundOrder implements AuthorizesRows, AuthorizingAction
+final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMoneyLimit
 {
     /**
      * The audit entry every whole refund leaves, whoever asked for it
@@ -166,6 +173,9 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         private readonly AuditRecorder $auditRecorder,
         private readonly ResolveCreditNoteLines $resolveCreditNoteLines,
         private readonly ReleaseOrderStock $releaseOrderStock,
+        private readonly MoneyLimit $moneyLimit,
+        private readonly DryRunContext $dryRun,
+        private readonly ActorContext $actorContext,
     ) {}
 
     /**
@@ -178,6 +188,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
      * an actorless act rather than invent one.
      *
      * @param  list<CreditNoteLineSelectionData>|null  $creditLines  D-0.8.2-1's line-and-quantity selection; it decides `$amount` rather than being checked against one.
+     * @param  MoneyActor|null  $chargeTo  #743: who the money limit is charged to. Null is the actor of the call (`ActorContext`); a queued listener passes the token that raised its event, because its own actor is the system.
      * @param  list<StockReleaseSelectionData>|null  $stockReleases  #190: the product lines the operator says were not handed out yet. A paid order's stock is never released by itself; only these go back, inside the refund's own transaction.
      */
     public function handle(
@@ -193,6 +204,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         ?string $actorUserId = null,
         ?array $creditLines = null,
         ?array $stockReleases = null,
+        ?MoneyActor $chargeTo = null,
     ): Order {
         // **Before the provider, not after** (D-REG-15). The money leg runs
         // first on purpose (#236), so the only place a replay can be stopped
@@ -259,6 +271,21 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
             $this->guardEnoughUnusedAdmissions($order, $registrationId, $units);
         }
 
+        // **The token's money limit (#743), after the gross is known and every
+        // guard has passed, before the provider is asked.** Here and not in a
+        // controller: the console, the sweep and the Registration listener
+        // reach this same Action. A refusal throws `MoneyLimitExceeded` with
+        // nothing moved, nothing written and (for a token) the denial audited.
+        // A person and the system pass; a dry run only learns the verdict.
+        $reservation = $this->moneyLimit->reserve($this->movement($order, $amount, $reductionKey, $creditLines, $unapplied !== null, $chargeTo));
+
+        if ($this->dryRun->active()) {
+            // Computed, not done: the provider is not asked, nothing is recorded.
+            $this->dryRun->note('moneyLimit', $reservation->status());
+
+            return $order;
+        }
+
         // Money that was never applied has no sale to undo (ADR-0057
         // point 9): no credit note, because a cancelled order has no
         // document to correct, no `OrderRefunded`, because nothing was
@@ -268,7 +295,16 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         // the provider call and the record together, under the payment's own
         // lock (finding 6).
         if ($unapplied !== null) {
-            $refunded = $this->refundUnapplied($order, $unapplied, $amount);
+            try {
+                $refunded = $this->refundUnapplied($order, $unapplied, $amount);
+            } catch (ProviderRefusedRefundException $e) {
+                // The provider said no: nothing moved, the room goes back.
+                $reservation->release();
+
+                throw $e;
+            }
+
+            $reservation->confirm();
 
             $this->recordAudit(
                 order: $refunded,
@@ -287,7 +323,17 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         // if the provider refuses the refund, no domain record or credit note
         // may exist claiming the money moved. Nothing has been written yet at
         // this point, so a refusal leaves the order exactly as it was.
-        [$payment, $providerReference] = $this->refundThroughProvider($order, $amount);
+        try {
+            [$payment, $providerReference] = $this->refundThroughProvider($order, $amount);
+        } catch (ProviderRefusedRefundException $e) {
+            $reservation->release();
+
+            throw $e;
+        }
+
+        // The money has gone (or may have: any other failure keeps its
+        // reservation, because the limit counts what might have moved).
+        $reservation->confirm();
 
         // Everything after the money is the refund's domain leg, shared with
         // the reversal path (ADR-0057 point 1): a refund the operator made in
@@ -354,6 +400,48 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction
         }
 
         return $refunded;
+    }
+
+    /**
+     * The movement the limit is asked about (#743).
+     *
+     * The key is what makes a retry the same movement: the replay key of a
+     * reduction, or a hash of what the refund is (order, amount, lines) and
+     * of how much of the order has already been credited or reversed. The
+     * second part keeps a legitimate second partial refund of the same lines
+     * a new movement once the first has been recorded, while a retry of one
+     * that failed before it was recorded finds the same key and is not
+     * counted twice.
+     *
+     * @param  list<CreditNoteLineSelectionData>|null  $creditLines
+     */
+    private function movement(Order $order, ?string $amount, ?string $reductionKey, ?array $creditLines, bool $unapplied, ?MoneyActor $chargeTo): MoneyMovement
+    {
+        $gross = $amount ?? (string) $order->total_gross;
+
+        $key = $reductionKey !== null
+            ? 'red:'.$reductionKey
+            : 'ref:'.sha1(implode('|', [
+                $order->getKey(),
+                $gross,
+                json_encode(array_map(fn (CreditNoteLineSelectionData $line): array => [$line->orderLineId, $line->quantity], $creditLines ?? [])),
+                CreditNote::withoutBrandScope()->where('order_id', $order->getKey())->count(),
+                PaymentReversal::withoutBrandScope()->where('order_id', $order->getKey())->count(),
+                $unapplied ? 'unapplied' : 'paid',
+            ]));
+
+        $current = $this->actorContext->current();
+
+        return new MoneyMovement(
+            actor: $chargeTo ?? ($current === null ? new MoneyActor(ActorType::System, 'none') : MoneyActor::of($current)),
+            cents: MoneyMovement::centsOf($gross),
+            currency: $order->currency,
+            action: 'commerce.refund',
+            subjectType: 'order',
+            subjectId: (string) $order->getKey(),
+            key: $key,
+            brandId: $order->brand_id,
+        );
     }
 
     /**

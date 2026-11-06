@@ -20,6 +20,7 @@ use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 use RuntimeException;
 
 /**
@@ -50,7 +51,7 @@ use RuntimeException;
  *
  * The cart is locked before the order, as checkout takes them (#233).
  */
-final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
+final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use CancelsAnUnpaidOrder;
     use ChecksConsoleBrand;

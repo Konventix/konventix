@@ -13,6 +13,7 @@ use Konventix\Extensibility\Data\IssuedApiToken;
 use Konventix\Extensibility\Enums\Permission;
 use Konventix\Extensibility\Events\ApiTokenIssued;
 use Konventix\Extensibility\Models\ApiToken;
+use Konventix\Platform\Authorization\ActingClient;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
@@ -35,6 +36,11 @@ final class IssueApiToken implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
+        // #743: a limit above 0 is a person's decision, as in `SetApiTokenMoneyLimit`.
+        if ($arguments[1]->moneyLimitCents() > 0 && ! ($actor->type === ActorType::User && app(ActingClient::class)->context() === null)) {
+            return false;
+        }
+
         return $this->onlyHeldRoles($actor, (string) $arguments[0], $arguments[1]->roleIds);
     }
 
@@ -55,7 +61,7 @@ final class IssueApiToken implements AuthorizesRows, AuthorizingAction
                 'issued_by_user_id' => $actor?->type === ActorType::User ? $actor->id : $actor?->onBehalfOfUserId(),
                 'expires_at' => $data->neverExpires ? null : ($data->expiresAt ?? now()->addDays(30)),
             ]);
-            $token->forceFill(['token_hash' => ApiToken::hashSecret($secret)])->save();
+            $token->forceFill(['token_hash' => ApiToken::hashSecret($secret), 'money_limit_cents' => $data->moneyLimitCents()])->save();
 
             $this->inOperatorTeam($operatorId, fn () => $token->syncRoles(Role::query()->whereKey($data->roleIds)->get()));
 
@@ -65,6 +71,7 @@ final class IssueApiToken implements AuthorizesRows, AuthorizingAction
                 name: $token->name,
                 roleIds: $data->roleIds,
                 expiresAt: $token->expires_at?->toIso8601String(),
+                moneyLimitCents: $data->moneyLimitCents(),
             );
             AfterCommit::dispatch($event);
 

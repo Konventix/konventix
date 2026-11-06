@@ -116,6 +116,8 @@ use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Modules\RequestBrandLookup;
+use Konventix\Platform\Money\MoneyLimit;
+use Konventix\Platform\Money\RefusesTokenMoney;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
@@ -438,6 +440,9 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->scoped(ActorContext::class);
         $this->app->scoped(DryRunContext::class);
         $this->app->scoped(ActingClient::class);
+
+        // #743: closed unless Extensibility provides the real per-token limit (`bindIf` so either load order works).
+        $this->app->bindIf(MoneyLimit::class, RefusesTokenMoney::class);
 
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
         // scoped all the same, so nothing it ever holds can outlive a request.

@@ -9,8 +9,10 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\ReleasesQuotas;
@@ -83,8 +85,17 @@ use Throwable;
  * That is why the refusal needs no "refused" state on the reduction row:
  * there is no row. Nothing happened at all, which is the only outcome an
  * operator can act on without reconciling anything by hand.
+ *
+ * **Money (#743).** The listener above sends money back, so this Action is
+ * `MovesMoney`: an API token is refused it by default. It is not
+ * `ChecksMoneyLimit`, because the amount is only known later and in another
+ * module, after the reduction has committed; a token whose refund hit its limit
+ * would leave a reduction standing with no refund. The event already carries
+ * `reducedByTokenId` and Commerce's listener charges that token, so the
+ * missing piece for opening this to tokens is a pre-flight of the refund
+ * amount before the reduction, not another check.
  */
-final class ReduceRegistrationQuantity implements AuthorizesRows, AuthorizingAction
+final class ReduceRegistrationQuantity implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use ChecksConsoleBrand;
     use ReleasesQuotas;
@@ -184,6 +195,9 @@ final class ReduceRegistrationQuantity implements AuthorizesRows, AuthorizingAct
                 reasonCode: $reasonCode,
                 reducedByUserId: $reducedByUserId,
                 reducedAt: $reduction->reduced_at->toIso8601String(),
+                // #743: the refund runs later, as the system, in a queued
+                // listener. A token's money limit travels with the event.
+                reducedByTokenId: $this->tokenId(),
             ));
 
             return $reduction;
@@ -257,5 +271,12 @@ final class ReduceRegistrationQuantity implements AuthorizesRows, AuthorizingAct
         if ($units >= $registration->quantity) {
             throw QuantityReductionRefusedException::wholeRegistration($units, $registration->quantity);
         }
+    }
+
+    private function tokenId(): ?string
+    {
+        $actor = app(ActorContext::class)->current();
+
+        return $actor?->type === ActorType::ApiToken ? $actor->id : null;
     }
 }

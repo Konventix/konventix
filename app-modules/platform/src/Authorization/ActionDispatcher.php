@@ -193,6 +193,12 @@ final class ActionDispatcher
             return false;
         }
 
+        // #743: a token never reaches an Action that moves money unless the
+        // Action applies the token's money limit itself. Closed by default.
+        if ($actor->type === ActorType::ApiToken && $instance instanceof MovesMoney && ! $instance instanceof ChecksMoneyLimit) {
+            return false;
+        }
+
         return ! $instance instanceof AuthorizesRows || $instance->authorize($actor, ...$arguments);
     }
 

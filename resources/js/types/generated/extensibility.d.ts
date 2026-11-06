@@ -10,6 +10,9 @@ declare namespace Konventix {
                 readonly createdAt: string;
                 readonly expiresAt: string | null;
                 readonly lastUsedAt: string | null;
+                readonly moneyLimit: string;
+                readonly moneyUsed: string;
+                readonly moneyWindowHours: number;
                 readonly status: 'active' | 'expired' | 'revoked';
             };
             export type IssueApiTokenData = {
@@ -17,6 +20,7 @@ declare namespace Konventix {
                 readonly roleIds: string[];
                 readonly expiresAt: string | null;
                 readonly neverExpires: boolean;
+                readonly moneyLimit: string;
             };
         }
         namespace Enums {

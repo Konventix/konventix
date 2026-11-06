@@ -20,6 +20,7 @@ use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 use RuntimeException;
 
 /**
@@ -53,7 +54,7 @@ use RuntimeException;
  * either lands before the booking and is settled by it, or after it and is
  * refused because the order is paid.
  */
-final class BookPayment implements AuthorizesRows, AuthorizingAction
+final class BookPayment implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use ChecksConsoleBrand;
 
