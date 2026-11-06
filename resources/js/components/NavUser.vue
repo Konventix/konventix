@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { router, usePage } from '@inertiajs/vue3';
-import { ChevronsUpDown } from '@lucide/vue';
+import { ChevronsUpDown, Cookie, Keyboard } from '@lucide/vue';
 import { computed } from 'vue';
+import AdminInstanceVersion from '@/components/admin/AdminInstanceVersion.vue';
 import {
     DropdownMenu,
     DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
+    DropdownMenuShortcut,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -15,10 +20,19 @@ import {
 } from '@/components/ui/sidebar';
 import UserInfo from '@/components/UserInfo.vue';
 import UserMenuContent from '@/components/UserMenuContent.vue';
+import { useAdminNavigation } from '@/composables/useAdminNavigation';
+import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
+import { useShortcutHelp } from '@/composables/useShortcutHelp';
 
 const page = usePage();
 const user = computed(() => page.props.auth.user);
 const { isMobile, state } = useSidebar();
+const { admin } = useAdminNavigation();
+const { open: openCookieSettings } = useCookieSettingsDialog();
+const shortcutHelp = useShortcutHelp();
+
+/** D-SRC-13: the keys are shown only while they work. */
+const plainKeys = computed(() => admin.value?.shortcuts !== false);
 
 /**
  * This renders only inside the console sidebar, which sits behind auth —
@@ -33,6 +47,30 @@ const { isMobile, state } = useSidebar();
  */
 function handleLogout(): void {
     router.flushAll();
+}
+
+/**
+ * On a phone the sidebar's footer has no room for the cookie settings, the
+ * shortcut help and the version, so they live in this menu (AdminSidebar
+ * hides its own copies). The menu and the dialogs are all modal layers: a
+ * dialog opened while the menu is still closing has its focus taken back by
+ * the menu's trigger, so it waits for the menu to finish closing.
+ */
+let openOnceClosed: (() => void) | null = null;
+
+function handleMenuClosed(event: Event): void {
+    if (openOnceClosed === null) {
+        return;
+    }
+
+    // The dialog takes the focus; the trigger must not take it back.
+    event.preventDefault();
+    openOnceClosed();
+    openOnceClosed = null;
+}
+
+function openAfterMenu(open: () => void): void {
+    openOnceClosed = open;
 }
 </script>
 
@@ -61,8 +99,40 @@ function handleLogout(): void {
                     "
                     align="end"
                     :side-offset="4"
+                    @close-auto-focus="handleMenuClosed"
                 >
-                    <UserMenuContent :user="user" @logout="handleLogout" />
+                    <UserMenuContent :user="user" @logout="handleLogout">
+                        <template v-if="isMobile" #extra>
+                            <DropdownMenuItem
+                                data-test="cookie-settings-item"
+                                @select="openAfterMenu(openCookieSettings)"
+                            >
+                                <Cookie class="mr-2 h-4 w-4" />
+                                {{ $t('Cookie settings') }}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                                data-test="shortcut-help-item"
+                                @select="openAfterMenu(shortcutHelp.open)"
+                            >
+                                <Keyboard class="mr-2 h-4 w-4" />
+                                {{ $t('Keyboard shortcuts') }}
+                                <DropdownMenuShortcut
+                                    v-if="plainKeys"
+                                    aria-hidden="true"
+                                    >?</DropdownMenuShortcut
+                                >
+                            </DropdownMenuItem>
+                        </template>
+                    </UserMenuContent>
+                    <template v-if="isMobile && admin?.instance">
+                        <DropdownMenuSeparator />
+                        <DropdownMenuLabel class="p-0 font-normal">
+                            <AdminInstanceVersion
+                                :instance="admin.instance"
+                                in-menu
+                            />
+                        </DropdownMenuLabel>
+                    </template>
                 </DropdownMenuContent>
             </DropdownMenu>
         </SidebarMenuItem>

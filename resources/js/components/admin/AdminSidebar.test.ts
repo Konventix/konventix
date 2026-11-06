@@ -2,9 +2,9 @@
 import { mount } from '@vue/test-utils';
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import AdminSidebar from '@/components/admin/AdminSidebar.vue';
-import { SidebarProvider } from '@/components/ui/sidebar';
+import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { useSearchPalette } from '@/composables/useSearchPalette';
 
 vi.mock('@inertiajs/vue3', () => ({
@@ -94,6 +94,83 @@ function mountSidebar() {
 
     return wrapper;
 }
+
+describe('AdminSidebar footer', () => {
+    afterEach(() => {
+        wrapper?.unmount();
+        wrapper = null;
+        vi.unstubAllGlobals();
+        document.body.innerHTML = '';
+    });
+
+    function stubViewport(mobile: boolean): void {
+        vi.stubGlobal('matchMedia', () => ({
+            matches: mobile,
+            addEventListener() {},
+            removeEventListener() {},
+            addListener() {},
+            removeListener() {},
+        }));
+    }
+
+    it('shows the cookie settings and the shortcut help on a desktop', () => {
+        stubViewport(false);
+        const view = mountSidebar();
+
+        expect(view.text()).toContain('Cookie settings');
+        expect(view.find('[data-test=shortcut-help-button]').exists()).toBe(
+            true,
+        );
+    });
+
+    it('leaves them to the user menu on a phone', async () => {
+        stubViewport(true);
+        mountSidebar();
+
+        // The sheet renders into the body and only while it is open.
+        const trigger = document.createElement('div');
+        document.body.append(trigger);
+        const opener = mount(
+            defineComponent({
+                setup() {
+                    return () =>
+                        h(SidebarProvider, null, {
+                            default: () => [
+                                h(AdminSidebar),
+                                h(SidebarTrigger, {
+                                    'data-test': 'open-sheet',
+                                }),
+                            ],
+                        });
+                },
+            }),
+            {
+                attachTo: trigger,
+                global: {
+                    stubs: {
+                        ...stubs,
+                        NavUser: { template: '<div data-test="nav-user" />' },
+                    },
+                    mocks: { $t: (key: string) => key },
+                },
+            },
+        );
+        await nextTick();
+        await opener.get('[data-test=open-sheet]').trigger('click');
+
+        await vi.waitFor(() =>
+            expect(
+                document.querySelector('[data-test=nav-user]'),
+            ).not.toBeNull(),
+        );
+        expect(
+            document.querySelector('[data-test=shortcut-help-button]'),
+        ).toBeNull();
+        expect(document.body.textContent).not.toContain('Cookie settings');
+
+        opener.unmount();
+    });
+});
 
 describe('AdminSidebar search field', () => {
     beforeEach(() => {

@@ -81,6 +81,12 @@ const entries = computed(() => [
                 </Link>
             </DropdownMenuItem>
         </DropdownMenuGroup>
+        <template v-if="$slots.extra">
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+                <slot name="extra" />
+            </DropdownMenuGroup>
+        </template>
         <DropdownMenuSeparator />
         <DropdownMenuItem :as-child="true">
             <Link
