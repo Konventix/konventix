@@ -19,6 +19,7 @@ use Konventix\Commerce\Data\BookPaymentData;
 use Konventix\Commerce\Data\CommerceOrderStateData;
 use Konventix\Commerce\Data\StockReleaseRequestData;
 use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Queries\OrdersToBookQuery;
 use Konventix\Commerce\Queries\OrdersToInvoiceQuery;
@@ -31,7 +32,6 @@ use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Concerns\ResolvesApiActor;
 use Konventix\Platform\Money\MoneyLimitExceeded;
 use Konventix\Platform\Money\MoneyMovementUnclear;
-use RuntimeException;
 
 /**
  * The writes on an order through the token API (#744): the console's
@@ -42,8 +42,9 @@ use RuntimeException;
  *
  * A state change is a colon on the resource (D-V1-01). All of it is API only and
  * none of it runs dry: booking and cancelling announce events, a reminder mails
- * the buyer, a billing address may issue an invoice. A refusal of the Action is
- * a 422 on `order`, as in the console. Booking counts the order's gross against
+ * the buyer, a billing address may issue an invoice. A refusal of the Action
+ * (`OrderRefusedException`) is a 422 on `order`, as in the console; any other
+ * failure is a 500 without its text (#744). Booking counts the order's gross against
  * the token's money limit inside the Action (#743); the refund is `OrderRefundApiController`'s.
  *
  * Not here, on purpose: the bulk cancel of overdue transfers and the cancel of a
@@ -76,10 +77,10 @@ final class OrderActionApiController
         } catch (MoneyLimitExceeded|MoneyMovementUnclear $e) {
             // The token's limit is a 403 of its own (`money_limit_exceeded`), not a refusal of the booking.
             throw $e;
-        } catch (RuntimeException $e) {
-            $field = $e->getMessage() === __('The amount must equal the order total until partial payments exist.') ? 'amount' : 'order';
-
-            throw ValidationException::withMessages([$field => $e->getMessage()]);
+        } catch (OrderRefusedException $e) {
+            // The Action's own refusal, with the member it belongs to where it has one. Anything else is no
+            // "invalid input": it takes the ordinary 500 path with no raw text (#744).
+            throw ValidationException::withMessages([$e->field ?? 'order' => $e->getMessage()]);
         }
 
         return $this->state($model);
@@ -94,7 +95,7 @@ final class OrderActionApiController
 
         try {
             $dispatcher->dispatch(AddBillingAddressToOrder::class, $model, $data);
-        } catch (RuntimeException $e) {
+        } catch (OrderRefusedException $e) {
             throw ValidationException::withMessages(['billing' => $e->getMessage()]);
         }
 
@@ -109,7 +110,7 @@ final class OrderActionApiController
 
         try {
             $dispatcher->dispatch(CancelUnpaidOrder::class, $model, $this->actorUserId());
-        } catch (RuntimeException $e) {
+        } catch (OrderRefusedException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 
@@ -129,7 +130,7 @@ final class OrderActionApiController
 
         try {
             $dispatcher->dispatch(ReturnOrderStock::class, $model, $data->selection(), $data->handedOut === true, $this->actorUserId());
-        } catch (RuntimeException $e) {
+        } catch (OrderRefusedException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 
@@ -144,7 +145,7 @@ final class OrderActionApiController
 
         try {
             $dispatcher->dispatch(RemindDeferredPayment::class, $model);
-        } catch (RuntimeException $e) {
+        } catch (OrderRefusedException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 
@@ -162,7 +163,7 @@ final class OrderActionApiController
             $dispatcher->dispatch(ExtendSettlementDeadline::class, $model, $validated['dueOn']);
         } catch (InvalidSettlementDeadlineException $e) {
             throw ValidationException::withMessages(['dueOn' => $e->getMessage()]);
-        } catch (RuntimeException $e) {
+        } catch (OrderRefusedException $e) {
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 

@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Actions\CancelOrderForUnpaidReversal;
 use Konventix\Commerce\Data\StockReleaseSelectionData;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Compliance\Audit\AuditRecorder;
-use RuntimeException;
 
 /**
  * Puts product stock back for named order lines when an operator cancels or
@@ -47,7 +47,7 @@ final class ReleaseOrderStock
         $ids = array_map(static fn (StockReleaseSelectionData $s): string => $s->orderLineId, $selection);
 
         if (count($ids) !== count(array_unique($ids))) {
-            throw new RuntimeException(__('A product line can only be put back into stock once per request.'));
+            throw OrderRefusedException::because(__('A product line can only be put back into stock once per request.'));
         }
 
         $lines = OrderLine::withoutBrandScope()
@@ -61,11 +61,11 @@ final class ReleaseOrderStock
             $line = $lines->get($pick->orderLineId);
 
             if ($line === null || $line->settles_ref === null) {
-                throw new RuntimeException(__('The line to put back into stock is not a product line of this order.'));
+                throw OrderRefusedException::because(__('The line to put back into stock is not a product line of this order.'));
             }
 
             if ($pick->quantity > $line->stockReleasable()) {
-                throw new RuntimeException(__('More units were picked for ":item" than are left to put back into stock.', ['item' => $line->label]));
+                throw OrderRefusedException::because(__('More units were picked for ":item" than are left to put back into stock.', ['item' => $line->label]));
             }
         }
 

@@ -6,16 +6,21 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\RefundOrder;
+use Konventix\Commerce\Data\CreditNoteLineSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Exceptions\PaymentNoLongerUnappliedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
+use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\Mollie\MollieApi;
+use Konventix\Commerce\Settlement\Mollie\MolliePaymentSnapshot;
 use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
 use Konventix\Compliance\Models\AuditLogEntry;
@@ -34,6 +39,10 @@ use Konventix\Platform\Money\MoneyMovement;
 use Konventix\Platform\Money\MoneyMovementUnclear;
 use Konventix\Platform\Money\MoneyReservation;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
+use Mollie\Api\Exceptions\MollieException;
+use Mollie\Api\Fake\MockMollieClient;
+use Mollie\Api\Fake\MockResponse;
+use Mollie\Api\Http\Requests\CreatePaymentRefundRequest;
 
 /**
  * #743: the per-token money limit inside `RefundOrder`. The check sits in the
@@ -48,6 +57,9 @@ final class MoneyLimitSpyAdapter implements SettlementAdapter
 
     /** 'refuse' = the provider definitely says no; 'unclear' = a failure that leaves open whether money moved. */
     public ?string $failWith = null;
+
+    /** Runs once while the provider call is "in flight": what a second parallel request does. */
+    public ?Closure $during = null;
 
     public function markOrderPaid(string $accountId, Order $order, string $amountPaid, string $currency, string $settlementMethod): Order
     {
@@ -65,6 +77,12 @@ final class MoneyLimitSpyAdapter implements SettlementAdapter
         }
 
         $this->refunds[] = $amount;
+
+        if ($this->during !== null) {
+            $hook = $this->during;
+            $this->during = null;
+            $hook();
+        }
 
         return 're_'.count($this->refunds);
     }
@@ -223,7 +241,8 @@ it('keeps the reservation when the outcome is unclear, and refuses the same refu
     $token = moneyLimitToken(11900);
     $spy->failWith = 'unclear';
 
-    expect(fn () => moneyLimitRefundAs($token, $order))->toThrow(RuntimeException::class);
+    // Not a refusal (#744): the provider may have paid, and the caller is told so.
+    expect(fn () => moneyLimitRefundAs($token, $order))->toThrow(RefundOutcomeUnclearException::class);
 
     // The money may have gone: the room stays taken.
     expect(ApiTokenMoneyMovement::query()->sole()->status)->toBe('reserved');
@@ -376,8 +395,8 @@ it('refuses the same key twice for a refund, counts a repeatable reduction once,
 
     expect(ApiTokenMoneyMovement::query()->count())->toBe(2);
 
-    // Another key is another movement and is checked against what is left.
-    $other = new MoneyMovement($movement->actor, 4000, 'EUR', 'commerce.refund', 'order', $order->id, 'other');
+    // Another key on another subject is another movement and is checked against what is left.
+    $other = new MoneyMovement($movement->actor, 4000, 'EUR', 'commerce.refund', 'order', 'another-order', 'other');
 
     expect(fn () => $limit->reserve($other))->toThrow(MoneyLimitExceeded::class);
 });
@@ -479,4 +498,211 @@ it('charges the token named by the Registration event when the listener refunds'
 
     expect($spy->refunds)->toBe(['22.61', '22.61'])
         ->and(ApiTokenMoneyMovement::query()->count())->toBe(1);
+});
+
+/** A Mollie whose first refund call is carried out and then the answer is lost, as it happens on the wire. */
+final class MoneyLimitMollieLosesAnswer implements MollieApi
+{
+    /** @var list<string> amounts the provider really refunded */
+    public array $refunded = [];
+
+    public bool $loseNext = true;
+
+    public function createPayment(array $params, string $apiKey): MolliePaymentSnapshot
+    {
+        throw new LogicException('not used');
+    }
+
+    public function fetchPayment(string $paymentId, string $apiKey): MolliePaymentSnapshot
+    {
+        throw new LogicException('not used');
+    }
+
+    public function refundPayment(string $paymentId, array $params, string $apiKey): string
+    {
+        $this->refunded[] = $params['amount']['value'];
+
+        if ($this->loseNext) {
+            $this->loseNext = false;
+
+            // What the SDK raises when Mollie answers 408/504 after acting: built by the real client.
+            try {
+                (new MockMollieClient([CreatePaymentRefundRequest::class => MockResponse::error(408, 'Request Timeout', 'The request timed out.')]))
+                    ->paymentRefunds->createForId($paymentId, $params);
+            } catch (MollieException $e) {
+                throw $e;
+            }
+        }
+
+        return 're_mollie_'.count($this->refunded);
+    }
+}
+
+/**
+ * A paid order of two lines, 59.50 gross for each unit (quantity 2 per line by default: 119.00 a line).
+ *
+ * @return array{0: Order, 1: list<OrderLine>}
+ */
+function moneyLimitTwoLineOrder(string $provider, ?string $accountId = null, int $quantity = 1): array
+{
+    $order = Order::factory()->paid()->create([
+        'settles_type' => 'cart',
+        'settles_id' => (string) Str::ulid(),
+        'total_net' => (string) number_format(100 * $quantity, 2, '.', ''),
+        'total_tax' => (string) number_format(19 * $quantity, 2, '.', ''),
+        'total_gross' => (string) number_format(119 * $quantity, 2, '.', ''),
+    ]);
+    Invoice::factory()->forOrder($order)->create([
+        'total_net' => number_format(100 * $quantity, 2, '.', ''),
+        'total_tax' => number_format(19 * $quantity, 2, '.', ''),
+        'total_gross' => number_format(119 * $quantity, 2, '.', ''),
+    ]);
+    $lines = [];
+
+    foreach ([1, 2] as $position) {
+        $lines[] = OrderLine::factory()->forOrder($order)->create([
+            'position' => $position, 'quantity' => $quantity, 'unit_amount_net' => '50.00', 'tax_rate' => '19.00',
+            'line_net' => number_format(50 * $quantity, 2, '.', ''), 'line_tax' => number_format(9.5 * $quantity, 2, '.', ''),
+            'line_gross' => number_format(59.5 * $quantity, 2, '.', ''), 'discount_net' => '0.00',
+        ]);
+    }
+
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id, 'provider' => $provider, 'settlement_account_id' => $accountId ?? (string) Str::ulid(),
+        'external_id' => 'tr_x', 'provider_transaction_id' => 'tr_x', 'amount' => $order->total_gross, 'currency' => $order->currency,
+    ]);
+
+    return [$order, $lines];
+}
+
+/** @param  list<CreditNoteLineSelectionData>|null  $lines */
+function moneyLimitRefundLinesAs(ApiToken $token, Order $order, ?array $lines = null): Order
+{
+    return app(ActorContext::class)->runAs(
+        Actor::fromPrincipal($token),
+        fn (): Order => app(RefundOrder::class)->handle($order, reasonCode: 'customer-request', creditLines: $lines),
+    );
+}
+
+/**
+ * #744 defect 1: a lost Mollie answer is not a refusal. The room stays taken, the
+ * retry is refused as unclear, and the provider is not asked a second time.
+ */
+it('keeps the room and refuses the retry when a Mollie answer is lost after the refund was carried out', function (): void {
+    $this->withBrand();
+    $account = SettlementAccount::factory()->create(['provider' => SettlementAccount::PROVIDER_MOLLIE, 'provider_account_id' => null, 'credentials' => ['api_key' => 'live_x']]);
+    $fake = new MoneyLimitMollieLosesAnswer;
+    app()->instance(MollieApi::class, $fake);
+    [$order, $lines] = moneyLimitTwoLineOrder(SettlementAccount::PROVIDER_MOLLIE, $account->id);
+    $token = moneyLimitToken(5950);
+    $selection = [new CreditNoteLineSelectionData($lines[0]->id, 1)];
+
+    expect(fn () => moneyLimitRefundLinesAs($token, $order, $selection))->toThrow(RefundOutcomeUnclearException::class);
+
+    // Mollie did refund 59.50. The ledger must not say the room is free.
+    expect($fake->refunded)->toBe(['59.50'])
+        ->and(ApiTokenMoneyMovement::query()->sole()->status)->toBe('reserved')
+        ->and(CreditNote::withoutBrandScope()->where('order_id', $order->id)->count())->toBe(0);
+
+    // The retry is refused before any provider call: Mollie is not paid a second time.
+    expect(fn () => moneyLimitRefundLinesAs($token, $order, $selection))->toThrow(MoneyMovementUnclear::class)
+        ->and($fake->refunded)->toHaveCount(1);
+});
+
+/**
+ * #744 defect 2: the same refund written differently is the same refund.
+ */
+it('finds the same movement key for the same lines in any order and form', function (array $first, array $second, int $quantity): void {
+    $this->withBrand();
+    [$order, $lines] = moneyLimitTwoLineOrder('spy', null, $quantity);
+    app(SettlementAdapterRegistry::class)->register('spy', MoneyLimitSpyAdapter::class);
+    $spy = app(MoneyLimitSpyAdapter::class);
+    app()->instance(MoneyLimitSpyAdapter::class, $spy);
+    $token = moneyLimitToken(100000);
+    $pick = fn (array $spec): array => array_map(fn (array $s): CreditNoteLineSelectionData => new CreditNoteLineSelectionData($lines[$s[0]]->id, $s[1]), $spec);
+
+    // The provider refuses: the row is released and keeps its key; the same refund written the other way takes it up again.
+    $spy->failWith = 'refuse';
+    expect(fn () => moneyLimitRefundLinesAs($token, $order, $pick($first)))->toThrow(ProviderRefusedRefundException::class);
+    expect(fn () => moneyLimitRefundLinesAs($token, $order, $pick($second)))->toThrow(ProviderRefusedRefundException::class);
+
+    expect(ApiTokenMoneyMovement::query()->count())->toBe(1, 'one refund, one key');
+})->with([
+    'reordered' => [[[0, 1], [1, 1]], [[1, 1], [0, 1]], 1],
+    'merged' => [[[0, 1], [0, 1]], [[0, 2]], 2],
+    'merged and reordered' => [[[1, 1], [0, 1], [1, 1]], [[0, 1], [1, 2]], 2],
+]);
+
+it('refuses the same refund written another way while the first is waiting on the provider', function (?array $first, ?array $second, int $quantity): void {
+    $this->withBrand();
+    [$order, $lines] = moneyLimitTwoLineOrder('spy', null, $quantity);
+    app(SettlementAdapterRegistry::class)->register('spy', MoneyLimitSpyAdapter::class);
+    $spy = app(MoneyLimitSpyAdapter::class);
+    app()->instance(MoneyLimitSpyAdapter::class, $spy);
+    $token = moneyLimitToken(100000);
+    $pick = fn (?array $spec): ?array => $spec === null ? null : array_map(fn (array $s): CreditNoteLineSelectionData => new CreditNoteLineSelectionData($lines[$s[0]]->id, $s[1]), $spec);
+
+    $refusal = null;
+    $spy->during = function () use ($token, $order, $pick, $second, &$refusal): void {
+        try {
+            moneyLimitRefundLinesAs($token, $order->fresh(), $pick($second));
+        } catch (Throwable $e) {
+            $refusal = $e;
+        }
+    };
+
+    moneyLimitRefundLinesAs($token, $order, $pick($first));
+
+    expect($refusal)->toBeInstanceOf(MoneyMovementUnclear::class)
+        ->and($spy->refunds)->toHaveCount(1, 'the provider is asked once');
+})->with([
+    'reordered' => [[[0, 1], [1, 1]], [[1, 1], [0, 1]], 1],
+    'merged' => [[[0, 1], [0, 1]], [[0, 2]], 2],
+    'a whole-order refund beside a line refund' => [[[0, 1]], null, 1],
+    'a line refund beside a whole-order refund' => [null, [[0, 1]], 1],
+]);
+
+/**
+ * #744 defect 2: a key is a hash of how a refund is written, so another form of
+ * the same money has another key. While the token's earlier movement on the same
+ * subject is unresolved, a movement that may not come twice waits for a person.
+ */
+it('refuses a movement on a subject where the same token holds an unresolved reservation, whatever its key', function (): void {
+    $this->withBrand();
+    $token = moneyLimitToken(100000);
+    $limit = app(MoneyLimit::class);
+    $on = fn (string $key, string $subject = 'order-1', bool $repeatable = false): MoneyMovement => new MoneyMovement(MoneyActor::token($token->id), 1000, 'EUR', 'commerce.refund', 'order', $subject, $key, repeatable: $repeatable);
+
+    $first = $limit->reserve($on('a'));
+
+    // Another form of the same order: refused as unclear, no new row, audited.
+    expect(fn () => $limit->reserve($on('b')))->toThrow(MoneyMovementUnclear::class)
+        ->and(ApiTokenMoneyMovement::query()->count())->toBe(1)
+        ->and(AuditLogEntry::query()->where('action', 'extensibility.api-token.money-movement-refused')->count())->toBe(1);
+
+    // A dry run answers the same.
+    expect(fn () => app(DryRunContext::class)->run(fn () => $limit->reserve($on('b'))))->toThrow(MoneyMovementUnclear::class);
+
+    // Another order, a repeatable reduction and another token are not held up by it.
+    expect($limit->reserve($on('c', 'order-2')))->toBeInstanceOf(MoneyReservation::class)
+        ->and($limit->reserve($on('red:r', 'order-1', true)))->toBeInstanceOf(MoneyReservation::class);
+    $otherToken = moneyLimitToken(100000);
+    expect(app(MoneyLimit::class)->reserve(new MoneyMovement(MoneyActor::token($otherToken->id), 1000, 'EUR', 'commerce.refund', 'order', 'order-1', 'b')))->toBeInstanceOf(MoneyReservation::class);
+
+    // Once the first is resolved (confirmed: it was paid and is recorded; or released: it was refused) the order is free again.
+    $first->confirm();
+    ApiTokenMoneyMovement::query()->where('movement_key', 'red:r')->update(['status' => 'confirmed']);
+    expect($limit->reserve($on('b')))->toBeInstanceOf(MoneyReservation::class);
+});
+
+it('lets the window run out on an unresolved reservation of the same subject', function (): void {
+    $this->withBrand();
+    $token = moneyLimitToken(100000);
+    $limit = app(MoneyLimit::class);
+    $on = fn (string $key): MoneyMovement => new MoneyMovement(MoneyActor::token($token->id), 1000, 'EUR', 'commerce.refund', 'order', 'order-1', $key);
+
+    $limit->reserve($on('a'));
+    ApiTokenMoneyMovement::query()->update(['created_at' => now()->subHours(25)]);
+
+    expect($limit->reserve($on('b')))->toBeInstanceOf(MoneyReservation::class);
 });

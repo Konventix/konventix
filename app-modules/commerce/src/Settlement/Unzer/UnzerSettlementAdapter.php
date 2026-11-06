@@ -6,7 +6,9 @@ namespace Konventix\Commerce\Settlement\Unzer;
 
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -105,7 +107,7 @@ final class UnzerSettlementAdapter implements ProvidesHostedCheckout, Settlement
         $account = SettlementAccount::withoutBrandScope()->find($accountId);
 
         if ($payment?->provider_transaction_id === null || $account === null) {
-            throw new RuntimeException(sprintf(
+            throw OrderRefusedException::because(sprintf(
                 'Order [%s] has no refundable Unzer payment on account [%s].',
                 $order->id,
                 $accountId,
@@ -124,12 +126,32 @@ final class UnzerSettlementAdapter implements ProvidesHostedCheckout, Settlement
                 $this->privateKeyOf($account),
             );
         } catch (UnzerApiException $e) {
+            // **Only an answer that rejects the cancellation is a refusal
+            // (#744).** The SDK raises `UnzerApiException` both for an error
+            // Unzer sent back (it carries Unzer's error code) and for a
+            // transport failure or an empty answer (curl error, timeout,
+            // "null response"), which has no code. The second kind may have
+            // come after the cancellation was carried out. The refund also
+            // fetches the payment first, so a failure there is classed
+            // unknown too; the cost is a person checking the dashboard,
+            // never a second payment.
+            if (! self::rejectedByUnzer($e)) {
+                throw RefundOutcomeUnclearException::providerSilent(SettlementAccount::PROVIDER_UNZER, $e);
+            }
+
             throw ProviderRefusedRefundException::refused(
                 SettlementAccount::PROVIDER_UNZER,
                 $e->getMerchantMessage() !== '' ? $e->getMerchantMessage() : $e->getMessage(),
                 $e,
             );
         }
+    }
+
+    private static function rejectedByUnzer(UnzerApiException $e): bool
+    {
+        // Unzer's own codes look like `API.340.100.007` or `COR.400.300.101`. Without one in the answer the SDK
+        // fills in the text "No error code provided", which is what a curl error or an empty answer leaves.
+        return preg_match('/^[A-Za-z]+\.\d+/', (string) $e->getCode()) === 1;
     }
 
     /**

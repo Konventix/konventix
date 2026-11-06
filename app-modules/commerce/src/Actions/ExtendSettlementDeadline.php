@@ -11,6 +11,7 @@ use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Compliance\Audit\AuditRecorder;
@@ -20,7 +21,6 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -77,7 +77,7 @@ final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingActio
             if ($locked->isLegacy()
                 || $locked->status !== OrderStatus::Pending
                 || ! $locked->awaitsBankTransfer()) {
-                throw new RuntimeException(__('Only an order that waits for a bank transfer has a deadline to extend.'));
+                throw OrderRefusedException::because(__('Only an order that waits for a bank transfer has a deadline to extend.'));
             }
 
             $from = $locked->settlement_due_on?->toDateString();

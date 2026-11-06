@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Konventix\Commerce\Actions\ReturnOrderStock;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Models\BookkeepingSettings;
 use Konventix\Commerce\Models\Order;
@@ -120,6 +121,67 @@ it('cancels an unpaid transfer order without touching the money limit', function
     $this->postJson(apiUrl("brands/sxlan/orders/{$order->id}:cancel-unpaid"), [], apiHeaders($secret))->assertStatus(422)->assertJsonValidationErrors(['order']);
     $cancelled = DB::table('audit_log_entries')->where('action', 'authorization.denied')->count();
     expect($cancelled)->toBe(0)->and($token->money_limit_cents)->toBe(0);
+
+    // #744: cancelling voids the receivable, releases coupons and lapses registrations: once, naming the token.
+    $entry = comActAudit('commerce.order.cancelled-unpaid');
+    expect($entry->actor_type)->toBe('api_token')->and($entry->actor_id)->toBe((string) $token->getKey())->and($entry->subject_id)->toBe($order->id);
+});
+
+it('leaves no audit entry for a cancel-unpaid that is refused or only tried in a dry run', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = comActWorld();
+    $order = commerceAwaitingBankTransferOrder($brand, now()->addDays(3)->toDateString());
+
+    $this->postJson(apiUrl("brands/sxlan/orders/{$order->id}:cancel-unpaid?dryRun=true"), [], apiHeaders($secret))->assertStatus(400);
+    $order->forceFill(['status' => OrderStatus::Paid])->save();
+    $this->postJson(apiUrl("brands/sxlan/orders/{$order->id}:cancel-unpaid"), [], apiHeaders($secret))->assertStatus(422);
+
+    expect(DB::table('audit_log_entries')->where('action', 'commerce.order.cancelled-unpaid')->count())->toBe(0);
+});
+
+/**
+ * #744 defect 4: every write on an order that a token can reach leaves an entry
+ * that names the token. Each of the other verbs has its own test above; this one
+ * is the sweep that fails when a new verb is added without one.
+ */
+it('leaves an audit entry naming the token for every order write a token can reach', function (): void {
+    ['secret' => $secret, 'brand' => $brand, 'token' => $token] = comActWorld(token: ['money_limit_cents' => 100000]);
+    Queue::fake([SendQueuedMessage::class]);
+    $named = fn (string $action): bool => DB::table('audit_log_entries')->where('action', $action)->where('actor_type', 'api_token')->where('actor_id', (string) $token->getKey())->exists();
+
+    // :book-payment
+    $booked = commerceAwaitingBankTransferOrder($brand, now()->addDays(3)->toDateString());
+    $booked->forceFill(['total_gross' => '119.00'])->save();
+    $this->postJson(apiUrl("brands/sxlan/orders/{$booked->id}:book-payment"), comActBody($booked), apiHeaders($secret))->assertOk();
+
+    // :cancel-unpaid
+    $unpaid = commerceAwaitingBankTransferOrder($brand, now()->addDays(3)->toDateString());
+    $this->postJson(apiUrl("brands/sxlan/orders/{$unpaid->id}:cancel-unpaid"), [], apiHeaders($secret))->assertOk();
+
+    // :extend-deadline
+    $extend = commerceAwaitingBankTransferOrder($brand, now()->addDays(3)->toDateString());
+    $this->postJson(apiUrl("brands/sxlan/orders/{$extend->id}:extend-deadline"), ['dueOn' => now()->addDays(9)->toDateString()], apiHeaders($secret))->assertOk();
+
+    // :remind
+    $remind = deferredInvoiceOrder('119.00', orderMailsRecipient($brand->id));
+    $remind->forceFill(['settlement_due_on' => now()->addDays(3)->toDateString()])->save();
+    deferredPendingPayment($remind, SettlementAccount::PROVIDER_BANK_TRANSFER, SettlementAccount::factory()->bankTransfer()->create(['brand_id' => $brand->id]));
+    $this->postJson(apiUrl("brands/sxlan/orders/{$remind->id}:remind"), [], apiHeaders($secret))->assertOk();
+
+    // billing-address
+    $billing = deferredInvoiceOrder('119.00');
+    $this->putJson(apiUrl("brands/sxlan/orders/{$billing->id}/billing-address"), ['recipientName' => 'Erika Musterfrau', 'organizationName' => null, 'addressLine' => 'Hauptstr. 1', 'postalCode' => '34117', 'city' => 'Kassel', 'countryCode' => 'DE', 'vatId' => null], apiHeaders($secret))->assertOk();
+
+    // :return-stock
+    $stock = commerceAwaitingBankTransferOrder($brand, now()->addDays(3)->toDateString());
+    $stock->forceFill(['status' => OrderStatus::Cancelled, 'stock_note' => 'Two shirts left'])->save();
+    $this->postJson(apiUrl("brands/sxlan/orders/{$stock->id}:return-stock"), ['handedOut' => true], apiHeaders($secret))->assertOk();
+
+    foreach (['commerce.order.payment-booked', 'commerce.order.cancelled-unpaid', 'commerce.order.settlement-deadline-extended', 'commerce.order.payment-reminded', 'commerce.order.billing-address-added', ReturnOrderStock::AUDIT_HANDLED] as $action) {
+        expect($named($action))->toBeTrue("no audit entry '{$action}' names the token");
+    }
+
+    // :refund and the coupon give-back are proven where their fixtures live: OrderRefundApiTest ('commerce.order.refunded')
+    // and CommerceApiTest ('commerce.coupon.use-given-back').
 });
 
 it('mails a reminder once a day, audited with the token, and refuses a second one', function (): void {

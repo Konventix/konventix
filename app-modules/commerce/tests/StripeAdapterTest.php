@@ -7,6 +7,8 @@ use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\ReversalKind;
+use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
@@ -17,7 +19,10 @@ use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeCheckoutSession;
 use Konventix\Commerce\Settlement\Stripe\StripeSettlementAdapter;
 use Konventix\Platform\Models\Brand;
+use Stripe\Exception\ApiConnectionException;
+use Stripe\Exception\IdempotencyException;
 use Stripe\Exception\InvalidRequestException;
+use Stripe\Exception\UnknownApiErrorException;
 
 /**
  * The adapter's decisions against a fake of the `StripeApi` seam
@@ -51,9 +56,16 @@ final class StripeAdapterTestFakeApi implements StripeApi
         return ['disputes' => [], 'refunds' => []];
     }
 
+    /** What the SDK raises for the refund call, if anything (#744). */
+    public ?Throwable $refundFails = null;
+
     public function createRefund(array $params): string
     {
         $this->refunds[] = $params;
+
+        if ($this->refundFails !== null) {
+            throw $this->refundFails;
+        }
 
         return 're_stripe_fake';
     }
@@ -354,6 +366,37 @@ it('refunds against the payment intent recorded by the webhook', function (): vo
         ->and($fake->refunds[0]['payment_intent'])->toBe('pi_test_789')
         ->and($fake->refunds[0]['amount'])->toBe(15470);
 });
+
+/**
+ * #744: a Stripe answer that rejects the refund is a refusal; a request that
+ * may or may not have arrived (`ApiConnectionException`), a 5xx and a request
+ * still running under the same idempotency key leave open whether the money
+ * moved, and must not release the token's room or invite a retry.
+ */
+it('tells a Stripe refusal from an outcome it cannot know (#744)', function (Closure $failure, string $expected): void {
+    [$account, $order, $fake] = stripeAdapterTestSetup();
+
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => SettlementAccount::PROVIDER_STRIPE,
+        'settlement_account_id' => $account->id,
+        'external_id' => 'cs_test_settled',
+        'provider_transaction_id' => 'pi_test_789',
+        'amount' => '154.70',
+        'currency' => 'EUR',
+    ]);
+    $fake->refundFails = $failure();
+
+    expect(fn () => app(StripeSettlementAdapter::class)->refund($account->id, $order, '154.70', 'EUR'))->toThrow($expected);
+})->with([
+    'charge already refunded (400)' => [fn () => InvalidRequestException::factory('Charge already refunded.', 400), ProviderRefusedRefundException::class],
+    'rate limited (429)' => [fn () => InvalidRequestException::factory('Too many requests.', 429), ProviderRefusedRefundException::class],
+    'connection lost' => [fn () => ApiConnectionException::factory('Could not connect to Stripe.'), RefundOutcomeUnclearException::class],
+    'server error (500)' => [fn () => UnknownApiErrorException::factory('Something went wrong.', 500), RefundOutcomeUnclearException::class],
+    'bad gateway (502)' => [fn () => UnknownApiErrorException::factory('Bad gateway.', 502), RefundOutcomeUnclearException::class],
+    'same key still running (409)' => [fn () => IdempotencyException::factory('Keys for idempotent requests can only be used with the same parameters.', 409), RefundOutcomeUnclearException::class],
+    'no status at all' => [fn () => UnknownApiErrorException::factory('Odd.'), RefundOutcomeUnclearException::class],
+]);
 
 it('names which refund of the payment it sends, so a retry repeats the idempotency key and the next refund does not', function (): void {
     [$account, $order, $fake] = stripeAdapterTestSetup();

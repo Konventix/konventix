@@ -16,10 +16,12 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Exceptions\PaymentNoLongerUnappliedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundBlockedByCheckInException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\CheckedInAdmission;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Order;
@@ -42,7 +44,7 @@ use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Money\MoneyActor;
 use Konventix\Platform\Money\MoneyLimit;
 use Konventix\Platform\Money\MoneyMovement;
-use RuntimeException;
+use Konventix\Platform\Money\MoneyReservation;
 use Throwable;
 
 /**
@@ -225,7 +227,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         // happened finds no credit note — and before anything reads a
         // payment row.
         if ($order->isLegacy()) {
-            throw new RuntimeException("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); there is no payment at a provider to refund.");
+            throw OrderRefusedException::because("Order [{$order->id}] was settled outside this instance ({$order->legacy_source}); there is no payment at a provider to refund.");
         }
 
         $unapplied = $this->unappliedPayment($order);
@@ -297,16 +299,27 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         // the provider call and the record together, under the payment's own
         // lock (finding 6).
         if ($unapplied !== null) {
+            $providerAsked = false;
+
             try {
-                $refunded = $this->refundUnapplied($order, $unapplied, $amount);
-            } catch (ProviderRefusedRefundException|PaymentNoLongerUnappliedException $e) {
-                // The provider said no, or was never asked: nothing moved, the room goes back.
+                $refunded = $this->refundUnapplied($order, $unapplied, $amount, $providerAsked);
+            } catch (ProviderRefusedRefundException|OrderRefusedException $e) {
+                // The provider said no, or was never asked (`PaymentNoLongerUnappliedException`
+                // is an `OrderRefusedException`): nothing moved, the room goes back.
                 $reservation->release();
 
                 throw $e;
+            } catch (RefundOutcomeUnclearException $e) {
+                // The provider did not answer: the reservation stays (#744).
+                throw $e;
+            } catch (Throwable $e) {
+                // After the provider was asked (the transaction failed to commit): money may have moved.
+                // Before it (a lock that timed out): an ordinary failure, nothing moved, the reservation stays
+                // as it always did for an unknown failure.
+                throw $providerAsked ? $this->moneyMayHaveMoved($e, $order) : $e;
             }
 
-            $reservation->confirm();
+            $this->confirmAfterMoney($reservation, $order);
 
             $this->recordAudit(
                 order: $refunded,
@@ -325,9 +338,15 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         // if the provider refuses the refund, no domain record or credit note
         // may exist claiming the money moved. Nothing has been written yet at
         // this point, so a refusal leaves the order exactly as it was.
+        //
+        // Only a *refusal* gives the room back (#744). `RefundOutcomeUnclearException`
+        // (the provider did not answer; the refund may have been carried out)
+        // is deliberately not caught: the reservation stays, and a retry of the
+        // same refund finds it and is refused as unclear instead of paying twice.
         try {
             [$payment, $providerReference] = $this->refundThroughProvider($order, $amount);
-        } catch (ProviderRefusedRefundException $e) {
+        } catch (ProviderRefusedRefundException|OrderRefusedException $e) {
+            // A refusal, or a guard of the adapter before it asked (no refundable payment): nothing moved.
             $reservation->release();
 
             throw $e;
@@ -335,7 +354,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
 
         // The money has gone (or may have: any other failure keeps its
         // reservation, because the limit counts what might have moved).
-        $reservation->confirm();
+        $this->confirmAfterMoney($reservation, $order);
 
         // Everything after the money is the refund's domain leg, shared with
         // the reversal path (ADR-0057 point 1): a refund the operator made in
@@ -379,6 +398,12 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
             // still say the release needs looking at.
             $relayFailure = $e;
             $refunded = $order->refresh();
+        } catch (Throwable $e) {
+            // The provider has been asked and the books failed (a database
+            // error, a credit note that no longer fits). Whatever the cause,
+            // the money may have moved and nothing says so: the caller must
+            // not read this as "nothing happened" (#744).
+            throw $this->moneyMayHaveMoved($e, $order);
         }
 
         // D-REG-15's unit refund is not an order refund and leaves the order
@@ -386,15 +411,19 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         // `commerce.order.units-refunded` for it instead, with the units, the
         // reduction and the net/tax split this entry has no columns for.
         if ($reductionKey === null) {
-            $this->recordAudit(
-                order: $refunded,
-                reasonCode: $reasonCode,
-                reasonNote: $reasonNote,
-                amount: $amount,
-                unapplied: false,
-                announcementFailed: $relayFailure !== null,
-                actorUserId: $actorUserId,
-            );
+            try {
+                $this->recordAudit(
+                    order: $refunded,
+                    reasonCode: $reasonCode,
+                    reasonNote: $reasonNote,
+                    amount: $amount,
+                    unapplied: false,
+                    announcementFailed: $relayFailure !== null,
+                    actorUserId: $actorUserId,
+                );
+            } catch (Throwable $e) {
+                throw $this->moneyMayHaveMoved($e, $order);
+            }
         }
 
         if ($relayFailure !== null) {
@@ -402,6 +431,36 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         }
 
         return $refunded;
+    }
+
+    private function confirmAfterMoney(MoneyReservation $reservation, Order $order): void
+    {
+        try {
+            $reservation->confirm();
+        } catch (Throwable $e) {
+            throw $this->moneyMayHaveMoved($e, $order);
+        }
+    }
+
+    /**
+     * What a caller is told when something fails after the provider was asked
+     * (#744): never the cause. The cause (SQL text, a stack) goes to the log
+     * with the order, and the exception carries it only as `getPrevious()`.
+     */
+    private function moneyMayHaveMoved(Throwable $e, Order $order): RefundOutcomeUnclearException
+    {
+        if ($e instanceof RefundOutcomeUnclearException) {
+            return $e;
+        }
+
+        Log::error('A refund was sent to the provider but could not be recorded; the money may have moved (#744).', [
+            'order_id' => $order->id,
+            'brand_id' => $order->brand_id,
+            'exception' => $e::class,
+            'reason' => $e->getMessage(),
+        ]);
+
+        return RefundOutcomeUnclearException::notRecorded($e);
     }
 
     /**
@@ -421,12 +480,26 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
     {
         $gross = $amount ?? (string) $order->total_gross;
 
+        // The same refund written differently is one refund (#744): [A:1, B:1]
+        // and [B:1, A:1], or [A:1, A:1] and [A:2], must find the same key, or
+        // a second provider call starts while the first waits. Merged by line
+        // and sorted before hashing. (`ApiTokenMoneyLimit` also refuses any
+        // non-repeatable movement beside an unresolved one on the same order,
+        // which covers the forms a key cannot, e.g. a whole-order refund.)
+        $picked = [];
+
+        foreach ($creditLines ?? [] as $line) {
+            $picked[$line->orderLineId] = ($picked[$line->orderLineId] ?? 0) + $line->quantity;
+        }
+
+        ksort($picked, SORT_STRING);
+
         $key = $reductionKey !== null
             ? 'red:'.$reductionKey
             : 'ref:'.sha1(implode('|', [
                 $order->getKey(),
                 $gross,
-                json_encode(array_map(fn (CreditNoteLineSelectionData $line): array => [$line->orderLineId, $line->quantity], $creditLines ?? [])),
+                json_encode(array_map(fn (int|string $id, int $quantity): array => [(string) $id, $quantity], array_keys($picked), array_values($picked))),
                 CreditNote::withoutBrandScope()->where('order_id', $order->getKey())->count(),
                 PaymentReversal::withoutBrandScope()->where('order_id', $order->getKey())->count(),
                 $unapplied ? 'unapplied' : 'paid',
@@ -584,14 +657,24 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
             ->latest('received_at')
             ->first();
 
-        $reference = $this->registry
-            ->forProvider($payment->provider ?? SettlementAccount::PROVIDER_MANUAL)
-            ->refund(
+        $provider = $payment->provider ?? SettlementAccount::PROVIDER_MANUAL;
+        $adapter = $this->registry->forProvider($provider);
+
+        try {
+            $reference = $adapter->refund(
                 accountId: $payment->settlement_account_id ?? SettlementAccount::PROVIDER_MANUAL,
                 order: $order,
                 amount: $amount ?? (string) $order->total_gross,
                 currency: $order->currency,
             );
+        } catch (ProviderRefusedRefundException|RefundOutcomeUnclearException|OrderRefusedException $e) {
+            throw $e;
+        } catch (Throwable $e) {
+            // An adapter that fails in a way it did not translate (a stray
+            // transport exception, an error in its own mapping) has been asked
+            // to move money: unknown, never "nothing happened" (#744).
+            throw RefundOutcomeUnclearException::providerSilent($provider, $e);
+        }
 
         return [$payment, $reference];
     }
@@ -617,7 +700,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
             return;
         }
 
-        throw new RuntimeException(sprintf(
+        throw OrderRefusedException::because(sprintf(
             'Order [%s] is %s and holds no unapplied payment; only a paid order, or one with money that was never applied, can be refunded.',
             $order->id,
             $order->status->value,
@@ -659,9 +742,9 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
      * provider's reference: that is an operator's cue, and the only one
      * there can be.
      */
-    private function refundUnapplied(Order $order, Payment $unapplied, ?string $amount): Order
+    private function refundUnapplied(Order $order, Payment $unapplied, ?string $amount, bool &$providerAsked): Order
     {
-        return DB::transaction(function () use ($order, $unapplied, $amount): Order {
+        return DB::transaction(function () use ($order, $unapplied, $amount, &$providerAsked): Order {
             // Order first, then payment (`LocksMoneyRowsInOneOrder`, review
             // NEW-5): this path writes a reversal row too, and the webhook
             // reaches the same three rows from the other side.
@@ -676,16 +759,15 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
                 ));
             }
 
-            $providerReference = null;
+            // The provider call alone: a refusal, an unclear outcome or a
+            // domain refusal leaves it as it is, and the rollback is the whole
+            // correction (an unclear one keeps the caller's reservation, #744).
+            $providerAsked = true;
+
+            [, $providerReference] = $this->refundThroughProvider($order, $amount);
 
             try {
-                [, $providerReference] = $this->refundThroughProvider($order, $amount);
-
                 return $this->recordUnappliedRefund($order, $locked, $providerReference, $amount);
-            } catch (ProviderRefusedRefundException $e) {
-                // Nothing moved: the provider refused before touching the
-                // money, and the rollback below is the whole correction.
-                throw $e;
             } catch (Throwable $e) {
                 Log::error('An unapplied refund left the provider but was not recorded; the payment stays on the unapplied list (#6).', [
                     'order_id' => $order->id,
@@ -695,7 +777,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
                     'reason' => $e->getMessage(),
                 ]);
 
-                throw $e;
+                throw RefundOutcomeUnclearException::notRecorded($e);
             }
         });
     }

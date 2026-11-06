@@ -12,6 +12,8 @@ use Konventix\Commerce\Enums\CartLineKind;
 use Konventix\Commerce\Enums\CartStatus;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Cart;
 use Konventix\Commerce\Models\CartLine;
 use Konventix\Commerce\Models\Order;
@@ -20,7 +22,6 @@ use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use RuntimeException;
 
 /**
  * The operator gives up an unpaid, person-settled order (#442): a bank
@@ -109,7 +110,7 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
             $this->guard($locked);
 
             if ($stillEligible !== null && ! $stillEligible($locked)) {
-                throw new RuntimeException(__('The order is no longer overdue or no longer waiting for payment.'));
+                throw OrderRefusedException::because(__('The order is no longer overdue or no longer waiting for payment.'));
             }
 
             $creditNote = $this->creditNoteForCancelled($locked, $this->issueCreditNote);
@@ -131,6 +132,15 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
                     ->get()
                 : [];
 
+            // Audited (#744): cancelling voids the receivable, releases coupon uses and lapses
+            // registrations, and a token can do it. After the commit (`AfterCommit`), so a rolled-back
+            // or dry-run cancellation leaves no entry; the entry names the token or the person.
+            CommerceActionRecorded::dispatch('commerce.order.cancelled-unpaid', (string) $locked->getKey(), (string) $locked->brand_id, [
+                'reason' => self::REASON_CANCELLED_UNPAID,
+                'credit_note_issued' => $creditNote !== null,
+                'lines' => count($lines),
+            ]);
+
             $events = $this->cancellationEventsFor($locked, self::REASON_CANCELLED_UNPAID, $cancelledByUserId, $creditNote, $lines);
 
             $order->setRawAttributes($locked->getAttributes());
@@ -149,15 +159,15 @@ final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
     private function guard(Order $order): void
     {
         if ($order->isLegacy()) {
-            throw new RuntimeException(__('The order was settled outside this instance (:source); it cannot be cancelled here.', ['source' => (string) $order->legacy_source]));
+            throw OrderRefusedException::because(__('The order was settled outside this instance (:source); it cannot be cancelled here.', ['source' => (string) $order->legacy_source]));
         }
 
         if ($order->status !== OrderStatus::Pending) {
-            throw new RuntimeException(__('The order is :status; only a pending order can be cancelled as unpaid.', ['status' => $order->status->value]));
+            throw OrderRefusedException::because(__('The order is :status; only a pending order can be cancelled as unpaid.', ['status' => $order->status->value]));
         }
 
         if ($order->pendingPersonSettledPayment() === null) {
-            throw new RuntimeException(__('The order is not waiting for a bank transfer or an on-site payment; a hosted checkout lapses by itself.'));
+            throw OrderRefusedException::because(__('The order is not waiting for a bank transfer or an on-site payment; a hosted checkout lapses by itself.'));
         }
     }
 

@@ -12,6 +12,7 @@ use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
@@ -102,13 +103,20 @@ final class UnzerAdapterTestFakeApi implements UnzerApi
 
     public bool $refuseRefund = false;
 
+    /** The refusal is a curl error or an empty answer: no Unzer error code (#744). */
+    public bool $transportFailure = false;
+
     public function refundPayment(string $paymentId, float $amount, string $privateKey): string
     {
         if ($this->refuseRefund) {
-            throw new UnzerApiException(
-                merchantMessage: 'The charge has already been cancelled in full.',
-                clientMessage: 'Your payment could not be cancelled.',
-            );
+            // What Unzer's answer carries: its error code. A transport failure has none (#744).
+            throw $this->transportFailure
+                ? new UnzerApiException('Timeout: The Payment API seems to be not available at the moment!')
+                : new UnzerApiException(
+                    merchantMessage: 'The charge has already been cancelled in full.',
+                    clientMessage: 'Your payment could not be cancelled.',
+                    code: 'API.340.100.007',
+                );
         }
 
         $this->refunds[] = ['paymentId' => $paymentId, 'amount' => $amount, 'privateKey' => $privateKey];
@@ -287,6 +295,31 @@ it('translates a refusal from the Unzer SDK into a provider refusal (#236)', fun
 
     expect(fn () => app(UnzerSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
         ->toThrow(ProviderRefusedRefundException::class, 'already been cancelled in full');
+});
+
+/**
+ * #744: the SDK raises `UnzerApiException` for a timeout or an empty answer too.
+ * Those carry no Unzer error code, and the cancellation may have been carried
+ * out before the answer was lost: not a refusal.
+ */
+it('does not call a lost Unzer answer a refusal (#744)', function (): void {
+    [$account, $order, $fake] = unzerAdapterTestSetup();
+
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => SettlementAccount::PROVIDER_UNZER,
+        'settlement_account_id' => $account->id,
+        'external_id' => 'ppg_fake_1',
+        'provider_transaction_id' => 's-pay-9',
+        'amount' => '119.00',
+        'currency' => 'EUR',
+    ]);
+
+    $fake->refuseRefund = true;
+    $fake->transportFailure = true;
+
+    expect(fn () => app(UnzerSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
+        ->toThrow(RefundOutcomeUnclearException::class);
 });
 
 /**

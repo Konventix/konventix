@@ -16,6 +16,8 @@ use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReversalRecorded;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Events\StockExhausted;
+use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
@@ -52,6 +54,9 @@ use Konventix\Registration\Events\RegistrationQuantityReduced;
  */
 final class CommerceChainsRefusingAdapter implements SettlementAdapter
 {
+    /** 'refused': the provider says no; 'silent': the answer is lost and the refund may have happened (#744). */
+    public static string $mode = 'refused';
+
     public function markOrderPaid(string $accountId, Order $order, string $amountPaid, string $currency, string $settlementMethod): Order
     {
         return $order;
@@ -59,7 +64,9 @@ final class CommerceChainsRefusingAdapter implements SettlementAdapter
 
     public function refund(string $accountId, Order $order, string $amount, string $currency): ?string
     {
-        throw new RuntimeException('provider refused the refund');
+        throw self::$mode === 'silent'
+            ? RefundOutcomeUnclearException::providerSilent('chain-refuse', new RuntimeException('cURL error 28'))
+            : ProviderRefusedRefundException::refused('chain-refuse', 'provider refused the refund');
     }
 }
 
@@ -271,7 +278,8 @@ it('raises payment-unapplied once per payment', function (): void {
         ->and(commerceNoticeRecipients())->toBe([$admin]);
 });
 
-it('raises unit-refund-failed once per reduction when the refund of the removed units fails', function (): void {
+it('raises unit-refund-failed once per reduction when the refund of the removed units fails', function (string $mode, string $titleStart, string $adviceContains): void {
+    CommerceChainsRefusingAdapter::$mode = $mode;
     $brand = $this->withBrand();
     [$admin, $manager] = commerceChainsPeople($brand->id);
     Queue::fake()->except(CallQueuedListener::class);
@@ -341,8 +349,17 @@ it('raises unit-refund-failed once per reduction when the refund of the removed 
         ->and($notice->subject_id)->toBe($order->id)
         ->and($notice->dedupe_key)->toBe('unit-refund-failed:'.$reductionId)
         ->and(commerceNoticeRecipients())->toBe([$admin])
-        ->and(commerceNoticeRecipients())->not->toContain($manager);
-});
+        ->and(commerceNoticeRecipients())->not->toContain($manager)
+        // An unknown outcome (#744) says the opposite of a refusal: look in the dashboard before sending anything.
+        ->and($notice->payload['title'])->toStartWith($titleStart)
+        ->and($notice->payload['detail'])->toContain($adviceContains);
+
+    // Never retried into a second refund: one attempt, however the supervisor is set.
+    expect((new ReflectionProperty(RefundUnitsOnRegistrationQuantityReduced::class, 'tries'))->getDefaultValue())->toBe(1);
+})->with([
+    'the provider refused' => ['refused', 'Erstattung offen', 'das Geld muss im Dashboard des Anbieters zurückgeschickt werden'],
+    'the provider did not answer' => ['silent', 'Erstattung unklar', 'nichts erneut schicken'],
+]);
 
 it('raises legacy-payment-reversal once per provider notification, and again when the dispute is decided', function (): void {
     $brand = $this->withBrand();

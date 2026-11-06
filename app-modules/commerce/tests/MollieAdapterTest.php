@@ -13,6 +13,7 @@ use Konventix\Commerce\Events\PaymentAttemptAbandoned;
 use Konventix\Commerce\Events\PaymentFailed;
 use Konventix\Commerce\Events\PaymentReversed;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
@@ -21,17 +22,33 @@ use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MolliePaymentSnapshot;
 use Konventix\Commerce\Settlement\Mollie\MollieSettlementAdapter;
 use Mollie\Api\Exceptions\MollieException;
+use Mollie\Api\Fake\MockMollieClient;
+use Mollie\Api\Fake\MockResponse;
+use Mollie\Api\Http\Requests\CreatePaymentRefundRequest;
 
 /**
  * Mollie adapter + fetch-back webhook (ADR-0039) against a fake of the
  * `MollieApi` seam — no SDK call leaves the process.
  */
 /**
- * `MollieException` is abstract and `ApiException` needs a whole PSR response
- * to build — this is the smallest concrete member of the hierarchy the
- * adapter is asked to translate (#236 fix round 1).
+ * The exceptions the SDK really throws, built the way the SDK builds them: a
+ * mocked answer (or none) run through the real client. `ApiException` needs a
+ * whole PSR response to construct by hand (#236 fix round 1, #744).
  */
-final class MollieAdapterTestRefusal extends MollieException {}
+function mollieAdapterTestSdkFailure(int $status): MollieException
+{
+    $client = new MockMollieClient([
+        CreatePaymentRefundRequest::class => MockResponse::error($status, 'Error', 'The payment is already fully refunded.'),
+    ]);
+
+    try {
+        $client->paymentRefunds->createForId('tr_fake_1', ['amount' => ['currency' => 'EUR', 'value' => '119.00']]);
+    } catch (MollieException $e) {
+        return $e;
+    }
+
+    throw new LogicException("The mocked {$status} did not raise.");
+}
 
 final class MollieAdapterTestFakeApi implements MollieApi
 {
@@ -83,12 +100,13 @@ final class MollieAdapterTestFakeApi implements MollieApi
         );
     }
 
-    public bool $refuseRefund = false;
+    /** What the SDK raises for the refund call, if anything. */
+    public ?MollieException $refundFails = null;
 
     public function refundPayment(string $paymentId, array $params, string $apiKey): string
     {
-        if ($this->refuseRefund) {
-            throw new MollieAdapterTestRefusal('The payment is already fully refunded.');
+        if ($this->refundFails !== null) {
+            throw $this->refundFails;
         }
 
         $this->refunds[] = ['paymentId' => $paymentId, 'params' => $params, 'apiKey' => $apiKey];
@@ -259,7 +277,48 @@ it('refunds through the brand key against the settled Mollie payment', function 
  */
 it('translates a refusal from the Mollie SDK into a provider refusal (#236)', function (): void {
     [$account, $order, $fake] = mollieAdapterTestSetup();
+    mollieAdapterTestSucceededPayment($account, $order);
 
+    $fake->refundFails = mollieAdapterTestSdkFailure(422);
+
+    expect(fn () => app(MollieSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
+        ->toThrow(ProviderRefusedRefundException::class, 'already fully refunded');
+});
+
+/**
+ * #744: only an answer that rejects the refund is a refusal. A timeout, a lost
+ * connection or a server error may have come after Mollie carried the refund
+ * out, and calling it a refusal gave the token's room back and let the retry
+ * pay twice (Mollie stamps a new idempotency key per request).
+ */
+it('does not call a Mollie answer that is lost or a server error a refusal (#744)', function (int $status): void {
+    [$account, $order, $fake] = mollieAdapterTestSetup();
+    mollieAdapterTestSucceededPayment($account, $order);
+
+    $fake->refundFails = mollieAdapterTestSdkFailure($status);
+
+    expect(fn () => app(MollieSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
+        ->toThrow(RefundOutcomeUnclearException::class);
+})->with([
+    '408 request timeout' => 408,
+    '500 server error' => 500,
+    '502 bad gateway' => 502,
+    '503 service unavailable' => 503,
+    '504 gateway timeout' => 504,
+]);
+
+it('still calls a Mollie 4xx answer a refusal (#744)', function (int $status): void {
+    [$account, $order, $fake] = mollieAdapterTestSetup();
+    mollieAdapterTestSucceededPayment($account, $order);
+
+    $fake->refundFails = mollieAdapterTestSdkFailure($status);
+
+    expect(fn () => app(MollieSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
+        ->toThrow(ProviderRefusedRefundException::class);
+})->with([401, 403, 404, 422, 429]);
+
+function mollieAdapterTestSucceededPayment(SettlementAccount $account, Order $order): void
+{
     Payment::factory()->succeeded()->create([
         'order_id' => $order->id,
         'provider' => SettlementAccount::PROVIDER_MOLLIE,
@@ -269,12 +328,7 @@ it('translates a refusal from the Mollie SDK into a provider refusal (#236)', fu
         'amount' => '119.00',
         'currency' => 'EUR',
     ]);
-
-    $fake->refuseRefund = true;
-
-    expect(fn () => app(MollieSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
-        ->toThrow(ProviderRefusedRefundException::class, 'already fully refunded');
-});
+}
 
 /**
  * The reversal half of the same fetch-back (ADR-0057 point 7): the

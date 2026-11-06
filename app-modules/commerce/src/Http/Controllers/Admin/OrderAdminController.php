@@ -34,8 +34,10 @@ use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Enums\ReversalKind;
 use Konventix\Commerce\Enums\ReversalStatus;
 use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
@@ -783,7 +785,19 @@ class OrderAdminController
             report($e);
 
             $announcementFailed = true;
-        } catch (RuntimeException $e) {
+        } catch (RefundOutcomeUnclearException $e) {
+            // The provider did not answer, or the books failed after it did: the refund may have gone through
+            // (#744). Not a validation error (the input was fine, and the form would invite another press) and
+            // no cause text (SQL, a provider's wording): a plain sentence that says what to do. The Action
+            // logged the cause; the reservation of a token stays, a person is not limited.
+            report($e);
+
+            Inertia::flash('toast', ['type' => 'error', 'message' => __('The payment provider did not answer, or the refund could not be recorded. The refund may have gone through. Check the payment in the provider\'s dashboard before you try again, so the money is not sent twice.')]);
+
+            return back();
+        } catch (OrderRefusedException $e) {
+            // The Action's own refusals (a check-in, an unpaid order, a bad selection): nothing moved. Any
+            // other failure takes the ordinary error page instead of passing off as bad input.
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 

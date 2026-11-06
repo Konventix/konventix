@@ -15,6 +15,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CommerceActionRecorded;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
@@ -83,7 +84,7 @@ final class AddBillingAddressToOrder implements AuthorizesRows, AuthorizingActio
             $locked = Order::withoutBrandScope()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->isLegacy()) {
-                throw new RuntimeException("Order [{$locked->id}] was settled outside this instance ({$locked->legacy_source}); no invoice may be issued for it, so there is no billing address to add.");
+                throw OrderRefusedException::because("Order [{$locked->id}] was settled outside this instance ({$locked->legacy_source}); no invoice may be issued for it, so there is no billing address to add.");
             }
 
             if (Invoice::withoutBrandScope()->where('order_id', $locked->id)->exists()) {

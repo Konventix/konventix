@@ -5,7 +5,7 @@ declare(strict_types=1);
 use GuzzleHttp\Client;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\OrderStatus;
-use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -174,7 +174,7 @@ it('sends every Stripe write under an idempotency key, the same one for a repeat
         ->toBe(SdkStripeApi::refundIdempotencyKey($refund('0')));
 });
 
-it('turns a Stripe timeout into a refused refund for the operator, not a 500', function (): void {
+it('turns a Stripe timeout into an unknown refund outcome for the operator, not a refusal and not a 500', function (): void {
     config()->set('commerce.psp_timeouts', ['connect' => 1, 'total' => 1, 'retries' => 0]);
     [$server, $endpoint] = pspClientTimeoutTestSilentServer();
 
@@ -204,7 +204,8 @@ it('turns a Stripe timeout into a refused refund for the operator, not a 500', f
     $started = microtime(true);
 
     expect(fn () => $adapter->refund($account->id, $order, '10.00', 'EUR'))
-        ->toThrow(ProviderRefusedRefundException::class)
+        // A request that timed out may have arrived: not a refusal (#744).
+        ->toThrow(RefundOutcomeUnclearException::class)
         // The expiry sweep reads the same failure as "could not ask" (#231).
         ->and($adapter->hostedPaymentState($payment))->toBe(HostedPaymentState::Unreachable)
         ->and(microtime(true) - $started)->toBeLessThan(5.0);
@@ -235,7 +236,7 @@ it('builds the Mollie client with 5 s to connect, 15 s in total and one retry', 
         ->and(pspClientTimeoutTestProperty($client, 'retryStrategy')->maxRetries())->toBe(1);
 });
 
-it('throws a Mollie exception on a timeout, which the refund already turns into a sentence', function (): void {
+it('throws a Mollie exception on a timeout, which the refund reads as an unknown outcome, not a refusal (#744)', function (): void {
     config()->set('commerce.psp_timeouts', ['connect' => 1, 'total' => 1, 'retries' => 0]);
     [$server, $endpoint] = pspClientTimeoutTestSilentServer();
 
@@ -264,7 +265,7 @@ it('builds the Unzer client with 5 s to connect and 15 s in total', function ():
         ->and($adapter->totalSeconds)->toBe(15);
 });
 
-it('throws the Unzer SDK exception on a timeout, which the refund already turns into a sentence', function (): void {
+it('throws the Unzer SDK exception on a timeout, which the refund reads as an unknown outcome, not a refusal (#744)', function (): void {
     [$server, $endpoint] = pspClientTimeoutTestSilentServer();
 
     $adapter = new TimeBoundCurlAdapter(connectSeconds: 1, totalSeconds: 1);

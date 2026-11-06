@@ -13,6 +13,7 @@ use Konventix\Commerce\Enums\PaymentMethod;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Events\CommerceActionRecorded;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -25,7 +26,6 @@ use Konventix\Platform\Authorization\ChecksMoneyLimit;
 use Konventix\Platform\Money\MoneyActor;
 use Konventix\Platform\Money\MoneyLimit;
 use Konventix\Platform\Money\MoneyMovement;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -106,11 +106,11 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction, ChecksMone
         // too — but as "not pending", and the operator should read the real
         // reason: the money was taken by Eventula.
         if ($order->isLegacy()) {
-            throw new RuntimeException(__('The order was settled outside this instance (:source); nothing can be booked against it.', ['source' => (string) $order->legacy_source]));
+            throw OrderRefusedException::because(__('The order was settled outside this instance (:source); nothing can be booked against it.', ['source' => (string) $order->legacy_source]));
         }
 
         if ($receivedAt->greaterThan(now()->addMinute())) {
-            throw new RuntimeException(__('The money cannot have been received in the future.'));
+            throw OrderRefusedException::because(__('The money cannot have been received in the future.'));
         }
 
         $reference = $this->blankToNull($reference);
@@ -122,7 +122,7 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction, ChecksMone
         $refusal = $this->refusal($fresh, $amount, $recordForCancelled);
 
         if ($refusal !== null) {
-            throw new RuntimeException($refusal);
+            throw $refusal;
         }
 
         $reservation = $this->moneyLimit->reserve($this->movement($fresh, $reference));
@@ -135,7 +135,7 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction, ChecksMone
                 $refusal = $this->refusal($locked, $amount, $recordForCancelled);
 
                 if ($refusal !== null) {
-                    throw new RuntimeException($refusal);
+                    throw $refusal;
                 }
 
                 // ADR-0057 point 3 and 9: a cancelled (or abandoned) order only records the money.
@@ -148,7 +148,7 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction, ChecksMone
                 // identical one after the window: a payer who really sent the
                 // same transfer twice (#449).
                 if ($calledOff && $this->alreadyRecorded($locked, $reference)) {
-                    throw new RuntimeException(__('A payment with the same amount and reference was already recorded for this order.'));
+                    throw OrderRefusedException::because(__('A payment with the same amount and reference was already recorded for this order.'));
                 }
 
                 // A cancelled order's deferred rows were expired by the
@@ -216,24 +216,24 @@ final class BookPayment implements AuthorizesRows, AuthorizingAction, ChecksMone
      * not take cash for an order that no longer yields them: it asks for the
      * refusal.
      */
-    private function refusal(Order $order, string $amount, bool $recordForCancelled): ?string
+    private function refusal(Order $order, string $amount, bool $recordForCancelled): ?OrderRefusedException
     {
         $calledOff = $order->status->isCalledOff();
 
         if ($calledOff && ! $recordForCancelled) {
-            return __('The order was cancelled in the meantime. Do not take the money.');
+            return OrderRefusedException::because(__('The order was cancelled in the meantime. Do not take the money.'));
         }
 
         if (! $calledOff && ! in_array($order->status, [OrderStatus::Pending, OrderStatus::PaymentReversed], true)) {
-            return $order->status === OrderStatus::Paid
+            return OrderRefusedException::because($order->status === OrderStatus::Paid
                 ? __('The order is already paid. Do not take the money again.')
-                : __('The order is :status; a payment cannot be booked against it.', ['status' => $order->status->value]);
+                : __('The order is :status; a payment cannot be booked against it.', ['status' => $order->status->value]));
         }
 
         // Until #35 builds partial payments on this Action, the booking
         // is the whole receivable. Decimal strings, never floats.
         if (! preg_match('/^\d{1,10}(\.\d{1,2})?$/', $amount) || ! is_numeric($amount) || bccomp($amount, (string) $order->total_gross, 2) !== 0) {
-            return __('The amount must equal the order total until partial payments exist.');
+            return OrderRefusedException::because(__('The amount must equal the order total until partial payments exist.'), 'amount');
         }
 
         return null;

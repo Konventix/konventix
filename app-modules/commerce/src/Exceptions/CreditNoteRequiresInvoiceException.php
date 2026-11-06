@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Exceptions;
 
-use RuntimeException;
-
 /**
  * Thrown when a credit note is requested for an order that was never invoiced.
  *
@@ -15,7 +13,7 @@ use RuntimeException;
  * such an order is legitimate — it is money moving without paperwork — and
  * `RefundOrder` handles it by not issuing a credit note at all.
  */
-final class CreditNoteRequiresInvoiceException extends RuntimeException
+final class CreditNoteRequiresInvoiceException extends OrderRefusedException
 {
     public static function forOrder(string $orderId): self
     {

@@ -11,8 +11,10 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Data\CommerceOrderStateData;
 use Konventix\Commerce\Data\RefundOrderData;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Queries\OrdersToRefundQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -22,7 +24,6 @@ use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Concerns\ResolvesApiActor;
 use Konventix\Platform\Money\MoneyLimitExceeded;
 use Konventix\Platform\Money\MoneyMovementUnclear;
-use RuntimeException;
 
 /**
  * The refund through the token API (#744, ADR-0037, #743): the console's
@@ -85,11 +86,19 @@ final class OrderRefundApiController
             // The refund is recorded and the money is on its way back; only the fan-out inside Konventix failed
             // (`RefundOrder` audited it with `announcement_failed`). Reported, and answered as the success it is.
             report($e);
+        } catch (RefundOutcomeUnclearException $e) {
+            // The provider may have refunded and the answer was lost, or the books failed after it answered. The
+            // money may have moved: a fixed 409, never the cause (the Action logged it), and no 422 for the
+            // idempotency store to keep. The ledger row stays `reserved`, so the same refund asked again is refused too.
+            report($e);
+
+            throw MoneyMovementUnclear::afterProviderWasAsked();
         } catch (MoneyLimitExceeded|MoneyMovementUnclear $e) {
             // The token's limit answers 403 and a repeated, unclear refund 409, each with its own code.
             throw $e;
-        } catch (RuntimeException $e) {
-            // The Action's refusals (a check-in, an unpaid order, a bad selection): nothing moved.
+        } catch (OrderRefusedException $e) {
+            // The Action's own refusals (a check-in, an unpaid order, a bad selection): nothing moved. Any other
+            // failure before the provider is not caught: the ordinary 500 path, with no raw text.
             throw ValidationException::withMessages(['order' => $e->getMessage()]);
         }
 

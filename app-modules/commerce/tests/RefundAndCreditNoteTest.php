@@ -28,6 +28,7 @@ use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Exceptions\CreditNoteExceedsInvoiceException;
 use Konventix\Commerce\Exceptions\CreditNoteLineSelectionException;
 use Konventix\Commerce\Exceptions\CreditNoteRequiresInvoiceException;
+use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
 use Konventix\Commerce\Exceptions\RefundBlockedByCheckInException;
 use Konventix\Commerce\Exceptions\RefundEventRelayFailedException;
 use Konventix\Commerce\Listeners\RefundUnitsOnRegistrationQuantityReduced;
@@ -76,7 +77,7 @@ final class RefundTestSpyAdapter implements SettlementAdapter
     public function refund(string $accountId, Order $order, string $amount, string $currency): ?string
     {
         if ($this->refuse) {
-            throw new RuntimeException('provider refused the refund');
+            throw ProviderRefusedRefundException::refused('spy', 'provider refused the refund');
         }
 
         $this->refunds[] = ['accountId' => $accountId, 'amount' => $amount, 'currency' => $currency];
@@ -1084,7 +1085,7 @@ it('aborts the refund entirely when the provider refuses it', function (): void 
     Event::fake([OrderRefunded::class]);
 
     expect(fn () => app(RefundOrder::class)->handle($order, reasonCode: 'customer-request'))
-        ->toThrow(RuntimeException::class, 'provider refused');
+        ->toThrow(ProviderRefusedRefundException::class, 'provider refused');
 
     // Never reached: the provider call comes before any domain write, so no
     // record can claim money moved that did not (#236 kept this order).

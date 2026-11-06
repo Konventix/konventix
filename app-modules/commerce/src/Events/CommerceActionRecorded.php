@@ -18,6 +18,7 @@ use Konventix\Platform\Authorization\AfterCommit;
  * `commerce.coupon.enabled`, `commerce.coupon.disabled`,
  * `commerce.coupon.archived`, `commerce.coupon-code.disabled`,
  * `commerce.order.payment-booked`, `commerce.order.billing-address-added`,
+ * `commerce.order.cancelled-unpaid`,
  * `commerce.waiting-room.settings-saved`, `commerce.brand-settings.saved` and
  * `commerce.bookkeeping.settings-saved`. The subject is the row (the
  * operator for bookkeeping settings); the context holds ids, state and

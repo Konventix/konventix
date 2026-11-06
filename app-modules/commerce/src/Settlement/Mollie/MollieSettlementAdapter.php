@@ -7,7 +7,9 @@ namespace Konventix\Commerce\Settlement\Mollie;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\SettlementAccount;
@@ -17,6 +19,8 @@ use Konventix\Commerce\Settlement\SettlementAdapter;
 use Konventix\Commerce\Settlement\SupersededAttempts;
 use LogicException;
 use Mollie\Api\Exceptions\ApiException as MollieApiException;
+use Mollie\Api\Exceptions\InvalidAuthenticationException;
+use Mollie\Api\Exceptions\MissingAuthenticationException;
 use Mollie\Api\Exceptions\MollieException;
 use RuntimeException;
 use Throwable;
@@ -147,7 +151,7 @@ final class MollieSettlementAdapter implements ProvidesHostedCheckout, Settlemen
         $account = SettlementAccount::withoutBrandScope()->find($accountId);
 
         if ($payment?->external_id === null || $account === null) {
-            throw new RuntimeException(sprintf(
+            throw OrderRefusedException::because(sprintf(
                 'Order [%s] has no refundable Mollie payment on account [%s].',
                 $order->id,
                 $accountId,
@@ -166,17 +170,45 @@ final class MollieSettlementAdapter implements ProvidesHostedCheckout, Settlemen
                 ],
             ], $this->apiKeyOf($account));
         } catch (MollieException $e) {
-            // The whole SDK hierarchy, not just `ApiException`: a connection
-            // failure is as unrecoverable for the operator as a refusal, and
-            // both must read as a sentence rather than a stack trace.
+            // **Only an answer that rejects the refund is a refusal (#744).**
+            // A refusal gives the token's money room back and invites a retry;
+            // a connection that broke, a timeout or a 5xx may have come after
+            // Mollie carried the refund out, and a retry would pay again
+            // (Mollie stamps a new idempotency key per request). Those are
+            // "outcome unknown" and keep the reservation.
+            //
+            // What the SDK throws: `ApiException` (and its 401/403/404/405/422/
+            // 429 subclasses) for an HTTP answer, whose status says which
+            // kind; `RequestTimeoutException`/`NetworkRequestException`
+            // (connection, DNS, timeout, a 408) and `ServerException` (503)
+            // for no usable answer. The two authentication exceptions are
+            // raised before anything is sent.
             // `getPlainMessage()` is Mollie's own text; `getMessage()` wraps
             // it in a timestamp, the documentation URL and the request body.
+            if (! self::rejectedByMollie($e)) {
+                throw RefundOutcomeUnclearException::providerSilent(SettlementAccount::PROVIDER_MOLLIE, $e);
+            }
+
             throw ProviderRefusedRefundException::refused(
                 SettlementAccount::PROVIDER_MOLLIE,
                 $e instanceof MollieApiException ? $e->getPlainMessage() : $e->getMessage(),
                 $e,
             );
         }
+    }
+
+    /**
+     * Mollie answered and said no (a 4xx), or the request never left (no or
+     * invalid credentials). Anything else — no answer, a 5xx, an answer the
+     * SDK could not read — leaves open whether the refund happened.
+     */
+    private static function rejectedByMollie(MollieException $e): bool
+    {
+        if ($e instanceof MollieApiException) {
+            return $e->getStatusCode() < 500;
+        }
+
+        return $e instanceof MissingAuthenticationException || $e instanceof InvalidAuthenticationException;
     }
 
     /**

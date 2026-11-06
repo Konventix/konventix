@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Exceptions;
 
-use RuntimeException;
-
 /**
  * Thrown when a refund is refused because the settled registration has at
  * least one checked-in admission (ADR-0037, D-COM-15 — the user's override of
@@ -18,7 +16,7 @@ use RuntimeException;
  *
  * Cancellation is deliberately **not** blocked — only the money flow.
  */
-final class RefundBlockedByCheckInException extends RuntimeException
+final class RefundBlockedByCheckInException extends OrderRefusedException
 {
     /**
      * The per-admission variant (D-REG-15): a partial refund of `$units`

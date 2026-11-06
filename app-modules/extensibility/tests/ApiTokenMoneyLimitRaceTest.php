@@ -48,9 +48,9 @@ afterEach(function (): void {
     RefreshDatabaseState::$migrated = false;
 });
 
-function moneyRaceMovement(ApiToken $token, int $cents, string $key): MoneyMovement
+function moneyRaceMovement(ApiToken $token, int $cents, string $key, string $subject = 'order-1'): MoneyMovement
 {
-    return new MoneyMovement(MoneyActor::token($token->id), $cents, 'EUR', 'commerce.refund', 'order', 'order-1', $key);
+    return new MoneyMovement(MoneyActor::token($token->id), $cents, 'EUR', 'commerce.refund', 'order', $subject, $key);
 }
 
 /** Reserves on the second connection and leaves its transaction open, holding the token row lock. */
@@ -66,18 +66,18 @@ function moneyRaceReserveInFlight(MoneyMovement $movement, string $main): void
     }
 }
 
-it('makes a second reservation for the last of the limit wait, and then refuses it (other key)', function (): void {
+it('makes a second reservation for the last of the limit wait, and then refuses it (other key, other order)', function (): void {
     $token = ApiToken::factory()->create(['money_limit_cents' => 10000]);
 
     moneyRaceReserveInFlight(moneyRaceMovement($token, 10000, 'a'), $this->moneyRaceMain);
 
     DB::statement("SET lock_timeout = '400ms'");
-    expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 10000, 'b')))->toThrow(QueryException::class);
+    expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 10000, 'b', 'order-2')))->toThrow(QueryException::class);
     DB::statement('SET lock_timeout = 0');
 
     DB::connection(MONEY_RACE_CONNECTION)->commit();
 
-    expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 10000, 'b')))->toThrow(MoneyLimitExceeded::class)
+    expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 10000, 'b', 'order-2')))->toThrow(MoneyLimitExceeded::class)
         ->and(ApiTokenMoneyMovement::query()->count())->toBe(1);
 });
 
@@ -94,5 +94,22 @@ it('makes a second reservation of the same key wait, and then refuses it as uncl
 
     // Plenty of limit is left: it is the key, not the limit, that stops it.
     expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 1000, 'same')))->toThrow(MoneyMovementUnclear::class)
+        ->and(ApiTokenMoneyMovement::query()->count())->toBe(1);
+});
+
+it('makes a second form of the same order wait for the first, and then refuses it as unclear although the limit has room (#744)', function (): void {
+    $token = ApiToken::factory()->create(['money_limit_cents' => 100000]);
+
+    // The first request holds the token lock with its reservation of order-1 uncommitted.
+    moneyRaceReserveInFlight(moneyRaceMovement($token, 1000, 'lines-a-b'), $this->moneyRaceMain);
+
+    // The same order written another way (another key): it cannot read an empty ledger past the lock.
+    DB::statement("SET lock_timeout = '400ms'");
+    expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 1000, 'lines-b-a')))->toThrow(QueryException::class);
+    DB::statement('SET lock_timeout = 0');
+
+    DB::connection(MONEY_RACE_CONNECTION)->commit();
+
+    expect(fn () => app(MoneyLimit::class)->reserve(moneyRaceMovement($token, 1000, 'lines-b-a')))->toThrow(MoneyMovementUnclear::class)
         ->and(ApiTokenMoneyMovement::query()->count())->toBe(1);
 });

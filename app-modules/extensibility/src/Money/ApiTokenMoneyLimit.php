@@ -40,6 +40,12 @@ use Konventix\Platform\Money\NoMoneyReservation;
  * and is refused. The lock is held for the check only, never across the
  * provider call.
  *
+ * **Why the subject check:** the key is a hash of how a refund is written, so
+ * the same refund written differently (or a whole-order refund beside a line
+ * refund) finds no row of its own. A non-repeatable movement is therefore also
+ * refused while the same token holds another unresolved `reserved` row on the
+ * same subject in the window (#744); a person looks at the order first.
+ *
  * **Why the key:** the ledger is unique per (token, key). A retry of the same
  * movement finds its row and is not charged again; a row the provider
  * definitely refused (released) is taken up again by the retry, and checked
@@ -94,7 +100,7 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             $existing = $token === null ? null : $this->existing($token->getKey(), $movement);
             $held = $existing !== null && $existing->status !== ApiTokenMoneyMovement::RELEASED;
 
-            if ($held && ! $movement->repeatable) {
+            if (($held || ($token !== null && $this->otherUnresolvedOnSubject((string) $token->getKey(), $movement))) && ! $movement->repeatable) {
                 throw new MoneyMovementUnclear;
             }
 
@@ -121,6 +127,14 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             // The same key again, not released, and not a movement that may legitimately come twice: it is in flight
             // or its outcome is unknown. It must not pass for free (two identical refunds would move twice, one charge).
             if ($counted && ! $movement->repeatable) {
+                return [null, $status, $token, true];
+            }
+
+            // The same money asked for in another form (lines in another order, a whole-order refund beside a line
+            // refund) has another key but is still the same order: while this token's earlier movement on the subject
+            // is unresolved, a movement that may not come twice waits for a person. Under the token lock, so two
+            // forms racing cannot both read an empty ledger.
+            if (! $movement->repeatable && $this->otherUnresolvedOnSubject((string) $token->getKey(), $movement)) {
                 return [null, $status, $token, true];
             }
 
@@ -190,6 +204,22 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             remainingCents: $limit > $used ? $limit - $used : 0,
             windowHours: self::WINDOW_HOURS,
         );
+    }
+
+    /**
+     * Another `reserved` row of this token on the same subject inside the window: a movement whose provider call is
+     * still running or whose outcome is unknown (a `confirmed` one is settled, a `released` one gave the room back).
+     */
+    private function otherUnresolvedOnSubject(string $tokenId, MoneyMovement $movement): bool
+    {
+        return ApiTokenMoneyMovement::query()
+            ->where('api_token_id', $tokenId)
+            ->where('subject_kind', $movement->subjectType)
+            ->where('subject_ref', $movement->subjectId)
+            ->where('status', ApiTokenMoneyMovement::RESERVED)
+            ->where('movement_key', '!=', $movement->key)
+            ->where('created_at', '>=', self::windowStart())
+            ->exists();
     }
 
     private function existing(string $tokenId, MoneyMovement $movement): ?ApiTokenMoneyMovement
