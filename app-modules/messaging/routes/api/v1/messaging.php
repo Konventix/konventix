@@ -24,9 +24,9 @@ use Konventix\Messaging\Http\Controllers\Api\MessageLogApiController;
 use Konventix\Messaging\Http\Controllers\Api\SuppressionApiController;
 
 Route::prefix('brands/{brand}')->group(function (): void {
-    Route::get('messages', [MessageLogApiController::class, 'index'])->name('api.v1.messaging.messages.index');
-    Route::get('messages/{message}', [MessageLogApiController::class, 'show'])->whereUlid('message')->name('api.v1.messaging.messages.show');
-    Route::get('suppressions', [SuppressionApiController::class, 'index'])->name('api.v1.messaging.suppressions.index');
+    Route::get('messages', [MessageLogApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.messaging.messages.index');
+    Route::get('messages/{message}', [MessageLogApiController::class, 'show'])->whereUlid('message')->defaults('personalData', true)->name('api.v1.messaging.messages.show');
+    Route::get('suppressions', [SuppressionApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.messaging.suppressions.index');
     Route::get('templates', [MailSetupApiController::class, 'templates'])->name('api.v1.messaging.templates.index');
     Route::get('mail-quota', [MailSetupApiController::class, 'quota'])->name('api.v1.messaging.mail-quota.show');
 });

@@ -142,6 +142,7 @@ use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
+use Konventix\Commerce\Settlement\Mollie\DryRunMollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\SdkMollieApi;
@@ -151,11 +152,13 @@ use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\PspTimeouts;
 use Konventix\Commerce\Settlement\SettlementAccountSnapshots;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
+use Konventix\Commerce\Settlement\Stripe\DryRunStripeApi;
 use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Stripe\StripeNotConfiguredException;
 use Konventix\Commerce\Settlement\Stripe\StripeSettlementAdapter;
+use Konventix\Commerce\Settlement\Unzer\DryRunUnzerApi;
 use Konventix\Commerce\Settlement\Unzer\SdkUnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerSettlementAdapter;
@@ -192,6 +195,7 @@ use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\PaymentMethodOptionData;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Features\BrandFeature;
 use Konventix\Platform\Features\BrandFeatureRegistry;
@@ -767,8 +771,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // Mollie and Unzer have no platform credential (ADR-0039): the
         // brand's own key travels with every call, so the bindings need no
         // config beyond the timeouts, which the container injects.
-        $this->app->bind(MollieApi::class, SdkMollieApi::class);
-        $this->app->bind(UnzerApi::class, SdkUnzerApi::class);
+        //
+        // While a request runs dry (#735) all three providers resolve to a
+        // refusing implementation: the one central stop for a refund or a
+        // checkout session, so no Action has to remember to check.
+        $dryRun = fn (): bool => $this->app->make(DryRunContext::class)->active();
+        $this->app->bind(MollieApi::class, fn () => $dryRun() ? new DryRunMollieApi : $this->app->make(SdkMollieApi::class));
+        $this->app->bind(UnzerApi::class, fn () => $dryRun() ? new DryRunUnzerApi : $this->app->make(SdkUnzerApi::class));
 
         // Scoped, not bound fresh per resolution: the console asks the same
         // question eight times to render one card and once more per
@@ -801,7 +810,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // names the missing half itself. What is left is the message, for
         // whoever meets this in a log, a failed job or a console command; the
         // typed class keeps that message findable (#194).
-        $this->app->bind(StripeApi::class, function (): StripeApi {
+        $this->app->bind(StripeApi::class, function () use ($dryRun): StripeApi {
+            if ($dryRun()) {
+                return new DryRunStripeApi;
+            }
+
             $secret = $this->app->make(StripeCredentials::class)->secret();
 
             if ($secret === null) {

@@ -21,6 +21,7 @@ use Konventix\Extensibility\Console\PruneMcpClientsCommand;
 use Konventix\Extensibility\Events\McpTokenIssued;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
+use Konventix\Extensibility\Http\Middleware\AuditPersonalDataRead;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
 use Konventix\Extensibility\Http\Middleware\AuthenticateMcpToken;
 use Konventix\Extensibility\Http\Middleware\DryRun;
@@ -94,6 +95,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
             ResolveConsoleScope::class,
             ResolveApiBrand::class,
             DryRun::class,
+            AuditPersonalDataRead::class,
             AddRateLimitHeaders::class,
             'throttle:api-token',
             IdempotencyKey::class,
@@ -197,6 +199,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
     protected function registerMcpTools(McpToolRegistry $tools): void
     {
         $tools->register(new McpToolSpec('whoami', 'extensibility', 'api.v1.me', 'Show who you are', 'Shows the person this client acts for and the roles and capabilities their calls are checked against', capabilities: []));
+        $tools->exempt('api.v1.openapi', 'The tool list is the description: every tool schema is generated from it, and the document (400 KB) exceeds a tool answer.');
     }
 
     protected function registerBindings(): void

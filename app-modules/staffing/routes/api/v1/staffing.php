@@ -37,8 +37,8 @@ Route::prefix('brands/{brand}/events/{event}/staffing')->group(function (): void
     Route::post('shifts/{shift}:publish', [ShiftApiController::class, 'publish'])->where('shift', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.publish');
     Route::post('shifts/{shift}:cancel', [ShiftApiController::class, 'cancel'])->where('shift', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.shifts.cancel');
 
-    Route::get('roster', [RosterApiController::class, 'index'])->name('api.v1.staffing.roster.index');
-    Route::get('members', [RosterApiController::class, 'members'])->name('api.v1.staffing.members.search');
+    Route::get('roster', [RosterApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.staffing.roster.index');
+    Route::get('members', [RosterApiController::class, 'members'])->defaults('personalData', true)->name('api.v1.staffing.members.search');
 
     Route::post('roles/{role}:assign', [AssignmentApiController::class, 'assign'])->where('role', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.roles.assign');
     Route::post('assignments/{assignment}:confirm', [AssignmentApiController::class, 'confirm'])->where('assignment', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.confirm');
@@ -46,7 +46,7 @@ Route::prefix('brands/{brand}/events/{event}/staffing')->group(function (): void
     Route::post('assignments/{assignment}:release', [AssignmentApiController::class, 'release'])->where('assignment', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.staffing.assignments.release');
 
     // The crew list (#661): read `staffing.view-roster`, write `staffing.manage-assignments`.
-    Route::get('crew', [CrewApiController::class, 'index'])->name('api.v1.staffing.crew.index');
+    Route::get('crew', [CrewApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.staffing.crew.index');
     Route::post('crew', [CrewApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.store');
     Route::delete('crew/{member}', [CrewApiController::class, 'destroy'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.destroy');
     Route::put('crew/{member}/teams/{team}', [CrewApiController::class, 'setFunction'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.teams.update');

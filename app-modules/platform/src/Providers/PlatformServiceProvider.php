@@ -56,6 +56,7 @@ use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\DashboardSelection;
 use Konventix\Platform\Dashboard\EventTimeline;
 use Konventix\Platform\Dashboard\NoEventTimeline;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
@@ -435,6 +436,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+        $this->app->scoped(DryRunContext::class);
         $this->app->scoped(ActingClient::class);
 
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
@@ -780,6 +782,8 @@ class PlatformServiceProvider extends ModuleServiceProvider
             new McpToolSpec('sync_roles', 'platform', 'api.v1.brands.roles.sync', 'Synchronise the roles of a brand', null, true, true),
             new McpToolSpec('set_static_page', 'platform', 'api.v1.brands.static-pages', 'Set a static page of a brand', null, true, true),
         );
+
+        $tools->exempt('api.v1.brands.media.store', 'A file upload is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); the sponsor logo journey is API-only.');
     }
 
     protected function registerNavigation(): void

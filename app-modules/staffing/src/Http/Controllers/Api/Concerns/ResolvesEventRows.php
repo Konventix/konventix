@@ -5,11 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Http\Controllers\Api\Concerns;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Konventix\Platform\Authorization\ActionDispatcher;
-use Konventix\Platform\Authorization\Actor;
-use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Http\Concerns\ResolvesApiActor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Staffing\Models\EventSummary;
@@ -29,6 +27,8 @@ use Konventix\Staffing\Roster\EventRows;
  */
 trait ResolvesEventRows
 {
+    use ResolvesApiActor;
+
     private function brand(Request $request): Brand
     {
         /** @var Brand $brand */
@@ -43,18 +43,6 @@ trait ResolvesEventRows
     private function summary(Request $request, ActionDispatcher $dispatcher, string $event): EventSummary
     {
         return (new EventRows($dispatcher))->event([(string) $this->brand($request)->getKey()], $event);
-    }
-
-    /**
-     * The user to record on an Action that names its lead (`assigned_by_user_id`,
-     * the audit entry), or null for a caller that is not a user: an API token
-     * is its own actor, and the audit trail names it from the ambient actor.
-     */
-    private function actorUserId(): ?string
-    {
-        $actor = Actor::fromPrincipal(Auth::user() ?? abort(401));
-
-        return $actor->type === ActorType::User ? $actor->id : null;
     }
 
     /**

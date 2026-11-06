@@ -17,6 +17,37 @@ final class McpToolRegistry
     /** @var array<string, McpToolSpec> */
     private array $tools = [];
 
+    /** @var array<string, string> route name => why it has no tool */
+    private array $exemptions = [];
+
+    /**
+     * Says why a `/v1` endpoint has no tool (#735): an API-only route (a file
+     * upload, money, a document too large for an answer). The owning module
+     * declares it next to its tools in `registerMcpTools()`, so parallel work
+     * on different modules never edits one shared list. `McpToolCoverageTest`
+     * fails for a `/v1` route that is neither a tool nor exempted here, and
+     * for an exemption without a reason or whose route is gone or has a tool.
+     */
+    public function exempt(string $route, string $reason): void
+    {
+        if (trim($reason) === '') {
+            throw new LogicException("The MCP exemption for [{$route}] needs a reason.");
+        }
+
+        $this->exemptions[$route] = $reason;
+    }
+
+    /**
+     * @return array<string, string> route name => reason, sorted
+     */
+    public function exemptions(): array
+    {
+        $exemptions = $this->exemptions;
+        ksort($exemptions, SORT_STRING);
+
+        return $exemptions;
+    }
+
     public function register(McpToolSpec ...$specs): void
     {
         foreach ($specs as $spec) {

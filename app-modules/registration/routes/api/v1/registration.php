@@ -17,7 +17,7 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::post('imports/events/{event}/registration-types', [RegistrationTypeController::class, 'import'])
         ->middleware('api-import')->defaults('dryRunSafe', true)->name('api.v1.imports.registration-types');
     Route::middleware('api-import')->group(function (): void {
-        Route::get('imports/registrations', [RegistrationImportController::class, 'index'])->name('api.v1.imports.registrations.index');
+        Route::get('imports/registrations', [RegistrationImportController::class, 'index'])->defaults('personalData', true)->name('api.v1.imports.registrations.index');
         Route::post('imports/registrations', [RegistrationImportController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.imports.registrations.store');
     });
 });

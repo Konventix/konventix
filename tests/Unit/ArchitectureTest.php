@@ -1375,6 +1375,8 @@ it('keeps SendMessage the single funnel to the wire: no direct Mail, Notificatio
         // Auth mails (verify/reset) sent through the identity AuthMailer
         // via the Notifiable trait; user-initiated, never part of an import.
         'app-modules/identity/src/Models/User.php',
+        // A dry run fakes the mailer and the notification channels at the wire (#735): it closes the door, it never opens it.
+        'app-modules/platform/src/DryRun/',
     ];
 
     $needles = [

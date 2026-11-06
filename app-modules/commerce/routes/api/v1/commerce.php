@@ -7,7 +7,7 @@ use Konventix\Commerce\Http\Controllers\Api\CouponApiController;
 use Konventix\Commerce\Http\Controllers\Api\OrderImportController;
 
 Route::prefix('brands/{brand}')->middleware('api-import')->group(function (): void {
-    Route::get('imports/orders', [OrderImportController::class, 'index'])->name('api.v1.imports.orders.index');
+    Route::get('imports/orders', [OrderImportController::class, 'index'])->defaults('personalData', true)->name('api.v1.imports.orders.index');
     Route::post('imports/orders', [OrderImportController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.imports.orders.store');
 });
 

@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Konventix\Platform\DryRun\DryRunBlocked;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -43,6 +44,8 @@ final class ProblemRenderer
 
         [$status, $code, $detail, $errors, $headers] = match (true) {
             $e instanceof ApiProblem => [$e->getStatusCode(), $e->problemCode, $e->getMessage(), $e->errors, $e->getHeaders()],
+            // A dry run that reached an effect it cannot simulate (#735).
+            $e instanceof DryRunBlocked => [409, 'dry_run_blocked', $e->getMessage(), [], []],
             // A coded refusal from a module that may not name ApiProblem: an HttpException carrying a public `problemCode`, as BatchRunner reads it.
             $e instanceof HttpExceptionInterface && property_exists($e, 'problemCode') && is_string($e->problemCode) => [$e->getStatusCode(), $e->problemCode, $e->getMessage(), [], $e->getHeaders()],
             $e instanceof AuthenticationException => [401, 'invalid_token', 'Missing, unknown, expired or revoked token.', [], ['WWW-Authenticate' => 'Bearer error="invalid_token"']],
