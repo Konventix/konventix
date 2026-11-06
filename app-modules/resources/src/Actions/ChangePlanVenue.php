@@ -13,6 +13,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\Permission;
+use Konventix\Resources\Events\ResourcesActionRecorded;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceEventVenue;
@@ -58,6 +59,8 @@ final class ChangePlanVenue implements AuthorizesRows, AuthorizingAction, DryRun
                 ->withTrashed()
                 ->where('plan_id', $plan->getKey())
                 ->update(['venue_id' => $venueId]);
+
+            ResourcesActionRecorded::dispatch('resources.plan-venue-changed', (string) $plan->getKey(), $plan->brand_id, ['event_id' => $plan->event_id, 'venue_id' => $venueId]);
 
             return $plan;
         });

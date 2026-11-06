@@ -19,6 +19,7 @@ use Konventix\Platform\Authorization\AfterSettlement;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
@@ -98,7 +99,7 @@ use Throwable;
  * `operator` mode, any system actor; the person the move is attributed to is
  * the actor.
  */
-final class MoveRowClaim implements AuthorizesRows, AuthorizingAction
+final class MoveRowClaim implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -120,7 +121,7 @@ final class MoveRowClaim implements AuthorizesRows, AuthorizingAction
 
     public static function capability(): BackedEnum
     {
-        return Capability::Authenticated;
+        return Capability::AuthenticatedOrToken;
     }
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
@@ -138,7 +139,13 @@ final class MoveRowClaim implements AuthorizesRows, AuthorizingAction
             return true;
         }
 
-        if ($actor->type !== ActorType::User || $actorUserId !== $actor->id) {
+        // An API token acts as an organiser only (D-RES-12): it is no registrant and has no
+        // user id to be attributed to. The brand is the token's own, fixed by `ResolveApiBrand`.
+        if ($actor->type === ActorType::ApiToken) {
+            return $actorType === self::ACTOR_OPERATOR && $actorUserId === null && $actor->can(Permission::BookOnBehalf);
+        }
+
+        if ($actorUserId !== $actor->id) {
             return false;
         }
 
@@ -310,7 +317,7 @@ final class MoveRowClaim implements AuthorizesRows, AuthorizingAction
             unpickedAdmissionIds: $unpicked,
         ));
 
-        if ($actorType === self::ACTOR_OPERATOR && $actorUserId !== null) {
+        if ($actorType === self::ACTOR_OPERATOR) {
             AfterCommit::dispatch(new SeatAssignedByOperator(
                 brandId: $locked->brand_id,
                 eventId: $locked->event_id,

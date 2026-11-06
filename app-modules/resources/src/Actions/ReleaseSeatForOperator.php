@@ -14,6 +14,7 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
@@ -34,7 +35,7 @@ use Konventix\Resources\Support\SeatRace;
  * the holder is unpicked and the row keeps every place. An unpicked seat of a
  * row is refused — the row is moved as a whole, never thinned.
  */
-final class ReleaseSeatForOperator implements AuthorizesRows, AuthorizingAction
+final class ReleaseSeatForOperator implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -66,7 +67,7 @@ final class ReleaseSeatForOperator implements AuthorizesRows, AuthorizingAction
     /**
      * @throws ValidationException keyed `placeIds`
      */
-    public function handle(ResourceBooking $booking, string $actorUserId): void
+    public function handle(ResourceBooking $booking, ?string $actorUserId): void
     {
         if ($booking->claim_id === null) {
             throw $this->refuse(__('This seat is no longer booked.'));

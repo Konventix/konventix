@@ -14,6 +14,7 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
@@ -38,7 +39,7 @@ use Konventix\Resources\Support\SeatRace;
  * (they move to a free seat of their row, `AssignPlaceToAdmission`).
  * Audited as `SeatAssignedByOperator` after the commit; nothing is mailed.
  */
-final class SwapRowSeats implements AuthorizesRows, AuthorizingAction
+final class SwapRowSeats implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -69,7 +70,7 @@ final class SwapRowSeats implements AuthorizesRows, AuthorizingAction
     /**
      * @throws ValidationException keyed `admissionIds`
      */
-    public function handle(ResourceClaim $claim, string $firstAdmissionId, string $secondAdmissionId, string $actorUserId): void
+    public function handle(ResourceClaim $claim, string $firstAdmissionId, string $secondAdmissionId, ?string $actorUserId): void
     {
         if ($firstAdmissionId === $secondAdmissionId) {
             throw $this->refuse(__('Choose two different tickets to swap.'));

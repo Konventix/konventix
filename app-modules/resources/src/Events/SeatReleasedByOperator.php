@@ -19,7 +19,7 @@ final readonly class SeatReleasedByOperator implements AuditableEvent
         public string $registrationId,
         public string $claimId,
         public string $ref,
-        public string $actorUserId,
+        public ?string $actorUserId,
     ) {}
 
     public function auditEntry(): AuditEntry

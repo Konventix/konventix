@@ -65,11 +65,23 @@ final class FittingSeatRows
      */
     public function emptyRows(string $brandId, string $eventId, array $resourceTypeIds, int $minSeats, int $maxSeats, ResourceEventWindow $window): Collection
     {
+        return $this->emptyRowsQuery($brandId, $eventId, $resourceTypeIds, $minSeats, $maxSeats, $window)->get();
+    }
+
+    /**
+     * The same rows as a builder, for `RowMoveTargetsQuery`. Nothing fits an
+     * empty category list or an upside-down range.
+     *
+     * @param  list<string>  $resourceTypeIds
+     * @return Builder<SeatRow>
+     */
+    public function emptyRowsQuery(string $brandId, string $eventId, array $resourceTypeIds, int $minSeats, int $maxSeats, ResourceEventWindow $window): Builder
+    {
         if ($resourceTypeIds === [] || $minSeats > $maxSeats) {
-            return new Collection;
+            return SeatRow::withoutBrandScope()->whereRaw('false');
         }
 
-        return $this->ordered($this->candidates($brandId, $eventId, $resourceTypeIds, $minSeats, $maxSeats, $window))->get();
+        return $this->ordered($this->candidates($brandId, $eventId, $resourceTypeIds, $minSeats, $maxSeats, $window));
     }
 
     /**

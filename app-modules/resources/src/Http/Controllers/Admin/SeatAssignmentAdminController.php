@@ -23,6 +23,8 @@ use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\ResourceAdmission;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Queries\BookingPlaceOptionsQuery;
+use Konventix\Resources\Queries\ClaimPlaceOptionsQuery;
 use Konventix\Resources\Queries\PendingRowTicketsQuery;
 use Konventix\Resources\Queries\RowClaimsAdminQuery;
 use Konventix\Resources\Queries\SeatBookingsAdminQuery;
@@ -134,9 +136,8 @@ final class SeatAssignmentAdminController
     {
         $model = $this->findClaim($dispatcher, $scope, $claim);
 
-        abort_unless($dispatcher->can(PlaceClaimForOperator::class, $model), 403);
-
-        return response()->json($reader->claimOptions($model));
+        // `book-on-behalf`, asked by the Query that finds the places (403 without it).
+        return response()->json($reader->claimOptions($model, $dispatcher->query(ClaimPlaceOptionsQuery::class, $model)));
     }
 
     /**
@@ -147,9 +148,7 @@ final class SeatAssignmentAdminController
     {
         $model = $this->findBooking($dispatcher, $scope, $booking);
 
-        abort_unless($dispatcher->can(TransferResourceBooking::class, $model), 403);
-
-        return response()->json($reader->bookingOptions($model));
+        return response()->json($reader->bookingOptions($dispatcher->query(BookingPlaceOptionsQuery::class, $model)));
     }
 
     public function transfer(Request $request, string $booking, ActionDispatcher $dispatcher, ConsoleScope $scope, SeatAssignmentReader $reader): RedirectResponse

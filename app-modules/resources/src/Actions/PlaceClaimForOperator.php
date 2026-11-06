@@ -14,6 +14,8 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Data\OperatorPlacementData;
 use Konventix\Resources\Enums\BookingState;
@@ -71,7 +73,7 @@ use Konventix\Resources\Support\SeatRace;
  *
  * Nothing is mailed; the audit event is dispatched after the outermost commit.
  */
-final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
+final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -125,7 +127,7 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
     /**
      * @throws ValidationException keyed `placeIds`
      */
-    public function handle(ResourceClaim $claim, OperatorPlacementData $data, string $actorUserId): void
+    public function handle(ResourceClaim $claim, OperatorPlacementData $data, ?string $actorUserId): void
     {
         $rows = $data->assignments;
         $releaseIds = array_values(array_unique($data->releaseAdmissionIds));
@@ -191,12 +193,13 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
             });
         } catch (ValidationException $exception) {
             if ($raceRefusalReason !== null) {
-                event(new ResourceBookingRefused(
+                // A dry run that is refused is not a refused booking: the counter stays put.
+                app(DryRunContext::class)->unlessDryRun(static fn () => event(new ResourceBookingRefused(
                     brandId: $claim->brand_id,
                     eventId: $claim->event_id,
                     registrationId: $claim->registration_id,
                     reason: $raceRefusalReason,
-                ));
+                )));
             }
 
             throw $exception;
@@ -219,7 +222,7 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
      * @param  array<int, string>  $bound
      * @param  list<string>  $releaseIds
      */
-    private function placeSingles(ResourceClaim $claim, array $rows, array $bound, array $releaseIds, string $actorUserId, ?string &$raceRefusalReason): void
+    private function placeSingles(ResourceClaim $claim, array $rows, array $bound, array $releaseIds, ?string $actorUserId, ?string &$raceRefusalReason): void
     {
         $this->releaseCleared($claim, $releaseIds);
 
@@ -262,7 +265,7 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
      * @param  list<array{admissionId: ?string, placeId: string}>  $rows
      * @param  list<string>  $releaseIds
      */
-    private function placeInRow(ResourceClaim $claim, array $rows, array $releaseIds, string $actorUserId): bool
+    private function placeInRow(ResourceClaim $claim, array $rows, array $releaseIds, ?string $actorUserId): bool
     {
         if ($claim->seat_row_id === null || $claim->state !== ClaimState::Placed) {
             throw $this->refuse(__('This row ticket has no row at the moment.'));
@@ -432,7 +435,7 @@ final class PlaceClaimForOperator implements AuthorizesRows, AuthorizingAction
     /**
      * @param  list<array{admissionId: ?string, placeId: string}>  $rows
      */
-    private function placeTickets(ResourceClaim $claim, array $rows, string $actorUserId): void
+    private function placeTickets(ResourceClaim $claim, array $rows, ?string $actorUserId): void
     {
         $seatable = ClaimAdmissions::for($claim)->pluck('id')->all();
 

@@ -20,7 +20,7 @@ final readonly class SeatReseatedByOperator implements AuditableEvent
         public string $claimId,
         public string $fromRef,
         public string $toRef,
-        public string $actorUserId,
+        public ?string $actorUserId,
     ) {}
 
     public function auditEntry(): AuditEntry

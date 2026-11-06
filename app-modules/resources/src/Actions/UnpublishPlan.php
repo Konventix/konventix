@@ -10,9 +10,11 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlanUnpublished;
+use Konventix\Resources\Events\ResourcesActionRecorded;
 use Konventix\Resources\Models\Plan;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Plans\StationProjector;
@@ -39,7 +41,7 @@ use Konventix\Resources\Plans\StationProjector;
  * unblock, an operator reservation and its release remain the only things
  * that move a linked quota, because each of those is symmetric on its own.
  */
-final class UnpublishPlan implements AuthorizesRows, AuthorizingAction
+final class UnpublishPlan implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -76,6 +78,7 @@ final class UnpublishPlan implements AuthorizesRows, AuthorizingAction
             $stationEvents = $this->stations->publish($plan, published: false);
 
             AfterCommit::dispatch(new PlanUnpublished(planId: $plan->id, eventId: $plan->event_id, brandId: $plan->brand_id));
+            ResourcesActionRecorded::dispatch('resources.plan-unpublished', $plan->id, $plan->brand_id, ['event_id' => $plan->event_id]);
 
             foreach ($stationEvents as $stationEvent) {
                 AfterCommit::dispatch($stationEvent);

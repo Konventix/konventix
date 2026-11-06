@@ -11,10 +11,12 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlaceSupplyChanged;
+use Konventix\Resources\Events\ResourcesActionRecorded;
 use Konventix\Resources\Models\ResourceBooking;
 
 /**
@@ -33,7 +35,7 @@ use Konventix\Resources\Models\ResourceBooking;
  *
  * `book-on-behalf` on the booking's brand (R15; releasing an orga reservation has always asked it), checked by the dispatcher.
  */
-final class ReleaseOperatorReservation implements AuthorizesRows, AuthorizingAction
+final class ReleaseOperatorReservation implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -82,6 +84,7 @@ final class ReleaseOperatorReservation implements AuthorizesRows, AuthorizingAct
             // At the outermost commit, as the actor and under the brand that
             // are ambient here (R13).
             AfterCommit::dispatch($event);
+            ResourcesActionRecorded::dispatch('resources.reservation-released', (string) $resource->getKey(), $released->brand_id, ['event_id' => $type->event_id, 'ref' => (string) ($resource->ref ?? $resource->label)]);
         }
 
         return $released;

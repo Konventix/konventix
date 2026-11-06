@@ -14,6 +14,7 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
@@ -46,7 +47,7 @@ use Konventix\Resources\Support\SeatRace;
  * on, is refused. An unpicked seat of the row stays the row's; the row as a
  * whole is moved (`MoveRowClaim`).
  */
-final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
+final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -85,7 +86,7 @@ final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
     /**
      * @throws ValidationException keyed `placeIds`
      */
-    public function handle(ResourceBooking $booking, BookableResource $target, string $actorUserId): ResourceBooking
+    public function handle(ResourceBooking $booking, BookableResource $target, ?string $actorUserId): ResourceBooking
     {
         if ($booking->claim_id === null) {
             throw $this->refuse(__('This seat is no longer booked.'));
@@ -106,7 +107,7 @@ final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
         }
     }
 
-    private function transfer(ResourceBooking $booking, BookableResource $target, string $actorUserId): ResourceBooking
+    private function transfer(ResourceBooking $booking, BookableResource $target, ?string $actorUserId): ResourceBooking
     {
         return DB::transaction(function () use ($booking, $target, $actorUserId): ResourceBooking {
             // Claim first, then the booking: the order the pick Actions lock
@@ -190,7 +191,7 @@ final class TransferResourceBooking implements AuthorizesRows, AuthorizingAction
     /**
      * A holder's seat onto another unbound place of the same row.
      */
-    private function transferInRow(ResourceClaim $claim, ResourceBooking $locked, BookableResource $from, BookableResource $target, string $ref, string $actorUserId): ResourceBooking
+    private function transferInRow(ResourceClaim $claim, ResourceBooking $locked, BookableResource $from, BookableResource $target, string $ref, ?string $actorUserId): ResourceBooking
     {
         if ($locked->admission_id === null) {
             throw $this->refuse(__('An unpicked seat belongs to the row; move the whole row instead.'));
