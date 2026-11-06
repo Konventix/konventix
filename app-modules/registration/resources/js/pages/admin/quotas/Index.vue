@@ -20,8 +20,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -32,7 +33,6 @@ import {
     store as storeQuota,
     update as updateQuota,
 } from '@/routes/admin/quotas';
-import type { Paginated } from '@/types/pagination';
 
 /**
  * Quotas are a standalone entity shared by several registration types

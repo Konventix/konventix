@@ -29,11 +29,12 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { formatEventDateTime } from '@/lib/datetime';
 import { preselectBrandId } from '@/lib/selectionFilters';
 import {
@@ -41,7 +42,6 @@ import {
     show as showEvent,
     store as storeEvent,
 } from '@/routes/admin/events';
-import type { Paginated } from '@/types/pagination';
 import { eventStateLabel } from '../../../lib/labels';
 import { joinWallClock, wallClockParts } from '../../../lib/wallClock';
 

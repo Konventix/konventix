@@ -19,8 +19,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -31,7 +32,6 @@ import {
     index as venuesIndex,
     store as storeVenue,
 } from '@/routes/admin/venues';
-import type { Paginated } from '@/types/pagination';
 import type { VenueForm } from '../../../lib/venueForm';
 
 /**

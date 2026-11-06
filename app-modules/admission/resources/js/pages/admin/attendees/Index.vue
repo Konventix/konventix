@@ -8,18 +8,18 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
+import { useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { show as showEvent } from '@/routes/admin/events';
 import {
     exportMethod as exportAttendees,
     index as attendeesIndex,
     print as printAttendees,
 } from '@/routes/admin/events/attendees';
-import type { Paginated } from '@/types/pagination';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
 import {

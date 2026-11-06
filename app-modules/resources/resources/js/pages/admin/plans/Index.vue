@@ -8,8 +8,9 @@ import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Badge } from '@/components/ui/badge';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -22,7 +23,6 @@ import {
     publish as publishPlan,
     unpublish as unpublishPlan,
 } from '@/routes/admin/plans';
-import type { Paginated } from '@/types/pagination';
 import PlanCreateDialog from '../../../components/admin/PlanCreateDialog.vue';
 import PlanImportDialog from '../../../components/admin/PlanImportDialog.vue';
 

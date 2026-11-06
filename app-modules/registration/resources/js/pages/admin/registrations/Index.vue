@@ -9,18 +9,18 @@ import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { selectionChips, selectionFilterDef } from '@/lib/selectionFilters';
 import {
     bulkApprove,
     exportMethod as exportRegistrations,
     index as registrationsIndex,
 } from '@/routes/admin/registrations';
-import type { Paginated } from '@/types/pagination';
 import ReduceQuantityDialog from '../../../components/registrations/ReduceQuantityDialog.vue';
 import { registrationColumns } from '../../../components/registrations/rows';
 import type { RegistrationRow } from '../../../components/registrations/rows';

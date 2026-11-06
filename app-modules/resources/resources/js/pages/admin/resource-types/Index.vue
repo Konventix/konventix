@@ -7,8 +7,9 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -17,7 +18,6 @@ import {
     edit as editType,
     index as typesIndex,
 } from '@/routes/admin/resource-types';
-import type { Paginated } from '@/types/pagination';
 import ResourceTypeCreateDialog from '../../../components/admin/ResourceTypeCreateDialog.vue';
 import { capacityModeLabel } from '../../../components/plan/labels';
 

@@ -20,11 +20,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -35,7 +36,6 @@ import {
     index as conditionsIndex,
     store as storeCondition,
 } from '@/routes/admin/entry-conditions';
-import type { Paginated } from '@/types/pagination';
 import { verificationLabel } from '../../../lib/labels';
 
 /**

@@ -21,8 +21,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -33,7 +34,6 @@ import {
     index as typesIndex,
     store as storeType,
 } from '@/routes/admin/registration-types';
-import type { Paginated } from '@/types/pagination';
 import {
     approvalLabel,
     confirmationGateLabel,

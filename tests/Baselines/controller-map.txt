@@ -1,10 +1,3 @@
-app-modules/admission/src/Http/Controllers/Admin/AttendeeListController.php	1
-app-modules/admission/src/Http/Controllers/Admin/CheckInLogController.php	1
-app-modules/admission/src/Http/Controllers/Admin/CheckpointController.php	1
-app-modules/admission/src/Http/Controllers/Admin/EntranceDeviceController.php	3
-app-modules/admission/src/Http/Controllers/Admin/LabelStationController.php	3
-app-modules/admission/src/Http/Controllers/Admin/TicketDetailController.php	1
-app-modules/admission/src/Http/Controllers/EntranceController.php	1
 app-modules/commerce/src/Http/Controllers/Admin/CouponAdminController.php	2
 app-modules/commerce/src/Http/Controllers/Admin/OrderAdminController.php	3
 app-modules/commerce/src/Http/Controllers/Admin/PosController.php	6
@@ -21,9 +14,6 @@ app-modules/compliance/src/Http/Controllers/Admin/SubjectRequestController.php	1
 app-modules/compliance/src/Http/Controllers/Api/ConsentImportController.php	1
 app-modules/compliance/src/Http/Controllers/PolicyController.php	1
 app-modules/compliance/src/Http/Controllers/PrivacyController.php	4
-app-modules/event/src/Http/Controllers/Admin/EventAdminController.php	4
-app-modules/event/src/Http/Controllers/EventLandingController.php	1
-app-modules/event/src/Http/Controllers/VenueLandingController.php	1
 app-modules/extensibility/src/Http/Controllers/Admin/ApiTokenAdminController.php	2
 app-modules/extensibility/src/Http/Controllers/Admin/ConnectedAppsController.php	1
 app-modules/extensibility/src/Http/Controllers/Admin/McpClientsAdminController.php	1
@@ -49,12 +39,3 @@ app-modules/platform/src/Http/Controllers/Admin/FooterLinksAdminController.php	3
 app-modules/platform/src/Http/Controllers/Admin/RoleAssignmentController.php	3
 app-modules/platform/src/Http/Controllers/Admin/StorageSettingsAdminController.php	1
 app-modules/platform/src/Http/Controllers/Api/RoleSyncController.php	1
-app-modules/registration/src/Http/Controllers/Admin/EntryConditionAdminController.php	1
-app-modules/registration/src/Http/Controllers/Admin/RegistrationAdminController.php	1
-app-modules/registration/src/Http/Controllers/Admin/RegistrationTypeAdminController.php	1
-app-modules/registration/src/Http/Controllers/MyRegistrationsController.php	3
-app-modules/registration/src/Http/Controllers/RegistrationController.php	1
-app-modules/resources/src/Http/Controllers/Admin/SeatAssignmentAdminController.php	3
-app-modules/staffing/src/Http/Controllers/Admin/AssignmentController.php	1
-app-modules/staffing/src/Http/Controllers/Admin/StaffingIndexController.php	1
-app-modules/staffing/src/Http/Controllers/Api/RosterApiController.php	1
