@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -18,6 +19,7 @@ use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\Blocks\BlockData;
 use Konventix\Platform\Data\FooterColumnsData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterColumn;
 use Konventix\Platform\Models\Operator;
@@ -106,6 +108,8 @@ final class UpdateFooterColumns implements AuthorizesRows, AuthorizingAction
                 $row->save();
                 $saved[] = $row;
             }
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.footer-columns-saved', $data->brandId ?? (string) $operator->getKey(), $data->brandId, ['columns' => count($saved)]));
 
             return $saved;
         });

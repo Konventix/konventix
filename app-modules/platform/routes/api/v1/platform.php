@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Platform\Http\Controllers\Api\BackfillController;
 use Konventix\Platform\Http\Controllers\Api\BrandController;
+use Konventix\Platform\Http\Controllers\Api\BrandMenuController;
 use Konventix\Platform\Http\Controllers\Api\FooterLinkController;
 use Konventix\Platform\Http\Controllers\Api\ImportSummaryController;
 use Konventix\Platform\Http\Controllers\Api\MediaController;
@@ -38,8 +39,15 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::put('features', [BrandController::class, 'setFeatures'])->name('api.v1.brands.features.update');
     Route::post('roles:sync', RoleSyncController::class)->name('api.v1.brands.roles.sync');
     Route::post('backfills/{name}', BackfillController::class)->where('name', '[a-z:-]+')->name('api.v1.brands.backfills');
+    Route::get('footer', [FooterLinkController::class, 'show'])->name('api.v1.brands.footer.show');
     Route::put('footer-links', FooterLinkController::class)->name('api.v1.brands.footer-links');
-    Route::put('static-pages/{slug}', StaticPageController::class)->name('api.v1.brands.static-pages');
+    Route::put('footer-columns', [FooterLinkController::class, 'columns'])->name('api.v1.brands.footer-columns');
+    Route::get('menu', [BrandMenuController::class, 'show'])->name('api.v1.brands.menu.show');
+    Route::put('menu', [BrandMenuController::class, 'update'])->name('api.v1.brands.menu.update');
+    Route::get('static-pages', [StaticPageController::class, 'index'])->name('api.v1.brands.static-pages.index');
+    Route::get('static-pages/{slug}', [StaticPageController::class, 'show'])->name('api.v1.brands.static-pages.show');
+    Route::put('static-pages/{slug}', [StaticPageController::class, 'upsert'])->name('api.v1.brands.static-pages');
+    Route::delete('static-pages/{slug}', [StaticPageController::class, 'destroy'])->name('api.v1.brands.static-pages.destroy');
     Route::get('media', [MediaController::class, 'index'])->name('api.v1.brands.media');
     // A file is written to disk, so no dryRun (a rollback cannot unwrite it) and a limiter of its own.
     Route::post('media', [MediaController::class, 'store'])->middleware('throttle:api-upload')->name('api.v1.brands.media.store');

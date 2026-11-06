@@ -790,6 +790,13 @@ class PlatformServiceProvider extends ModuleServiceProvider
             new McpToolSpec('list_media', 'platform', 'api.v1.brands.media', 'List a brand\'s media library', 'Files of the brand\'s library to pick by id, e.g. a sponsor logo (landscape: true). Uploading is done in the console.'),
             new McpToolSpec('get_import_summary', 'platform', 'api.v1.imports.summary', 'Summarise imported data'),
             new McpToolSpec('sync_roles', 'platform', 'api.v1.brands.roles.sync', 'Synchronise the roles of a brand', null, true, true),
+            new McpToolSpec('list_static_pages', 'platform', 'api.v1.brands.static-pages.index', 'List the pages of a brand'),
+            new McpToolSpec('get_static_page', 'platform', 'api.v1.brands.static-pages.show', 'Show a page with its blocks'),
+            new McpToolSpec('delete_static_page', 'platform', 'api.v1.brands.static-pages.destroy', 'Delete a page', 'The page disappears for visitors at once.', true, true),
+            new McpToolSpec('get_brand_menu', 'platform', 'api.v1.brands.menu.show', 'Show a brand\'s menu'),
+            new McpToolSpec('set_brand_menu', 'platform', 'api.v1.brands.menu.update', 'Replace a brand\'s whole menu', 'Replaces the whole menu as sent: read it first and send every entry. Children name their parent by key.', true, true),
+            new McpToolSpec('get_brand_footer', 'platform', 'api.v1.brands.footer.show', 'Show a brand\'s own footer'),
+            new McpToolSpec('set_footer_columns', 'platform', 'api.v1.brands.footer-columns', 'Replace the footer columns of a brand', 'Replaces all columns as sent (at most 4).', true, true),
             new McpToolSpec('set_static_page', 'platform', 'api.v1.brands.static-pages', 'Set a static page of a brand', null, true, true),
         );
 

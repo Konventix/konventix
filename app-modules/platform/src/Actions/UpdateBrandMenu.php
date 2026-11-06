@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Caching\InvalidateBrandCache;
@@ -16,6 +17,7 @@ use Konventix\Platform\Data\BrandMenuData;
 use Konventix\Platform\Data\BrandMenuItemData;
 use Konventix\Platform\Enums\BrandMenuItemKind;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\Operator;
@@ -94,6 +96,8 @@ final class UpdateBrandMenu implements AuthorizesRows, AuthorizingAction
                 $ids[$item->key] = $row->getKey();
                 $saved[] = $row;
             }
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.menu-saved', $data->brandId, $data->brandId, ['items' => count($saved)]));
 
             return $saved;
         });

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -17,6 +18,7 @@ use Konventix\Platform\Data\Blocks\BlockData;
 use Konventix\Platform\Data\UpdateStaticPageData;
 use Konventix\Platform\Enums\BrandMenuItemKind;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
@@ -83,6 +85,8 @@ final class SaveStaticPage implements AuthorizesRows, AuthorizingAction
 
             $this->syncUsages($page, $before, $this->mediaIdsIn($blocks));
             $this->syncMenuEntry($page, $data->showInMenu);
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.page-saved', (string) $page->getKey(), (string) $page->brand_id, ['slug' => $data->slug, 'published' => $data->published]));
 
             return $page->refresh();
         });

@@ -8,10 +8,12 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\StaticPage;
 
@@ -47,6 +49,8 @@ final class DeleteStaticPage implements AuthorizesRows, AuthorizingAction
             }
 
             $page->delete();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.page-deleted', (string) $page->getKey(), (string) $page->brand_id, ['slug' => $page->slug]));
         });
     }
 }
