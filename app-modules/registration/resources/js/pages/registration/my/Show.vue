@@ -31,34 +31,13 @@ import {
  * summary knows the slug (Task 17c) — hand-rolled rather than `Heading`,
  * whose title is a string, with the same classes so the two read alike.
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
 type Registration = Konventix.Registration.Data.MyRegistrationData;
-
-type Billing = {
-    recipientName: string;
-    email: string | null;
-    addressLine: string | null;
-    postalCode: string | null;
-    city: string | null;
-    countryCode: string | null;
-    vatId: string | null;
-};
-
-type Grant = {
-    kind: string;
-    role: string;
-    quantity: number;
-};
 
 const props = defineProps<{
     registration: Registration;
-    billing: Billing | null;
-    grants: Grant[];
-    slots: SlotContribution[];
+    billing: Konventix.Registration.Data.MyRegistrationBillingData | null;
+    grants: Konventix.Registration.Data.MyRegistrationGrantData[];
+    slots: Konventix.Platform.Data.SlotEntryData[];
     payAgainUrl: string | null;
 }>();
 

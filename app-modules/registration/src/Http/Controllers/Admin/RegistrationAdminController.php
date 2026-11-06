@@ -14,6 +14,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Data\SlotEntryData;
 use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -190,7 +191,7 @@ class RegistrationAdminController
     }
 
     /**
-     * @return array<int, array{module: string, component: string, props: array<string, mixed>}>
+     * @return list<SlotEntryData>
      */
     private function slotsFor(Registration $model): array
     {
@@ -202,19 +203,11 @@ class RegistrationAdminController
 
         return app(BrandContext::class)->withBrand(
             $brand,
-            fn (): array => $this->slots
-                ->for('registration.admin.show', [
-                    'registrationId' => (string) $model->getKey(),
-                    'brandId' => (string) $model->brand_id,
-                    'eventId' => $model->event_id,
-                ])
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->values()
-                ->all(),
+            fn (): array => SlotEntryData::ofEntries($this->slots->for('registration.admin.show', [
+                'registrationId' => (string) $model->getKey(),
+                'brandId' => (string) $model->brand_id,
+                'eventId' => $model->event_id,
+            ])),
         );
     }
 

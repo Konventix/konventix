@@ -31,26 +31,17 @@ import {
     index as venuesIndex,
     store as storeVenue,
 } from '@/routes/admin/venues';
+import type { Paginated } from '@/types/pagination';
 import type { VenueForm } from '../../../lib/venueForm';
 
 /**
  * A row is exactly what `VenueData` carries plus its id (ADR-0009) — the
  * controller spreads the one into the other.
  */
-type VenueRow = { id: string } & Konventix.Event.Data.VenueData;
-
-interface PaginatedVenues {
-    data: VenueRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type VenueRow = { id: string } & Konventix.Event.Data.VenueData; // local-type: VenueData plus the id the controller prepends
 
 const props = defineProps<{
-    venues: PaginatedVenues;
+    venues: Paginated<VenueRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null };
 }>();

@@ -13,8 +13,8 @@ use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Staffing\Data\StaffingEventCardData;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Staffing\Models\EventSummary;
 use Konventix\Staffing\Providers\StaffingServiceProvider;
 use Konventix\Staffing\Queries\StaffingEventsQuery;
 
@@ -54,14 +54,7 @@ final class StaffingIndexController
         $brandNames = $scope->brandNames();
 
         return Inertia::render('admin/staffing/Index', [
-            'events' => $summaries->map(fn (EventSummary $summary): array => [
-                'eventId' => $summary->event_id,
-                'name' => $summary->name,
-                'startsAt' => $summary->starts_at?->toIso8601String(),
-                'brandName' => $brandNames[$summary->brand_id] ?? null,
-                'teams' => (int) $summary->getAttribute('teams_count'),
-                'shifts' => (int) $summary->getAttribute('shifts_count'),
-            ])->values()->all(),
+            'events' => StaffingEventCardData::ofSummaries($summaries, $brandNames),
             'brands' => $this->brandOptions(),
             'filters' => ['brand' => $brand],
         ]);

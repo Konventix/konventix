@@ -31,35 +31,13 @@ import { rowTicketFiguresText } from '../lib/rowTicketFigures';
  * controller never queries Registration's models (no cross-module Eloquent
  * imports).
  */
-type RegistrationTypeRow = {
-    id: string;
-    name: string;
-    sold: number;
-    capacity: number | null;
-    remaining: number | null;
-    offer: 'offered' | 'not_yet' | 'ended' | 'link' | 'invite';
-    salesStart: string | null;
-    editUrl: string;
-    /** A row ticket type's rows, people and seats (#611); `sold` is its seats. */
-    row: Konventix.Registration.Data.RowTicketFiguresData | null;
-};
-
-type RegistrationStats = {
-    brandId: string | null;
-    counts: Record<string, number>;
-    salesCurve: {
-        timezone: string;
-        days: { date: string; count: number; total: number }[];
-    };
-    types: RegistrationTypeRow[];
-};
-
 const props = defineProps<{
     eventId: string;
     refreshToken?: number;
 }>();
 
-const stats = ref<RegistrationStats | null>(null);
+const stats =
+    ref<Konventix.Registration.Data.RegistrationEventStatsData | null>(null);
 
 // The brand rides along so the links never lean on the session selection.
 const manageUrl = computed(

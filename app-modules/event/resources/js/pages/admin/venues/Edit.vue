@@ -31,12 +31,10 @@ import type { VenueForm } from '../../../lib/venueForm';
  * type. Every repeatable list on it is its own component: the two place
  * lists, the pictures, and the opening times of the site.
  */
-type Props = {
+const props = defineProps<{
     venue: { id: string; brandId: string } & Konventix.Event.Data.VenueData;
     media: Konventix.Platform.Data.MediaItemData[];
-};
-
-const props = defineProps<Props>();
+}>();
 const { canManageMedia } = useAdminCapabilities();
 
 const form = useForm<VenueForm>({

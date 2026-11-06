@@ -16,11 +16,7 @@ import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { store } from '@/routes/admin/events/staffing/crew';
 import { search as membersSearch } from '@/routes/admin/events/staffing/members';
 
-type Member = {
-    userId: string;
-    displayName: string | null;
-    username: string | null;
-};
+type Member = Konventix.Staffing.Data.AssignableMemberData;
 
 /**
  * Puts a person on the crew list (#661): one search box over the event

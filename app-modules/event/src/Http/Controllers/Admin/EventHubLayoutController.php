@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Event\Actions\SaveEventHubLayout;
+use Konventix\Event\Data\HubCatalogueEntryData;
 use Konventix\Event\Data\UpdateHubLayoutData;
 use Konventix\Event\Queries\EditableEventQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -44,7 +45,7 @@ class EventHubLayoutController
 
         return Inertia::render('admin/events/Hub', [
             'event' => ['id' => $model->id, 'name' => $model->name],
-            'catalogue' => $catalogue->entries(),
+            'catalogue' => HubCatalogueEntryData::ofEntries($catalogue->entries()),
             'layout' => $layout === null
                 ? ['cards' => [], 'hubReplacesHome' => false]
                 : ['cards' => $layout->cards, 'hubReplacesHome' => $layout->hub_replaces_home],

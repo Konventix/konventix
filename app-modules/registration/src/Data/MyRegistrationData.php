@@ -62,4 +62,27 @@ final class MyRegistrationData extends Data
             confirmedAt: $registration->confirmed_at?->toIso8601String(),
         );
     }
+
+    /**
+     * The page's rows: each registration with the names its eager-loaded
+     * event summary and type carry (`MyRegistrationsQuery`).
+     *
+     * @param  iterable<Registration>  $registrations
+     * @return list<self>
+     */
+    public static function ofRegistrations(iterable $registrations): array
+    {
+        $rows = [];
+
+        foreach ($registrations as $registration) {
+            $rows[] = self::ofModel(
+                $registration,
+                $registration->eventSummary?->name,
+                $registration->registrationType?->name,
+                $registration->eventSummary?->slug,
+            );
+        }
+
+        return $rows;
+    }
 }

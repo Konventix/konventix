@@ -35,6 +35,7 @@ import {
     index as conditionsIndex,
     store as storeCondition,
 } from '@/routes/admin/entry-conditions';
+import type { Paginated } from '@/types/pagination';
 import { verificationLabel } from '../../../lib/labels';
 
 /**
@@ -49,29 +50,10 @@ import { verificationLabel } from '../../../lib/labels';
  * There is no delete. A condition is archived, and archived rows are hidden
  * unless asked for: every declaration that ever named one stays readable.
  */
-type ConditionRow = {
-    id: string;
-    brandName: string;
-    key: string;
-    name: string;
-    assertionText: string;
-    verification: string;
-    archived: boolean;
-    types: number;
-};
-
-interface PaginatedConditions {
-    data: ConditionRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type ConditionRow = Konventix.Registration.Data.EntryConditionRowData;
 
 const props = defineProps<{
-    conditions: PaginatedConditions;
+    conditions: Paginated<ConditionRow>;
     brands: { id: string; name: string }[];
     /** The brand filter's events, from Registration's own read model. */
     events: { id: string; name: string }[];

@@ -38,41 +38,22 @@ import { joinWallClock, wallClockParts } from '../../../lib/wallClock';
  * the operator to type `Y-m-d H:i:s` by hand and had no labels on the day
  * rows at all.
  */
-type Props = {
+const props = defineProps<{
     event: {
         id: string;
         state: string;
-        name: string;
-        slug: string;
-        /** #309: the old system's slug, answered with a 301 onto `slug`. */
-        legacySlug: string | null;
-        description: string | null;
-        startsAt: string;
-        endsAt: string;
-        timezone: string;
-        visibility: string;
-        reentryPolicy: string;
-        /** ADR-0064: the per-event attendee-list switch. */
-        attendeeListVisibility: string;
-        /** ADR-0089: names on the public seat plan, for people who opted in. */
-        seatNamesPublic: boolean;
-        predecessorEventId: string | null;
-        bannerMediaId: string | null;
-        ticketImageMediaId: string | null;
         brandId: string;
-    };
+    } & Konventix.Event.Data.EventData;
     /**
      * `day_ends_at` is the wire key, posted verbatim: `HH:MM` when the day
      * ends after midnight (D-HUB-01), null for 00:00 of the next day.
      */
-    days: { date: string; label: string | null; day_ends_at: string | null }[];
-    venues: { id: string; name: string; city: string; isPrimary: boolean }[];
-    availableVenues: { id: string; name: string; city: string }[];
+    days: Konventix.Event.Data.EventDayFormData[];
+    venues: Konventix.Event.Data.EventVenueLinkData[];
+    availableVenues: Konventix.Event.Data.VenueOptionData[];
     /** The brand's images for the banner picker (#292). */
     media: Konventix.Platform.Data.MediaItemData[];
-};
-
-const props = defineProps<Props>();
+}>();
 const { canManageMedia } = useAdminCapabilities();
 
 const form = useForm({
@@ -90,7 +71,7 @@ const form = useForm({
     predecessorEventId: props.event.predecessorEventId,
     bannerMediaId: props.event.bannerMediaId,
     ticketImageMediaId: props.event.ticketImageMediaId,
-    days: [...props.days],
+    days: props.days.map((day) => ({ ...day })),
 });
 
 const startsOn = computed({

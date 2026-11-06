@@ -11,6 +11,7 @@ use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandUrl;
+use Konventix\Platform\Data\SlotEntryData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -21,6 +22,7 @@ use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateRegistrationType;
 use Konventix\Registration\Actions\UpdateRegistrationType;
 use Konventix\Registration\Data\RegistrationTypeData;
+use Konventix\Registration\Data\RegistrationTypeRowData;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\GrantKind;
 use Konventix\Registration\Enums\PriceDisplay;
@@ -111,21 +113,14 @@ class RegistrationTypeAdminController
         );
 
         return Inertia::render('admin/registration-types/Index', [
-            'types' => $types->through(fn (RegistrationType $type): array => [
-                'id' => $type->getKey(),
-                'name' => $type->name,
-                'eventName' => $summaries->get($type->event_id)->name ?? $type->event_id,
-                'eventPageUrl' => $this->eventPageUrl(
+            'types' => $types->through(fn (RegistrationType $type): RegistrationTypeRowData => RegistrationTypeRowData::ofType(
+                $type,
+                $summaries->get($type->event_id)->name ?? $type->event_id,
+                $this->eventPageUrl(
                     $brandBases[$type->brand_id] ?? null,
                     $summaries->get($type->event_id)->slug ?? null,
                 ),
-                'visibility' => $type->visibility->value,
-                'approval' => $type->approval->value,
-                'settlement' => $type->settlement->value,
-                'confirmationGate' => $type->confirmation_gate->value,
-                'price' => $type->price_declaration?->unitAmountNet,
-                'registrations' => (int) $type->getAttribute('registrations_count'),
-            ]),
+            )),
             'brands' => $this->brandOptions(),
             'events' => $events->typeEditorOptions(),
             'options' => $this->axisOptions(),
@@ -196,14 +191,9 @@ class RegistrationTypeAdminController
             // what scopes the contribution's own query to that brand.
             'seatingSlots' => $brand === null ? [] : app(BrandContext::class)->withBrand(
                 $brand,
-                fn (): array => $this->slots
-                    ->for('registration.type-editor.seating-fields', ['eventId' => $type->event_id])
-                    ->map(fn (array $entry): array => [
-                        'module' => $entry['module'],
-                        'component' => $entry['component'],
-                        'props' => $entry['props'],
-                    ])
-                    ->all(),
+                fn (): array => SlotEntryData::ofEntries(
+                    $this->slots->for('registration.type-editor.seating-fields', ['eventId' => $type->event_id]),
+                ),
             ),
         ]);
     }

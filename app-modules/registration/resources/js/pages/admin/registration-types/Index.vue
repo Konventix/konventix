@@ -33,6 +33,7 @@ import {
     index as typesIndex,
     store as storeType,
 } from '@/routes/admin/registration-types';
+import type { Paginated } from '@/types/pagination';
 import {
     approvalLabel,
     confirmationGateLabel,
@@ -58,31 +59,10 @@ import type { SettlementAxis } from '../../../lib/paymentMethods';
  * Grants, price and quotas are the editor's job on the next screen, where
  * there is room to explain what they mean.
  */
-type TypeRow = {
-    id: string;
-    name: string;
-    eventName: string;
-    eventPageUrl: string | null;
-    visibility: string;
-    approval: string;
-    settlement: string;
-    confirmationGate: string;
-    price: string | null;
-    registrations: number;
-};
-
-interface PaginatedTypes {
-    data: TypeRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type TypeRow = Konventix.Registration.Data.RegistrationTypeRowData;
 
 const props = defineProps<{
-    types: PaginatedTypes;
+    types: Paginated<TypeRow>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     options: Record<string, string[]>;

@@ -47,7 +47,7 @@ import {
  */
 type Grant = Konventix.Registration.Data.GrantData;
 
-type Props = {
+const props = defineProps<{
     type: Konventix.Registration.Data.RegistrationTypeData & {
         id: string;
         brandName: string;
@@ -70,14 +70,8 @@ type Props = {
     eventPageUrl: string | null;
     registrations: number;
     termsFrozen: boolean;
-    seatingSlots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[];
-};
-
-const props = defineProps<Props>();
+    seatingSlots: Konventix.Platform.Data.SlotEntryData[];
+}>();
 
 /**
  * The sales window is an instant, and a `datetime-local` control is a wall

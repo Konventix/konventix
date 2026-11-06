@@ -50,23 +50,8 @@ import { eventStateLabel, eventTransitionLabel } from '../../../lib/labels';
  * which each card watches to re-fetch its own endpoint — there is no shared
  * Inertia prop to reload, since each card owns its own client-side fetch.
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
-type EventHeader = {
-    id: string;
-    name: string;
-    state: string;
-    startsAt: string;
-    endsAt: string;
-    timezone: string;
-};
-
 const props = defineProps<{
-    event: EventHeader;
+    event: Konventix.Event.Data.EventHeaderData;
     transitions: string[];
     /**
      * Which gateable modules this event's brand has switched on, for the
@@ -87,7 +72,7 @@ const props = defineProps<{
         pos: boolean;
         sponsors: boolean;
     };
-    slots: SlotContribution[];
+    slots: Konventix.Platform.Data.SlotEntryData[];
 }>();
 
 /**

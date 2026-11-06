@@ -17,15 +17,7 @@ import { index as staffingIndex } from '@/routes/admin/staffing';
  * The Staffing entry (design §4.5): the events of the console scope's
  * Staffing brands, newest first. Each card opens that event's roster board.
  */
-type EventCard = {
-    eventId: string;
-    name: string | null;
-    startsAt: string | null;
-    brandName: string | null;
-    teams: number;
-    /** Published and not cancelled. */
-    shifts: number;
-};
+type EventCard = Konventix.Staffing.Data.StaffingEventCardData;
 
 const props = defineProps<{
     events: EventCard[];

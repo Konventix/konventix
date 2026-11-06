@@ -21,6 +21,7 @@ use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\CreateQuota;
 use Konventix\Registration\Actions\UpdateQuota;
 use Konventix\Registration\Data\QuotaData;
+use Konventix\Registration\Data\QuotaRowData;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Queries\QuotaQuery;
 use Konventix\Registration\Queries\QuotasAdminQuery;
@@ -68,23 +69,7 @@ class QuotaAdminController
         $categoriesByBrand = $this->categoriesByBrand($scope->brands());
 
         return Inertia::render('admin/quotas/Index', [
-            'quotas' => $quotas->through(function (Quota $quota) use ($brandNames, $categoriesByBrand): array {
-                $category = collect($categoriesByBrand[$quota->brand_id] ?? [])
-                    ->firstWhere('id', $quota->resource_type_id);
-
-                return [
-                    'id' => $quota->getKey(),
-                    'name' => $quota->name,
-                    'brandId' => $quota->brand_id,
-                    'brandName' => $brandNames[$quota->brand_id] ?? '—',
-                    'resourceTypeId' => $quota->resource_type_id,
-                    'categoryName' => $category['name'] ?? null,
-                    'capacity' => $quota->capacity,
-                    'consumed' => $quota->consumed,
-                    'remaining' => $quota->remaining(),
-                    'typeNames' => array_values($quota->registrationTypes->pluck('name')->all()),
-                ];
-            }),
+            'quotas' => $quotas->through(fn (Quota $quota): QuotaRowData => QuotaRowData::ofQuota($quota, $brandNames, $categoriesByBrand)),
             'brands' => $scope->brandOptions(),
             'categoriesByBrand' => $categoriesByBrand,
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),

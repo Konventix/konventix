@@ -39,7 +39,7 @@ import { verificationLabel } from '../../../lib/labels';
  * changes what the next registrant is shown, never what a past one declared
  * (that is the snapshot on their own row).
  */
-type Props = {
+const props = defineProps<{
     condition: Konventix.Registration.Data.EntryConditionData & {
         id: string;
         brandName: string;
@@ -47,10 +47,8 @@ type Props = {
     };
     events: { id: string; name: string }[];
     options: Record<string, string[]>;
-    types: { id: string; name: string }[];
-};
-
-const props = defineProps<Props>();
+    types: Konventix.Registration.Data.RegistrationTypeOptionData[];
+}>();
 
 const form = useForm({
     eventId: props.condition.eventId,

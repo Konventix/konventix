@@ -41,30 +41,14 @@ import {
     show as showEvent,
     store as storeEvent,
 } from '@/routes/admin/events';
+import type { Paginated } from '@/types/pagination';
 import { eventStateLabel } from '../../../lib/labels';
 import { joinWallClock, wallClockParts } from '../../../lib/wallClock';
 
-type EventRow = {
-    id: string;
-    name: string;
-    slug: string;
-    state: string;
-    startsAt: string;
-    timezone: string;
-};
-
-interface PaginatedEvents {
-    data: EventRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type EventRow = Konventix.Event.Data.EventRowData;
 
 const props = defineProps<{
-    events: PaginatedEvents;
+    events: Paginated<EventRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null };
 }>();

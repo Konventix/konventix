@@ -32,6 +32,7 @@ import {
     store as storeQuota,
     update as updateQuota,
 } from '@/routes/admin/quotas';
+import type { Paginated } from '@/types/pagination';
 
 /**
  * Quotas are a standalone entity shared by several registration types
@@ -49,37 +50,17 @@ import {
  * comes from Resources' `registration.quota-form.categories` slot — this
  * page never queries `resource_types` itself (ADR-0004).
  */
-type QuotaRow = {
-    id: string;
-    name: string;
-    brandId: string;
-    brandName: string;
-    resourceTypeId: string | null;
-    categoryName: string | null;
-    capacity: number;
-    consumed: number;
-    remaining: number;
-    typeNames: string[];
-};
+type QuotaRow = Konventix.Registration.Data.QuotaRowData;
 
+// local-type: the {id, name, eventName} contract of Resources' `registration.quota-form.categories` slot, opaque cross-module data to this module (ADR-0004)
 type CategoryOption = {
     id: string;
     name: string;
     eventName: string | null;
 };
 
-interface PaginatedQuotas {
-    data: QuotaRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    quotas: PaginatedQuotas;
+    quotas: Paginated<QuotaRow>;
     brands: { id: string; name: string }[];
     categoriesByBrand: Record<string, CategoryOption[]>;
     filters: DataTableFilters & { brand: string | null };

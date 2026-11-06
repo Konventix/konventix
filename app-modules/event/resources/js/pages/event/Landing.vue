@@ -22,24 +22,14 @@ import { show as showVenue } from '@/routes/venue';
  * `event.landing.after` slot is the same contract for what belongs below the
  * event details (days and venues).
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-// `EventLandingData` spelled out member by member: a bare namespaced type in
-// an intersection fails the SFC compiler's macro type resolver (see
-// `seating/Pick.vue`).
-type Props = {
+const props = defineProps<{
     event: Konventix.Event.Data.PublicEventData;
     days: Konventix.Event.Data.PublicEventDayData[];
     venues: Konventix.Event.Data.PublicEventVenueData[];
-    slots: SlotContribution[];
+    slots: Konventix.Platform.Data.SlotEntryData[];
     /** Contributions that belong below the days and venues. */
-    slotsAfter: SlotContribution[];
-};
-
-const props = defineProps<Props>();
+    slotsAfter: Konventix.Platform.Data.SlotEntryData[];
+}>();
 
 const when = computed(() =>
     formatEventRange(

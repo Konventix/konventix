@@ -20,6 +20,7 @@ import {
     exportMethod as exportRegistrations,
     index as registrationsIndex,
 } from '@/routes/admin/registrations';
+import type { Paginated } from '@/types/pagination';
 import ReduceQuantityDialog from '../../../components/registrations/ReduceQuantityDialog.vue';
 import { registrationColumns } from '../../../components/registrations/rows';
 import type { RegistrationRow } from '../../../components/registrations/rows';
@@ -28,18 +29,8 @@ import {
     registrationStatusLabel,
 } from '../../../lib/labels';
 
-interface PaginatedRegistrations {
-    data: RegistrationRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    registrations: PaginatedRegistrations;
+    registrations: Paginated<RegistrationRow>;
     filters: DataTableFilters & {
         status: string | null;
         brand: string | null;

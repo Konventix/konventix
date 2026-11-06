@@ -348,6 +348,11 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly url: string;
             };
+            export type SlotEntryData = {
+                readonly module: string;
+                readonly component: string;
+                readonly props: Record<string, unknown>;
+            };
             export type SponsorChoiceData = {
                 readonly id: string;
                 readonly name: string;

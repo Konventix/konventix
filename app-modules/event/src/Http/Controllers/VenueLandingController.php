@@ -6,9 +6,9 @@ namespace Konventix\Event\Http\Controllers;
 
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Event\Data\MapLinksData;
-use Konventix\Event\Data\OpeningPeriodData;
-use Konventix\Event\Data\VenuePlaceData;
+use Konventix\Event\Data\VenueAccessPlaceData;
+use Konventix\Event\Data\VenueImageData;
+use Konventix\Event\Data\VenuePageData;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Media\MediaLibrary;
 
@@ -33,36 +33,11 @@ final class VenueLandingController
         abort_unless($venue->isPubliclyReachable(), 404);
 
         return Inertia::render('event/Venue', [
-            'venue' => [
-                'name' => $venue->name,
-                'description' => $venue->description,
-                'addressLine1' => $venue->address_line1,
-                'addressLine2' => $venue->address_line2,
-                'postalCode' => $venue->postal_code,
-                'city' => $venue->city,
-                'countryCode' => $venue->country_code,
-                'accessNotes' => $venue->access_notes,
-                'publicTransport' => $venue->public_transport,
-                'seatPlanReference' => $venue->seat_plan_reference,
-                // "Open in maps" is a set of plain links the visitor chooses
-                // from (D-EVT-18), no embed and no map dependency. The entrance
-                // is what a visitor wants to be sent to; the building's own
-                // coordinates stand in when nobody has pinned the door yet.
-                'mapLinks' => MapLinksData::ofPlace(
-                    $venue->name,
-                    $venue->entry_latitude ?? $venue->latitude,
-                    $venue->entry_longitude ?? $venue->longitude,
-                ),
-            ],
+            'venue' => VenuePageData::ofVenue($venue),
             'images' => $this->images($venue, $media),
-            'openingTimes' => $venue->opening_times
-                ->map(fn (OpeningPeriodData $period): array => [
-                    'dayOfWeek' => $period->dayOfWeek,
-                    'opensAt' => $period->opensAt,
-                    'closesAt' => $period->closesAt,
-                ])->all(),
-            'parkingSpots' => $this->places($venue->parking_spots->all()),
-            'loadingZones' => $this->places($venue->loading_zones->all()),
+            'openingTimes' => $venue->opening_times->all(),
+            'parkingSpots' => VenueAccessPlaceData::ofPlaces($venue->parking_spots),
+            'loadingZones' => VenueAccessPlaceData::ofPlaces($venue->loading_zones),
         ]);
     }
 
@@ -72,7 +47,7 @@ final class VenueLandingController
      * since been deleted (ADR-0035). A stale reference is skipped, so the
      * carousel never holds a broken image.
      *
-     * @return list<array{url: string, alt: string|null}>
+     * @return list<VenueImageData>
      */
     private function images(Venue $venue, MediaLibrary $media): array
     {
@@ -88,22 +63,9 @@ final class VenueLandingController
                 continue;
             }
 
-            $images[] = ['url' => $reference['url'], 'alt' => $reference['altText']];
+            $images[] = new VenueImageData($reference['url'], $reference['altText']);
         }
 
         return $images;
-    }
-
-    /**
-     * @param  array<int, VenuePlaceData>  $places
-     * @return list<array{label: string, address: string|null, mapLinks: MapLinksData|null}>
-     */
-    private function places(array $places): array
-    {
-        return array_values(array_map(fn (VenuePlaceData $place): array => [
-            'label' => $place->label,
-            'address' => $place->address,
-            'mapLinks' => MapLinksData::ofPlace($place->label, $place->latitude, $place->longitude),
-        ], $places));
     }
 }

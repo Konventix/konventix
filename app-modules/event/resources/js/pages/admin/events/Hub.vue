@@ -28,26 +28,20 @@ import { update as updateHubLayout } from '@/routes/admin/events/hub';
  * drag library is installed, and one is not worth adding for a list of
  * ten rows.
  */
-type CatalogueEntry = {
-    key: string;
-    label: string;
-    kind: 'card' | 'link';
-    module: string;
-};
+type CatalogueEntry = Konventix.Event.Data.HubCatalogueEntryData;
 
 /** The form's own rows: the generated type is readonly, and the operator edits these. */
+// local-type: the form's editable copy of HubLayoutEntryData
 type LayoutEntry = { key: string; visible: boolean };
 
-type Props = {
+const props = defineProps<{
     event: { id: string; name: string };
     catalogue: CatalogueEntry[];
     layout: {
         cards: Konventix.Event.Data.HubLayoutEntryData[];
         hubReplacesHome: boolean;
     };
-};
-
-const props = defineProps<Props>();
+}>();
 
 const byKey = new Map(props.catalogue.map((entry) => [entry.key, entry]));
 

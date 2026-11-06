@@ -52,6 +52,16 @@ declare namespace Konventix {
                 readonly verification: Konventix.Registration.Enums.EntryConditionVerification;
                 readonly archived: boolean;
             };
+            export type EntryConditionRowData = {
+                readonly id: string;
+                readonly brandName: string;
+                readonly key: string;
+                readonly name: string;
+                readonly assertionText: string;
+                readonly verification: string;
+                readonly archived: boolean;
+                readonly types: number;
+            };
             export type EventAttendeesData = {
                 readonly eventName: string;
                 readonly eventUrl: string;
@@ -72,6 +82,15 @@ declare namespace Konventix {
                 readonly rowSeatsMin: number | null;
                 readonly rowSeatsMax: number | null;
             };
+            export type MyRegistrationBillingData = {
+                readonly recipientName: string;
+                readonly email: string | null;
+                readonly addressLine: string | null;
+                readonly postalCode: string | null;
+                readonly city: string | null;
+                readonly countryCode: string | null;
+                readonly vatId: string | null;
+            };
             export type MyRegistrationData = {
                 readonly id: string;
                 readonly eventId: string;
@@ -83,6 +102,11 @@ declare namespace Konventix {
                 readonly organizationName: string | null;
                 readonly submittedAt: string;
                 readonly confirmedAt: string | null;
+            };
+            export type MyRegistrationGrantData = {
+                readonly kind: string;
+                readonly role: string;
+                readonly quantity: number;
             };
             export type PriceDeclarationData = {
                 readonly unitAmountNet: string;
@@ -112,6 +136,37 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly capacity: number;
                 readonly resourceTypeId: string | null;
+            };
+            export type QuotaRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandId: string;
+                readonly brandName: string;
+                readonly resourceTypeId: string | null;
+                readonly categoryName: string | null;
+                readonly capacity: number;
+                readonly consumed: number;
+                readonly remaining: number;
+                readonly typeNames: string[];
+            };
+            export type RegistrationEventStatsData = {
+                readonly brandId: string | null;
+                readonly counts: Record<string, number>;
+                readonly salesCurve: {
+                    timezone: string;
+                    days: { date: string; count: number; total: number }[];
+                };
+                readonly types: {
+                    id: string;
+                    name: string;
+                    sold: number;
+                    capacity: number | null;
+                    remaining: number | null;
+                    offer: 'offered' | 'not_yet' | 'ended' | 'link' | 'invite';
+                    salesStart: string | null;
+                    editUrl: string;
+                    row: Konventix.Registration.Data.RowTicketFiguresData | null;
+                }[];
             };
             export type RegistrationFormData = {
                 readonly registrationTypeId: string;
@@ -160,6 +215,22 @@ declare namespace Konventix {
                 readonly salesEnd: string | null;
                 readonly paymentMethods: string[];
                 readonly defaultPaymentMethod: string | null;
+            };
+            export type RegistrationTypeOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
+            export type RegistrationTypeRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly eventName: string;
+                readonly eventPageUrl: string | null;
+                readonly visibility: string;
+                readonly approval: string;
+                readonly settlement: string;
+                readonly confirmationGate: string;
+                readonly price: string | null;
+                readonly registrations: number;
             };
             export type RowTicketFiguresData = {
                 readonly rows: number;

@@ -11,9 +11,12 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Data\SlotEntryData;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\RequestSettlementAgain;
+use Konventix\Registration\Data\MyRegistrationBillingData;
 use Konventix\Registration\Data\MyRegistrationData;
+use Konventix\Registration\Data\MyRegistrationGrantData;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Queries\MyRegistrationsQuery;
@@ -109,39 +112,19 @@ final class MyRegistrationsController
             // The billing block only renders when there is one: a free
             // registration was never asked for an address, and an empty
             // "Billing" heading is an invitation to wonder what is missing.
-            'billing' => $model->billing_recipient_name === null ? null : [
-                'recipientName' => $model->billing_recipient_name,
-                'email' => $model->billing_email,
-                'addressLine' => $model->billing_address_line,
-                'postalCode' => $model->billing_postal_code,
-                'city' => $model->billing_city,
-                'countryCode' => $model->billing_country_code,
-                'vatId' => $model->billing_vat_id,
-            ],
+            'billing' => MyRegistrationBillingData::ofRegistration($model),
             // What this registration entitles its holder to, in the words the
             // type declared them (ADR-0005). Quantities, not admission
             // tokens: those are Admission's, and it has its own surfaces.
-            'grants' => $type === null ? [] : $type->grants->toCollection()
-                ->map(fn ($grant): array => [
-                    'kind' => $grant->kind->value,
-                    'role' => $grant->role,
-                    'quantity' => $grant->quantity,
-                ])
-                ->all(),
+            'grants' => $type === null ? [] : MyRegistrationGrantData::ofGrants($type->grants->toCollection()),
             // What it cost and whether it is settled — Commerce's, through
             // the `registration.mine.show` slot. This module knows the row
             // is the reader's, having just read it through the own-row
             // Query; Commerce knows what was charged for it. Neither reads
             // the other's tables (ADR-0004).
-            'slots' => $this->slots->for('registration.mine.show', [
+            'slots' => SlotEntryData::ofEntries($this->slots->for('registration.mine.show', [
                 'registrationId' => $model->getKey(),
-            ])
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
+            ])),
         ]);
     }
 
@@ -153,17 +136,10 @@ final class MyRegistrationsController
      * has not arrived renders the name fallback with no link.
      *
      * @param  Collection<int, Registration>  $registrations
-     * @return array<int, array<string, mixed>>
+     * @return list<MyRegistrationData>
      */
     private function present(Collection $registrations): array
     {
-        return $registrations
-            ->map(fn (Registration $registration): array => MyRegistrationData::ofModel(
-                $registration,
-                $registration->eventSummary?->name,
-                $registration->registrationType?->name,
-                $registration->eventSummary?->slug,
-            )->toArray())
-            ->all();
+        return MyRegistrationData::ofRegistrations($registrations);
     }
 }

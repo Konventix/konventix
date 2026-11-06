@@ -17,11 +17,7 @@ import { search as membersSearch } from '@/routes/admin/events/staffing/members'
 import { assign } from '@/routes/admin/events/staffing/roles';
 import { actingShift, rosterAction } from '../../lib/rosterActions';
 
-type Member = {
-    userId: string;
-    displayName: string | null;
-    username: string | null;
-};
+type Member = Konventix.Staffing.Data.AssignableMemberData;
 
 /**
  * The assign picker (design §4.3): one search box over the event brand's
