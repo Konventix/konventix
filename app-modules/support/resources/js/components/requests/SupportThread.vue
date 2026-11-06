@@ -96,7 +96,7 @@ function submit(): void {
                         {{
                             entry.isFromReporter
                                 ? props.reporterLabel
-                                : entry.authorUserId
+                                : (entry.authorUserId ?? entry.authorApiTokenId)
                         }}
                     </span>
                     ·

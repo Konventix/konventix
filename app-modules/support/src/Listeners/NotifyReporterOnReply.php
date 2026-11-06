@@ -56,13 +56,15 @@ final class NotifyReporterOnReply
             return;
         }
 
-        if ($event->authorUserId === null) {
+        // No author at all is the reporter's own entry; a token's reply has no
+        // user but is staff (#683).
+        if ($event->authorUserId === null && $event->authorApiTokenId === null) {
             return;
         }
 
         $request = SupportRequest::query()->whereKey($event->requestId)->first();
 
-        if ($request === null || $event->authorUserId === $request->user_id) {
+        if ($request === null || ($event->authorUserId !== null && $event->authorUserId === $request->user_id)) {
             return;
         }
 

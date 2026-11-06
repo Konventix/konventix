@@ -27,6 +27,7 @@ use Konventix\Support\Enums\MessageVisibility;
  * @property string $id
  * @property string $support_request_id
  * @property string|null $author_user_id
+ * @property string|null $author_api_token_id token that wrote it through the API (#683); with a null author_user_id this is staff, not the reporter
  * @property MessageVisibility $visibility
  * @property string $body
  * @property CarbonImmutable|null $created_at
@@ -43,6 +44,7 @@ class SupportRequestMessage extends Model
     protected $fillable = [
         'support_request_id',
         'author_user_id',
+        'author_api_token_id',
         'visibility',
         'body',
     ];

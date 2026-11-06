@@ -247,7 +247,7 @@ final class SupportGdprHandler implements GdprHandler
 
         return $subject->isAccountBacked()
             ? $query->where('author_user_id', $subject->userId)
-            : $query->whereNull('author_user_id')->visibleToReporter();
+            : $query->whereNull('author_user_id')->whereNull('author_api_token_id')->visibleToReporter();
     }
 
     /**

@@ -141,6 +141,7 @@ declare namespace Konventix {
             export type SupportRequestMessageData = {
                 readonly id: string;
                 readonly authorUserId: string | null;
+                readonly authorApiTokenId: string | null;
                 readonly isFromReporter: boolean;
                 readonly visibility: Konventix.Support.Enums.MessageVisibility;
                 readonly body: string;

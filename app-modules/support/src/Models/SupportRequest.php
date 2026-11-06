@@ -185,8 +185,11 @@ class SupportRequest extends Model
         }
 
         return $this->messages()
-            ->whereNotNull('author_user_id')
-            ->when($this->user_id !== null, fn (Builder $query) => $query->where('author_user_id', '<>', $this->user_id))
+            ->where(fn (Builder $orga) => $orga
+                ->whereNotNull('author_api_token_id')
+                ->orWhere(fn (Builder $person) => $person
+                    ->whereNotNull('author_user_id')
+                    ->when($this->user_id !== null, fn (Builder $query) => $query->where('author_user_id', '<>', $this->user_id))))
             ->exists();
     }
 

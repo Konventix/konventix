@@ -22,7 +22,8 @@ use Konventix\Support\Models\SupportRequest;
  * the brandless console reports included; a brand user sees the requests
  * filed on the brand they work in and the console reports they filed
  * themselves; a system actor sees everything (jobs and listeners are
- * greppable by their `support:` name); anything else sees nothing.
+ * greppable by their `support:` name); a token sees the brands of its operator
+ * and no brandless report (#683).
  */
 final class VisibleRequests
 {
@@ -36,8 +37,13 @@ final class VisibleRequests
             return $query;
         }
 
-        if ($actor->type !== ActorType::User) {
-            return $query->whereRaw('1 = 0');
+        // A token (#683) holds roles at the operator, so it reaches the brands of
+        // that operator and nothing beyond: no brandless console report, which
+        // belongs to no brand and is the operator's own triage. It is the
+        // brand list that bounds it, because `allBrandsAllowed()` returns every
+        // row, other operators' included (#676).
+        if ($actor->type === ActorType::ApiToken) {
+            return $query->whereIn('filed_on_brand_id', app(ConsoleScope::class)->brandIds());
         }
 
         $scope = app(ConsoleScope::class);
@@ -78,8 +84,10 @@ final class VisibleRequests
             return true;
         }
 
-        if ($actor->type !== ActorType::User) {
-            return false;
+        if ($actor->type === ActorType::ApiToken) {
+            $brandId = $request->getAttributes()['filed_on_brand_id'] ?? null;
+
+            return $brandId !== null && app(ConsoleScope::class)->allows((string) $brandId);
         }
 
         $scope = app(ConsoleScope::class);

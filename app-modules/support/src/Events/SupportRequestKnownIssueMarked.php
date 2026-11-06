@@ -26,7 +26,7 @@ final class SupportRequestKnownIssueMarked implements AuditableEvent
         public readonly string $requestId,
         public readonly ?string $brandId,
         public readonly bool $isKnownIssue,
-        public readonly string $actorUserId,
+        public readonly ?string $actorUserId,
     ) {}
 
     public function auditEntry(): AuditEntry

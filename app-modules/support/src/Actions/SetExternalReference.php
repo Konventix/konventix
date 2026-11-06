@@ -10,6 +10,7 @@ use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Support\Actions\Concerns\ChecksSupportScope;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Models\SupportRequest;
@@ -29,7 +30,7 @@ use Konventix\Support\Models\SupportRequest;
  * public contract at four events. The audit entry is written here, after
  * the transaction (Round 6, D-BATCH).
  */
-final class SetExternalReference implements AuthorizesRows, AuthorizingAction
+final class SetExternalReference implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksSupportScope;
 

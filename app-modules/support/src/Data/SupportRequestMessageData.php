@@ -27,6 +27,7 @@ final class SupportRequestMessageData extends Data
     public function __construct(
         public readonly string $id,
         public readonly ?string $authorUserId,
+        public readonly ?string $authorApiTokenId,
         public readonly bool $isFromReporter,
         public readonly MessageVisibility $visibility,
         public readonly string $body,
@@ -38,7 +39,8 @@ final class SupportRequestMessageData extends Data
         return new self(
             id: $message->getKey(),
             authorUserId: $message->author_user_id,
-            isFromReporter: $message->author_user_id === null,
+            authorApiTokenId: $message->author_api_token_id,
+            isFromReporter: $message->author_user_id === null && $message->author_api_token_id === null,
             visibility: $message->visibility,
             body: $message->body,
             createdAt: $message->created_at?->toIso8601String(),
