@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Providers;
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\RateLimiter;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionHolderAssigned;
 use Konventix\Admission\Events\AdmissionHolderUnassigned;
@@ -845,6 +848,13 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         $this->registerMetrics();
+
+        // #693 (review S3): the registration POST. Keyed by account, never by
+        // address: a LAN venue shares one public address and a rush at sales
+        // start must not throttle the hall. Thirty a minute is far above a
+        // person correcting a form again and again, and still bounds a script.
+        RateLimiter::for('registration-submit', static fn (Request $request): Limit => Limit::perMinute(30)
+            ->by('registration-submit:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
         $this->commands([ExpireWaitlistOffersCommand::class, AnnounceRegistrationOwnershipCommand::class, AnnounceRegistrationStandingCommand::class, PurgeAbandonedRegistrationsCommand::class]);
 

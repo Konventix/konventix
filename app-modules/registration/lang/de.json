@@ -377,6 +377,7 @@
     "Waitlist entry for a ticket type both accounts queued for": "Wartelisteneintrag für eine Ticketart, auf die beide Konten warten",
     "Pay now": "Jetzt bezahlen",
     "Your payment time ran out. Your registration stands — pay now to settle it.": "Deine Zahlungszeit ist abgelaufen. Deine Anmeldung bleibt bestehen — bezahle jetzt, um sie abzuschließen.",
+    "You already have :count unpaid registrations for this ticket. Pay for them in your cart or remove ones you do not need, then register again.": "Du hast für dieses Ticket schon :count unbezahlte Anmeldungen. Bezahle sie in deinem Warenkorb oder entferne die, die du nicht brauchst, und melde dich dann erneut an.",
     "There is nothing to pay for this registration right now.": "Für diese Anmeldung ist gerade nichts zu bezahlen.",
     "These codes cannot be used here.": "Diese Codes gelten hier nicht.",
     "Reserved for :minutes minutes once in your cart.": "Reserviert für :minutes Minuten, sobald es in deinem Warenkorb liegt.",

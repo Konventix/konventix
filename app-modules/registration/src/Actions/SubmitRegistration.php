@@ -160,6 +160,7 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
             // (the hold — D-REG-12); consuming again would double-book.
             if ($fromWaitlist === null) {
                 $this->guardQuantity($registrationType, $quantity);
+                $this->guardOpenRegistrations($registrationType, $registrantUserId);
             }
 
             $registration = Registration::create([
@@ -509,6 +510,55 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
         }
 
         $this->guardRemainingFor($quotas, $quantity);
+    }
+
+    /**
+     * #693 review S3: one account cannot sit on a whole ticket type with
+     * reservations it never pays for. `guardQuantity()` bounds a single
+     * submission; this bounds how many unpaid ones a person keeps open per
+     * type (`registration.max_open_unpaid_per_type`, default 5, 0 = off).
+     *
+     * Only an `instant` type is capped: its reservation lives in a cart and
+     * ends by itself, which is exactly what makes "open" mean something. An
+     * invoice or external registration is unpaid by design for weeks, and a
+     * cap there would block a person buying one ticket per friend on a type
+     * limited to one per registration. Free registrations are confirmed at
+     * once and are not unpaid. What counts as open is
+     * {@see Registration::scopeOpenUnpaid()}: abandoned, expired, cancelled,
+     * lapsed and paid registrations never count, so trying again after a
+     * dropped checkout is always possible.
+     *
+     * Not reached by a waitlist conversion (a promised spot) or by an import
+     * (history), and an organiser adding someone from the console does not
+     * come through here at all. A plain read like `guardQuantity()`: the
+     * limit is about volume, not an invariant a race could break.
+     */
+    private function guardOpenRegistrations(RegistrationType $registrationType, ?string $registrantUserId): void
+    {
+        $max = (int) config('registration.max_open_unpaid_per_type', 5);
+
+        if (
+            $max <= 0
+            || $registrantUserId === null
+            || $registrationType->settlement !== RegistrationSettlement::Instant
+            || app(ImportContext::class)->active()
+        ) {
+            return;
+        }
+
+        $open = Registration::query()
+            ->where('registrant_user_id', $registrantUserId)
+            ->where('registration_type_id', $registrationType->id)
+            ->openUnpaid()
+            ->count();
+
+        if ($open < $max) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'quantity' => __('You already have :count unpaid registrations for this ticket. Pay for them in your cart or remove ones you do not need, then register again.', ['count' => $open]),
+        ]);
     }
 
     /**

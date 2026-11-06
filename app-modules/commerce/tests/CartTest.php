@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\AddProductToCart;
 use Konventix\Commerce\Actions\ChangeCartLineQuantity;
 use Konventix\Commerce\Actions\ExpireCarts;
@@ -67,6 +68,23 @@ it('consumes stock on add and merges a second add of the same variant into one l
         ->and($second->getKey())->toBe($first->getKey())
         ->and($second->quantity)->toBe(5)
         ->and(CartLine::query()->where('cart_id', $cart->getKey())->count())->toBe(1);
+});
+
+it('lets repeated adds fill a line up to ten and no further (#693)', function (): void {
+    $this->withBrand();
+    $variant = cartVariant(50);
+    $cart = Cart::factory()->create();
+
+    app(AddProductToCart::class)->handle($cart, $variant, 6);
+    $line = app(AddProductToCart::class)->handle($cart, $variant, 4);
+
+    expect($line->quantity)->toBe(10);
+
+    expect(fn () => app(AddProductToCart::class)->handle($cart, $variant, 1))
+        ->toThrow(ValidationException::class);
+
+    expect($variant->refresh()->stock_consumed)->toBe(10)
+        ->and(CartLine::query()->where('cart_id', $cart->getKey())->sole()->quantity)->toBe(10);
 });
 
 it('refuses an add beyond remaining stock and consumes nothing, leaving an earlier add intact', function (): void {
