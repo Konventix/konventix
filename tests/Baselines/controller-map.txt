@@ -11,7 +11,6 @@ app-modules/commerce/src/Http/Controllers/MyOrdersController.php	1
 app-modules/commerce/src/Http/Controllers/ShopController.php	2
 app-modules/competition/src/Http/Controllers/Admin/BoardController.php	1
 app-modules/compliance/src/Http/Controllers/Admin/AuditLogController.php	1
-app-modules/compliance/src/Http/Controllers/Admin/PolicyAdminController.php	1
 app-modules/compliance/src/Http/Controllers/Api/PolicyBindingApiController.php	2
 app-modules/compliance/src/Http/Controllers/Api/SubjectRequestApiController.php	1
 app-modules/content/src/Http/Controllers/ContentController.php	1
