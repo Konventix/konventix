@@ -324,9 +324,31 @@ final class SocialAuthController
                 ->withErrors(['email' => __('That sign-in could not be completed. Please try again.')]);
         }
 
+        $remember = (bool) $request->session()->pull(self::REMEMBER_SESSION_KEY, false);
+
+        // #693 review S4: an account with two-factor on must not get past it
+        // just because the first factor was a linked provider. Hand the
+        // person to Fortify's own challenge exactly as
+        // `RedirectIfTwoFactorAuthenticatable` does on the password path:
+        // `login.id` / `login.remember` are the session keys
+        // `TwoFactorLoginRequest::challengedUser()` and `remember()` read, so
+        // the challenge, its `two-factor` limiter and the
+        // `ConsentAwareTwoFactorLoginResponse` (consent and mandatory-email
+        // redirects, `Login` event and brand membership) all run unchanged
+        // once the code is right. Nobody is signed in until then.
+        if ($user->hasEnabledTwoFactorAuthentication()) {
+            $request->session()->regenerate();
+            $request->session()->put([
+                'login.id' => $user->getKey(),
+                'login.remember' => $remember,
+            ]);
+
+            return redirect()->route('two-factor.login');
+        }
+
         // Fires `Login`, which is what records the brand membership
         // (ADR-0016) — the same wiring the password path uses, unchanged.
-        Auth::login($user, remember: (bool) $request->session()->pull(self::REMEMBER_SESSION_KEY, false));
+        Auth::login($user, remember: $remember);
 
         $request->session()->regenerate();
 
