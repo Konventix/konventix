@@ -274,6 +274,53 @@ describe('PublicSeatplanBlock', () => {
         expect(hidden.text()).not.toContain('Exit');
     });
 
+    it('keeps the free count, the key and the refresh while the event is not over', async () => {
+        const wrapper = await mountBlock();
+
+        expect(wrapper.get('[data-seatplan-summary]').text()).toContain(
+            'places are free',
+        );
+        expect(wrapper.find('[data-legend="free"]').exists()).toBe(true);
+        expect(wrapper.find('[data-seatplan-freshness]').exists()).toBe(true);
+    });
+
+    it('says how many places were taken once the event has ended, and has nothing to refresh', async () => {
+        replies[urls.planUrl] = {
+            status: 200,
+            body: { ...planBody, ended: true },
+        };
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.get('[data-seatplan-summary]').text()).toBe(
+            ':occupied of :total places were taken'
+                .replace(':occupied', '1')
+                .replace(':total', '2'),
+        );
+        expect(wrapper.find('[data-legend="taken"]').exists()).toBe(true);
+        expect(wrapper.find('[data-seatplan-freshness]').exists()).toBe(false);
+        expect(
+            wrapper.get('[data-place-id="a2"]').attributes('data-state'),
+        ).toBe('taken');
+    });
+
+    it('claims nothing about an ended event nobody is known to have sat at', async () => {
+        replies[urls.planUrl] = {
+            status: 200,
+            body: { ...planBody, ended: true },
+        };
+        replies[urls.occupancyUrl] = {
+            status: 200,
+            body: { places: { a1: 'free', a2: 'free' } },
+        };
+
+        const wrapper = await mountBlock();
+
+        expect(wrapper.find('[data-seatplan-summary]').exists()).toBe(false);
+        expect(wrapper.find('[data-legend]').exists()).toBe(false);
+        expect(wrapper.find('svg').exists()).toBe(true);
+    });
+
     it('leaves out the key when the block says so', async () => {
         const wrapper = await mountBlock({ showLegend: false });
 

@@ -21,6 +21,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * Where a place is free or taken is not here: that is
  * {@see PublicSeatplanOccupancyData}, which changes every few seconds while
  * this changes only when the plan is saved.
+ *
+ * `ended` travels here rather than in the block's props because it flips on
+ * the clock: this answer lives for minutes, a page composition much longer.
  */
 #[TypeScript]
 final class PublicSeatplanData extends Data
@@ -35,5 +38,7 @@ final class PublicSeatplanData extends Data
         /** @var list<CategoryData> */
         #[DataCollectionOf(CategoryData::class)]
         public readonly array $categories,
+
+        public readonly bool $ended,
     ) {}
 }

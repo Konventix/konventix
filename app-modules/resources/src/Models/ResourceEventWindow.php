@@ -102,6 +102,22 @@ class ResourceEventWindow extends Model
             || $this->cancelled_at !== null;
     }
 
+    /**
+     * Whether the event took place and is over, which is when its seat plan
+     * reads as a record of who was there rather than as an offer: concluded,
+     * or past its end while nobody has concluded it yet. A cancelled event did
+     * not take place, whatever the date says.
+     */
+    public function hasEnded(?CarbonInterface $now = null): bool
+    {
+        if ($this->cancelled_at !== null) {
+            return false;
+        }
+
+        return $this->concluded_at !== null
+            || ! ($now ?? now())->lessThan($this->ends_at);
+    }
+
     public static function forEvent(string $brandId, string $eventId): ?self
     {
         return self::withoutBrandScope()

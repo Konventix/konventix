@@ -464,6 +464,10 @@ event (#90).
 
 ## Done
 
+- [x] An ended event's page shows its published seat plans (`event.landing.after`,
+      `EventSeatplansSection`), and the block speaks of taken rather than free places
+      once the event has ended.
+
 - [x] #357: seat claims and seat pick for a registration awaiting a deferred settlement (ADR-0071 point 4).
 
 - [x] A seat change stays on the picker (#317): `SeatPickController::store()`

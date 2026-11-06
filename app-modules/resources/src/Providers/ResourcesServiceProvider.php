@@ -140,6 +140,7 @@ use Konventix\Resources\Support\BuildSeatLocatorSlot;
 use Konventix\Resources\Support\BuildSeatSummary;
 use Konventix\Resources\Support\BuildTicketSeat;
 use Konventix\Resources\Support\HasFreePlaceForClaim;
+use Konventix\Resources\Support\PublicSeatplanReader;
 use Konventix\Resources\Support\SeatingCategoryOptions;
 use Spatie\Prometheus\Facades\Prometheus;
 
@@ -412,6 +413,20 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             component: 'resources/EventSeatsCard',
             props: [],
             order: 40,
+        );
+
+        // An ended event's page shows where people sat: the same read-only
+        // plan the `public-seatplan` block draws, one per published plan,
+        // above the photos. `static fn`, resolving the reader inside: the
+        // registry outlives the request and the reader's brand does not.
+        $slots->add(
+            slot: 'event.landing.after',
+            module: 'resources',
+            component: 'resources/EventSeatplansSection',
+            props: static fn (array $context): array => [
+                'plans' => app(PublicSeatplanReader::class)->endedEventPlans((string) $context['eventId']),
+            ],
+            order: 70,
         );
 
         $slots->add(
