@@ -74,8 +74,11 @@ function ratchet(
         const now = sorted[path] ?? 0;
         const was = baseline[path] ?? 0;
 
-        if (now > was) rose.push(`${path}: ${was} -> ${now}`);
-        else if (now < was) fell.push(`${path}: ${was} -> ${now}`);
+        if (now > was) {
+            rose.push(`${path}: ${was} -> ${now}`);
+        } else if (now < was) {
+            fell.push(`${path}: ${was} -> ${now}`);
+        }
     }
 
     expect(Object.keys(baseline).length).toBeGreaterThan(0);
@@ -99,9 +102,18 @@ function localTypeCount(source: string): number {
         const lines = block.split('\n');
 
         lines.forEach((line, i) => {
-            if (!typeDeclaration.test(line)) return;
-            if (line.includes('local-type:')) return;
-            if (i > 0 && lines[i - 1].includes('local-type:')) return;
+            if (!typeDeclaration.test(line)) {
+                return;
+            }
+
+            if (line.includes('local-type:')) {
+                return;
+            }
+
+            if (i > 0 && lines[i - 1].includes('local-type:')) {
+                return;
+            }
+
             count++;
         });
     }
@@ -119,7 +131,10 @@ describe('frontend ratchets (#746)', () => {
 
         for (const [file, source] of Object.entries(sources)) {
             const count = localTypeCount(source);
-            if (count > 0) current[relative(file)] = count;
+
+            if (count > 0) {
+                current[relative(file)] = count;
+            }
         }
 
         ratchet(
@@ -134,10 +149,15 @@ describe('frontend ratchets (#746)', () => {
         const current: Record<string, number> = {};
 
         for (const [file, source] of Object.entries(sources)) {
-            if (!/\/resources\/js\/pages\//.test(file)) continue;
+            if (!/\/resources\/js\/pages\//.test(file)) {
+                continue;
+            }
 
             const lines = source.replace(/\n$/, '').split('\n').length;
-            if (lines > pageLimit) current[relative(file)] = lines;
+
+            if (lines > pageLimit) {
+                current[relative(file)] = lines;
+            }
         }
 
         ratchet(
