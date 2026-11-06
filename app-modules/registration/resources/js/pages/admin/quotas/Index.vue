@@ -1,24 +1,11 @@
 <script setup lang="ts">
-import { Head, useForm } from '@inertiajs/vue3';
-import { Plus } from '@lucide/vue';
+import { Head } from '@inertiajs/vue3';
 import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { useDataTable } from '@/composables/useDataTable';
 import type { DataTableFilters } from '@/composables/useDataTable';
@@ -27,12 +14,10 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
-import { preselectBrandId } from '@/lib/selectionFilters';
-import {
-    index as quotasIndex,
-    store as storeQuota,
-    update as updateQuota,
-} from '@/routes/admin/quotas';
+import { index as quotasIndex } from '@/routes/admin/quotas';
+import QuotaCreateDialog from '../../../components/admin/QuotaCreateDialog.vue';
+import QuotaEditDialog from '../../../components/admin/QuotaEditDialog.vue';
+import type { CategoryOption } from '../../../lib/quotaCategories';
 
 /**
  * Quotas are a standalone entity shared by several registration types
@@ -52,25 +37,12 @@ import {
  */
 type QuotaRow = Konventix.Registration.Data.QuotaRowData;
 
-// local-type: the {id, name, eventName} contract of Resources' `registration.quota-form.categories` slot, opaque cross-module data to this module (ADR-0004)
-type CategoryOption = {
-    id: string;
-    name: string;
-    eventName: string | null;
-};
-
 const props = defineProps<{
     quotas: Paginated<QuotaRow>;
     brands: { id: string; name: string }[];
     categoriesByBrand: Record<string, CategoryOption[]>;
     filters: DataTableFilters & { brand: string | null };
 }>();
-
-function categoryLabel(category: CategoryOption): string {
-    return category.eventName
-        ? `${category.name} (${category.eventName})`
-        : category.name;
-}
 
 const selection = useConsoleSelection();
 
@@ -122,65 +94,10 @@ const pagination = computed(() => ({
     to: props.quotas.to,
 }));
 
-const createOpen = ref(false);
-
-const createForm = useForm({
-    brand_id: preselectBrandId(props.brands, selection.value?.brandId),
-    name: '',
-    capacity: 100,
-    resourceTypeId: null as string | null,
-});
-
-const createCategories = computed<CategoryOption[]>(
-    () => props.categoriesByBrand[createForm.brand_id] ?? [],
-);
-
-function create(): void {
-    createForm.post(storeQuota().url, {
-        preserveScroll: true,
-        onSuccess: () => {
-            createForm.reset();
-            createOpen.value = false;
-        },
-    });
-}
-
 const editing = ref<QuotaRow | null>(null);
-
-const editForm = useForm({
-    name: '',
-    capacity: 0,
-    resourceTypeId: null as string | null,
-});
-
-const editCategories = computed<CategoryOption[]>(() =>
-    editing.value === null
-        ? []
-        : (props.categoriesByBrand[editing.value.brandId] ?? []),
-);
 
 function startEdit(quota: QuotaRow): void {
     editing.value = quota;
-    editForm.defaults({
-        name: quota.name,
-        capacity: quota.capacity,
-        resourceTypeId: quota.resourceTypeId,
-    });
-    editForm.reset();
-    editForm.clearErrors();
-}
-
-function saveEdit(): void {
-    if (editing.value === null) {
-        return;
-    }
-
-    editForm.put(updateQuota(editing.value.id).url, {
-        preserveScroll: true,
-        onSuccess: () => {
-            editing.value = null;
-        },
-    });
 }
 
 const columns = [
@@ -263,95 +180,10 @@ const columns = [
             @reset="onReset"
         >
             <template #actions>
-                <Dialog v-model:open="createOpen">
-                    <DialogTrigger as-child>
-                        <Button>
-                            <Plus class="size-4" />
-                            {{ $t('New quota') }}
-                        </Button>
-                    </DialogTrigger>
-                    <DialogContent>
-                        <DialogHeader>
-                            <DialogTitle>{{ $t('Create quota') }}</DialogTitle>
-                        </DialogHeader>
-                        <form
-                            class="flex flex-col gap-4"
-                            @submit.prevent="create"
-                        >
-                            <div class="grid gap-2">
-                                <Label for="quota-brand">{{
-                                    $t('Brand')
-                                }}</Label>
-                                <NativeSelect
-                                    id="quota-brand"
-                                    v-model="createForm.brand_id"
-                                >
-                                    <option
-                                        v-for="brand in props.brands"
-                                        :key="brand.id"
-                                        :value="brand.id"
-                                    >
-                                        {{ brand.name }}
-                                    </option>
-                                </NativeSelect>
-                                <InputError
-                                    :message="createForm.errors.brand_id"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="quota-name">{{ $t('Name') }}</Label>
-                                <Input
-                                    id="quota-name"
-                                    v-model="createForm.name"
-                                />
-                                <InputError :message="createForm.errors.name" />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="quota-category">{{
-                                    $t('Category')
-                                }}</Label>
-                                <NativeSelect
-                                    id="quota-category"
-                                    v-model="createForm.resourceTypeId"
-                                >
-                                    <option :value="null">
-                                        {{ $t('No category — a plain quota') }}
-                                    </option>
-                                    <option
-                                        v-for="category in createCategories"
-                                        :key="category.id"
-                                        :value="category.id"
-                                    >
-                                        {{ categoryLabel(category) }}
-                                    </option>
-                                </NativeSelect>
-                                <InputError
-                                    :message="createForm.errors.resourceTypeId"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="quota-capacity">{{
-                                    $t('Capacity')
-                                }}</Label>
-                                <Input
-                                    id="quota-capacity"
-                                    v-model.number="createForm.capacity"
-                                    type="number"
-                                    min="0"
-                                />
-                                <InputError
-                                    :message="createForm.errors.capacity"
-                                />
-                            </div>
-                            <Button
-                                type="submit"
-                                :disabled="createForm.processing"
-                            >
-                                {{ $t('Create') }}
-                            </Button>
-                        </form>
-                    </DialogContent>
-                </Dialog>
+                <QuotaCreateDialog
+                    :brands="props.brands"
+                    :categories-by-brand="props.categoriesByBrand"
+                />
             </template>
         </DataTableToolbar>
 
@@ -368,68 +200,9 @@ const columns = [
             @update:page="setPage"
         />
 
-        <Dialog
-            :open="editing !== null"
-            @update:open="(open) => !open && (editing = null)"
-        >
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{
-                        $t('Edit :name', { name: editing?.name ?? '' })
-                    }}</DialogTitle>
-                </DialogHeader>
-                <form class="flex flex-col gap-4" @submit.prevent="saveEdit">
-                    <div class="grid gap-2">
-                        <Label for="edit-quota-name">{{ $t('Name') }}</Label>
-                        <Input id="edit-quota-name" v-model="editForm.name" />
-                        <InputError :message="editForm.errors.name" />
-                    </div>
-                    <div class="grid gap-2">
-                        <Label for="edit-quota-category">{{
-                            $t('Category')
-                        }}</Label>
-                        <NativeSelect
-                            id="edit-quota-category"
-                            v-model="editForm.resourceTypeId"
-                        >
-                            <option :value="null">
-                                {{ $t('No category — a plain quota') }}
-                            </option>
-                            <option
-                                v-for="category in editCategories"
-                                :key="category.id"
-                                :value="category.id"
-                            >
-                                {{ categoryLabel(category) }}
-                            </option>
-                        </NativeSelect>
-                        <InputError :message="editForm.errors.resourceTypeId" />
-                    </div>
-                    <div class="grid gap-2">
-                        <Label for="edit-quota-capacity">{{
-                            $t('Capacity')
-                        }}</Label>
-                        <Input
-                            id="edit-quota-capacity"
-                            v-model.number="editForm.capacity"
-                            type="number"
-                            :min="editing?.consumed ?? 0"
-                        />
-                        <p class="text-xs text-text-muted">
-                            {{
-                                $tChoice(
-                                    '{1} :count place is already taken and cannot be given back by lowering this.|[0,*] :count places are already taken and cannot be given back by lowering this.',
-                                    editing?.consumed ?? 0,
-                                )
-                            }}
-                        </p>
-                        <InputError :message="editForm.errors.capacity" />
-                    </div>
-                    <Button type="submit" :disabled="editForm.processing">
-                        {{ $t('Save') }}
-                    </Button>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <QuotaEditDialog
+            v-model:quota="editing"
+            :categories-by-brand="props.categoriesByBrand"
+        />
     </div>
 </template>
