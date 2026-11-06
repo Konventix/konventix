@@ -18,10 +18,7 @@ import { fulfillmentTypeLabel } from '../../lib/labels';
 const props = defineProps<{
     modelValue: Konventix.Commerce.Enums.FulfillmentType;
     eventId: string | null;
-    fulfillmentTypes: {
-        value: Konventix.Commerce.Enums.FulfillmentType;
-        selectable: boolean;
-    }[];
+    fulfillmentTypes: Konventix.Commerce.Data.FulfillmentTypeOptionData[];
     pickupPoints: Konventix.Commerce.Data.PickupPointStatusData[];
     pickupAddress: string[];
     error?: string;

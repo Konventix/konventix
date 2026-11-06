@@ -2386,7 +2386,8 @@ it('builds no new serialization by hand in a controller (ADR-0009)', function ()
         }
     }
 
-    expect($baseline)->not->toBeEmpty()
+    // The baseline may be empty: every module is clean (#746). The file itself must stay, or the ratchet reads nothing.
+    expect(is_file(projectPath('tests/Baselines/controller-map.txt')))->toBeTrue()
         ->and($rose)->toBe([], 'A controller serializes by hand (ADR-0009). Return a Data class instead: ListEnvelope::from($page, fn (Foo $f): array => FooData::ofModel($f)->toArray()) for a list. If this closure is not serialization, put "// map-ok: <reason>" on its line or the line above. Do NOT raise the baseline.')
         ->and($fell)->toBe([], 'A hand-built ->map is gone: lower tests/Baselines/controller-map.txt (UPDATE_GUARD_BASELINES=1 $KVX test <slug> tests/Unit/ArchitectureTest.php --filter="serialization by hand", then commit the file) so the count only goes down.');
 });

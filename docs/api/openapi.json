@@ -43916,7 +43916,9 @@
                             "array",
                             "null"
                         ],
-                        "items": {}
+                        "items": {
+                            "$ref": "#/components/schemas/ComplianceSubjectRequestResponseData"
+                        }
                     },
                     "missingModules": {
                         "type": [
@@ -43935,6 +43937,27 @@
                     "deadlineAt",
                     "daysLeft",
                     "archiveAvailable"
+                ]
+            },
+            "ComplianceSubjectRequestResponseData": {
+                "type": "object",
+                "properties": {
+                    "module": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "respondedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "module",
+                    "state"
                 ]
             },
             "ConsoleOidcRoleMappingData": {

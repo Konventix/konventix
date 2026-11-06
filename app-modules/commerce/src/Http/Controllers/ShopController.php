@@ -124,8 +124,8 @@ final class ShopController
             fn (?string $id): bool => $id !== null,
         ))), absolute: false);
 
-        // map-ok: fills the cache with ShopProductData rows (the Data class owns the shape); the response is built from those rows.
         return array_values($products
+            // map-ok: fills the cache with ShopProductData rows (the Data class owns the shape); the response is built from those rows.
             ->map(fn (Product $product): array => ShopProductData::ofModel(
                 $product,
                 $product->image_media_id === null ? null : ($imageUrls[$product->image_media_id] ?? null),

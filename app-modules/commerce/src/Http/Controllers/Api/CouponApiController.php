@@ -20,6 +20,7 @@ use Konventix\Commerce\Actions\SaveCoupon;
 use Konventix\Commerce\Data\CommerceCouponCodeData;
 use Konventix\Commerce\Data\CommerceCouponData;
 use Konventix\Commerce\Data\CommerceCouponRedemptionData;
+use Konventix\Commerce\Data\CommerceIssuedCodeData;
 use Konventix\Commerce\Data\SaveCouponData;
 use Konventix\Commerce\Enums\CouponStatus;
 use Konventix\Commerce\Models\Coupon;
@@ -134,11 +135,7 @@ final class CouponApiController
 
         return response()->json(['data' => [
             'mode' => $input['mode'],
-            'codes' => array_map(static fn (CouponCode $code): array => [
-                'id' => (string) $code->getKey(),
-                'code' => $code->code,
-                'maxUses' => $code->max_uses,
-            ], $codes),
+            'codes' => CommerceIssuedCodeData::ofCodes($codes),
             'queued' => $queued,
         ]], 201);
     }

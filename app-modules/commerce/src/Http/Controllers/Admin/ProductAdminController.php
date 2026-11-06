@@ -11,13 +11,14 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\DeleteProduct;
 use Konventix\Commerce\Actions\SaveProduct;
+use Konventix\Commerce\Data\CommerceEventOptionData;
+use Konventix\Commerce\Data\FulfillmentTypeOptionData;
 use Konventix\Commerce\Data\PickupPointStatusData;
 use Konventix\Commerce\Data\ProductCategoryOptionData;
 use Konventix\Commerce\Data\ProductData;
 use Konventix\Commerce\Data\ProductRowData;
 use Konventix\Commerce\Data\SaveProductData;
 use Konventix\Commerce\Enums\AgeRestriction;
-use Konventix\Commerce\Enums\FulfillmentType;
 use Konventix\Commerce\Enums\PriceDisplay;
 use Konventix\Commerce\Enums\TaxClass;
 use Konventix\Commerce\Fulfillment\OperatorPickupAddress;
@@ -103,10 +104,7 @@ class ProductAdminController
             // Commerce has no event read model of its own, so the filter's
             // options come from the platform's event sources, the same list
             // the selection bar offers.
-            'events' => array_map(
-                fn (array $event): array => ['id' => $event['id'], 'name' => $event['name']],
-                $events->eventsFor($brandId),
-            ),
+            'events' => CommerceEventOptionData::ofEvents($events->eventsFor($brandId)),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brandId, 'event' => $eventId]),
         ]);
     }
@@ -167,7 +165,7 @@ class ProductAdminController
             // F5b (D-COM-25, D-COM-28): how each event of the brand stands
             // for pickup at the event — the editor warns when the chosen
             // event has none or several — and where `pickup` is collected.
-            'fulfillmentTypes' => array_map(fn (FulfillmentType $case): array => ['value' => $case->value, 'selectable' => $case->isSelectable()], FulfillmentType::cases()),
+            'fulfillmentTypes' => FulfillmentTypeOptionData::ofCases(),
             'pickupPoints' => array_map(
                 fn (string $eventId, PickupPointResolution $resolution): array => PickupPointStatusData::ofResolution($eventId, $resolution)->toArray(),
                 array_keys($resolutions),

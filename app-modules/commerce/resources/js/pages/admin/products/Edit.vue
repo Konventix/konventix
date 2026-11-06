@@ -43,10 +43,7 @@ const props = defineProps<{
     media: Konventix.Platform.Data.MediaItemData[];
     events: { id: string; name: string; brandId: string }[];
     /** F5b (D-COM-21, D-COM-28): every type, `shipping` not selectable yet. */
-    fulfillmentTypes: {
-        value: Konventix.Commerce.Enums.FulfillmentType;
-        selectable: boolean;
-    }[];
+    fulfillmentTypes: Konventix.Commerce.Data.FulfillmentTypeOptionData[];
     /** F5b (D-COM-25): each event of the brand and its pickup point. */
     pickupPoints: Konventix.Commerce.Data.PickupPointStatusData[];
     /** F5b (D-COM-28): where `pickup` is collected, one line per part. */

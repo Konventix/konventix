@@ -146,6 +146,10 @@ declare namespace Konventix {
                 readonly count: number;
                 readonly gross: string;
             };
+            export type CommerceEventOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
             export type CommerceEventPaidData = {
                 readonly currency: string;
                 readonly gross: string;
@@ -372,6 +376,10 @@ declare namespace Konventix {
                 readonly type: Konventix.Commerce.Enums.FulfillmentType;
                 readonly pickupPointName: string | null;
                 readonly pickupAddress: string[];
+            };
+            export type FulfillmentTypeOptionData = {
+                readonly value: Konventix.Commerce.Enums.FulfillmentType;
+                readonly selectable: boolean;
             };
             export type MyCouponData = {
                 readonly id: string;

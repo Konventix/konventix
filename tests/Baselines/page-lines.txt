@@ -11,7 +11,7 @@ app-modules/commerce/resources/js/pages/admin/orders/Index.vue	384
 app-modules/commerce/resources/js/pages/admin/orders/Show.vue	1162
 app-modules/commerce/resources/js/pages/admin/pickups/Index.vue	432
 app-modules/commerce/resources/js/pages/admin/pos/Index.vue	434
-app-modules/commerce/resources/js/pages/admin/products/Edit.vue	645
+app-modules/commerce/resources/js/pages/admin/products/Edit.vue	642
 app-modules/commerce/resources/js/pages/admin/products/Index.vue	302
 app-modules/commerce/resources/js/pages/admin/settlement-accounts/Index.vue	534
 app-modules/commerce/resources/js/pages/cart/Show.vue	677

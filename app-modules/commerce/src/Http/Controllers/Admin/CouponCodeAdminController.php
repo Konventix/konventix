@@ -16,6 +16,7 @@ use Konventix\Commerce\Actions\DisableCouponCode;
 use Konventix\Commerce\Actions\GenerateCouponCodes;
 use Konventix\Commerce\Actions\IssuePersonalCouponCodes;
 use Konventix\Commerce\Coupons\CouponRecipients;
+use Konventix\Commerce\Data\CommerceEventOptionData;
 use Konventix\Commerce\Data\CouponCodeRowData;
 use Konventix\Commerce\Data\CouponRecipientHitData;
 use Konventix\Commerce\Enums\CouponStatus;
@@ -77,10 +78,7 @@ final class CouponCodeAdminController
                 uses: (int) $code->getAttribute('uses_count'),
                 disabled: $code->disabled_at !== null,
             ))->toArray()),
-            'events' => array_map(
-                fn (array $event): array => ['id' => $event['id'], 'name' => $event['name']],
-                $events->eventsFor((string) $model->brand_id),
-            ),
+            'events' => CommerceEventOptionData::ofEvents($events->eventsFor((string) $model->brand_id)),
             'filters' => ['search' => $request->filled('search') ? $request->string('search')->toString() : null],
         ]);
     }

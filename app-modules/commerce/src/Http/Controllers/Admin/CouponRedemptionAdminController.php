@@ -36,6 +36,7 @@ final class CouponRedemptionAdminController
         $redemptions = $dispatcher->query(CouponRedemptionsQuery::class, $model)->paginate(50);
 
         $payers = $directory->namesFor(
+            // map-ok: the payer ids handed to the user directory, not a response.
             array_values(array_unique(array_map(fn (CouponRedemption $row): string => (string) $row->payer_user_id, $redemptions->items()))),
             [(string) $model->brand_id],
         );
