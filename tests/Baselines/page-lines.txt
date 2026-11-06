@@ -6,8 +6,7 @@ app-modules/commerce/resources/js/pages/admin/orders/Show.vue	407
 app-modules/commerce/resources/js/pages/admin/pickups/Index.vue	353
 app-modules/commerce/resources/js/pages/admin/pos/Index.vue	390
 app-modules/commerce/resources/js/pages/cart/Show.vue	677
-app-modules/commerce/resources/js/pages/pay/Order.vue	396
-app-modules/commerce/resources/js/pages/pay/Show.vue	347
+app-modules/commerce/resources/js/pages/pay/Order.vue	310
 app-modules/competition/resources/js/pages/admin/competitions/desk/CheckIn.vue	322
 app-modules/registration/resources/js/pages/admin/registrations/Index.vue	301
 app-modules/registration/resources/js/pages/registration/Register.vue	311

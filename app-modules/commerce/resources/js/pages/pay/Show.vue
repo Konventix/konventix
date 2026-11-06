@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import { CheckCircle2, Clock3, RotateCcw, XCircle } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useFormField } from '@/composables/useFormField';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
-import { formatMoney } from '@/lib/money';
-import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
+import { fulfilmentNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseAccount } from '@/routes/commerce/pay';
 import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.vue';
 import PaymentChoiceList from '../../components/PaymentChoiceList.vue';
+import PayOrderSummaryCard from '../../components/PayOrderSummaryCard.vue';
 import { describedByIds } from '../../lib/paymentChoice';
 
 /**
@@ -147,59 +146,7 @@ const choiceDescribedBy = computed(() =>
     >
         <h1 class="text-2xl font-semibold">{{ $t('Payment') }}</h1>
 
-        <Card class="border-border bg-surface">
-            <CardHeader>
-                <CardTitle>{{ $t('Order summary') }}</CardTitle>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-2 text-sm">
-                <div
-                    v-for="(line, index) in props.order.lines"
-                    :key="index"
-                    class="flex items-start justify-between gap-3"
-                >
-                    <span class="min-w-0 break-words">
-                        {{ line.quantity }}×
-                        <Link
-                            v-if="line.registrationUrl ?? line.productUrl"
-                            :href="
-                                line.registrationUrl ?? line.productUrl ?? ''
-                            "
-                            class="underline-offset-4 hover:underline"
-                        >
-                            {{ line.label }}
-                        </Link>
-                        <template v-else>{{ line.label }}</template>
-                    </span>
-                    <span class="shrink-0 tabular-nums">{{
-                        formatMoney(line.lineGross, props.order.currency)
-                    }}</span>
-                </div>
-                <div
-                    class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold"
-                >
-                    <span>{{ $t('Total') }}</span>
-                    <span class="shrink-0 tabular-nums">{{
-                        formatMoney(
-                            props.order.totalGross,
-                            props.order.currency,
-                        )
-                    }}</span>
-                </div>
-                <p class="text-right text-xs text-text-muted">
-                    {{ taxNote('gross', props.order.smallBusinessScheme) }}
-                </p>
-                <p class="text-right text-xs text-text-muted">
-                    {{
-                        $t('includes :amount tax', {
-                            amount: formatMoney(
-                                props.order.totalTax,
-                                props.order.currency,
-                            ),
-                        })
-                    }}
-                </p>
-            </CardContent>
-        </Card>
+        <PayOrderSummaryCard :order="props.order" />
 
         <div
             v-if="reversed"
