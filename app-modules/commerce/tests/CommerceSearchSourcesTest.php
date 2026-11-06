@@ -421,6 +421,11 @@ it('finds an order by a billing name without regard to accents, and by a typo, b
     $lindqvist = comSearchOrder($a, 'Mara Lindqvist');
     comSearchInvoice($muller, 'RE-2026-00042');
 
+    // One character off the real id. Its last character is random, so a fixed
+    // replacement would be the id itself one time in 32.
+    $mullerId = strtolower($muller->id);
+    $idOneOff = substr($mullerId, 0, -1).(str_ends_with($mullerId, 'z') ? 'y' : 'z');
+
     expect(comSearchIds(comSearchJson($admin, 'q=muller'), 'order'))->toBe([$muller->id])
         ->and(comSearchIds(comSearchJson($admin, 'q=soehne'), 'order'))->toBe([])
         ->and(comSearchIds(comSearchJson($admin, 'q=s%C3%B6hne'), 'order'))->toBe([$muller->id])
@@ -429,5 +434,5 @@ it('finds an order by a billing name without regard to accents, and by a typo, b
         // A number one digit off is not a match, however close it looks.
         ->and(comSearchIds(comSearchJson($admin, 'q='.urlencode('RE-2026-00043')), 'order'))->toBe([])
         ->and(comSearchRows(comSearchJson($admin, 'q='.urlencode('RE-2026-00043')), 'invoice'))->toBe([])
-        ->and(comSearchIds(comSearchJson($admin, 'q='.strtolower(substr($muller->id, 0, -1)).'z'), 'order'))->toBe([]);
+        ->and(comSearchIds(comSearchJson($admin, 'q='.$idOneOff), 'order'))->toBe([]);
 });
