@@ -269,9 +269,10 @@ suppression never clears it); the audit rows are
 
 `POST verification.send` for a marked account answers a redirect to
 `verification.notice` and sends nothing, instead of Fortify's "link sent"
-flash (U3, `RedirectMandatoryEmailChange`). The audit entry keeps the old and
-the new address beyond an erasure (spec decision U10), so the operator's DPA
-notes must cover it.
+flash (U3, `RedirectMandatoryEmailChange`). The audit entry holds the old and
+the new address in clear text (spec decision U10) until the audit trail's own
+retention prunes it, but not beyond an erasure: Compliance's GDPR handler
+nulls both addresses when the account is erased (#701).
 
 ### Console sign-in through OIDC (#534)
 

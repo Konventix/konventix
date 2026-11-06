@@ -14,6 +14,7 @@ use Konventix\Identity\Events\UserAnonymized;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
 use Konventix\Identity\Models\Session;
+use Konventix\Identity\Sessions\SessionRepository;
 use Konventix\Identity\Models\SocialIdentity;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Media\MediaLibrary;
@@ -188,7 +189,13 @@ final class IdentityGdprHandler implements GdprHandler
             return;
         }
 
+        // Both stores. The `sessions` table is only the database driver's;
+        // on redis (the production driver) that delete finds nothing and the
+        // person's payloads would stay signed in as the tombstone until they
+        // expire. The repository bound for the configured driver reaches
+        // whichever store is live — an empty "except" id spares none (#701).
         Session::query()->where('user_id', $subjectId)->delete();
+        app(SessionRepository::class)->revokeOthers($user, '');
 
         // Deleted outright, not tombstoned. The rest of the account survives
         // as a tombstone so foreign ULIDs still resolve (Round 6 D-BATCH) —
