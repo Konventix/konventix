@@ -3,22 +3,15 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { nextTick } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     index as disciplinesIndex,
     update as updateDiscipline,
 } from '@/routes/admin/disciplines';
-import DisciplineGameFields from '../../../components/admin/DisciplineGameFields.vue';
-import {
-    disciplineKindLabel,
-    gameServerResultsLabel,
-} from '../../../components/public/labels';
+import DisciplineDefaultsCard from '../../../components/admin/DisciplineDefaultsCard.vue';
+import type { DisciplineFormFields } from '../../../components/admin/disciplineForm';
+import DisciplineIdentityCard from '../../../components/admin/DisciplineIdentityCard.vue';
 
 /**
  * One discipline (ADR-0024, ADR-0062): its identity and the contest
@@ -53,7 +46,7 @@ const props = defineProps<{
     catalogue: Konventix.Competition.Data.GameCatalogueOptionData[];
 }>();
 
-function seed() {
+function seed(): DisciplineFormFields {
     return {
         kind: props.discipline.kind,
         name: props.discipline.name,
@@ -131,177 +124,21 @@ function submit(): void {
             @submit.prevent="submit"
         >
             <div class="flex flex-col gap-6 lg:col-span-2">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Identity') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <div class="grid gap-2">
-                            <Label for="discipline-name">{{
-                                $t('Name')
-                            }}</Label>
-                            <Input id="discipline-name" v-model="form.name" />
-                            <InputError :message="form.errors.name" />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="discipline-slug">{{
-                                $t('Slug')
-                            }}</Label>
-                            <Input id="discipline-slug" v-model="form.slug" />
-                            <InputError :message="form.errors.slug" />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="discipline-kind">{{
-                                $t('Kind')
-                            }}</Label>
-                            <NativeSelect
-                                id="discipline-kind"
-                                v-model="form.kind"
-                            >
-                                <option
-                                    v-for="value in props.options.kind"
-                                    :key="value"
-                                    :value="value"
-                                >
-                                    {{ disciplineKindLabel(value) }}
-                                </option>
-                            </NativeSelect>
-                            <InputError :message="form.errors.kind" />
-                        </div>
-                        <div class="sm:col-span-2">
-                            <DisciplineGameFields
-                                v-model:game-id="form.gameId"
-                                v-model:game-mode="form.gameMode"
-                                v-model:map-pool="form.mapPool"
-                                :catalogue="props.catalogue"
-                                :errors="form.errors as Record<string, string>"
-                                @suggest-team-size="
-                                    (size) => {
-                                        if (!frozen) form.teamSize = size;
-                                    }
-                                "
-                            />
-
-                            <div v-if="form.gameId" class="mt-4 grid gap-2">
-                                <Label for="discipline-game-server-results">{{
-                                    $t('Results from the game server')
-                                }}</Label>
-                                <NativeSelect
-                                    id="discipline-game-server-results"
-                                    v-model="form.gameServerResults"
-                                >
-                                    <option
-                                        v-for="value in props.options
-                                            .gameServerResults"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ gameServerResultsLabel(value) }}
-                                    </option>
-                                </NativeSelect>
-                                <p class="text-xs text-text-muted">
-                                    {{
-                                        $t(
-                                            'The default for every competition of this discipline.',
-                                        )
-                                    }}
-                                </p>
-                                <InputError
-                                    :message="form.errors.gameServerResults"
-                                />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                <DisciplineIdentityCard
+                    :discipline-form="form"
+                    :frozen="frozen"
+                    :kinds="props.options.kind"
+                    :game-server-results="props.options.gameServerResults"
+                    :catalogue="props.catalogue"
+                />
             </div>
 
             <div class="flex flex-col gap-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Contest defaults') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <div class="grid gap-2">
-                            <Label for="discipline-team-size">{{
-                                $t('Team size')
-                            }}</Label>
-                            <Input
-                                id="discipline-team-size"
-                                v-model.number="form.teamSize"
-                                type="number"
-                                min="1"
-                                :disabled="frozen"
-                            />
-                            <p class="text-xs text-text-muted">
-                                {{
-                                    $t(
-                                        '1 is a solo contest — a team of one. A roster below this is held as incomplete until signup closes.',
-                                    )
-                                }}
-                            </p>
-                            <InputError :message="form.errors.teamSize" />
-                        </div>
-                        <div class="grid gap-2">
-                            <Label for="discipline-minutes">
-                                {{ $t('Average match minutes') }}
-                            </Label>
-                            <Input
-                                id="discipline-minutes"
-                                v-model.number="form.avgMatchMinutes"
-                                type="number"
-                                min="1"
-                            />
-                            <p class="text-xs text-text-muted">
-                                {{
-                                    $t(
-                                        'The duration hint the schedule reads; nothing enforces it.',
-                                    )
-                                }}
-                            </p>
-                            <InputError
-                                :message="form.errors.avgMatchMinutes"
-                            />
-                        </div>
-                        <label class="flex items-center gap-2 text-sm">
-                            <input
-                                v-model="form.allowDraws"
-                                type="checkbox"
-                                class="size-4 rounded border-border"
-                            />
-                            {{ $t('Draws are possible') }}
-                        </label>
-                        <InputError :message="form.errors.allowDraws" />
-                        <div class="grid gap-2">
-                            <Label for="discipline-linked-provider">
-                                {{ $t('Required linked account') }}
-                            </Label>
-                            <NativeSelect
-                                id="discipline-linked-provider"
-                                v-model="form.requiresLinkedProvider"
-                            >
-                                <option :value="null">{{ $t('None') }}</option>
-                                <option
-                                    v-for="provider in props.options
-                                        .linkedProvider"
-                                    :key="provider.value"
-                                    :value="provider.value"
-                                >
-                                    {{ provider.label }}
-                                </option>
-                            </NativeSelect>
-                            <p class="text-xs text-text-muted">
-                                {{
-                                    $t(
-                                        'Everyone who enters or joins a team must have linked this account. Switching it on does not touch teams that are already in; it applies to the next entry or join.',
-                                    )
-                                }}
-                            </p>
-                            <InputError
-                                :message="form.errors.requiresLinkedProvider"
-                            />
-                        </div>
-                    </CardContent>
-                </Card>
+                <DisciplineDefaultsCard
+                    :discipline-form="form"
+                    :frozen="frozen"
+                    :linked-providers="props.options.linkedProvider"
+                />
 
                 <div class="flex items-center gap-3">
                     <Button type="submit" :disabled="form.processing">
