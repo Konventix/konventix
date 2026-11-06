@@ -1,21 +1,10 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import {
@@ -25,12 +14,16 @@ import {
     stripe as connectStripe,
     unzer as connectUnzer,
 } from '@/routes/admin/settlement-accounts';
-import DeferredProviderFields from '../../../components/admin/DeferredProviderFields.vue';
 import type {
     BankTransferDetailsForm,
     OnSiteDetailsForm,
 } from '../../../components/admin/DeferredProviderFields.vue';
 import SettlementAccountCard from '../../../components/admin/SettlementAccountCard.vue';
+import type {
+    ConnectFormFields,
+    Provider,
+} from '../../../components/admin/settlementConnect';
+import SettlementConnectForm from '../../../components/admin/SettlementConnectForm.vue';
 import StripeAccountCard from '../../../components/admin/StripeAccountCard.vue';
 
 /**
@@ -41,25 +34,6 @@ import StripeAccountCard from '../../../components/admin/StripeAccountCard.vue';
  * offered state and its own checkout label, and below the list, a form to
  * connect whichever providers the brand hasn't connected yet.
  */
-type Provider = 'stripe' | 'mollie' | 'unzer' | 'bank_transfer' | 'on_site';
-type DeferredProvider = 'bank_transfer' | 'on_site';
-
-function providerLabel(provider: Provider): string {
-    const labels: Record<Provider, string> = {
-        stripe: 'Stripe',
-        mollie: 'Mollie',
-        unzer: 'Unzer',
-        bank_transfer: trans('Bank transfer (prepayment)'),
-        on_site: trans('Pay at the entrance'),
-    };
-
-    return labels[provider];
-}
-
-function isDeferred(provider: Provider): provider is DeferredProvider {
-    return provider === 'bank_transfer' || provider === 'on_site';
-}
-
 const props = defineProps<{
     /** The console selection: its card comes first and is marked (D-SEL-01). */
     selectedBrandId: string | null;
@@ -81,7 +55,7 @@ const connectingBrandId = ref<string | null>(null);
 // across the redirect, so an object form would make `reset()` in
 // `beginConnect()` hand brand A's IBAN, keys and label to brand B's form.
 // With a function, `reset()` re-resolves these blanks every time.
-const form = useForm(() => ({
+const form = useForm<ConnectFormFields>(() => ({
     // Overwritten by `transform()` on submit, but declared here so the key
     // exists on the form's type — the server validates `brand_id` and its
     // error had nowhere to land otherwise.
@@ -102,12 +76,6 @@ const form = useForm(() => ({
 }));
 
 useUnsavedChanges(() => form.isDirty);
-
-// The deferred routes validate camelCase Data objects (ADR-0009), so their
-// errors arrive under keys the form does not declare.
-const connectErrors = computed(
-    () => form.errors as Partial<Record<string, string>>,
-);
 
 function beginConnect(
     brand: Konventix.Commerce.Data.SettlementBrandCardData,
@@ -248,275 +216,13 @@ function submitConnect(): void {
 
                 <template v-if="brand.connectableProviders.length > 0">
                     <template v-if="connectingBrandId === brand.id">
-                        <form
-                            class="flex max-w-md flex-col gap-4"
-                            @submit.prevent="submitConnect"
-                        >
-                            <!--
-                                `brand_id` is set by `transform()` and never
-                                typed, so its error belongs to the form rather
-                                than to a field — announced, not silently
-                                attached to nothing.
-                            -->
-                            <p
-                                v-if="
-                                    form.errors.brand_id ||
-                                    connectErrors.brandId
-                                "
-                                role="alert"
-                                class="rounded-md border border-danger p-3 text-sm font-medium text-danger"
-                            >
-                                {{
-                                    form.errors.brand_id ??
-                                    connectErrors.brandId
-                                }}
-                            </p>
-
-                            <div class="flex flex-col gap-2">
-                                <Label for="provider">{{
-                                    $t('Provider')
-                                }}</Label>
-                                <Select v-model="form.provider">
-                                    <SelectTrigger
-                                        id="provider"
-                                        :aria-invalid="
-                                            form.errors.provider
-                                                ? true
-                                                : undefined
-                                        "
-                                        :aria-describedby="
-                                            form.errors.provider
-                                                ? 'provider-error'
-                                                : undefined
-                                        "
-                                    >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem
-                                            v-for="provider in brand.connectableProviders"
-                                            :key="provider"
-                                            :value="provider"
-                                        >
-                                            {{ providerLabel(provider) }}
-                                        </SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <InputError
-                                    id="provider-error"
-                                    :message="form.errors.provider"
-                                />
-                            </div>
-
-                            <!--
-                                ADR-0058 point 3: enabling Stripe for a
-                                brand asks for nothing Stripe has to
-                                confirm — only the words the payer sees.
-                            -->
-                            <template v-if="form.provider === 'stripe'">
-                                <p class="text-sm text-text-muted">
-                                    {{
-                                        $t(
-                                            'This brand will settle through the Stripe account set above — no separate account, no onboarding. Enable it and the button appears at checkout as soon as a key is configured.',
-                                        )
-                                    }}
-                                </p>
-
-                                <div class="flex flex-col gap-2">
-                                    <Label for="checkout_label">{{
-                                        $t('Checkout button label (optional)')
-                                    }}</Label>
-                                    <Input
-                                        id="checkout_label"
-                                        v-model="form.checkout_label"
-                                        type="text"
-                                        autocomplete="off"
-                                        :placeholder="
-                                            $t('Card, Apple Pay, Google Pay')
-                                        "
-                                        :aria-invalid="
-                                            form.errors.checkout_label
-                                                ? true
-                                                : undefined
-                                        "
-                                        :aria-describedby="
-                                            form.errors.checkout_label
-                                                ? 'checkout_label-error'
-                                                : undefined
-                                        "
-                                    />
-                                    <InputError
-                                        id="checkout_label-error"
-                                        :message="form.errors.checkout_label"
-                                    />
-                                </div>
-
-                                <div class="flex flex-col gap-2">
-                                    <Label for="statement_descriptor_suffix">{{
-                                        $t(
-                                            'Statement descriptor suffix (optional)',
-                                        )
-                                    }}</Label>
-                                    <Input
-                                        id="statement_descriptor_suffix"
-                                        v-model="
-                                            form.statement_descriptor_suffix
-                                        "
-                                        type="text"
-                                        maxlength="10"
-                                        autocomplete="off"
-                                        :placeholder="'SXLAN'"
-                                        :aria-invalid="
-                                            form.errors
-                                                .statement_descriptor_suffix
-                                                ? true
-                                                : undefined
-                                        "
-                                        :aria-describedby="
-                                            form.errors
-                                                .statement_descriptor_suffix
-                                                ? 'statement_descriptor_suffix-error'
-                                                : undefined
-                                        "
-                                    />
-                                    <InputError
-                                        id="statement_descriptor_suffix-error"
-                                        :message="
-                                            form.errors
-                                                .statement_descriptor_suffix
-                                        "
-                                    />
-                                    <p class="text-xs text-text-muted">
-                                        {{
-                                            $t(
-                                                'What the payer reads on their card statement, so it names this brand rather than the operator. Stripe prepends the account’s own prefix and caps the two together at 22 characters, refusing the payment if they overflow — so ten characters is what fits beside the longest prefix Stripe allows. Shorten the prefix in the Stripe dashboard if you need more room here.',
-                                            )
-                                        }}
-                                    </p>
-                                </div>
-                            </template>
-
-                            <div
-                                v-if="form.provider === 'mollie'"
-                                class="flex flex-col gap-2"
-                            >
-                                <Label for="api_key">{{
-                                    $t('Mollie API key')
-                                }}</Label>
-                                <Input
-                                    id="api_key"
-                                    v-model="form.api_key"
-                                    type="password"
-                                    autocomplete="off"
-                                    :aria-invalid="
-                                        form.errors.api_key ? true : undefined
-                                    "
-                                    :aria-describedby="
-                                        form.errors.api_key
-                                            ? 'api_key-error'
-                                            : undefined
-                                    "
-                                />
-                                <InputError
-                                    id="api_key-error"
-                                    :message="form.errors.api_key"
-                                />
-                            </div>
-
-                            <div
-                                v-if="form.provider === 'unzer'"
-                                class="flex flex-col gap-2"
-                            >
-                                <Label for="private_key">{{
-                                    $t('Unzer private key')
-                                }}</Label>
-                                <Input
-                                    id="private_key"
-                                    v-model="form.private_key"
-                                    type="password"
-                                    autocomplete="off"
-                                    :aria-invalid="
-                                        form.errors.private_key
-                                            ? true
-                                            : undefined
-                                    "
-                                    :aria-describedby="
-                                        form.errors.private_key
-                                            ? 'private_key-error'
-                                            : undefined
-                                    "
-                                />
-                                <InputError
-                                    id="private_key-error"
-                                    :message="form.errors.private_key"
-                                />
-                            </div>
-
-                            <template v-if="isDeferred(form.provider)">
-                                <div class="flex flex-col gap-2">
-                                    <Label for="deferred_checkout_label">{{
-                                        $t('Checkout button label (optional)')
-                                    }}</Label>
-                                    <Input
-                                        id="deferred_checkout_label"
-                                        v-model="form.checkout_label"
-                                        type="text"
-                                        autocomplete="off"
-                                        :placeholder="
-                                            providerLabel(form.provider)
-                                        "
-                                        :aria-invalid="
-                                            connectErrors.checkoutLabel
-                                                ? true
-                                                : undefined
-                                        "
-                                        :aria-describedby="
-                                            connectErrors.checkoutLabel
-                                                ? 'deferred_checkout_label-error'
-                                                : undefined
-                                        "
-                                    />
-                                    <InputError
-                                        id="deferred_checkout_label-error"
-                                        :message="connectErrors.checkoutLabel"
-                                    />
-                                </div>
-
-                                <DeferredProviderFields
-                                    v-model:bank="form.bank"
-                                    v-model:on-site="form.onSite"
-                                    :provider="form.provider"
-                                    :id-prefix="`connect-${brand.id}`"
-                                    :errors="connectErrors"
-                                />
-                            </template>
-
-                            <div class="flex items-center gap-3">
-                                <Button
-                                    type="submit"
-                                    :disabled="form.processing"
-                                    >{{
-                                        form.provider === 'stripe'
-                                            ? $t('Enable Stripe')
-                                            : $t('Connect')
-                                    }}</Button
-                                >
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    @click="connectingBrandId = null"
-                                >
-                                    {{ $t('Cancel') }}
-                                </Button>
-                                <span
-                                    v-if="form.isDirty"
-                                    role="status"
-                                    class="text-sm text-warning"
-                                >
-                                    {{ $t('Unsaved changes') }}
-                                </span>
-                            </div>
-                        </form>
+                        <SettlementConnectForm
+                            :connect-form="form"
+                            :brand-id="brand.id"
+                            :connectable-providers="brand.connectableProviders"
+                            @submit="submitConnect"
+                            @cancel="connectingBrandId = null"
+                        />
                     </template>
 
                     <Button

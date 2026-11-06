@@ -1,12 +1,9 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
-import { Download } from '@lucide/vue';
-import type { ColumnDef, SortingState } from '@tanstack/vue-table';
+import { Head } from '@inertiajs/vue3';
+import type { SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
-import { toast } from 'vue-sonner';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
@@ -20,23 +17,10 @@ import {
     seedSelectionFilters,
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
-import type { RowAction } from '@/lib/rowActions';
-import { document as invoiceDocument } from '@/routes/admin/invoices';
-import {
-    cancelUnpaid,
-    index as ordersIndex,
-    remind,
-} from '@/routes/admin/orders';
-import BookPaymentDialog from '../../../components/admin/BookPaymentDialog.vue';
+import { index as ordersIndex } from '@/routes/admin/orders';
 import CancelOverdueDialog from '../../../components/admin/CancelOverdueDialog.vue';
-import ExtendDeadlineDialog from '../../../components/admin/ExtendDeadlineDialog.vue';
-import {
-    awaitingSettlementColumns,
-    orderColumns,
-    reversalColumn,
-} from './columns';
-import type { OrderListRow, OrderRow } from './columns';
-import { canBookPayment } from './reversals';
+import OrdersTable from '../../../components/admin/OrdersTable.vue';
+import type { OrderRow } from './columns';
 
 const props = defineProps<{
     orders: Paginated<OrderRow>;
@@ -164,145 +148,7 @@ function onSortingChange(next: SortingState): void {
     }
 }
 
-const pagination = computed(() => ({
-    currentPage: props.orders.current_page,
-    lastPage: props.orders.last_page,
-    total: props.orders.total,
-    from: props.orders.from,
-    to: props.orders.to,
-}));
-
-const rows = computed<OrderListRow[]>(() =>
-    props.orders.data.map((order) => ({
-        ...order,
-        number: order.invoice?.number ?? trans('Open order'),
-    })),
-);
-
-/** The order the booking dialog is open for (#359). */
-const bookingOrder = ref<OrderListRow | null>(null);
-const bookingOpen = ref(false);
-
-function openBooking(row: OrderListRow): void {
-    bookingOrder.value = row;
-    bookingOpen.value = true;
-}
-
-/** The order the deadline dialog is open for (#359). */
-const extendingOrder = ref<OrderListRow | null>(null);
-const extendOpen = ref(false);
 const bulkCancelOpen = ref(false);
-
-function openExtend(row: OrderListRow): void {
-    extendingOrder.value = row;
-    extendOpen.value = true;
-}
-
-/** A refusal (already reminded today, no address) arrives as a form error. */
-function postRowAction(url: string): void {
-    router.post(
-        url,
-        {},
-        {
-            preserveScroll: true,
-            onError: (errors) => {
-                toast.error(Object.values(errors)[0] ?? '');
-            },
-        },
-    );
-}
-
-/**
- * The follow-up on an order that waits for a payment (#359). A door payment
- * has no payer to write to and no due day, so only a transfer is reminded or
- * extended; both kinds can be given up.
- */
-function followUpActions(row: OrderListRow): RowAction[] {
-    if (
-        !awaitingSettlement.value ||
-        !props.canManageUnpaid ||
-        row.legacySource !== null ||
-        row.status !== 'pending'
-    ) {
-        return [];
-    }
-
-    const transfer = row.pendingProvider === 'bank_transfer';
-
-    return [
-        ...(transfer
-            ? [
-                  {
-                      label: trans('Send reminder'),
-                      onSelect: () => postRowAction(remind(row.id).url),
-                  },
-                  {
-                      label: trans('Extend deadline'),
-                      onSelect: () => openExtend(row),
-                  },
-              ]
-            : []),
-        {
-            label: trans('Cancel unpaid order'),
-            destructive: true as const,
-            onSelect: () => postRowAction(cancelUnpaid(row.id).url),
-            confirm: {
-                title: trans('Cancel this unpaid order?'),
-                body: trans(
-                    'Reserved coupon uses are given back, and where an invoice exists it will be credited. A confirmed registration stays and can be paid again with Pay now; one that is not yet confirmed is cancelled.',
-                ),
-                confirmLabel: trans('Cancel unpaid order'),
-            },
-        },
-    ];
-}
-
-/**
- * Actions live here rather than in columns.ts because they need the page's
- * dialog state and route helpers.
- */
-const columns = computed<ColumnDef<OrderListRow>[]>(() => [
-    ...(awaitingSettlement.value
-        ? awaitingSettlementColumns()
-        : orderColumns()),
-    // Only the reversals view renders it: on the ordinary list every cell
-    // would be empty, and the status column already names a reversed order.
-    ...(props.filters.view === 'reversals' ? [reversalColumn()] : []),
-    col.actions<OrderListRow>(
-        (row) => [
-            ...(props.canDownloadDocuments &&
-            row.invoice?.documentReady === true
-                ? [
-                      {
-                          label: 'PDF',
-                          icon: Download,
-                          inline: true,
-                          // A file download, not an Inertia visit.
-                          onSelect: () => {
-                              window.location.href = invoiceDocument(
-                                  row.invoice?.id ?? '',
-                              ).url;
-                          },
-                      },
-                  ]
-                : []),
-            ...(row.legacySource === null && canBookPayment(row.status)
-                ? [
-                      {
-                          label: trans('Book payment'),
-                          inline: true,
-                          onSelect: () => openBooking(row),
-                      },
-                  ]
-                : []),
-            ...followUpActions(row),
-        ],
-        {
-            label: (row) =>
-                trans('More actions for :name', { name: row.number }),
-        },
-    ),
-]);
 </script>
 
 <template>
@@ -354,29 +200,16 @@ const columns = computed<ColumnDef<OrderListRow>[]>(() => [
             @reset="onReset"
         />
 
-        <DataTable
-            data-test="orders-table"
-            :columns="columns"
-            :data="rows"
+        <OrdersTable
+            :orders="props.orders"
+            :view="props.filters.view"
+            :can-download-documents="props.canDownloadDocuments"
+            :can-manage-unpaid="props.canManageUnpaid"
             :sorting="sorting"
-            :pagination="pagination"
-            :items-label="$t('orders')"
-            :empty="{ message: emptyMessage }"
             :allowed-sorts="filters.sortable"
+            :empty-message="emptyMessage"
             @update:sorting="onSortingChange"
             @update:page="setPage"
-        />
-
-        <BookPaymentDialog
-            v-model:open="bookingOpen"
-            :order="bookingOrder"
-            :label="bookingOrder?.invoice?.number ?? bookingOrder?.id"
-        />
-
-        <ExtendDeadlineDialog
-            v-model:open="extendOpen"
-            :order="extendingOrder"
-            :label="extendingOrder?.reference"
         />
 
         <CancelOverdueDialog v-model:open="bulkCancelOpen" />
