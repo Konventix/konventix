@@ -22,6 +22,7 @@ use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Permissions\PermissionCatalog;
+use Konventix\Platform\Permissions\RoleCandidateSearch;
 use Konventix\Platform\Permissions\RoleConsoleReader;
 use Konventix\Platform\Queries\RolesQuery;
 use Konventix\Platform\Users\UserDirectory;
@@ -36,10 +37,6 @@ use Konventix\Platform\Users\UserDirectory;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class RoleAssignmentController
 {
-    private const SEARCH_MIN_CHARACTERS = 2;
-
-    private const SEARCH_LIMIT = 10;
-
     public function index(Request $request, ConsoleSelection $selection, ConsoleScope $scope, OperatorContext $operators, UserDirectory $directory, ActionDispatcher $dispatcher, RoleConsoleReader $reader): Response
     {
         $dispatcher->query(RolesQuery::class);
@@ -112,24 +109,14 @@ class RoleAssignmentController
      * only accounts in the searcher's reach — every account for an operator
      * user, the active brand's members for a brand user.
      */
-    public function searchUsers(Request $request, ConsoleScope $scope, UserDirectory $directory, ActionDispatcher $dispatcher): JsonResponse
+    public function searchUsers(Request $request, RoleCandidateSearch $search, ActionDispatcher $dispatcher): JsonResponse
     {
         $dispatcher->query(RolesQuery::class);
 
         // `?q[]=x` is a validation error, not a 500.
         $request->validate(['q' => ['nullable', 'string', 'max:100']]);
 
-        $term = trim($request->string('q')->toString());
-
-        if (mb_strlen($term) < self::SEARCH_MIN_CHARACTERS) {
-            return response()->json(['users' => []]);
-        }
-
-        return response()->json(['users' => $directory->search(
-            mb_substr($term, 0, 100),
-            $scope->allBrandsAllowed() ? null : $scope->brandIds(),
-            self::SEARCH_LIMIT,
-        )]);
+        return response()->json(['users' => $search->search($request->string('q')->toString())]);
     }
 
     public function store(Request $request, ConsoleScope $scope, ActionDispatcher $dispatcher, RoleConsoleReader $reader): RedirectResponse

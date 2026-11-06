@@ -7,9 +7,11 @@ namespace Konventix\Platform\Actions;
 use BackedEnum;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Permissions\MaterializeDefaultRoles;
@@ -47,6 +49,8 @@ final class UpdateBrandModules implements AuthorizesRows, AuthorizingAction
     public function handle(Brand $brand, array $modules): void
     {
         $gateable = $this->gate->gateableModuleNames();
+        $on = [];
+        $off = [];
 
         foreach ($modules as $module => $active) {
             if (! in_array($module, $gateable, true)) {
@@ -57,12 +61,19 @@ final class UpdateBrandModules implements AuthorizesRows, AuthorizingAction
 
             if ($active) {
                 Feature::for($brand)->activate($feature);
+                $on[] = $module;
                 // A module switched on later gets its roles now, not on the
                 // next deploy (ADR-0045, ADR-0003).
                 $this->materialize->handle($brand, $module);
             } else {
                 Feature::for($brand)->deactivate($feature);
+                $off[] = $module;
             }
         }
+
+        AfterCommit::dispatch(new PlatformActionRecorded('platform.brand-modules-switched', (string) $brand->getKey(), (string) $brand->getKey(), [
+            'on' => implode(',', $on),
+            'off' => implode(',', $off),
+        ]));
     }
 }

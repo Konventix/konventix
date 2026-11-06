@@ -779,6 +779,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $tools->register(
             new McpToolSpec('list_brands', 'platform', 'api.v1.brands.index', 'List brands', 'Lists the brands you may work in, with their slug, name and domains', capabilities: []),
             new McpToolSpec('get_brand', 'platform', 'api.v1.brands.show', 'Show a brand'),
+            new McpToolSpec('create_brand', 'platform', 'api.v1.brands.store', 'Create a brand', 'Operator-only. hosts: the first is the primary; a host answers for exactly one brand, console, API or MCP.'),
+            new McpToolSpec('update_brand', 'platform', 'api.v1.brands.update', 'Replace a brand\'s identity and hosts', 'Operator-only. Replaces the whole form: send every field, hosts included. A host left out stops answering for the brand, so visitors on it get nothing.', true, true),
+            new McpToolSpec('get_brand_modules', 'platform', 'api.v1.brands.modules.show', 'Show which modules and features a brand has on'),
+            new McpToolSpec('set_brand_modules', 'platform', 'api.v1.brands.modules.update', 'Switch modules on or off for a brand', 'Operator-only. Switching a module off hides its pages, navigation and UI for that brand at once; the data stays. Only the named modules change. A shop goes offline when its commerce or registration module is switched off.', true, true),
+            new McpToolSpec('set_brand_features', 'platform', 'api.v1.brands.features.update', 'Switch brand features on or off', 'Operator-only. Only the named features change; switching one off hides what it adds for that brand.', true, true),
             new McpToolSpec('get_operator', 'platform', 'api.v1.operator', 'Show the operator'),
             new McpToolSpec('run_backfill', 'platform', 'api.v1.brands.backfills', 'Run a named backfill', null, true, true),
             new McpToolSpec('set_footer_links', 'platform', 'api.v1.brands.footer-links', 'Set the footer links of a brand', null, true, true),
@@ -787,6 +792,20 @@ class PlatformServiceProvider extends ModuleServiceProvider
             new McpToolSpec('sync_roles', 'platform', 'api.v1.brands.roles.sync', 'Synchronise the roles of a brand', null, true, true),
             new McpToolSpec('set_static_page', 'platform', 'api.v1.brands.static-pages', 'Set a static page of a brand', null, true, true),
         );
+
+        // Roles and rights are API-only (operator's decision, #741): a model that can hand out capabilities is a
+        // different risk from one that reads. The Actions refuse what the caller does not hold, and audit.
+        foreach ([
+            'api.v1.roles.index' => 'Roles and rights are API-only.',
+            'api.v1.roles.show' => 'Roles and rights are API-only.',
+            'api.v1.roles.candidates' => 'Roles and rights are API-only.',
+            'api.v1.roles.store' => 'Creating a role is a grant of rights: API-only (operator\'s decision, #741).',
+            'api.v1.roles.update' => 'Changing what a role grants is a grant of rights: API-only (operator\'s decision, #741).',
+            'api.v1.roles.assign' => 'Giving a role to a person is a grant of rights: API-only (operator\'s decision, #741).',
+            'api.v1.roles.revoke' => 'Taking a role from a person changes rights: API-only (operator\'s decision, #741).',
+        ] as $route => $reason) {
+            $tools->exempt($route, $reason);
+        }
 
         $tools->exempt('api.v1.brands.media.store', 'A file upload is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); the sponsor logo journey is API-only.');
     }

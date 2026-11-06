@@ -7,9 +7,11 @@ namespace Konventix\Platform\Actions;
 use BackedEnum;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Models\Brand;
 use Laravel\Pennant\Feature;
@@ -42,6 +44,8 @@ final class UpdateBrandFeatures implements AuthorizesRows, AuthorizingAction
     public function handle(Brand $brand, array $features): void
     {
         $known = collect($this->registry->all())->pluck('name')->all();
+        $on = [];
+        $off = [];
 
         foreach ($features as $name => $active) {
             if (! in_array($name, $known, true)) {
@@ -50,9 +54,16 @@ final class UpdateBrandFeatures implements AuthorizesRows, AuthorizingAction
 
             if ($active) {
                 Feature::for($brand)->activate($name);
+                $on[] = $name;
             } else {
                 Feature::for($brand)->deactivate($name);
+                $off[] = $name;
             }
         }
+
+        AfterCommit::dispatch(new PlatformActionRecorded('platform.brand-features-switched', (string) $brand->getKey(), (string) $brand->getKey(), [
+            'on' => implode(',', $on),
+            'off' => implode(',', $off),
+        ]));
     }
 }

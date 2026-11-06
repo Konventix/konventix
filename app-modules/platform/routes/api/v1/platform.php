@@ -9,14 +9,33 @@ use Konventix\Platform\Http\Controllers\Api\FooterLinkController;
 use Konventix\Platform\Http\Controllers\Api\ImportSummaryController;
 use Konventix\Platform\Http\Controllers\Api\MediaController;
 use Konventix\Platform\Http\Controllers\Api\OperatorController;
+use Konventix\Platform\Http\Controllers\Api\RoleApiController;
 use Konventix\Platform\Http\Controllers\Api\RoleSyncController;
 use Konventix\Platform\Http\Controllers\Api\StaticPageController;
 
 Route::get('operator', OperatorController::class)->name('api.v1.operator');
 Route::get('brands', [BrandController::class, 'index'])->name('api.v1.brands.index');
+Route::post('brands', [BrandController::class, 'store'])->name('api.v1.brands.store');
+
+// Roles and who holds them (#741): API-only, personal data on the reads. No dryRun: a role write also
+// clears the permission cache, and a rolled-back grant must never be what that cache rebuilds from.
+Route::prefix('roles')->group(function (): void {
+    Route::get('/', [RoleApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.roles.index');
+    Route::post('/', [RoleApiController::class, 'store'])->name('api.v1.roles.store');
+    Route::get('candidates', [RoleApiController::class, 'candidates'])->defaults('personalData', true)->middleware('throttle:platform-user-search')->name('api.v1.roles.candidates');
+    Route::get('{role}', [RoleApiController::class, 'show'])->whereUlid('role')->defaults('personalData', true)->name('api.v1.roles.show');
+    Route::put('{role}', [RoleApiController::class, 'update'])->whereUlid('role')->name('api.v1.roles.update');
+    Route::post('{role}/members', [RoleApiController::class, 'assign'])->whereUlid('role')->name('api.v1.roles.assign');
+    Route::delete('{role}/members/{user}', [RoleApiController::class, 'revoke'])->whereUlid(['role', 'user'])->name('api.v1.roles.revoke');
+});
 
 Route::prefix('brands/{brand}')->group(function (): void {
     Route::get('/', [BrandController::class, 'show'])->name('api.v1.brands.show');
+    // No dryRun on the brand writes: they provision roles (permission cache), media usage and the host map.
+    Route::put('/', [BrandController::class, 'update'])->name('api.v1.brands.update');
+    Route::get('modules', [BrandController::class, 'activation'])->name('api.v1.brands.modules.show');
+    Route::put('modules', [BrandController::class, 'setModules'])->name('api.v1.brands.modules.update');
+    Route::put('features', [BrandController::class, 'setFeatures'])->name('api.v1.brands.features.update');
     Route::post('roles:sync', RoleSyncController::class)->name('api.v1.brands.roles.sync');
     Route::post('backfills/{name}', BackfillController::class)->where('name', '[a-z:-]+')->name('api.v1.brands.backfills');
     Route::put('footer-links', FooterLinkController::class)->name('api.v1.brands.footer-links');

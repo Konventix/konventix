@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
@@ -81,6 +83,12 @@ final class UpdateBrand implements AuthorizesRows, AuthorizingAction
             }
 
             $this->syncMarkUsages($brand, $worn, $this->marksWornBy($brand));
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.brand-updated', (string) $brand->getKey(), (string) $brand->getKey(), [
+                'slug' => $data->slug,
+                'hosts' => implode(',', $hosts),
+                'currency' => $data->currency,
+            ]));
 
             return $brand->refresh();
         });

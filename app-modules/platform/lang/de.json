@@ -469,5 +469,7 @@
     "Single-key shortcuts are switched off.": "Tastenkürzel mit einer einzelnen Taste sind ausgeschaltet.",
     "Switch them on in your profile settings": "In den Profileinstellungen einschalten",
     "You can switch the single-key shortcuts off in your profile settings.": "In den Profileinstellungen kannst du die Tastenkürzel mit einer einzelnen Taste ausschalten.",
-    "Ctrl": "Strg"
+    "Ctrl": "Strg",
+    "Not a module that can be switched: :modules": "Kein Modul, das sich schalten lässt: :modules",
+    "Not a brand feature: :features": "Kein Marken-Feature: :features"
 }
