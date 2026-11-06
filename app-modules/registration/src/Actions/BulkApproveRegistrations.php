@@ -16,7 +16,7 @@ use Throwable;
 /**
  * Approves a selection of submitted registrations, each one through
  * `ApproveRegistration` (TODO.md "bulk approval"). The console's bulk button
- * and the token API's `registrations/approve` share this loop (#738); it used
+ * and the token API's `registrations:approve` share this loop (#738); it used
  * to sit in the console controller.
  *
  * `ApproveRegistration` owns the guards, so a mixed selection approves what it

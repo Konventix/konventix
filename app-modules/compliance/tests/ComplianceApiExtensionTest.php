@@ -221,7 +221,7 @@ it('refuses the request queue and the audit trail to a brand-scoped token, howev
 
     $this->getJson(apiUrl('subject-requests'), apiHeaders($secret))->assertForbidden();
     $this->getJson(apiUrl("subject-requests/{$request->getKey()}"), apiHeaders($secret))->assertForbidden();
-    $this->postJson(apiUrl("subject-requests/{$request->getKey()}/refuse"), ['reasonCode' => 'manifestly-unfounded'], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("subject-requests/{$request->getKey()}:refuse"), ['reasonCode' => 'manifestly-unfounded'], apiHeaders($secret))->assertForbidden();
     $this->getJson(apiUrl('audit-log'), apiHeaders($secret))->assertForbidden();
 
     [, , $none] = apiTokenFor(['compliance.view-policies']);
@@ -238,20 +238,20 @@ it('refuses a request on a ground, names the token in the trail, and not another
     $mine = DataSubjectRequest::factory()->forEmail('person@example.de')->create(['filed_on_brand_id' => $brand->getKey()]);
     $theirs = DataSubjectRequest::factory()->forEmail('stranger@example.de')->create(['filed_on_brand_id' => $stranger->getKey()]);
 
-    $this->postJson(apiUrl("subject-requests/{$theirs->getKey()}/refuse"), ['reasonCode' => 'x'], apiHeaders($secret))->assertNotFound();
-    $this->postJson(apiUrl("subject-requests/{$mine->getKey()}/refuse"), [], apiHeaders($secret))->assertStatus(422)->assertJsonValidationErrors(['reasonCode']);
-    $this->postJson(apiUrl("subject-requests/{$mine->getKey()}/refuse"), ['reasonCode' => 'manifestly-unfounded'], apiHeaders($secret))
+    $this->postJson(apiUrl("subject-requests/{$theirs->getKey()}:refuse"), ['reasonCode' => 'x'], apiHeaders($secret))->assertNotFound();
+    $this->postJson(apiUrl("subject-requests/{$mine->getKey()}:refuse"), [], apiHeaders($secret))->assertStatus(422)->assertJsonValidationErrors(['reasonCode']);
+    $this->postJson(apiUrl("subject-requests/{$mine->getKey()}:refuse"), ['reasonCode' => 'manifestly-unfounded'], apiHeaders($secret))
         ->assertOk()->assertJsonPath('data.state', 'refused')->assertJsonPath('data.reasonCode', 'manifestly-unfounded');
     Event::assertDispatched(SubjectRequestRefused::class);
-    $this->postJson(apiUrl("subject-requests/{$mine->getKey()}/refuse"), ['reasonCode' => 'again'], apiHeaders($secret))->assertOk();
+    $this->postJson(apiUrl("subject-requests/{$mine->getKey()}:refuse"), ['reasonCode' => 'again'], apiHeaders($secret))->assertOk();
 
     $fulfilled = DataSubjectRequest::factory()->forEmail('done@example.de')->create(['filed_on_brand_id' => $brand->getKey(), 'state' => DataSubjectRequestState::Fulfilled]);
-    $this->postJson(apiUrl("subject-requests/{$fulfilled->getKey()}/refuse"), ['reasonCode' => 'late'], apiHeaders($secret))->assertStatus(409);
+    $this->postJson(apiUrl("subject-requests/{$fulfilled->getKey()}:refuse"), ['reasonCode' => 'late'], apiHeaders($secret))->assertStatus(409);
     expect($theirs->refresh()->state)->toBe(DataSubjectRequestState::Received)->and($fulfilled->refresh()->state)->toBe(DataSubjectRequestState::Fulfilled);
 
     [, , $viewOnly] = apiTokenFor(['compliance.view-subject-requests']);
     $other = DataSubjectRequest::factory()->forEmail('o@example.de')->create(['filed_on_brand_id' => $brand->getKey()]);
-    $this->postJson(apiUrl("subject-requests/{$other->getKey()}/refuse"), ['reasonCode' => 'x'], apiHeaders($viewOnly))->assertForbidden();
+    $this->postJson(apiUrl("subject-requests/{$other->getKey()}:refuse"), ['reasonCode' => 'x'], apiHeaders($viewOnly))->assertForbidden();
     expect($other->refresh()->state)->toBe(DataSubjectRequestState::Received);
 });
 

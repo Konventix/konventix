@@ -149,7 +149,7 @@ it('approves what it legally can, skips the rest and audits the token', function
     $noApproval = Registration::factory()->create();
     $foreign = regApiAs($other, $brand, fn () => Registration::factory()->forType(RegistrationType::factory()->requiringApproval()->create())->create());
 
-    $this->postJson(apiUrl('brands/sxlan/registrations/approve'), ['ids' => [$open->id, $noApproval->id, $foreign->id]], apiHeaders($secret))
+    $this->postJson(apiUrl('brands/sxlan/registrations:approve'), ['ids' => [$open->id, $noApproval->id, $foreign->id]], apiHeaders($secret))
         ->assertOk()
         ->assertJsonPath('data.approvedIds', [$open->id])
         ->assertJsonCount(2, 'data.skippedIds');
@@ -167,19 +167,19 @@ it('refuses to approve without approve-registrations, and a dry run is refused r
     ['secret' => $secret] = regApiWorld(['registration.view-registrations']);
     $registration = Registration::factory()->forType(RegistrationType::factory()->requiringApproval()->create())->create();
 
-    $this->postJson(apiUrl('brands/sxlan/registrations/approve'), ['ids' => [$registration->id]], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl('brands/sxlan/registrations:approve'), ['ids' => [$registration->id]], apiHeaders($secret))->assertForbidden();
     expect($registration->refresh()->status)->toBe(RegistrationStatus::Submitted);
 
     [, , $full] = apiTokenFor(REG_API_ALL);
-    $this->postJson(apiUrl('brands/sxlan/registrations/approve?dryRun=true'), ['ids' => [$registration->id]], apiHeaders($full))->assertStatus(400);
+    $this->postJson(apiUrl('brands/sxlan/registrations:approve?dryRun=true'), ['ids' => [$registration->id]], apiHeaders($full))->assertStatus(400);
     expect($registration->refresh()->status)->toBe(RegistrationStatus::Submitted);
 });
 
 it('validates the bulk selection', function (): void {
     ['secret' => $secret] = regApiWorld();
 
-    $this->postJson(apiUrl('brands/sxlan/registrations/approve'), ['ids' => []], apiHeaders($secret))->assertStatus(422);
-    $this->postJson(apiUrl('brands/sxlan/registrations/approve'), ['ids' => ['nope']], apiHeaders($secret))->assertStatus(422);
+    $this->postJson(apiUrl('brands/sxlan/registrations:approve'), ['ids' => []], apiHeaders($secret))->assertStatus(422);
+    $this->postJson(apiUrl('brands/sxlan/registrations:approve'), ['ids' => ['nope']], apiHeaders($secret))->assertStatus(422);
 });
 
 it('waives, verifies and refuses a declaration, audits it, and 422s a decision that is none', function (): void {
@@ -188,7 +188,7 @@ it('waives, verifies and refuses a declaration, audits it, and 422s a decision t
     $condition = EntryCondition::factory()->student()->create();
     $type->entryConditions()->attach($condition->id, ['position' => 1]);
     $registration = Registration::factory()->forType($type)->create();
-    $url = apiUrl("brands/sxlan/registrations/{$registration->id}/entry-conditions/{$condition->id}/decision");
+    $url = apiUrl("brands/sxlan/registrations/{$registration->id}/entry-conditions/{$condition->id}:decide");
 
     $this->postJson($url, ['state' => 'verified'], apiHeaders($secret))->assertStatus(422);
     $this->postJson($url, ['state' => 'asserted'], apiHeaders($secret))->assertStatus(422);
@@ -213,11 +213,11 @@ it('refuses a decision without verify-entry-conditions and for a registration of
     $condition = EntryCondition::factory()->student()->create();
     $registration = Registration::factory()->create();
 
-    $this->postJson(apiUrl("brands/sxlan/registrations/{$registration->id}/entry-conditions/{$condition->id}/decision"), ['state' => 'waived'], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("brands/sxlan/registrations/{$registration->id}/entry-conditions/{$condition->id}:decide"), ['state' => 'waived'], apiHeaders($secret))->assertForbidden();
 
     [, , $full] = apiTokenFor(REG_API_ALL);
     $foreign = regApiAs($other, $brand, fn () => Registration::factory()->create());
-    $this->postJson(apiUrl("brands/sxlan/registrations/{$foreign->id}/entry-conditions/{$condition->id}/decision"), ['state' => 'waived'], apiHeaders($full))->assertNotFound();
+    $this->postJson(apiUrl("brands/sxlan/registrations/{$foreign->id}/entry-conditions/{$condition->id}:decide"), ['state' => 'waived'], apiHeaders($full))->assertNotFound();
     expect(EntryConditionAssertion::withoutGlobalScopes()->count())->toBe(0);
 });
 
@@ -233,7 +233,7 @@ it('creates, updates and archives an entry condition, audited and scoped to the 
         ->assertOk()->assertJsonPath('data.name', 'Pupil or student');
     $this->getJson(apiUrl('brands/sxlan/entry-conditions'), apiHeaders($secret))->assertJsonPath('meta.count', 1);
 
-    $this->postJson(apiUrl("brands/sxlan/entry-conditions/{$id}/archive"), [], apiHeaders($secret))->assertOk()->assertJsonPath('data.archived', true);
+    $this->postJson(apiUrl("brands/sxlan/entry-conditions/{$id}:archive"), [], apiHeaders($secret))->assertOk()->assertJsonPath('data.archived', true);
     $this->getJson(apiUrl('brands/sxlan/entry-conditions'), apiHeaders($secret))->assertJsonPath('meta.count', 0);
     $this->getJson(apiUrl('brands/sxlan/entry-conditions?archived=yes'), apiHeaders($secret))->assertJsonPath('meta.count', 1);
 
@@ -243,7 +243,7 @@ it('creates, updates and archives an entry condition, audited and scoped to the 
 
     $foreign = regApiAs($other, $brand, fn () => EntryCondition::factory()->create());
     $this->putJson(apiUrl("brands/sxlan/entry-conditions/{$foreign->id}"), $body, apiHeaders($secret))->assertNotFound();
-    $this->postJson(apiUrl("brands/sxlan/entry-conditions/{$foreign->id}/archive"), [], apiHeaders($secret))->assertNotFound();
+    $this->postJson(apiUrl("brands/sxlan/entry-conditions/{$foreign->id}:archive"), [], apiHeaders($secret))->assertNotFound();
 });
 
 it('refuses entry-condition writes and reads without manage-entry-conditions, and a dry run create leaves nothing', function (): void {

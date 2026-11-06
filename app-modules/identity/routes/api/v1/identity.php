@@ -28,8 +28,8 @@ Route::prefix('brands/{brand}/imports/accounts')->middleware('api-import')->grou
 Route::prefix('users')->group(function (): void {
     Route::get('/', [AccountApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.users.index');
     Route::get('{user}', [AccountApiController::class, 'show'])->defaults('personalData', true)->name('api.v1.users.show');
-    Route::post('{user}/lock', [AccountApiController::class, 'lock'])->defaults('dryRunSafe', true)->name('api.v1.users.lock');
-    Route::post('{user}/unlock', [AccountApiController::class, 'unlock'])->defaults('dryRunSafe', true)->name('api.v1.users.unlock');
+    Route::post('{user}:lock', [AccountApiController::class, 'lock'])->defaults('dryRunSafe', true)->name('api.v1.users.lock');
+    Route::post('{user}:unlock', [AccountApiController::class, 'unlock'])->defaults('dryRunSafe', true)->name('api.v1.users.unlock');
     Route::post('{user}/undeliverable', [AccountApiController::class, 'markUndeliverable'])->defaults('dryRunSafe', true)->name('api.v1.users.undeliverable.mark');
     Route::delete('{user}/undeliverable', [AccountApiController::class, 'clearUndeliverable'])->defaults('dryRunSafe', true)->name('api.v1.users.undeliverable.clear');
     Route::put('{user}/email', [AccountApiController::class, 'changeEmail'])->defaults('dryRunSafe', true)->name('api.v1.users.email.update');

@@ -120,8 +120,8 @@ it('refuses every account route without its capability', function (): void {
     $id = $user->getKey();
 
     $this->getJson(apiUrl("users/{$id}"), apiHeaders($secret))->assertOk();
-    $this->postJson(apiUrl("users/{$id}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
-    $this->postJson(apiUrl("users/{$id}/unlock"), [], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("users/{$id}:lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("users/{$id}:unlock"), [], apiHeaders($secret))->assertForbidden();
     $this->postJson(apiUrl("users/{$id}/undeliverable"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
     $this->deleteJson(apiUrl("users/{$id}/undeliverable"), [], apiHeaders($secret))->assertForbidden();
     $this->putJson(apiUrl("users/{$id}/email"), ['email' => 'new@example.test'], apiHeaders($secret))->assertForbidden();
@@ -142,8 +142,8 @@ it('locks and unlocks an account and audits the token that did it', function ():
     $user = identityApiMember($brand);
     $id = $user->getKey();
 
-    $this->postJson(apiUrl("users/{$id}/lock"), [], apiHeaders($secret))->assertStatus(422)->assertJsonValidationErrors('reason');
-    $this->postJson(apiUrl("users/{$id}/lock"), ['reason' => 'chargeback fraud'], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'locked');
+    $this->postJson(apiUrl("users/{$id}:lock"), [], apiHeaders($secret))->assertStatus(422)->assertJsonValidationErrors('reason');
+    $this->postJson(apiUrl("users/{$id}:lock"), ['reason' => 'chargeback fraud'], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'locked');
 
     expect($user->refresh()->state)->toBe(AccountState::Locked);
 
@@ -151,7 +151,7 @@ it('locks and unlocks an account and audits the token that did it', function ():
     expect($entry->subject_id)->toBe($id)->and($entry->actor_type)->toBe('api_token')->and($entry->actor_user_id)->toBeNull()
         ->and($entry->context)->toContain('chargeback fraud');
 
-    $this->postJson(apiUrl("users/{$id}/unlock"), [], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'active');
+    $this->postJson(apiUrl("users/{$id}:unlock"), [], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'active');
 
     expect(identityApiAudited())->toBe(['identity.account.locked', 'identity.account.unlocked']);
 });
@@ -160,7 +160,7 @@ it('keeps a locked account locked on a dry run and leaves no audit entry', funct
     ['secret' => $secret, 'brand' => $brand] = identityApiWorld();
     $user = identityApiMember($brand);
 
-    $this->postJson(apiUrl("users/{$user->getKey()}/lock?dryRun=true"), ['reason' => 'test'], apiHeaders($secret))->assertOk();
+    $this->postJson(apiUrl("users/{$user->getKey()}:lock?dryRun=true"), ['reason' => 'test'], apiHeaders($secret))->assertOk();
 
     expect($user->refresh()->state)->toBe(AccountState::Active)->and(identityApiAudited())->toBe([]);
 });
@@ -170,8 +170,8 @@ it('does not lock, unlock or mark an account of another operator', function (): 
     $foreign = identityApiForeigner();
     $id = $foreign->getKey();
 
-    $this->postJson(apiUrl("users/{$id}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertNotFound();
-    $this->postJson(apiUrl("users/{$id}/unlock"), [], apiHeaders($secret))->assertNotFound();
+    $this->postJson(apiUrl("users/{$id}:lock"), ['reason' => 'x'], apiHeaders($secret))->assertNotFound();
+    $this->postJson(apiUrl("users/{$id}:unlock"), [], apiHeaders($secret))->assertNotFound();
     $this->postJson(apiUrl("users/{$id}/undeliverable"), ['reason' => 'x'], apiHeaders($secret))->assertNotFound();
     $this->putJson(apiUrl("users/{$id}/email"), ['email' => 'taken@example.test'], apiHeaders($secret))->assertNotFound();
 
@@ -305,12 +305,12 @@ it('lets a token lock and unlock only an account whose capabilities it holds its
     identityApiGiveRole($lockedAdmin, $operator, ['platform.manage-api-tokens'], 'Other');
     $lockedAdmin->forceFill(['state' => AccountState::Locked])->save();
 
-    $this->postJson(apiUrl("users/{$admin->getKey()}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
-    $this->postJson(apiUrl("users/{$lockedAdmin->getKey()}/unlock"), [], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("users/{$admin->getKey()}:lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("users/{$lockedAdmin->getKey()}:unlock"), [], apiHeaders($secret))->assertForbidden();
     expect($admin->refresh()->state)->toBe(AccountState::Active)->and($lockedAdmin->refresh()->state)->toBe(AccountState::Locked);
 
-    $this->postJson(apiUrl("users/{$equal->getKey()}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'locked');
-    $this->postJson(apiUrl("users/{$equal->getKey()}/unlock"), [], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'active');
+    $this->postJson(apiUrl("users/{$equal->getKey()}:lock"), ['reason' => 'x'], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'locked');
+    $this->postJson(apiUrl("users/{$equal->getKey()}:unlock"), [], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'active');
 });
 
 it('does not let a token lock a merged or anonymized account', function (): void {
@@ -318,6 +318,6 @@ it('does not let a token lock a merged or anonymized account', function (): void
     $closed = identityApiMember($brand);
     $closed->forceFill(['state' => AccountState::Merged])->save();
 
-    $this->postJson(apiUrl("users/{$closed->getKey()}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("users/{$closed->getKey()}:lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
     expect($closed->refresh()->state)->toBe(AccountState::Merged);
 });

@@ -24,14 +24,14 @@ Route::prefix('brands/{brand}')->group(function (): void {
     // people's data. Approving mails the buyers and may confirm, so it is not a dry run; neither is
     // a decision (its event feeds a metrics counter). `reduce-quantity` is not here: it moves money.
     Route::get('registrations', [RegistrationApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.registrations.index');
-    Route::post('registrations/approve', [RegistrationApiController::class, 'approve'])->name('api.v1.registrations.approve');
+    Route::post('registrations:approve', [RegistrationApiController::class, 'approve'])->name('api.v1.registrations.approve');
     Route::get('registrations/{registration}', [RegistrationApiController::class, 'show'])->defaults('personalData', true)->name('api.v1.registrations.show');
-    Route::post('registrations/{registration}/entry-conditions/{entryCondition}/decision', [RegistrationApiController::class, 'decide'])->name('api.v1.registrations.entry-conditions.decide');
+    Route::post('registrations/{registration}/entry-conditions/{entryCondition}:decide', [RegistrationApiController::class, 'decide'])->name('api.v1.registrations.entry-conditions.decide');
 
     Route::get('entry-conditions', [EntryConditionApiController::class, 'index'])->name('api.v1.entry-conditions.index');
     Route::post('entry-conditions', [EntryConditionApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.entry-conditions.store');
     Route::put('entry-conditions/{entryCondition}', [EntryConditionApiController::class, 'update'])->defaults('dryRunSafe', true)->name('api.v1.entry-conditions.update');
-    Route::post('entry-conditions/{entryCondition}/archive', [EntryConditionApiController::class, 'archive'])->defaults('dryRunSafe', true)->name('api.v1.entry-conditions.archive');
+    Route::post('entry-conditions/{entryCondition}:archive', [EntryConditionApiController::class, 'archive'])->defaults('dryRunSafe', true)->name('api.v1.entry-conditions.archive');
 
     Route::post('imports/events/{event}/registration-types', [RegistrationTypeController::class, 'import'])
         ->middleware('api-import')->defaults('dryRunSafe', true)->name('api.v1.imports.registration-types');
