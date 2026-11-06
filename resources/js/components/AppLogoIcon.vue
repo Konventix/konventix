@@ -11,11 +11,9 @@ defineOptions({
     inheritAttrs: false,
 });
 
-type Props = {
+defineProps<{
     className?: HTMLAttributes['class'];
-};
-
-defineProps<Props>();
+}>();
 </script>
 
 <template>

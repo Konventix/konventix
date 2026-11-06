@@ -3,12 +3,7 @@ import { col } from '@/components/admin/data-table';
 import { edit as editBrand } from '@/routes/admin/brands';
 import { edit as editBrandTheme } from '@/routes/admin/brands/theme';
 
-export type BrandRow = {
-    id: string;
-    name: string;
-    slug: string;
-    hosts: string[];
-};
+export type BrandRow = Konventix.Platform.Data.BrandRowData;
 
 /**
  * Sort/search-eligible columns must stay in sync with the allowlist in

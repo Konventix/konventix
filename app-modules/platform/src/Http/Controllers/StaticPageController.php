@@ -13,6 +13,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\RendersGuestForm;
 use Konventix\Platform\Blocks\StaticPageRenderer;
 use Konventix\Platform\Caching\GuestPageCache;
+use Konventix\Platform\Data\RenderedBlockData;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubPage;
 use Konventix\Platform\Models\StaticPage;
@@ -132,7 +133,7 @@ class StaticPageController
 
         return Inertia::render('StaticPage', [
             'title' => $page->title,
-            'blocks' => $this->renderer->render($page),
+            'blocks' => RenderedBlockData::ofRendered($this->renderer->render($page)),
         ])->toResponse($request);
     }
 

@@ -38,6 +38,7 @@ import type { Href } from '@/lib/tableLink';
  * Sorting, filtering and pagination are all manual — the parent page owns the
  * query params via `useDataTable` and re-requests the Inertia page.
  */
+// local-type: the DataTable component's own pagination prop; callers map a paginator onto it
 export interface DataTablePagination {
     currentPage: number;
     lastPage: number;

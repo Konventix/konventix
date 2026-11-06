@@ -26,28 +26,15 @@ import { edit as editTheme } from '@/routes/admin/brands/theme';
  * Kernel and Core modules are always on and listed read-only so the page
  * tells the whole story.
  */
-type Props = {
-    brand: {
-        id: string;
-        name: string;
-        slug: string;
-        currency: string;
-        hosts: string[];
-        logoMediaId: string | null;
-        logoDarkMediaId: string | null;
-        faviconMediaId: string | null;
-        /** ADR-0068 §4: null speaks the operator's default. */
-        locale: string | null;
-    };
+const props = defineProps<{
+    brand: Konventix.Platform.Data.BrandEditData;
     /** This brand's images, offered to the asset pickers (ADR-0035). */
     media: Konventix.Platform.Data.MediaItemData[];
-    modules: { module: string; active: boolean }[];
+    modules: Konventix.Platform.Data.BrandModuleData[];
     alwaysOn: string[];
     features: Konventix.Platform.Data.BrandFeatureData[];
-    settingsCards: { component: string; props: Record<string, unknown> }[];
-};
-
-const props = defineProps<Props>();
+    settingsCards: Konventix.Platform.Data.BrandSettingsCardData[];
+}>();
 const { canManageMedia } = useAdminCapabilities();
 
 const form = useForm({

@@ -24,23 +24,14 @@ import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
 import { index as pagesIndex, store as createPage } from '@/routes/admin/pages';
 import { pageColumns } from './columns';
 import type { PageRow } from './columns';
 
-interface PaginatedPages {
-    data: PageRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    pages: PaginatedPages;
+    pages: Paginated<PageRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null };
 }>();

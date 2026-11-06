@@ -4,12 +4,10 @@ import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
-type Props = {
+const props = defineProps<{
     errors: string[];
     title?: string;
-};
-
-const props = defineProps<Props>();
+}>();
 
 // The default is resolved at render time, not as a prop default, so it
 // follows the catalog (ADR-0068).

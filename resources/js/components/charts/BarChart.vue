@@ -101,6 +101,7 @@ function y(value: number): number {
     return base.value - (value / max.value) * innerH.value;
 }
 
+// local-type: drawing geometry computed in the component from its own series; no backend data
 type Bar = {
     key: string;
     x: number;

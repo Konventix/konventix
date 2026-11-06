@@ -28,6 +28,7 @@ defineProps<{
     fonts: Konventix.Platform.Data.ThemeFontData[];
 }>();
 
+// local-type: form state of the font upload and edit dialogs
 type FontFields = {
     displayName: string;
     family: string;

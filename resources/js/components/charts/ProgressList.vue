@@ -21,6 +21,7 @@ import {
  * `role="img"` with a one-sentence summary, every number is printed as text
  * beside its bar, and the data is a table behind a disclosure.
  */
+// local-type: the item the component is handed to draw; callers map their own data into it
 type ProgressItem = { label: string; value: number; max: number | null };
 
 const props = withDefaults(

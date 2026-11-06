@@ -23,12 +23,6 @@ import { resolveRegisteredComponent } from '@/lib/moduleComponents';
  * step-5 R70) and the `admin.dashboard` slot contributions
  * (`DiagnosticsCard`, the system links).
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
 type Card = Konventix.Platform.Data.DashboardCardData;
 
 const props = defineProps<{
@@ -37,7 +31,7 @@ const props = defineProps<{
     brandName: string | null;
     // An operator user, whatever cards they may read: the system links are theirs.
     operatorUser: boolean;
-    slots: SlotContribution[];
+    slots: Konventix.Platform.Data.SlotContributionData[];
     period: Konventix.Platform.Data.DashboardPeriodData;
     cards: Card[];
     attentionOffered: boolean;

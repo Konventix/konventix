@@ -355,6 +355,11 @@ declare namespace Konventix {
                 readonly module: string;
                 readonly permissions: string[];
             };
+            export type RenderedBlockData = {
+                readonly key: string;
+                readonly component: string;
+                readonly props: Record<string, any>;
+            };
             export type RoleDetailData = {
                 readonly id: string;
                 readonly name: string;

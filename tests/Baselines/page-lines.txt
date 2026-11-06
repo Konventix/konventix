@@ -64,6 +64,6 @@ app-modules/resources/resources/js/pages/seating/Pick.vue	390
 app-modules/resources/resources/js/pages/seating/RowSwitch.vue	323
 app-modules/sponsoring/resources/js/pages/admin/sponsors/Edit.vue	423
 app-modules/staffing/resources/js/pages/admin/staffing/Crew.vue	359
-resources/js/pages/admin/brands/Edit.vue	519
-resources/js/pages/admin/users/Edit.vue	455
+resources/js/pages/admin/brands/Edit.vue	506
+resources/js/pages/admin/users/Edit.vue	439
 resources/js/pages/settings/Profile.vue	880

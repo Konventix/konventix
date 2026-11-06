@@ -34,25 +34,11 @@ import { accountStateLabel } from './columns';
  * account absorbed this one, if any, and which accounts this one has
  * absorbed. The merge itself lives in `MergeAccountsCard` (#285).
  */
-type Props = {
-    user: {
-        id: string;
-        name: string;
-        email: string;
-        /** ADR-0068 §4: null follows the brand's language. */
-        locale: string | null;
-        timezone: string | null;
-        state: string;
-        verified: boolean;
-        emailUndeliverableAt: string | null;
-        emailUndeliverableReason: string | null;
-        twoFactor: boolean;
-        createdAt: string | null;
-        mergedInto: { id: string; email: string } | null;
-    };
-    memberships: { brand: string; firstSeenAt: string }[];
-    roles: { name: string; brand: string }[];
-    mergedAccounts: { id: string; email: string; mergedAt: string | null }[];
+const props = defineProps<{
+    user: Konventix.Identity.Data.UserEditData;
+    memberships: Konventix.Identity.Data.UserMembershipLineData[];
+    roles: Konventix.Identity.Data.UserRoleLineData[];
+    mergedAccounts: Konventix.Identity.Data.UserMergedAccountData[];
     /** #285: the merge card is only for operators who may merge (`ManageUsers`). */
     canMerge: boolean;
     /** #529: mark/unmark and the address change need `ManageUsers`. */
@@ -63,9 +49,7 @@ type Props = {
     canManageConsoleSso: boolean;
     mergePreview: Konventix.Identity.Data.AccountMergeReportData | null;
     mergeResult: Konventix.Identity.Data.AccountMergeReportData | null;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const form = useForm({
     name: props.user.name,

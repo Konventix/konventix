@@ -15,15 +15,13 @@ import AppLogoIcon from '@/components/AppLogoIcon.vue';
  * before hydration and never flashes the wrong one. A brand that uploaded
  * only a light mark wears it in both themes.
  */
-type Props = {
+const { showName = true } = defineProps<{
     /**
      * Whether to render the brand's name beside the mark. On when the mark
      * is decorative chrome (the topbar), off where the logo stands alone.
      */
     showName?: boolean;
-};
-
-const { showName = true } = defineProps<Props>();
+}>();
 
 const brand = computed(() => usePage().props.brand);
 
