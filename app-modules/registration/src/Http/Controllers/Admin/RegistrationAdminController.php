@@ -28,6 +28,7 @@ use Konventix\Registration\Actions\ReduceRegistrationQuantity;
 use Konventix\Registration\Data\DecideEntryConditionData;
 use Konventix\Registration\Data\EntryConditionAssertionData;
 use Konventix\Registration\Data\ReduceRegistrationQuantityData;
+use Konventix\Registration\Data\RegistrationRowData;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionReasonCode;
 use Konventix\Registration\Enums\QuantityReductionReason;
@@ -97,27 +98,7 @@ class RegistrationAdminController
                 /** @var Registrant|null $registrant */
                 $registrant = $registrants->get($registration->registrant_user_id);
 
-                return [
-                    'id' => $registration->getKey(),
-                    'eventId' => $registration->event_id,
-                    'registrant' => $registrant === null ? $registration->registrant_user_id : $registrant->display_name,
-                    'registrantEmail' => $registrant === null ? null : $registrant->email,
-                    'organization' => $registration->organization_name,
-                    'status' => $registration->status->value,
-                    'paymentStatus' => $registration->payment_status->value,
-                    // ISO 8601 with the offset, the same as this controller's
-                    // own CSV export below: a system instant (ADR-0027) that
-                    // the page shows in the reader's zone.
-                    'submittedAt' => $registration->submitted_at->toIso8601String(),
-                    'approvable' => $registration->status === RegistrationStatus::Submitted,
-                    // D-REG-15: how many units the act buys, and whether any
-                    // of them can be given back. `quantity > 1` is the whole
-                    // rule — removing the last unit is a cancellation, which
-                    // `CancelRegistration` owns.
-                    'quantity' => $registration->quantity,
-                    'reducible' => $registration->status === RegistrationStatus::Confirmed
-                        && $registration->quantity > 1,
-                ];
+                return RegistrationRowData::ofRegistration($registration, $registrant)->toArray();
             }),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
             'statuses' => $this->statusValues(),

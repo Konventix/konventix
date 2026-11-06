@@ -9,17 +9,3 @@ app-modules/commerce/src/Http/Controllers/CartController.php	1
 app-modules/commerce/src/Http/Controllers/MyCouponsController.php	3
 app-modules/commerce/src/Http/Controllers/MyOrdersController.php	1
 app-modules/commerce/src/Http/Controllers/ShopController.php	2
-app-modules/competition/src/Http/Controllers/Admin/BoardController.php	1
-app-modules/compliance/src/Http/Controllers/Admin/AuditLogController.php	1
-app-modules/compliance/src/Http/Controllers/Api/PolicyBindingApiController.php	2
-app-modules/compliance/src/Http/Controllers/Api/SubjectRequestApiController.php	1
-app-modules/content/src/Http/Controllers/ContentController.php	1
-app-modules/event/src/Http/Controllers/Admin/VenueAdminController.php	1
-app-modules/game-ops/src/Http/Controllers/Admin/GameAdminController.php	2
-app-modules/game-ops/src/Http/Controllers/Admin/SessionAdminController.php	1
-app-modules/messaging/src/Http/Controllers/Admin/NoticeChainsAdminController.php	3
-app-modules/messaging/src/Http/Controllers/Admin/OnCallRosterAdminController.php	1
-app-modules/platform/src/Http/Controllers/Admin/ModerationController.php	1
-app-modules/registration/src/Http/Controllers/Admin/QuotaAdminController.php	1
-app-modules/registration/src/Http/Controllers/Admin/RegistrationAdminController.php	1
-app-modules/support/src/Http/Controllers/Admin/SupportRequestAdminController.php	1

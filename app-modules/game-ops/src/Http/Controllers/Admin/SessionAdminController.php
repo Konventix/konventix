@@ -184,6 +184,7 @@ final class SessionAdminController
     {
         $brand = $this->resolveBrandFilter($request);
         $state = $this->resolveFilters($request, [
+            // map-ok: the state values the filter accepts, handed to `resolveFilters`; nothing is serialized here.
             'state' => array_map(static fn (MatchSessionState $case): string => $case->value, MatchSessionState::cases()),
         ]);
 

@@ -107,6 +107,7 @@ final class SupportRequestAdminController
             ->map(strval(...))
             ->all();
         $assigneeOptions = $this->assigneeOptions($directory, array_values($optionIds));
+        // map-ok: an id-to-name lookup handed to `SupportInboxRowData`; not a response shape.
         $assigneeNames = collect($assigneeOptions)->mapWithKeys(fn (SupportAssigneeOptionData $option): array => [$option->id => $option->name]);
 
         return Inertia::render('admin/support-requests/Index', [

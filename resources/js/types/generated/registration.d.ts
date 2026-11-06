@@ -197,6 +197,19 @@ declare namespace Konventix {
                 readonly removedUnits: number | null;
                 readonly newQuantity: number | null;
             };
+            export type RegistrationRowData = {
+                readonly id: string;
+                readonly eventId: string;
+                readonly registrant: string;
+                readonly registrantEmail: string | null;
+                readonly organization: string | null;
+                readonly status: string;
+                readonly paymentStatus: string;
+                readonly submittedAt: string;
+                readonly approvable: boolean;
+                readonly quantity: number;
+                readonly reducible: boolean;
+            };
             export type RegistrationTypeData = {
                 readonly eventId: string;
                 readonly name: string;

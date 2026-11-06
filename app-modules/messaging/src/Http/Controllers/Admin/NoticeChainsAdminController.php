@@ -29,6 +29,7 @@ use Konventix\Messaging\Notices\NoticeTypeRegistry;
 use Konventix\Messaging\Queries\NoticeChainSettingsQuery;
 use Konventix\Messaging\Queries\NoticeGroupsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Data\BrandOptionData;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
@@ -116,9 +117,10 @@ final class NoticeChainsAdminController
             'groups' => array_map(fn (array $group): NoticeGroupData => new NoticeGroupData(
                 id: $group['id'],
                 name: $group['name'],
+                // map-ok: builds `ChainMemberData` objects; the guard's window sees the `=> [` of the next prop.
                 members: array_map(fn (string $id): ChainMemberData => $this->member($id, $names, $places), $group['userIds']),
             ), $groups),
-            'brands' => array_map(fn (string $id, string $name): array => ['id' => $id, 'name' => $name], array_keys($brandNames), array_values($brandNames)),
+            'brands' => array_map(fn (string $id, string $name): array => (new BrandOptionData($id, $name))->toArray(), array_keys($brandNames), array_values($brandNames)),
             'limits' => [
                 'firstMinDelay' => ChainLimits::FIRST_MIN_DELAY,
                 'minDelay' => ChainLimits::MIN_DELAY,
@@ -139,6 +141,7 @@ final class NoticeChainsAdminController
         $dispatcher->query(NoticeChainSettingsQuery::class, $operatorId);
 
         $data = NoticeChainInputData::validateAndCreate($request->all());
+        // map-ok: the stage inputs as the Action's argument pairs; the Action's input, not a response.
         $dispatcher->dispatch(SaveNoticeChain::class, $operatorId, $type, $data->delivery, array_map(fn (ChainStageInputData $stage): array => [
             'delayMinutes' => $stage->delayMinutes,
             'pauseAtNight' => $stage->pauseAtNight,

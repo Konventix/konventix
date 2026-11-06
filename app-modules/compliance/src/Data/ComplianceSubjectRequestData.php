@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Compliance\Data;
 
 use Konventix\Compliance\Models\DataSubjectRequest;
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 
 /**
@@ -18,7 +19,7 @@ use Spatie\LaravelData\Data;
 final class ComplianceSubjectRequestData extends Data
 {
     /**
-     * @param  list<array{module: string, state: string, respondedAt: ?string}>|null  $responses  only in a single request's answer
+     * @param  list<ComplianceSubjectRequestResponseData>|null  $responses  only in a single request's answer
      * @param  list<string>|null  $missingModules  only in a single request's answer
      */
     public function __construct(
@@ -37,13 +38,14 @@ final class ComplianceSubjectRequestData extends Data
         public readonly ?string $reasonCode,
         public readonly bool $archiveAvailable,
         public readonly ?int $openModules = null,
+        #[DataCollectionOf(ComplianceSubjectRequestResponseData::class)]
         public readonly ?array $responses = null,
         public readonly ?array $missingModules = null,
     ) {}
 
     /**
      * @param  array{name: string, email: string, username: string}|null  $person  the directory's answer for an account subject
-     * @param  list<array{module: string, state: string, respondedAt: ?string}>|null  $responses
+     * @param  list<ComplianceSubjectRequestResponseData>|null  $responses
      * @param  list<string>|null  $missingModules
      */
     public static function ofModel(DataSubjectRequest $request, ?string $brandSlug, ?array $person, ?int $openModules = null, ?array $responses = null, ?array $missingModules = null): self

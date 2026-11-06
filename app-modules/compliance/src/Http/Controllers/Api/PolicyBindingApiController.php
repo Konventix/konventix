@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Konventix\Compliance\Actions\ReplacePolicyBindings;
+use Konventix\Compliance\Data\CompliancePolicyBindingData;
 use Konventix\Compliance\Enums\PolicyBindingKind;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
 use Konventix\Compliance\Models\PolicyBinding;
@@ -64,14 +65,13 @@ final class PolicyBindingApiController
 
         /** @var list<PolicyBinding> $set */
         $set = $dispatcher->dispatch(ReplacePolicyBindings::class, $model, $bindings);
+        // map-ok: the brand ids of the bindings, handed to `slugsOf`; nothing is serialized here.
         $slugs = app(OperatorBrandSlugs::class)->slugsOf(array_values(array_filter(array_map(fn (PolicyBinding $b): ?string => $b->brand_id, $set))));
 
-        return response()->json(['data' => array_map(fn (PolicyBinding $b): array => [
-            'id' => (string) $b->getKey(),
-            'kind' => $b->kind->value,
-            'targetKey' => $b->target_key,
-            'brand' => $b->brand_id === null ? null : ($slugs[$b->brand_id] ?? null),
-        ], $set)]);
+        return response()->json(['data' => array_map(
+            fn (PolicyBinding $b): array => CompliancePolicyBindingData::ofModel($b, $b->brand_id === null ? null : ($slugs[$b->brand_id] ?? null))->toArray(),
+            $set,
+        )]);
     }
 
     /**

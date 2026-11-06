@@ -11,6 +11,7 @@ use Inertia\Response;
 use Konventix\Competition\Board\BoardCache;
 use Konventix\Competition\Board\People\StagePeople;
 use Konventix\Competition\Board\StageCalls;
+use Konventix\Competition\Data\BoardEventOptionData;
 use Konventix\Competition\Data\BoardPageData;
 use Konventix\Competition\Data\BoardPowersData;
 use Konventix\Competition\Data\BoardStageData;
@@ -55,7 +56,7 @@ final class BoardController
         return Inertia::render('admin/competitions/board/Board', [
             'page' => new BoardPageData(
                 board: $event === null ? null : $cache->remember($event['brandId'], $event['id'], $box),
-                events: array_map(static fn (array $each): array => ['id' => $each['id'], 'name' => $each['name']], $events),
+                events: array_map(static fn (array $each): BoardEventOptionData => new BoardEventOptionData($each['id'], $each['name']), $events),
                 selectedEventId: $event['id'] ?? null,
                 boxMinutes: $box,
                 powers: BoardPowersData::of($this->deskPowers($request)),

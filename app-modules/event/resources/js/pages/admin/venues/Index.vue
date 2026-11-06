@@ -34,11 +34,7 @@ import {
 } from '@/routes/admin/venues';
 import type { VenueForm } from '../../../lib/venueForm';
 
-/**
- * A row is exactly what `VenueData` carries plus its id (ADR-0009) — the
- * controller spreads the one into the other.
- */
-type VenueRow = { id: string } & Konventix.Event.Data.VenueData; // local-type: VenueData plus the id the controller prepends
+type VenueRow = Konventix.Event.Data.VenueRowData;
 
 const props = defineProps<{
     venues: Paginated<VenueRow>;

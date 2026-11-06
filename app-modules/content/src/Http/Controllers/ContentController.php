@@ -156,6 +156,7 @@ final class ContentController
         );
 
         return $authors
+            // map-ok: an author-by-id lookup handed to `PublicEntryData::ofModel`, which owns the response shape.
             ->mapWithKeys(fn (Author $author): array => [
                 $author->getKey() => [
                     'displayName' => $author->display_name,

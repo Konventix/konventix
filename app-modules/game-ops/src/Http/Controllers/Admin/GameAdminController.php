@@ -69,6 +69,7 @@ final class GameAdminController
         return Inertia::render('admin/game-ops/games/Index', [
             'games' => $page->through(fn (Game $game): array => GameRowData::ofModel($game, $brandNames)->toArray()),
             'brands' => $this->operatorBrandOptions(),
+            // map-ok: a flat list of engine values for the filter dropdown; no keyed shape (the guard's window reads the neighbouring `=> [`).
             'engines' => array_map(static fn (GameEngine $engine): string => $engine->value, GameEngine::cases()),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
@@ -93,6 +94,7 @@ final class GameAdminController
 
         return Inertia::render('admin/game-ops/games/Edit', [
             'game' => GameEditData::ofModel($model, $scope->brandNames()[$model->brand_id] ?? '—')->toArray(),
+            // map-ok: a flat list of engine values for the filter dropdown; no keyed shape (the guard's window reads the neighbouring `=> [`).
             'engines' => array_map(static fn (GameEngine $engine): string => $engine->value, GameEngine::cases()),
             'media' => $library->pickableImages($model->brand_id),
             // The brand's live Spawnpoint templates for the mode picker, asked

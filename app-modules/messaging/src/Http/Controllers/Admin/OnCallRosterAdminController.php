@@ -102,6 +102,7 @@ final class OnCallRosterAdminController
         $dispatcher->query(OnCallRosterQuery::class, $operatorId);
 
         $data = OnCallPatternInputData::validateAndCreate($request->all());
+        // map-ok: the slot inputs as the Action's argument pairs; the Action's input, not a response.
         $dispatcher->dispatch(SaveOnCallPattern::class, $operatorId, array_map(fn (OnCallSlotInputData $slot): array => [
             'weekday' => $slot->weekday,
             'startsAt' => $slot->startsAt,

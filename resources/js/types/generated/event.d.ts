@@ -176,6 +176,29 @@ declare namespace Konventix {
                 readonly latitude: number | null;
                 readonly longitude: number | null;
             };
+            export type VenueRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly addressLine1: string;
+                readonly addressLine2: string | null;
+                readonly postalCode: string;
+                readonly city: string;
+                readonly countryCode: string;
+                readonly latitude: number | null;
+                readonly longitude: number | null;
+                readonly accessNotes: string | null;
+                readonly openingTimes: Konventix.Event.Data.OpeningPeriodData[];
+                readonly slug: string | null;
+                readonly description: string | null;
+                readonly entryLatitude: number | null;
+                readonly entryLongitude: number | null;
+                readonly seatPlanReference: string | null;
+                readonly publicTransport: string | null;
+                readonly parkingSpots: Konventix.Event.Data.VenuePlaceData[];
+                readonly loadingZones: Konventix.Event.Data.VenuePlaceData[];
+                readonly imageMediaIds: string[];
+                readonly primaryMediaId: string | null;
+            };
             namespace Blocks {
                 export type CountdownBlockData = {
                     readonly eventId: string;

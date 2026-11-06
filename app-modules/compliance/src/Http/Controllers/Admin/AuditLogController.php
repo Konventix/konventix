@@ -75,6 +75,7 @@ class AuditLogController
         $people = $users->namesFor(
             array_values(array_unique(array_filter(
                 $entries->getCollection()
+                    // map-ok: the user ids on the entries, handed to `namesFor`; nothing is serialized here.
                     ->flatMap(fn (AuditLogEntry $entry): array => [$entry->actor_user_id, $entry->on_behalf_of_user_id, $entry->subject_id])
                     ->all(),
             ))),

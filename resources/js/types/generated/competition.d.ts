@@ -50,12 +50,13 @@ declare namespace Konventix {
                 readonly collisionFactor: number;
                 readonly pause: Konventix.Competition.Enums.PauseKind | null;
             };
+            export type BoardEventOptionData = {
+                readonly id: string;
+                readonly name: string;
+            };
             export type BoardPageData = {
                 readonly board: Konventix.Competition.Data.BoardData | null;
-                readonly events: {
-                    id: string;
-                    name: string;
-                }[];
+                readonly events: Konventix.Competition.Data.BoardEventOptionData[];
                 readonly selectedEventId: string | null;
                 readonly boxMinutes: number;
                 readonly powers: Konventix.Competition.Data.BoardPowersData;

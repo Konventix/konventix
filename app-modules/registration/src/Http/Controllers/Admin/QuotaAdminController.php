@@ -118,6 +118,7 @@ class QuotaAdminController
         $context = app(BrandContext::class);
 
         return $brands
+            // map-ok: a per-brand lookup of Resources' opaque slot props handed to `QuotaRowData::ofQuota`; no static shape to type (ADR-0004).
             ->mapWithKeys(fn (Brand $brand): array => [
                 $brand->getKey() => $context->withBrand(
                     $brand,

@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use InvalidArgumentException;
 use Konventix\Compliance\Actions\RefuseSubjectRequest;
 use Konventix\Compliance\Data\ComplianceSubjectRequestData;
+use Konventix\Compliance\Data\ComplianceSubjectRequestResponseData;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
@@ -92,11 +93,7 @@ final class SubjectRequestApiController
             app(OperatorBrandSlugs::class)->slugOf($model->filed_on_brand_id),
             $person,
             null,
-            array_values(array_map(fn (DataSubjectRequestResponse $r): array => [
-                'module' => $r->module,
-                'state' => $r->state->value,
-                'respondedAt' => $r->responded_at?->toIso8601String(),
-            ], $responses->all())),
+            array_values(array_map(fn (DataSubjectRequestResponse $r): ComplianceSubjectRequestResponseData => ComplianceSubjectRequestResponseData::ofModel($r), $responses->all())),
             $missing,
         )->toArray()]);
     }
