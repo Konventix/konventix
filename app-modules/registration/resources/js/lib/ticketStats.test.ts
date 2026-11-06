@@ -74,6 +74,15 @@ describe('statusText', () => {
         );
     });
 
+    it('says currently in carts, not sold out, when only open carts fill the sale', () => {
+        expect(
+            statusText(row({ state: 'in-carts', available: 0 }), 'numbers'),
+        ).toBe('Currently in carts');
+        expect(
+            statusText(row({ state: 'in-carts', available: null }), 'status'),
+        ).toBe('Currently in carts');
+    });
+
     it('names the start of a sale that has not begun', () => {
         const text = statusText(
             row({
@@ -101,6 +110,15 @@ describe('figuresText', () => {
         expect(figuresText(row({ sold: null, total: null }))).toBeNull();
         expect(figuresText(row({ state: 'before-sale' }))).toBeNull();
     });
+
+    it('prints no "N of N sold" beside currently in carts, and draws no bar', () => {
+        expect(
+            figuresText(row({ state: 'in-carts', sold: 100, total: 100 })),
+        ).toBeNull();
+        expect(
+            barShare(row({ state: 'in-carts', sold: 100, total: 100 })),
+        ).toBeNull();
+    });
 });
 
 describe('statusTone', () => {
@@ -108,6 +126,7 @@ describe('statusTone', () => {
         expect(statusTone('on-sale')).toBe('success');
         expect(statusTone('few-left')).toBe('warning');
         expect(statusTone('sold-out')).toBe('danger');
+        expect(statusTone('in-carts')).toBe('warning');
         expect(statusTone('before-sale')).toBe('neutral');
         expect(statusTone('after-sale')).toBe('neutral');
     });

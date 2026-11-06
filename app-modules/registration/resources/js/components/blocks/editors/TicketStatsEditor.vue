@@ -288,7 +288,11 @@ function visibilityLabel(
                 "
             />
             <p class="text-sm text-text-muted">
-                {{ $t('Places left. 0 never says “only a few left”.') }}
+                {{
+                    $t(
+                        'Places left. 0 never says “only a few left”; no more than half of a type’s places counts.',
+                    )
+                }}
             </p>
             <InputError :message="props.errors.fewLeftThreshold" />
         </div>

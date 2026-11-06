@@ -303,6 +303,7 @@ declare namespace Konventix {
                 | 'on-sale'
                 | 'few-left'
                 | 'sold-out'
+                | 'in-carts'
                 | 'after-sale';
             export type WaitlistState =
                 'queued' | 'offered' | 'converted' | 'expired' | 'withdrawn';

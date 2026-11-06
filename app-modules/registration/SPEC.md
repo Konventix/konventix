@@ -180,7 +180,8 @@ is entitled to what*; other modules materialize those entitlements.
   every type of the event); `display` `numbers` (sold, total and a bar — the
   default) or `status` (available / only a few left / sold out);
   `fewLeftThreshold` (remaining places at or below which a row says "only a
-  few left"; 0 never does; default 10); an optional `label`. Resolved into
+  few left"; 0 never does; default 10; counts for no more than half of a
+  row's total, so it cannot say so from the first ticket on, #706); an optional `label`. Resolved into
   `Data\TicketStatsResolvedData` (`found`, `heading`, `display`, `rows`), each
   row a `TicketStatsRowData` (`name`, `state`, `salesStart`, `sold`, `total`,
   `available`). The block answers `found: false` for an unknown, cross-brand,
@@ -215,7 +216,9 @@ is entitled to what*; other modules materialize those entitlements.
   gives no ceiling. A selection of only such types is an empty selection: the
   block answers `found: false`. `state` is `before-sale` (no type of the
   group is on sale and a start lies ahead; `salesStart` is the earliest), else
-  `sold-out` (a ceiling and nothing available — even after the window closed),
+  `in-carts` (a ceiling, nothing available, and the places would come back if
+  the open cart holds lapsed — #706; no count of the holds leaves the class) or
+  `sold-out` (the same without that — even after the window closed),
   else `after-sale` (no type is on sale), else `few-left`, else `on-sale`. In
   `status` display the rows carry the state and nothing else: `sold`, `total`
   and `available` are null in the props, not merely hidden by the component.
