@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, Copy, Plus } from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
@@ -16,7 +16,6 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import { RowActions } from '@/components/ui/row-actions';
 import {
     Select,
     SelectContent,
@@ -24,20 +23,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
-import {
-    formatDateTime,
-    toInstant,
-    toLocalDateTimeInput,
-} from '@/lib/datetime';
+import { toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
 import {
     lane,
@@ -45,6 +32,9 @@ import {
     revoke,
     store,
 } from '@/routes/admin/events/entrance/devices';
+import { idleLabel } from '../../../components/entrance/deviceLock';
+import DevicePairingDialog from '../../../components/entrance/DevicePairingDialog.vue';
+import DevicesTable from '../../../components/entrance/DevicesTable.vue';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 import {
     lanePayload,
@@ -144,22 +134,6 @@ function submitLock(removePin = false): void {
         });
 }
 
-function idleLabel(minutes: number): string {
-    return minutes === 0
-        ? trans('Never')
-        : trans(':count minute(s)', { count: String(minutes) });
-}
-
-function lockSummary(row: Row): string {
-    if (row.status === 'revoked') {
-        return '—';
-    }
-
-    return row.hasLockPin
-        ? `${trans('PIN set')} · ${idleLabel(row.lockIdleMinutes)}`
-        : trans('No PIN');
-}
-
 watch(
     () => props.issued,
     (issued) => {
@@ -256,22 +230,6 @@ async function copyLink(text: string): Promise<void> {
         copied.value = false;
     }
 }
-
-function statusClass(status: Row['status']): string {
-    return status === 'active'
-        ? 'text-success'
-        : status === 'revoked'
-          ? 'text-danger'
-          : 'text-text-muted';
-}
-
-function statusLabel(status: Row['status']): string {
-    return status === 'active'
-        ? trans('Active')
-        : status === 'revoked'
-          ? trans('Revoked')
-          : trans('Expired');
-}
 </script>
 
 <template>
@@ -300,89 +258,13 @@ function statusLabel(status: Row['status']): string {
             {{ $t('No devices yet. Add one to let a tablet check people in.') }}
         </p>
 
-        <Table v-else sticky-first data-test="devices-table">
-            <TableHeader>
-                <TableRow>
-                    <TableHead>{{ $t('Label') }}</TableHead>
-                    <TableHead>{{ $t('Checkpoint') }}</TableHead>
-                    <TableHead>{{ $t('Lane') }}</TableHead>
-                    <TableHead>{{ $t('PIN lock') }}</TableHead>
-                    <TableHead>{{ $t('Status') }}</TableHead>
-                    <TableHead>{{ $t('Last seen') }}</TableHead>
-                    <TableHead>{{ $t('Valid until') }}</TableHead>
-                    <TableHead>{{ $t('Created by') }}</TableHead>
-                    <TableHead>{{ $t('Created') }}</TableHead>
-                    <TableHead align="right">
-                        <span class="sr-only">{{ $t('Actions') }}</span>
-                    </TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                <TableRow v-for="row in devices" :key="row.id">
-                    <TableCell class="font-medium">{{ row.label }}</TableCell>
-                    <TableCell>{{ row.checkpointName ?? '—' }}</TableCell>
-                    <TableCell data-test="device-lane-cell">
-                        <NativeSelect
-                            v-if="
-                                row.status === 'active' &&
-                                lanesOf(lanes, row.checkpointId).length > 0
-                            "
-                            :model-value="row.laneId ?? NO_LANE"
-                            :aria-label="
-                                $t('Lane: :device', { device: row.label })
-                            "
-                            data-test="device-lane"
-                            @update:model-value="
-                                (value: unknown) => setLane(row, String(value))
-                            "
-                        >
-                            <option :value="NO_LANE">
-                                {{ $t('Whole checkpoint') }}
-                            </option>
-                            <option
-                                v-for="option in lanesOf(
-                                    lanes,
-                                    row.checkpointId,
-                                )"
-                                :key="option.id"
-                                :value="option.id"
-                            >
-                                {{ option.name }}
-                            </option>
-                        </NativeSelect>
-                        <span v-else>{{ row.laneName ?? '—' }}</span>
-                    </TableCell>
-                    <TableCell data-test="device-lock-cell">
-                        {{ lockSummary(row) }}
-                    </TableCell>
-                    <TableCell :class="statusClass(row.status)">
-                        {{ statusLabel(row.status) }}
-                    </TableCell>
-                    <TableCell>
-                        {{
-                            row.lastSeenAt === null
-                                ? $t('Never')
-                                : formatDateTime(row.lastSeenAt)
-                        }}
-                    </TableCell>
-                    <TableCell>
-                        {{
-                            row.expiresAt === null
-                                ? '—'
-                                : formatDateTime(row.expiresAt)
-                        }}
-                    </TableCell>
-                    <TableCell>{{ row.createdByName ?? '—' }}</TableCell>
-                    <TableCell>{{ formatDateTime(row.createdAt) }}</TableCell>
-                    <TableCell align="right">
-                        <RowActions
-                            :actions="deviceActions(row)"
-                            :label="$t('More actions')"
-                        />
-                    </TableCell>
-                </TableRow>
-            </TableBody>
-        </Table>
+        <DevicesTable
+            v-else
+            :devices="devices"
+            :lanes="lanes"
+            :actions="deviceActions"
+            @set-lane="setLane"
+        />
 
         <!-- Add device -->
         <Dialog v-model:open="adding">
@@ -609,74 +491,12 @@ function statusLabel(status: Row['status']): string {
             </DialogContent>
         </Dialog>
 
-        <!-- The pairing QR, shown once -->
-        <Dialog
+        <DevicePairingDialog
             :open="pairingOpen"
-            @update:open="(open: boolean) => !open && closePairing()"
-        >
-            <DialogContent v-if="issued">
-                <DialogHeader>
-                    <DialogTitle>
-                        {{ $t('Pair :device', { device: issued.label }) }}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {{
-                            $t(
-                                'Scan this code with the tablet’s camera app. It is shown only once: closing this window loses it for good.',
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-
-                <!-- Server-rendered SVG from bacon/bacon-qr-code, not user input. -->
-                <div
-                    v-if="issued.qrSvg"
-                    class="mx-auto w-64 max-w-full rounded-lg bg-surface p-2 [&>svg]:size-full"
-                    role="img"
-                    :aria-label="
-                        $t('Pairing code for :device', { device: issued.label })
-                    "
-                    data-test="pairing-qr"
-                    v-html="issued.qrSvg"
-                />
-                <p
-                    v-else
-                    class="text-sm text-text-muted"
-                    data-test="pairing-no-host"
-                >
-                    {{
-                        $t(
-                            'This brand has no domain yet, so there is no pairing link. Paste the device code into the door app instead.',
-                        )
-                    }}
-                </p>
-
-                <div class="grid gap-2">
-                    <Label for="pairing-token">{{ $t('Device code') }}</Label>
-                    <Input
-                        id="pairing-token"
-                        :model-value="issued.token"
-                        readonly
-                        class="font-mono text-xs"
-                        @focus="($event.target as HTMLInputElement).select()"
-                    />
-                </div>
-
-                <div class="flex items-center gap-3">
-                    <Button
-                        v-if="issued.pairUrl"
-                        type="button"
-                        variant="secondary"
-                        @click="copyLink(issued.pairUrl)"
-                    >
-                        <component :is="copied ? Check : Copy" class="size-4" />
-                        {{ copied ? $t('Copied') : $t('Copy link') }}
-                    </Button>
-                    <Button type="button" @click="closePairing">
-                        {{ $t('Done') }}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
+            :issued="issued"
+            :copied="copied"
+            @close="closePairing"
+            @copy="copyLink"
+        />
     </EntranceTabs>
 </template>

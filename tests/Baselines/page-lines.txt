@@ -1,9 +1,7 @@
 app-modules/admission/resources/js/pages/admin/entrance/CheckIn.vue	521
-app-modules/admission/resources/js/pages/admin/entrance/Checkpoints.vue	484
-app-modules/admission/resources/js/pages/admin/entrance/Devices.vue	682
-app-modules/admission/resources/js/pages/admin/entrance/DoorChecks.vue	312
-app-modules/admission/resources/js/pages/admin/entrance/LabelStations.vue	594
-app-modules/admission/resources/js/pages/admin/tickets/Show.vue	371
+app-modules/admission/resources/js/pages/admin/entrance/Checkpoints.vue	403
+app-modules/admission/resources/js/pages/admin/entrance/Devices.vue	502
+app-modules/admission/resources/js/pages/admin/entrance/LabelStations.vue	372
 app-modules/commerce/resources/js/pages/admin/coupons/Codes.vue	402
 app-modules/commerce/resources/js/pages/admin/coupons/Edit.vue	628
 app-modules/commerce/resources/js/pages/admin/orders/Index.vue	384

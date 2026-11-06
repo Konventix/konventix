@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { Head, Link, useForm } from '@inertiajs/vue3';
+import { Head, useForm } from '@inertiajs/vue3';
 import { Pencil, Plus, Trash2 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -34,12 +33,10 @@ import {
     store,
     update,
 } from '@/routes/admin/events/entrance/checkpoints';
-import { plan } from '@/routes/admin/events/seating';
 import CheckpointLanes from '../../../components/entrance/CheckpointLanes.vue';
-import {
-    stationChoices,
-    stationGone,
-} from '../../../components/entrance/checkpointStations';
+import CheckpointNameCell from '../../../components/entrance/CheckpointNameCell.vue';
+import CheckpointStationCell from '../../../components/entrance/CheckpointStationCell.vue';
+import { stationChoices } from '../../../components/entrance/checkpointStations';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 
 type Tabs = Konventix.Admission.Data.EntranceTabsData;
@@ -102,14 +99,6 @@ function optionLabel(station: Station): string {
               name: station.name,
               type: station.typeLabel,
           });
-}
-
-/** The plan view, turned to the station (D-RES-03). */
-function planUrl(station: Station): string {
-    return plan(
-        { event: props.tabs.eventId },
-        { query: { station: station.id } },
-    ).url;
 }
 
 /** One click on the hint: the same door, its devices now hand over (I-CK1). */
@@ -243,85 +232,15 @@ function checkpointActions(row: Row): RowAction[] {
             </TableHeader>
             <TableBody>
                 <TableRow v-for="row in checkpoints" :key="row.id">
-                    <TableCell class="font-medium">
-                        <span class="flex flex-wrap items-center gap-2">
-                            {{ row.name }}
-                            <Badge
-                                v-if="row.handsOverPickups"
-                                variant="outline"
-                                data-test="pickup-point-badge"
-                            >
-                                {{ $t('Pickup point') }}
-                            </Badge>
-                        </span>
-                        <p
-                            v-if="row.pickupHint === 'station_without_switch'"
-                            class="mt-1 flex flex-wrap items-center gap-2 text-sm font-normal text-text-muted"
-                            data-test="hint-station-without-switch"
-                        >
-                            {{
-                                $t(
-                                    'This checkpoint is at a pickup station, but its devices cannot hand over pickups.',
-                                )
-                            }}
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                :disabled="hintForm.processing"
-                                data-test="hint-hand-over"
-                                @click="handOverPickups(row)"
-                            >
-                                {{ $t('Hand over pickups here') }}
-                            </Button>
-                        </p>
-                        <p
-                            v-else-if="
-                                row.pickupHint === 'switch_without_station'
-                            "
-                            class="mt-1 text-sm font-normal text-text-muted"
-                            data-test="hint-switch-without-station"
-                        >
-                            {{
-                                $t(
-                                    'Its devices hand over pickups, but this checkpoint is not at a pickup station of the plan.',
-                                )
-                            }}
-                        </p>
-                    </TableCell>
-                    <TableCell data-test="station-cell">
-                        <span
-                            v-if="row.stationId === null"
-                            class="text-text-muted"
-                        >
-                            {{ $t('No station') }}
-                        </span>
-                        <span
-                            v-else-if="stationGone(row)"
-                            class="text-text-muted"
-                            data-test="station-gone"
-                        >
-                            <template v-if="row.station">
-                                {{ row.station.name }} ·
-                            </template>
-                            {{ $t('No longer on the plan') }}
-                        </span>
-                        <span v-else-if="row.station" class="grid">
-                            <span>
-                                {{ row.station.name }}
-                                <span class="text-text-muted">
-                                    · {{ row.station.typeLabel }}
-                                </span>
-                            </span>
-                            <Link
-                                :href="planUrl(row.station)"
-                                class="w-fit text-sm underline underline-offset-4 hover:text-accent"
-                                data-test="station-link"
-                            >
-                                {{ $t('Show on plan') }}
-                            </Link>
-                        </span>
-                    </TableCell>
+                    <CheckpointNameCell
+                        :row="row"
+                        :hand-over-disabled="hintForm.processing"
+                        @hand-over="handOverPickups(row)"
+                    />
+                    <CheckpointStationCell
+                        :row="row"
+                        :event-id="tabs.eventId"
+                    />
                     <TableCell>
                         <CheckpointLanes
                             :event-id="tabs.eventId"
