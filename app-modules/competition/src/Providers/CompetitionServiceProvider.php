@@ -76,6 +76,7 @@ use Konventix\Competition\Listeners\ForgetEligibilityOnRegistrationPurged;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\MoveCompetitionDataOnAccountsMerged;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
+use Konventix\Competition\Listeners\ProjectAdmissionPresenceOnCheckedIn;
 use Konventix\Competition\Listeners\ProjectAgendaPause;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
 use Konventix\Competition\Listeners\ProjectEventSummary;
@@ -697,7 +698,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionIssued::class, [ProjectAdmissionPresence::class, 'handleIssued']);
         Event::listen(AdmissionHolderAssigned::class, [ProjectAdmissionPresence::class, 'handleHolderAssigned']);
         Event::listen(AdmissionHolderUnassigned::class, [ProjectAdmissionPresence::class, 'handleHolderUnassigned']);
-        Event::listen(AdmissionCheckedIn::class, [ProjectAdmissionPresence::class, 'handleCheckedIn']);
+        // Queued after commit (#718): the scan is fired inside the door's
+        // transaction and must not fail over a presence stamp.
+        Event::listen(AdmissionCheckedIn::class, ProjectAdmissionPresenceOnCheckedIn::class);
         Event::listen(AdmissionCheckInCancelled::class, [ProjectAdmissionPresence::class, 'handleCheckInCancelled']);
         Event::listen(AdmissionRevoked::class, [ProjectAdmissionPresence::class, 'handleRevoked']);
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectAdmissionPresence::class, 'handleOwnershipAnnounced']);

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Events\PaymentUnapplied;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Notices\OperationsNotices;
 use Konventix\Commerce\Operations\AdminUrl;
 use Konventix\Commerce\Settlement\SettlementInstructions;
+use Throwable;
 
 /**
  * ADR-0057 point 9 / #6: money arrived for an order the checkout-grace
@@ -24,12 +28,27 @@ use Konventix\Commerce\Settlement\SettlementInstructions;
  * Dedupe key `payment-unapplied:{paymentId}`: the money arrived once, so a
  * redelivered event or a reconciliation that finds it again is no new notice.
  *
+ * **Queued after commit** (#718): `PaymentUnapplied` is fired inside
+ * `RecordPaymentSuccess`'s transaction, and a bug in raising a notice must
+ * not roll back the record of money that really moved. The dedupe key is
+ * what makes the retry safe; a notice lost after its retries is logged at
+ * error level, and the payment itself stays visible beside the reversals.
+ *
  * No payer mail: telling the payer "your money arrived and we did nothing
  * with it" before an operator has decided would be worse than saying
  * nothing.
  */
-final class NotifyOperatorsOnPaymentUnapplied
+final class NotifyOperatorsOnPaymentUnapplied implements ShouldQueue
 {
+    use InteractsWithQueue;
+
+    public bool $afterCommit = true;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
+
     public function __construct(
         private readonly OperationsNotices $notices,
         private readonly AdminUrl $adminUrl,
@@ -57,5 +76,15 @@ final class NotifyOperatorsOnPaymentUnapplied
         $url = $this->adminUrl->to($event->brandId, 'admin.orders.show', ['order' => $order->id]);
 
         $this->notices->raiseNotice(OperationsNoticeKind::PaymentUnapplied, $event->brandId, $event->paymentId, $event->paymentId, $title, $detail, $url);
+    }
+
+    public function failed(PaymentUnapplied $event, Throwable $exception): void
+    {
+        Log::error('commerce.payment-unapplied notice lost after its retries.', [
+            'payment_id' => $event->paymentId,
+            'order_id' => $event->orderId,
+            'brand_id' => $event->brandId,
+            'reason' => $exception->getMessage(),
+        ]);
     }
 }

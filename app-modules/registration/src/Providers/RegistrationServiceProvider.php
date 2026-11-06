@@ -345,7 +345,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // only thing that crosses (ADR-0004) — it carries `{key, outcome}`
         // and this module is the one that knows what a key means. A refusal
         // records a fact and revokes nothing (T-8, ADR-0005).
-        Event::listen(AdmissionCheckedIn::class, [RecordDoorVerification::class, 'handle']);
+        Event::listen(AdmissionCheckedIn::class, RecordDoorVerification::class);
 
         // #682, ADR-0064 amendment: "who is coming" counts and names ticket
         // holders, so the live tickets of a registration and their holders

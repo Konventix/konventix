@@ -39,14 +39,17 @@ use Konventix\Platform\Authorization\SystemOnly;
  * server in the device's order is what makes both give the same reason code.
  *
  * `AdmissionCheckedIn` and `CheckInRejected` are dispatched synchronously
- * inside the transaction, as they always were at the door. Moving them to
- * `DB::afterCommit()` would change door behaviour, which the split forbids
- * (it is a TODO of its own). Only one listener defers itself: Admission's
- * presence projection (`ProjectPresenceOnAdmissionCheckedIn`) is queued
- * `afterCommit`. Every other listener runs synchronously inside this
- * transaction — Commerce's refund-block projection, Registration's door
- * verification, Competition's door presence, and the rejection metric — so
- * their writes commit or roll back with the row.
+ * inside the transaction, as they always were at the door, so that what must
+ * be true of a scan is true or rolled back with it (#718). Only one
+ * listener is deliberately atomic: Commerce's refund-block projection
+ * (`ProjectCheckInOnAdmissionCheckedIn`, ADR-0037), because a committed scan
+ * the refund guard has not heard of would let a used ticket be refunded.
+ * Everything else follows the commit and cannot fail a scan: Admission's
+ * presence projection and label job, Registration's door verification and
+ * Competition's door presence are queued `afterCommit`, and the rejection
+ * metric is written after the commit and reported if it fails. The door
+ * treats a failed scan as a refusal (ADR-0033), so none of those may be able
+ * to turn an accepted scan into one.
  *
  * ADR-0015 step 2 (R7): reached only from inside another Action (`->handle()`) or
  * dispatched by a listener or command as its named system actor; nobody may

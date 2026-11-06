@@ -630,10 +630,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(OrderPaid::class, IssueInvoiceOnOrderPaid::class);
 
         // Spec §5.1, ruling A1: an open invoice the payer already holds,
-        // paid by this payment, confirmed to the payer. MUST stay directly
-        // after IssueInvoiceOnOrderPaid: the dispatcher calls listeners in
-        // registration order, and this one reads the snapshot
-        // MarkInvoicePaid has just written (it emits no event of its own).
+        // paid by this payment, confirmed to the payer. Queued after the
+        // commit (#718), so it reads the snapshot MarkInvoicePaid wrote
+        // whatever the registration order; the invoice above stays in the
+        // transaction because a paid order must have its Rechnung (ADR-0048).
         Event::listen(OrderPaid::class, SendPaymentReceivedMailOnOrderPaid::class);
 
         // F5c (D-COM-22): a paid pickup order's payer gets the code, whichever

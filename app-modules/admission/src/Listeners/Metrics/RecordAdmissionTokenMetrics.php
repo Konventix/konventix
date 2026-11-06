@@ -8,6 +8,7 @@ use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Events\CheckInRejected;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Observability\Metrics;
+use Konventix\Platform\Observability\RecordsAfterCommit;
 
 /**
  * `admission_tokens_superseded_total` (design doc §9): the one rejection
@@ -20,17 +21,23 @@ use Konventix\Platform\Observability\Metrics;
  * `Metrics` itself is fetched via `app()` here rather than injected for
  * the same reason every other `Listeners/Metrics` recorder in this
  * codebase does.
+ *
+ * `CheckInRejected` is fired inside the door's transaction: the counter is
+ * written after the commit and a failure there is reported, so a metric can
+ * never turn a refusal into a failed scan (#718, {@see RecordsAfterCommit}).
  */
 final class RecordAdmissionTokenMetrics
 {
+    use RecordsAfterCommit;
+
     public function handle(CheckInRejected $event): void
     {
         if ($event->reasonCode !== CheckInRejectionReason::NonceSuperseded->value) {
             return;
         }
 
-        app(Metrics::class)->increment('admission_tokens_superseded_total', [
+        $this->recordAfterCommit(fn () => app(Metrics::class)->increment('admission_tokens_superseded_total', [
             'brand' => BrandSlugs::of($event->brandId),
-        ]);
+        ]));
     }
 }

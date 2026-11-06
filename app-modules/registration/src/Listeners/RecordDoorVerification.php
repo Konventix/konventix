@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Listeners;
 
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -14,6 +17,7 @@ use Konventix\Registration\Enums\EntryConditionReasonCode;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EntryConditionAssertion;
 use Konventix\Registration\Models\Registration;
+use Throwable;
 
 /**
  * What the door decided, written back onto the declaration it was checking
@@ -52,9 +56,26 @@ use Konventix\Registration\Models\Registration;
  *
  * Dispatches as `registration:door-verification` (ADR-0015 step 2 §2.4); the dispatcher is
  * resolved in `handle()` (`.ai/rules/listeners.md`).
+ *
+ * **Queued after commit** (#718). `AdmissionCheckedIn` is fired inside the
+ * door's transaction, and the door treats a failed scan as a refusal
+ * (ADR-0033): a bug in writing this note must not turn an accepted scan into
+ * a turned-away visitor. The outcome stays in the check-in row's own
+ * `conditions_checked`, so a job that is lost after its retries is logged
+ * with the check-in and can be replayed from there; the decision is
+ * idempotent, so a retry is safe.
  */
-final class RecordDoorVerification
+final class RecordDoorVerification implements ShouldQueue
 {
+    use InteractsWithQueue;
+
+    public bool $afterCommit = true;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
+
     private const string OUTCOME_CONFIRMED = 'confirmed';
 
     private const string OUTCOME_REFUSED = 'refused';
@@ -116,6 +137,17 @@ final class RecordDoorVerification
                     : null,
             );
         }
+    }
+
+    public function failed(AdmissionCheckedIn $event, Throwable $exception): void
+    {
+        Log::error('Door verification lost after its retries.', [
+            'check_in_id' => $event->checkInId,
+            'admission_id' => $event->admissionId,
+            'registration_id' => $event->registrationId,
+            'brand_id' => $event->brandId,
+            'reason' => $exception->getMessage(),
+        ]);
     }
 
     /**
