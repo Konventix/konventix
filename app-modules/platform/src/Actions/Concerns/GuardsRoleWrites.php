@@ -6,6 +6,7 @@ namespace Konventix\Platform\Actions\Concerns;
 
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission;
@@ -52,10 +53,19 @@ trait GuardsRoleWrites
      * anything declared; a brand role never holds an operator-only
      * capability (#163, D-CON-05).
      *
+     * A person grants only what they hold themselves (#695): a role editor
+     * must not mint a role stronger than they are. What the role already has
+     * (`$existing`) stays when an editor who lacks it saves, so editing never
+     * strips a grant. The actor is the one the dispatcher is running the
+     * Action for; a system actor, and a call with no actor in context (sync
+     * and materialization write roles directly, never through here), are not
+     * constrained.
+     *
      * @param  list<string>  $permissions
+     * @param  list<string>  $existing  Capabilities the role already holds.
      * @return list<Permission>
      */
-    private function guardPermissions(array $permissions, string $scopeId): array
+    private function guardPermissions(array $permissions, string $scopeId, array $existing = []): array
     {
         $catalog = app(PermissionCatalog::class);
         $declared = $catalog->all();
@@ -73,6 +83,21 @@ trait GuardsRoleWrites
             if ($marked !== []) {
                 throw ValidationException::withMessages([
                     'permissions' => __('Operator-only capabilities cannot be granted to a brand role: :capabilities', ['capabilities' => implode(', ', $marked)]),
+                ]);
+            }
+        }
+
+        $actor = app(ActorContext::class)->current();
+
+        if ($actor !== null && $actor->type !== ActorType::System) {
+            $notHeld = array_values(array_filter(
+                array_diff($permissions, $existing),
+                fn (string $name): bool => ! $actor->can($name),
+            ));
+
+            if ($notHeld !== []) {
+                throw ValidationException::withMessages([
+                    'permissions' => __('You can only grant capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)]),
                 ]);
             }
         }
