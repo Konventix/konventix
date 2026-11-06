@@ -12,10 +12,12 @@ use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Jobs\RequestLease;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Sessions\SessionTransitions;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -26,6 +28,10 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * the tick and a click in the same minute ask Spawnpoint once (Review Focus
  * 1). From `waiting` or `failed` only; the request itself goes out after
  * commit, from `RequestLease`, never inside this transaction.
+ *
+ * A request that asks for a server is audited (`game-ops.session-server-requested`,
+ * #751): the tick's system actor, the desk, or a token. `$record` is false for
+ * `RetrySession`, which audits the retry as a whole.
  *
  * Not in the plan: the attempt number moves past every attempt that already
  * has a deployment, so the idempotency key of a start from `failed` is new.
@@ -39,9 +45,9 @@ final class AcquireServer implements AuthorizesRows, AuthorizingAction
         return Permission::OperateSessions;
     }
 
-    public function handle(MatchSession $session): Deployment
+    public function handle(MatchSession $session, bool $record = true): Deployment
     {
-        return DB::transaction(function () use ($session): Deployment {
+        return DB::transaction(function () use ($session, $record): Deployment {
             $session = $this->lockSession($session);
             $current = $session->currentDeployment();
 
@@ -74,6 +80,10 @@ final class AcquireServer implements AuthorizesRows, AuthorizingAction
             ])->save();
 
             RequestLease::dispatch($deployment->id)->afterCommit();
+
+            if ($record) {
+                AfterCommit::dispatch(new GameOpsActionRecorded('game-ops.session-server-requested', (string) $session->getKey(), (string) $session->brand_id, ['attempt' => (int) $session->attempt]));
+            }
 
             return $deployment;
         });

@@ -12,10 +12,12 @@ use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
 use Konventix\GameOps\Sessions\SessionTransitions;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -23,7 +25,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * "Configure anyway" (spec §6.3 step 2): the desk accepts that players
  * without a linked Steam account are left out of TMT2's team lists. Only for
  * a session that failed on exactly that. With its server still held, TMT2
- * is configured on it; without one, a fresh cycle starts.
+ * is configured on it; without one, a fresh cycle starts. Audited as
+ * `game-ops.session-configured-anyway` (#751).
  */
 final class ConfigureAnyway implements AuthorizesRows, AuthorizingAction
 {
@@ -43,6 +46,7 @@ final class ConfigureAnyway implements AuthorizesRows, AuthorizingAction
                 throw IllegalSessionTransition::between($session->state, MatchSessionState::Configuring);
             }
 
+            AfterCommit::dispatch(new GameOpsActionRecorded('game-ops.session-configured-anyway', (string) $session->getKey(), (string) $session->brand_id));
             $session->allow_missing_accounts = true;
             $current = $session->currentDeployment();
 
@@ -55,7 +59,7 @@ final class ConfigureAnyway implements AuthorizesRows, AuthorizingAction
             }
 
             $session->save();
-            app(RetrySession::class)->handle($session);
+            app(RetrySession::class)->handle($session, false);
         });
     }
 }

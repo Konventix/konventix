@@ -15,6 +15,7 @@ use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Jobs\AbortHandlerMatch;
 use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Models\Deployment;
@@ -23,6 +24,7 @@ use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Servers\StaticServerUsage;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
 use Konventix\GameOps\Sessions\SessionTransitions;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -42,6 +44,9 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * refusal leaves the session exactly as it was. The server row is locked
  * after the session (the order `DeleteStaticServer` respects), which makes
  * the check final; the partial unique index on deployments backs it.
+ *
+ * Audited as `game-ops.session-manual-server-attached` (#751): the address, the
+ * catalogue server's id when there is one, never a password.
  */
 final class AttachManualServer implements AuthorizesRows, AuthorizingAction
 {
@@ -105,6 +110,11 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
             ])->save();
 
             ConfigureMatch::dispatch($session->id)->afterCommit();
+            AfterCommit::dispatch(new GameOpsActionRecorded('game-ops.session-manual-server-attached', (string) $session->getKey(), (string) $session->brand_id, [
+                'host' => $endpoint['host'],
+                'port' => $endpoint['port'],
+                'static_server_id' => $endpoint['static_server_id'],
+            ]));
 
             return $deployment;
         });
