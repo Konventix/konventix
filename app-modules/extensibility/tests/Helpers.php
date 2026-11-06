@@ -11,14 +11,19 @@ use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
 use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
 use Konventix\Extensibility\Mcp\McpPrincipal;
 use Konventix\Extensibility\Mcp\McpTokenVerifier;
+use Konventix\Extensibility\Mcp\ToolCapabilities;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Extensibility\OAuth\PassportTokenVerifier;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Modules\ModuleGate;
+use Laravel\Pennant\Feature;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -335,4 +340,48 @@ function mcpConnect(User $user, ?string $clientId = null): array
 function mcpAs(string $access, string $method = 'tools/list', array $params = []): TestResponse
 {
     return mcpCall($method, $params, $access);
+}
+
+/**
+ * Shared by McpToolListTest and McpToolListSizeTest (a function declared in a *Test.php exists only in
+ * the worker that loaded it, tests.md).
+ */
+/** @return list<string> every permission some tool asks for */
+function mcpListAllCapabilities(): array
+{
+    return collect(app(McpToolRegistry::class)->all())
+        ->flatMap(fn ($spec): array => ToolCapabilities::of($spec))
+        ->unique()->values()->all();
+}
+
+/**
+ * Modules start switched off for a brand: switch the given ones on for it (all gateable ones by default).
+ *
+ * @param  list<string>|null  $modules
+ */
+function mcpListModulesOn(Brand $brand, ?array $modules = null): void
+{
+    $gate = app(ModuleGate::class);
+
+    foreach ($modules ?? $gate->gateableModuleNames() as $module) {
+        Feature::for($brand)->activate($gate->featureName($module));
+    }
+}
+
+/** A role at one brand (with console entry) for a user. */
+function mcpListBrandRole(User $user, Brand $brand, array $permissions): Role
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($brand->getKey());
+
+    foreach (['platform.access-admin', ...$permissions] as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Brand '.uniqid(), 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
+    $role->givePermissionTo(['platform.access-admin', ...$permissions]);
+    $user->assignRole($role);
+    $registrar->setPermissionsTeamId(null);
+
+    return $role;
 }

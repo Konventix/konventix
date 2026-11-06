@@ -5,10 +5,8 @@ declare(strict_types=1);
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
 use Konventix\Extensibility\Mcp\ToolCapabilities;
-use Konventix\Identity\Models\User;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
@@ -27,46 +25,6 @@ beforeEach(function (): void {
 function mcpListNames(): array
 {
     return collect(mcpCall('tools/list')->assertOk()->json('result.tools'))->pluck('name')->sort()->values()->all();
-}
-
-/** @return list<string> every permission some tool asks for */
-function mcpListAllCapabilities(): array
-{
-    return collect(app(McpToolRegistry::class)->all())
-        ->flatMap(fn ($spec): array => ToolCapabilities::of($spec))
-        ->unique()->values()->all();
-}
-
-/**
- * Modules start switched off for a brand: switch the given ones on for it (all gateable ones by default).
- *
- * @param  list<string>|null  $modules
- */
-function mcpListModulesOn(Brand $brand, ?array $modules = null): void
-{
-    $gate = app(ModuleGate::class);
-
-    foreach ($modules ?? $gate->gateableModuleNames() as $module) {
-        Feature::for($brand)->activate($gate->featureName($module));
-    }
-}
-
-/** A role at one brand (with console entry) for a user. */
-function mcpListBrandRole(User $user, Brand $brand, array $permissions): Role
-{
-    $registrar = app(PermissionRegistrar::class);
-    $registrar->setPermissionsTeamId($brand->getKey());
-
-    foreach (['platform.access-admin', ...$permissions] as $name) {
-        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-    }
-
-    $role = Role::query()->create(['name' => 'Brand '.uniqid(), 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
-    $role->givePermissionTo(['platform.access-admin', ...$permissions]);
-    $user->assignRole($role);
-    $registrar->setPermissionsTeamId(null);
-
-    return $role;
 }
 
 it('lists every tool to an operator-level person holding every capability', function (): void {
