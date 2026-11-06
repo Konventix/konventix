@@ -950,6 +950,7 @@ Source: GitLab #689. The scope grew from "the last modules" to as much of the co
 | D-V1-15 | Module switches on MCP | **Stay a tool,** marked destructive, like the console they warn and refuse nothing. | #741 |
 | D-V1-16 | Telling the old address | **A notice goes to the old address whenever someone else changes it, in 0.42.0,** with the new one masked. | #748 |
 | D-V1-17 | Cancelling an unpaid order by token | **Allowed, outside the money limit.** No money moves, though the cancellation voids the unpaid invoice. Audited. | #744 |
+| D-V1-19 | GameOps sessions and servers in the token API | **In 0.42.0, writes API only.** Passwords are write-only. Connections stay out. | #751 |
 
 ## Round 30 — the whole-repo review of v0.41.0 (2026-11-06, operator)
 

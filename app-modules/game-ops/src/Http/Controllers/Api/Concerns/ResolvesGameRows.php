@@ -7,11 +7,8 @@ namespace Konventix\GameOps\Http\Controllers\Api\Concerns;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Konventix\GameOps\Models\Game;
-use Konventix\GameOps\Providers\GameOpsServiceProvider;
 use Konventix\GameOps\Queries\GamesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
-use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Modules\ModuleGate;
 
 /**
  * What the token API's GameOps controller shares, and only lookups: the brand
@@ -24,16 +21,7 @@ use Konventix\Platform\Modules\ModuleGate;
  */
 trait ResolvesGameRows
 {
-    private function brand(Request $request): Brand
-    {
-        /** @var Brand $brand */
-        $brand = $request->attributes->get('brand');
-
-        // `/v1` is not Pennant-gated: every endpoint asks (ADR-0003).
-        abort_unless(app(ModuleGate::class)->isActiveForBrand(GameOpsServiceProvider::moduleName(), (string) $brand->getKey()), 403);
-
-        return $brand;
-    }
+    use ResolvesBrand;
 
     private function game(Request $request, ActionDispatcher $dispatcher, string $game): Game
     {
