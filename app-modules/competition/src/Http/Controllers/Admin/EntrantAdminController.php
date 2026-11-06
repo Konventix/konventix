@@ -6,7 +6,6 @@ namespace Konventix\Competition\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Competition\Actions\AddEntrant;
@@ -23,7 +22,7 @@ use Konventix\Competition\Console\EntrantsPageReader;
 use Konventix\Competition\Enums\WithdrawalReason;
 use Konventix\Competition\Exceptions\CompetitionEntryException;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
-use Konventix\Competition\Support\ParticipantNames;
+use Konventix\Competition\Support\DeskRefusal;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -200,24 +199,7 @@ class EntrantAdminController
         try {
             $work();
         } catch (CompetitionEntryException $e) {
-            $provider = $e->missingLinkedProvider();
-            $playingElsewhere = $e->playerAlreadyPlayingElsewhere();
-
-            if ($playingElsewhere !== null) {
-                // D-CMP-48: the desk is told who, so it can move or remove
-                // them first; a participant is never told which team.
-                throw ValidationException::withMessages(['entrant' => __(':name already plays for another team in this competition. Move or remove them there first.', [
-                    'name' => app(ParticipantNames::class)->for([$playingElsewhere])[$playingElsewhere] ?? '—',
-                ])]);
-            }
-
-            throw ValidationException::withMessages(['entrant' => $provider === null
-                ? ($deskWording ? $e->deskMessage() : $e->getMessage())
-                : __(':names must link a :provider account first: a competition this team is entered in requires one.', [
-                    'names' => implode(', ', app(ParticipantNames::class)->for($e->usersMissingTheLink())),
-                    'provider' => $provider->label(),
-                ]),
-            ]);
+            throw DeskRefusal::of($e, $deskWording);
         }
     }
 

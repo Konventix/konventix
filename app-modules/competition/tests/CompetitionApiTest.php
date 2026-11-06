@@ -238,10 +238,8 @@ it('publishes, unpublishes and cancels one arrow at a time, and refuses an illeg
     expect($finished->refresh()->status)->toBe(CompetitionStatus::Finished)
         ->and(competitionApiAudited())->toBe(['competition.published', 'competition.unpublished', 'competition.published', 'competition.cancelled']);
 
-    // Finishing is the desk's: no endpoint.
-    foreach (['finish'] as $arrow) {
-        $this->postJson(competitionApiPath("competitions/{$id}:{$arrow}"), [], $headers)->assertNotFound();
-    }
+    // Finishing has its own endpoint since #687 (`CompetitionPlanningApiTest`); an arrow nobody built is a 404.
+    $this->postJson(competitionApiPath("competitions/{$id}:resurrect"), [], $headers)->assertNotFound();
 });
 
 it('cancels a running competition: entrants stay, the competition is marked, nobody is mailed', function (): void {
@@ -488,18 +486,18 @@ it('leaves one audit entry for every write, naming the token and the subject, an
         ->and(json_decode((string) $entries->last()->context, true))->toMatchArray(['from' => 'published']);
 });
 
-it('opens no endpoint of the tournament desk, the entrants or finishing', function (): void {
+it('opens no endpoint of the tournament desk or of the entrant desk beyond the list and the add (#687)', function (): void {
     $names = collect(Route::getRoutes()->getRoutes())->map(fn ($route): string => (string) $route->getName())->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.competition.'))->sort()->values()->all();
 
     expect($names)->toBe([
-        'api.v1.competition.competitions.cancel', 'api.v1.competition.competitions.close-signup', 'api.v1.competition.competitions.index',
+        'api.v1.competition.competitions.cancel', 'api.v1.competition.competitions.close-signup', 'api.v1.competition.competitions.finish', 'api.v1.competition.competitions.index',
         'api.v1.competition.competitions.publish', 'api.v1.competition.competitions.reopen-signup', 'api.v1.competition.competitions.show',
         'api.v1.competition.competitions.start', 'api.v1.competition.competitions.store', 'api.v1.competition.competitions.unpublish',
         'api.v1.competition.competitions.update', 'api.v1.competition.disciplines.index', 'api.v1.competition.disciplines.store',
-        'api.v1.competition.disciplines.update', 'api.v1.competition.pauses.destroy', 'api.v1.competition.pauses.index',
+        'api.v1.competition.disciplines.update', 'api.v1.competition.entrants.index', 'api.v1.competition.entrants.store', 'api.v1.competition.pauses.destroy', 'api.v1.competition.pauses.index',
         'api.v1.competition.pauses.store', 'api.v1.competition.pauses.update', 'api.v1.competition.prizes.show',
         'api.v1.competition.prizes.update', 'api.v1.competition.stages.destroy', 'api.v1.competition.stages.index',
-        'api.v1.competition.stages.plan', 'api.v1.competition.stages.store',
+        'api.v1.competition.stages.plan', 'api.v1.competition.stages.store', 'api.v1.competition.stages.update',
     ]);
 });
 

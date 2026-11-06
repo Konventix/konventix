@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Competition\Actions\Concerns\LocksEntryTickets;
+use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\TransitionsCompetitionStatus;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\Permission;
@@ -19,6 +20,7 @@ use Konventix\Competition\Seeding\StageCompletion;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Closes the tournament: `Running → Finished` (D-CMP-15, design §4).
@@ -33,10 +35,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * (board design §9.3, ruling 1 of the board plan) — the organizer presses
  * Finish either way, but a last stage still being played refuses it.
  */
-final class FinishCompetition implements AuthorizesRows, AuthorizingAction
+final class FinishCompetition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use LocksEntryTickets;
+    use RecordsPlanning;
     use TransitionsCompetitionStatus;
 
     public function __construct(
@@ -68,6 +71,8 @@ final class FinishCompetition implements AuthorizesRows, AuthorizingAction
             // D-CMP-39, ADR-0085: locks end at the latest with the
             // competition — nothing rests on a player's ticket any more.
             $this->releaseCompetitionEntryTickets($competition);
+
+            $this->recordPlanning('competition.finished', (string) $competition->getKey(), $competition->brand_id, ['name' => $competition->name]);
 
             DB::afterCommit(static function () use ($competition): void {
                 event(new CompetitionFinished(

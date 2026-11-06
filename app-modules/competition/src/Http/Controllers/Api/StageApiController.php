@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Konventix\Competition\Actions\AddStage;
 use Konventix\Competition\Actions\RemoveStage;
+use Konventix\Competition\Actions\UpdateStage;
 use Konventix\Competition\Actions\UpdateStagePlan;
 use Konventix\Competition\Data\CompetitionStagesApiData;
 use Konventix\Competition\Data\StageApiData;
@@ -30,6 +31,10 @@ use Konventix\Platform\Http\Api\Attributes\Returns;
  * removing a stage take `competition.manage-competitions`, the plan
  * `competition.manage-schedule`; the read takes `view-competitions` through
  * the console's stage finder.
+ *
+ * A later stage that has not started can be edited (`update`, #681/#687): the
+ * first stage is the competition's own form, a stage that is drawn or holds a
+ * match, a score, a standing or a call to play is final, and both answer 409.
  *
  * The read is here because the stage endpoints address a stage by id and the
  * competition's own read names only the first one. A stage never touches the
@@ -71,6 +76,19 @@ final class StageApiController
         $stage = $this->refusing(fn () => $dispatcher->dispatch(AddStage::class, $model, $data));
 
         return response()->json(['data' => $this->row($dispatcher, $stage)->toArray()], 201);
+    }
+
+    #[Endpoint(summary: 'Replace a later stage that has not started: name, format, where its field comes from and its settings', errors: ['validation_failed', 'http_409'], request: StageData::class)]
+    #[Returns(data: StageApiData::class)]
+    public function update(Request $request, string $stage, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->stage($request, $dispatcher, $stage);
+        $data = StageData::validateAndCreate($request->all());
+
+        // The console's rules (#681), in the Action: the first stage belongs to the competition, a started one is final.
+        $model = $this->refusing(fn () => $dispatcher->dispatch(UpdateStage::class, $model, $data));
+
+        return response()->json(['data' => $this->row($dispatcher, $model)->toArray()]);
     }
 
     #[Endpoint(summary: 'Remove an undrawn last stage behind the first', errors: ['http_409'], noContent: true)]

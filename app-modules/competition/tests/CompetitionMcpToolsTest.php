@@ -65,25 +65,28 @@ function competitionMcpCall(string $tool, array $arguments): array
     return [$result['isError'], json_decode($result['content'][0]['text'], true)];
 }
 
-it('offers a tool for every planning endpoint and none for the desk, the entrants or finishing', function (): void {
-    $tools = collect(app(McpToolRegistry::class)->all())->where('module', 'competition')->keyBy('route');
+it('offers a tool for every planning endpoint but the entry for a person, and none for the desk', function (): void {
+    $registry = app(McpToolRegistry::class);
+    $tools = collect($registry->all())->where('module', 'competition')->keyBy('route');
 
-    expect($tools->keys()->sort()->values()->all())->toBe(collect(Route::getRoutes()->getRoutes())
+    // #687: entering a person tells them, so that route is exempt by decision; every other route has its tool.
+    expect(array_keys($registry->exemptions()))->toContain('api.v1.competition.entrants.store')
+        ->and($tools->keys()->merge(['api.v1.competition.entrants.store'])->sort()->values()->all())->toBe(collect(Route::getRoutes()->getRoutes())
         ->map(fn ($route): string => (string) $route->getName())
         ->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.competition.'))
         ->sort()->values()->all())
-        ->and($tools)->toHaveCount(23)
-        ->and($tools->pluck('name')->implode(','))->not->toMatch('/result|bracket|call_to_play|entrant|finish/');
+        ->and($tools)->toHaveCount(26)
+        ->and($tools->pluck('name')->implode(','))->not->toMatch('/result|bracket|call_to_play|disqualify|withdraw/');
 });
 
-it('marks every overwrite, removal and lifecycle move as destructive, and no read as personal data', function (): void {
+it('marks every overwrite, removal and lifecycle move as destructive, and only the entries read as personal data', function (): void {
     $specs = collect(app(McpToolRegistry::class)->all())->where('module', 'competition')->keyBy('name');
 
     expect($specs->filter->destructive->keys()->sort()->values()->all())->toBe([
-        'cancel_competition', 'close_competition_signup', 'delete_competition_pause', 'publish_competition', 'remove_competition_stage', 'reopen_competition_signup',
+        'cancel_competition', 'close_competition_signup', 'delete_competition_pause', 'finish_competition', 'publish_competition', 'remove_competition_stage', 'reopen_competition_signup',
         'replace_competition_prizes', 'replace_competition_stage_plan', 'start_competition', 'unpublish_competition', 'update_competition', 'update_competition_discipline',
-        'update_competition_pause',
-    ])->and($specs->filter->personalData)->toHaveCount(0)
+        'update_competition_pause', 'update_competition_stage',
+    ])->and($specs->filter->personalData->keys()->all())->toBe(['list_competition_entrants'])
         ->and($specs['cancel_competition']->description)->toContain('ticket locks', 'nobody is mailed', 'Agenda strikes it')
         ->and($specs['replace_competition_prizes']->description)->toContain('not in the list are removed')
         ->and($specs['create_competition']->destructive)->toBeFalse();
