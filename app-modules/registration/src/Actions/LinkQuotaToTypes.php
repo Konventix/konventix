@@ -8,6 +8,7 @@ use BackedEnum;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
@@ -15,6 +16,7 @@ use Konventix\Platform\Models\Scopes\BrandScope;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
 use Konventix\Registration\Enums\Permission;
+use Konventix\Registration\Events\RegistrationActionRecorded;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\RegistrationType;
 
@@ -71,6 +73,8 @@ final class LinkQuotaToTypes implements AuthorizesRows, AuthorizingAction, DryRu
 
                 $this->syncQuotas($type, $others);
             }
+
+            AfterCommit::dispatch(new RegistrationActionRecorded('registration.quota-types-linked', (string) $quota->getKey(), $quota->brand_id, ['type_ids' => implode(',', $typeIds)]));
 
             // The types it now covers ride along (addendum §2.3: the
             // post-write read belongs to the result, not the controller),

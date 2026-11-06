@@ -17,13 +17,14 @@ use Konventix\Compliance\Audit\AuditEntry;
  * Auditable (Round 6 D-BATCH): approval is a privileged decision about
  * another person, so Registration declares its own event worth recording and
  * Compliance's subscriber writes the row. Registration never calls into
- * Compliance to log anything.
+ * Compliance to log anything. `approvedByUserId` is null when an API token
+ * approved (#738): the entry then names the token from the ambient actor.
  */
 final class RegistrationApproved implements AuditableEvent
 {
     public function __construct(
         public readonly string $registrationId,
-        public readonly string $approvedByUserId,
+        public readonly ?string $approvedByUserId,
         public readonly string $approvedAt,
     ) {}
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Registration\Data;
 
+use Illuminate\Support\Collection;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionDecisionSource;
 use Konventix\Registration\Enums\EntryConditionReasonCode;
@@ -55,6 +56,33 @@ final class EntryConditionAssertionData extends Data
         public readonly ?EntryConditionDecisionSource $decidedVia = null,
         public readonly ?EntryConditionReasonCode $reasonCode = null,
     ) {}
+
+    /**
+     * The list one registration's detail shows, from what
+     * `RegistrationEntryConditionsQuery` hands (every condition of the brand,
+     * with `demand_position` and this registration's own assertion): the
+     * declared ones first, then the ones the type demands that it never
+     * declared. Shared by the console page and the token API (#738).
+     *
+     * @param  Collection<int, EntryCondition>  $conditions
+     * @return list<self>
+     */
+    public static function listFor(Collection $conditions): array
+    {
+        $demanded = fn (EntryCondition $condition): bool => $condition->getAttribute('demand_position') !== null;
+
+        return array_values($conditions
+            ->filter(fn (EntryCondition $condition): bool => $condition->assertions->isNotEmpty())
+            ->map(fn (EntryCondition $condition): self => self::ofAssertion(
+                $condition->assertions->firstOrFail(),
+                $condition,
+                stillRequired: $demanded($condition),
+            ))
+            ->concat($conditions
+                ->filter(fn (EntryCondition $condition): bool => $condition->assertions->isEmpty() && $demanded($condition))
+                ->map(fn (EntryCondition $condition): self => self::ofUnasserted($condition)))
+            ->all());
+    }
 
     public static function ofAssertion(
         EntryConditionAssertion $assertion,

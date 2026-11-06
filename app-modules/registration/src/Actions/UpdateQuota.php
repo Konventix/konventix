@@ -8,11 +8,14 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Enums\Permission;
+use Konventix\Registration\Events\RegistrationActionRecorded;
 use Konventix\Registration\Models\Quota;
 
 /**
@@ -26,7 +29,7 @@ use Konventix\Registration\Models\Quota;
  * fires on release, so the waitlist is drained by
  * `PromoteFromWaitlist` on the next release rather than by this edit.
  */
-final class UpdateQuota implements AuthorizesRows, AuthorizingAction
+final class UpdateQuota implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -60,6 +63,8 @@ final class UpdateQuota implements AuthorizesRows, AuthorizingAction
                 'resource_type_id' => $data->resourceTypeId,
                 'capacity' => $data->capacity,
             ])->save();
+
+            AfterCommit::dispatch(new RegistrationActionRecorded('registration.quota-updated', (string) $locked->getKey(), $locked->brand_id, ['name' => $locked->name, 'capacity' => $locked->capacity]));
 
             return $locked->refresh();
         });

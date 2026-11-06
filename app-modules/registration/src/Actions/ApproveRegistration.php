@@ -57,7 +57,7 @@ final class ApproveRegistration implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, ...$arguments);
     }
 
-    public function handle(Registration $registration, string $approvedByUserId): Registration
+    public function handle(Registration $registration, ?string $approvedByUserId): Registration
     {
         return DB::transaction(function () use ($registration, $approvedByUserId): Registration {
             // The type through `LoadsRegistrationType`: a loaded relation

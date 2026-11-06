@@ -7,6 +7,7 @@ namespace Konventix\Registration\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
@@ -14,6 +15,7 @@ use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionDecisionSource;
 use Konventix\Registration\Enums\EntryConditionReasonCode;
 use Konventix\Registration\Enums\Permission;
+use Konventix\Registration\Events\RegistrationActionRecorded;
 use Konventix\Registration\Events\RegistrationEntryConditionDecided;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EntryConditionAssertion;
@@ -44,6 +46,9 @@ use RuntimeException;
  * the registrant — `assertion_text_snapshot` then records the wording as it
  * stands now, marked by the waived state rather than pretending to be a
  * declaration.
+ *
+ * Not `DryRunSafe`: the decision event feeds a metrics counter through a plain
+ * listener, so a rolled-back dry run would still count (#738).
  *
  * `decided_via` is a parameter rather than a constant because Task 33's door
  * writes the same row from `AdmissionCheckedIn`.
@@ -129,6 +134,16 @@ final class DecideEntryConditionAssertion implements AuthorizesRows, Authorizing
                 reasonCode: $reasonCode?->value,
                 decidedAt: $assertion->decided_at->toIso8601String(),
             ));
+
+            // The door writes this row for every check-in it judges; only a
+            // console or API decision is an act worth a trail entry (#738).
+            if ($via === EntryConditionDecisionSource::Console) {
+                AfterCommit::dispatch(new RegistrationActionRecorded('registration.entry-condition.decided', (string) $registration->getKey(), (string) $registration->brand_id, [
+                    'condition_key' => $condition->key,
+                    'state' => $state->value,
+                    'reason_code' => $reasonCode?->value,
+                ]));
+            }
 
             return $assertion;
         });

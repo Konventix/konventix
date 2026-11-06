@@ -62,7 +62,7 @@ app-modules/platform/src/Http/Controllers/Admin/RoleAssignmentController.php	3
 app-modules/platform/src/Http/Controllers/Admin/StorageSettingsAdminController.php	1
 app-modules/platform/src/Http/Controllers/Api/RoleSyncController.php	1
 app-modules/registration/src/Http/Controllers/Admin/EntryConditionAdminController.php	1
-app-modules/registration/src/Http/Controllers/Admin/RegistrationAdminController.php	3
+app-modules/registration/src/Http/Controllers/Admin/RegistrationAdminController.php	1
 app-modules/registration/src/Http/Controllers/Admin/RegistrationTypeAdminController.php	1
 app-modules/registration/src/Http/Controllers/MyRegistrationsController.php	3
 app-modules/registration/src/Http/Controllers/RegistrationController.php	1
