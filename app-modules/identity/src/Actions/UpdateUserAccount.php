@@ -15,6 +15,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Operator-side account edit. Changing the email un-verifies it, and
@@ -26,11 +27,13 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * confirmed the way a self-service change is — a signed link goes to the new
  * address (built on the brand's host, `AuthMailer`), unless the operator marks
  * the address verified, in which case `email_verified_at` is set and nothing
- * is sent. The link goes out after the commit: the Messaging read model has
+ * is sent. An API token (#742) changes an address only on an account whose
+ * capabilities it holds itself (`ActsOnAccounts::tokenMayChangeAddressOf`).
+ * The link goes out after the commit: the Messaging read model has
  * the new address by then. Any change of `email` also clears the
  * "undeliverable" mark (`User`'s saving hook).
  */
-final class UpdateUserAccount implements AuthorizesRows, AuthorizingAction
+final class UpdateUserAccount implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ActsOnAccounts;
 
@@ -41,7 +44,11 @@ final class UpdateUserAccount implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        return $this->mayActOnAccounts($actor, $arguments);
+        $user = $arguments[0] ?? null;
+
+        return $this->mayActOnAccounts($actor, $arguments)
+            && $user instanceof User
+            && $this->tokenMayChangeAddressOf($actor, $user);
     }
 
     public function handle(User $user, AdminUpdateUserData $data): User

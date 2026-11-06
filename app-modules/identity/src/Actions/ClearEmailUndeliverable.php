@@ -14,6 +14,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Lifts the undeliverable mark (#529) without a new address: the console's
@@ -25,7 +26,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `soft_bounce_repeated`) and leaves an `operator` mark alone. Returns true when it cleared something; a new
  * address clears the state silently through `User::booted()` instead.
  */
-final class ClearEmailUndeliverable implements AuthorizesRows, AuthorizingAction
+final class ClearEmailUndeliverable implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ActsOnAccounts;
 

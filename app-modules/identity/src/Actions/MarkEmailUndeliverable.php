@@ -16,6 +16,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Marks an account's address undeliverable (#529): sets both columns, clears
@@ -29,7 +30,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * Written in the ADR-0015 standard already although Identity converts in
  * 0.31.0: the bounce listener dispatches it as a system actor.
  */
-final class MarkEmailUndeliverable implements AuthorizesRows, AuthorizingAction
+final class MarkEmailUndeliverable implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ActsOnAccounts;
 

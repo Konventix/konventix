@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Actions;
 
 use BackedEnum;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Compliance\Audit\AuditRecorder;
@@ -13,8 +14,11 @@ use Konventix\Identity\Data\ConsoleOidcRoleMappingsData;
 use Konventix\Identity\Enums\Permission;
 use Konventix\Identity\Models\ConsoleOidcRoleMapping;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\OperatorContext;
 use LogicException;
@@ -26,7 +30,7 @@ use LogicException;
  * Audited through `AuditRecorder` with the added and removed lines
  * ("group → role").
  */
-final class SaveConsoleOidcRoleMappings implements AuthorizesRows, AuthorizingAction
+final class SaveConsoleOidcRoleMappings implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     public function __construct(
         private readonly ConsoleRoleCatalog $catalog,
@@ -85,6 +89,8 @@ final class SaveConsoleOidcRoleMappings implements AuthorizesRows, AuthorizingAc
             ];
         }
 
+        $this->guardRolesHeld($wanted, $roles);
+
         $label = fn (string $group, string $roleId): string => $group.' → '.(string) ($roles->get($roleId)->name ?? $roleId);
 
         [$added, $removed] = DB::transaction(function () use ($wanted, $label): array {
@@ -120,5 +126,39 @@ final class SaveConsoleOidcRoleMappings implements AuthorizesRows, AuthorizingAc
         }
 
         return ['added' => count($added), 'removed' => count($removed)];
+    }
+
+    /**
+     * @param  array<string, array{group: string, role_id: string, brand_id: string|null}>  $wanted
+     * @param  Collection<string, Role>  $roles
+     *
+     * @throws ValidationException
+     */
+    private function guardRolesHeld(array $wanted, Collection $roles): void
+    {
+        $actor = app(ActorContext::class)->current();
+
+        if ($actor === null || $actor->type === ActorType::System) {
+            return;
+        }
+
+        $stored = ConsoleOidcRoleMapping::query()->get()
+            ->mapWithKeys(fn (ConsoleOidcRoleMapping $mapping): array => [$mapping->group.'|'.$mapping->role_id => true]);
+
+        foreach ($wanted as $key => $line) {
+            if ($stored->has($key)) {
+                continue;
+            }
+
+            $role = $roles->get($line['role_id']);
+            $notHeld = array_values(array_filter(
+                array_map('strval', $role?->permissions()->pluck('name')->all() ?? []),
+                fn (string $name): bool => ! $actor->can($name),
+            ));
+
+            if ($notHeld !== []) {
+                throw ValidationException::withMessages(['mappings' => [__('You can only map a role whose capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)])]]);
+            }
+        }
     }
 }

@@ -1286,6 +1286,17 @@ class IdentityServiceProvider extends ModuleServiceProvider
             new McpToolSpec('import_accounts', 'identity', 'api.v1.imports.accounts.store', 'Import accounts', null, true, true),
             new McpToolSpec('set_imported_account_roles', 'identity', 'api.v1.imports.accounts.roles', 'Set the roles of an imported account', null, true, true),
             new McpToolSpec('link_imported_account_social_identity', 'identity', 'api.v1.imports.accounts.social', 'Link a social identity to an imported account', null, true, true),
+            // #742: accounts. Locking takes a person out of every brand, so it is destructive.
+            new McpToolSpec('list_users', 'identity', 'api.v1.users.index', 'List the accounts of the operator', personalData: true),
+            new McpToolSpec('get_user', 'identity', 'api.v1.users.show', 'Show one account', personalData: true),
+            new McpToolSpec('lock_user', 'identity', 'api.v1.users.lock', 'Lock an account so it can no longer sign in', 'Takes effect at the next sign-in attempt. Needs a reason.', true, true),
+            new McpToolSpec('unlock_user', 'identity', 'api.v1.users.unlock', 'Unlock a locked account', null, false, true),
+            new McpToolSpec('mark_user_email_undeliverable', 'identity', 'api.v1.users.undeliverable.mark', 'Mark an account\'s address as no longer receiving mail', 'Needs a reason; the person is asked for a new address at their next sign-in.', true, true),
+            new McpToolSpec('clear_user_email_undeliverable', 'identity', 'api.v1.users.undeliverable.clear', 'Lift the undeliverable mark of an account\'s address', 'The address stays unverified.', false, true),
         );
+
+        $tools->exempt('api.v1.users.email.update', 'Changing an address and marking it verified is the first step of taking an account over: API only, by decision (#742).');
+        $tools->exempt('api.v1.console-sso.mappings.show', 'The console sign-in mapping hands out access: API only, by decision (#742).');
+        $tools->exempt('api.v1.console-sso.mappings.update', 'A mapping gives roles to whoever signs in with a group: API only, by decision (#742).');
     }
 }
