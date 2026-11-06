@@ -63,6 +63,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Seating\RowSeating;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationAmended;
@@ -130,6 +131,8 @@ use Konventix\Resources\Queries\MyAdmissionSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
 use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
+use Konventix\Resources\Search\PlanSearchSource;
+use Konventix\Resources\Search\ResourceTypeSearchSource;
 use Konventix\Resources\Seating\ResourcesRowSeating;
 use Konventix\Resources\Support\BuildRegistrationSeatCard;
 use Konventix\Resources\Support\BuildRowGroupForm;
@@ -271,6 +274,15 @@ class ResourcesServiceProvider extends ModuleServiceProvider
                 Permission::ReleaseBookings,
             ),
         ];
+    }
+
+    /**
+     * Seating plans and categories in the console search (#677).
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new PlanSearchSource);
+        $registry->add(new ResourceTypeSearchSource);
     }
 
     /**

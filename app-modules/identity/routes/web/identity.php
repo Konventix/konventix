@@ -62,6 +62,9 @@ Route::middleware(['auth'])->group(function (): void {
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
 
+    // D-SRC-13, #677: the console's plain-key shortcuts, on or off.
+    Route::patch('settings/shortcuts', [ProfileController::class, 'updateShortcuts'])->name('profile.shortcuts.update');
+
     Route::post('settings/profile/avatar', [MembershipImageController::class, 'storeAvatar'])->name('profile.avatar.store');
     Route::delete('settings/profile/avatar', [MembershipImageController::class, 'destroyAvatar'])->name('profile.avatar.destroy');
     Route::post('settings/profile/avatar/steam', [MembershipImageController::class, 'copySteam'])->name('profile.avatar.steam');

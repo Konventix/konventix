@@ -55,7 +55,7 @@ function attendeesPageRegistrant(string $username, bool $listed = true): string
 it('answers 404 when the list is off', function (): void {
     $this->withBrand();
     [$event, $type] = attendeesPageEvent('off');
-    Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create());
 
     $this->get('/events/'.$event->slug.'/attendees')->assertNotFound();
 });
@@ -70,7 +70,7 @@ it('answers 404 for an event the landing page would 404 on, even a members list 
 it('resolves for an unlisted event, like its landing page', function (): void {
     $this->withBrand();
     [$event, $type] = attendeesPageEvent(visible: false, visibility: EventSummary::VISIBILITY_UNLISTED);
-    Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create());
 
     $this->get('/events/'.$event->slug.'/attendees')
         ->assertOk()
@@ -93,7 +93,7 @@ it('sends a guest to sign in for a members list on a visible event', function ()
 it('shows a signed-in account the members list', function (): void {
     $this->withBrand();
     [$event, $type] = attendeesPageEvent('members');
-    Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create());
 
     $this->actingAs(User::factory()->create())
         ->get('/events/'.$event->slug.'/attendees')
@@ -110,8 +110,8 @@ it('shows a signed-in account the members list', function (): void {
 it('shows a guest a public list', function (): void {
     $this->withBrand();
     [$event, $type] = attendeesPageEvent();
-    Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create();
-    Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('quiet', listed: false))->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('ada'))->confirmed()->create());
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant(attendeesPageRegistrant('quiet', listed: false))->confirmed()->create());
 
     $this->get('/events/'.$event->slug.'/attendees')
         ->assertOk()
@@ -126,10 +126,10 @@ it('paginates the names by username', function (): void {
     [$event, $type] = attendeesPageEvent();
 
     foreach (range(1, PublicAttendees::PAGE_SIZE + 1) as $i) {
-        Registration::factory()->forType($type)
+        registrationHeldTicket(Registration::factory()->forType($type)
             ->forRegistrant(attendeesPageRegistrant(sprintf('user-%03d', $i)))
             ->confirmed()
-            ->create();
+            ->create());
     }
 
     $this->get('/events/'.$event->slug.'/attendees')
@@ -151,9 +151,9 @@ it('carries no display name, e-mail, organization or user id on the page either'
     $this->withBrand();
     [$event, $type] = attendeesPageEvent();
     $userId = attendeesPageRegistrant('ada');
-    Registration::factory()->forType($type)->forRegistrant($userId)->confirmed()->create([
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant($userId)->confirmed()->create([
         'organization_name' => 'Analytical Engines Ltd',
-    ]);
+    ]));
 
     $this->get('/events/'.$event->slug.'/attendees')
         ->assertInertia(function (AssertableInertia $page) use ($userId): void {
@@ -204,7 +204,7 @@ it('links names to community profiles only where Community is active', function 
     $brand = $this->withBrand();
     [$event, $type] = attendeesPageEvent();
     $registrantId = attendeesPageRegistrant('ada');
-    Registration::factory()->forType($type)->forRegistrant($registrantId)->confirmed()->create();
+    registrationHeldTicket(Registration::factory()->forType($type)->forRegistrant($registrantId)->confirmed()->create());
 
     $this->get('/events/'.$event->slug.'/attendees')
         ->assertInertia(fn (AssertableInertia $page) => $page->where('attendees.data.0.profileUrl', null));

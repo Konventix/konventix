@@ -2,7 +2,9 @@
 
 **Status:** accepted. Builds on ADR-0051 §7 and ADR-0052. Amended by ADR-0089,
 which takes this shape (a consent of the person and a switch of the event, both
-default off, both required, handle only) to the public seat plan.
+default off, both required, handle only) to the public seat plan. Amended by
+#682 (2026-11-06): the unit is the live ticket and a name belongs to its
+holder, see "Amendment" at the end.
 
 ## Context
 
@@ -122,3 +124,79 @@ here is.
 - `identity:replay-profiles` is re-run after deploy so registrants learn
   their usernames and opt-in state; until then a landing page shows the
   count and no names, which is the safe direction.
+
+## Amendment (2026-11-06, #682): the count is tickets, a name is its holder
+
+**Context.** This ADR was written before a ticket could be assigned to
+somebody other than the buyer (ADR-0032). It counted and named
+`registrations.registrant_user_id`, the buyer. Production showed the cost: SX31
+read "50 attendees" with eight names, while people holding a ticket a friend
+bought were neither counted nor named, and a group order of six counted as one.
+Of the seven decisions above, points 1, 3 and 5 stand unchanged. Points 2, 4 and
+6 are amended as follows.
+
+**Decision (operator, 2026-11-06).**
+
+1. **The unit is the live ticket of a confirmed registration.** Live is
+   Admission's `issued` or `assigned` (the same notion as `AdmissionDriftSource`
+   and ADR-0085's "valid ticket"); a `revoked` or `expired` admission (cancelled,
+   refunded, reduced) does not count, and neither does a ticket of a
+   registration that is not `Confirmed` (point 4 stands: the registration status
+   is the rule, payment is not consulted).
+2. **The count is people plus open tickets.** Each person holding a live ticket
+   counts once, however many tickets or registrations they hold (point 2's "one
+   per person" now reads "one per holder"), and each live ticket nobody holds
+   yet counts once. A ten-ticket row with two named holders is two people plus
+   eight open tickets, ten in all.
+3. **A name goes to the holder, with the holder's own opt-in.** A person is named
+   only if they themselves hold a live ticket and `listed` is theirs. A buyer's
+   opt-in says nothing about the friends who hold the rest of the order, and a
+   buyer who holds no ticket (everything handed on, or not yet claimed) is no
+   longer named. Nobody is named without their own opt-in. Names stay ordered by
+   username (point 3).
+4. **Crew tickets do not count here.** They have no registration, and the crew
+   has its own public section.
+5. **Registration learns tickets from Admission's events** (point 6's rule, now
+   for tickets): `Listeners\ProjectHeldTicket` maintains
+   `registration_held_tickets` (admission, event, registration, holder) from
+   `AdmissionIssued`, `AdmissionHolderAssigned`, `AdmissionHolderUnassigned`,
+   `AdmissionRevoked` and `AdmissionOwnershipAnnounced`. `PublicAttendees` joins
+   it to Registration's own `registrations` and `registration_registrants` in
+   one query, so the card (twelve names) and the page (sixty per page) cost the
+   same number of queries whatever the list's length. The holder's account is in
+   the registrant read model like any account (`UserRegistered`, replayed by
+   `identity:replay-profiles`); a holder who never bought needs nothing more. An
+   account merge moves the holder column with the rest of the module's rows, so
+   a merged person counts once.
+
+**Alternatives rejected.**
+
+- **A Platform contract implemented by Admission** (`TicketHolding`'s shape,
+  ADR-0085). That contract answers one person at a time, from one indexed read;
+  its own ADR rejects the projection only for the *lock*, which Admission must
+  enforce. Here the question is a list: the names are ordered and paged by
+  `registration_registrants.username`, filtered by `listed`, and the count must
+  agree with them. A contract would hand Registration thousands of holder ids to
+  put into a `whereIn`, or be called per row; neither fits a page that is read by
+  every visitor. The projection is the shape the codebase already uses for list
+  and join reads of Admission's tickets (Competition's `AdmissionPresence`,
+  Commerce's `IssuedAdmission`).
+- **Moving the question to Admission.** Admission would then read
+  `registration_registrants` and the event switch, which are Registration's and
+  Event's facts.
+- **Counting `registrations.quantity`.** Counts a purchase, not a ticket: a row
+  ticket's quantity is one, and a refund of some tickets of an order leaves it
+  unchanged.
+
+**Consequences.**
+
+- The public number on every event rises where tickets were bought for others,
+  and falls where a registration is confirmed but issued no ticket (a type whose
+  grants hold no admission). The `ticket-stats` block and the hero bar keep
+  counting seats of *active* registrations (a cart hold counts), so "N attendees"
+  and "N seats sold" can differ by design.
+- The attendee count stays cached for thirty seconds in the event's cache scope;
+  an assignment, a revocation or a changed opt-in shows in the names at once and
+  in the count within thirty seconds.
+- A ticket assigned, claimed or revoked before this table existed is copied once
+  by the migration; `admission:announce-ownership` repairs any drift.

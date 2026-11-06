@@ -32,6 +32,7 @@ use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Sponsors\SponsorDisplay;
 use Konventix\Sponsoring\Actions\SyncCompetitionSponsors;
@@ -49,6 +50,7 @@ use Konventix\Sponsoring\Models\EventSponsor;
 use Konventix\Sponsoring\Models\EventSummary;
 use Konventix\Sponsoring\Models\Sponsor;
 use Konventix\Sponsoring\Queries\SponsorsQuery;
+use Konventix\Sponsoring\Search\SponsorSearchSource;
 use Konventix\Sponsoring\Support\PublicSponsors;
 use Konventix\Sponsoring\Support\SponsoringSponsorDisplay;
 use Konventix\Sponsoring\Support\VisibleSponsors;
@@ -291,6 +293,15 @@ class SponsoringServiceProvider extends ModuleServiceProvider
 
         $blocks->register(new SponsorsBlock);
         $blocks->register(new SponsorHeroBlock);
+    }
+
+    /**
+     * Sponsors in the console search (#677, D-SRC-09), read through the
+     * sponsor list's own Query.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new SponsorSearchSource);
     }
 
     /**

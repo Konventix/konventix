@@ -248,6 +248,8 @@ The tracks-and-places form re-seeds its defaults from the response on a
 successful save, so a track or place added in one save carries the id the
 server assigned it into the next instead of being recreated (#335).
 
+Console search (#677, ADR-0099, D-SRC-09): `Search\AgendaItemSearchSource` finds programme items by title and speaker through `BrandAgendaItemsQuery` (`manage-agenda`, brand-bound across events, narrowed to the console scope), honours a picked event and links to `admin.events.agenda.edit`; the speaker is public, so a row is not `personal`, and descriptions wait for the full-text slice.
+
 ## GDPR
 
 **None.** A programme holds no personal data: `speaker` is a plain value an

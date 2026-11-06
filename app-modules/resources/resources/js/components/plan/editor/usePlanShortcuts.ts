@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted } from 'vue';
+import { suppressConsoleShortcuts } from '@/composables/useConsoleShortcutSuppression';
 import type { PlanStore, Tool } from './usePlanStore';
 
 /**
@@ -33,6 +34,10 @@ export function usePlanShortcuts(handlers: {
     formRow: () => void;
 }): void {
     let toolBeforePan: Tool | null = null;
+
+    // The editor owns plain keys (v, s, l, t, d, r, space): the console's own
+    // (`s`, `g` + letter, #677) stay silent while it is open.
+    suppressConsoleShortcuts();
 
     function onKeydown(event: KeyboardEvent): void {
         if (inFormControl(event.target)) {

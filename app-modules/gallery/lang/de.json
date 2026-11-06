@@ -128,5 +128,6 @@
     "carousel": "Karussell",
     "slide": "Folie",
     "Images uploaded": "Hochgeladene Bilder",
-    "No images uploaded in this period.": "In diesem Zeitraum wurden keine Bilder hochgeladen."
+    "No images uploaded in this period.": "In diesem Zeitraum wurden keine Bilder hochgeladen.",
+    ":count image|:count images": ":count Bild|:count Bilder"
 }

@@ -20,6 +20,10 @@ final class StageRowData extends Data
         public readonly string $entrySource,
         public readonly ?int $advanceCount,
         public readonly bool $generated,
+        /** Anything has run on it (`Stage::hasStarted()`): drawn, or holding results; the editor is offered on a later stage that has not. */
+        public readonly bool $started,
+        /** @var array<string, mixed>|null */
+        public readonly ?array $settings,
     ) {}
 
     public static function ofStage(Stage $stage): self
@@ -32,6 +36,8 @@ final class StageRowData extends Data
             entrySource: $stage->entry_source->value,
             advanceCount: $stage->advance_count,
             generated: $stage->isGenerated(),
+            started: $stage->hasStarted(),
+            settings: $stage->settings,
         );
     }
 }

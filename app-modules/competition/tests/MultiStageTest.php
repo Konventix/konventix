@@ -278,6 +278,44 @@ it('removes an undrawn later stage and refuses the first or a drawn one', functi
     expect(Stage::withoutBrandScope()->find($second->id))->toBeNull();
 });
 
+it('clears the advance count of the stage before when the stage reading it is removed', function (): void {
+    // #679: `advance_count` is "how many the next stage takes from this one".
+    // With the next stage gone nothing reads it, and a signup-source stage
+    // added afterwards must not inherit it into the board's estimate.
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    $first = competitionGeneratedStage($competition, 'group_stage');
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)
+        ->post(multiStageUrl("/competitions/{$competition->id}/stages"), [
+            'name' => 'Playoffs', 'format' => 'single_elimination', 'entrySource' => 'previous_stage', 'advanceCount' => 4,
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(Stage::withoutBrandScope()->find($first->id)->advance_count)->toBe(4);
+
+    $second = Stage::withoutBrandScope()->where('competition_id', $competition->id)->where('sequence', 2)->firstOrFail();
+
+    $this->actingAs($admin)->delete(multiStageUrl("/competition-stages/{$second->id}"))->assertSessionHasNoErrors();
+
+    expect(Stage::withoutBrandScope()->find($first->id)->advance_count)->toBeNull();
+});
+
+it('leaves the advance count alone when the removed stage took its field from signup', function (): void {
+    $this->withBrand();
+    [$competition] = competitionFieldWithRosters(8);
+    $first = competitionGeneratedStage($competition, 'group_stage');
+    $first->forceFill(['advance_count' => 4])->save();
+    $second = Stage::factory()->create(['competition_id' => $competition->id, 'sequence' => 2, 'name' => 'Side bracket']);
+    [, $admin] = competitionOperator();
+
+    $this->actingAs($admin)->delete(multiStageUrl("/competition-stages/{$second->id}"))->assertSessionHasNoErrors();
+
+    expect(Stage::withoutBrandScope()->find($second->id))->toBeNull()
+        ->and(Stage::withoutBrandScope()->find($first->id)->advance_count)->toBe(4);
+});
+
 it('refuses to remove a stage that is not the last one', function (): void {
     // Final review M3: removing a middle stage would re-parent the stage
     // behind it onto an advance_count written for the one being removed.

@@ -236,6 +236,8 @@ Compliance keeps a minimal subject read model — subject ULID, brand, and
 contactability — and nothing else. It never mirrors another module's records;
 the whole point of the fan-out is that it does not have to.
 
+Console search (#677): `Search\PolicySearchSource` finds policies by name and slug through `PoliciesAdminQuery` (`compliance.view-policies`); operator-wide policies (no brand) are found by brand-level people too, also when the search is narrowed to one brand.
+
 ## Capabilities
 
 Declared in `src/Enums/Permission.php`. Roles that grant them are per-brand

@@ -690,6 +690,8 @@ declare namespace Konventix {
                 readonly entrySource: string;
                 readonly advanceCount: number | null;
                 readonly generated: boolean;
+                readonly started: boolean;
+                readonly settings: Record<string, any> | null;
             };
             export type TeamMatchData = {
                 readonly competitionSlug: string;

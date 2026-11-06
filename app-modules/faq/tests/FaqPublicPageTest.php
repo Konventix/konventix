@@ -186,3 +186,19 @@ it('cuts the search term to 100 characters', function (): void {
     $this->get('/help?q='.str_repeat('a', 100).'zzz')->assertOk()->assertSee(str_repeat('a', 100));
     $this->get('/help?q='.str_repeat('a', 100).'zzz')->assertInertia(fn ($page) => $page->has('categories.0.entries', 1));
 });
+
+it('keeps the help page in position order while a term is typed, not in match order', function (): void {
+    $category = faqCategory(['title' => 'Tickets', 'slug' => 'tickets', 'position' => 0, 'published_at' => now()]);
+    // By match quality alone these would come third, first and second.
+    faqEntry($category, ['question' => 'Where do I find a ticket?', 'slug' => 'contains', 'answer' => 'x', 'position' => 0, 'published_at' => now()]);
+    faqEntry($category, ['question' => 'Ticket', 'slug' => 'exact', 'answer' => 'x', 'position' => 1, 'published_at' => now()]);
+    faqEntry($category, ['question' => 'Ticket prices', 'slug' => 'prefix', 'answer' => 'x', 'position' => 2, 'published_at' => now()]);
+    faqEntry($category, ['question' => 'Parking', 'slug' => 'answer-only', 'answer' => 'No ticket needed.', 'position' => 3, 'published_at' => now()]);
+
+    $this->get('/help?q=ticket')->assertOk()->assertInertia(fn ($page) => $page
+        ->where('categories.0.entries', fn ($entries) => collect($entries)->pluck('slug')->all() === ['contains', 'exact', 'prefix', 'answer-only']));
+
+    // Accent-insensitive since the console search; the order is still the page's.
+    faqEntry($category, ['question' => 'Zürich ticket', 'slug' => 'zurich', 'answer' => 'x', 'position' => 4, 'published_at' => now()]);
+    $this->get('/help?q=zurich')->assertOk()->assertInertia(fn ($page) => $page->where('categories.0.entries.0.slug', 'zurich'));
+});

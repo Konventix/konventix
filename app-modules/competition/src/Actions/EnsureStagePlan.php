@@ -49,6 +49,36 @@ final class EnsureStagePlan implements AuthorizesRows, AuthorizingAction
         ];
     }
 
+    /**
+     * Whether nobody has touched the plan's durations since the stage got
+     * its format: they still equal the defaults of the stage as it is now.
+     * Asked before a format changes, so that only an unedited plan follows
+     * the new format (`UpdateCompetition`, `UpdateStage`).
+     */
+    public static function isUnedited(Stage $stage, StagePlan $plan): bool
+    {
+        $defaults = self::defaultsFor($stage);
+
+        return $plan->turnaround_minutes === $defaults['turnaround_minutes']
+            && $plan->reserve_minutes === $defaults['reserve_minutes']
+            && $plan->leaderboard_minutes === $defaults['leaderboard_minutes'];
+    }
+
+    /**
+     * Puts the plan's durations back to the defaults of the stage as it is
+     * now (its new format), leaving the start, notes and overrides alone.
+     */
+    public static function resetToDefaults(Stage $stage, StagePlan $plan): void
+    {
+        $defaults = self::defaultsFor($stage);
+
+        $plan->forceFill([
+            'turnaround_minutes' => $defaults['turnaround_minutes'],
+            'reserve_minutes' => $defaults['reserve_minutes'],
+            'leaderboard_minutes' => $defaults['leaderboard_minutes'],
+        ])->save();
+    }
+
     public function handle(Stage $stage): StagePlan
     {
         /** @var StagePlan|null $existing */

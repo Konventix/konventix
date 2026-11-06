@@ -662,5 +662,8 @@
     "Profile of :handle": "Profil von :handle",
     "Details of this place": "Details zu diesem Platz",
     "Details of :place": "Details zu :place",
-    "Click or tap a place for its details. With the keyboard, move between places with the arrow keys and press Enter.": "Klicke oder tippe auf einen Platz für Details. Mit der Tastatur wechselst du mit den Pfeiltasten zwischen den Plätzen und öffnest die Details mit der Eingabetaste."
+    "Click or tap a place for its details. With the keyboard, move between places with the arrow keys and press Enter.": "Klicke oder tippe auf einen Platz für Details. Mit der Tastatur wechselst du mit den Pfeiltasten zwischen den Plätzen und öffnest die Details mit der Eingabetaste.",
+    "Seating categories": "Sitzplatz-Kategorien",
+    ":count bookable place|:count bookable places": ":count buchbarer Platz|:count buchbare Plätze",
+    ":count place|:count places": ":count Platz|:count Plätze"
 }

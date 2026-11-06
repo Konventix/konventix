@@ -34,7 +34,10 @@ describe('DialogContent', () => {
                     !file.includes('/components/ui/alert-dialog/') &&
                     // A full-height side panel built on reka's own
                     // DialogContent: its `h-full`/`inset-y-0` is the design.
-                    !file.includes('/components/ui/sheet/'),
+                    !file.includes('/components/ui/sheet/') &&
+                    // The search palette fills a phone's screen (#677): it
+                    // needs the full height there, and caps itself above `sm`.
+                    !file.endsWith('/components/admin/search/SearchPalette.vue'),
             )
             .filter(([, source]) =>
                 /<(Alert)?DialogContent\b[^>]*\bclass="[^"]*(?<![\w-])(max-h-|min-h-|h-|overflow-)/.test(

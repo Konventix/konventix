@@ -748,6 +748,10 @@ and Brand Admin hold it through their full grants.
 
 Two cards on the console start page (step-2 addendum §4), each behind a Query with `admission.view-admissions` — the Entrance Desk role does not hold it and sees neither. **Checked in today** (live, next-event zone, `EventAdmissionStatsQuery`): for each brand whose next event is running (Event answers through Platform's `Dashboard\EventTimeline`), guests with a standing `in` scan on the current event day against guest tickets — exactly the event desk's figures from `Stats\EventAdmissionStats`, so a guest who stepped out still counts; crew and revoked tickets are neither. **Turnout per event** (trends, cached five minutes, `TurnoutQuery`): every event that ended in the period, guests with any standing `in` scan against guest tickets, one pair of bars per event; an event without guest tickets is left out. The next-event and checked-in cards follow the event's lifecycle state, so organisers must press Start and Conclude: an event never started shows no check-ins, and one never concluded stays "next".
 
+## Console search (0.41.0 — ADR-0099)
+
+Tickets are searchable across events from the console (#677): `Search\TicketSearchSource` reads `AttendeeSearchQuery`, the cross-event counterpart of `AttendeeListQuery` under the same `check-in-attendees`, matching the same columns (`AttendeeListQuery::SEARCH_COLUMNS`); every hit is `personal` and opens the ticket page. The attendee list itself stays per event.
+
 ## Activation
 
 **Core tier: always active.** Every brand needs Admission and no Pennant

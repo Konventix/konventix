@@ -12,6 +12,7 @@ use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus as CommercePaymentStatus;
 use Konventix\Commerce\Models\CheckedInAdmission;
 use Konventix\Commerce\Models\Order;
+use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Enums\ConfirmationGate;
@@ -46,6 +47,29 @@ function reconcilableTicket(RegistrationSettlement $settlement, ConfirmationGate
         : null;
 
     return ['registration' => $registration, 'admission' => $admission];
+}
+
+/**
+ * The ordinary purchase (#678): a `cart` order whose lines carry the
+ * registrations (`settles_kind`/`settles_ref`), as `PlaceOrderFromCart` writes
+ * it. A product line rides along, as in a mixed cart.
+ *
+ * @param  list<string>  $registrationIds
+ */
+function cartOrderFor(array $registrationIds, ?OrderStatus $status = OrderStatus::Paid): Order
+{
+    $cartId = (string) Str::ulid();
+    $order = Order::factory()->settles('cart', $cartId)->create($status === OrderStatus::Paid
+        ? ['status' => OrderStatus::Paid, 'paid_at' => now()]
+        : ['status' => $status ?? OrderStatus::Pending, 'paid_at' => $status === OrderStatus::PaymentReversed ? now() : null]);
+
+    OrderLine::factory()->forOrder($order)->create(['position' => 1, 'settles_kind' => 'product', 'settles_ref' => (string) Str::ulid()]);
+
+    foreach (array_values($registrationIds) as $index => $registrationId) {
+        OrderLine::factory()->forOrder($order)->create(['position' => $index + 2, 'settles_kind' => 'registration', 'settles_ref' => $registrationId]);
+    }
+
+    return $order;
 }
 
 /**
@@ -160,6 +184,109 @@ it('finds a live admission with no paid order behind it, whatever else the regis
         ->and(collect($check['findings'])->pluck('subject_id')->sort()->values()->all())
         ->toBe(collect([$unpaid['admission']->id, $refunded['admission']->id, $none['admission']->id])->sort()->values()->all())
         ->and($report['drift'])->toBe(3);
+});
+
+it('does not call a ticket drift when a paid cart order carries its registration line (#678)', function (): void {
+    $this->withBrand();
+    cleanWorld();
+    $ticket = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    $other = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    cartOrderFor([$ticket['registration']->id, $other['registration']->id]);
+
+    $report = reconcile();
+
+    expect($report['drift'])->toBe(0)
+        ->and($report['by']['admission-without-paid-order']['count'])->toBe(0)
+        ->and($report['by']['paid-order-without-confirmed-registration']['count'])->toBe(0);
+});
+
+it('finds a ticket whose cart order is still pending, and names the order (#678)', function (): void {
+    $this->withBrand();
+    cleanWorld();
+    $ticket = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    $order = cartOrderFor([$ticket['registration']->id], OrderStatus::Pending);
+
+    $finding = reconcile()['by']['admission-without-paid-order']['findings'][0] ?? null;
+
+    expect($finding)->not->toBeNull()
+        ->and($finding['subject_id'])->toBe($ticket['admission']->id)
+        ->and($finding['detail'])->toContain($order->id)->toContain('pending');
+});
+
+it('finds a ticket whose cart order was cancelled or refunded, and one only another registration is on (#678)', function (): void {
+    $this->withBrand();
+    cleanWorld();
+    $cancelled = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    cartOrderFor([$cancelled['registration']->id], OrderStatus::Cancelled);
+    $refunded = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    cartOrderFor([$refunded['registration']->id], OrderStatus::Refunded);
+    // A paid cart order backs the registrations on its own lines, not the next one's.
+    $listed = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    $unlisted = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    cartOrderFor([$listed['registration']->id]);
+
+    $check = reconcile()['by']['admission-without-paid-order'];
+
+    expect($check['count'])->toBe(3)
+        ->and(collect($check['findings'])->pluck('subject_id')->sort()->values()->all())
+        ->toBe(collect([$cancelled['admission']->id, $refunded['admission']->id, $unlisted['admission']->id])->sort()->values()->all());
+});
+
+it('keeps a cart order whose payment was reversed as backing, like a direct one (#678)', function (): void {
+    $this->withBrand();
+    cleanWorld();
+    $ticket = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    cartOrderFor([$ticket['registration']->id], OrderStatus::PaymentReversed);
+
+    expect(reconcile()['drift'])->toBe(0);
+});
+
+it('finds a paid cart order whose registration is not confirmed, once per registration line (#678)', function (): void {
+    $this->withBrand();
+    cleanWorld();
+    $confirmed = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    $approved = Registration::factory()->approved()->create();
+    $gone = (string) Str::ulid();
+    $order = cartOrderFor([$confirmed['registration']->id, $approved->id, $gone]);
+
+    $report = reconcile();
+    $check = $report['by']['paid-order-without-confirmed-registration'];
+
+    expect($check['count'])->toBe(2)
+        ->and(collect($check['findings'])->pluck('subject_id')->unique()->all())->toBe([$order->id])
+        ->and(collect($check['findings'])->pluck('detail')->implode(' '))->toContain($approved->id)->toContain($gone)
+        ->and($report['drift'])->toBe(2);
+});
+
+it('walks direct and cart orders across page boundaries without skipping or repeating a registration (#678)', function (): void {
+    $this->withBrand();
+    cleanWorld();
+    $expected = [];
+    foreach (range(1, 2) as $ignored) {
+        $expected[] = Order::factory()->settles('registration', Registration::factory()->approved()->create()->id)->paid()->create()->id;
+        $cart = cartOrderFor([Registration::factory()->approved()->create()->id, Registration::factory()->approved()->create()->id, Registration::factory()->approved()->create()->id]);
+        array_push($expected, $cart->id, $cart->id, $cart->id);
+    }
+    // A product-only cart and a cart order of confirmed tickets must not eat a page.
+    $ticket = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    cartOrderFor([$ticket['registration']->id]);
+    cartOrderFor([]);
+    // And the other check's lookup spans both shapes on every page.
+    $direct = reconcilableTicket(RegistrationSettlement::Instant, ConfirmationGate::OnPayment);
+    Order::factory()->settles('registration', $direct['registration']->id)->paid()->create();
+
+    $signature = static fn (array $report): array => collect($report['by']['paid-order-without-confirmed-registration']['findings'])
+        ->map(fn (array $finding): string => $finding['subject_id'].' '.$finding['detail'])->sort()->values()->all();
+    $paged = reconcile(['--chunk' => 1]);
+    $whole = reconcile(['--chunk' => 500]);
+
+    expect($paged['by']['paid-order-without-confirmed-registration']['count'])->toBe(8)
+        ->and(collect($paged['by']['paid-order-without-confirmed-registration']['findings'])->pluck('subject_id')->sort()->values()->all())
+        ->toBe(collect($expected)->sort()->values()->all())
+        ->and($signature($paged))->toBe($signature($whole))
+        ->and(array_unique($signature($paged)))->toHaveCount(8)
+        ->and($paged['by']['admission-without-paid-order']['count'])->toBe(0)
+        ->and($paged['drift'])->toBe($whole['drift']);
 });
 
 it('ignores a revoked admission without a paid order', function (): void {

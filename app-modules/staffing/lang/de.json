@@ -163,5 +163,10 @@
     "This person still holds a shift of that team. Release it first.": "Diese Person hat noch eine Schicht in diesem Team. Gib sie zuerst frei.",
     "Crew list entries": "Crew-Listen-Einträge",
     "Crew list entry of the same event": "Crew-Listen-Eintrag derselben Veranstaltung",
-    "Kept the surviving account's entry and merged the closed account's teams into it.": "Der Eintrag des verbleibenden Kontos bleibt; die Teams des geschlossenen Kontos wurden darin zusammengeführt."
+    "Kept the surviving account's entry and merged the closed account's teams into it.": "Der Eintrag des verbleibenden Kontos bleibt; die Teams des geschlossenen Kontos wurden darin zusammengeführt.",
+    "Shifts": "Schichten",
+    "Crew members": "Crew-Mitglieder",
+    "Draft": "Entwurf",
+    "Published": "Veröffentlicht",
+    "Called off": "Abgesagt"
 }

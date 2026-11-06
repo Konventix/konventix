@@ -9,6 +9,7 @@ use Konventix\Platform\Accounts\AccountMergeReport;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Enums\WaitlistState;
 use Konventix\Registration\Models\EntryConditionAssertion;
+use Konventix\Registration\Models\HeldTicket;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\WaitlistEntry;
 
@@ -71,6 +72,14 @@ final class MoveRegistrationDataOnAccountsMerged
         $report->record(self::MODULE, 'Entry condition declarations', EntryConditionAssertion::withoutBrandScope()
             ->where('subject_user_id', $from)
             ->update(['subject_user_id' => $to]));
+
+        // #682: the holder column of the held-ticket read model follows the
+        // person, as Admission moves its own `holder_user_id`. Two accounts
+        // that held tickets of one event become one holder, and the public
+        // count (distinct holders) counts them once.
+        $report->record(self::MODULE, 'Held tickets', HeldTicket::withoutBrandScope()
+            ->where('holder_user_id', $from)
+            ->update(['holder_user_id' => $to]));
     }
 
     /**

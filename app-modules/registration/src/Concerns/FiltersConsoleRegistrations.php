@@ -6,8 +6,8 @@ namespace Konventix\Registration\Concerns;
 
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\Platform\Models\Scopes\BrandScope;
-use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
+use Konventix\Registration\Search\MatchesRegistrations;
 
 /**
  * The console registration list's filters (P3, `HasDataTableQuery`), shared
@@ -59,20 +59,6 @@ trait FiltersConsoleRegistrations
                     fn ($inner) => $inner->withoutGlobalScope(BrandScope::class)->where('state', $condition),
                 ),
             )
-            ->when($search !== '', function ($query) use ($search): void {
-                $term = '%'.$search.'%';
-                $usernameTerm = '%'.ltrim($search, '@').'%';
-
-                $query->where(function ($inner) use ($term, $usernameTerm): void {
-                    $inner->where('organization_name', 'ilike', $term)
-                        ->orWhere('billing_recipient_name', 'ilike', $term)
-                        ->orWhere('billing_email', 'ilike', $term)
-                        ->orWhereIn('registrant_user_id', Registrant::query()
-                            ->where('display_name', 'ilike', $term)
-                            ->orWhere('email', 'ilike', $term)
-                            ->orWhere('username', 'ilike', $usernameTerm)
-                            ->select('id'));
-                });
-            });
+            ->when($search !== '', fn ($query) => MatchesRegistrations::apply($query, '%'.$search.'%', '%'.ltrim($search, '@').'%'));
     }
 }

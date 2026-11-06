@@ -157,6 +157,9 @@ use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Sales\EventCapacity;
 use Konventix\Platform\Sales\NoEventCapacity;
+use Konventix\Platform\Search\MediaSearchSource;
+use Konventix\Platform\Search\SearchRegistry;
+use Konventix\Platform\Search\StaticPageSearchSource;
 use Konventix\Platform\Seating\NoRowSeating;
 use Konventix\Platform\Seating\NoSeatUnitLedger;
 use Konventix\Platform\Seating\RowSeating;
@@ -315,6 +318,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
      */
     private function configureRateLimiting(): void
     {
+        // The console search (#677, D-SRC-03): per person. The palette searches as
+        // you type after a 300 ms pause, so a minute allows a long session of it.
+        RateLimiter::for('platform-search', fn (Request $request): Limit => Limit::perMinute(60)
+            ->by('platform-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
+
         RateLimiter::for('platform-user-search', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('platform-user-search:'.($request->user()?->getAuthIdentifier() ?? $request->ip() ?? 'unknown')));
 
@@ -504,6 +512,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // the request's scope and session, so it is scoped.
         $this->app->singleton(DashboardCards::class);
         $this->app->singleton(AttentionRegistry::class);
+        $this->app->singleton(SearchRegistry::class);
         $this->app->scoped(DashboardSelection::class);
 
         // The default answer to "where is this brand's privacy policy?" is
@@ -740,6 +749,16 @@ class PlatformServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * Static pages and media library files in the console search (#677,
+     * D-SRC-09), each read through its list's own Query.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new StaticPageSearchSource);
+        $registry->add(new MediaSearchSource);
+    }
+
+    /**
      * Operator-console entries (ADR-0029). Modules add their own admin-area
      * items the same way; the registry filters by capability at render time.
      */
@@ -773,6 +792,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
                 icon: 'layout-dashboard',
                 order: 0,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'd',
             ),
             new NavigationItem(
                 module: 'platform',

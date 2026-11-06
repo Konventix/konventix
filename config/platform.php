@@ -60,4 +60,28 @@ return [
         'unattached_upload_days' => (int) env('UNATTACHED_UPLOAD_DAYS', 7),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Console search
+    |--------------------------------------------------------------------------
+    |
+    | `statement_timeout_ms` bounds each pass of each search source with
+    | SET LOCAL, so one slow source loses its own group and not the search
+    | (#677, ADR-0099). `total_budget_ms` bounds the whole search: the sources
+    | run one after another inside one transaction that holds a PgBouncer
+    | server connection, so once the budget is spent the remaining sources
+    | are skipped (the answer is `incomplete`), fuzzy passes go first, and
+    | the statement timeout shrinks to the budget left. `word_similarity` is `pg_trgm.word_similarity_threshold`
+    | for the fuzzy pass: how much of a typed word must be found in a stored
+    | value. Both are set per transaction, never per session: the app connects
+    | through PgBouncer in transaction mode.
+    |
+    */
+
+    'search' => [
+        'statement_timeout_ms' => (int) env('SEARCH_STATEMENT_TIMEOUT_MS', 2000),
+        'total_budget_ms' => (int) env('SEARCH_TOTAL_BUDGET_MS', 4000),
+        'word_similarity' => (float) env('SEARCH_WORD_SIMILARITY', 0.5),
+    ],
+
 ];

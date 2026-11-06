@@ -38,11 +38,18 @@ const props = withDefaults(
          * stays the link's accessible name.
          */
         englishHint?: string | null;
+        /**
+         * The letter after `g` that opens this entry (D-SRC-12), when the
+         * account has plain-key shortcuts on. Shown as "g e" so people find
+         * it; hidden from assistive tech, where the label is the name.
+         */
+        shortcut?: string | null;
     }>(),
     {
         external: false,
         badge: null,
         englishHint: null,
+        shortcut: null,
     },
 );
 
@@ -65,7 +72,11 @@ const isActive = computed(() => isCurrentUrl(props.url));
 
 <template>
     <SidebarMenuItem>
-        <SidebarMenuButton as-child :is-active="isActive" :tooltip="label">
+        <SidebarMenuButton
+            as-child
+            :is-active="isActive"
+            :tooltip="shortcut ? `${label} (g ${shortcut})` : label"
+        >
             <!--
                 `is-active` sets data-active, which styles the row and says
                 nothing to a screen reader; aria-current is what announces
@@ -91,9 +102,17 @@ const isActive = computed(() => isCurrentUrl(props.url));
                     the accessibility tree and an explicit label takes its
                     place inside the link's own name (WCAG 1.3.1).
                 -->
+                <kbd
+                    v-if="shortcut"
+                    class="ml-auto hidden shrink-0 rounded border border-sidebar-border px-1 text-[11px] leading-4 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden md:inline"
+                    data-test="nav-shortcut"
+                    aria-hidden="true"
+                    >{{ `g ${shortcut}` }}</kbd
+                >
                 <span
                     v-if="badge !== null && badge > 0"
-                    class="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-on-accent tabular-nums"
+                    :class="shortcut ? 'ml-1' : 'ml-auto'"
+                    class="inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-xs font-medium text-on-accent tabular-nums"
                     aria-hidden="true"
                     >{{ badge }}</span
                 >

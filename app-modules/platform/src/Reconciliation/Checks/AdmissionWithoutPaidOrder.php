@@ -25,6 +25,12 @@ use Konventix\Platform\Reconciliation\ScansInChunks;
  * `payment_reversed`: the confirmation deliberately stays when settled money
  * leaves again (ADR-0057 point 5), so that is the operator's call, not drift.
  * Pending, cancelled, abandoned and refunded orders do not back a ticket.
+ *
+ * "An order" is either shape (#678): a direct registration order, or a cart
+ * order carrying the registration on one of its lines, which is how nearly
+ * every ordinary purchase looks. The lookup returns both, and each finding
+ * names the orders it saw. A cart order's lines live and die with the order
+ * (there is no per-line state), so the order's status is the line's.
  */
 final class AdmissionWithoutPaidOrder implements DriftCheck
 {
@@ -76,7 +82,11 @@ final class AdmissionWithoutPaidOrder implements DriftCheck
                 $statuses = $orders[$registrationId]['statuses'] ?? [];
 
                 if (array_intersect($statuses, self::BACKING_STATUSES) === []) {
-                    $seen = $statuses === [] ? 'no order' : 'orders: '.implode(', ', $statuses);
+                    $named = array_map(
+                        static fn (array $order): string => "{$order['status']} {$order['id']}",
+                        $orders[$registrationId]['orders'] ?? [],
+                    );
+                    $seen = $named === [] ? 'no order' : 'orders: '.implode(', ', $named);
                     yield new DriftFinding($this->key(), (string) $admission['brand_id'], (string) $admission['id'], "Admission is live, registration {$registrationId} must be paid for, and it has {$seen}.");
                 }
             }

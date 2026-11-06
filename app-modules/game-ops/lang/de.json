@@ -202,5 +202,7 @@
     "Game account for the same platform": "Spielkonto für dieselbe Plattform",
     "Game accounts": "Spielkonten",
     "Kept the surviving account's entry; the closed account's duplicate was removed.": "Der Eintrag des verbleibenden Kontos bleibt; das Duplikat des geschlossenen Kontos wurde entfernt.",
-    "Match rosters": "Spielaufstellungen"
+    "Match rosters": "Spielaufstellungen",
+    "Games": "Spiele",
+    ":count mode|:count modes": ":count Modus|:count Modi"
 }

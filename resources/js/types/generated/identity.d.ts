@@ -26,6 +26,7 @@ declare namespace Konventix {
             };
             export type AccountPreferencesData = {
                 readonly emailNotifications: boolean;
+                readonly consoleShortcuts: boolean;
             };
             export type AdminUpdateUserData = {
                 name: string;
@@ -99,6 +100,9 @@ declare namespace Konventix {
                 readonly sources: Record<string, string>;
                 readonly callbackUrl: string;
                 readonly breakGlassEmails: string[];
+            };
+            export type ConsoleShortcutsData = {
+                readonly enabled: boolean;
             };
             export type ConsoleSsoLoginData = {
                 readonly buttonLabel: string;

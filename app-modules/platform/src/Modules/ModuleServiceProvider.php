@@ -14,6 +14,7 @@ use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 
 /**
  * Base class every module's ServiceProvider extends.
@@ -69,6 +70,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerSlots();
         $this->registerDashboardCards($this->app->make(DashboardCards::class));
         $this->registerAttentionProviders($this->app->make(AttentionRegistry::class));
+        $this->registerSearchSources($this->app->make(SearchRegistry::class));
         $this->registerConsoleEventSources();
         $this->registerTargetProviders();
         $this->registerMessageTemplates();
@@ -352,6 +354,16 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * provider against failure.
      */
     protected function registerAttentionProviders(AttentionRegistry $registry): void {}
+
+    /**
+     * The findable things this module contributes to the console search (#677,
+     * ADR-0099), registered with Platform's `SearchRegistry`:
+     * `$registry->add(new …)`, one `SearchSource` per kind of row. Same
+     * unconditional boot-time pattern; the registry skips a source whose Query
+     * the person may not run, narrows the brands by the module's per-brand gate
+     * and guards each source against failure.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void {}
 
     /**
      * Options for the console's event selector — see

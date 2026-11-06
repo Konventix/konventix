@@ -117,6 +117,8 @@ module on later needs no backfill.
 
 With the module off: Competition › Sponsors answers 404, the competition editor shows no Sponsors link, competition pages, the overview, the hub card and the block show no sponsor, and the prize form offers none.
 
+Console search (#677, ADR-0099, D-SRC-09): `Search\SponsorSearchSource` finds sponsors by name through `SponsorsQuery` (`manage-sponsors`) and links to the edit page; a sponsor has no event, so a picked event leaves it unchanged.
+
 ## Open questions
 
 - Tiers and weights, and whether a tier changes where a sponsor appears

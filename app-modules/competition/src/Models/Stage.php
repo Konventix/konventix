@@ -72,6 +72,30 @@ class Stage extends Model
     }
 
     /**
+     * Whether anything has run on this stage, the one reading "started" that
+     * the stage editor (`UpdateStage`, #681) and the stages panel share.
+     *
+     * Drawn (`generated_at`, the bracket and its matches), closed (a
+     * leaderboard's `closed_at`), or anything a draw or play leaves behind: a
+     * match of any state, a score entry of any state (a submitted time is
+     * somebody's play, verified or not), a standings row, a call to play.
+     * `RemoveStage` and the redraw guard (`RefusesOnceAResultIsRecorded`)
+     * read the same facts, this one widest of them: an edit must never
+     * change the shape of something people already played in.
+     */
+    public function hasStarted(): bool
+    {
+        if ($this->generated_at !== null || $this->closed_at !== null) {
+            return true;
+        }
+
+        return CompetitionMatch::withoutBrandScope()->where('stage_id', $this->id)->exists()
+            || ScoreEntry::withoutBrandScope()->where('stage_id', $this->id)->exists()
+            || Standing::withoutBrandScope()->where('stage_id', $this->id)->exists()
+            || PlayCall::withoutBrandScope()->where('stage_id', $this->id)->exists();
+    }
+
+    /**
      * The format as an enum, or null for a string nothing is registered
      * under. Nullable rather than throwing: `format` is a plain column so a
      * sixth format needs no migration, and a stage carrying an unknown one

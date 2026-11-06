@@ -71,6 +71,8 @@ shared with the blocks and the hub; a refusal is an absent row, answered 404.
 Moderation removes a reported image through `RemoveGalleryImages` as the named
 `gallery:moderation` actor. An architecture test in `tests/` enforces it. The remaining modules are listed in #427.
 
+Console search (#677): `Search\GallerySearchSource` finds galleries by name through `GalleriesQuery` (`gallery.manage-galleries`, which also opens the edit page it links to); with an event picked only that event's galleries are found.
+
 ## Activation
 
 Pennant feature `gallery`. Off: no gallery routes, navigation or blocks; the

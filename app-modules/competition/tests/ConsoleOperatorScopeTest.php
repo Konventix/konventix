@@ -231,6 +231,7 @@ it('hides another operator\'s field from the entrant console', function (): void
 
     consoleScopeExpectNotFound($this, $world['stranger'], [
         ['get', "/competitions/{$competition}/entrants"],
+        ['post', "/competitions/{$competition}/entrants", ['userId' => $somebody]],
         ['post', "/entrants/{$entrant}/fill", ['userIds' => [$somebody]]],
         ['post', "/entrants/{$entrant}/decline"],
         ['post', "/entrants/{$entrant}/withdraw"],

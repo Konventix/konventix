@@ -438,6 +438,8 @@ unfulfilled rather than failing the registration, and switching the module on
 later fulfils them retroactively through `event:replay-details` and a replayed
 confirmation.
 
+Console search (#677): `Search\PlanSearchSource` and `Search\ResourceTypeSearchSource` find seating plans and categories by name through `PlansAdminQuery` and `ResourceTypesAdminQuery`, show the list's event, floor or slug and place count, link to the editors, and narrow to a picked event.
+
 ## Console: plan editor
 
 `admin/plans/{plan}/edit` renders `PlanEditorData` (the plan as the viewer

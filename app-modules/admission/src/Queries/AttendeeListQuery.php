@@ -47,7 +47,8 @@ use Konventix\Platform\Authorization\Query;
  * registration id and the ticket type label, plus the reference as typed —
  * `TicketReference::searchFragment()` drops the hyphen, and `ILIKE` ignores
  * case. `%`, `_` and `\` in the term are escaped, so they match themselves.
- * No trigram index: the list is per event (§4.2).
+ * No trigram index of its own: the list is per event (§4.2). The console search
+ * (`AttendeeSearchQuery`, #677) runs the same match across events.
  *
  * **Filters** are two independent dimensions. `presence`: `in` is a latest
  * accepted direction of `in` on the day; `not_in` is its exact complement
@@ -95,6 +96,19 @@ final class AttendeeListQuery implements Query
         'view' => ['unassigned', 'revoked'],
         'ticket_type' => null,
         'seat_type' => null,
+    ];
+
+    /**
+     * What the list searches (§4.2), by the aliases its joins give. The
+     * console search (`AttendeeSearchQuery`, #677) matches the same columns
+     * on its own joins under the same aliases.
+     *
+     * @var list<string>
+     */
+    public const array SEARCH_COLUMNS = [
+        'holder.display_name', 'holder.username', 'holder.email',
+        'buyer.display_name', 'buyer.username', 'buyer.email',
+        'admissions.id', 'admissions.registration_id', 'summary.type_name',
     ];
 
     public static function capability(): BackedEnum
@@ -244,11 +258,7 @@ final class AttendeeListQuery implements Query
         $fragment = TicketReference::searchFragment($term);
 
         $query->where(function (Builder $inner) use ($pattern, $fragment): void {
-            foreach ([
-                'holder.display_name', 'holder.username', 'holder.email',
-                'buyer.display_name', 'buyer.username', 'buyer.email',
-                'admissions.id', 'admissions.registration_id', 'summary.type_name',
-            ] as $column) {
+            foreach (self::SEARCH_COLUMNS as $column) {
                 $inner->orWhere($column, 'ilike', $pattern);
             }
 

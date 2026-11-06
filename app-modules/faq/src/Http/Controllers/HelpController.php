@@ -16,10 +16,10 @@ use Konventix\Faq\Models\FaqEntry;
 use Konventix\Faq\Queries\ViewableFaqCategoriesQuery;
 use Konventix\Faq\Queries\ViewableFaqEntriesQuery;
 use Konventix\Faq\Support\FaqMarkdown;
-use Konventix\Faq\Support\LikeTerm;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\GuestPageCache;
+use Konventix\Platform\Search\LikeTerm;
 
 /**
  * The public help page (`/help`): every published question the reader may see,

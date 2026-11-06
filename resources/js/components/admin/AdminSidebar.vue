@@ -4,8 +4,7 @@
 // `admin.navigation` prop Platform's NavigationRegistry contributes — plus a
 // live client-side search filter and pinned favorites the user can drag into
 // their own order (ADR-0042).
-import { Link, router, usePage } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
+import { Link, router } from '@inertiajs/vue3';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import AdminFavoritesNav from '@/components/admin/AdminFavoritesNav.vue';
 import AdminInstanceVersion from '@/components/admin/AdminInstanceVersion.vue';
@@ -26,52 +25,14 @@ import {
     useSidebar,
 } from '@/components/ui/sidebar';
 import { useAdminFavorites } from '@/composables/useAdminFavorites';
+import { useAdminNavigation } from '@/composables/useAdminNavigation';
 import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
+import { useSearchPalette } from '@/composables/useSearchPalette';
+import { useShortcutHelp } from '@/composables/useShortcutHelp';
 import { closeOnNavigate } from '@/lib/closeOnNavigate';
 import { iconFor } from '@/lib/navIcons';
-import { filterNavGroups } from '@/lib/navSearch';
 
-type AdminNavItem = {
-    module: string;
-    /** The sidebar group; the owning module unless the entry names another. */
-    group: string;
-    label: string;
-    /** The untranslated English label, which the sidebar search matches too. */
-    labelSource: string;
-    url: string;
-    icon: string | null;
-    order: number;
-    external: boolean;
-    /** Resolved per request by the backend's `NavigationItem` (D-SUP-13). */
-    badge: number | null;
-};
-
-/**
- * 'game-ops' -> 'Game Ops' — group label from the module's kebab-case name.
- * The result is a catalog key: the template translates it where it renders.
- */
-function humanizeModule(module: string): string {
-    return module
-        .split('-')
-        .map((word) =>
-            word.length > 0 ? word[0].toUpperCase() + word.slice(1) : word,
-        )
-        .join(' ');
-}
-
-const page = usePage();
-
-const admin = computed(
-    () =>
-        page.props.admin as {
-            operatorName: string | null;
-            /** Shared by the server so the shell needs no wayfinder barrel (#653). */
-            dashboardUrl: string;
-            navigation: AdminNavItem[];
-            /** The exact build; null unless a signed-in console user is looking. */
-            instance: Konventix.Platform.Data.InstanceVersionData | null;
-        } | null,
-);
+const { admin, groupsFor } = useAdminNavigation();
 
 const { favorites, isPinned, toggle, reorder } = useAdminFavorites();
 const { open: openCookieSettings } = useCookieSettingsDialog();
@@ -117,25 +78,22 @@ const externalUrls = computed(
 const searchQuery = ref('');
 const searchActive = computed(() => searchQuery.value.trim().length > 0);
 
-const groups = computed(() => {
-    const byModule = new Map<string, AdminNavItem[]>();
+const groups = computed(() => groupsFor(searchQuery.value));
 
-    for (const item of admin.value?.navigation ?? []) {
-        const items = byModule.get(item.group) ?? [];
-        items.push(item);
-        byModule.set(item.group, items);
-    }
+const searchPalette = useSearchPalette();
+const shortcutHelp = useShortcutHelp();
 
-    return filterNavGroups(
-        Array.from(byModule.entries()).map(([module, items]) => ({
-            module,
-            label: trans(humanizeModule(module)),
-            source: humanizeModule(module),
-            items,
-        })),
-        searchQuery.value,
-    );
-});
+/** D-SRC-13: the keys are shown only while they work. */
+const plainKeys = computed(() => admin.value?.shortcuts !== false);
+
+/**
+ * The palette opens over the sheet on a phone and leaves it open: Esc then
+ * puts focus back in the field, and a pick closes both through the
+ * `navigate` handler above.
+ */
+function searchEverything(): void {
+    searchPalette.open(searchQuery.value.trim());
+}
 </script>
 
 <template>
@@ -175,10 +133,48 @@ const groups = computed(() => {
                     </SidebarMenuButton>
                 </SidebarMenuItem>
             </SidebarMenu>
-            <AdminSidebarSearch v-model="searchQuery" />
+            <AdminSidebarSearch
+                v-model="searchQuery"
+                @search="searchEverything"
+            />
         </SidebarHeader>
 
         <SidebarContent>
+            <!--
+                D-SRC-01: typing only filters the menu. This row is the other
+                way to search — with the same text, and still there when no
+                menu item matches (#677). Hidden collapsed, like the field.
+            -->
+            <div
+                v-if="searchActive"
+                class="px-2 pt-2 group-data-[collapsible=icon]:hidden"
+            >
+                <button
+                    type="button"
+                    data-test="search-everything"
+                    class="flex w-full items-center gap-2 rounded-md border border-sidebar-border bg-sidebar px-2 py-1.5 text-left text-sm text-sidebar-foreground transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                    @click="searchEverything"
+                >
+                    <span class="min-w-0 flex-1 break-words">{{
+                        $t('Search everything for “:term”', {
+                            term: searchQuery.trim(),
+                        })
+                    }}</span>
+                    <kbd
+                        class="shrink-0 rounded border border-sidebar-border px-1 text-[11px] text-sidebar-foreground/60"
+                        aria-hidden="true"
+                        >{{ '↵' }}</kbd
+                    >
+                </button>
+                <p
+                    v-if="groups.length === 0"
+                    class="px-2 pt-2 text-sm text-sidebar-foreground/60"
+                    role="status"
+                >
+                    {{ $t('No menu item matches.') }}
+                </p>
+            </div>
+
             <AdminFavoritesNav
                 :favorites="favorites"
                 :external-urls="externalUrls"
@@ -203,6 +199,7 @@ const groups = computed(() => {
                         :icon="iconFor(item.icon)"
                         :external="item.external"
                         :badge="item.badge"
+                        :shortcut="plainKeys ? item.shortcut : null"
                         :pinned="isPinned(item.url)"
                         @toggle-pin="toggle(item)"
                         @activate="closeMobileSheetFromTap"
@@ -220,6 +217,22 @@ const groups = computed(() => {
                 @click="openCookieSettings()"
             >
                 {{ $t('Cookie settings') }}
+            </Button>
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="justify-start text-text-muted"
+                data-test="shortcut-help-button"
+                @click="shortcutHelp.open()"
+            >
+                {{ $t('Keyboard shortcuts') }}
+                <kbd
+                    v-if="plainKeys"
+                    class="ml-auto rounded border border-sidebar-border px-1 text-[11px]"
+                    aria-hidden="true"
+                    >?</kbd
+                >
             </Button>
             <AdminInstanceVersion
                 v-if="admin?.instance"

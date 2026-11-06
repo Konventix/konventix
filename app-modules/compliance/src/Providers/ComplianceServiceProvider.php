@@ -55,6 +55,7 @@ use Konventix\Compliance\Queries\AuditLogQuery;
 use Konventix\Compliance\Queries\PoliciesAdminQuery;
 use Konventix\Compliance\Queries\RetentionRulesQuery;
 use Konventix\Compliance\Queries\SubjectRequestsQuery;
+use Konventix\Compliance\Search\PolicySearchSource;
 use Konventix\Compliance\Support\BrandPolicies;
 use Konventix\Compliance\Support\CheckoutLegalTexts;
 use Konventix\Compliance\Support\ConsentContribution;
@@ -80,6 +81,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationConsentGiven;
 use Spatie\Prometheus\Facades\Prometheus;
@@ -667,6 +669,14 @@ class ComplianceServiceProvider extends ModuleServiceProvider
             ],
             order: 1,
         );
+    }
+
+    /**
+     * Policies in the console search (#677).
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new PolicySearchSource);
     }
 
     /**

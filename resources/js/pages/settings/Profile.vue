@@ -28,35 +28,42 @@ defineOptions({
     },
 });
 
-const { profile, membershipImages, steamAvatarUrl, slots } = defineProps<{
-    profile: {
-        name: string;
-        email: string;
-        username: string;
-        tagline: string | null;
-        statusEmoji: string | null;
-        socialLinks: Record<string, string>;
-        visibility: 'public' | 'internal' | 'event';
-        /** ADR-0064: opt-in to be named on event attendee lists. */
-        listedInAttendees: boolean;
-        /** ADR-0089: opt-in to be named on an event's public seat plan. */
-        showSeatPublicly: boolean;
-        timezone: string | null;
-        /** ADR-0068 §4: null follows the site's language. */
-        locale: string | null;
-    };
-    membershipImages: {
-        avatarUrl: string | null;
-        bannerUrl: string | null;
-    };
-    steamAvatarUrl: string | null;
-    /** UI-slot contributions (`settings.profile`): modules add to this page. */
-    slots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[];
-}>();
+const { profile, membershipImages, steamAvatarUrl, slots, consoleShortcuts } =
+    defineProps<{
+        profile: {
+            name: string;
+            email: string;
+            username: string;
+            tagline: string | null;
+            statusEmoji: string | null;
+            socialLinks: Record<string, string>;
+            visibility: 'public' | 'internal' | 'event';
+            /** ADR-0064: opt-in to be named on event attendee lists. */
+            listedInAttendees: boolean;
+            /** ADR-0089: opt-in to be named on an event's public seat plan. */
+            showSeatPublicly: boolean;
+            timezone: string | null;
+            /** ADR-0068 §4: null follows the site's language. */
+            locale: string | null;
+        };
+        membershipImages: {
+            avatarUrl: string | null;
+            bannerUrl: string | null;
+        };
+        steamAvatarUrl: string | null;
+        /**
+         * D-SRC-13/14: the switch for the console's plain-key shortcuts. Null on a
+         * brand host: only the profile settings reached from the operator console
+         * offer it.
+         */
+        consoleShortcuts: { enabled: boolean } | null;
+        /** UI-slot contributions (`settings.profile`): modules add to this page. */
+        slots: {
+            module: string;
+            component: string;
+            props: Record<string, unknown>;
+        }[];
+    }>();
 
 /**
  * Every IANA zone the browser's own database knows (#243). Read from `Intl`
@@ -826,6 +833,47 @@ function submitBanner(event: Event): void {
                 </div>
             </div>
         </div>
+    </div>
+
+    <div
+        v-if="consoleShortcuts"
+        class="flex flex-col space-y-6"
+        data-test="console-shortcuts"
+    >
+        <Heading
+            variant="small"
+            :title="$t('Keyboard shortcuts')"
+            :description="
+                $t(
+                    'Single keys such as ? / s and g then a letter, in the admin console. Ctrl/Cmd+K always works.',
+                )
+            "
+        />
+        <Form
+            v-bind="ProfileController.updateShortcuts.form()"
+            class="space-y-4"
+            v-slot="{ processing }"
+        >
+            <input type="hidden" name="enabled" value="0" />
+            <label class="flex items-start gap-2 text-sm">
+                <input
+                    type="checkbox"
+                    name="enabled"
+                    value="1"
+                    class="mt-1 size-4 accent-accent"
+                    data-test="console-shortcuts-toggle"
+                    :checked="consoleShortcuts.enabled"
+                />
+                <span>{{
+                    $t('Use single-key shortcuts in the admin console')
+                }}</span>
+            </label>
+            <Button
+                :disabled="processing"
+                data-test="update-console-shortcuts-button"
+                >{{ $t('Save') }}</Button
+            >
+        </Form>
     </div>
 
     <DeleteUser />

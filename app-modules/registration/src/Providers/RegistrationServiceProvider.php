@@ -7,6 +7,11 @@ namespace Konventix\Registration\Providers;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Events\AdmissionHolderAssigned;
+use Konventix\Admission\Events\AdmissionHolderUnassigned;
+use Konventix\Admission\Events\AdmissionIssued;
+use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
+use Konventix\Admission\Events\AdmissionRevoked;
 use Konventix\Commerce\Events\CartLineExpired;
 use Konventix\Commerce\Events\CartLineRemoved;
 use Konventix\Commerce\Events\InvoiceIssued;
@@ -57,6 +62,7 @@ use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Sales\EventCapacity;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
@@ -98,6 +104,7 @@ use Konventix\Registration\Listeners\MarkInvoicedOnInvoiceIssued;
 use Konventix\Registration\Listeners\Metrics\RecordEntryConditionMetrics;
 use Konventix\Registration\Listeners\MoveRegistrationDataOnAccountsMerged;
 use Konventix\Registration\Listeners\ProjectEventSummary;
+use Konventix\Registration\Listeners\ProjectHeldTicket;
 use Konventix\Registration\Listeners\ProjectRegistrant;
 use Konventix\Registration\Listeners\PromoteOnQuotaReleased;
 use Konventix\Registration\Listeners\PruneEntryConditionAssertions;
@@ -124,6 +131,10 @@ use Konventix\Registration\Queries\RegistrationsQuery;
 use Konventix\Registration\Queries\RegistrationTypesAdminQuery;
 use Konventix\Registration\Queries\TicketAvailabilityQuery;
 use Konventix\Registration\Reconciliation\RegistrationDriftSource;
+use Konventix\Registration\Search\EntryConditionSearchSource;
+use Konventix\Registration\Search\QuotaSearchSource;
+use Konventix\Registration\Search\RegistrationSearchSource;
+use Konventix\Registration\Search\RegistrationTypeSearchSource;
 use Konventix\Registration\Seating\RegistrationSeatUnitLedger;
 use Konventix\Registration\Stats\RegistrationEventCapacity;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
@@ -330,6 +341,15 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // records a fact and revokes nothing (T-8, ADR-0005).
         Event::listen(AdmissionCheckedIn::class, [RecordDoorVerification::class, 'handle']);
 
+        // #682, ADR-0064 amendment: "who is coming" counts and names ticket
+        // holders, so the live tickets of a registration and their holders
+        // are projected from Admission's events into `registration_held_tickets`.
+        Event::listen(AdmissionIssued::class, [ProjectHeldTicket::class, 'handleIssued']);
+        Event::listen(AdmissionHolderAssigned::class, [ProjectHeldTicket::class, 'handleHolderAssigned']);
+        Event::listen(AdmissionHolderUnassigned::class, [ProjectHeldTicket::class, 'handleHolderUnassigned']);
+        Event::listen(AdmissionRevoked::class, [ProjectHeldTicket::class, 'handleRevoked']);
+        Event::listen(AdmissionOwnershipAnnounced::class, [ProjectHeldTicket::class, 'handleOwnershipAnnounced']);
+
         // #285: a merge moves the closed account's registrations, waitlist
         // entries and declarations to the survivor, inside the merge
         // transaction. Ungated: the event names no brand.
@@ -365,6 +385,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 order: 20,
                 query: RegistrationsQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'r',
             ),
             new NavigationItem(
                 module: 'registration',
@@ -399,6 +420,18 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ADMIN,
             ),
         );
+    }
+
+    /**
+     * Registrations, ticket types, quotas and entry conditions in the console
+     * search (#677, ADR-0099), each read through the Query of its own list.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new RegistrationSearchSource);
+        $registry->add(new RegistrationTypeSearchSource);
+        $registry->add(new QuotaSearchSource);
+        $registry->add(new EntryConditionSearchSource);
     }
 
     /**

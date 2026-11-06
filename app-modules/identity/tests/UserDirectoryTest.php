@@ -25,3 +25,14 @@ it('keeps the brand reach when it hands the username out', function (): void {
     expect(array_keys($names))->toBe([(string) $member->getKey()])
         ->and($names[(string) $member->getKey()]['username'])->toBe('inside');
 });
+
+it('searches by name in name order, not by how well the name matches', function (): void {
+    User::factory()->create(['name' => 'Zed Muller', 'email' => 'z@example.test', 'username' => 'zed']);
+    User::factory()->create(['name' => 'Anna Mueller-Muller', 'email' => 'a@example.test', 'username' => 'anna']);
+    User::factory()->create(['name' => 'Muller', 'email' => 'm@example.test', 'username' => 'mm']);
+
+    $found = app(UserDirectory::class)->search('muller', null);
+
+    expect(array_column($found, 'name'))->toBe(['Anna Mueller-Muller', 'Muller', 'Zed Muller'])
+        ->and(array_column(app(UserDirectory::class)->search('@zed', null), 'username'))->toBe(['zed']);
+});

@@ -79,6 +79,7 @@ use Konventix\Admission\Queries\EventAdmissionStatsQuery;
 use Konventix\Admission\Queries\HeldAdmissionsQuery;
 use Konventix\Admission\Queries\TurnoutQuery;
 use Konventix\Admission\Reconciliation\AdmissionDriftSource;
+use Konventix\Admission\Search\TicketSearchSource;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventArchived;
@@ -115,6 +116,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Reconciliation\DriftSource;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
@@ -533,6 +535,15 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 area: NavigationItem::AREA_ACCOUNT,
             ),
         );
+    }
+
+    /**
+     * Tickets across events in the console search (#677, ADR-0099), read
+     * through `AttendeeSearchQuery` under the attendee list's capability.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new TicketSearchSource);
     }
 
     /**

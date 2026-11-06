@@ -9,21 +9,30 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Users\OpenableProfiles;
 use Konventix\Registration\Enums\RegistrationStatus;
+use Konventix\Registration\Models\HeldTicket;
 use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
 
 /**
- * The one answer to "who may the public be told is coming" (ADR-0064). The
- * `event.landing` card and the attendees page both read it, so the count on
- * the card and the list behind it cannot drift — the same reason
- * `Offers\PublicOffers` exists.
+ * The one answer to "who may the public be told is coming" (ADR-0064, as
+ * amended by #682). The `event.landing` card and the attendees page both
+ * read it, so the count on the card and the list behind it cannot drift —
+ * the same reason `Offers\PublicOffers` exists.
  *
- * The rule: confirmed registrations only (§4 — `Submitted` and `Approved`
- * are promises, and payment status is deliberately not consulted), one
- * entry per person (§2 — a person with two registrations is one attendee),
- * and a *name* only for a registrant who opted in and whose handle this
- * module has been told (§3, §6). Names are ordered by username so the list
- * says nothing about who registered first.
+ * The rule: the unit is the **live ticket** of a confirmed registration
+ * (§4 — `Submitted` and `Approved` are promises, and payment status is
+ * deliberately not consulted). Live means Admission's `issued` or `assigned`;
+ * a revoked, expired or refunded ticket has no row in `HeldTicket`. The count
+ * is the people holding those tickets, each once (§2 — a person with two
+ * tickets, or two registrations, is one attendee), plus every ticket nobody
+ * holds yet, each once: a ten-ticket row with two named holders is two people
+ * and eight open tickets, ten in all. A *name* goes only to a person
+ * who holds a live ticket themselves and opted in themselves, with a handle
+ * this module has been told (§3, §6): a buyer's opt-in says nothing about the
+ * friends holding the rest of the order, and a buyer holding no ticket is no
+ * longer named. Crew tickets have no registration and are not here — the crew
+ * has its own public section. Names are ordered by username so the list says
+ * nothing about who registered first.
  *
  * Whether the *event* may show a list at all is `EventSummary`'s question
  * (`showsAttendeeList()`), answered by the caller before this class is
@@ -39,11 +48,17 @@ final class PublicAttendees
     public const int PAGE_SIZE = 60;
 
     /**
-     * Everyone who counts: confirmed, one per person.
+     * Everyone who counts: each person holding a live ticket once, and each
+     * live ticket nobody holds yet once. One aggregate query.
      */
     public static function count(string $eventId): int
     {
-        return self::confirmed($eventId)->distinct()->count('registrant_user_id');
+        $row = self::liveTickets($eventId)->toBase()
+            ->selectRaw('count(*) filter (where holder_user_id is null) as open_tickets')
+            ->selectRaw('count(distinct holder_user_id) as holders')
+            ->first();
+
+        return (int) ($row->open_tickets ?? 0) + (int) ($row->holders ?? 0);
     }
 
     /**
@@ -63,14 +78,14 @@ final class PublicAttendees
     }
 
     /**
-     * Everyone who may be named, by username.
+     * Everyone who may be named, by username: holders of a live ticket who opted in.
      *
      * @return Builder<Registrant>
      */
     public static function named(string $eventId): Builder
     {
         return Registrant::query()
-            ->whereIn('id', self::confirmed($eventId)->select('registrant_user_id'))
+            ->whereIn('id', self::liveTickets($eventId)->whereNotNull('holder_user_id')->select('holder_user_id'))
             ->where('listed', true)
             ->whereNotNull('username')
             ->orderBy('username');
@@ -105,12 +120,20 @@ final class PublicAttendees
     }
 
     /**
-     * @return Builder<Registration>
+     * The live tickets of confirmed registrations of the event. The
+     * registration is checked as well as the ticket: Admission revokes a
+     * ticket when its registration ends, but the status is the rule (§4) and
+     * a projection that lagged must not count a promise.
+     *
+     * @return Builder<HeldTicket>
      */
-    private static function confirmed(string $eventId): Builder
+    private static function liveTickets(string $eventId): Builder
     {
-        return Registration::query()
+        return HeldTicket::query()
             ->where('event_id', $eventId)
-            ->where('status', RegistrationStatus::Confirmed);
+            ->whereIn('registration_id', Registration::query()
+                ->where('event_id', $eventId)
+                ->where('status', RegistrationStatus::Confirmed)
+                ->select('id'));
     }
 }

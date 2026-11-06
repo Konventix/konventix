@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { entryIsComplete, mayAddEntry } from './addEntry';
+
+describe('mayAddEntry', () => {
+    it('is offered while published and after signup closed', () => {
+        expect(mayAddEntry('published')).toBe(true);
+        expect(mayAddEntry('signup_closed')).toBe(true);
+    });
+
+    it('is not offered for a draft, a running, finished or cancelled competition', () => {
+        for (const status of ['draft', 'running', 'finished', 'cancelled']) {
+            expect(mayAddEntry(status)).toBe(false);
+        }
+    });
+});
+
+describe('entryIsComplete', () => {
+    it('lets a solo entry go without a name', () => {
+        expect(entryIsComplete(1, '')).toBe(true);
+    });
+
+    it('asks a team contest for a name that is not blank', () => {
+        expect(entryIsComplete(5, '')).toBe(false);
+        expect(entryIsComplete(5, '   ')).toBe(false);
+        expect(entryIsComplete(5, 'Die Kellerkinder')).toBe(true);
+    });
+});

@@ -115,6 +115,8 @@ The guest page is cached under `guest-page-cache:scope=faq`. Every write
 at once. A request with a session cookie is never stored; `/help?q=` bypasses
 the cache because `q` is not an allowed cache query parameter.
 
+Console search (#677, ADR-0099, D-SRC-09): `Search\FaqEntrySearchSource` (question) and `FaqCategorySearchSource` (category name) read through the editors' Queries (`manage-entries`) and link to their edit pages; answers wait for the full-text slice.
+
 ## Open questions
 
 None.

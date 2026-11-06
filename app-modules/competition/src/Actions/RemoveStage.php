@@ -12,6 +12,7 @@ use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Board\AnnounceProjectedEnd;
 use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Enums\Permission;
+use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Exceptions\StageDrawRefusedException;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\StagePlan;
@@ -76,6 +77,23 @@ final class RemoveStage implements AuthorizesRows, AuthorizingAction, DryRunSafe
                     'Stage [%s] cannot be removed: only an undrawn last stage behind the first one can.',
                     $locked->id,
                 ));
+            }
+
+            // `advance_count` on the stage before means "how many the next
+            // stage takes from this one" (`AddStage`). When the stage going
+            // was that next stage, nothing reads the number any more, and
+            // a `signup`-source stage added later would inherit it into the
+            // board's field estimate (`StageInputsLoader`, #679). A stage
+            // that took its field from signup read nothing of it.
+            if ($locked->entry_source === StageEntrySource::PreviousStage) {
+                Stage::withoutBrandScope()
+                    ->where('brand_id', $locked->brand_id)
+                    ->where('competition_id', $locked->competition_id)
+                    ->where('sequence', '<', $locked->sequence)
+                    ->orderByDesc('sequence')
+                    ->first()
+                    ?->forceFill(['advance_count' => null])
+                    ->save();
             }
 
             StagePlan::withoutBrandScope()->where('stage_id', $locked->id)->delete();

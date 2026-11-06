@@ -50,6 +50,9 @@ use Konventix\GameOps\Queries\ConnectionsQuery;
 use Konventix\GameOps\Queries\GamesQuery;
 use Konventix\GameOps\Queries\SessionsQuery;
 use Konventix\GameOps\Queries\StaticServersQuery;
+use Konventix\GameOps\Search\GameSearchSource;
+use Konventix\GameOps\Search\ServerSearchSource;
+use Konventix\GameOps\Search\SessionSearchSource;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 use Konventix\Identity\Events\AccountsMerged;
@@ -62,6 +65,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
+use Konventix\Platform\Search\SearchRegistry;
 use Spatie\Prometheus\Facades\Prometheus;
 
 /**
@@ -174,6 +178,16 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app, [
             GameEngine::Cs2->value => Tmt2MatchHandler::class,
         ]));
+    }
+
+    /**
+     * Games, servers and sessions in the console search (#677).
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new GameSearchSource);
+        $registry->add(new ServerSearchSource);
+        $registry->add(new SessionSearchSource);
     }
 
     /**

@@ -132,6 +132,12 @@ use Konventix\Commerce\Queries\ProductsQuery;
 use Konventix\Commerce\Queries\RevenueQuery;
 use Konventix\Commerce\Queries\SettlementAccountsQuery;
 use Konventix\Commerce\Reconciliation\CommerceDriftSource;
+use Konventix\Commerce\Search\CouponCodeSearchSource;
+use Konventix\Commerce\Search\CouponSearchSource;
+use Konventix\Commerce\Search\InvoiceSearchSource;
+use Konventix\Commerce\Search\OrderSearchSource;
+use Konventix\Commerce\Search\ProductCategorySearchSource;
+use Konventix\Commerce\Search\ProductSearchSource;
 use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
@@ -207,6 +213,7 @@ use Konventix\Platform\Pricing\EndPriceCalculator;
 use Konventix\Platform\Pricing\PaymentMethodCatalogue;
 use Konventix\Platform\Pricing\PaymentMethodKeys;
 use Konventix\Platform\Reconciliation\DriftSource;
+use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
@@ -2516,6 +2523,21 @@ class CommerceServiceProvider extends ModuleServiceProvider
         )->totalGross;
     }
 
+    /**
+     * Orders, invoice numbers, products, categories, coupons and coupon codes
+     * in the console search (#677, ADR-0099), each read through the Query of
+     * its own list.
+     */
+    protected function registerSearchSources(SearchRegistry $registry): void
+    {
+        $registry->add(new OrderSearchSource);
+        $registry->add(new InvoiceSearchSource);
+        $registry->add(new ProductSearchSource);
+        $registry->add(new ProductCategorySearchSource);
+        $registry->add(new CouponSearchSource);
+        $registry->add(new CouponCodeSearchSource);
+    }
+
     protected function registerNavigation(): void
     {
         $registry = $this->app->make(NavigationRegistry::class);
@@ -2592,6 +2614,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
                 order: 25,
                 query: OrdersQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+                shortcut: 'o',
             ),
         );
 

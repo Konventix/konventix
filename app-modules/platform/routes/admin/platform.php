@@ -13,12 +13,22 @@ use Illuminate\Support\Facades\Route;
 use Konventix\Platform\Http\Controllers\Admin\AdminDashboardController;
 use Konventix\Platform\Http\Controllers\Admin\BrandAdminController;
 use Konventix\Platform\Http\Controllers\Admin\BrandMenuAdminController;
+use Konventix\Platform\Http\Controllers\Admin\ConsoleSearchController;
 use Konventix\Platform\Http\Controllers\Admin\ConsoleSelectionController;
 use Konventix\Platform\Http\Controllers\Admin\FooterLinksAdminController;
 use Konventix\Platform\Http\Controllers\Admin\OperatorAdminController;
 use Konventix\Platform\Http\Controllers\Admin\StaticPageAdminController;
+use Konventix\Platform\Http\Middleware\NoStoreResponses;
 
 Route::get('/', AdminDashboardController::class)->name('admin.dashboard');
+
+// Searching the console (#677, ADR-0099): the page and the palette's JSON answer
+// run one search. Throttled per person; no capability of its own, because each
+// source asks for its own (a person with none gets an empty answer). The page
+// keeps `?q=` like a list page (D-SRC-02); the palette's live answer is a POST
+// so the term of every keystroke pause stays out of the proxy's access log.
+Route::get('/search', [ConsoleSearchController::class, 'index'])->middleware([NoStoreResponses::class, 'throttle:platform-search'])->name('admin.search.index');
+Route::post('/search/results', [ConsoleSearchController::class, 'results'])->middleware([NoStoreResponses::class, 'throttle:platform-search'])->name('admin.search.results');
 
 // Which brand and event the operator is looking at (ROADMAP slice 18). Held in
 // the session on this host — the console has no brand, so never a brand cookie
