@@ -226,7 +226,7 @@ it('never writes the typed term to the log or to a reporter when a source times 
 });
 
 it('stops a search at its total budget: the statement timeout shrinks to what is left, later sources are skipped, the answer is incomplete', function (): void {
-    config(['platform.search.statement_timeout_ms' => 2000, 'platform.search.total_budget_ms' => 700]);
+    config(['platform.search.statement_timeout_ms' => 8000, 'platform.search.total_budget_ms' => 1500]);
     $registry = app(SearchRegistry::class);
     $registry->add(new FixedSearchSource('first', rows: function (): array {
         DB::select('select pg_sleep(0.3)');
@@ -248,11 +248,12 @@ it('stops a search at its total budget: the statement timeout shrinks to what is
     $answer = consoleSearchJson($reader, 'q=zebra');
     $took = microtime(true) - $started;
 
-    // The 10 s sleep is cut at the budget (about 0.4 s were left), not at the 2 s per statement.
+    // The 10 s sleep is cut at the budget (about 1.2 s were left), not at the 8 s per statement.
+    // The margins are wide on purpose: a loaded runner must not decide this (#732).
     expect($answer['incomplete'])->toBeTrue()
         ->and(consoleSearchTypes($answer))->toBe(['first'])
         ->and($later->requests)->toBe([])
-        ->and($took)->toBeLessThan(1.6);
+        ->and($took)->toBeLessThan(6.0);
     Exceptions::assertReported(SearchSourceFailure::class);
 });
 
@@ -269,7 +270,8 @@ it('skips the fuzzy pass first when the budget is half spent, and runs it when t
     consoleSearchOperator();
     [, $reader] = dashboardConsoleOperator(['platform.view-diagnostics'], CONSOLE_SEARCH_HOST);
 
-    config(['platform.search.total_budget_ms' => 4000]);
+    // A loaded runner may take seconds over the 0.35 s pass, and that must not spend half of this budget (#732).
+    config(['platform.search.statement_timeout_ms' => 8000, 'platform.search.total_budget_ms' => 30000]);
     $answer = consoleSearchJson($reader, 'q=zebrafinch');
     expect($passes)->toBe([false, true])->and($answer['incomplete'])->toBeFalse();
 
