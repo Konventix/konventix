@@ -43,17 +43,17 @@ use Konventix\Platform\Modules\ModuleGate;
  * tournaments stores none of this, and #298's second acceptance criterion
  * asks for the short circuit by name.
  *
- * **What the gate costs is not small, and this is the honest version.** The
- * eligibility and name projections are deliberately ungated so a brand that
- * switches Competition on mid-event finds them already filled. This one
- * cannot be caught up the same way: the backfill event
- * `AdmissionOwnershipAnnounced` carries who holds an admission and whether it
- * still stands, and **no scan timestamp at all**. So a brand that enables
- * `competition` after the doors opened gets its rows and its holders back and
- * never gets `checked_in_at` back — every `requires_event_check_in` team is
- * refused until each of its members is physically re-scanned at the entrance.
- * The gate is mandated (ADR-0003, #298) and stays; the recovery path is an
- * operator-documentation question, not a silent one.
+ * **What the gate costs, and how it is repaired (#718).** The eligibility and
+ * name projections are deliberately ungated so a brand that switches
+ * Competition on mid-event finds them already filled. This one cannot be:
+ * a scan heard while the module was off is never stored. The backfill event
+ * `AdmissionOwnershipAnnounced` now carries the admission's earliest standing
+ * `in` scan (`firstCheckedInAt`, #720), so `admission:announce-ownership`
+ * restores `checked_in_at` — after the module is switched on, and after a
+ * queued scan stamp was lost. It follows a live scan: gated on the event's
+ * brand, only `in` scans (the command sends accepted, uncancelled ones),
+ * and it only adds a stamp or moves it earlier, never later and never null,
+ * so a re-run converges and a cancelled check-in stays the cancel handler's.
  *
  * From #330 until ADR-0085 the §5.1 signup gate read this table too; since
  * 0.34.0 it asks Platform's `TicketHolding`. The holder still serves the
@@ -232,6 +232,31 @@ final class ProjectAdmissionPresence
             'buyer_user_id' => $event->buyerUserId,
             ...$this->referenceOf($event->ticketReference),
         ]);
+
+        $this->restoreCheckedInAt($event);
+    }
+
+    /**
+     * The repair for a lost scan stamp (#718): the earliest standing `in` scan
+     * the announcement carries, written the way a live scan writes it but
+     * also moved earlier when the stored one is later (a late offline scan
+     * heard first). Never later, never cleared.
+     */
+    private function restoreCheckedInAt(AdmissionOwnershipAnnounced $event): void
+    {
+        if ($event->firstCheckedInAt === null) {
+            return;
+        }
+
+        $first = CarbonImmutable::parse($event->firstCheckedInAt)->utc();
+
+        $row = AdmissionPresence::withoutBrandScope()->whereKey($event->admissionId)->first();
+
+        if ($row === null || ($row->checked_in_at !== null && ! $first->lessThan($row->checked_in_at))) {
+            return;
+        }
+
+        $row->forceFill(['checked_in_at' => $first])->save();
     }
 
     /**

@@ -1487,17 +1487,17 @@ rebuilds the competition board into the cache — the slack and stalled
 gauges read that cache — and announces `CompetitionEndProjected` where a
 projected end moved by more than 15 minutes. Safe to run by hand.
 
-**Enabling Competition in the middle of an event: leave
-`requires_event_check_in` off.** `admission:announce-ownership` restates who
-holds each admission and whether it stands, but it carries no scan time.
-A brand that switches `competition` on after its doors opened gets its
-holders back and never gets back who was already scanned in
-(`checked_in_at`). A competition that requires event check-in then refuses
-every team until each member has been scanned at the entrance again. Keep
-the setting off for competitions of an event that was already running when
-the module was enabled; the desk can check teams in by hand either way
-(competition design §6, §14). A backfill that carries the first `in` scan is
-Admission's to add and is not built.
+**Enabling Competition in the middle of an event, or door presence gone
+missing: run `admission:announce-ownership` again.** Since #718 the
+announcement carries each admission's earliest standing `in` scan, and
+Competition restores `checked_in_at` from it (only adding a stamp or moving
+it earlier, like a live scan). So a brand that switches `competition` on
+after its doors opened, and an event whose queued presence job was lost
+(the worker logs "Competition door presence lost after its retries"), get
+their checked-in people back with one run, after the module is enabled; a
+`requires_event_check_in` team no longer has to be re-scanned. The same run
+repairs Commerce's refund-guard read model and the holders. It is safe to
+repeat. A scan cancelled at the desk is not restored.
 
 ### Backfilling the media library's variants — the post-deploy step for 0.7.0
 
