@@ -38,4 +38,19 @@ final class StationData extends Data
             onPlan: $station->isOnPlan(),
         );
     }
+
+    /**
+     * @param  iterable<EventStation>  $stations
+     * @return list<self>
+     */
+    public static function ofStations(iterable $stations): array
+    {
+        $rows = [];
+
+        foreach ($stations as $station) {
+            $rows[] = self::of($station);
+        }
+
+        return $rows;
+    }
 }

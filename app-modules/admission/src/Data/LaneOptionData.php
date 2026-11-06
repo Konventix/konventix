@@ -26,4 +26,19 @@ final class LaneOptionData extends Data
     {
         return new self($lane->id, $lane->name, $lane->checkpoint_id);
     }
+
+    /**
+     * @param  iterable<CheckpointLane>  $lanes
+     * @return list<self>
+     */
+    public static function ofLanes(iterable $lanes): array
+    {
+        $rows = [];
+
+        foreach ($lanes as $lane) {
+            $rows[] = self::ofLane($lane);
+        }
+
+        return $rows;
+    }
 }

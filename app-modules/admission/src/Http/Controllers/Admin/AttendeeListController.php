@@ -13,7 +13,6 @@ use Konventix\Admission\Data\AttendeeRowData;
 use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\AttendeeFilterOptions;
-use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Queries\AttendeeEventQuery;
 use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Queries\ReprintStationsQuery;
@@ -78,8 +77,7 @@ final class AttendeeListController
             // The event's usable label stations for the row action "Reprint
             // label" (#655): the same choice as on the ticket page.
             'labelStations' => $canPrintBadge
-                ? array_values($dispatcher->query(ReprintStationsQuery::class, $summary)->orderBy('label')->orderBy('id')->get()
-                    ->map(fn (LabelStation $station): LabelStationOptionData => new LabelStationOptionData($station->id, $station->label))->all())
+                ? LabelStationOptionData::ofModels($dispatcher->query(ReprintStationsQuery::class, $summary)->orderBy('label')->orderBy('id')->get())
                 : [],
         ]);
     }

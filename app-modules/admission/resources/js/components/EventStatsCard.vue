@@ -13,19 +13,12 @@ import { Skeleton } from '@/components/ui/skeleton';
  * — the Event dashboard controller never queries Admission's models (no
  * cross-module Eloquent imports).
  */
-type AdmissionStats = {
-    counts: Record<string, number>;
-    total: number;
-    checkedIn: number;
-    issuedGuests: number;
-};
-
 const props = defineProps<{
     eventId: string;
     refreshToken?: number;
 }>();
 
-const stats = ref<AdmissionStats | null>(null);
+const stats = ref<Konventix.Admission.Data.AdmissionStatsData | null>(null);
 const loading = ref(true);
 
 async function load(): Promise<void> {

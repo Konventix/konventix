@@ -9,7 +9,6 @@ use Inertia\Response;
 use Konventix\Admission\Actions\IssueBadge;
 use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
-use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Queries\AttendeeTicketQuery;
 use Konventix\Admission\Queries\ReprintStationsQuery;
 use Konventix\Admission\Support\BuildTicketDetail;
@@ -38,8 +37,7 @@ final class TicketDetailController
         $canPrint = $dispatcher->can(IssueBadge::class, $model);
         // The event's usable label stations for the reprint button (#655).
         $stations = $canPrint
-            ? array_values($dispatcher->query(ReprintStationsQuery::class, $model)->orderBy('label')->orderBy('id')->get()
-                ->map(fn (LabelStation $station): LabelStationOptionData => new LabelStationOptionData($station->id, $station->label))->all())
+            ? LabelStationOptionData::ofModels($dispatcher->query(ReprintStationsQuery::class, $model)->orderBy('label')->orderBy('id')->get())
             : [];
 
         return Inertia::render('admin/tickets/Show', [

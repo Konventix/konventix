@@ -1,8 +1,7 @@
-app-modules/admission/resources/js/pages/admin/attendees/Index.vue	303
-app-modules/admission/resources/js/pages/admin/entrance/CheckIn.vue	530
+app-modules/admission/resources/js/pages/admin/entrance/CheckIn.vue	521
 app-modules/admission/resources/js/pages/admin/entrance/Checkpoints.vue	484
 app-modules/admission/resources/js/pages/admin/entrance/Devices.vue	682
-app-modules/admission/resources/js/pages/admin/entrance/DoorChecks.vue	311
+app-modules/admission/resources/js/pages/admin/entrance/DoorChecks.vue	312
 app-modules/admission/resources/js/pages/admin/entrance/LabelStations.vue	594
 app-modules/admission/resources/js/pages/admin/tickets/Show.vue	371
 app-modules/agenda/resources/js/pages/admin/agenda/Edit.vue	863

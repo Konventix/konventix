@@ -43,6 +43,7 @@ const props = defineProps<{
     limits: { max: number; labelMax: number };
 }>();
 
+// local-type: the editable row of the form: a client-only `uid` and a `key` that is null until the server mints it
 type Row = { uid: string; key: string | null; label: string; scope: Scope };
 
 function rowsOf(checks: Check[]): Row[] {

@@ -7,6 +7,7 @@ import { DataTable } from '@/components/admin/data-table';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import { log as entranceLog } from '@/routes/admin/events/entrance';
+import type { Paginated } from '@/types/pagination';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 import { logColumns } from '../../../components/entrance/logColumns';
 import type { LogRow } from '../../../components/entrance/logColumns';
@@ -18,16 +19,7 @@ import LogFilters from '../../../components/entrance/LogFilters.vue';
  * filters and the paging are query parameters on the same route; the server
  * (`CheckInLogController`) reads them.
  */
-interface PaginatedRows {
-    data: LogRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
+// local-type: the log's filter form state, seeded into useDataTable and posted back as the query string
 type LogFilterValues = {
     result: string | null;
     checkpoint: string | null;
@@ -37,7 +29,7 @@ type LogFilterValues = {
 
 const props = defineProps<{
     tabs: Konventix.Admission.Data.EntranceTabsData;
-    rows: PaginatedRows;
+    rows: Paginated<LogRow>;
     filters: DataTableFilters & LogFilterValues;
     checkpoints: Konventix.Admission.Data.CheckInLogCheckpointData[];
     timezone: string;

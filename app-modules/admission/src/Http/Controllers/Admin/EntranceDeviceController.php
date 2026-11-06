@@ -25,7 +25,6 @@ use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Models\Checkpoint;
-use Konventix\Admission\Models\CheckpointLane;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Queries\CheckpointLanesQuery;
@@ -95,19 +94,9 @@ final class EntranceDeviceController
 
         return Inertia::render('admin/entrance/Devices', [
             'tabs' => EntranceTabsData::ofEvent($summary, 'devices'),
-            'devices' => $devices
-                ->map(fn (EntranceDevice $device): EntranceDeviceRowData => EntranceDeviceRowData::ofDevice(
-                    $device,
-                    $doorNames[$device->checkpoint_id] ?? null,
-                    $device->created_by_user_id === null ? null : ($creators[$device->created_by_user_id] ?? null),
-                    $now,
-                    $device->lane_id === null ? null : ($laneNames[$device->lane_id] ?? null),
-                ))
-                ->all(),
-            'lanes' => $lanes->map(fn (CheckpointLane $lane): LaneOptionData => LaneOptionData::ofLane($lane))->all(),
-            'checkpoints' => $doors
-                ->map(fn (Checkpoint $door): CheckpointOptionData => new CheckpointOptionData($door->id, $door->name))
-                ->all(),
+            'devices' => EntranceDeviceRowData::ofDevices($devices, $doorNames, $creators, $laneNames, $now),
+            'lanes' => LaneOptionData::ofLanes($lanes),
+            'checkpoints' => CheckpointOptionData::ofModels($doors),
             'defaultExpiresAt' => $this->defaultExpiry($summary, $now)->toIso8601String(),
             'issued' => $issued === null
                 ? null

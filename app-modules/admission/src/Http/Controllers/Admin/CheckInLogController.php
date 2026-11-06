@@ -68,7 +68,7 @@ final class CheckInLogController
                 'from' => $from === null ? null : $request->string('from')->toString(),
                 'to' => $to === null ? null : $request->string('to')->toString(),
             ]),
-            'checkpoints' => $checkpoints->map(fn (Checkpoint $c): CheckInLogCheckpointData => new CheckInLogCheckpointData($c->id, $c->name))->all(),
+            'checkpoints' => CheckInLogCheckpointData::ofModels($checkpoints),
             'timezone' => $zone,
         ]);
     }

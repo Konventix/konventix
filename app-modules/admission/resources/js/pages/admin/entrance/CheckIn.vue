@@ -28,6 +28,7 @@ import { useDataTable } from '@/composables/useDataTable';
 import type { Scanner } from '@/entrance/lib/camera';
 import type * as CameraNs from '@/entrance/lib/camera';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
+import type { Paginated } from '@/types/pagination';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
 import {
@@ -67,20 +68,10 @@ import { resolveScan } from '../../../components/entrance/resolveScan';
  * nothing for a slot nobody fills. The selection outlives the dialog: the desk
  * is still telling the guest where to go after the check-in is done.
  */
-type Paginated = {
-    data: AttendeeRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-};
-
 const props = defineProps<{
     tabs: Konventix.Admission.Data.EntranceTabsData;
     event: { id: string; name: string };
-    attendees: Paginated;
+    attendees: Paginated<AttendeeRow>;
     filters: DataTableFilters;
     outsideEventDay: boolean;
     openAdmissionId: string | null;

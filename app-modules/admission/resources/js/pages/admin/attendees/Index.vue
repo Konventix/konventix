@@ -19,6 +19,7 @@ import {
     index as attendeesIndex,
     print as printAttendees,
 } from '@/routes/admin/events/attendees';
+import type { Paginated } from '@/types/pagination';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
 import {
@@ -37,19 +38,9 @@ import ReprintLabelDialog from '../../../components/attendees/ReprintLabelDialog
  * filters (presence, ticket state, ticket type, seat category) as toolbar selects declared once on the server
  * (`AttendeeListQuery::FILTERS`) and once here (`.ai/rules/pages.md`).
  */
-interface PaginatedAttendees {
-    data: AttendeeRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
     event: { id: string; name: string };
-    attendees: PaginatedAttendees;
+    attendees: Paginated<AttendeeRow>;
     filters: DataTableFilters & {
         presence: string | null;
         view: string | null;

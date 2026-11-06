@@ -11,10 +11,10 @@ use Illuminate\Validation\Rule;
 use Konventix\Admission\Actions\RevokeEntranceDevice;
 use Konventix\Admission\Actions\SynchronizeCancellationBatch;
 use Konventix\Admission\Actions\SynchronizeScanBatch;
+use Konventix\Admission\Data\EntranceSigningKeyData;
 use Konventix\Admission\Doors\DeviceCheckpoint;
 use Konventix\Admission\Doors\EntranceDeltaPayload;
 use Konventix\Admission\Http\Controllers\Concerns\ActsAsEntranceDevice;
-use Konventix\Admission\Models\EntranceSigningKey;
 use Konventix\Admission\Queries\EntranceDeltaQuery;
 use Konventix\Admission\Queries\EntranceSigningKeysQuery;
 use Konventix\Admission\Support\OperatorAttribution;
@@ -46,16 +46,11 @@ final class EntranceController
      */
     public function signingKeys(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
-        $keys = $this->asDevice($dispatcher)
-            ->query(EntranceSigningKeysQuery::class, $this->device($request))
-            ->get()
-            ->map(fn (EntranceSigningKey $key): array => [
-                'kid' => $key->kid,
-                'alg' => 'Ed25519',
-                'public_key' => $key->public_key,
-                'expires_at' => $key->expires_at->toIso8601String(),
-            ])
-            ->all();
+        $keys = EntranceSigningKeyData::ofKeys(
+            $this->asDevice($dispatcher)
+                ->query(EntranceSigningKeysQuery::class, $this->device($request))
+                ->get(),
+        );
 
         return response()
             ->json(['keys' => $keys])

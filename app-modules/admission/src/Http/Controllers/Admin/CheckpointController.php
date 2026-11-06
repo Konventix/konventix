@@ -54,11 +54,7 @@ final class CheckpointController
             // What the Station select offers: the plan's stations that are on
             // it now. A door's own station that has left the plan is not an
             // option; its row carries it.
-            'stations' => $stations
-                ->filter(fn (EventStation $station): bool => $station->isOnPlan())
-                ->map(fn (EventStation $station): StationData => StationData::of($station))
-                ->values()
-                ->all(),
+            'stations' => StationData::ofStations($stations->filter(fn (EventStation $station): bool => $station->isOnPlan())),
         ]);
     }
 

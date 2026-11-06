@@ -35,42 +35,37 @@ import TicketManagerRow from '../../../components/TicketManagerRow.vue';
  * from — `registration.mine.show` is the registrant's own page, so a
  * holder who did not buy it gets no link they could not open.
  */
-// Spelled out rather than `Konventix.Admission.Data.TicketPageData`: a bare
-// namespaced type fails the SFC compiler's macro type resolver (see
-// `seating/Pick.vue`). Mirrors `TicketPageData`.
-type Props = {
-    id: string;
-    eventId: string;
-    eventName: string | null;
-    eventSlug: string | null;
-    eventStartsAt: string | null;
-    eventEndsAt: string | null;
-    eventTimezone: string | null;
-    venueLabel: string | null;
-    bannerUrl: string | null;
-    bannerAlt: string | null;
-    bannerSrcset?: string | null;
-    badge?: Konventix.Admission.Data.TicketBadgeData | null;
-    role: string;
-    state: string;
-    validRange: string;
-    holderUsername: string | null;
-    isHolder: boolean;
-    isManager: boolean;
-    checkedIn: boolean;
-    qrSvg: string;
-    doorCode: string;
-    seat: Konventix.Admission.Data.TicketSeatData | null;
-    registrationId: string | null;
-    assign: Konventix.Admission.Data.TicketManagerData | null;
+const props = defineProps<{
+    id: Konventix.Admission.Data.TicketPageData['id'];
+    eventId: Konventix.Admission.Data.TicketPageData['eventId'];
+    eventName: Konventix.Admission.Data.TicketPageData['eventName'];
+    eventSlug: Konventix.Admission.Data.TicketPageData['eventSlug'];
+    eventStartsAt: Konventix.Admission.Data.TicketPageData['eventStartsAt'];
+    eventEndsAt: Konventix.Admission.Data.TicketPageData['eventEndsAt'];
+    eventTimezone: Konventix.Admission.Data.TicketPageData['eventTimezone'];
+    venueLabel: Konventix.Admission.Data.TicketPageData['venueLabel'];
+    bannerUrl: Konventix.Admission.Data.TicketPageData['bannerUrl'];
+    bannerAlt: Konventix.Admission.Data.TicketPageData['bannerAlt'];
+    bannerSrcset?: Konventix.Admission.Data.TicketPageData['bannerSrcset'];
+    badge?: Konventix.Admission.Data.TicketPageData['badge'];
+    role: Konventix.Admission.Data.TicketPageData['role'];
+    state: Konventix.Admission.Data.TicketPageData['state'];
+    validRange: Konventix.Admission.Data.TicketPageData['validRange'];
+    holderUsername: Konventix.Admission.Data.TicketPageData['holderUsername'];
+    isHolder: Konventix.Admission.Data.TicketPageData['isHolder'];
+    isManager: Konventix.Admission.Data.TicketPageData['isManager'];
+    checkedIn: Konventix.Admission.Data.TicketPageData['checkedIn'];
+    qrSvg: Konventix.Admission.Data.TicketPageData['qrSvg'];
+    doorCode: Konventix.Admission.Data.TicketPageData['doorCode'];
+    seat: Konventix.Admission.Data.TicketPageData['seat'];
+    registrationId: Konventix.Admission.Data.TicketPageData['registrationId'];
+    assign: Konventix.Admission.Data.TicketPageData['assign'];
     slots: {
         module: string;
         component: string;
         props: Record<string, unknown>;
     }[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 const assignRow = computed(() => props.assign?.admissions[0] ?? null);
 const assignError = computed(

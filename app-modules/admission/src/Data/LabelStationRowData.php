@@ -83,4 +83,35 @@ final class LabelStationRowData extends Data
             warning: $station->stallReasonAt($now, $openJobs),
         );
     }
+
+    /**
+     * The tab's rows: each station with its door, creator and lane named and
+     * its job figures, all looked up once by the caller.
+     *
+     * @param  iterable<LabelStation>  $stations
+     * @param  array<string, string>|\ArrayAccess<string, string>  $doorNames  by checkpoint id
+     * @param  array<string, string|null>  $creators  by user id
+     * @param  array<string, string>|\ArrayAccess<string, string>  $laneNames  by lane id
+     * @param  array<string, array{open: int, failed: int, lastFailure: ?string}>  $stats  by station id
+     * @return list<self>
+     */
+    public static function ofStations(iterable $stations, array|\ArrayAccess $doorNames, array $creators, array|\ArrayAccess $laneNames, array $stats, CarbonInterface $now): array
+    {
+        $rows = [];
+
+        foreach ($stations as $station) {
+            $rows[] = self::ofStation(
+                $station,
+                $station->checkpoint_id === null ? null : ($doorNames[$station->checkpoint_id] ?? null),
+                $station->created_by_user_id === null ? null : ($creators[$station->created_by_user_id] ?? null),
+                $now,
+                $stats[$station->id]['open'],
+                $stats[$station->id]['failed'],
+                $stats[$station->id]['lastFailure'],
+                $station->lane_id === null ? null : ($laneNames[$station->lane_id] ?? null),
+            );
+        }
+
+        return $rows;
+    }
 }
