@@ -2762,6 +2762,15 @@ class CommerceServiceProvider extends ModuleServiceProvider
             new McpToolSpec('get_bookkeeping_settings', 'commerce', 'api.v1.bookkeeping.settings.show', 'Show the bookkeeping export settings'),
         );
 
+        $tools->exempt('api.v1.orders.book-payment', 'Marks an order paid and counts its gross against the token\'s money limit: API only, a model books no money.');
+        $tools->exempt('api.v1.orders.cancel-unpaid', 'Gives up an order and voids its invoice: API only.');
+        $tools->exempt('api.v1.orders.return-stock', 'Puts a cancelled order\'s stock back: API only, order writes are not tools.');
+        $tools->exempt('api.v1.orders.remind', 'Mails the payer: API only, a model sends no mail to a person.');
+        $tools->exempt('api.v1.orders.extend-deadline', 'Moves what a payer owes by when: API only, order writes are not tools.');
+        $tools->exempt('api.v1.orders.billing-address', 'Completes the billing party and may issue an invoice: API only.');
+        $tools->exempt('api.v1.commerce-settings.update', 'Settings writes are API only.');
+        $tools->exempt('api.v1.waiting-room-settings.update', 'Settings writes are API only.');
+        $tools->exempt('api.v1.bookkeeping.settings.update', 'Settings writes are API only.');
         $tools->exempt('api.v1.coupons.redemptions.give-back', 'Gives a spent coupon use back: it changes what a buyer may claim, API only.');
         $tools->exempt('api.v1.invoices.document', 'A PDF of the archive that names the buyer: a download, no use for a model.');
         $tools->exempt('api.v1.credit-notes.document', 'A PDF of the archive that names the buyer: a download, no use for a model.');

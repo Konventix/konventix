@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Actions;
 use BackedEnum;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleOperator;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\BookkeepingSettings;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -37,9 +38,13 @@ final class SaveBookkeepingSettings implements AuthorizesRows, AuthorizingAction
      */
     public function handle(string $operatorId, array $attributes): BookkeepingSettings
     {
-        return BookkeepingSettings::query()->updateOrCreate(
+        $settings = BookkeepingSettings::query()->updateOrCreate(
             ['operator_id' => $operatorId],
             $attributes,
         );
+        // Account numbers of the chart of accounts only, no bank detail: the entry says that the settings changed.
+        CommerceActionRecorded::dispatch('commerce.bookkeeping.settings-saved', $operatorId, null);
+
+        return $settings;
     }
 }

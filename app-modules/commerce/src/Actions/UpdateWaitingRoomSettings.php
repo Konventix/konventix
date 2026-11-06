@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\WaitingRoomSettingsData;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\WaitingRoomSettings;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -48,6 +49,10 @@ final class UpdateWaitingRoomSettings implements AuthorizesRows, AuthorizingActi
                 'admission_ttl_minutes' => $data->admissionTtlMinutes,
             ]);
             $settings->save();
+            CommerceActionRecorded::dispatch('commerce.waiting-room.settings-saved', (string) $brand->getKey(), (string) $brand->getKey(), [
+                'admit_per_interval' => $settings->admit_per_interval,
+                'admission_ttl_minutes' => $settings->admission_ttl_minutes,
+            ]);
 
             return $settings;
         });

@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Konventix\Commerce\Actions\SaveBookkeepingSettings;
 use Konventix\Commerce\Bookkeeping\CollectDocumentJournal;
 use Konventix\Commerce\Bookkeeping\DatevBuchungsstapelWriter;
 use Konventix\Commerce\Bookkeeping\JournalCsvWriter;
@@ -36,6 +37,19 @@ final class BookkeepingApiController
     public function settings(ActionDispatcher $dispatcher, OperatorContext $operator): JsonResponse
     {
         return response()->json(['data' => CommerceBookkeepingSettingsData::ofModel($this->settingsOf($dispatcher, $operator))->toArray()]);
+    }
+
+    #[Endpoint(summary: 'Replace the operator\'s bookkeeping export settings', errors: ['validation_failed'], request: CommerceBookkeepingSettingsData::class)]
+    #[Returns(data: CommerceBookkeepingSettingsData::class)]
+    public function update(Request $request, ActionDispatcher $dispatcher, OperatorContext $operator): JsonResponse
+    {
+        // The Query alone is the capability check: 403 before validation.
+        $dispatcher->query(BookkeepingSettingsQuery::class, (string) $operator->id());
+        $data = CommerceBookkeepingSettingsData::validateAndCreate($request->all());
+
+        $dispatcher->dispatch(SaveBookkeepingSettings::class, (string) $operator->id(), $data->toAttributes());
+
+        return $this->settings($dispatcher, $operator);
     }
 
     #[Endpoint(summary: 'Download the DATEV Buchungsstapel of a month', errors: ['validation_failed'], query: ['year' => 'int!', 'month' => 'int!'], file: 'text/csv')]

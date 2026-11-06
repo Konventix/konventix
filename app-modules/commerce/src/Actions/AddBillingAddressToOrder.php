@@ -14,6 +14,7 @@ use Konventix\Commerce\Data\PaymentSnapshotData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentStatus;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Invoice;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
@@ -147,6 +148,8 @@ final class AddBillingAddressToOrder implements AuthorizesRows, AuthorizingActio
             if ($locked->status !== OrderStatus::Paid) {
                 $this->issueInvoiceAtPlacement->handle($locked);
             }
+
+            CommerceActionRecorded::dispatch('commerce.order.billing-address-added', (string) $locked->getKey(), (string) $locked->brand_id, ['status' => $locked->status->value]);
 
             return $locked->fresh();
         });

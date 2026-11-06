@@ -6,6 +6,8 @@ namespace Konventix\Commerce\Http\Controllers\Api;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Konventix\Commerce\Actions\UpdateCommerceBrandSettings;
+use Konventix\Commerce\Actions\UpdateWaitingRoomSettings;
 use Konventix\Commerce\Data\CommerceBrandSettingsData;
 use Konventix\Commerce\Data\CommerceEventStatsData;
 use Konventix\Commerce\Data\CommerceSettlementAccountData;
@@ -68,6 +70,28 @@ final class CommerceSettingsApiController
         return response()->json(['data' => WaitingRoomSettingsData::ofRow($row)->toArray()]);
     }
 
+    /** The repayment window is required; the preferred payment method only changes when sent (null clears it). */
+    #[Endpoint(summary: 'Change the brand\'s Commerce settings', errors: ['validation_failed'], request: CommerceBrandSettingsData::class)]
+    #[Returns(data: CommerceBrandSettingsData::class)]
+    public function updateBrandSettings(Request $request, ActionDispatcher $dispatcher): JsonResponse
+    {
+        // The Query carries the capability: 403 before validation.
+        $dispatcher->query(CommerceBrandSettingsQuery::class, [$this->brandId($request)]);
+        $dispatcher->dispatch(UpdateCommerceBrandSettings::class, $this->brand($request), CommerceBrandSettingsData::validateAndCreate($request->all()));
+
+        return $this->brandSettings($request, $dispatcher);
+    }
+
+    #[Endpoint(summary: 'Change the brand\'s waiting-room settings', errors: ['validation_failed'], request: WaitingRoomSettingsData::class)]
+    #[Returns(data: WaitingRoomSettingsData::class)]
+    public function updateWaitingRoom(Request $request, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $dispatcher->query(WaitingRoomSettingsQuery::class, [$this->brandId($request)]);
+        $dispatcher->dispatch(UpdateWaitingRoomSettings::class, $this->brand($request), WaitingRoomSettingsData::validateAndCreate($request->all()));
+
+        return $this->waitingRoom($request, $dispatcher);
+    }
+
     /** Per currency, never added across currencies; an event of another brand reads as no orders. */
     #[Endpoint(summary: 'The money numbers of an event: paid and refunded, still owed, reversed')]
     #[Returns(data: CommerceEventStatsData::class)]
@@ -83,11 +107,16 @@ final class CommerceSettingsApiController
         )->toArray()]);
     }
 
-    private function brandId(Request $request): string
+    private function brand(Request $request): Brand
     {
         /** @var Brand $brand */
         $brand = $request->attributes->get('brand');
 
-        return (string) $brand->getKey();
+        return $brand;
+    }
+
+    private function brandId(Request $request): string
+    {
+        return (string) $this->brand($request)->getKey();
     }
 }

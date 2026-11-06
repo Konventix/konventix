@@ -7,6 +7,7 @@ use Konventix\Commerce\Http\Controllers\Api\BookkeepingApiController;
 use Konventix\Commerce\Http\Controllers\Api\CommerceSettingsApiController;
 use Konventix\Commerce\Http\Controllers\Api\CouponApiController;
 use Konventix\Commerce\Http\Controllers\Api\DocumentApiController;
+use Konventix\Commerce\Http\Controllers\Api\OrderActionApiController;
 use Konventix\Commerce\Http\Controllers\Api\OrderApiController;
 use Konventix\Commerce\Http\Controllers\Api\OrderImportController;
 use Konventix\Commerce\Http\Controllers\Api\ProductApiController;
@@ -57,6 +58,14 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::get('orders', [OrderApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.orders.index');
     Route::get('orders/overdue-bank-transfers', [OrderApiController::class, 'overdue'])->defaults('personalData', true)->name('api.v1.orders.overdue');
     Route::get('orders/{order}', [OrderApiController::class, 'show'])->where('order', '[^/:]+')->defaults('personalData', true)->name('api.v1.orders.show');
+    // The writes on an order: a colon on the resource (D-V1-01). API only; only
+    // `extend-deadline` runs dry (booking announces, a reminder mails, an address may issue an invoice).
+    Route::post('orders/{order}:book-payment', [OrderActionApiController::class, 'bookPayment'])->where('order', '[^/:]+')->name('api.v1.orders.book-payment');
+    Route::post('orders/{order}:cancel-unpaid', [OrderActionApiController::class, 'cancelUnpaid'])->where('order', '[^/:]+')->name('api.v1.orders.cancel-unpaid');
+    Route::post('orders/{order}:return-stock', [OrderActionApiController::class, 'returnStock'])->where('order', '[^/:]+')->name('api.v1.orders.return-stock');
+    Route::post('orders/{order}:remind', [OrderActionApiController::class, 'remind'])->where('order', '[^/:]+')->name('api.v1.orders.remind');
+    Route::post('orders/{order}:extend-deadline', [OrderActionApiController::class, 'extendDeadline'])->where('order', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.orders.extend-deadline');
+    Route::put('orders/{order}/billing-address', [OrderActionApiController::class, 'addBillingAddress'])->name('api.v1.orders.billing-address');
     // The archived PDFs name the buyer. API only.
     Route::get('invoices/{invoice}/document', [DocumentApiController::class, 'invoice'])->defaults('personalData', true)->name('api.v1.invoices.document');
     Route::get('credit-notes/{creditNote}/document', [DocumentApiController::class, 'creditNote'])->defaults('personalData', true)->name('api.v1.credit-notes.document');
@@ -64,7 +73,9 @@ Route::prefix('brands/{brand}')->group(function (): void {
     // #744: settings and figures. The settlement accounts are read only and carry no bank detail or key.
     Route::get('settlement-accounts', [CommerceSettingsApiController::class, 'settlementAccounts'])->name('api.v1.settlement-accounts.index');
     Route::get('commerce-settings', [CommerceSettingsApiController::class, 'brandSettings'])->name('api.v1.commerce-settings.show');
+    Route::put('commerce-settings', [CommerceSettingsApiController::class, 'updateBrandSettings'])->name('api.v1.commerce-settings.update');
     Route::get('waiting-room-settings', [CommerceSettingsApiController::class, 'waitingRoom'])->name('api.v1.waiting-room-settings.show');
+    Route::put('waiting-room-settings', [CommerceSettingsApiController::class, 'updateWaitingRoom'])->name('api.v1.waiting-room-settings.update');
     Route::get('events/{event}/commerce-stats', [CommerceSettingsApiController::class, 'eventStats'])->name('api.v1.events.commerce-stats');
 });
 
@@ -72,5 +83,6 @@ Route::prefix('brands/{brand}')->group(function (): void {
 // the export spans every brand. The downloads are the whole operator's financial
 // export and name every buyer.
 Route::get('bookkeeping/settings', [BookkeepingApiController::class, 'settings'])->name('api.v1.bookkeeping.settings.show');
+Route::put('bookkeeping/settings', [BookkeepingApiController::class, 'update'])->name('api.v1.bookkeeping.settings.update');
 Route::get('bookkeeping/datev', [BookkeepingApiController::class, 'datev'])->defaults('personalData', true)->name('api.v1.bookkeeping.datev');
 Route::get('bookkeeping/journal', [BookkeepingApiController::class, 'journal'])->defaults('personalData', true)->name('api.v1.bookkeeping.journal');

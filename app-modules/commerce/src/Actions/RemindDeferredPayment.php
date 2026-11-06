@@ -113,11 +113,8 @@ final class RemindDeferredPayment implements AuthorizesRows, AuthorizingAction
                 'due_on' => $locked->settlement_due_on?->toDateString(),
                 'day' => now($zone)->toDateString(),
             ],
-            actorUserId: match (true) {
-                $actor === null, $actor->type === ActorType::System => null,
-                $actor->type === ActorType::User => $actor->id,
-                default => $actor->onBehalfOfUserId(),
-            },
+            // Only a person is the audit's user; a token is named by the ambient actor (ADR-0073).
+            actorUserId: $actor?->type === ActorType::User ? $actor->id : null,
         );
 
         $order->setRawAttributes($locked->getAttributes());

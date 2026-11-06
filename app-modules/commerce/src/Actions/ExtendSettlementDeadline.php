@@ -19,6 +19,7 @@ use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use RuntimeException;
 use Throwable;
 
@@ -30,7 +31,7 @@ use Throwable;
  * old and the new day. The deadline is shown, never enforced (ADR-0071), so
  * this only changes what is shown and when the order counts as overdue.
  */
-final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingAction
+final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -93,11 +94,8 @@ final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingActio
             subjectId: (string) $locked->getKey(),
             brandId: (string) $locked->brand_id,
             context: ['from' => $from, 'to' => $dueOn],
-            actorUserId: match (true) {
-                $actor === null, $actor->type === ActorType::System => null,
-                $actor->type === ActorType::User => $actor->id,
-                default => $actor->onBehalfOfUserId(),
-            },
+            // Only a person is the audit's user; a token is named by the ambient actor (ADR-0073).
+            actorUserId: $actor?->type === ActorType::User ? $actor->id : null,
         );
 
         $order->setRawAttributes($locked->getAttributes());

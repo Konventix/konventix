@@ -20,7 +20,6 @@ use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use Konventix\Platform\Authorization\MovesMoney;
 use RuntimeException;
 
 /**
@@ -50,8 +49,15 @@ use RuntimeException;
  * reserved uses.
  *
  * The cart is locked before the order, as checkout takes them (#233).
+ *
+ * **Not `MovesMoney` (#744, operator decision 2026-11-06).** Only an order with
+ * no succeeded payment and no hosted checkout reaches the cancellation, no
+ * provider is called and nothing is refunded; the cancellation credit note
+ * voids the unpaid Rechnung (a document, `creditNoteForCancelled`), it pays
+ * nothing back. It does write off the receivable the order was, which is why it
+ * stays under the booking capability.
  */
-final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction, MovesMoney
+final class CancelUnpaidOrder implements AuthorizesRows, AuthorizingAction
 {
     use CancelsAnUnpaidOrder;
     use ChecksConsoleBrand;
