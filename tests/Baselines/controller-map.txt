@@ -1,6 +1,6 @@
 app-modules/admission/src/Http/Controllers/Admin/AttendeeListController.php	1
 app-modules/admission/src/Http/Controllers/Admin/CheckInLogController.php	1
-app-modules/admission/src/Http/Controllers/Admin/CheckpointController.php	3
+app-modules/admission/src/Http/Controllers/Admin/CheckpointController.php	1
 app-modules/admission/src/Http/Controllers/Admin/EntranceDeviceController.php	3
 app-modules/admission/src/Http/Controllers/Admin/LabelStationController.php	3
 app-modules/admission/src/Http/Controllers/Admin/TicketDetailController.php	1
