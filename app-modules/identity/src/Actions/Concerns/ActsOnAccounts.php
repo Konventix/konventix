@@ -67,9 +67,10 @@ trait ActsOnAccounts
     }
 
     /**
-     * Whether an API token may change the sign-in address of `$user` (#742).
-     * A new address plus "verified" is the first step of taking an account
-     * over (a password reset goes to it), so a token may only do it to an
+     * Whether an API token may change the sign-in address of, lock or unlock
+     * `$user` (#742). A new address plus "verified" is the first step of taking
+     * an account over (a password reset goes to it), and a lock takes a person
+     * out of the whole instance, so a token may only do either to an
      * account whose every capability, over every role it holds on any team,
      * the token holds itself - the rule of `GuardsRoleWrites::guardRoleHeld`
      * (#734) turned around: a token that manages users but is weaker than an
@@ -78,7 +79,7 @@ trait ActsOnAccounts
      * console is not constrained (the console never was); the console's own
      * check is the capability and the row rule.
      */
-    private function tokenMayChangeAddressOf(Actor $actor, User $user): bool
+    private function tokenMayActOnAccount(Actor $actor, User $user): bool
     {
         if ($actor->type !== ActorType::ApiToken) {
             return true;

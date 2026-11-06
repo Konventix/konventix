@@ -294,3 +294,30 @@ it('does not store a mapping on a dry run', function (): void {
 
     expect(ConsoleOidcRoleMapping::query()->count())->toBe(0)->and(identityApiAudited('identity.console-sso.%'))->toBe([]);
 });
+
+it('lets a token lock and unlock only an account whose capabilities it holds itself', function (): void {
+    ['secret' => $secret, 'brand' => $brand, 'operator' => $operator] = identityApiWorld();
+    $admin = identityApiMember($brand);
+    identityApiGiveRole($admin, $operator, ['platform.manage-roles', 'platform.manage-api-tokens']);
+    $equal = identityApiMember($brand);
+    identityApiGiveRole($equal, $operator, ['identity.view-users'], 'Equal');
+    $lockedAdmin = identityApiMember($brand);
+    identityApiGiveRole($lockedAdmin, $operator, ['platform.manage-api-tokens'], 'Other');
+    $lockedAdmin->forceFill(['state' => AccountState::Locked])->save();
+
+    $this->postJson(apiUrl("users/{$admin->getKey()}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
+    $this->postJson(apiUrl("users/{$lockedAdmin->getKey()}/unlock"), [], apiHeaders($secret))->assertForbidden();
+    expect($admin->refresh()->state)->toBe(AccountState::Active)->and($lockedAdmin->refresh()->state)->toBe(AccountState::Locked);
+
+    $this->postJson(apiUrl("users/{$equal->getKey()}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'locked');
+    $this->postJson(apiUrl("users/{$equal->getKey()}/unlock"), [], apiHeaders($secret))->assertOk()->assertJsonPath('data.state', 'active');
+});
+
+it('does not let a token lock a merged or anonymized account', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = identityApiWorld();
+    $closed = identityApiMember($brand);
+    $closed->forceFill(['state' => AccountState::Merged])->save();
+
+    $this->postJson(apiUrl("users/{$closed->getKey()}/lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
+    expect($closed->refresh()->state)->toBe(AccountState::Merged);
+});

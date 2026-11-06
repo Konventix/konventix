@@ -35,7 +35,11 @@ final class LockUserAccount implements AuthorizesRows, AuthorizingAction, DryRun
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        return $this->mayActOnAccounts($actor, $arguments);
+        $user = $arguments[0] ?? null;
+
+        return $this->mayActOnAccounts($actor, $arguments)
+            && $user instanceof User
+            && $this->tokenMayActOnAccount($actor, $user);
     }
 
     public function handle(User $user, string $reasonCode): User

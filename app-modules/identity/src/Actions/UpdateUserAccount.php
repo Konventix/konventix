@@ -28,7 +28,7 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * address (built on the brand's host, `AuthMailer`), unless the operator marks
  * the address verified, in which case `email_verified_at` is set and nothing
  * is sent. An API token (#742) changes an address only on an account whose
- * capabilities it holds itself (`ActsOnAccounts::tokenMayChangeAddressOf`).
+ * capabilities it holds itself (`ActsOnAccounts::tokenMayActOnAccount`).
  * The link goes out after the commit: the Messaging read model has
  * the new address by then. Any change of `email` also clears the
  * "undeliverable" mark (`User`'s saving hook).
@@ -48,7 +48,7 @@ final class UpdateUserAccount implements AuthorizesRows, AuthorizingAction, DryR
 
         return $this->mayActOnAccounts($actor, $arguments)
             && $user instanceof User
-            && $this->tokenMayChangeAddressOf($actor, $user);
+            && $this->tokenMayActOnAccount($actor, $user);
     }
 
     public function handle(User $user, AdminUpdateUserData $data): User
