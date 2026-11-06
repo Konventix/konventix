@@ -1,4 +1,4 @@
-app-modules/admission/resources/js/pages/admin/entrance/CheckIn.vue	521
+app-modules/admission/resources/js/pages/admin/entrance/CheckIn.vue	470
 app-modules/admission/resources/js/pages/admin/entrance/Checkpoints.vue	403
 app-modules/admission/resources/js/pages/admin/entrance/Devices.vue	502
 app-modules/admission/resources/js/pages/admin/entrance/LabelStations.vue	372

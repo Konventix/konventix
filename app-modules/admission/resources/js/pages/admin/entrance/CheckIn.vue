@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Camera } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import {
     computed,
@@ -13,7 +12,6 @@ import {
 import EntranceCheckInController from '@/actions/Konventix/Admission/Http/Controllers/Admin/EntranceCheckInController';
 import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
-import { Button } from '@/components/ui/button';
 import {
     Dialog,
     DialogContent,
@@ -21,14 +19,11 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useDataTable } from '@/composables/useDataTable';
 import type { DataTableFilters } from '@/composables/useDataTable';
 import type { Paginated } from '@/composables/useDataTable';
 import type { Scanner } from '@/entrance/lib/camera';
 import type * as CameraNs from '@/entrance/lib/camera';
-import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
 import {
@@ -39,6 +34,8 @@ import type {
     AttendeeListRow,
     AttendeeRow,
 } from '../../../components/attendees/columns';
+import CheckInDeskSlots from '../../../components/entrance/CheckInDeskSlots.vue';
+import CheckInScanForm from '../../../components/entrance/CheckInScanForm.vue';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 import { resolveScan } from '../../../components/entrance/resolveScan';
 
@@ -376,38 +373,13 @@ const pagination = computed(() => ({
                 }}
             </p>
 
-            <form
-                class="flex flex-wrap items-end gap-3"
-                data-test="scan-form"
-                @submit.prevent="handleCode(scanValue)"
-            >
-                <div class="grid min-w-0 grow basis-64 gap-2">
-                    <Label :for="SCAN_FIELD">{{ $t('Scan a ticket') }}</Label>
-                    <Input
-                        :id="SCAN_FIELD"
-                        v-model="scanValue"
-                        autofocus
-                        autocomplete="off"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        :placeholder="
-                            $t('Scan the QR code, or type a ticket reference')
-                        "
-                    />
-                </div>
-                <Button type="submit" :disabled="resolving">
-                    {{ $t('Look up') }}
-                </Button>
-                <Button
-                    type="button"
-                    variant="outline"
-                    data-test="open-camera"
-                    @click="cameraOpen = true"
-                >
-                    <Camera class="size-4" />
-                    {{ $t('Camera') }}
-                </Button>
-            </form>
+            <CheckInScanForm
+                v-model="scanValue"
+                :field-id="SCAN_FIELD"
+                :resolving="resolving"
+                @submit="handleCode(scanValue)"
+                @open-camera="cameraOpen = true"
+            />
 
             <p
                 v-if="notice !== null"
@@ -418,30 +390,7 @@ const pagination = computed(() => ({
                 {{ notice }}
             </p>
 
-            <template
-                v-for="slot in slots"
-                :key="`${slot.module}-${slot.component}`"
-            >
-                <component
-                    :is="resolveRegisteredComponent(slot.component)"
-                    v-if="resolveRegisteredComponent(slot.component)"
-                    v-bind="slot.props"
-                    :subject-ids="
-                        selectedGuest === null
-                            ? []
-                            : [selectedGuest.admissionId]
-                    "
-                    :subject-names="
-                        selectedGuest === null
-                            ? {}
-                            : {
-                                  [selectedGuest.admissionId]:
-                                      selectedGuest.name,
-                              }
-                    "
-                    :heading="$t('Seat of the guest')"
-                />
-            </template>
+            <CheckInDeskSlots :slots="slots" :selected-guest="selectedGuest" />
 
             <DataTableToolbar
                 :search="filters.search ?? ''"
