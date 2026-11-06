@@ -15,14 +15,10 @@ use Konventix\Community\Actions\UnlockRoom;
 use Konventix\Community\Actions\UnmuteParticipant;
 use Konventix\Community\Data\MuteData;
 use Konventix\Community\Models\Room;
-use Konventix\Community\Providers\CommunityServiceProvider;
 use Konventix\Community\Queries\ModerationMessagesQuery;
 use Konventix\Community\Queries\ModerationRoomQuery;
 use Konventix\Community\Rooms\ModerationDesk;
 use Konventix\Platform\Authorization\ActionDispatcher;
-use Konventix\Platform\Modules\ModuleGate;
-use Konventix\Platform\Modules\ModuleInactiveInConsole;
-use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 
@@ -43,10 +39,9 @@ use Konventix\Platform\Operators\SelectionClass;
  * **The admin host resolves no brand** (ADR-0029), so the module gate
  * cannot be route middleware and every read escapes `BrandScope`. The brand
  * is the room's own: `community_rooms` is unique on the subject, so an
- * event id names at most one room, and `ModuleGate::isActiveForBrand()`
- * with that room's brand is what makes a brand with `community` off find no
- * desk (ADR-0003) — `AgendaAdminController`'s division. The room's brand
- * must also belong to this admin host's operator (`ensureReachable()`).
+ * event id names at most one room, and `ModerationRoomQuery` holds the reach
+ * check with that room's brand (#737, the token API shares it): inside the
+ * console scope, and `community` on for it (ADR-0003).
  *
  * **The console never creates a room.** It knows the event only by the id
  * in its URL — Community keeps no event read model — so it has no brand to
@@ -63,10 +58,6 @@ final class ModerationController
     public function show(string $event, ActionDispatcher $dispatcher, ModerationDesk $desk): Response
     {
         $room = $this->find($dispatcher, $event);
-
-        if ($room !== null) {
-            $this->ensureReachable($room);
-        }
 
         return Inertia::render('admin/community/Shoutbox', [
             'desk' => $desk->for($event, $room),
@@ -144,7 +135,9 @@ final class ModerationController
     /**
      * Through the Query first, so an admin without `ModerateCommunity` is
      * told 403 before anything is looked up — the order the gate checks
-     * at the top of every method gave before 0.21.0.
+     * at the top of every method gave before 0.21.0. The Query also holds the
+     * reach check (#737): a room outside the console scope is a 404, one whose
+     * brand has `community` off the "module not enabled" page.
      */
     private function find(ActionDispatcher $dispatcher, string $event): ?Room
     {
@@ -152,44 +145,12 @@ final class ModerationController
     }
 
     /**
-     * The room a write acts on, or a 404 — for an event with no room yet,
-     * for one on another operator's brand, and for one whose brand has
-     * `community` switched off.
+     * The room a write acts on, or a 404 — for an event with no room yet (the
+     * Query answers the other two refusals itself).
      */
     private function room(ActionDispatcher $dispatcher, string $event): Room
     {
-        $room = $this->find($dispatcher, $event) ?? abort(404);
-
-        $this->ensureReachable($room);
-
-        return $room;
-    }
-
-    /**
-     * Two things the room lookup cannot say by itself, because it finds the
-     * room by event id across every brand of the installation:
-     *
-     * 1. **the room's brand is one this console user may see**
-     *    (`ConsoleScope`, #163: every brand of the admin host's operator for
-     *    an operator user, the brands they hold a role on for a brand user)
-     *    — without this a moderator of operator Y, or of one brand, who knew
-     *    another brand's event id could read its queue and act on its wall;
-     * 2. `community` is active for that brand (ADR-0003) — the admin host
-     *    resolves no brand for the route middleware to gate on.
-     *
-     * Both answer 404: a wall this desk may not see is a wall it does not
-     * know about.
-     */
-    private function ensureReachable(Room $room): void
-    {
-        abort_unless(app(ConsoleScope::class)->allows($room->brand_id), 404);
-
-        // In scope, but Community is off for the brand: the console's
-        // "module not enabled" page, still a 404 (#420).
-        throw_unless(
-            app(ModuleGate::class)->isActiveForBrand(CommunityServiceProvider::moduleName(), $room->brand_id),
-            new ModuleInactiveInConsole(CommunityServiceProvider::moduleName()),
-        );
+        return $this->find($dispatcher, $event) ?? abort(404);
     }
 
     private function moderatorId(Request $request): string

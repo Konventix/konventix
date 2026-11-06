@@ -24,7 +24,7 @@ trait AuthorizesRoomModeration
 {
     public static function capability(): BackedEnum
     {
-        return Capability::Authenticated;
+        return Capability::AuthenticatedOrToken;
     }
 
     private function moderates(Actor $actor, mixed $subject, ?string $actingUserId): bool
@@ -44,6 +44,13 @@ trait AuthorizesRoomModeration
         }
 
         if ($actingUserId !== null && $actingUserId !== $actor->id) {
+            return false;
+        }
+
+        // An API token is its own actor and has no user id (#737): it acts
+        // with null, and the audit entry names it. It may not claim to be a
+        // person.
+        if ($actor->type === ActorType::ApiToken && $actingUserId !== null) {
             return false;
         }
 

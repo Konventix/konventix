@@ -82,6 +82,8 @@ use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Hub\HubCard;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -621,5 +623,28 @@ class CommunityServiceProvider extends ModuleServiceProvider
     protected function registerGdprExporters(): void
     {
         $this->app->make(GdprHandlerRegistry::class)->register($this->app->make(CommunityGdprHandler::class));
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the three moderation reads as tools (#737). Every
+     * write is API-only by the operator's decision: they silence people and
+     * remove their words, so a model does not get them.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('get_shoutbox_desk', 'community', 'api.v1.community.shoutbox.show', 'Show an event\'s shoutbox desk: lock, mutes and latest lines', personalData: true),
+            new McpToolSpec('get_room_lines', 'community', 'api.v1.community.rooms.lines', 'Read a competition or match room\'s lines', personalData: true),
+            new McpToolSpec('list_hidden_profiles', 'community', 'api.v1.community.profiles.hidden', 'List the profiles blocked on a brand', personalData: true),
+        );
+
+        $why = 'Moderation write: API-only by operator decision, a model does not silence people or remove their words.';
+
+        foreach ([
+            'shoutbox.lock', 'shoutbox.unlock', 'shoutbox.messages.remove', 'shoutbox.mutes.store', 'shoutbox.mutes.destroy',
+            'rooms.lock', 'rooms.unlock', 'rooms.remove', 'rooms.mute', 'profiles.unhide',
+        ] as $route) {
+            $tools->exempt('api.v1.community.'.$route, $why);
+        }
     }
 }

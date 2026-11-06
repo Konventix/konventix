@@ -15,7 +15,7 @@ final readonly class ProfileUnhidden implements AuditableEvent
     public function __construct(
         public string $userId,
         public string $brandId,
-        public string $unhiddenByUserId,
+        public ?string $unhiddenByUserId,
         public string $unhiddenAt,
     ) {}
 

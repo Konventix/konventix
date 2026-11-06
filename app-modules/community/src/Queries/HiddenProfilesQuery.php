@@ -33,6 +33,12 @@ final class HiddenProfilesQuery implements Query
     public function for(Actor $actor, mixed ...$arguments): Builder
     {
         $reach = app(ModerationReach::class)->brandIds() ?? [];
+
+        // The token API narrows to the brand of its path (#737).
+        if (is_string($arguments[0] ?? null)) {
+            $reach = array_values(array_intersect($reach, [$arguments[0]]));
+        }
+
         $profiles = fn (string $column) => CommunityProfile::query()
             ->select($column)
             ->whereColumn('community_profiles.id', 'community_members.user_id');

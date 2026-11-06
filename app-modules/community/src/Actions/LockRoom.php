@@ -8,10 +8,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
+use Konventix\Community\Events\CommunityActionRecorded;
 use Konventix\Community\Models\Room;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Shuts the wall without shutting the room (spec §6, D-COM-08; ADR-0015).
@@ -46,7 +49,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `AuthorizesRoomModeration` — which the dispatcher applies before
  * `handle()` runs (D-COM-04, spec 0.21.0 D2).
  */
-final class LockRoom implements AuthorizesRows, AuthorizingAction
+final class LockRoom implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesRoomModeration;
 
@@ -62,7 +65,7 @@ final class LockRoom implements AuthorizesRows, AuthorizingAction
      */
     public const int MAX_REASON_LENGTH = 255;
 
-    public function handle(Room $room, string $byUserId, ?string $reason = null): Room
+    public function handle(Room $room, ?string $byUserId, ?string $reason = null): Room
     {
         if ($room->locked_at !== null || $room->closed_at !== null) {
             return $room;
@@ -88,6 +91,11 @@ final class LockRoom implements AuthorizesRows, AuthorizingAction
                 'locked_by_user_id' => $byUserId,
                 'locked_reason' => $reason,
             ])->save();
+
+            AfterCommit::dispatch(new CommunityActionRecorded('community.room-locked', $room->id, $room->brand_id, [
+                'subject_type' => $room->subject_type->value,
+                'subject_id' => $room->subject_id,
+            ]));
 
             return $room;
         });

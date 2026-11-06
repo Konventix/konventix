@@ -56,6 +56,11 @@ final readonly class Actor
             return $this->type === ActorType::User;
         }
 
+        if ($name === Capability::AuthenticatedOrToken->value) {
+            // Every non-system actor is a user or a token.
+            return true;
+        }
+
         return $this->principal instanceof Authorizable && $this->principal->can($name);
     }
 

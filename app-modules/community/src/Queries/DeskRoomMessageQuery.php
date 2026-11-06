@@ -25,7 +25,7 @@ final class DeskRoomMessageQuery implements Query
 {
     public static function capability(): BackedEnum
     {
-        return Capability::Authenticated;
+        return Capability::AuthenticatedOrToken;
     }
 
     /**

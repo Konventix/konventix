@@ -8,11 +8,14 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
+use Konventix\Community\Events\CommunityActionRecorded;
 use Konventix\Community\Events\ShoutboxMessageRemoved;
 use Konventix\Community\Models\Message;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Removes one shoutbox line (spec §6, D-COM-08; ADR-0015).
@@ -43,7 +46,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * does **not** require admission, so nothing here reads
  * `community_event_presence`.
  */
-final class RemoveMessage implements AuthorizesRows, AuthorizingAction
+final class RemoveMessage implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesRoomModeration;
 
@@ -60,7 +63,7 @@ final class RemoveMessage implements AuthorizesRows, AuthorizingAction
      */
     public const int MAX_REASON_LENGTH = 255;
 
-    public function handle(Message $message, string $byUserId, string $reason): Message
+    public function handle(Message $message, ?string $byUserId, string $reason): Message
     {
         $reason = trim($reason);
 
@@ -100,6 +103,8 @@ final class RemoveMessage implements AuthorizesRows, AuthorizingAction
                 'deleted_by_user_id' => $byUserId,
                 'deleted_reason' => $reason,
             ])->save();
+
+            AfterCommit::dispatch(new CommunityActionRecorded('community.message-removed', $message->id, $message->brand_id, ['room_id' => $message->room_id]));
 
             return true;
         });
