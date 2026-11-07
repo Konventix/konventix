@@ -195,6 +195,55 @@ during `initdb`. Module tests live in the module's own `tests/` directory (test 
 area with `sail composer verify`; the full parallel suite is the pipeline's job. Never run two
 test processes at once: they share the database (`.ai/rules/tests.md`).
 
+## Browser tests
+
+`tests/Browser` drives a real Chromium through [Pest's browser plugin](https://pestphp.com/docs/browser-testing)
+(`pestphp/pest-plugin-browser`, Playwright underneath, #754). It holds a smoke test that opens every
+operator console screen and every public and account screen of both demo brands, and about a dozen
+short flows that click the way a person does: buy and pay, refund in the console, pick a seat,
+check a guest in at the console desk, change a role, register for an event, check in from "my
+tournaments", read and archive a notification, sign in and out, take a line out of the cart and put
+it back. The suite is not in `phpunit.xml`, so `composer test`, `composer verify` and the `test:php`
+shards never run it.
+
+**One-time setup** (the packages are dev dependencies, so `composer install` and `npm ci` bring
+them): `npx playwright install chromium`. On Linux or WSL the browser also needs system libraries:
+`sudo npx playwright install-deps chromium` (apt). The app's assets must be built, and the pages are
+server-rendered in production, so build the SSR bundle and start its process to test what a visitor
+gets:
+
+```bash
+npm run build:ssr
+php artisan inertia:start-ssr &     # optional locally; test:browser starts it in CI
+php artisan test --compact tests/Browser
+php artisan test --compact tests/Browser/CartTest.php   # one file
+php artisan test tests/Browser --headed                  # watch it (not with --parallel)
+```
+
+The plugin serves the application inside the test process and points Chromium at it, so a test
+shares its database transaction with the pages it opens: `actingAs()`, factories and
+`seedDemoDataOncePerFileForTest()` work as in any feature test. Brands are told apart by the Host
+header, so `tests/Browser/Helpers.php` opens pages under the seeded host
+(`browserUrl('/shop', 'sxlan.localhost')`; Chromium resolves `*.localhost` itself). Three traps:
+
+- The server answers only while the test is waiting on the page. A `sleep()` freezes it; use the
+  page's own waiting (`assertSee()` retries) and look at the database *after* the page has shown
+  the result.
+- Leave `browserOpen()` out of `beforeEach()`: the plugin connects after it. Build the page inside
+  the test (or in a helper the test calls).
+- The plugin's server process outlives the test run. Between runs, `pkill -f 'playwright run-server'`.
+
+**In CI** the `test:browser` job runs the suite on develop and main (a merge request presses it by
+hand). It is advisory for the first week (`allow_failure`, `.ai/rules/ci.md`). It installs Chromium
+itself, starts the SSR process like `test:php`, and runs one process.
+
+**Reading a failure.** The message names the page and what it expected. A failed assertion also
+writes a screenshot to `tests/Browser/Screenshots/<test name>.png`: in CI it is an artifact of the
+job (one week), locally it is in that directory. Look at it first: an empty page is a JavaScript or
+server error, the right page with the wrong text is an assertion that moved. The smoke test lists
+every page with problems at once, with the JavaScript errors, console errors and failed script or
+stylesheet loads it saw. The plugin records no traces or videos.
+
 ## Conventions
 
 - `declare(strict_types=1)` in every PHP file (Pint, `pint.json`).
