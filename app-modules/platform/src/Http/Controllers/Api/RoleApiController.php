@@ -119,12 +119,17 @@ final class RoleApiController
         return response()->json(['data' => $this->data($model->refresh(), $reader, $operators, is_array($memberIds) ? array_values(array_map('strval', $memberIds)) : null)->toArray()]);
     }
 
-    #[Endpoint(summary: 'Take a role away from a person', errors: ['not_found'], noContent: true)]
+    #[Endpoint(summary: 'Take a role away from a person; refused for a role holding a capability the caller does not hold, and for the last holder of Operator Admin', errors: ['not_found', 'validation_failed'], noContent: true)]
     public function revoke(string $role, string $user, ActionDispatcher $dispatcher): Response
     {
         $model = $this->find($dispatcher, $role);
 
-        $dispatcher->dispatch(RevokeRoleFromUser::class, $model, $user);
+        try {
+            $dispatcher->dispatch(RevokeRoleFromUser::class, $model, $user);
+        } catch (ValidationException $e) {
+            // The Action names the console form's field; an API client sent `userId`.
+            throw ValidationException::withMessages(['userId' => $e->errors()['user_id'] ?? Arr::flatten($e->errors())]);
+        }
 
         return response()->noContent();
     }

@@ -3,9 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Artisan;
+use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterLink;
+use Konventix\Platform\Models\Permission as PermissionModel;
+use Konventix\Platform\Models\Role;
 use Konventix\Platform\Models\StaticPage;
+use Spatie\Permission\PermissionRegistrar;
 
 it('reads the operator including the small-business flag', function (): void {
     [$operator, , $secret] = apiTokenFor(['platform.manage-operator']);
@@ -34,6 +38,24 @@ it('syncs the default roles of a brand', function (): void {
     $this->postJson(apiUrl('brands/sxlan/roles:sync'), [], apiHeaders($secret))
         ->assertOk()
         ->assertJsonFragment(['defaultKey' => 'platform.brand-admin']);
+});
+
+it('refuses the role sync to a token that holds role rights only inside one brand: it runs across every brand and the operator (D-V1-09)', function (): void {
+    [$operator] = apiTokenFor(['platform.manage-roles']);
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'sxlan']);
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($brand->getKey());
+    PermissionModel::query()->firstOrCreate(['name' => 'platform.manage-roles', 'guard_name' => 'web']);
+    $role = Role::query()->create(['name' => 'Brand roles', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
+    $role->givePermissionTo('platform.manage-roles');
+    $secret = ApiToken::newSecret();
+    ApiToken::factory()->withSecret($secret)->create(['operator_id' => $operator->getKey()])->assignRole($role);
+    $registrar->setPermissionsTeamId(null);
+    Artisan::shouldReceive('call')->never();
+
+    $response = $this->postJson(apiUrl('brands/sxlan/roles:sync'), [], apiHeaders($secret));
+
+    expect($response->status())->toBeIn([403, 404]);
 });
 
 it('runs an allowlisted backfill and refuses anything else', function (): void {

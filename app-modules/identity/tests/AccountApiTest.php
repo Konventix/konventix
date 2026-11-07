@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\ConsoleOidcRoleMapping;
 use Konventix\Identity\Models\User;
+use Konventix\Messaging\Jobs\SendQueuedMessage;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
 use Konventix\Platform\Models\Permission as PermissionModel;
@@ -274,16 +276,26 @@ it('reads and replaces the console sign-in mapping, mapping only roles the token
     expect(DB::table('audit_log_entries')->where('action', 'identity.console-sso.mappings-saved')->value('actor_type'))->toBe('api_token');
 });
 
-it('keeps a mapping that already exists and lets it be removed, whatever the role holds', function (): void {
+it('keeps a mapping that already exists, lets one for a held role be removed, and refuses removing one for a role it does not hold (R1)', function (): void {
     ['secret' => $secret, 'brand' => $brand, 'operator' => $operator] = identityApiWorld();
     $holder = identityApiMember($brand);
+    $held = identityApiGiveRole($holder, $operator, ['identity.view-users', 'platform.manage-roles'], 'Held');
     $stronger = identityApiGiveRole($holder, $operator, ['platform.manage-api-tokens'], 'Stronger');
     ConsoleOidcRoleMapping::query()->create(['group' => 'admins', 'role_id' => $stronger->getKey(), 'brand_id' => null]);
+    ConsoleOidcRoleMapping::query()->create(['group' => 'staff', 'role_id' => $held->getKey(), 'brand_id' => null]);
 
+    // Kept as it is: fine. Removing the line for the stronger role: refused, in a dry run too.
+    $this->putJson(apiUrl('console-sso/mappings'), ['mappings' => [['group' => 'admins', 'roleId' => $stronger->getKey()], ['group' => 'staff', 'roleId' => $held->getKey()]]], apiHeaders($secret))->assertOk();
+    foreach (['', '?dryRun=true'] as $query) {
+        $this->putJson(apiUrl("console-sso/mappings{$query}"), ['mappings' => [['group' => 'staff', 'roleId' => $held->getKey()]]], apiHeaders($secret))
+            ->assertStatus(422)->assertJsonValidationErrors('mappings');
+    }
+
+    expect(ConsoleOidcRoleMapping::query()->count())->toBe(2);
+
+    // The line for a role it holds goes without trouble, the other stays.
     $this->putJson(apiUrl('console-sso/mappings'), ['mappings' => [['group' => 'admins', 'roleId' => $stronger->getKey()]]], apiHeaders($secret))->assertOk();
-    $this->putJson(apiUrl('console-sso/mappings'), ['mappings' => []], apiHeaders($secret))->assertOk()->assertJsonPath('data', []);
-
-    expect(ConsoleOidcRoleMapping::query()->count())->toBe(0);
+    expect(ConsoleOidcRoleMapping::query()->pluck('group')->all())->toBe(['admins']);
 });
 
 it('does not store a mapping on a dry run', function (): void {
@@ -320,4 +332,44 @@ it('does not let a token lock a merged or anonymized account', function (): void
 
     $this->postJson(apiUrl("users/{$closed->getKey()}:lock"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
     expect($closed->refresh()->state)->toBe(AccountState::Merged);
+});
+
+it('refuses an address change for an account that holds a strong permission directly, not through a role (A2)', function (): void {
+    ['secret' => $secret, 'brand' => $brand, 'operator' => $operator] = identityApiWorld(['identity.manage-users', 'identity.view-users']);
+    $victim = identityApiMember($brand, ['email' => 'direct@example.test']);
+    PermissionModel::query()->firstOrCreate(['name' => 'platform.manage-api-tokens', 'guard_name' => 'web']);
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $victim->givePermissionTo('platform.manage-api-tokens');
+    $registrar->setPermissionsTeamId(null);
+
+    $this->putJson(apiUrl("users/{$victim->getKey()}/email"), ['email' => 'takeover@example.test', 'markVerified' => true], apiHeaders($secret))->assertForbidden();
+
+    expect($victim->fresh()->email)->toBe('direct@example.test');
+});
+
+it('refuses a token marking or clearing the undeliverable mark of a stronger account, and lets the system do it (#742)', function (): void {
+    ['secret' => $secret, 'brand' => $brand, 'operator' => $operator] = identityApiWorld(['identity.manage-users', 'identity.view-users']);
+    $admin = identityApiMember($brand, ['email' => 'admin@example.test']);
+    identityApiGiveRole($admin, $operator, ['platform.manage-api-tokens', 'identity.manage-users']);
+
+    $this->postJson(apiUrl("users/{$admin->getKey()}/undeliverable"), ['reason' => 'x'], apiHeaders($secret))->assertForbidden();
+    expect($admin->fresh()->isEmailUndeliverable())->toBeFalse();
+
+    $admin->forceFill(['email_undeliverable_at' => now(), 'email_undeliverable_reason' => 'operator'])->save();
+    $this->deleteJson(apiUrl("users/{$admin->getKey()}/undeliverable"), [], apiHeaders($secret))->assertForbidden();
+    expect($admin->fresh()->isEmailUndeliverable())->toBeTrue();
+});
+
+it('tells the old address about a change even for a staff account with a role and no membership on a two-brand instance (A3)', function (): void {
+    Queue::fake();
+    ['secret' => $secret, 'operator' => $operator] = identityApiWorld(['identity.manage-users', 'identity.view-users']);
+    Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 'second']);
+    $staff = User::factory()->create(['email' => 'old@staff.test']);
+    identityApiGiveRole($staff, $operator, ['identity.view-users'], 'Viewer');
+
+    $this->putJson(apiUrl("users/{$staff->getKey()}/email"), ['email' => 'new@example.test', 'markVerified' => true], apiHeaders($secret))->assertOk();
+
+    $sent = Queue::pushed(SendQueuedMessage::class, fn (SendQueuedMessage $job): bool => $job->message->templateKey === 'identity.email-changed-old-address');
+    expect($sent)->toHaveCount(1);
 });

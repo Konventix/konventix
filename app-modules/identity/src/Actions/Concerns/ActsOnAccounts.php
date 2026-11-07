@@ -102,6 +102,15 @@ trait ActsOnAccounts
             ->pluck('p.name')
             ->map(strval(...));
 
-        return $held->every(fn (string $name): bool => $actor->can($name));
+        // A permission given straight to the account (A2) is as strong as one a role carries.
+        $direct = DB::table((string) config('permission.table_names.model_has_permissions', 'model_has_permissions').' as mhp')
+            ->join("{$permissions} as dp", 'dp.id', '=', 'mhp.permission_id')
+            ->where('mhp.model_type', $user->getMorphClass())
+            ->where('mhp.model_id', $user->getKey())
+            ->distinct()
+            ->pluck('dp.name')
+            ->map(strval(...));
+
+        return $held->merge($direct)->every(fn (string $name): bool => $actor->can($name));
     }
 }

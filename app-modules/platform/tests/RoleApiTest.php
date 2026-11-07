@@ -50,6 +50,15 @@ function roleApiRole(string $teamId, string $name, array $permissions = []): Rol
     return $role;
 }
 
+/** Gives a person a role under the role's own team, as the assign Action does. */
+function roleApiGive(User $user, Role $role): void
+{
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($role->brand_id);
+    $user->assignRole($role);
+    $registrar->setPermissionsTeamId(null);
+}
+
 /** @return list<string> */
 function roleApiAudited(): array
 {
@@ -155,7 +164,7 @@ it('refuses a capability the token does not hold, an operator-only one on a bran
 it('replaces a role\'s name and capabilities, refuses a grant the token does not hold, and keeps what it already had', function (): void {
     ['secret' => $secret, 'brand' => $brand] = roleApiWorld();
     $headers = apiHeaders($secret);
-    $role = roleApiRole($brand->getKey(), 'Crew', ['messaging.manage-message-templates']);
+    $role = roleApiRole($brand->getKey(), 'Crew', ['platform.view-media', 'platform.manage-media']);
 
     $this->putJson(apiUrl("roles/{$role->getKey()}"), ['name' => 'Crew+', 'permissions' => ['platform.view-media']], $headers)
         ->assertOk()->assertJsonPath('data.name', 'Crew+')->assertJsonPath('data.customized', true)->assertJsonPath('data.permissions', ['platform.view-media']);
@@ -167,6 +176,57 @@ it('replaces a role\'s name and capabilities, refuses a grant the token does not
         ->assertStatus(422)->assertJsonValidationErrors('permissions');
 
     expect($role->fresh()->permissions()->pluck('name')->all())->toBe(['platform.view-media']);
+});
+
+it('refuses to strip a capability the token does not hold from a role, and keeps one it does hold removable (R1)', function (): void {
+    ['secret' => $secret, 'operator' => $operator] = roleApiWorld(['platform.manage-roles']);
+    $headers = apiHeaders($secret);
+    $admin = roleApiRole($operator->getKey(), 'Ops admin', ['platform.manage-roles', 'platform.manage-brands', 'platform.manage-operator']);
+
+    $this->putJson(apiUrl("roles/{$admin->getKey()}"), ['name' => 'Ops admin', 'permissions' => []], $headers)
+        ->assertStatus(422)->assertJsonValidationErrors('permissions');
+    // Renaming while keeping everything is no strip; dropping the one it holds is.
+    $this->putJson(apiUrl("roles/{$admin->getKey()}"), ['name' => 'Ops admin 2', 'permissions' => ['platform.manage-roles', 'platform.manage-brands', 'platform.manage-operator']], $headers)->assertOk();
+    $this->putJson(apiUrl("roles/{$admin->getKey()}"), ['name' => 'Ops admin 2', 'permissions' => ['platform.manage-brands', 'platform.manage-operator']], $headers)->assertOk();
+
+    expect($admin->fresh()->permissions()->pluck('name')->sort()->values()->all())->toBe(['platform.manage-brands', 'platform.manage-operator']);
+
+    // A token that holds all of it may strip it.
+    [, , $allSecret] = roleApiAllCapabilitiesToken($operator);
+    $this->putJson(apiUrl("roles/{$admin->getKey()}"), ['name' => 'Ops admin 2', 'permissions' => []], apiHeaders($allSecret))->assertOk();
+});
+
+it('refuses taking a stronger role from its holder, and the last Operator Admin from anyone (R2)', function (): void {
+    ['secret' => $secret, 'operator' => $operator] = roleApiWorld(['platform.manage-roles']);
+    $headers = apiHeaders($secret);
+    $strong = roleApiRole($operator->getKey(), 'Ops admin', ['platform.manage-roles', 'platform.manage-brands']);
+    $holder = User::factory()->create();
+    roleApiGive($holder, $strong);
+
+    $this->deleteJson(apiUrl("roles/{$strong->getKey()}/members/{$holder->getKey()}"), [], $headers)
+        ->assertStatus(422)->assertJsonValidationErrors('userId');
+    expect($strong->users()->count())->toBe(1);
+
+    app(MaterializeOperatorAdminRole::class)->handle($operator);
+    $admin = Role::query()->where('brand_id', $operator->getKey())->where('default_key', MaterializeOperatorAdminRole::DEFAULT_KEY)->sole();
+    [, , $allSecret] = roleApiAllCapabilitiesToken($operator);
+    $first = User::factory()->create();
+    $second = User::factory()->create();
+    roleApiGive($first, $admin);
+    roleApiGive($second, $admin);
+
+    // Even a token that holds everything: with two holders one may go, the last one may not.
+    $this->deleteJson(apiUrl("roles/{$admin->getKey()}/members/{$first->getKey()}?dryRun=true"), [], apiHeaders($allSecret))->assertNoContent();
+    expect($admin->users()->count())->toBe(2);
+    $this->deleteJson(apiUrl("roles/{$admin->getKey()}/members/{$first->getKey()}"), [], apiHeaders($allSecret))->assertNoContent();
+    expect($admin->users()->count())->toBe(1);
+
+    foreach (['', '?dryRun=true'] as $query) {
+        $this->deleteJson(apiUrl("roles/{$admin->getKey()}/members/{$second->getKey()}{$query}"), [], apiHeaders($allSecret))
+            ->assertStatus(422)->assertJsonValidationErrors('userId');
+    }
+
+    expect($admin->users()->count())->toBe(1);
 });
 
 it('gives a role to a person and takes it away, audited, and does nothing twice', function (): void {
@@ -362,6 +422,9 @@ it('refuses in a dry run exactly what the real call refuses', function (): void 
     $admin = Role::query()->where('brand_id', $operator->getKey())->where('default_key', MaterializeOperatorAdminRole::DEFAULT_KEY)->sole();
     $user = User::factory()->create();
     roleApiRole($brand->getKey(), 'Taken');
+    $strong = roleApiRole($brand->getKey(), 'Stronger', ['platform.view-media', 'messaging.manage-message-templates']);
+    $holder = User::factory()->create();
+    roleApiGive($holder, $strong);
 
     $cases = [
         ['POST', 'roles', ['name' => 'Mail', 'brand' => 'sxlan', 'permissions' => ['messaging.manage-message-templates']], 'permissions'],
@@ -371,6 +434,8 @@ it('refuses in a dry run exactly what the real call refuses', function (): void 
         ['PUT', "roles/{$role->getKey()}", ['name' => 'Crew', 'permissions' => ['messaging.manage-message-templates']], 'permissions'],
         ['PUT', "roles/{$role->getKey()}", ['name' => 'Taken'], 'name'],
         ['POST', "roles/{$admin->getKey()}/members", ['userId' => $user->getKey()], 'userId'],
+        ['PUT', "roles/{$strong->getKey()}", ['name' => 'Stronger', 'permissions' => []], 'permissions'],
+        ['DELETE', "roles/{$strong->getKey()}/members/{$holder->getKey()}", [], 'userId'],
     ];
 
     foreach ($cases as [$method, $path, $body, $field]) {

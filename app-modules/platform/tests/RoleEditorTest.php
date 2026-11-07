@@ -167,3 +167,27 @@ it('stamps a role as customized the moment the operator edits it', function (): 
 
     expect($role->refresh()->customized_at)->not->toBeNull();
 });
+
+it('refuses, with a message on the permissions field, stripping a capability the editor does not hold, and lets them strip one they hold (R1)', function (): void {
+    [$operator, $admin] = roleEditorOperator();
+    $brand = Brand::factory()->create(['operator_id' => $operator->getKey(), 'slug' => 're-strip']);
+    PermissionModel::query()->firstOrCreate(['name' => 'admission.print-badge', 'guard_name' => 'web']);
+    $role = Role::query()->create(['name' => 'Door Crew', 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
+    $role->givePermissionTo('admission.print-badge');
+
+    $this->actingAs($admin)
+        ->put("http://admin.roleedit.test/admin/roles/{$role->getKey()}", ['name' => 'Door Crew', 'permissions' => []])
+        ->assertSessionHasErrors('permissions');
+
+    expect($role->refresh()->permissions->pluck('name')->all())->toBe(['admission.print-badge']);
+
+    // Whatever the editor holds is theirs to remove.
+    $role->syncPermissions(['platform.manage-roles']);
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    $this->actingAs($admin)
+        ->put("http://admin.roleedit.test/admin/roles/{$role->getKey()}", ['name' => 'Door Crew', 'permissions' => []])
+        ->assertSessionHasNoErrors();
+
+    expect($role->refresh()->permissions)->toHaveCount(0);
+});

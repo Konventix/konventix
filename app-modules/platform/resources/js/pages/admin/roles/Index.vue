@@ -69,12 +69,15 @@ function submitAssign(roleId: string): void {
     });
 }
 
+// Through the card's own form, so a refusal (a role stronger than yours, the
+// last operator admin) shows as an error under that card like an assign does.
 function submitRevoke(roleId: string, userId: string): void {
-    router.post(
-        revokeRole().url,
-        { role_id: roleId, user_id: userId },
-        { preserveScroll: true },
-    );
+    form.role_id = roleId;
+    form.user_id = userId;
+    form.post(revokeRole().url, {
+        preserveScroll: true,
+        onSuccess: () => form.reset('user_id'),
+    });
 }
 </script>
 

@@ -342,7 +342,11 @@ final class AuthMailer
      */
     public function sendEmailChangedNotice(User $user, string $oldEmail): void
     {
-        $brandId = $this->resolveBrandId($user);
+        // A staff account with a role and no membership, on an instance with two or more
+        // brands, resolves no brand (A3) - and that is the account whose address change
+        // matters most. The notice then goes out on the operator's oldest brand, the
+        // fallback the codebase uses for a notice without a brand (`ChainStages`).
+        $brandId = $this->resolveBrandId($user) ?? $this->operatorsOldestBrandId();
 
         if ($brandId === null) {
             $this->logSkipped('Address-changed notice (old address)', $user);
@@ -452,6 +456,18 @@ final class AuthMailer
                 ->orderBy('first_seen_at')
                 ->value('brand_id')
             ?? $this->soleBrandId();
+    }
+
+    private function operatorsOldestBrandId(): ?string
+    {
+        $operatorId = app(OperatorContext::class)->id();
+
+        $brandId = Brand::query()
+            ->when($operatorId !== null, fn ($query) => $query->where('operator_id', $operatorId))
+            ->oldest('created_at')
+            ->value('id');
+
+        return is_string($brandId) ? $brandId : null;
     }
 
     /**

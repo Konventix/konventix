@@ -789,7 +789,6 @@ class PlatformServiceProvider extends ModuleServiceProvider
             new McpToolSpec('set_footer_links', 'platform', 'api.v1.brands.footer-links', 'Set the footer links of a brand', null, true, true),
             new McpToolSpec('list_media', 'platform', 'api.v1.brands.media', 'List a brand\'s media library', 'Files of the brand\'s library to pick by id, e.g. a sponsor logo (landscape: true). Uploading is done in the console.'),
             new McpToolSpec('get_import_summary', 'platform', 'api.v1.imports.summary', 'Summarise imported data'),
-            new McpToolSpec('sync_roles', 'platform', 'api.v1.brands.roles.sync', 'Synchronise the roles of a brand', null, true, true),
             new McpToolSpec('list_static_pages', 'platform', 'api.v1.brands.static-pages.index', 'List the pages of a brand'),
             new McpToolSpec('get_static_page', 'platform', 'api.v1.brands.static-pages.show', 'Show a page with its blocks'),
             new McpToolSpec('delete_static_page', 'platform', 'api.v1.brands.static-pages.destroy', 'Delete a page', 'The page disappears for visitors at once.', true, true),
@@ -833,6 +832,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
             'api.v1.brands.moderation.hide' => 'Comment moderation is API-only (scout decision, #741).',
             'api.v1.brands.moderation.remove' => 'Comment moderation is API-only (scout decision, #741).',
             'api.v1.brands.moderation.resolve' => 'Closing reports can remove another module\'s subject or reset a person\'s profile: moderation is API-only (operator\'s decision, #741).',
+            'api.v1.brands.roles.sync' => 'Syncing roles rewrites the default roles of every brand: role writes are API-only (D-V1-09).',
             'api.v1.roles.revoke' => 'Taking a role from a person changes rights: API-only (operator\'s decision, #741).',
         ] as $route => $reason) {
             $tools->exempt($route, $reason);

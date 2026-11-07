@@ -37,7 +37,14 @@ final class ClearEmailUndeliverable implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        return $this->mayActOnAccounts($actor, $arguments);
+        $user = $arguments[0] ?? null;
+
+        // A mark forces an address change on the account, so a token gets the same
+        // reach limit as a lock or an address change (#742); a person and the bounce
+        // listener (system) are not limited.
+        return $this->mayActOnAccounts($actor, $arguments)
+            && $user instanceof User
+            && $this->tokenMayActOnAccount($actor, $user);
     }
 
     public function handle(User $user, ?string $onlyIfReason = null): bool

@@ -37,7 +37,7 @@ Route::put('retention-rules/{rule}', [RetentionRuleApiController::class, 'update
 // consent withdrawal and downloading the archive (a person's whole record).
 Route::get('subject-requests', [SubjectRequestApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.subject-requests.index');
 Route::get('subject-requests/{subjectRequest}', [SubjectRequestApiController::class, 'show'])->defaults('personalData', true)->name('api.v1.subject-requests.show');
-Route::post('subject-requests/{subjectRequest}:refuse', [SubjectRequestApiController::class, 'refuse'])->name('api.v1.subject-requests.refuse');
+Route::post('subject-requests/{subjectRequest}:refuse', [SubjectRequestApiController::class, 'refuse'])->defaults('personalData', true)->name('api.v1.subject-requests.refuse');
 Route::get('audit-log', [AuditLogApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.audit-log.index');
 
 // Brand-scoped consent import. `consents:grant-imported` follows a literal

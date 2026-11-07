@@ -145,19 +145,34 @@ final class SaveConsoleOidcRoleMappings implements AuthorizesRows, AuthorizingAc
         $stored = ConsoleOidcRoleMapping::query()->get()
             ->mapWithKeys(fn (ConsoleOidcRoleMapping $mapping): array => [$mapping->group.'|'.$mapping->role_id => true]);
 
+        $notHeldOf = fn (?Role $role): array => array_values(array_filter(
+            array_map('strval', $role?->permissions()->pluck('name')->all() ?? []),
+            fn (string $name): bool => ! $actor->can($name),
+        ));
+
         foreach ($wanted as $key => $line) {
             if ($stored->has($key)) {
                 continue;
             }
 
-            $role = $roles->get($line['role_id']);
-            $notHeld = array_values(array_filter(
-                array_map('strval', $role?->permissions()->pluck('name')->all() ?? []),
-                fn (string $name): bool => ! $actor->can($name),
-            ));
+            $notHeld = $notHeldOf($roles->get($line['role_id']));
 
             if ($notHeld !== []) {
                 throw ValidationException::withMessages(['mappings' => [__('You can only map a role whose capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)])]]);
+            }
+        }
+
+        // The same rule turned around (R1): a line for a role the actor could not
+        // assign is not theirs to remove either.
+        foreach (ConsoleOidcRoleMapping::query()->get() as $mapping) {
+            if (array_key_exists($mapping->group.'|'.$mapping->role_id, $wanted)) {
+                continue;
+            }
+
+            $notHeld = $notHeldOf($roles->get($mapping->role_id) ?? Role::query()->find($mapping->role_id));
+
+            if ($notHeld !== []) {
+                throw ValidationException::withMessages(['mappings' => [__('You can only remove a mapping for a role whose capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)])]]);
             }
         }
     }

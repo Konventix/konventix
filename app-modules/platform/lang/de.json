@@ -472,5 +472,10 @@
     "Ctrl": "Strg",
     "Not a module that can be switched: :modules": "Kein Modul, das sich schalten lässt: :modules",
     "Not a brand feature: :features": "Kein Marken-Feature: :features",
-    "This address may not contain a user name or password.": "Diese Adresse darf keinen Benutzernamen und kein Passwort enthalten."
+    "This address may not contain a user name or password.": "Diese Adresse darf keinen Benutzernamen und kein Passwort enthalten.",
+    "You can only remove capabilities you hold yourself: :capabilities": "Sie können nur Fähigkeiten entziehen, die Sie selbst haben: :capabilities",
+    "You can only take away a role whose capabilities you hold yourself: :capabilities": "Sie können nur eine Rolle entziehen, deren Fähigkeiten Sie selbst haben: :capabilities",
+    "The operator's admin role cannot be taken from its last holder: nobody would be left to run the console. Give it to someone else first.": "Die Betreiber-Admin-Rolle kann ihrem letzten Inhaber nicht entzogen werden: Niemand könnte die Konsole mehr bedienen. Vergib sie zuerst an jemand anderen.",
+    ":count file(s) still live in this brand's own bucket. Move them first with `storage:migrate`, or they resolve from the wrong place.": ":count Datei(en) liegen noch im eigenen Bucket dieser Brand. Verschiebe sie zuerst mit `storage:migrate`, sonst werden sie vom falschen Ort geladen.",
+    "This address points at an internal or private network and cannot be used as a storage endpoint.": "Diese Adresse zeigt auf ein internes oder privates Netz und kann nicht als Speicher-Endpunkt verwendet werden."
 }

@@ -43,9 +43,9 @@ trait GuardsRoleWrites
      * could give themselves or anyone a stronger role than their own. What
      * is already assigned stays. A system actor, and a call with no actor in
      * context (sync and import write through `handle()` directly), are not
-     * constrained.
+     * constrained. Taking a role away is the same rule (R2, `$revoking`).
      */
-    private function guardRoleHeld(Role $role): void
+    private function guardRoleHeld(Role $role, bool $revoking = false): void
     {
         $actor = app(ActorContext::class)->current();
 
@@ -60,7 +60,9 @@ trait GuardsRoleWrites
 
         if ($notHeld !== []) {
             throw ValidationException::withMessages([
-                'user_id' => __('You can only assign a role whose capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)]),
+                'user_id' => $revoking
+                    ? __('You can only take away a role whose capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)])
+                    : __('You can only assign a role whose capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)]),
             ]);
         }
     }
@@ -132,8 +134,22 @@ trait GuardsRoleWrites
                     'permissions' => __('You can only grant capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $notHeld)]),
                 ]);
             }
-        }
 
+            // The same rule turned around (R1): taking a capability away from a role
+            // is a write on something the actor may be weaker than, so a capability
+            // they do not hold is not theirs to strip either. An actor who holds
+            // everything the role has is unaffected.
+            $stripped = array_values(array_filter(
+                array_diff($existing, $permissions),
+                fn (string $name): bool => ! $actor->can($name),
+            ));
+
+            if ($stripped !== []) {
+                throw ValidationException::withMessages([
+                    'permissions' => __('You can only remove capabilities you hold yourself: :capabilities', ['capabilities' => implode(', ', $stripped)]),
+                ]);
+            }
+        }
     }
 
     /**
