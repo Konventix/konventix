@@ -15,9 +15,11 @@ use Closure;
  * addresses compared, IPv6 and odd IPv4 spellings (`127.1`, `0x7f.1`,
  * `2130706433`, `::ffff:10.0.0.5`) included.
  *
+ * A name that does not resolve is refused too: it has no address to judge, and
+ * its owner could give it an internal one right after saving.
+ *
  * This is a check at save time. It does not protect against a name whose DNS
  * answer changes later (rebinding); the stored value is never re-validated.
- * A name that does not resolve at all has no address to refuse and passes.
  *
  * An instance that really uses an internal S3 endpoint lists its host in
  * `platform.storage.allowed_endpoint_hosts` (empty by default). The console
@@ -42,7 +44,8 @@ final class InternalEndpointGuard
             return true;
         }
 
-        $host = mb_strtolower(trim($host, '[]'));
+        // A trailing dot is the same name to a resolver, and would slip past the name checks below.
+        $host = rtrim(mb_strtolower(trim($host, '[]')), '.');
 
         if (in_array($host, $this->allowedHosts(), true)) {
             return false;
@@ -66,7 +69,13 @@ final class InternalEndpointGuard
             return true;
         }
 
-        foreach (($this->resolver)($host) as $address) {
+        $addresses = ($this->resolver)($host);
+
+        if ($addresses === []) {
+            return true;
+        }
+
+        foreach ($addresses as $address) {
             if ($this->internalAddress($address)) {
                 return true;
             }

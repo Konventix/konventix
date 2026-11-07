@@ -50,7 +50,7 @@ final class PlatformStorageSettingsInput extends Data
         $rules['endpoint'][] = $noCredentials;
         $rules['endpoint'][] = function (string $attribute, mixed $value, Closure $fail): void {
             if (is_string($value) && $value !== '' && app(InternalEndpointGuard::class)->refuses($value)) {
-                $fail(__('This address points at an internal or private network and cannot be used as a storage endpoint.'));
+                $fail(__('This address does not resolve, or points at an internal or private network, so it cannot be used as a storage endpoint.'));
             }
         };
         $rules['url'][] = $noCredentials;

@@ -10,6 +10,12 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandStorageSetting;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Storage\InternalEndpointGuard;
+
+// No test here may depend on real DNS: a name that does not resolve is refused.
+beforeEach(function (): void {
+    app()->instance(InternalEndpointGuard::class, new InternalEndpointGuard(fn (string $host): array => ['203.0.113.7']));
+});
 
 /**
  * The operator's settings, a brand's storage settings and media deletion

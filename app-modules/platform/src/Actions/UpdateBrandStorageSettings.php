@@ -124,7 +124,9 @@ final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAct
 
         foreach ([
             'bucket' => [$settings->bucket, $data->bucket],
+            'region' => [$settings->region, $data->region],
             'endpoint' => [$settings->endpoint, $data->endpoint],
+            'usePathStyleEndpoint' => [(bool) $settings->use_path_style_endpoint, $data->usePathStyleEndpoint],
             'prefix' => [$settings->prefix, $data->prefix ?: 'media'],
             'url' => [$settings->url, $data->url],
             'publicDirect' => [(bool) $settings->public_direct, $data->publicDirect],

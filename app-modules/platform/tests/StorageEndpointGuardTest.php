@@ -33,6 +33,17 @@ it('refuses an endpoint on the instance\'s own network, whatever the spelling', 
     'cluster name' => 'http://minio.storage.svc.cluster.local:9000',
 ]);
 
+it('reads a trailing dot as the same name', function (string $endpoint): void {
+    $guard = new InternalEndpointGuard(fn (string $host): array => ['203.0.113.7']);
+
+    expect($guard->refuses($endpoint))->toBeTrue();
+})->with([
+    'localhost.' => 'http://localhost.',
+    'localhost. with a port' => 'http://localhost.:6379',
+    'a single label' => 'http://valkey.',
+    'an internal suffix' => 'http://metadata.google.internal.',
+]);
+
 it('resolves a public-looking name and refuses it when it points inside', function (): void {
     $inside = new InternalEndpointGuard(fn (string $host): array => ['203.0.113.7', '10.1.2.3']);
     $outside = new InternalEndpointGuard(fn (string $host): array => ['203.0.113.7', '2001:4860:4860::8888']);
@@ -42,8 +53,8 @@ it('resolves a public-looking name and refuses it when it points inside', functi
         ->and($outside->refuses('https://8.8.8.8'))->toBeFalse();
 });
 
-it('lets a name that does not resolve pass, since there is no address to compare', function (): void {
-    expect((new InternalEndpointGuard(fn (string $host): array => []))->refuses('https://s3.example.test'))->toBeFalse();
+it('refuses a name that does not resolve, since its owner could point it inside after saving', function (): void {
+    expect((new InternalEndpointGuard(fn (string $host): array => []))->refuses('https://s3.example.test'))->toBeTrue();
 });
 
 it('lets a listed host through, and only that host', function (): void {
