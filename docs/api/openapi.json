@@ -42778,7 +42778,7 @@
         "/roles/{role}/members/{user}": {
             "delete": {
                 "operationId": "roles.revoke",
-                "summary": "Take a role away from a person",
+                "summary": "Take a role away from a person; refused for a role holding a capability the caller does not hold, and for the last holder of Operator Admin",
                 "tags": [
                     "Platform"
                 ],
@@ -42840,6 +42840,16 @@
                     },
                     "404": {
                         "description": "Problem: `not_found`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Problem: `validation_failed`.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
