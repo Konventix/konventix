@@ -6,6 +6,7 @@ namespace Konventix\Platform\Data;
 
 use Konventix\Platform\Features\BrandFeature;
 use Konventix\Platform\Models\Brand;
+use Laravel\Pennant\Feature;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -33,6 +34,21 @@ final class BrandFeatureData extends Data
         public ?string $settingsComponent,
         public ?array $settingsProps,
     ) {}
+
+    /**
+     * @param  iterable<BrandFeature>  $features
+     * @return list<array<string, mixed>>
+     */
+    public static function ofFeatures(iterable $features, Brand $brand): array
+    {
+        $rows = [];
+
+        foreach ($features as $feature) {
+            $rows[] = self::ofFeature($feature, active: Feature::for($brand)->active($feature->name), brand: $brand)->toArray();
+        }
+
+        return $rows;
+    }
 
     public static function ofFeature(BrandFeature $feature, bool $active, Brand $brand): self
     {

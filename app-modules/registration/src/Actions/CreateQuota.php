@@ -7,12 +7,14 @@ namespace Konventix\Registration\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Enums\Permission;
+use Konventix\Registration\Events\RegistrationActionRecorded;
 use Konventix\Registration\Models\Quota;
 
 /**
@@ -53,6 +55,8 @@ final class CreateQuota implements AuthorizesRows, AuthorizingAction, DryRunSafe
             ]);
 
             $quota->forceFill(['brand_id' => $brandId])->save();
+
+            AfterCommit::dispatch(new RegistrationActionRecorded('registration.quota-created', (string) $quota->getKey(), $brandId, ['name' => $quota->name, 'capacity' => $quota->capacity]));
 
             return $quota;
         });

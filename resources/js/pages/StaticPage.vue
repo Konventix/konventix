@@ -9,15 +9,9 @@ import { resolveRegisteredComponent } from '@/lib/moduleComponents';
  * contributing a block type ships its own Vue component and no host-side
  * map exists to edit (ADR-0003).
  */
-type RenderableBlock = {
-    key: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
 const props = defineProps<{
     title: string;
-    blocks: RenderableBlock[];
+    blocks: Konventix.Platform.Data.RenderedBlockData[];
 }>();
 </script>
 

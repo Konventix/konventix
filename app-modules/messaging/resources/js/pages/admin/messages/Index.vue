@@ -8,28 +8,19 @@ import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { index as messagesIndex } from '@/routes/admin/messages';
 import { channelLabel, messageStatusLabel } from '../../../lib/labels';
 import { messageColumns } from './columns';
 import type { MessageRow } from './columns';
 
-interface PaginatedMessages {
-    data: MessageRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    messages: PaginatedMessages;
+    messages: Paginated<MessageRow>;
     brands: { id: string; name: string }[];
     statuses: string[];
     channels: string[];

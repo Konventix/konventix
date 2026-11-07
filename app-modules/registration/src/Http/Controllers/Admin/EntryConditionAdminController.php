@@ -18,10 +18,11 @@ use Konventix\Registration\Actions\ArchiveEntryCondition;
 use Konventix\Registration\Actions\CreateEntryCondition;
 use Konventix\Registration\Actions\UpdateEntryCondition;
 use Konventix\Registration\Data\EntryConditionData;
+use Konventix\Registration\Data\EntryConditionRowData;
+use Konventix\Registration\Data\RegistrationTypeOptionData;
 use Konventix\Registration\Enums\EntryConditionVerification;
 use Konventix\Registration\Lookups\ConsoleEventSummaries;
 use Konventix\Registration\Models\EntryCondition;
-use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Queries\EntryConditionQuery;
 use Konventix\Registration\Queries\EntryConditionsQuery;
 
@@ -71,16 +72,7 @@ class EntryConditionAdminController
         $brands = $scope->brandNames();
 
         return Inertia::render('admin/entry-conditions/Index', [
-            'conditions' => $conditions->through(fn (EntryCondition $condition): array => [
-                'id' => (string) $condition->getKey(),
-                'brandName' => $brands[$condition->brand_id] ?? $condition->brand_id,
-                'key' => $condition->key,
-                'name' => $condition->name,
-                'assertionText' => $condition->assertion_text,
-                'verification' => $condition->verification->value,
-                'archived' => $condition->isArchived(),
-                'types' => (int) $condition->getAttribute('types_count'),
-            ]),
+            'conditions' => $conditions->through(fn (EntryCondition $condition): EntryConditionRowData => EntryConditionRowData::ofCondition($condition, $brands)),
             'brands' => $this->brandOptions(),
             'options' => $this->conditionOptions(),
             'events' => $events->filterOptions($brand),
@@ -119,10 +111,7 @@ class EntryConditionAdminController
             ],
             'events' => $events->optionsOfBrand($condition->brand_id, include: $condition->event_id),
             'options' => $this->conditionOptions(),
-            'types' => array_values($condition->registrationTypes->map(fn (RegistrationType $type): array => [
-                'id' => (string) $type->getKey(),
-                'name' => $type->name,
-            ])->all()),
+            'types' => RegistrationTypeOptionData::ofTypes($condition->registrationTypes),
         ]);
     }
 

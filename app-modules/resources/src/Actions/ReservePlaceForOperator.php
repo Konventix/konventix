@@ -14,9 +14,11 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\Permission;
 use Konventix\Resources\Events\PlaceSupplyChanged;
+use Konventix\Resources\Events\ResourcesActionRecorded;
 use Konventix\Resources\Exceptions\ResourceUnavailableException;
 use Konventix\Resources\Models\Resource;
 use Konventix\Resources\Models\ResourceBooking;
@@ -53,7 +55,7 @@ use Konventix\Resources\Support\SeatRace;
  *
  * `book-on-behalf` on the place's brand (R15), checked by the dispatcher.
  */
-final class ReservePlaceForOperator implements AuthorizesRows, AuthorizingAction
+final class ReservePlaceForOperator implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -72,7 +74,7 @@ final class ReservePlaceForOperator implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, ...$arguments);
     }
 
-    public function handle(Resource $place, string $actorUserId): ResourceBooking
+    public function handle(Resource $place, ?string $actorUserId): ResourceBooking
     {
         if ($place->trashed()) {
             throw ValidationException::withMessages(['placeId' => [__('This place was removed from the plan.')]]);
@@ -112,6 +114,7 @@ final class ReservePlaceForOperator implements AuthorizesRows, AuthorizingAction
                 // that are ambient here (R13); a console request usually has
                 // no brand, and AfterCommit then leaves the context alone.
                 AfterCommit::dispatch($event);
+                ResourcesActionRecorded::dispatch('resources.place-reserved', (string) $place->getKey(), $place->brand_id, ['event_id' => $type->event_id, 'ref' => (string) ($place->ref ?? $place->label)]);
 
                 return $confirmed;
             } catch (DeadlockException) {

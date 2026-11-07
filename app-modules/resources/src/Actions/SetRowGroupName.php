@@ -12,10 +12,12 @@ use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\Capability;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Enums\Permission;
+use Konventix\Resources\Events\ResourcesActionRecorded;
 use Konventix\Resources\Models\ResourceClaim;
 use Konventix\Resources\Models\ResourceEventWindow;
 use Konventix\Resources\Support\ClosedEventSeats;
@@ -48,7 +50,7 @@ use Konventix\Resources\Support\SeatRace;
  * ADR-0015 R16: the claim row is locked so two edits serialise, and the row is
  * only ever a row ticket's (`row_seats_min`) — a single ticket has no group.
  */
-final class SetRowGroupName implements AuthorizesRows, AuthorizingAction
+final class SetRowGroupName implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -60,7 +62,7 @@ final class SetRowGroupName implements AuthorizesRows, AuthorizingAction
 
     public static function capability(): BackedEnum
     {
-        return Capability::Authenticated;
+        return Capability::AuthenticatedOrToken;
     }
 
     /**
@@ -84,7 +86,13 @@ final class SetRowGroupName implements AuthorizesRows, AuthorizingAction
             return true;
         }
 
-        if ($actor->type !== ActorType::User || $actorUserId !== $actor->id) {
+        // An API token acts as an organiser only (D-RES-12): it is no registrant and has no
+        // user id to be attributed to. The brand is the token's own, fixed by `ResolveApiBrand`.
+        if ($actor->type === ActorType::ApiToken) {
+            return $actorType === self::ACTOR_OPERATOR && $actorUserId === null && $actor->can(Permission::BookOnBehalf);
+        }
+
+        if ($actorUserId !== $actor->id) {
             return false;
         }
 
@@ -136,6 +144,11 @@ final class SetRowGroupName implements AuthorizesRows, AuthorizingAction
                 // The public plan prints it under the event's seat-names
                 // switch: replace the cached answers once this has committed.
                 app(BrandCache::class)->bumpScopeAfterCommit($locked->brand_id, 'seating:'.$locked->event_id);
+
+                // The organiser's edit is audited, the text is not: it is the buyer's own.
+                if ($actorType === self::ACTOR_OPERATOR) {
+                    ResourcesActionRecorded::dispatch('resources.group-name-set', $locked->id, $locked->brand_id, ['event_id' => $locked->event_id, 'registration_id' => $locked->registration_id, 'cleared' => $value === null]);
+                }
             }
 
             // Refresh the caller's instance so it reads what was written.

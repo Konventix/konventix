@@ -33,17 +33,11 @@ import { groupByCategory } from '../../lib/shopGroups';
  * event (with its pickup point, or that it cannot be ordered yet) or at the
  * organiser, whose address the page names once.
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
 type Product = Konventix.Commerce.Data.ShopProductData;
 
 const props = defineProps<{
     products: Product[];
-    slots: SlotContribution[];
+    slots: Konventix.Commerce.Data.SlotContributionData[];
     /**
      * The brand's currency (#234): a public price names it rather than
      * assuming a symbol, the same way every order, cart and invoice line

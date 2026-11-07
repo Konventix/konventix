@@ -947,7 +947,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
      * is the only gate — `identity.welcome` and `identity.email-missing`
      * declare one each (`registerMessageTopics()` below). #648's two
      * address-change keys, `identity.verify-email-change` and
-     * `identity.email-changed`, are contractual too.
+     * `identity.email-changed`, are contractual too, and so is #748's
+     * `identity.email-changed-old-address`.
      */
     protected function registerMessageTemplates(): void
     {
@@ -1210,6 +1211,43 @@ class IdentityServiceProvider extends ModuleServiceProvider
             ],
         ));
 
+        // #748 (D-V1-16): the notice to the address an account LOST, whenever
+        // somebody other than the account holder changed it (console or
+        // token), also when the new one is marked verified. Contractual like
+        // its siblings: no topic, so no preference hides it. The new address
+        // is masked, nobody is named, and there is no link that reverses the
+        // change: the person writes to the brand, who can check it.
+        $this->app->make(TemplateRegistry::class)->register(new MessageTemplate(
+            key: 'identity.email-changed-old-address',
+            subjects: [
+                'de' => 'Die E-Mail-Adresse deines Kontos wurde geändert',
+                'en' => 'The email address of your account was changed',
+            ],
+            bodies: [
+                'de' => <<<'BLADE'
+                    <p>Die E-Mail-Adresse deines Kontos bei {{ $brandName }} wurde
+                    geändert. Sie lautet jetzt {{ $newEmailMasked }}. Diese
+                    Nachricht geht noch an die bisherige Adresse, künftige
+                    Nachrichten erreichen dich unter der neuen.</p>
+                    <p>Falls du diese Änderung nicht erwartet hast, melde dich
+                    bitte bei uns.</p>
+                    BLADE,
+                'en' => <<<'BLADE'
+                    <p>The email address of your account at {{ $brandName }} was
+                    changed. It is now {{ $newEmailMasked }}. This message still
+                    goes to your previous address; future messages will reach you
+                    at the new one.</p>
+                    <p>If you did not expect this change, please get in touch
+                    with us.</p>
+                    BLADE,
+            ],
+            defaultLocale: 'en',
+            sample: [
+                'brandName' => 'SXLan',
+                'newEmailMasked' => 'ne***@example.test',
+            ],
+        ));
+
         // #293: the in-app nudge an account on a placeholder address finds in
         // its inbox. In-app only — there is no address to mail — and never
         // suppressible, since the account's ability to be reached at all is
@@ -1286,6 +1324,17 @@ class IdentityServiceProvider extends ModuleServiceProvider
             new McpToolSpec('import_accounts', 'identity', 'api.v1.imports.accounts.store', 'Import accounts', null, true, true),
             new McpToolSpec('set_imported_account_roles', 'identity', 'api.v1.imports.accounts.roles', 'Set the roles of an imported account', null, true, true),
             new McpToolSpec('link_imported_account_social_identity', 'identity', 'api.v1.imports.accounts.social', 'Link a social identity to an imported account', null, true, true),
+            // #742: accounts. Lock and unlock are API only (below).
+            new McpToolSpec('list_users', 'identity', 'api.v1.users.index', 'List the accounts of the operator', personalData: true),
+            new McpToolSpec('get_user', 'identity', 'api.v1.users.show', 'Show one account', personalData: true),
+            new McpToolSpec('mark_user_email_undeliverable', 'identity', 'api.v1.users.undeliverable.mark', 'Mark an account\'s address as no longer receiving mail', 'Needs a reason; the person is asked for a new address at their next sign-in.', true, true),
+            new McpToolSpec('clear_user_email_undeliverable', 'identity', 'api.v1.users.undeliverable.clear', 'Lift the undeliverable mark of an account\'s address', 'The address stays unverified.', false, true),
         );
+
+        $tools->exempt('api.v1.users.lock', 'Locking takes a person out of the whole instance; profile blocking, which is weaker, is API only too: by decision (#742).');
+        $tools->exempt('api.v1.users.unlock', 'The counterpart of locking an account, API only by the same decision (#742).');
+        $tools->exempt('api.v1.users.email.update', 'Changing an address and marking it verified is the first step of taking an account over: API only, by decision (#742).');
+        $tools->exempt('api.v1.console-sso.mappings.show', 'The console sign-in mapping hands out access: API only, by decision (#742).');
+        $tools->exempt('api.v1.console-sso.mappings.update', 'A mapping gives roles to whoever signs in with a group: API only, by decision (#742).');
     }
 }

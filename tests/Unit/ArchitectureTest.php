@@ -225,6 +225,77 @@ it('scans every src file and attributes it to the module its path says (#321)', 
         ->and($count)->toBeGreaterThan(900);
 });
 
+it('never reads another module\'s table by name (ADR-0004, #725)', function (): void {
+    // The import guards above see `use` lines; a raw `DB::table('x')` imports
+    // nothing. Table ownership comes from the migrations: the module whose
+    // migrations `Schema::create()` a table owns it. Tables nobody creates in
+    // app-modules/ (spatie's roles and model_has_roles) and Platform's tables
+    // (the kernel, `external_references` among them) are shared by design.
+    $owners = [];
+    $reads = [];
+
+    foreach (phpSources('app-modules') as $path => $contents) {
+        $module = explode('/', $path)[1];
+
+        if (str_contains($path, '/database/migrations/')) {
+            if (preg_match_all('/Schema::create\(\s*\'([a-z0-9_]+)\'/', $contents, $created) > 0) {
+                foreach ($created[1] as $table) {
+                    $owners[$table] = $module;
+                }
+            }
+
+            continue;
+        }
+
+        if (str_contains($path, '/tests/') || ! str_contains($path, '/src/')) {
+            continue;
+        }
+
+        $found = preg_match_all('/(?:DB::table|->from|->join|->leftJoin|->rightJoin)\(\s*\'([a-z0-9_]+)(?: as \w+)?\'/', $contents, $tables);
+
+        if ($found > 0) {
+            foreach (array_unique($tables[1]) as $table) {
+                $reads[] = [$path, $module, $table];
+            }
+        }
+    }
+
+    // Today's cases, named so a new one fails. Each should move onto a
+    // contract or a read model; none is a reason to add a second.
+    $known = [
+        // Issuer's display name from Identity's `users`; wants an Identity contract.
+        'app-modules/extensibility/src/Data/ApiTokenRowData.php|users',
+    ];
+
+    $violations = [];
+    $seen = [];
+
+    foreach ($reads as [$path, $module, $table]) {
+        $owner = $owners[$table] ?? null;
+
+        if ($owner === null || $owner === $module || $owner === 'platform') {
+            continue;
+        }
+
+        $key = "{$path}|{$table}";
+
+        if (in_array($key, $known, true)) {
+            $seen[] = $key;
+
+            continue;
+        }
+
+        $violations[] = "{$path} reads {$table}, owned by {$owner}";
+    }
+
+    expect($violations)->toBe([], implode("\n", [
+        'A module read another module\'s table by name (ADR-0004). Use an event, a contract or a read model.',
+        '',
+        ...$violations,
+    ]))->and($seen)->toBe($known, 'A known cross-module table read is gone: remove it from the allow-list.')
+        ->and(count($owners))->toBeGreaterThan(200);
+});
+
 /*
 |--------------------------------------------------------------------------
 | Module registration conventions
@@ -1304,6 +1375,8 @@ it('keeps SendMessage the single funnel to the wire: no direct Mail, Notificatio
         // Auth mails (verify/reset) sent through the identity AuthMailer
         // via the Notifiable trait; user-initiated, never part of an import.
         'app-modules/identity/src/Models/User.php',
+        // A dry run fakes the mailer and the notification channels at the wire (#735): it closes the door, it never opens it.
+        'app-modules/platform/src/DryRun/',
     ];
 
     $needles = [
@@ -1378,7 +1451,8 @@ it('keeps the gallery module to Platform and other modules\' events', function (
         foreach ($file['imports'] as $import) {
             $segments = explode('\\', $import);
 
-            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events') {
+            // Compliance's audit contract is the sanctioned door for the audit event (ADR-0004 exceptions, #685).
+            if (! in_array($segments[1] ?? null, ['Gallery', 'Platform'], true) && ($segments[2] ?? null) !== 'Events' && ! str_starts_with($import, 'Konventix\\Compliance\\Audit\\')) {
                 $violations[] = "{$file['path']} imports {$import}";
             }
         }
@@ -1967,4 +2041,353 @@ it('follows a showcase call into the demo seeders it reaches', function (): void
             ['Database\\Seeders\\Demo\\DemoPlatformSeeder', 'seedFooter'],
             ['Database\\Seeders\\Demo\\DemoPlatformSeeder', 'retroNineties'],
         ]);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Read models of Identity's personal data (#733)
+|--------------------------------------------------------------------------
+|
+| `UserRegistered` and `UserProfileUpdated` carry a name, an e-mail address and
+| a handle, and a module that projects them keeps a copy. P1 (#697) happened
+| because `registration_registrants` held a name and an address and nothing
+| cleared them on erasure. So a listener on either event must name, here, the
+| way its copy is cleared on erasure and the way it is rebuilt, and both are
+| checked against the code, not only listed.
+|
+| Adding a projection fails the first test below until it is listed; the second
+| test then holds each entry to what it claims.
+*/
+
+/**
+ * The one repair path every projection shares: it re-emits `UserProfileUpdated`
+ * for every account, and each listener upserts from it. A projection that needs
+ * its own command lists that instead.
+ */
+const PROFILE_REPLAY = [
+    'command' => 'app-modules/identity/src/Console/ReplayProfilesCommand.php',
+    'signature' => 'identity:replay-profiles',
+    'provider' => 'app-modules/identity/src/Providers/IdentityServiceProvider.php',
+];
+
+/**
+ * Listeners that hold no personal data of their own. Each needs a reason.
+ *
+ * @return array<string, string> listener class => why it keeps nothing
+ */
+function profileEventListenersHoldingNothing(): array
+{
+    return [
+        'ForgetCrewSectionCache' => 'drops a cache entry; the copy it invalidates is StafferProfile, listed below',
+    ];
+}
+
+/**
+ * Every projection of an Identity name, address or handle.
+ *
+ * `erasure` is the class that clears the copy and `touches` the files that
+ * name the model while doing it (they can differ: Competition's handler calls
+ * `ForgetPerson`, Resources' listener calls `PublicSeatNames`). `registered`
+ * is the provider that must wire the erasure class in, or it never runs.
+ *
+ * @return array<string, array{module: string, model: string, erasure: string, touches: list<string>, repair: array{command: string, signature: string, provider: string}}>
+ */
+function profileProjections(): array
+{
+    return [
+        'ProjectPerson' => [
+            'module' => 'admission', 'model' => 'Person', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/admission/src/Gdpr/AdmissionGdprHandler.php',
+            'touches' => ['app-modules/admission/src/Gdpr/AdmissionGdprHandler.php'],
+        ],
+        'ProjectCommunityProfile' => [
+            'module' => 'community', 'model' => 'CommunityProfile', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/community/src/Gdpr/CommunityGdprHandler.php',
+            'touches' => ['app-modules/community/src/Gdpr/CommunityGdprHandler.php'],
+        ],
+        'ProjectParticipantProfile' => [
+            'module' => 'competition', 'model' => 'ParticipantProfile', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/competition/src/Gdpr/CompetitionGdprHandler.php',
+            'touches' => ['app-modules/competition/src/Gdpr/ForgetPerson.php'],
+        ],
+        'ProjectAuthor' => [
+            'module' => 'content', 'model' => 'Author', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/content/src/Gdpr/ContentGdprHandler.php',
+            'touches' => ['app-modules/content/src/Gdpr/ContentGdprHandler.php'],
+        ],
+        'ProjectRecipient' => [
+            'module' => 'messaging', 'model' => 'Recipient', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/messaging/src/Gdpr/MessagingGdprHandler.php',
+            'touches' => ['app-modules/messaging/src/Gdpr/MessagingGdprHandler.php'],
+        ],
+        'ProjectRegistrant' => [
+            'module' => 'registration', 'model' => 'Registrant', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/registration/src/Gdpr/RegistrationGdprHandler.php',
+            'touches' => ['app-modules/registration/src/Gdpr/RegistrationGdprHandler.php'],
+        ],
+        'ProjectSeatPerson' => [
+            'module' => 'resources', 'model' => 'SeatPerson', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/resources/src/Listeners/ForgetAnonymizedSeatPerson.php',
+            'touches' => ['app-modules/resources/src/Support/PublicSeatNames.php'],
+        ],
+        'ProjectStafferProfile' => [
+            'module' => 'staffing', 'model' => 'StafferProfile', 'repair' => PROFILE_REPLAY,
+            'erasure' => 'app-modules/staffing/src/Gdpr/StaffingGdprHandler.php',
+            'touches' => ['app-modules/staffing/src/Gdpr/StaffingGdprHandler.php'],
+        ],
+    ];
+}
+
+/**
+ * Listener classes on the two events, by short name => the files that register
+ * or declare them. Found two ways, so neither a provider registration nor a
+ * handler picked up by type hint slips past.
+ *
+ * @param  array<string, string>  $sources
+ * @return array<string, list<string>>
+ */
+function profileEventListeners(array $sources): array
+{
+    $found = [];
+
+    foreach ($sources as $path => $contents) {
+        // Identity emits the events; its own files are not listeners on them.
+        if (str_starts_with($path, 'app-modules/identity/')) {
+            continue;
+        }
+
+        if (preg_match_all('/Event::listen\(\s*(?:UserProfileUpdated|UserRegistered)::class,\s*\[?\s*(\w+)::class/', $contents, $m) > 0) {
+            foreach ($m[1] as $class) {
+                $found[$class][] = $path;
+            }
+        }
+
+        if (str_contains($path, '/Listeners/')
+            && preg_match('/function\s+\w+\([^)]*\b(?:UserProfileUpdated|UserRegistered)\b/', $contents) === 1) {
+            $found[basename($path, '.php')][] = $path;
+        }
+    }
+
+    return $found;
+}
+
+it('lists every listener on UserRegistered or UserProfileUpdated, with its erasure and repair path', function (): void {
+    $listeners = array_keys(profileEventListeners(phpSources('app-modules', 'app')));
+    $known = array_merge(array_keys(profileProjections()), array_keys(profileEventListenersHoldingNothing()));
+    $unlisted = array_values(array_diff($listeners, $known));
+
+    expect($unlisted)->toBe(
+        [],
+        'These listeners are on UserRegistered or UserProfileUpdated, which carry a name, an e-mail address '
+        .'and a handle, but tests/Unit/ArchitectureTest.php does not know them: '.implode(', ', $unlisted).'. '
+        .'A read model that copies them must be cleared when the person is erased and rebuilt by a repair command (P1, #697). '
+        .'Add an entry to profileProjections() with the model, the GDPR handler or UserAnonymized listener that clears it, '
+        .'and its repair command, or to profileEventListenersHoldingNothing() with the reason it stores nothing.',
+    );
+
+    // The list must not outlive the code: an entry for a listener that is gone hides the next real one.
+    expect(array_values(array_diff($known, $listeners)))->toBe([], 'profileProjections() names a listener that no longer exists.')
+        ->and(count($listeners))->toBeGreaterThan(7);
+});
+
+it('holds each listed projection to its erasure path and its repair path', function (): void {
+    $sources = phpSources('app-modules');
+    $listeners = profileEventListeners($sources);
+    $problems = [];
+
+    foreach (profileProjections() as $listener => $entry) {
+        $module = $entry['module'];
+        $model = $entry['model'];
+        $providers = array_filter(
+            $sources,
+            fn (string $path): bool => str_starts_with($path, "app-modules/{$module}/src/Providers/"),
+            ARRAY_FILTER_USE_KEY,
+        );
+        $providerCode = implode("\n", $providers);
+
+        // The copy: the listener exists in the module and writes the model.
+        $listenerPath = "app-modules/{$module}/src/Listeners/{$listener}.php";
+        if (! isset($sources[$listenerPath])) {
+            $problems[] = "{$listener}: {$listenerPath} does not exist";
+        } elseif (preg_match("/^use Konventix\\\\\\w+\\\\Models\\\\{$model};/m", $sources[$listenerPath]) !== 1) {
+            $problems[] = "{$listener}: does not import the {$model} model, so the entry's model is wrong";
+        }
+
+        // Erasure: the class exists, is wired in by the module's provider, and reaches the model.
+        $erasure = $entry['erasure'];
+        $erasureClass = basename($erasure, '.php');
+        if (! isset($sources[$erasure])) {
+            $problems[] = "{$listener}: erasure class {$erasure} does not exist";
+        } elseif (! str_contains($providerCode, $erasureClass)) {
+            $problems[] = "{$listener}: {$erasureClass} is never registered in the {$module} provider, so it never runs";
+        }
+
+        $reachesModel = false;
+        foreach ($entry['touches'] as $touched) {
+            if (! isset($sources[$touched])) {
+                $problems[] = "{$listener}: {$touched} does not exist";
+            } elseif (preg_match("/\\b{$model}::/", $sources[$touched]) === 1) {
+                $reachesModel = true;
+            }
+        }
+        if (! $reachesModel) {
+            $problems[] = "{$listener}: nothing in ".implode(', ', $entry['touches'])." uses {$model}::, so erasure does not clear that copy";
+        }
+
+        // Repair: a registered command that re-emits the event the listener hears.
+        $repair = $entry['repair'];
+        $command = $sources[$repair['command']] ?? null;
+        if ($command === null) {
+            $problems[] = "{$listener}: repair command {$repair['command']} does not exist";
+        } else {
+            if (! str_contains($command, "'{$repair['signature']}")) {
+                $problems[] = "{$listener}: {$repair['command']} no longer has the signature {$repair['signature']}";
+            }
+            if (! str_contains($sources[$repair['provider']] ?? '', basename($repair['command'], '.php').'::class')) {
+                $problems[] = "{$listener}: the repair command is not registered in {$repair['provider']}";
+            }
+            if (! str_contains($command, 'new UserProfileUpdated(')) {
+                $problems[] = "{$listener}: the repair command does not re-emit UserProfileUpdated";
+            }
+            $hearsReplay = false;
+            foreach ($listeners[$listener] ?? [] as $path) {
+                $hearsReplay = $hearsReplay || preg_match('/Event::listen\(\s*UserProfileUpdated::class,\s*\[?\s*'.$listener.'::class/', $sources[$path]) === 1;
+            }
+            if (! $hearsReplay) {
+                $problems[] = "{$listener}: not registered for UserProfileUpdated, so {$repair['signature']} cannot rebuild it";
+            }
+        }
+    }
+
+    expect($problems)->toBe([]);
+});
+
+it('finds a listener by its registration and by its handler, and not in Identity\'s own files', function (): void {
+    $found = profileEventListeners([
+        'app-modules/billing/src/Providers/BillingServiceProvider.php' => 'Event::listen(UserProfileUpdated::class, ProjectPayer::class);',
+        'app-modules/billing/src/Listeners/ProjectOther.php' => 'public function handle(UserRegistered|UserProfileUpdated $event): void {}',
+        'app-modules/identity/src/Actions/UpdateOwnProfile.php' => 'function x() { event(new UserProfileUpdated()); }',
+    ]);
+
+    expect(array_keys($found))->toBe(['ProjectPayer', 'ProjectOther'])
+        ->and(array_diff(array_keys($found), array_keys(profileProjections())))->toBe(['ProjectPayer', 'ProjectOther']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| No hand-built serialization in controllers (ADR-0009, #746)
+|--------------------------------------------------------------------------
+|
+| A controller answers through a `Data` class: `ListEnvelope::from($page,
+| fn (Sponsor $s): array => SponsorData::ofModel($s)->toArray())` for a list,
+| a `Data` object for a single answer. A `->map(fn ...)` that builds the
+| response array by hand is what ADR-0009 forbids and what leaves the
+| generated TypeScript types without a source.
+|
+| The cases that existed when the rule was enforced are recorded per file in
+| tests/Baselines/controller-map.txt (a ratchet: counts only go down). A
+| `->map` that is not serialization (it builds a lookup of ids, say) carries a
+| `// map-ok: <reason>` comment on its own line or the line above; it is not
+| counted. `ListEnvelope::from($page, fn ...)` never matches.
+|
+| `->through`, `->mapWithKeys`, `->flatMap` and `array_map` are the same thing
+| under other names when their closure builds an array by hand, so they count
+| too: a closure that opens an array within a few lines and names no `Data`
+| class. `->through(fn (Foo $f) => FooData::ofModel($f))` doesn't count.
+*/
+
+/**
+ * @param  array<string, string>  $sources  relative path => contents (the single phpSources() read)
+ * @return array<string, int> path => number of unmarked hand-built `->map(fn|function)` calls and closures like it
+ */
+function controllerMapCounts(array $sources): array
+{
+    $counts = [];
+
+    foreach ($sources as $path => $contents) {
+        if (! str_contains($path, '/Http/Controllers/')) {
+            continue;
+        }
+
+        $lines = explode("\n", $contents);
+
+        foreach ($lines as $i => $line) {
+            if (preg_match('/->map\(\s*(static\s+)?(fn|function)\b/', $line) !== 1 && ! closureBuildsArrayByHand($lines, $i)) {
+                continue;
+            }
+
+            if (str_contains($line, '// map-ok:') || ($i > 0 && str_contains($lines[$i - 1], '// map-ok:'))) {
+                continue;
+            }
+
+            $counts[$path] = ($counts[$path] ?? 0) + 1;
+        }
+    }
+
+    ksort($counts);
+
+    return $counts;
+}
+
+/**
+ * @param  list<string>  $lines
+ */
+function closureBuildsArrayByHand(array $lines, int $i): bool
+{
+    if (preg_match('/(->through|->mapWithKeys|->flatMap|\barray_map)\(\s*(static\s+)?(fn|function)\b/', $lines[$i]) !== 1) {
+        return false;
+    }
+
+    $closure = implode("\n", array_slice($lines, $i, 9));
+    $firstLines = implode("\n", array_slice($lines, $i, 2));
+
+    return ! str_contains($firstLines, 'Data::')
+        && ! str_contains($firstLines, 'Data(')
+        && preg_match('/=>\s*\[|return\s*\[/', $closure) === 1;
+}
+
+/**
+ * @return array<string, int>
+ */
+function readGuardBaseline(string $file): array
+{
+    $baseline = [];
+
+    foreach (file(projectPath("tests/Baselines/{$file}"), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        [$path, $count] = explode("\t", $line);
+        $baseline[$path] = (int) $count;
+    }
+
+    return $baseline;
+}
+
+it('builds no new serialization by hand in a controller (ADR-0009)', function (): void {
+    $counts = controllerMapCounts(phpSources('app-modules', 'app'));
+
+    if (getenv('UPDATE_GUARD_BASELINES') === '1') {
+        file_put_contents(
+            projectPath('tests/Baselines/controller-map.txt'),
+            implode('', array_map(fn (string $p, int $n): string => "{$p}\t{$n}\n", array_keys($counts), $counts)),
+        );
+    }
+
+    $baseline = readGuardBaseline('controller-map.txt');
+    $rose = [];
+    $fell = [];
+
+    foreach ($counts + $baseline as $path => $_) {
+        $now = $counts[$path] ?? 0;
+        $was = $baseline[$path] ?? 0;
+
+        if ($now > $was) {
+            $rose[] = "{$path}: {$was} -> {$now}";
+        } elseif ($now < $was) {
+            $fell[] = "{$path}: {$was} -> {$now}";
+        }
+    }
+
+    // The baseline may be empty: every module is clean (#746). The file itself must stay, or the ratchet reads nothing.
+    expect(is_file(projectPath('tests/Baselines/controller-map.txt')))->toBeTrue()
+        ->and($rose)->toBe([], 'A controller serializes by hand (ADR-0009). Return a Data class instead: ListEnvelope::from($page, fn (Foo $f): array => FooData::ofModel($f)->toArray()) for a list. If this closure is not serialization, put "// map-ok: <reason>" on its line or the line above. Do NOT raise the baseline.')
+        ->and($fell)->toBe([], 'A hand-built ->map is gone: lower tests/Baselines/controller-map.txt (UPDATE_GUARD_BASELINES=1 $KVX test <slug> tests/Unit/ArchitectureTest.php --filter="serialization by hand", then commit the file) so the count only goes down.');
 });

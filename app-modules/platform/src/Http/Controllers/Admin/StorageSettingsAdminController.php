@@ -10,6 +10,8 @@ use Inertia\Response;
 use Konventix\Platform\Actions\UpdateBrandStorageSettings;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Data\BrandStorageSettingsData;
+use Konventix\Platform\Data\StorageBrandRowData;
+use Konventix\Platform\Data\StorageSettingsViewData;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -41,24 +43,7 @@ class StorageSettingsAdminController
             // D-SEL-01: one record per brand, so the selection preselects (the
             // selected brand's row comes first) instead of filtering.
             'selectedBrandId' => $selection->brandId(),
-            'brands' => $selection->selectedFirst($brands)
-                ->map(function (Brand $brand) use ($settings, $disks, $reader): array {
-                    $row = $settings->get((string) $brand->getKey());
-
-                    return [
-                        'id' => (string) $brand->getKey(),
-                        'name' => $brand->name,
-                        'bucket' => $row?->bucket,
-                        'publicDirect' => (bool) $row?->public_direct,
-                        // What the brand's files actually sit on today, which
-                        // is not the same question as where new ones go: a
-                        // migration in progress shows both.
-                        'diskForNewUploads' => $disks->mediaDiskNameFor((string) $brand->getKey()),
-                        'itemsInOwnBucket' => $reader->itemsOnOwnBucket((string) $brand->getKey()),
-                    ];
-                })
-                ->values()
-                ->all(),
+            'brands' => StorageBrandRowData::ofBrands($selection->selectedFirst($brands), $settings, $disks, $reader),
         ]);
     }
 
@@ -70,19 +55,7 @@ class StorageSettingsAdminController
         return Inertia::render('admin/storage-settings/Edit', [
             'brand' => ['id' => (string) $brand->getKey(), 'name' => $brand->name],
             'itemsInOwnBucket' => $reader->itemsOnOwnBucket((string) $brand->getKey()),
-            'settings' => [
-                'useOwnStorage' => $settings !== null,
-                'bucket' => $settings?->bucket,
-                'region' => $settings?->region,
-                'endpoint' => $settings?->endpoint,
-                'prefix' => $settings->prefix ?? 'media',
-                'usePathStyleEndpoint' => (bool) $settings?->use_path_style_endpoint,
-                'publicDirect' => (bool) $settings?->public_direct,
-                'url' => $settings?->url,
-                'accessKeyId' => $settings?->credentials['key'] ?? null,
-                // The secret itself never travels back to the browser.
-                'hasSecretAccessKey' => ($settings?->credentials['secret'] ?? null) !== null,
-            ],
+            'settings' => StorageSettingsViewData::ofSetting($settings),
         ]);
     }
 

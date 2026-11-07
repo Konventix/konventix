@@ -22,7 +22,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { formatEventRange } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { edit as editAgenda } from '@/routes/admin/events/agenda';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
@@ -32,9 +31,10 @@ import { index as posIndex } from '@/routes/admin/events/pos';
 import { show as showShoutbox } from '@/routes/admin/events/shoutbox';
 import { edit as editEventSponsors } from '@/routes/admin/events/sponsors';
 import { index as staffingIndex } from '@/routes/admin/events/staffing';
+import EventHeading from '../../../components/admin/EventHeading.vue';
 import EventTransitionDialog from '../../../components/EventTransitionDialog.vue';
 import { deskLinks } from '../../../lib/deskNavigation';
-import { eventStateLabel, eventTransitionLabel } from '../../../lib/labels';
+import { eventTransitionLabel } from '../../../lib/labels';
 
 /**
  * Composes Event's own header with contributions from other modules'
@@ -50,23 +50,8 @@ import { eventStateLabel, eventTransitionLabel } from '../../../lib/labels';
  * which each card watches to re-fetch its own endpoint — there is no shared
  * Inertia prop to reload, since each card owns its own client-side fetch.
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
-type EventHeader = {
-    id: string;
-    name: string;
-    state: string;
-    startsAt: string;
-    endsAt: string;
-    timezone: string;
-};
-
 const props = defineProps<{
-    event: EventHeader;
+    event: Konventix.Event.Data.EventHeaderData;
     transitions: string[];
     /**
      * Which gateable modules this event's brand has switched on, for the
@@ -87,7 +72,7 @@ const props = defineProps<{
         pos: boolean;
         sponsors: boolean;
     };
-    slots: SlotContribution[];
+    slots: Konventix.Platform.Data.SlotEntryData[];
 }>();
 
 /**
@@ -167,16 +152,6 @@ const links = computed(() =>
     }),
 );
 
-const stateBadgeClass: Record<string, string> = {
-    draft: 'bg-surface-muted text-text-muted',
-    announced: 'bg-accent/15 text-accent',
-    published: 'bg-success/15 text-success',
-    running: 'bg-success/15 text-success',
-    concluded: 'bg-surface-muted text-text-muted',
-    archived: 'bg-surface-muted text-text-muted',
-    cancelled: 'bg-danger/15 text-danger',
-};
-
 const refreshToken = ref(0);
 const refreshing = ref(false);
 
@@ -197,31 +172,7 @@ function refresh(): void {
 
     <div class="flex flex-col gap-6">
         <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="flex min-w-0 flex-col gap-1">
-                <div class="flex flex-wrap items-center gap-2">
-                    <h1 class="text-2xl font-semibold break-words text-text">
-                        {{ event.name }}
-                    </h1>
-                    <span
-                        class="rounded px-1.5 py-0.5 text-xs"
-                        :class="
-                            stateBadgeClass[event.state] ??
-                            'bg-surface-muted text-text-muted'
-                        "
-                    >
-                        {{ eventStateLabel(event.state) }}
-                    </span>
-                </div>
-                <p class="text-sm text-text-muted">
-                    {{
-                        formatEventRange(
-                            event.startsAt,
-                            event.endsAt,
-                            event.timezone,
-                        )
-                    }}
-                </p>
-            </div>
+            <EventHeading :event="event" />
 
             <div class="flex flex-wrap items-center gap-2">
                 <Button

@@ -67,9 +67,9 @@ final class FieldsResetFixtureType implements ResetsSubjectFields, SubjectType
         return new SubjectDescription('Thing '.$id, null, resettable: ['tagline' => 'Tagline', 'avatar' => 'Avatar']);
     }
 
-    public function removeSubject(string $id, string $reason, string $moderatorUserId): void {}
+    public function removeSubject(string $id, string $reason, ?string $moderatorUserId): void {}
 
-    public function resetSubjectFields(string $id, array $fields, string $reason, string $moderatorUserId, string $brandId): array
+    public function resetSubjectFields(string $id, array $fields, string $reason, ?string $moderatorUserId, string $brandId): array
     {
         $this->resets[] = ['id' => $id, 'fields' => $fields, 'reason' => $reason, 'moderator' => $moderatorUserId, 'brand' => $brandId];
 

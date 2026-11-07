@@ -1015,6 +1015,23 @@ unchanged.
   `seatCardOf()`, the scene's keyboard and tap, the list's button and the card
   through the block (`PublicSeatplanBlockCard.test.ts`).
 
+**On an ended event's own page.** Resources contributes
+`resources/EventSeatplansSection` to Event's `event.landing.after` slot: every
+published plan of the event, oldest first, each drawn by this block, above the
+photos. It renders nothing until the event has ended
+(`ResourceEventWindow::hasEnded()`: concluded, or past `ends_at`, and never when
+cancelled), because a page that is still selling keeps its plan on the picker.
+It owes the listing rule above: an unlisted event, reachable by its link, shows
+no plan. The props are the block's own (`PublicSeatplanReader::endedEventPlans()`)
+and are read per request like every slot, so the query selects no `document`.
+
+`ended` on the plan answer (`PublicSeatplanData`) tells the client, on any page
+the block stands on: the summary says how many places were taken, the key and
+the summary disappear when none were, and there is nothing to refresh. It is on
+the answer rather than in the props because it flips on the clock. Places of a
+past event are marked taken the same way as any other, with an operator
+reservation (`ReservePlaceForOperator`), which names nobody.
+
 **Not here.** Real names, e-mails, teams or tournament status of the people on
 the seats (the handle is the one thing said of them), a switch per block or
 per plan (the endpoints know no block; the switch is the event's), several
@@ -1481,6 +1498,9 @@ below; this section says what the module is with all of them.
   free / occupied / blocked without identity, from cached lazy endpoints and
   never an SSR prop; Resources registers the block itself; the signed-in
   holder's own seat is a client fetch so the block stays viewer-independent.
+- The seat plans of an ended event on its own page, through `event.landing.after`,
+  with the same listing rule as the block; `ended` on the plan answer makes the
+  block speak of what was taken instead of what is free.
 - Names on the public seat plan (D-RES-08, ADR-0089): opt-in on both sides,
   default off — the organizer's switch per event and the person's
   `show_seat_publicly` (a consent of its own, not `listed_in_attendees`); the

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Data;
 
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -12,10 +13,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class BoardPageData extends Data
 {
     /**
-     * @param  list<array{id: string, name: string}>  $events
+     * @param  list<BoardEventOptionData>  $events
      */
     public function __construct(
         public readonly ?BoardData $board,
+        #[DataCollectionOf(BoardEventOptionData::class)]
         public readonly array $events,
         public readonly ?string $selectedEventId,
         public readonly int $boxMinutes,

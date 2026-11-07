@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h, ref } from 'vue';
@@ -9,11 +9,12 @@ import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -21,9 +22,9 @@ import {
 import { formatDateTime } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
 import { index as moderationIndex } from '@/routes/admin/moderation';
-import { moderate } from '@/routes/admin/moderation/comments';
-import { resolve } from '@/routes/admin/moderation/targets';
-import ModerationActionDialog from '../../../components/dialogs/ModerationActionDialog.vue';
+import ModerationDecisionDialog from '../../../components/admin/moderation/ModerationDecisionDialog.vue';
+import type { ModerationRow } from '../../../components/admin/moderation/moderationDecisions';
+import { moderationRowActions } from '../../../components/admin/moderation/moderationRowActions';
 
 /**
  * The one moderation queue (ADR-0076, D-INT-07): reported targets, one row
@@ -32,20 +33,10 @@ import ModerationActionDialog from '../../../components/dialogs/ModerationAction
  * The event filter is optional and never defaults from the console
  * selection, so items without an event always show.
  */
-type Row = Konventix.Platform.Data.Interactions.ModerationRowData;
-
-interface PaginatedRows {
-    data: Row[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type Row = ModerationRow;
 
 const props = defineProps<{
-    rows: PaginatedRows;
+    rows: Paginated<Row>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     filters: DataTableFilters & {
@@ -126,165 +117,14 @@ const reasonLabels: Record<
     other: () => trans('Something else'),
 };
 
-function post(url: string, data: Record<string, string | string[]> = {}): void {
-    router.post(url, data, { preserveScroll: true });
-}
-
-function decide(
-    row: Row,
-    decision: 'upheld' | 'dismissed',
-    resolution:
-        'hidden' | 'removed' | 'subject_removed' | 'fields_reset' | 'none',
-    extra: { reason?: string; fields?: string[] } = {},
-): void {
-    post(resolve([row.module, row.type, row.id]).url, {
-        brand_id: row.brandId,
-        decision,
-        resolution,
-        ...(extra.reason ? { reason: extra.reason } : {}),
-        ...(extra.fields?.length ? { fields: extra.fields } : {}),
-    });
-}
-
-const dialog = ref<{ row: Row; mode: 'block' | 'reset' } | null>(null);
-
-function confirmDialog(payload: { reason: string; fields: string[] }): void {
-    const current = dialog.value;
-    dialog.value = null;
-
-    if (current === null) {
-        return;
-    }
-
-    if (current.mode === 'reset') {
-        decide(current.row, 'upheld', 'fields_reset', {
-            reason: payload.reason,
-            fields: payload.fields,
-        });
-    } else {
-        decide(current.row, 'upheld', 'subject_removed', {
-            reason: payload.reason,
-        });
-    }
-}
+const decisionDialog = ref<InstanceType<
+    typeof ModerationDecisionDialog
+> | null>(null);
 
 function actionsFor(row: Row): RowAction[] {
-    const subject = row.subjectLabel;
-
-    if (row.kind === 'pending' && row.commentId !== null) {
-        const commentId = row.commentId;
-
-        return [
-            {
-                label: trans('Approve comment'),
-                ariaLabel: trans('Approve comment on :subject', { subject }),
-                inline: true,
-                onSelect: () => post(moderate([commentId, 'approve']).url),
-            },
-            {
-                label: trans('Remove'),
-                ariaLabel: trans('Remove comment on :subject', { subject }),
-                destructive: true,
-                onSelect: () => post(moderate([commentId, 'remove']).url),
-                confirm: {
-                    title: trans('Remove this comment?'),
-                    body: trans('A removed comment cannot be brought back.'),
-                    confirmLabel: trans('Remove'),
-                },
-            },
-        ];
-    }
-
-    const dismiss: RowAction = {
-        label: trans('Dismiss'),
-        ariaLabel: trans('Dismiss reports on :subject', { subject }),
-        inline: true,
-        onSelect: () => decide(row, 'dismissed', 'none'),
-    };
-
-    if (row.commentId !== null) {
-        return [
-            {
-                label: trans('Hide'),
-                ariaLabel: trans('Hide reported comment on :subject', {
-                    subject,
-                }),
-                inline: true,
-                onSelect: () => decide(row, 'upheld', 'hidden'),
-            },
-            dismiss,
-            {
-                label: trans('Remove comment'),
-                ariaLabel: trans('Remove reported comment on :subject', {
-                    subject,
-                }),
-                destructive: true,
-                onSelect: () => decide(row, 'upheld', 'removed'),
-                confirm: {
-                    title: trans('Remove this comment?'),
-                    body: trans('A removed comment cannot be brought back.'),
-                    confirmLabel: trans('Remove comment'),
-                },
-            },
-        ];
-    }
-
-    return [
-        dismiss,
-        {
-            label: trans('Mark handled'),
-            ariaLabel: trans('Mark reports on :subject as handled', {
-                subject,
-            }),
-            onSelect: () => decide(row, 'upheld', 'none'),
-        },
-        ...(Object.keys(row.resettableFields).length > 0
-            ? [
-                  {
-                      label: trans('Reset fields…'),
-                      ariaLabel: trans('Reset fields on :subject', {
-                          subject,
-                      }),
-                      onSelect: () => {
-                          dialog.value = { row, mode: 'reset' };
-                      },
-                  } satisfies RowAction,
-              ]
-            : []),
-        // A subject with its own wording (a profile is blocked, not removed)
-        // asks for a reason in a dialog, which is its confirmation.
-        ...(row.removable && row.removeLabel !== null
-            ? [
-                  {
-                      label: row.removeLabel,
-                      ariaLabel: trans(':action for :subject', {
-                          action: row.removeLabel,
-                          subject,
-                      }),
-                      onSelect: () => {
-                          dialog.value = { row, mode: 'block' };
-                      },
-                  } satisfies RowAction,
-              ]
-            : row.removable
-              ? [
-                    {
-                        label: trans('Remove :subject', { subject }),
-                        destructive: true,
-                        onSelect: () =>
-                            decide(row, 'upheld', 'subject_removed'),
-                        confirm: {
-                            title: trans('Remove :subject?', { subject }),
-                            body: trans(
-                                'The reports are closed and the content is taken down.',
-                            ),
-                            confirmLabel: trans('Remove'),
-                            cancelLabel: trans('Keep it'),
-                        },
-                    } satisfies RowAction,
-                ]
-              : []),
-    ];
+    return moderationRowActions(row, (target, mode) =>
+        decisionDialog.value?.open(target, mode),
+    );
 }
 
 const columns = computed<ColumnDef<Row>[]>(() => [
@@ -396,37 +236,6 @@ const columns = computed<ColumnDef<Row>[]>(() => [
             @update:page="setPage"
         />
 
-        <ModerationActionDialog
-            :open="dialog !== null"
-            :title="
-                dialog?.mode === 'reset'
-                    ? $t('Reset fields')
-                    : (dialog?.row.removeLabel ?? '')
-            "
-            :description="
-                dialog?.mode === 'reset'
-                    ? $t(
-                          'The chosen fields are emptied and the reports are closed. Tagline, status emoji and links belong to the account and are emptied on every brand; avatar and banner only on this brand. The person is told what you write here.',
-                      )
-                    : $t(
-                          'The reports are closed. The person is told what you write here.',
-                      )
-            "
-            :confirm-label="
-                dialog?.mode === 'reset'
-                    ? $t('Reset fields')
-                    : (dialog?.row.removeLabel ?? '')
-            "
-            :fields="
-                dialog?.mode === 'reset'
-                    ? Object.entries(dialog.row.resettableFields).map(
-                          ([key, label]) => ({ key, label }),
-                      )
-                    : null
-            "
-            :reason-required="dialog?.mode !== 'reset'"
-            @close="dialog = null"
-            @confirm="confirmDialog"
-        />
+        <ModerationDecisionDialog ref="decisionDialog" />
     </div>
 </template>

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsEntryConditionKey;
 use Konventix\Registration\Data\EntryConditionData;
@@ -28,7 +29,7 @@ use Konventix\Registration\Models\EntryCondition;
  * ambiguous, and a constraint violation in front of an operator says
  * nothing about which field to fix.
  */
-final class CreateEntryCondition implements AuthorizesRows, AuthorizingAction
+final class CreateEntryCondition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsEntryConditionKey;

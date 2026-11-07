@@ -9,11 +9,12 @@ import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { selectionChips, selectionFilterDef } from '@/lib/selectionFilters';
 import {
     bulkApprove,
@@ -28,18 +29,8 @@ import {
     registrationStatusLabel,
 } from '../../../lib/labels';
 
-interface PaginatedRegistrations {
-    data: RegistrationRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    registrations: PaginatedRegistrations;
+    registrations: Paginated<RegistrationRow>;
     filters: DataTableFilters & {
         status: string | null;
         brand: string | null;

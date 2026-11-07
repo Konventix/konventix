@@ -34,6 +34,23 @@ final class SponsorOptionData extends Data
     }
 
     /**
+     * A list of sponsors as pickers, in the order given.
+     *
+     * @param  iterable<Sponsor>  $sponsors
+     * @return list<self>
+     */
+    public static function ofModels(iterable $sponsors, MediaLibrary $library): array
+    {
+        $options = [];
+
+        foreach ($sponsors as $sponsor) {
+            $options[] = self::ofModel($sponsor, $library);
+        }
+
+        return $options;
+    }
+
+    /**
      * The small rendition of a logo for console lists, the original when no
      * thumbnail exists.
      */

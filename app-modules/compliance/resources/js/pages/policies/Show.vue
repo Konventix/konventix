@@ -15,38 +15,17 @@ import { formatDateTime } from '@/lib/datetime';
  * headings, lists and links is not readable, which is why this page and
  * Content's plain-text entry bodies answer the question differently.
  */
-type Props = {
-    policy: {
-        name: string;
-        slug: string;
-        /**
-         * 'operator' when this is the operator's own text, inherited by
-         * every brand that has not published its own (GitLab #76).
-         */
-        scope: 'operator' | 'brand';
-        version: string;
-        /**
-         * An ISO 8601 instant with its offset, not a calendar day: a
-         * version dated 00:30 in Berlin is 22:30Z the day before, and this
-         * page used to print the day before for everyone (B5).
-         */
-        effectiveAt: string | null;
-        requiresConsent: boolean;
-        html: string;
-    };
+const props = defineProps<{
+    policy: Konventix.Compliance.Data.PolicyPublicData;
     /**
      * Only the privacy page carries the declared cookies (#11). Not named
      * `cookies`: that is the shared consent prop the cookie dialog reads.
      */
     cookieDeclarations?: {
-        necessary: CookieRow[];
-        functional: CookieRow[];
+        necessary: Konventix.Platform.Data.CookieDeclarationData[];
+        functional: Konventix.Platform.Data.CookieDeclarationData[];
     };
-};
-
-type CookieRow = { name: string; purpose: string; lifetime: string };
-
-const props = defineProps<Props>();
+}>();
 
 const cookieSettings = useCookieSettingsDialog();
 </script>

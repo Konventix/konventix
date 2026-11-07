@@ -26,12 +26,6 @@ import { grantKindLabel } from '../lib/labels';
  */
 type Grant = Konventix.Registration.Data.GrantData;
 
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
 const model = defineModel<Grant[]>({ required: true });
 
 const props = defineProps<{
@@ -40,7 +34,7 @@ const props = defineProps<{
     error?: string;
     /** The form's whole error bag; the card reads its `grants.N.field` keys. */
     errors?: Record<string, string>;
-    seatingSlots: SlotContribution[];
+    seatingSlots: Konventix.Platform.Data.SlotEntryData[];
 }>();
 
 function emptyGrant(): Grant {

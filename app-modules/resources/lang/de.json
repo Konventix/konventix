@@ -6,6 +6,7 @@
     ":free of :total places are free": ":free von :total Plätzen sind frei",
     ":name — Category": ":name — Kategorie",
     ":name — Plan": ":name — Sitzplan",
+    ":occupied of :total places were taken": ":occupied von :total Plätzen waren belegt",
     ":place: :state": ":place: :state",
     ":places with :bookings would change. Releasing sends the registrants back to choosing a seat; no mail is sent.": ":places mit :bookings würden sich ändern. Beim Freigeben müssen die Teilnehmenden ihren Platz neu wählen; es wird keine Mail verschickt.",
     ":row – place not chosen yet": ":row – Platz noch nicht gewählt",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Resources\Support;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Konventix\Platform\Brands\BrandTimezones;
 use Konventix\Platform\Users\UserDirectory;
@@ -136,6 +137,31 @@ final class RowTicketsReader
     }
 
     /**
+     * The size range of the rows `$claim` could move to: the buyer's within
+     * the type's range, the organiser's from the number of people upwards
+     * (design §7.3 step 2).
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function targetRange(ResourceClaim $claim, string $actorType): array
+    {
+        $min = (int) $claim->row_seats_min;
+        $max = (int) $claim->row_seats_max;
+
+        if ($actorType !== SeatRace::ACTOR_REGISTRANT) {
+            $people = ResourceAdmission::withoutBrandScope()
+                ->where('brand_id', $claim->brand_id)
+                ->where('registration_id', $claim->registration_id)
+                ->where('state', '!=', ResourceAdmission::STATE_REVOKED)
+                ->count();
+            $min = $people > 0 ? max(2, $people) : max(2, $min);
+            $max = self::NO_UPPER_BOUND;
+        }
+
+        return [$min, $max];
+    }
+
+    /**
      * The rows `$claim` could move to now, in first-fit order: completely
      * empty, open to its categories; the buyer's within the size range, the
      * organiser's from the number of people upwards (design §7.3 step 2).
@@ -150,23 +176,23 @@ final class RowTicketsReader
             return [];
         }
 
-        $min = (int) $claim->row_seats_min;
-        $max = (int) $claim->row_seats_max;
-
-        if ($actorType !== SeatRace::ACTOR_REGISTRANT) {
-            $people = ResourceAdmission::withoutBrandScope()
-                ->where('brand_id', $claim->brand_id)
-                ->where('registration_id', $claim->registration_id)
-                ->where('state', '!=', ResourceAdmission::STATE_REVOKED)
-                ->count();
-            $min = $people > 0 ? max(2, $people) : max(2, $min);
-            $max = self::NO_UPPER_BOUND;
-        }
+        [$min, $max] = $this->targetRange($claim, $actorType);
 
         $rows = $this->rows->emptyRows($claim->brand_id, $claim->event_id, $claim->resource_type_ids, $min, $max, $window)
             ->reject(static fn (SeatRow $row): bool => $row->id === $claim->seat_row_id && $claim->state === ClaimState::Placed)
             ->values();
 
+        return $this->targetsOf($claim, $rows);
+    }
+
+    /**
+     * The rows a Query found, in the shape of a target (`RowMoveTargetsQuery`).
+     *
+     * @param  EloquentCollection<int, SeatRow>  $rows
+     * @return list<RowTargetData>
+     */
+    public function targetsOf(ResourceClaim $claim, EloquentCollection $rows): array
+    {
         if ($rows->isEmpty()) {
             return [];
         }

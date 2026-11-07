@@ -23,8 +23,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 final class CouponEditorData extends Data
 {
     /**
-     * @param  list<array{kind: string, targetId: string, label: string|null}>  $targets
-     * @param  list<array{rule: string, eventId: string, label: string|null}>  $audiences
+     * @param  list<CouponEditorTargetData>  $targets
+     * @param  list<CouponEditorAudienceData>  $audiences
      */
     public function __construct(
         public readonly string $id,
@@ -63,16 +63,16 @@ final class CouponEditorData extends Data
             maxUsesPerPerson: $coupon->max_uses_per_person,
             maxUnitsPerOrder: $coupon->max_units_per_order,
             status: CouponStatus::of($coupon, $now)->value,
-            targets: array_values($coupon->targets->map(fn (CouponTarget $target): array => [
-                'kind' => $target->kind->value,
-                'targetId' => (string) $target->target_id,
-                'label' => $directory->labelFor($target->kind->value, (string) $target->target_id),
-            ])->all()),
-            audiences: array_values($coupon->audiences->map(fn (CouponAudience $audience): array => [
-                'rule' => $audience->rule->value,
-                'eventId' => (string) $audience->event_id,
-                'label' => $directory->labelFor('event', (string) $audience->event_id),
-            ])->all()),
+            targets: array_values($coupon->targets->map(fn (CouponTarget $target): CouponEditorTargetData => new CouponEditorTargetData(
+                kind: $target->kind->value,
+                targetId: (string) $target->target_id,
+                label: $directory->labelFor($target->kind->value, (string) $target->target_id),
+            ))->all()),
+            audiences: array_values($coupon->audiences->map(fn (CouponAudience $audience): CouponEditorAudienceData => new CouponEditorAudienceData(
+                rule: $audience->rule->value,
+                eventId: (string) $audience->event_id,
+                label: $directory->labelFor('event', (string) $audience->event_id),
+            ))->all()),
             uses: (int) ($coupon->uses_count ?? 0),
             codes: (int) ($coupon->codes_count ?? 0),
         );

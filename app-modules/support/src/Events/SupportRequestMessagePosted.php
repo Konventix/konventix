@@ -17,7 +17,9 @@ use Konventix\Compliance\Audit\AuditEntry;
  * decide whether to mail the reporter (S3).
  *
  * `authorUserId` is null for the guest reporter writing through their
- * signed link. Scalars only (ADR-0004).
+ * signed link, unless `authorApiTokenId` is set: then the token API wrote it
+ * as staff (#683), and the audit entry names that token from the ambient actor.
+ * Scalars only (ADR-0004).
  */
 final class SupportRequestMessagePosted implements AuditableEvent
 {
@@ -27,6 +29,7 @@ final class SupportRequestMessagePosted implements AuditableEvent
         public readonly string $messageId,
         public readonly string $visibility,
         public readonly ?string $authorUserId,
+        public readonly ?string $authorApiTokenId = null,
     ) {}
 
     public function auditEntry(): AuditEntry
@@ -39,6 +42,7 @@ final class SupportRequestMessagePosted implements AuditableEvent
             context: [
                 'message_id' => $this->messageId,
                 'visibility' => $this->visibility,
+                'author_api_token_id' => $this->authorApiTokenId,
             ],
         );
     }

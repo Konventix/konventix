@@ -11,6 +11,7 @@ use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Support\Actions\Concerns\ChecksSupportScope;
 use Konventix\Support\Actions\Concerns\StopsTheEscalation;
 use Konventix\Support\Enums\Permission;
@@ -39,7 +40,7 @@ use Konventix\Support\Models\SupportRequest;
  * get here — and a person later stripped of the capability keeps the row
  * they are named on, because the row is a record of what happened.
  */
-final class AssignSupportRequest implements AuthorizesRows, AuthorizingAction
+final class AssignSupportRequest implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksSupportScope, StopsTheEscalation;
 

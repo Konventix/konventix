@@ -1,23 +1,14 @@
 <script setup lang="ts">
 import { Head, useForm } from '@inertiajs/vue3';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import DoorCheckController from '@/actions/Konventix/Admission/Http/Controllers/Admin/DoorCheckController';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
+import { focusFirstInvalid } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import DoorCheckCard from '../../../components/entrance/DoorCheckCard.vue';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 
 type Check = Konventix.Admission.Data.EventDoorCheckData;
@@ -43,6 +34,7 @@ const props = defineProps<{
     limits: { max: number; labelMax: number };
 }>();
 
+// local-type: the editable row of the form: a client-only `uid` and a `key` that is null until the server mints it
 type Row = { uid: string; key: string | null; label: string; scope: Scope };
 
 function rowsOf(checks: Check[]): Row[] {
@@ -88,35 +80,6 @@ function move(index: number, by: -1 | 1): void {
 
     const [row] = form.checks.splice(index, 1);
     form.checks.splice(target, 0, row);
-}
-
-function fieldFor(index: number, name: string) {
-    return useFormField(name, { scope: `check-${index}` });
-}
-
-function errorOf(index: number, name: string): string | undefined {
-    return (form.errors as Record<string, string>)[`checks.${index}.${name}`];
-}
-
-/**
- * The label input's wiring: a row-level `key` refusal (stale editor) has no
- * field of its own, so the label input carries it too — invalid, and
- * described by both messages.
- */
-function labelAttrs(index: number) {
-    const label = fieldFor(index, 'label');
-    const attrs = label.inputAttrs(
-        errorOf(index, 'label') ?? errorOf(index, 'key'),
-    );
-    const ids = [
-        errorOf(index, 'label') ? label.errorId : null,
-        errorOf(index, 'key') ? fieldFor(index, 'key').errorId : null,
-    ].filter((id): id is string => id !== null);
-
-    return {
-        ...attrs,
-        'aria-describedby': ids.length > 0 ? ids.join(' ') : undefined,
-    };
 }
 
 function submit(): void {
@@ -165,108 +128,18 @@ function submit(): void {
                     {{ $t('No event-wide checks yet.') }}
                 </p>
 
-                <Card v-for="(check, index) in form.checks" :key="check.uid">
-                    <CardContent class="flex flex-col gap-4 pt-6">
-                        <div
-                            class="grid grid-cols-1 gap-4 md:grid-cols-[1fr_16rem]"
-                        >
-                            <div class="grid gap-2">
-                                <Label :for="fieldFor(index, 'label').id">{{
-                                    $t('Check :position', {
-                                        position: String(index + 1),
-                                    })
-                                }}</Label>
-                                <Input
-                                    v-model="check.label"
-                                    :maxlength="limits.labelMax"
-                                    :placeholder="
-                                        $t('e.g. Wristband handed out')
-                                    "
-                                    v-bind="labelAttrs(index)"
-                                />
-                                <InputError
-                                    :id="fieldFor(index, 'label').errorId"
-                                    :message="errorOf(index, 'label')"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label :for="fieldFor(index, 'scope').id">{{
-                                    $t('Asked')
-                                }}</Label>
-                                <Select v-model="check.scope">
-                                    <SelectTrigger
-                                        v-bind="
-                                            fieldFor(index, 'scope').inputAttrs(
-                                                errorOf(index, 'scope'),
-                                            )
-                                        "
-                                    >
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="first_entry">{{
-                                            $t('At the first entry only')
-                                        }}</SelectItem>
-                                        <SelectItem value="every_entry">{{
-                                            $t('At every entry')
-                                        }}</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <InputError
-                                    :id="fieldFor(index, 'scope').errorId"
-                                    :message="errorOf(index, 'scope')"
-                                />
-                            </div>
-                        </div>
-                        <InputError
-                            :id="fieldFor(index, 'key').errorId"
-                            :message="errorOf(index, 'key')"
-                        />
-                        <div class="flex gap-2">
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                :disabled="index === 0"
-                                :aria-label="
-                                    $t('Move check :position up', {
-                                        position: String(index + 1),
-                                    })
-                                "
-                                @click="move(index, -1)"
-                            >
-                                <ArrowUp class="size-4" />
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                :disabled="index === form.checks.length - 1"
-                                :aria-label="
-                                    $t('Move check :position down', {
-                                        position: String(index + 1),
-                                    })
-                                "
-                                @click="move(index, 1)"
-                            >
-                                <ArrowDown class="size-4" />
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="icon-sm"
-                                :aria-label="
-                                    $t('Remove check :position', {
-                                        position: String(index + 1),
-                                    })
-                                "
-                                @click="remove(index)"
-                            >
-                                <Trash2 class="size-4" />
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
+                <DoorCheckCard
+                    v-for="(check, index) in form.checks"
+                    :key="check.uid"
+                    v-model:label="check.label"
+                    v-model:scope="check.scope"
+                    :index="index"
+                    :count="form.checks.length"
+                    :label-max="limits.labelMax"
+                    :errors="form.errors as Record<string, string>"
+                    @move="(by) => move(index, by)"
+                    @remove="remove(index)"
+                />
 
                 <InputError
                     :message="(form.errors as Record<string, string>).checks"

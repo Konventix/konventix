@@ -10,10 +10,12 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\SaveProductCategoryData;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\ProductCategory;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -23,7 +25,7 @@ use Konventix\Platform\Models\Brand;
  * to that very brand — the operator's explicit brand choice never moves a
  * category between brands. The slug is unique per brand.
  */
-final class SaveProductCategory implements AuthorizesRows, AuthorizingAction
+final class SaveProductCategory implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -76,6 +78,8 @@ final class SaveProductCategory implements AuthorizesRows, AuthorizingAction
                 'default_pre_order_deadline_at' => $data->defaultPreOrderDeadlineInstant(),
             ]);
             $model->save();
+
+            CommerceActionRecorded::dispatch('commerce.product-category.saved', (string) $model->getKey(), (string) $brand->getKey(), ['created' => $category === null]);
 
             return $model->refresh();
         });

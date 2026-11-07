@@ -16,11 +16,9 @@ import type { BreadcrumbItem as BreadcrumbItemType } from '@/types';
  * catalog is loaded, so they are translated here where they render. A title
  * that is data (an event's name) has no key and passes through unchanged.
  */
-type Props = {
+defineProps<{
     breadcrumbs: BreadcrumbItemType[];
-};
-
-defineProps<Props>();
+}>();
 </script>
 
 <template>

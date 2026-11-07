@@ -2,15 +2,7 @@ import { trans } from 'laravel-vue-i18n';
 import { col } from '@/components/admin/data-table';
 import { edit as editUser } from '@/routes/admin/users';
 
-export type UserRow = {
-    id: string;
-    name: string;
-    email: string;
-    state: string;
-    verified: boolean;
-    undeliverable: boolean;
-    brandCount: number;
-};
+export type UserRow = Konventix.Identity.Data.UserRowData;
 
 /**
  * The account state (`Identity\Enums\AccountState`) as a reader sees it;

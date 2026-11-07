@@ -254,5 +254,6 @@
     "{1} in :count day|[2,*] in :count days": "{1} in :count Tag|[2,*] in :count Tagen",
     "{1} Venue|[2,*] Venues": "{1} Veranstaltungsort|[2,*] Veranstaltungsorte",
     "Names on the public seating plan": "Namen im öffentlichen Sitzplan",
-    "Only people who opted in on their profile are ever named, by username, on the place that is theirs.": "Namentlich genannt werden nur Personen, die in ihrem Profil zugestimmt haben — mit ihrem Benutzernamen und an ihrem eigenen Platz."
+    "Only people who opted in on their profile are ever named, by username, on the place that is theirs.": "Namentlich genannt werden nur Personen, die in ihrem Profil zugestimmt haben — mit ihrem Benutzernamen und an ihrem eigenen Platz.",
+    "The name does not match this event. Send the event's exact name to confirm.": "Der Name passt nicht zu dieser Veranstaltung. Sende zur Bestätigung den genauen Namen der Veranstaltung."
 }

@@ -447,7 +447,7 @@ it('marks upserts and imports destructive, because they may overwrite what exist
     $specs = collect(app(McpToolRegistry::class)->all())->keyBy('name');
 
     expect($specs[$tool]->destructive)->toBeTrue();
-})->with(['create_faq_entry', 'create_faq_category', 'create_policy', 'import_events', 'import_registration_types', 'import_accounts', 'grant_imported_consents', 'import_consents', 'import_registrations', 'import_orders', 'create_venue', 'create_resource_type', 'link_imported_account_social_identity']);
+})->with(['create_faq_entry', 'create_faq_category', 'create_policy', 'import_events', 'import_registration_types', 'import_accounts', 'grant_imported_consents', 'import_consents', 'import_registrations', 'create_venue', 'create_resource_type', 'link_imported_account_social_identity']);
 
 it('marks every state-changing tool whose summary says it updates as destructive', function (): void {
     foreach (app(McpToolRegistry::class)->all() as $spec) {

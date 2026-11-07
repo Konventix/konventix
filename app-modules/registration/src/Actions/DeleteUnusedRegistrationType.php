@@ -7,10 +7,12 @@ namespace Konventix\Registration\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Enums\Permission;
+use Konventix\Registration\Events\RegistrationActionRecorded;
 use Konventix\Registration\Models\InvitationToken;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
@@ -56,6 +58,8 @@ final class DeleteUnusedRegistrationType implements AuthorizesRows, AuthorizingA
             }
 
             $type->delete();
+
+            AfterCommit::dispatch(new RegistrationActionRecorded('registration.type-deleted', (string) $type->getKey(), $type->brand_id, ['name' => $type->name]));
         });
     }
 }

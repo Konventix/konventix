@@ -5,17 +5,18 @@
  * document's top level; a page whose visible title *is* the page title
  * passes `as="h1"` rather than leaving the document without one (WCAG 1.3.1).
  */
-type Props = {
-    title: string;
-    description?: string;
-    variant?: 'default' | 'small';
-    as?: 'h1' | 'h2' | 'h3';
-};
-
-withDefaults(defineProps<Props>(), {
-    variant: 'default',
-    as: 'h2',
-});
+withDefaults(
+    defineProps<{
+        title: string;
+        description?: string;
+        variant?: 'default' | 'small';
+        as?: 'h1' | 'h2' | 'h3';
+    }>(),
+    {
+        variant: 'default',
+        as: 'h2',
+    },
+);
 </script>
 
 <template>

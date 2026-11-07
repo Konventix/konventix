@@ -12,6 +12,7 @@ import {
 import { cn } from "@/lib/utils"
 import SheetOverlay from "./SheetOverlay.vue"
 
+// local-type: the component's own props, extending reka-ui's DialogContentProps; no backend data
 interface SheetContentProps extends DialogContentProps {
   class?: HTMLAttributes["class"]
   side?: "top" | "right" | "bottom" | "left"

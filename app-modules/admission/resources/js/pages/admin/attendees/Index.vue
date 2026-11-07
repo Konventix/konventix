@@ -8,11 +8,12 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Button } from '@/components/ui/button';
+import { useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { show as showEvent } from '@/routes/admin/events';
 import {
     exportMethod as exportAttendees,
@@ -37,19 +38,9 @@ import ReprintLabelDialog from '../../../components/attendees/ReprintLabelDialog
  * filters (presence, ticket state, ticket type, seat category) as toolbar selects declared once on the server
  * (`AttendeeListQuery::FILTERS`) and once here (`.ai/rules/pages.md`).
  */
-interface PaginatedAttendees {
-    data: AttendeeRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
     event: { id: string; name: string };
-    attendees: PaginatedAttendees;
+    attendees: Paginated<AttendeeRow>;
     filters: DataTableFilters & {
         presence: string | null;
         view: string | null;

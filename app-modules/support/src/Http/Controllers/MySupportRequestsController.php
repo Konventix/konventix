@@ -59,13 +59,7 @@ final class MySupportRequestsController
         $lastExternal = $this->lastExternalMessageAt($dispatcher, array_values(array_map(strval(...), $requests->modelKeys())));
 
         return Inertia::render('support/requests/Index', [
-            'requests' => $requests
-                ->map(fn ($row): SupportMyRequestRowData => SupportMyRequestRowData::ofRequest(
-                    $row,
-                    $lastExternal->get((string) $row->getKey()),
-                ))
-                ->values()
-                ->all(),
+            'requests' => SupportMyRequestRowData::ofRequests($requests, $lastExternal),
         ]);
     }
 
@@ -149,6 +143,7 @@ final class MySupportRequestsController
             ->orderByDesc('created_at')
             ->get(['support_request_id', 'created_at'])
             ->groupBy('support_request_id')
+            // map-ok: a lookup of timestamps per request id for `SupportMyRequestRowData`, not a response.
             ->map(fn (Collection $group) => $group->first()?->created_at);
     }
 

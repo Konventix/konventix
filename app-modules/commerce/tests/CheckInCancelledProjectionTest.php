@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Str;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
+use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Commerce\Models\CheckedInAdmission;
 
 /**
@@ -78,4 +79,35 @@ it('leaves other admissions of the same registration alone', function (): void {
 
     // Derivation: two admissions projected, one unwound => 1 left.
     expect(CheckedInAdmission::countForRegistration($brand->id, $registrationId))->toBe(1);
+});
+
+// #720: the rebuild path for a check-in the live event never delivered.
+it('rebuilds a missing check-in from the ownership announcement, keeping the earliest scan', function (): void {
+    $brand = $this->withBrand();
+    $admissionId = (string) Str::ulid();
+    $registrationId = (string) Str::ulid();
+
+    $announce = fn (?string $firstCheckedInAt, ?string $registration = null) => event(new AdmissionOwnershipAnnounced(
+        admissionId: $admissionId,
+        registrationId: $registration ?? $registrationId,
+        eventId: (string) Str::ulid(),
+        brandId: $brand->id,
+        holderUserId: null,
+        buyerUserId: null,
+        state: 'assigned',
+        firstCheckedInAt: $firstCheckedInAt,
+    ));
+
+    $announce(null);
+    expect(CheckedInAdmission::withoutBrandScope()->count())->toBe(0);
+
+    $announce('2026-11-20T17:00:00+00:00');
+    $announce('2026-11-20T18:00:00+00:00');
+    $announce('2026-11-20T16:30:00+00:00');
+
+    $rows = CheckedInAdmission::withoutBrandScope()->where('admission_id', $admissionId)->get();
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows->first()->registration_id)->toBe($registrationId)
+        ->and($rows->first()->first_checked_in_at->utc()->toDateTimeString())->toBe('2026-11-20 16:30:00');
 });

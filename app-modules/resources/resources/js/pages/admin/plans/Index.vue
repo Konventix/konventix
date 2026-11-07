@@ -8,8 +8,9 @@ import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { Badge } from '@/components/ui/badge';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -37,18 +38,8 @@ import PlanImportDialog from '../../../components/admin/PlanImportDialog.vue';
  */
 type PlanRow = Konventix.Resources.Data.PlanRowData;
 
-interface PaginatedPlans {
-    data: PlanRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    plans: PaginatedPlans;
+    plans: Paginated<PlanRow>;
     brands: { id: string; name: string }[];
     events: {
         id: string;

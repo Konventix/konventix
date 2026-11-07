@@ -9,10 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\BrandThemeSettingsData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\EnsureBrandTheme;
@@ -26,7 +29,7 @@ use Konventix\Platform\Theming\EnsureBrandTheme;
  *
  * Capability: platform.manage-brand-theme (checked by the dispatcher).
  */
-final class UpdateBrandThemeSettings implements AuthorizesRows, AuthorizingAction
+final class UpdateBrandThemeSettings implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -72,6 +75,8 @@ final class UpdateBrandThemeSettings implements AuthorizesRows, AuthorizingActio
             }
 
             $brand->forceFill(['default_theme_id' => $default, 'offered_theme_ids' => $offered])->save();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.brand-theme-settings-saved', (string) $brand->getKey(), (string) $brand->getKey(), ['offered' => count($offered), 'default' => $default]));
 
             return $brand;
         });

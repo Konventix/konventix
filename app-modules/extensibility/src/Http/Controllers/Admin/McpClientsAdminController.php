@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace Konventix\Extensibility\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Extensibility\Actions\BlockMcpClient;
 use Konventix\Extensibility\Actions\RevokeAllMcpGrants;
+use Konventix\Extensibility\Data\McpClientRowData;
 use Konventix\Extensibility\Models\McpClient;
-use Konventix\Extensibility\OAuth\RedirectUriPolicy;
 use Konventix\Extensibility\Queries\McpClientsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -30,14 +29,7 @@ final class McpClientsAdminController
         $clients = $dispatcher->query(McpClientsQuery::class, (string) $scope->operatorId())->get();
 
         return Inertia::render('admin/mcp-clients/Index', [
-            'clients' => $clients->map(fn (McpClient $client): array => [
-                'id' => (string) $client->getKey(),
-                'name' => $client->name,
-                'redirectHost' => RedirectUriPolicy::host($client->redirect_uris[0] ?? ''),
-                'people' => (int) $client->getAttribute('people'),
-                'blocked' => $client->revoked,
-                'lastUsedAt' => ($used = $client->getAttribute('last_used_at')) === null ? null : Carbon::parse($used)->utc()->toIso8601String(),
-            ])->all(),
+            'clients' => McpClientRowData::ofModels($clients),
         ]);
     }
 

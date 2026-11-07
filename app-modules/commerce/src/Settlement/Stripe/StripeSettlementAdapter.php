@@ -8,7 +8,9 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Coupons\LineDiscounts;
 use Konventix\Commerce\Enums\HostedPaymentState;
 use Konventix\Commerce\Enums\PaymentStatus;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
@@ -24,8 +26,10 @@ use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Scopes\BrandScope;
 use LogicException;
 use RuntimeException;
+use Stripe\Exception\ApiConnectionException;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\AuthenticationException;
+use Stripe\Exception\IdempotencyException;
 use Stripe\Exception\InvalidRequestException;
 use Throwable;
 
@@ -317,7 +321,7 @@ final class StripeSettlementAdapter implements ClosesSupersededSessions, Provide
             ->first();
 
         if ($payment?->provider_transaction_id === null) {
-            throw new RuntimeException(sprintf(
+            throw OrderRefusedException::because(sprintf(
                 'Order [%s] has no refundable Stripe payment on account [%s].',
                 $order->id,
                 $accountId,
@@ -360,12 +364,35 @@ final class StripeSettlementAdapter implements ClosesSupersededSessions, Provide
                 $e,
             );
         } catch (ApiErrorException $e) {
+            // **Only an answer that rejects the refund is a refusal (#744).**
+            // `ApiConnectionException` is a request that may or may not have
+            // arrived, a 5xx or an answer without a status is Stripe failing
+            // after it may have acted, and `IdempotencyException`/a 409 says
+            // another request with the same key is still running. None of
+            // them may release the token's room or invite a retry; a 4xx
+            // (`InvalidRequestException`, `CardException`, `RateLimitException`,
+            // `PermissionException`) is Stripe declining before it acted.
+            if (! self::rejectedByStripe($e)) {
+                throw RefundOutcomeUnclearException::providerSilent(SettlementAccount::PROVIDER_STRIPE, $e);
+            }
+
             throw ProviderRefusedRefundException::refused(
                 SettlementAccount::PROVIDER_STRIPE,
                 self::stripeMessage($e),
                 $e,
             );
         }
+    }
+
+    private static function rejectedByStripe(ApiErrorException $e): bool
+    {
+        if ($e instanceof ApiConnectionException || $e instanceof IdempotencyException) {
+            return false;
+        }
+
+        $status = $e->getHttpStatus();
+
+        return is_int($status) && $status >= 400 && $status < 500 && $status !== 409;
     }
 
     /**

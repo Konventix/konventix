@@ -6,10 +6,13 @@ namespace Konventix\Community\Actions;
 
 use Illuminate\Support\Facades\DB;
 use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
+use Konventix\Community\Events\CommunityActionRecorded;
 use Konventix\Community\Models\Room;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Reopens a locked wall (spec §6, D-COM-08; ADR-0015).
@@ -25,7 +28,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * is harmless but meaningless, so this leaves it exactly as it found it
  * rather than suggesting the wall is open.
  */
-final class UnlockRoom implements AuthorizesRows, AuthorizingAction
+final class UnlockRoom implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesRoomModeration;
 
@@ -46,6 +49,11 @@ final class UnlockRoom implements AuthorizesRows, AuthorizingAction
                 'locked_by_user_id' => null,
                 'locked_reason' => null,
             ])->save();
+
+            AfterCommit::dispatch(new CommunityActionRecorded('community.room-unlocked', $room->id, $room->brand_id, [
+                'subject_type' => $room->subject_type->value,
+                'subject_id' => $room->subject_id,
+            ]));
 
             return $room;
         });

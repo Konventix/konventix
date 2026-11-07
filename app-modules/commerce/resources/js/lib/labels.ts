@@ -65,12 +65,13 @@ export function settlesTypeLabel(type: string): string {
  * `legacy_source`). A product name, the same in every language, so no
  * catalog entry.
  */
-export function legacySourceLabel(source: string): string {
+export function legacySourceLabel(source: string | null): string {
     const labels: Record<string, string> = {
         eventula: 'Eventula',
     };
 
-    return labels[source] ?? source;
+    // A legacy order always names its system; null is only the generated type's width.
+    return source === null ? '' : (labels[source] ?? source);
 }
 
 /** A product's VAT rate class (`TaxClass`). */
@@ -198,8 +199,11 @@ export function refundReasonLabels(): Record<
     };
 }
 
-export function refundReasonLabel(reason: string): string {
-    return (refundReasonLabels() as Record<string, string>)[reason] ?? reason;
+export function refundReasonLabel(reason: string | null): string {
+    // A credit note always carries its reason; null is only the generated type's width.
+    return reason === null
+        ? ''
+        : ((refundReasonLabels() as Record<string, string>)[reason] ?? reason);
 }
 
 export function couponStatusLabel(status: string): string {

@@ -19,8 +19,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -33,24 +34,10 @@ import {
 } from '@/routes/admin/venues';
 import type { VenueForm } from '../../../lib/venueForm';
 
-/**
- * A row is exactly what `VenueData` carries plus its id (ADR-0009) — the
- * controller spreads the one into the other.
- */
-type VenueRow = { id: string } & Konventix.Event.Data.VenueData;
-
-interface PaginatedVenues {
-    data: VenueRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type VenueRow = Konventix.Event.Data.VenueRowData;
 
 const props = defineProps<{
-    venues: PaginatedVenues;
+    venues: Paginated<VenueRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null };
 }>();

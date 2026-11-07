@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsEntryConditionKey;
 use Konventix\Registration\Data\EntryConditionData;
@@ -30,7 +31,7 @@ use Konventix\Registration\Models\EntryCondition;
  * An archived condition is edited as any other: its rows are history and its
  * name still prints beside them.
  */
-final class UpdateEntryCondition implements AuthorizesRows, AuthorizingAction
+final class UpdateEntryCondition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsEntryConditionKey;

@@ -60,6 +60,8 @@ use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
 use Konventix\Identity\Events\UserAnonymized;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -280,6 +282,38 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(DeploymentDestroyed::class, [RecordGameOpsMetrics::class, 'handleDestroyed']);
         Event::listen(ResponseReceived::class, [RecordProviderCalls::class, 'handleResponse']);
         Event::listen(ConnectionFailed::class, [RecordProviderCalls::class, 'handleConnectionFailed']);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the game catalogue's `/v1` endpoints as MCP tools
+     * (#686), and the reads of sessions and static servers (#751). Connections
+     * have none (secrets), and no write of a session or a server has one: the
+     * session buttons spend real servers, and a server save takes RCON and
+     * join passwords, so those are API only. A save replaces the game and deletes the modes it
+     * leaves out, and a retirement takes the game out of the picker, so both
+     * are marked destructive.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_games', 'game-ops', 'api.v1.game-ops.games.index', 'List the brand\'s games with their mode count'),
+            new McpToolSpec('get_game', 'game-ops', 'api.v1.game-ops.games.show', 'Read a game with its modes'),
+            new McpToolSpec('create_game', 'game-ops', 'api.v1.game-ops.games.store', 'Create a game with its modes', 'iconMediaId is an image from list_media of the same brand. A mode key is final once saved.'),
+            new McpToolSpec('update_game', 'game-ops', 'api.v1.game-ops.games.update', 'Replace a game and its modes', 'Read it first and send every mode with its id: a mode left out is deleted (refused while a match session uses it) and a saved mode\'s key never changes.', true, true),
+            new McpToolSpec('retire_game', 'game-ops', 'api.v1.game-ops.games.retire', 'Take a game out of the discipline picker', 'Nothing is deleted; a discipline keeps its game. Update with isActive true brings it back.', true, true),
+            new McpToolSpec('list_game_sessions', 'game-ops', 'api.v1.game-ops.sessions.index', 'List the brand\'s match sessions, newest first'),
+            new McpToolSpec('get_game_session', 'game-ops', 'api.v1.game-ops.sessions.show', 'Read a match session with its servers and the desk actions open to you'),
+            new McpToolSpec('list_game_servers', 'game-ops', 'api.v1.game-ops.servers.index', 'List the brand\'s static game servers'),
+            new McpToolSpec('get_game_server', 'game-ops', 'api.v1.game-ops.servers.show', 'Read a static game server; passwords are never returned'),
+        );
+
+        foreach (['start', 'retry', 'manual-server', 'configure-anyway', 'release', 'abandon'] as $button) {
+            $tools->exempt("api.v1.game-ops.sessions.{$button}", 'Spends or gives back a real game server (#751): API only, a model does not press the desk\'s buttons.');
+        }
+
+        foreach (['store', 'update', 'toggle', 'destroy'] as $write) {
+            $tools->exempt("api.v1.game-ops.servers.{$write}", 'Writes the RCON and join passwords of real game servers (#751): write-only, API only.');
+        }
     }
 
     protected function registerGdprExporters(): void

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Enums\Permission;
 use Konventix\Registration\Events\EntryConditionArchived;
@@ -34,7 +35,7 @@ use Konventix\Registration\Models\EntryCondition;
  * Idempotent: archiving an archived condition changes nothing and emits
  * nothing.
  */
-final class ArchiveEntryCondition implements AuthorizesRows, AuthorizingAction
+final class ArchiveEntryCondition implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

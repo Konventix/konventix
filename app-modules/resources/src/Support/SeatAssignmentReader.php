@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Support;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Konventix\Platform\Users\UserDirectory;
+use Konventix\Resources\Data\BookingPlaceOptionsData;
+use Konventix\Resources\Data\ClaimPlaceOptionsData;
+use Konventix\Resources\Data\CurrentPlaceData;
+use Konventix\Resources\Data\PlaceOptionData;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Models\Resource as BookableResource;
 use Konventix\Resources\Models\ResourceAdmission;
@@ -27,7 +32,6 @@ final class SeatAssignmentReader
 {
     public function __construct(
         private readonly UserDirectory $directory,
-        private readonly EligiblePlaces $eligiblePlaces,
     ) {}
 
     /**
@@ -85,11 +89,11 @@ final class SeatAssignmentReader
      * own current places (the pick path replaces all of a claim's bookings,
      * so the dialog must submit those too).
      *
-     * @return array{places: list<array{id: string, ref: string, label: string, zone: ?string, category: string}>, current: list<array{placeId: string, ref: string, zone: ?string, category: string, admissionId: ?string}>}
+     * @param  Builder<BookableResource>  $freePlaces  `ClaimPlaceOptionsQuery`'s places: the capability and the scope are its
      */
-    public function claimOptions(ResourceClaim $claim): array
+    public function claimOptions(ResourceClaim $claim, Builder $freePlaces): ClaimPlaceOptionsData
     {
-        $free = $this->freePlacesFor($claim);
+        $free = $freePlaces->get()->keyBy('id');
 
         $current = ResourceBooking::withoutBrandScope()
             ->where('claim_id', $claim->id)
@@ -104,65 +108,33 @@ final class SeatAssignmentReader
         $shown = $free->concat($currentPlaces);
         [$zones, $typeNames] = $this->placeLookups($shown);
 
-        return [
-            'places' => array_values($free->map(fn (BookableResource $place): array => $this->placeOption($place, $zones, $typeNames))->all()),
-            'current' => array_values($current->map(function (ResourceBooking $booking) use ($currentPlaces, $zones, $typeNames): array {
+        return new ClaimPlaceOptionsData(
+            places: array_values($free->map(fn (BookableResource $place): PlaceOptionData => $this->placeOption($place, $zones, $typeNames))->all()),
+            current: array_values($current->map(function (ResourceBooking $booking) use ($currentPlaces, $zones, $typeNames): CurrentPlaceData {
                 $place = $currentPlaces->get($booking->resource_id);
 
-                return [
-                    'placeId' => $booking->resource_id,
-                    'ref' => $place === null ? '' : (string) ($place->ref ?? $place->label),
-                    'zone' => $place?->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
-                    'category' => $place === null ? '' : (string) ($typeNames[$place->resource_type_id] ?? ''),
-                    'admissionId' => $booking->admission_id,
-                ];
+                return new CurrentPlaceData(
+                    placeId: $booking->resource_id,
+                    ref: $place === null ? '' : (string) ($place->ref ?? $place->label),
+                    zone: $place?->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
+                    category: $place === null ? '' : (string) ($typeNames[$place->resource_type_id] ?? ''),
+                    admissionId: $booking->admission_id,
+                );
             })->all()),
-        ];
+        );
     }
 
     /**
-     * The places the card's "Umsetzen" may offer for one seat: eligible and
-     * free for its claim, never the seat's own place (it is occupied by it) —
-     * for a row ticket's seat, the places its row holds unbound.
+     * The places the card's "Umsetzen" offers for one seat, as
+     * `BookingPlaceOptionsQuery` found them: eligible and free for its claim,
+     * never the seat's own place — for a row ticket's seat, the places its
+     * row holds unbound.
      *
-     * @return array{places: list<array{id: string, ref: string, label: string, zone: ?string, category: string}>}
+     * @param  Builder<BookableResource>  $places
      */
-    public function bookingOptions(ResourceBooking $booking): array
+    public function bookingOptions(Builder $places): BookingPlaceOptionsData
     {
-        $claim = ResourceClaim::withoutBrandScope()->find($booking->claim_id);
-
-        if ($claim === null) {
-            return ['places' => []];
-        }
-
-        $free = $claim->isRowClaim()
-            ? $this->unboundRowPlacesOf($claim)
-            : $this->freePlacesFor($claim);
-
-        return ['places' => $this->placeOptions($free->reject(fn (BookableResource $place): bool => $place->id === $booking->resource_id)->values())];
-    }
-
-    /**
-     * A row ticket's seat moves only onto a place its row holds unbound
-     * (ADR-0090, design §7.2): those places, in the row's order.
-     *
-     * @return Collection<string, BookableResource>
-     */
-    private function unboundRowPlacesOf(ResourceClaim $claim): Collection
-    {
-        $unbound = ResourceBooking::withoutBrandScope()
-            ->where('claim_id', $claim->id)
-            ->whereNull('admission_id')
-            ->whereIn('state', BookingState::occupyingValues())
-            ->pluck('resource_id')
-            ->all();
-
-        return BookableResource::withoutBrandScope()
-            ->where('brand_id', $claim->brand_id)
-            ->whereIn('id', $unbound)
-            ->orderBy('seat_row_position')
-            ->get()
-            ->keyBy('id');
+        return new BookingPlaceOptionsData($this->placeOptions($places->get()));
     }
 
     /**
@@ -176,22 +148,6 @@ final class SeatAssignmentReader
             ->where('brand_id', $booking->brand_id)
             ->whereKey($placeId)
             ->first();
-    }
-
-    /**
-     * @return Collection<string, BookableResource>
-     */
-    private function freePlacesFor(ResourceClaim $claim): Collection
-    {
-        $eligible = $this->eligiblePlaces->forClaim($claim);
-
-        $occupied = ResourceBooking::withoutBrandScope()
-            ->whereIn('resource_id', $eligible->keys()->all())
-            ->whereIn('state', BookingState::occupyingValues())
-            ->pluck('resource_id')
-            ->all();
-
-        return $eligible->reject(fn (BookableResource $place): bool => in_array($place->id, $occupied, true));
     }
 
     /**
@@ -213,28 +169,27 @@ final class SeatAssignmentReader
 
     /**
      * @param  Collection<array-key, BookableResource>  $places
-     * @return list<array{id: string, ref: string, label: string, zone: ?string, category: string}>
+     * @return list<PlaceOptionData>
      */
     private function placeOptions(Collection $places): array
     {
         [$zones, $typeNames] = $this->placeLookups($places);
 
-        return array_values($places->map(fn (BookableResource $place): array => $this->placeOption($place, $zones, $typeNames))->all());
+        return array_values($places->map(fn (BookableResource $place): PlaceOptionData => $this->placeOption($place, $zones, $typeNames))->all());
     }
 
     /**
      * @param  array<string, array<string, string>>  $zones
      * @param  Collection<string, mixed>  $typeNames
-     * @return array{id: string, ref: string, label: string, zone: ?string, category: string}
      */
-    private function placeOption(BookableResource $place, array $zones, Collection $typeNames): array
+    private function placeOption(BookableResource $place, array $zones, Collection $typeNames): PlaceOptionData
     {
-        return [
-            'id' => $place->id,
-            'ref' => (string) ($place->ref ?? $place->label),
-            'label' => $place->label,
-            'zone' => $place->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
-            'category' => (string) ($typeNames[$place->resource_type_id] ?? ''),
-        ];
+        return new PlaceOptionData(
+            id: $place->id,
+            ref: (string) ($place->ref ?? $place->label),
+            label: $place->label,
+            zone: $place->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
+            category: (string) ($typeNames[$place->resource_type_id] ?? ''),
+        );
     }
 }

@@ -27,20 +27,9 @@ import {
  * for import plus a readable journal, one export per operator and month,
  * all brands in one file.
  */
-type Props = {
-    settings: {
-        consultantNumber: number | null;
-        clientNumber: number | null;
-        glAccountLength: number;
-        debtorAccount: string;
-        revenueStandard: string;
-        revenueReduced: string;
-        revenueReverseCharge: string;
-        revenueSmallBusiness: string;
-    };
-};
-
-const props = defineProps<Props>();
+const props = defineProps<{
+    settings: Konventix.Commerce.Data.CommerceBookkeepingSettingsData;
+}>();
 
 const now = new Date();
 const previousMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);

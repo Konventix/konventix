@@ -24,6 +24,7 @@ use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * An organizer creates an entry for a person (#680, `ManageEntrants`): the
@@ -63,9 +64,14 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * organizer as the ambient actor; a refusal leaves no entry, no notice and no
  * audit row.
  *
+ * Dry-run safe (#687): the notice is sent in `DB::afterCommit` (dropped with a
+ * rolled-back transaction) through Messaging, whose mail a dry run fakes too,
+ * and the announcement follows the commit as well, so `?dryRun=true` enters and
+ * tells nobody.
+ *
  * Reached through the dispatcher (ADR-0015 step 4); the capability and the console row rule are `capability()` and `authorize()`.
  */
-final class AddEntrant implements AuthorizesRows, AuthorizingAction
+final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use MaintainsTeamRoster;

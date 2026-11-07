@@ -15,17 +15,13 @@
  * a sponsor without a dark logo wears the light one in both themes. The
  * caller's `sizeClass` fixes the height and caps the width.
  */
-type Props = {
-    sponsor: {
-        name: string;
-        url: string;
-        logoUrl: string;
-        logoDarkUrl: string | null;
-    };
+const props = defineProps<{
+    sponsor: Pick<
+        Konventix.Platform.Data.SponsorDisplayData,
+        'name' | 'url' | 'logoUrl' | 'logoDarkUrl'
+    >;
     sizeClass: string;
-};
-
-const props = defineProps<Props>();
+}>();
 </script>
 
 <template>

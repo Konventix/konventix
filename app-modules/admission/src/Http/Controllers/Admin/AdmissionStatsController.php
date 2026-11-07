@@ -7,9 +7,7 @@ namespace Konventix\Admission\Http\Controllers\Admin;
 use Illuminate\Http\JsonResponse;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Queries\AdmissionStatsEventQuery;
-use Konventix\Admission\Queries\EventAdmissionStatsQuery;
-use Konventix\Admission\Stats\EventAdmissionStats;
-use Konventix\Admission\Support\LatestAcceptedCheckIn;
+use Konventix\Admission\Support\BuildAdmissionStats;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -24,8 +22,8 @@ use Konventix\Platform\Operators\SelectionClass;
  * The event is read through `AdmissionStatsEventQuery` (403 without
  * `view-admissions`, then 404 for an event outside the console scope or one
  * this module has no summary of, #329 final review I2), the admissions
- * through `EventAdmissionStatsQuery`, and the figures are
- * `Stats\EventAdmissionStats`' — the same the console dashboard's
+ * through `Support\BuildAdmissionStats` (the token API's too, #684), whose
+ * figures are `Stats\EventAdmissionStats`' — the same the console dashboard's
  * checked-in card shows. Checked in counts the door's day that covers now.
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
@@ -33,22 +31,10 @@ final class AdmissionStatsController
 {
     use ResolvesConsoleRows;
 
-    public function __invoke(string $event, ActionDispatcher $dispatcher, EventAdmissionStats $stats): JsonResponse
+    public function __invoke(string $event, ActionDispatcher $dispatcher, BuildAdmissionStats $stats): JsonResponse
     {
         $summary = $this->resolveEvent($dispatcher, AdmissionStatsEventQuery::class, $event);
-        $admissions = $dispatcher->query(EventAdmissionStatsQuery::class, $summary->event_id);
 
-        $guests = $stats->guestCheckIns(
-            $admissions,
-            $summary->brand_id,
-            LatestAcceptedCheckIn::dayFor($summary->brand_id, $summary->event_id, now()),
-        );
-
-        return response()->json([
-            'counts' => $stats->stateCounts($admissions),
-            'total' => (clone $admissions)->count(),
-            'checkedIn' => $guests->checkedIn,
-            'issuedGuests' => $guests->issuedGuests,
-        ]);
+        return response()->json($stats->for($dispatcher, $summary)->toArray());
     }
 }

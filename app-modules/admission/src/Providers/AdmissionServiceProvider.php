@@ -110,6 +110,8 @@ use Konventix\Platform\Events\AdmissionLockRequested;
 use Konventix\Platform\Events\BrandCreated;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -713,5 +715,33 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             query: TurnoutQuery::class,
             order: 40,
         ));
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): the planning half of this module's `/v1` endpoints
+     * as MCP tools (#684). The scan, pairing a door device, station
+     * enrolment, claim links and label jobs have neither endpoint nor tool.
+     *
+     * Hints: a rename and the door checks replace what is stored, and a
+     * delete removes, so those are destructive; a create is neither. The
+     * three reads that name people carry `personalData`.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('get_admission_stats', 'admission', 'api.v1.events.admission-stats', 'Ticket counts per state and checked in of issued for an event'),
+            new McpToolSpec('list_attendees', 'admission', 'api.v1.events.attendees.index', 'List the tickets of an event with holder, seat and check-in state', 'Paged with page and limit; follow links.next.', personalData: true),
+            new McpToolSpec('get_ticket', 'admission', 'api.v1.events.tickets.show', 'Show one ticket with its holder and check-in history', personalData: true),
+            new McpToolSpec('list_check_ins', 'admission', 'api.v1.events.check-in-log.index', 'The check-in log of an event, newest first', personalData: true),
+            new McpToolSpec('list_checkpoints', 'admission', 'api.v1.events.checkpoints.index', 'List the door checkpoints of an event with their lanes'),
+            new McpToolSpec('create_checkpoint', 'admission', 'api.v1.events.checkpoints.store', 'Add a door checkpoint to an event', 'Live doors pick it up with their next sync.'),
+            new McpToolSpec('update_checkpoint', 'admission', 'api.v1.events.checkpoints.update', 'Change a door\'s name, pickup switch and station', 'Send the whole form: a station left out is cleared.', true, true),
+            new McpToolSpec('delete_checkpoint', 'admission', 'api.v1.events.checkpoints.destroy', 'Delete a door that has no devices, check-ins or label stations', null, true, true),
+            new McpToolSpec('create_checkpoint_lane', 'admission', 'api.v1.events.checkpoints.lanes.store', 'Add a lane to a door'),
+            new McpToolSpec('update_checkpoint_lane', 'admission', 'api.v1.events.checkpoints.lanes.update', 'Rename a lane', null, true, true),
+            new McpToolSpec('delete_checkpoint_lane', 'admission', 'api.v1.events.checkpoints.lanes.destroy', 'Delete a lane', 'Its scanners and label stations fall back to the whole door.', true, true),
+            new McpToolSpec('get_door_checks', 'admission', 'api.v1.events.door-checks.show', 'Show the door checks every guest is asked about at an event'),
+            new McpToolSpec('set_door_checks', 'admission', 'api.v1.events.door-checks.update', 'Replace the door checks of an event', 'Replaces the whole list: a check left out is removed. Read it first, send existing checks with their key and new ones without.', true, true),
+        );
     }
 }

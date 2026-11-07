@@ -95,6 +95,7 @@ const refundReasons = Object.entries(refundReasonLabels()).map(
     }),
 );
 
+// local-type: the form's picked line and quantity, posted as RefundOrderData's lines
 type LineSelection = { orderLineId: string; quantity: number };
 
 /**

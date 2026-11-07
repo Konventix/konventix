@@ -24,6 +24,7 @@ import { sortKey, timeLabel } from './programmeTime';
  * — a block's `itemId` is a competition's ULID, so the id alone is not
  * promised unique across the two kinds.
  */
+// local-type: one flattened line of the day's list (time, track name and cell), built here from the grid's rows; not a backend shape.
 type Entry = {
     key: string;
     time: string;
@@ -31,13 +32,11 @@ type Entry = {
     cell: Konventix.Agenda.Data.ProgrammeCellData;
 };
 
-type Props = {
+const props = defineProps<{
     day: Konventix.Agenda.Data.ProgrammeDayData;
     /** Indices into `day.trackNames`, in display order. */
     columns: number[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 const entries = computed<Entry[]>(() => {
     const flattened: Entry[] = [];

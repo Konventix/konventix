@@ -22,6 +22,7 @@ use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Problems\ApiProblem;
 use Konventix\Extensibility\Metrics\ExtensibilityMetrics;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\DryRun\DryRunBlocked;
 use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Observability\Metrics;
@@ -269,6 +270,7 @@ final class EndpointCaller
     {
         [$code, $detail, $errors] = match (true) {
             $e instanceof ApiProblem => [$e->problemCode, $e->getMessage(), $e->errors === [] ? null : $e->errors],
+            $e instanceof DryRunBlocked => ['dry_run_blocked', $e->getMessage(), null],
             $e instanceof ValidationException => ['validation_failed', 'The request is invalid.', $e->errors()],
             $e instanceof AuthorizationDenied, $e instanceof AuthorizationException => ['forbidden', 'You are not allowed to do that.', null],
             $e instanceof HttpExceptionInterface && $e->getStatusCode() === 403 => ['forbidden', 'You are not allowed to do that.', null],

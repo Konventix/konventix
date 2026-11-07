@@ -10,6 +10,7 @@ use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\StockReleaseSelectionData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Refunds\ReleaseOrderStock;
@@ -17,7 +18,6 @@ use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use RuntimeException;
 
 /**
  * "Return to stock" on the order page (#190): a cancelled or refunded PAID
@@ -58,14 +58,14 @@ final class ReturnOrderStock implements AuthorizesRows, AuthorizingAction
     public function handle(Order $order, array $stockReleases, bool $handedOut = false, ?string $actorUserId = null): Order
     {
         if ($stockReleases === [] && ! $handedOut) {
-            throw new RuntimeException(__('Pick the lines to put back into stock, or say the rest was handed out.'));
+            throw OrderRefusedException::because(__('Pick the lines to put back into stock, or say the rest was handed out.'));
         }
 
         return DB::transaction(function () use ($order, $stockReleases, $handedOut, $actorUserId): Order {
             $locked = Order::withoutBrandScope()->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
             if (! in_array($locked->status, [OrderStatus::Cancelled, OrderStatus::Refunded], true) || $locked->stock_note === null) {
-                throw new RuntimeException(__('This order has no stock waiting to be put back.'));
+                throw OrderRefusedException::because(__('This order has no stock waiting to be put back.'));
             }
 
             if ($stockReleases !== []) {

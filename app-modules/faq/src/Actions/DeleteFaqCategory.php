@@ -16,13 +16,14 @@ use Konventix\Faq\Support\FaqMediaUsages;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * A category goes empty, or together with its questions when the caller says
  * so (the console asks for confirmation). The foreign key cascades the
  * questions; one audit row names the category.
  */
-final class DeleteFaqCategory implements AuthorizesRows, AuthorizingAction
+final class DeleteFaqCategory implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;

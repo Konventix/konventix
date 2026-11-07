@@ -7,8 +7,10 @@ namespace Konventix\Support\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Support\Actions\Concerns\ChecksSupportScope;
 use Konventix\Support\Actions\Concerns\StopsTheEscalation;
 use Konventix\Support\Enums\Permission;
@@ -40,7 +42,7 @@ use Konventix\Support\Models\SupportRequest;
  * error: the console's first-open-sets-seen path runs on every page load,
  * and the second one must not throw or emit a second event.
  */
-final class TransitionSupportRequest implements AuthorizesRows, AuthorizingAction
+final class TransitionSupportRequest implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksSupportScope, StopsTheEscalation;
 
@@ -89,7 +91,8 @@ final class TransitionSupportRequest implements AuthorizesRows, AuthorizingActio
             $this->stopEscalation($request);
         });
 
-        event(new SupportRequestStateChanged(
+        // At the outermost commit, so a token API dry run mails nobody (#683).
+        AfterCommit::dispatch(new SupportRequestStateChanged(
             requestId: $request->getKey(),
             brandId: $request->filed_on_brand_id,
             from: $from->value,

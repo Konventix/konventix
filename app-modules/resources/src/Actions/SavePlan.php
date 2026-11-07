@@ -12,6 +12,8 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Resources\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Resources\Data\PlanConflictData;
 use Konventix\Resources\Data\PlanConflictResolutionData;
@@ -26,6 +28,7 @@ use Konventix\Resources\Enums\PlanVersionSource;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 use Konventix\Resources\Events\PlanSaved;
 use Konventix\Resources\Events\PlanSaveRefused;
+use Konventix\Resources\Events\ResourcesActionRecorded;
 use Konventix\Resources\Exceptions\PlanConflictException;
 use Konventix\Resources\Exceptions\PlanStaleException;
 use Konventix\Resources\Models\Plan;
@@ -76,7 +79,7 @@ use Konventix\Resources\Plans\StationProjector;
  * Runs on the operator host without a brand: every query escapes the brand
  * scope and every row is stamped from the plan.
  */
-final class SavePlan implements AuthorizesRows, AuthorizingAction
+final class SavePlan implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -135,12 +138,13 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
 
     private function refused(Plan $plan, string $outcome): void
     {
-        event(new PlanSaveRefused(
+        // A dry run that is refused is not a refused save: the counter stays put.
+        app(DryRunContext::class)->unlessDryRun(static fn () => event(new PlanSaveRefused(
             planId: $plan->id,
             eventId: $plan->event_id,
             brandId: $plan->brand_id,
             outcome: $outcome,
-        ));
+        )));
     }
 
     /**
@@ -197,6 +201,7 @@ final class SavePlan implements AuthorizesRows, AuthorizingAction
                 version: $version,
                 changedPlaceIds: $changed,
             ));
+            ResourcesActionRecorded::dispatch('resources.plan-saved', $plan->id, $plan->brand_id, ['event_id' => $plan->event_id, 'version' => $version, 'source' => $source->value, 'changed_places' => count($changed)]);
 
             foreach ($supplyChanges as $change) {
                 AfterCommit::dispatch(new PlaceSupplyChanged(

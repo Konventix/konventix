@@ -26,6 +26,7 @@ import { roundLabel } from '../desk/matchLabel';
  */
 type Block = Konventix.Competition.Data.BoardBlockData;
 type Round = Konventix.Competition.Data.BoardRoundData;
+// local-type: one round's override fields as the form edits them; form state.
 type Override = { turnaround: number | null; reserve: number | null };
 
 const props = defineProps<{

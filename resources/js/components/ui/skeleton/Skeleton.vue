@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from "vue"
 import { cn } from "@/lib/utils"
 
+// local-type: the component's own props (a class binding); no backend data
 interface SkeletonProps {
   class?: HTMLAttributes["class"]
 }

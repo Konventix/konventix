@@ -371,6 +371,22 @@ class EventServiceProvider extends ModuleServiceProvider
             new McpToolSpec('assign_event_venue', 'event', 'api.v1.events.venues', 'Assign a venue to an event', null, true, true),
             new McpToolSpec('import_events', 'event', 'api.v1.imports.events', 'Import events', null, true, true),
             new McpToolSpec('create_venue', 'event', 'api.v1.venues.store', 'Create a venue, or update the one with the same slug', null, true, true),
+            new McpToolSpec('create_event', 'event', 'api.v1.events.store', 'Create an event as a draft', 'startsAt and endsAt are wall clock in `timezone`, like 2026-11-20 18:00.'),
+            new McpToolSpec('update_event', 'event', 'api.v1.events.update', 'Change an event\'s details', 'Send every field again; `days` is kept when left out.', true, true),
+            new McpToolSpec('get_event_hub', 'event', 'api.v1.events.hub.show', 'Show an event\'s live hub layout'),
+            new McpToolSpec('set_event_hub', 'event', 'api.v1.events.hub.update', 'Replace an event\'s live hub layout', null, true, true),
+            new McpToolSpec('unassign_event_venue', 'event', 'api.v1.events.venues.destroy', 'Take a venue off an event', null, true, true),
+            new McpToolSpec('announce_event', 'event', 'api.v1.events.announce', 'Announce a draft event', 'Opens the event page. No mail. Cannot go back to draft.', true, true),
+            new McpToolSpec('publish_event', 'event', 'api.v1.events.publish', 'Publish an event', 'Opens programme and tournament pages. No mail.', true, true),
+            new McpToolSpec('unpublish_event', 'event', 'api.v1.events.unpublish', 'Take a published event back to announced', null, true, true),
+            new McpToolSpec('start_event', 'event', 'api.v1.events.start', 'Start a published event', 'Answers a warning when it begins more than a day away. No mail.', true, true),
+            new McpToolSpec('undo_start_event', 'event', 'api.v1.events.undo-start', 'Take a start back: running goes back to published', 'Check-ins stay.', true, true),
         );
+
+        // D-V1-18: one-way and unchecked by any dialog, so API only, with the event's name in the body.
+        $tools->exempt('api.v1.events.conclude', 'One-way: needs the event\'s name in the body, API only.');
+        $tools->exempt('api.v1.events.cancel', 'One-way: needs the event\'s name and a reason code, API only.');
+        $tools->exempt('api.v1.events.archive', 'One-way: needs the event\'s name in the body, API only.');
+        $tools->exempt('api.v1.venues.update', 'create_venue already updates a venue by its slug.');
     }
 }

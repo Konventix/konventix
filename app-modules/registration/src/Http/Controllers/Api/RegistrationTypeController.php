@@ -13,14 +13,17 @@ use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Imports\BatchRunner;
+use Konventix\Registration\Actions\CreateRegistrationType;
 use Konventix\Registration\Actions\DeleteUnusedRegistrationType;
 use Konventix\Registration\Actions\Imports\ImportRegistrationType;
 use Konventix\Registration\Actions\UpdateRegistrationType;
 use Konventix\Registration\Data\Imports\ImportRegistrationTypeData;
+use Konventix\Registration\Data\RegistrationTypeApiData;
 use Konventix\Registration\Data\RegistrationTypeData;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Queries\ApiEventQuery;
 use Konventix\Registration\Queries\ApiImportEventQuery;
+use Konventix\Registration\Queries\ApiManagedEventQuery;
 use Konventix\Registration\Queries\ApiRegistrationTypeQuery;
 use Konventix\Registration\Queries\RegistrationTypesQuery;
 
@@ -33,18 +36,35 @@ use Konventix\Registration\Queries\RegistrationTypesQuery;
 final class RegistrationTypeController
 {
     #[Endpoint(summary: 'List the registration types of an event')]
-    #[Returns(list: true, shape: ['id' => 'string', 'reference' => '?string', 'name' => 'string', 'unitAmountNet' => '?string', 'taxClass' => '?string', 'settlement' => 'string', 'visibility' => 'string', 'grants' => 'object[]', 'quotaIds' => 'string[]'])]
+    #[Returns(list: true, data: RegistrationTypeApiData::class)]
     public function index(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
     {
         $summary = $dispatcher->query(ApiEventQuery::class, $event)->firstOrFail();
         $page = $dispatcher->query(RegistrationTypesQuery::class, $summary->event_id)
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, fn (RegistrationType $type): array => self::map($type));
+        return ListEnvelope::from($page, fn (RegistrationType $type): array => RegistrationTypeApiData::ofModel($type)->toArray());
+    }
+
+    #[Endpoint(summary: 'Create a registration type for an event', errors: ['validation_failed'], request: RegistrationTypeData::class)]
+    #[Returns(data: RegistrationTypeApiData::class, status: 201)]
+    public function store(Request $request, string $event, ActionDispatcher $dispatcher): JsonResponse
+    {
+        // The event is the path's, found inside the token's brand (the console takes it from the form and never checks it).
+        $summary = $dispatcher->query(ApiManagedEventQuery::class, $event)->firstOrFail();
+
+        /** @var RegistrationType $model */
+        $model = $dispatcher->dispatch(
+            CreateRegistrationType::class,
+            (string) $request->attributes->get('brand')->getKey(),
+            RegistrationTypeData::validateAndCreate([...$request->all(), 'eventId' => $summary->event_id]),
+        );
+
+        return response()->json(['data' => RegistrationTypeApiData::ofModel($model)->toArray()], 201);
     }
 
     #[Endpoint(summary: 'Update a registration type', errors: ['validation_failed'], request: RegistrationTypeData::class)]
-    #[Returns(shape: ['id' => 'string', 'reference' => '?string', 'name' => 'string', 'unitAmountNet' => '?string', 'taxClass' => '?string', 'settlement' => 'string', 'visibility' => 'string', 'grants' => 'object[]', 'quotaIds' => 'string[]'])]
+    #[Returns(data: RegistrationTypeApiData::class)]
     public function update(Request $request, string $type, ActionDispatcher $dispatcher): JsonResponse
     {
         /** @var RegistrationType $model */
@@ -52,7 +72,7 @@ final class RegistrationTypeController
             UpdateRegistrationType::class, $this->type($dispatcher, $type), RegistrationTypeData::validateAndCreate($request->all()),
         );
 
-        return response()->json(['data' => self::map($model)]);
+        return response()->json(['data' => RegistrationTypeApiData::ofModel($model)->toArray()]);
     }
 
     #[Endpoint(summary: 'Delete an unused registration type', errors: ['in_use'], noContent: true)]
@@ -90,23 +110,5 @@ final class RegistrationTypeController
         abort_unless(Str::isUlid($key), 404);
 
         return $dispatcher->query(ApiRegistrationTypeQuery::class, $key)->firstOrFail();
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function map(RegistrationType $type): array
-    {
-        return [
-            'id' => $type->id,
-            'reference' => $type->getAttributes()['reference'] ?? null,
-            'name' => $type->name,
-            'unitAmountNet' => $type->price_declaration?->unitAmountNet,
-            'taxClass' => $type->price_declaration?->taxClass->value,
-            'settlement' => $type->settlement->value,
-            'visibility' => $type->visibility->value,
-            'grants' => array_values($type->grants->toArray()),
-            'quotaIds' => array_values($type->quotas->pluck('id')->all()),
-        ];
     }
 }

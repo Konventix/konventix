@@ -1,37 +1,22 @@
 <script setup lang="ts">
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import { ArrowLeft, Plus, Trash2 } from '@lucide/vue';
-import type { ColumnDef } from '@tanstack/vue-table';
-import { trans } from 'laravel-vue-i18n';
-import { h } from 'vue';
-import { toast } from 'vue-sonner';
+import { Head, Link, useForm } from '@inertiajs/vue3';
+import { ArrowLeft } from '@lucide/vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import { DataTable, col } from '@/components/admin/data-table';
 import InputError from '@/components/InputError.vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useConfirm } from '@/composables/useConfirm';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { index } from '@/routes/admin/faq';
 import {
-    destroy as destroyCategory,
     store as storeCategory,
     update as updateCategory,
 } from '@/routes/admin/faq/categories';
-import {
-    create as createEntry,
-    edit as editEntry,
-    order as orderEntries,
-    publish as publishEntry,
-    unpublish as unpublishEntry,
-} from '@/routes/admin/faq/entries';
-import OrderButtons from '../../../components/admin/OrderButtons.vue';
-import { firstError } from '../../../lib/firstError';
+import FaqCategoryDeleteCard from '../../../components/admin/FaqCategoryDeleteCard.vue';
+import FaqCategoryQuestionsCard from '../../../components/admin/FaqCategoryQuestionsCard.vue';
 import { useOrderedList } from '../../../lib/useOrderedList';
 
 /**
@@ -55,7 +40,6 @@ const form = useForm({
 });
 
 const list = useOrderedList(() => props.entries);
-const page = usePage();
 
 useUnsavedChanges(() => form.isDirty || list.dirty.value);
 
@@ -77,117 +61,6 @@ function submit(): void {
 
     form.put(updateCategory(props.category.id).url, options);
 }
-
-function saveOrder(): void {
-    if (props.category === null) {
-        return;
-    }
-
-    router.put(
-        orderEntries(props.category.id).url,
-        { ids: list.ids.value },
-        {
-            preserveScroll: true,
-            onError: (errors) =>
-                toast.error(
-                    firstError(errors) ?? trans('Something went wrong.'),
-                ),
-        },
-    );
-}
-
-function setPublished(entry: EntryRow, published: boolean): void {
-    if (published) {
-        router.post(publishEntry(entry.id).url, {}, { preserveScroll: true });
-    } else {
-        router.delete(unpublishEntry(entry.id).url, { preserveScroll: true });
-    }
-}
-
-const ask = useConfirm();
-
-async function destroy(): Promise<void> {
-    if (
-        props.category === null ||
-        !(await ask({
-            title:
-                props.entries.length > 0
-                    ? trans(
-                          'Delete this category with all its questions? This cannot be undone.',
-                      )
-                    : trans('Delete this category? This cannot be undone.'),
-            confirmLabel: trans('Delete'),
-            cancelLabel: trans('Keep it'),
-            destructive: true,
-        }))
-    ) {
-        return;
-    }
-
-    router.delete(destroyCategory(props.category.id).url, {
-        data: { with_entries: props.entries.length > 0 },
-        preserveScroll: true,
-    });
-}
-
-const columns: ColumnDef<EntryRow>[] = [
-    col.primary<EntryRow>('question', {
-        label: trans('Question'),
-        href: (row) => editEntry(row.id),
-    }),
-    col.custom<EntryRow>('visibility', {
-        label: trans('Visible to'),
-        cell: (row) =>
-            h(
-                Badge,
-                {
-                    variant:
-                        row.visibility === 'members' ? 'secondary' : 'outline',
-                },
-                () =>
-                    row.visibility === 'members'
-                        ? trans('Members only')
-                        : trans('Everyone'),
-            ),
-    }),
-    col.custom<EntryRow>('published', {
-        label: trans('Published'),
-        cell: (row) =>
-            h('input', {
-                type: 'checkbox',
-                class: 'size-4 rounded border-border',
-                checked: row.published,
-                'aria-label': `${trans('Published')}: ${row.question}`,
-                onChange: (event: Event) =>
-                    setPublished(
-                        row,
-                        (event.target as HTMLInputElement).checked,
-                    ),
-            }),
-    }),
-    col.custom<EntryRow>('order', {
-        label: trans('Sort order'),
-        cell: (row) =>
-            h(OrderButtons, {
-                name: row.question,
-                first: list.indexOf(row.id) === 0,
-                last: list.indexOf(row.id) === list.ids.value.length - 1,
-                onUp: () => list.up(row.id),
-                onDown: () => list.down(row.id),
-            }),
-    }),
-    col.actions<EntryRow>(
-        (row) => [
-            {
-                label: trans('Edit'),
-                ariaLabel: trans('Edit :name', { name: row.question }),
-                href: editEntry(row.id),
-                inline: true,
-            },
-        ],
-        { label: (row) => row.question },
-    ),
-];
 </script>
 
 <template>
@@ -295,80 +168,12 @@ const columns: ColumnDef<EntryRow>[] = [
         </form>
 
         <template v-if="props.category !== null">
-            <Card>
-                <CardHeader class="flex flex-row items-center justify-between">
-                    <CardTitle>{{ $t('Questions') }}</CardTitle>
-                    <Button as-child>
-                        <Link :href="createEntry(props.category.id).url">
-                            <Plus class="size-4" />
-                            {{ $t('New question') }}
-                        </Link>
-                    </Button>
-                </CardHeader>
-                <CardContent class="grid gap-4">
-                    <DataTable
-                        data-test="faq-entries-table"
-                        :columns="columns"
-                        :data="list.rows.value"
-                        :get-row-id="(row: EntryRow) => row.id"
-                        :items-label="$t('questions')"
-                        :empty="{
-                            message: $t('No questions here yet.'),
-                            action: {
-                                label: $t('New question'),
-                                href: createEntry(props.category.id).url,
-                            },
-                        }"
-                    />
-                    <div class="flex items-center gap-3">
-                        <Button
-                            type="button"
-                            :disabled="!list.dirty.value"
-                            @click="saveOrder"
-                        >
-                            {{ $t('Save order') }}
-                        </Button>
-                        <span
-                            v-if="list.dirty.value"
-                            role="status"
-                            class="text-sm text-warning"
-                        >
-                            {{ $t('Unsaved changes') }}
-                        </span>
-                    </div>
-                </CardContent>
-            </Card>
+            <FaqCategoryQuestionsCard :category="props.category" :list="list" />
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>{{ $t('Delete') }}</CardTitle>
-                </CardHeader>
-                <CardContent class="grid gap-3">
-                    <p class="text-sm text-text-muted">
-                        {{
-                            $t(
-                                'Deleting the category also deletes all its questions.',
-                            )
-                        }}
-                    </p>
-                    <div>
-                        <Button
-                            type="button"
-                            variant="destructive"
-                            @click="destroy"
-                        >
-                            <Trash2 class="size-4" />
-                            {{ $t('Delete category') }}
-                        </Button>
-                    </div>
-                    <InputError
-                        :message="
-                            (page.props.errors as Record<string, string>)
-                                .category
-                        "
-                    />
-                </CardContent>
-            </Card>
+            <FaqCategoryDeleteCard
+                :category="props.category"
+                :entry-count="props.entries.length"
+            />
         </template>
     </div>
 </template>

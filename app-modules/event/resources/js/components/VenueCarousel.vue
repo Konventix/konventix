@@ -29,10 +29,8 @@ import {
  * A single picture renders as a picture: no buttons, no dots, no live
  * region to announce a move that cannot happen.
  */
-type Slide = { url: string; alt: string | null };
-
 const props = defineProps<{
-    images: Slide[];
+    images: Konventix.Event.Data.VenueImageData[];
     /** What the carousel is of — the venue's name. */
     label: string;
 }>();

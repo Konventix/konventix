@@ -19,12 +19,10 @@ import { index as newsIndex } from '@/routes/content';
  * the profile only when the server sent a URL — Community is active for
  * this brand. The display name is never in the props.
  */
-type Props = {
+const props = defineProps<{
     entry: Konventix.Content.Data.PublicEntryData;
     comments: Konventix.Platform.Data.Interactions.CommentPageData | null;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const page = usePage();
 

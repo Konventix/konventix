@@ -9,11 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Data\BrandData;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\BrandCreated;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandDomain;
 use Konventix\Platform\Models\Operator;
@@ -80,6 +82,8 @@ final class CreateBrand implements AuthorizesRows, AuthorizingAction
         // brand-owned rows of its own must not have them rolled back
         // underneath it, and "a brand was created" is not true until the row
         // is.
+        AfterCommit::dispatch(new PlatformActionRecorded('platform.brand-created', (string) $brand->getKey(), (string) $brand->getKey(), ['slug' => $brand->slug, 'name' => $brand->name]));
+
         event(new BrandCreated(
             brandId: $brand->getKey(),
             operatorId: (string) $brand->operator_id,

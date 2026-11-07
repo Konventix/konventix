@@ -15,6 +15,7 @@ use Konventix\Agenda\Actions\SaveAgendaItem;
 use Konventix\Agenda\Actions\SaveCompetitionSelection;
 use Konventix\Agenda\Actions\SaveLocations;
 use Konventix\Agenda\Actions\SaveTracks;
+use Konventix\Agenda\Data\AgendaEditorItemData;
 use Konventix\Agenda\Data\AgendaItemData;
 use Konventix\Agenda\Data\CompetitionEntryData;
 use Konventix\Agenda\Data\CompetitionSelectionRowData;
@@ -85,11 +86,7 @@ final class AgendaAdminController
             // `state` and `cancelledReason` ride along because the two
             // buttons per row need them and `AgendaItemData` deliberately
             // carries neither (see its docblock).
-            'items' => $dispatcher->query(AgendaItemsQuery::class, $summary)->get()->map(static fn (AgendaItem $item): array => [
-                ...AgendaItemData::fromModel($item)->toArray(),
-                'state' => $item->state->value,
-                'cancelledReason' => $item->cancelled_reason,
-            ])->all(),
+            'items' => AgendaEditorItemData::ofModels($dispatcher->query(AgendaItemsQuery::class, $summary)->get()),
             'days' => $summary->programmeDays(),
             // The event's competitions and the organizer's pick of them
             // (design §4.5, D-AGD-02), withdrawn selections included — see

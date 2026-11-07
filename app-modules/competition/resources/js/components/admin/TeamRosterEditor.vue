@@ -26,12 +26,12 @@ import {
  * server lists only people with a ticket in their own name for the event
  * (§5.1, D-CMP-40), which is everyone `AddTeamMember` would accept.
  */
-type Member = { userId: string; displayName: string };
+type Member = Konventix.Competition.Data.EntrantRosterMemberData;
 
 const props = defineProps<{
     teamId: string;
     teamName: string;
-    members: Member[];
+    members: Konventix.Competition.Data.EntrantRosterMemberData[];
     teams: { id: string; name: string }[];
     people: Konventix.Competition.Data.PersonOptionData[];
 }>();

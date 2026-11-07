@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Commerce\Listeners;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Facades\Log;
 use Konventix\Commerce\Data\PaymentReceivedMailData;
 use Konventix\Commerce\Events\OrderPaid;
@@ -16,12 +18,14 @@ use Konventix\Commerce\Settlement\PayerUrls;
 use Konventix\Commerce\Settlement\ProviderLabels;
 use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Messaging\Data\SendMessageRequest;
+use Konventix\Messaging\Sending\MessageAlreadyLogged;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
 use Konventix\Messaging\Sending\SendMessage;
 use Konventix\Platform\Locales\LocaleResolver;
 use Konventix\Platform\Locales\Locales;
 use Konventix\Platform\Operators\OperatorDateTimeFormat;
 use RuntimeException;
+use Throwable;
 
 /**
  * Spec §5.1, controller ruling A1: when this `OrderPaid` settled an invoice
@@ -34,11 +38,13 @@ use RuntimeException;
  * archived PDF still reads "payable by".
  *
  * `MarkInvoicePaid` emits no event, so "marked paid by this payment" is
- * read off the invoice row. This listener is registered directly after
- * `IssueInvoiceOnOrderPaid` in `CommerceServiceProvider::registerListeners()`
- * (Laravel's dispatcher calls a class's listeners in registration order),
- * so the row already carries this payment's snapshot. It counts only when
- * all three hold:
+ * read off the invoice row. **Queued after commit** (#718): `OrderPaid` is
+ * fired inside the payment's transaction, and a mail must neither be able
+ * to undo the payment nor be sent for one that rolled back. It also removes
+ * the old dependency on registration order: the worker runs after
+ * `IssueInvoiceOnOrderPaid`'s write is committed, so the row always
+ * carries this payment's snapshot, wherever this listener is registered.
+ * It counts only when all three hold:
  *
  * - the invoice is paid, by this event's settlement method;
  * - its `paid_at` is this event's `paidAt` — `IssueInvoiceOnOrderPaid`
@@ -59,11 +65,24 @@ use RuntimeException;
  * A free order (amount 0, provider `none`) gets no such mail: nothing arrived.
  *
  * No payer (`payer_user_id` null) is logged and skipped; a `SendMessage`
- * failure is caught, as `SendPaymentFailedMailOnPaymentFailed` does.
+ * refusal (a `RuntimeException`: suppressed or unreachable recipient) is
+ * caught, as `SendPaymentFailedMailOnPaymentFailed` does. Anything else
+ * retries, and a mail lost after its retries is logged at error level like
+ * the other `OrderPaid` mails; a retry cannot send twice, because the
+ * delivery log is asked first (keyed by the order and this payment's moment).
  */
-final class SendPaymentReceivedMailOnOrderPaid
+final class SendPaymentReceivedMailOnOrderPaid implements ShouldQueue
 {
+    use InteractsWithQueue;
+
     public const string TEMPLATE_KEY = 'commerce.payment-received';
+
+    public bool $afterCommit = true;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 60];
 
     public function __construct(
         private readonly SendMessage $sendMessage,
@@ -106,6 +125,15 @@ final class SendPaymentReceivedMailOnOrderPaid
             return;
         }
 
+        // A retry after a throw past SendMessage's log row must not send twice;
+        // the payment's own moment keeps a repayment after a reversal apart.
+        // Short on purpose: the column holds 64 characters.
+        $correlationKey = "order:{$order->id}:paid:{$paidAt->getTimestamp()}";
+
+        if (app(MessageAlreadyLogged::class)->handle($order->brand_id, $correlationKey, self::TEMPLATE_KEY)) {
+            return;
+        }
+
         $locale = $this->localeResolver->forUserId($order->payer_user_id, $order->brand_id);
 
         // F5b/F5c (ADR-0087): where the goods are collected, and the pickup
@@ -134,6 +162,7 @@ final class SendPaymentReceivedMailOnOrderPaid
                 ),
                 recipientLocale: $locale,
                 brandId: $order->brand_id,
+                correlationKey: $correlationKey,
             ));
         } catch (RuntimeException $exception) {
             Log::warning('Payment-received mail could not be sent.', [
@@ -141,6 +170,15 @@ final class SendPaymentReceivedMailOnOrderPaid
                 'reason' => $exception->getMessage(),
             ]);
         }
+    }
+
+    public function failed(OrderPaid $event, Throwable $exception): void
+    {
+        Log::error('commerce.payment-received mail lost after its retries.', [
+            'order_id' => $event->orderId,
+            'brand_id' => $event->brandId,
+            'reason' => $exception->getMessage(),
+        ]);
     }
 
     private function invoiceMarkedPaidBy(OrderPaid $event, CarbonImmutable $paidAt): ?Invoice

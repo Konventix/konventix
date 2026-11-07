@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
-import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
-import { formatDateTime } from '@/lib/datetime';
 import { formatMoney } from '@/lib/money';
 import { displayUnitAmount, taxNote } from '@/lib/purchaseTexts';
 import { login } from '@/routes';
 import { store as storeCartLine } from '@/routes/commerce/cart/lines';
-import AgeRestrictionBadge from '../../components/AgeRestrictionBadge.vue';
-import FulfillmentNote from '../../components/FulfillmentNote.vue';
+import ShopProductHeader from '../../components/ShopProductHeader.vue';
 
 /**
  * One shop product (ADR-0047, Task 8/11). The buy button posts straight to
@@ -130,96 +127,11 @@ function addToCart(): void {
             class="aspect-video w-full rounded-surfaces object-cover"
         />
 
-        <div class="flex flex-col gap-2">
-            <div class="flex flex-wrap items-center gap-3">
-                <Heading as="h1" :title="props.product.name" />
-                <AgeRestrictionBadge
-                    :restriction="props.product.ageRestriction"
-                />
-                <span
-                    v-if="props.product.soldOut"
-                    class="rounded-controls-pill edge-controls-flat bg-danger/15 px-2 py-0.5 text-xs font-medium text-danger shadow-controls-flat"
-                >
-                    {{ $t('Sold out') }}
-                </span>
-            </div>
-
-            <p
-                v-if="props.product.description"
-                class="max-w-prose text-text-muted"
-            >
-                {{ props.product.description }}
-            </p>
-
-            <p class="text-lg font-medium text-text">
-                {{
-                    formatMoney(
-                        displayUnitAmount(props.product),
-                        props.currency,
-                    )
-                }}
-                <span class="text-sm font-normal text-text-muted">
-                    {{
-                        taxNote(
-                            props.product.priceDisplay,
-                            props.product.smallBusinessScheme,
-                        )
-                    }}
-                </span>
-            </p>
-
-            <p
-                v-if="props.product.ageRestriction !== 'none'"
-                class="text-sm text-text-muted"
-                data-test="age-note"
-            >
-                {{
-                    $t(
-                        'Youth protection: only for people aged :age or older. The goods are handed over to people of that age only.',
-                        {
-                            age: props.product.ageRestriction,
-                        },
-                    )
-                }}
-            </p>
-
-            <FulfillmentNote
-                :type="props.product.fulfillmentType"
-                :pickup-point-name="props.product.pickupPointName"
-                :missing="props.product.pickupPointMissing"
-                :pickup-address="props.pickupAddress"
-            />
-
-            <p
-                v-if="props.product.preOrderDeadlineAt"
-                class="text-sm"
-                :class="
-                    props.product.preOrderClosed
-                        ? 'font-medium text-danger'
-                        : 'text-text-muted'
-                "
-                data-test="pre-order-deadline"
-            >
-                <template v-if="props.product.preOrderClosed">
-                    {{
-                        $t('Pre-orders closed on :deadline.', {
-                            deadline: formatDateTime(
-                                props.product.preOrderDeadlineAt,
-                            ),
-                        })
-                    }}
-                </template>
-                <template v-else>
-                    {{
-                        $t('Pre-order until :deadline.', {
-                            deadline: formatDateTime(
-                                props.product.preOrderDeadlineAt,
-                            ),
-                        })
-                    }}
-                </template>
-            </p>
-        </div>
+        <ShopProductHeader
+            :product="props.product"
+            :currency="props.currency"
+            :pickup-address="props.pickupAddress"
+        />
 
         <div
             class="flex flex-col gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"

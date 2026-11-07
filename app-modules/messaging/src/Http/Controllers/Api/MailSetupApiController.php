@@ -43,11 +43,11 @@ final class MailSetupApiController
             ->where('brand_id', $brand->getKey())
             ->get(['template_key', 'locale'])
             ->groupBy('template_key')
+            // map-ok: the locale lookup the catalogue rows below are built from, not a response
             ->map(fn ($rows): array => $rows->map(fn (TemplateOverride $row): string => $row->locale)->values()->all());
 
         $limit = max(1, min((int) $request->query('limit', 50), 200));
-        $templates = collect($registry->all())
-            ->map(fn ($template): TemplateCatalogueEntryData => TemplateCatalogueEntryData::ofTemplate($template, array_values($overridden->get($template->key, []))))
+        $templates = collect(TemplateCatalogueEntryData::ofTemplates($registry->all(), $overridden))
             ->sortBy('key')
             ->values();
 

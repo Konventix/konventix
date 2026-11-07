@@ -314,5 +314,7 @@
     "Single keys such as ? / s and g then a letter, in the admin console. Ctrl/Cmd+K always works.": "Einzelne Tasten wie ? / s und g mit einem Buchstaben in der Admin-Konsole. Strg/Cmd+K funktioniert immer.",
     "Use single-key shortcuts in the admin console": "Tastenkürzel mit einer einzelnen Taste in der Admin-Konsole verwenden",
     "Keyboard shortcuts are on.": "Tastenkürzel sind eingeschaltet.",
-    "Keyboard shortcuts are off.": "Tastenkürzel sind ausgeschaltet."
+    "Keyboard shortcuts are off.": "Tastenkürzel sind ausgeschaltet.",
+    "You can only map a role whose capabilities you hold yourself: :capabilities": "Sie können nur eine Rolle zuordnen, deren Rechte Sie selbst haben: :capabilities",
+    "You can only remove a mapping for a role whose capabilities you hold yourself: :capabilities": "Sie können nur die Zuordnung einer Rolle entfernen, deren Rechte Sie selbst haben: :capabilities"
 }

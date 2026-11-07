@@ -18,6 +18,7 @@ final readonly class ApiTokenIssued implements AuditableEvent
         public string $name,
         public array $roleIds,
         public ?string $expiresAt,
+        public int $moneyLimitCents = 0,
     ) {}
 
     public function auditEntry(): AuditEntry
@@ -25,7 +26,7 @@ final readonly class ApiTokenIssued implements AuditableEvent
         return new AuditEntry(
             action: 'extensibility.api-token.issued',
             subjectId: $this->tokenId,
-            context: ['name' => $this->name, 'roles' => implode(',', $this->roleIds), 'expires_at' => $this->expiresAt],
+            context: ['name' => $this->name, 'roles' => implode(',', $this->roleIds), 'expires_at' => $this->expiresAt, 'money_limit_cents' => $this->moneyLimitCents],
         );
     }
 }

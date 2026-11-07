@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Registration\Data\RegistrationEventStatsData;
 use Konventix\Registration\Queries\EventRegistrationStatsQuery;
 use Konventix\Registration\Stats\EventRegistrationStats;
 
@@ -29,6 +30,6 @@ final class RegistrationStatsController
 {
     public function __invoke(string $event, ActionDispatcher $dispatcher, EventRegistrationStats $stats): JsonResponse
     {
-        return response()->json($stats->forEvent($dispatcher->query(EventRegistrationStatsQuery::class, $event), $event));
+        return response()->json(RegistrationEventStatsData::fromStats($stats->forEvent($dispatcher->query(EventRegistrationStatsQuery::class, $event), $event)));
     }
 }

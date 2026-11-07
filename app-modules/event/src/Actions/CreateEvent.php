@@ -15,10 +15,12 @@ use Konventix\Event\Events\EventAttendeeListPolicyChanged;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventReentryPolicyChanged;
 use Konventix\Event\Events\EventSeatNamesPolicyChanged;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
@@ -31,7 +33,7 @@ use Konventix\Platform\Media\MediaLibrary;
  * index is per brand already, this turns the constraint violation into a
  * form error.
  */
-final class CreateEvent implements AuthorizesRows, AuthorizingAction
+final class CreateEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand, GuardsEventSlugs;
 
@@ -133,6 +135,8 @@ final class CreateEvent implements AuthorizesRows, AuthorizingAction
                 brandId: $event->brand_id,
                 seatNamesPublic: $event->seat_names_public,
             ));
+
+            EventStateChangeRecorded::dispatch('event.created', $event->id, $event->brand_id);
 
             if ($days !== []) {
                 return $this->syncEventDays->handle($event, $days);

@@ -20,13 +20,18 @@ use Konventix\Event\Actions\UndoStartEvent;
 use Konventix\Event\Actions\UnpublishEvent;
 use Konventix\Event\Actions\UpdateEventDetails;
 use Konventix\Event\Data\EventData;
+use Konventix\Event\Data\EventDayFormData;
+use Konventix\Event\Data\EventHeaderData;
+use Konventix\Event\Data\EventRowData;
+use Konventix\Event\Data\EventVenueLinkData;
+use Konventix\Event\Data\VenueOptionData;
+use Konventix\Event\Http\Controllers\Concerns\ReadsEventForm;
 use Konventix\Event\Models\Event;
-use Konventix\Event\Models\EventDay;
-use Konventix\Event\Models\Venue;
 use Konventix\Event\Queries\EditableEventQuery;
 use Konventix\Event\Queries\EventsAdminQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Data\SlotEntryData;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Modules\ModuleGate;
@@ -55,7 +60,7 @@ use Konventix\Platform\Slots\SlotRegistry;
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 class EventAdminController
 {
-    use HasDataTableQuery;
+    use HasDataTableQuery, ReadsEventForm;
 
     /**
      * The Action behind each lifecycle button. The dashboard offers a button
@@ -103,16 +108,7 @@ class EventAdminController
             ->withQueryString();
 
         return Inertia::render('admin/events/Index', [
-            'events' => $events->through(fn (Event $event): array => [
-                'id' => $event->getKey(),
-                'name' => $event->name,
-                'slug' => $event->slug,
-                'state' => $event->state->value,
-                // The instant the wall clock is in the event's zone, ISO 8601
-                // with its offset (ADR-0027, ADR-0088): the table words it.
-                'startsAt' => $event->startsAtInstant()->toIso8601String(),
-                'timezone' => $event->timezone,
-            ]),
+            'events' => $events->through(fn (Event $event): EventRowData => EventRowData::ofEvent($event)),
             'brands' => $this->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
@@ -137,17 +133,8 @@ class EventAdminController
         $actor = $this->actor($request);
 
         return Inertia::render('admin/events/Dashboard', [
-            'event' => [
-                'id' => $model->getKey(),
-                'name' => $model->name,
-                'state' => $model->state->value,
-                // ADR-0027: always go through the timezone-aware accessors;
-                // ISO 8601 with the event zone's offset, worded in the browser
-                // on the event's clock (ADR-0088).
-                'startsAt' => $model->startsAtInstant()->toIso8601String(),
-                'endsAt' => $model->endsAtInstant()->toIso8601String(),
-                'timezone' => $model->timezone,
-            ],
+            // ADR-0027: always through the timezone-aware accessors.
+            'event' => EventHeaderData::ofEvent($model),
             'transitions' => $this->transitions($model, $dispatcher),
             // Enforcement point 3 (ADR-0003) for a link *out* of this page
             // rather than a card rendered inside it, so `SlotRegistry`
@@ -192,13 +179,7 @@ class EventAdminController
                 // Event › Sponsors (event sponsors design §4).
                 'sponsors' => $actor->can('sponsoring.select-event-sponsors'),
             ],
-            'slots' => $this->slots->for('event.admin.dashboard')
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->all(),
+            'slots' => SlotEntryData::ofEntries($this->slots->for('event.admin.dashboard')),
         ]);
     }
 
@@ -221,22 +202,9 @@ class EventAdminController
             'media' => $library->pickableImages($model->brand_id),
             // The Query loaded these relations with BrandScope removed, which
             // hardens to zero rows on the admin host (.ai/rules).
-            'days' => $model->days->map(fn (EventDay $day): array => [
-                'date' => $day->date->toDateString(),
-                'label' => $day->label,
-                'day_ends_at' => $day->day_ends_at,
-            ])->all(),
-            'venues' => $model->venues->map(fn (Venue $venue): array => [
-                'id' => $venue->getKey(),
-                'name' => $venue->name,
-                'city' => $venue->city,
-                'isPrimary' => (bool) $venue->pivot?->getAttribute('is_primary'),
-            ])->all(),
-            'availableVenues' => $model->brandVenues->map(fn (Venue $venue): array => [
-                'id' => $venue->getKey(),
-                'name' => $venue->name,
-                'city' => $venue->city,
-            ])->all(),
+            'days' => EventDayFormData::ofDays($model->days),
+            'venues' => EventVenueLinkData::ofVenues($model->venues),
+            'availableVenues' => VenueOptionData::ofVenues($model->brandVenues),
         ]);
     }
 
@@ -254,58 +222,6 @@ class EventAdminController
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Event updated.')]);
 
         return to_route('admin.events.edit', $model->getKey());
-    }
-
-    /**
-     * #404: the admin form speaks one format, the wall clock its date and time
-     * fields produce, and refuses anything else rather than guessing at it
-     * ("20.12.2026 6PM", "2026/20/12 18:00"). `EventData` stays lenient for the
-     * token API, which sends ISO instants. A bare `H:i` gets its seconds
-     * (`H:i:00`) before it reaches the Actions, because `UpdateEventDetails`
-     * compares strings to decide an event was rescheduled.
-     *
-     * @return array<string, mixed>
-     */
-    private function wallClockPayload(Request $request): array
-    {
-        $wallClock = $request->validate([
-            'startsAt' => ['required', 'date_format:Y-m-d H:i:s,Y-m-d H:i'],
-            'endsAt' => ['required', 'date_format:Y-m-d H:i:s,Y-m-d H:i'],
-        ]);
-
-        return [
-            ...$request->all(),
-            ...array_map(
-                fn (string $value): string => strlen($value) === 16 ? "{$value}:00" : $value,
-                $wallClock,
-            ),
-        ];
-    }
-
-    /**
-     * `day_ends_at` is `HH:MM` on a 24-hour clock, exactly what
-     * `<input type="time">` submits (D-HUB-01); anything else is refused
-     * here rather than stored and misread by the hub's clock.
-     *
-     * @return list<array{date: string, label: string|null, day_ends_at: string|null}>
-     */
-    private function validatedDays(Request $request): array
-    {
-        $validated = $request->validate([
-            'days' => ['array'],
-            'days.*.date' => ['required', 'date_format:Y-m-d'],
-            'days.*.label' => ['nullable', 'string', 'max:255'],
-            'days.*.day_ends_at' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d$/'],
-        ]);
-
-        return array_values(array_map(
-            fn (array $day): array => [
-                'date' => $day['date'],
-                'label' => $day['label'] ?? null,
-                'day_ends_at' => $day['day_ends_at'] ?? null,
-            ],
-            $validated['days'] ?? [],
-        ));
     }
 
     /**

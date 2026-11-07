@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Compliance\Actions\Imports\GrantImportedConsents;
 use Konventix\Compliance\Actions\Imports\ImportConsents;
+use Konventix\Compliance\Data\ComplianceConsentCountData;
 use Konventix\Compliance\Models\Consent;
 use Konventix\Compliance\Queries\ConsentCountsQuery;
 use Konventix\Compliance\Support\OutstandingConsentCounts;
@@ -77,12 +78,7 @@ final class ConsentImportController
             ->get();
 
         return response()->json([
-            'data' => $counts->map(fn (Consent $row): array => [
-                'policy' => $row->policyVersion->policy->slug,
-                'version' => $row->policyVersion->version,
-                'captureContext' => $row->capture_context,
-                'count' => (int) $row->getAttribute('total'),
-            ])->values()->all(),
+            'data' => ComplianceConsentCountData::ofModels($counts),
             'outstanding' => array_values(array_filter(
                 app(OutstandingConsentCounts::class)->for($brand),
                 fn (array $row): bool => $row['count'] > 0,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Http\Controllers\Admin;
 
+use Carbon\CarbonInterface;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -14,6 +15,7 @@ use Konventix\Commerce\Actions\DisableCoupon;
 use Konventix\Commerce\Actions\EnableCoupon;
 use Konventix\Commerce\Actions\SaveCoupon;
 use Konventix\Commerce\Coupons\CouponSummary;
+use Konventix\Commerce\Data\CommerceEventOptionData;
 use Konventix\Commerce\Data\CouponEditorData;
 use Konventix\Commerce\Data\CouponRowData;
 use Konventix\Commerce\Data\SaveCouponData;
@@ -79,31 +81,15 @@ final class CouponAdminController
             ->paginate($perPage)
             ->withQueryString();
 
-        return Inertia::render('admin/coupons/Index', [
-            'coupons' => $coupons->through(function (Coupon $coupon) use ($brandNames, $now, $targets, $settings, &$currencies): array {
-                $currency = $currencies[$coupon->brand_id] ??= $this->currencyFor($settings, (string) $coupon->brand_id);
+        // The brand's currency, once per brand on the page.
+        foreach ($coupons->items() as $coupon) {
+            $currencies[$coupon->brand_id] ??= $this->currencyFor($settings, (string) $coupon->brand_id);
+        }
 
-                return (new CouponRowData(
-                    id: (string) $coupon->getKey(),
-                    name: $coupon->name,
-                    brandName: $brandNames[$coupon->brand_id] ?? '—',
-                    summary: CouponSummary::of($coupon, $currency),
-                    targets: $this->targetsSummary($coupon, $targets),
-                    audience: $this->audienceSummary($coupon, $targets),
-                    startsAt: $coupon->starts_at->toIso8601String(),
-                    endsAt: $coupon->ends_at?->toIso8601String(),
-                    uses: (int) $coupon->getAttribute('uses_count'),
-                    maxUses: $coupon->max_uses,
-                    status: CouponStatus::of($coupon, $now)->value,
-                    discountGrossSpent: number_format((float) ($coupon->discount_gross_spent ?? 0), 2, '.', ''),
-                    currency: $currency,
-                ))->toArray();
-            }),
+        return Inertia::render('admin/coupons/Index', [
+            'coupons' => $coupons->through(fn (Coupon $coupon): array => $this->couponRow($coupon, $currencies[$coupon->brand_id], $brandNames, $now, $targets)->toArray()),
             'brands' => $this->brandOptions(),
-            'events' => array_map(
-                fn (array $event): array => ['id' => $event['id'], 'name' => $event['name']],
-                $events->eventsFor($brandId),
-            ),
+            'events' => CommerceEventOptionData::ofEvents($events->eventsFor($brandId)),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brandId, ...$filters]),
         ]);
     }
@@ -208,6 +194,7 @@ final class CouponAdminController
      */
     private function editorProps(?Coupon $coupon, Brand $brand, TargetDirectory $targets): array
     {
+        // map-ok: the enum values as plain strings for the picker, no row shape.
         $kinds = array_map(fn (CouponTargetKind $kind): string => $kind->value, CouponTargetKind::cases());
         $options = array_values(array_filter(
             $targets->optionsFor((string) $brand->getKey()),
@@ -220,12 +207,31 @@ final class CouponAdminController
             'kinds' => array_map(fn (CouponKind $kind): string => $kind->value, CouponKind::cases()),
             'targetKinds' => $kinds,
             'audienceRules' => array_map(fn (CouponAudienceRule $rule): string => $rule->value, CouponAudienceRule::cases()),
-            'targetOptions' => array_map(fn (TargetOptionData $option): array => $option->toArray(), $options),
-            'events' => array_values(array_map(
-                fn (TargetOptionData $option): array => ['id' => $option->id, 'name' => $option->label],
-                array_filter($options, fn (TargetOptionData $option): bool => $option->kind === CouponTargetKind::Event->value),
-            )),
+            'targetOptions' => $options,
+            'events' => CommerceEventOptionData::ofTargetOptions($options),
         ];
+    }
+
+    /**
+     * @param  array<string, string>  $brandNames
+     */
+    private function couponRow(Coupon $coupon, string $currency, array $brandNames, CarbonInterface $now, TargetDirectory $targets): CouponRowData
+    {
+        return new CouponRowData(
+            id: (string) $coupon->getKey(),
+            name: $coupon->name,
+            brandName: $brandNames[$coupon->brand_id] ?? '—',
+            summary: CouponSummary::of($coupon, $currency),
+            targets: $this->targetsSummary($coupon, $targets),
+            audience: $this->audienceSummary($coupon, $targets),
+            startsAt: $coupon->starts_at->toIso8601String(),
+            endsAt: $coupon->ends_at?->toIso8601String(),
+            uses: (int) $coupon->getAttribute('uses_count'),
+            maxUses: $coupon->max_uses,
+            status: CouponStatus::of($coupon, $now)->value,
+            discountGrossSpent: number_format((float) ($coupon->discount_gross_spent ?? 0), 2, '.', ''),
+            currency: $currency,
+        );
     }
 
     private function targetsSummary(Coupon $coupon, TargetDirectory $targets): string
@@ -236,6 +242,7 @@ final class CouponAdminController
 
         $labels = $coupon->targets
             ->take(3)
+            // map-ok: joins display labels into one summary string; the row itself is CouponRowData.
             ->map(fn (CouponTarget $target): string => $targets->labelFor($target->kind->value, (string) $target->target_id) ?? __('Unknown'))
             ->implode(', ');
         $rest = $coupon->targets->count() - 3;
@@ -252,6 +259,7 @@ final class CouponAdminController
         $events = $coupon->audiences->pluck('event_id')->unique()->values();
         $labels = $events
             ->take(3)
+            // map-ok: joins display labels into one summary string; the row itself is CouponRowData.
             ->map(fn (mixed $eventId): string => $targets->labelFor('event', (string) $eventId) ?? __('Unknown'))
             ->implode(', ');
 

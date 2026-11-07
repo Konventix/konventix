@@ -524,3 +524,45 @@ it('shows an untouched default role through the catalog and a customised one as 
     expect($untouched->displayName())->toBe('Einlass')
         ->and($custom->displayName())->toBe('Entrance Desk Nord');
 });
+
+it('refuses, with a message on the user field, taking a stronger role from its holder (R2)', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    PermissionModel::query()->firstOrCreate(['name' => 'admission.print-badge', 'guard_name' => 'web']);
+    $role = brandRole($brand->id);
+    $role->givePermissionTo('admission.print-badge');
+    $member = User::factory()->create();
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($brand->id);
+    $member->assignRole($role);
+    $registrar->setPermissionsTeamId(null);
+
+    $this->actingAs($admin)
+        ->post('http://admin.roles.test/admin/roles/revoke', ['role_id' => $role->id, 'user_id' => $member->id])
+        ->assertSessionHasErrors('user_id');
+
+    expect($role->users()->count())->toBe(1);
+});
+
+it('refuses taking Operator Admin from its last holder, and allows it once someone else holds it too (R2)', function (): void {
+    [$operator, $admin] = rolesOperator();
+    $adminRole = Role::query()->where('brand_id', $operator->getKey())->where('name', 'Operator Admin')->sole();
+
+    $this->actingAs($admin)
+        ->post('http://admin.roles.test/admin/roles/revoke', ['role_id' => $adminRole->id, 'user_id' => $admin->id])
+        ->assertSessionHasErrors('user_id');
+
+    expect($adminRole->users()->count())->toBe(1);
+
+    $second = User::factory()->create();
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $second->assignRole($adminRole);
+    $registrar->setPermissionsTeamId(null);
+
+    $this->actingAs($admin)
+        ->post('http://admin.roles.test/admin/roles/revoke', ['role_id' => $adminRole->id, 'user_id' => $second->id])
+        ->assertSessionHasNoErrors();
+
+    expect($adminRole->users()->count())->toBe(1);
+});

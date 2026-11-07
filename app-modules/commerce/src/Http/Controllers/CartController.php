@@ -219,10 +219,7 @@ final class CartController
                 // ADR-0091 point 3: one choice list, in the order it is read
                 // in — the accounts, then invoice (#619).
                 [
-                    ...array_values($this->defaults->orderedAccounts($accounts)->map(fn (SettlementAccount $account): CheckoutAccountData => CheckoutAccountData::ofAccount(
-                        $account,
-                        $this->registry->forProvider($account->provider),
-                    ))->all()),
+                    ...CheckoutAccountData::ofAccounts($this->defaults->orderedAccounts($accounts), $this->registry),
                     ...($invoiceOffered ? [CheckoutAccountData::ofInvoice(InvoiceRoute::termsDaysOf($lines))] : []),
                 ],
                 // §33 UStDV vs §14 Abs. 4 UStG (#4): the same figure

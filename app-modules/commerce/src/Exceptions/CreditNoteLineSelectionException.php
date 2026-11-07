@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Exceptions;
 
-use RuntimeException;
-
 /**
  * Thrown when a partial credit note's line selection cannot be honoured as
  * written (#7, D-0.8.2-1) — an empty pick, or a line that is not part of
@@ -17,7 +15,7 @@ use RuntimeException;
  * form turns it into a 422 the operator can read rather than a 500
  * (`OrderAdminController::refund()`).
  */
-final class CreditNoteLineSelectionException extends RuntimeException
+final class CreditNoteLineSelectionException extends OrderRefusedException
 {
     public static function empty(string $orderId): self
     {

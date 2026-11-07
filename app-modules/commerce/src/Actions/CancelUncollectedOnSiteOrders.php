@@ -13,6 +13,7 @@ use Konventix\Commerce\Orders\BulkCancelOutcome;
 use Konventix\Commerce\Orders\UnpaidOrderSelection;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 
 /**
  * After an event, an operator gives up every on-site order nobody paid at the
@@ -26,7 +27,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * of order ids the operator confirmed on the preview (see
  * `CancelOverdueBankTransferOrders`).
  */
-final class CancelUncollectedOnSiteOrders implements AuthorizingAction
+final class CancelUncollectedOnSiteOrders implements AuthorizingAction, MovesMoney
 {
     use CancelsUnpaidOrdersInBulk;
     use ChecksConsoleBrand;

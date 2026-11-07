@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Exceptions;
 
-use RuntimeException;
-
 /**
  * Thrown when issuing a credit note would take the sum of an invoice's
  * credit notes past the invoice's own gross (#7's third acceptance
@@ -19,7 +17,7 @@ use RuntimeException;
  * from crediting more than was ever invoiced. Credit notes are immutable
  * (ADR-0031), so the guard has to be before the write.
  */
-final class CreditNoteExceedsInvoiceException extends RuntimeException
+final class CreditNoteExceedsInvoiceException extends OrderRefusedException
 {
     public static function forInvoice(string $invoiceNumber, string $attempted, string $alreadyCredited, string $invoiceGross): self
     {

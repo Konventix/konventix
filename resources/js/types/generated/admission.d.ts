@@ -1,11 +1,25 @@
 declare namespace Konventix {
     namespace Admission {
         namespace Data {
+            export type AdmissionCheckpointsData = {
+                readonly checkpoints: Konventix.Admission.Data.CheckpointRowData[];
+            };
+            export type AdmissionDoorChecksData = {
+                readonly checks: Konventix.Admission.Data.EventDoorCheckData[];
+                readonly maxChecks: number;
+                readonly labelMax: number;
+            };
             export type AdmissionLockData = {
                 readonly originModule: string;
                 readonly reason: string;
                 readonly label: string;
                 readonly lockedAt: string | null;
+            };
+            export type AdmissionStatsData = {
+                readonly counts: Record<string, number>;
+                readonly total: number;
+                readonly checkedIn: number;
+                readonly issuedGuests: number;
             };
             export type AssignLaneData = {
                 readonly laneId: string | null;

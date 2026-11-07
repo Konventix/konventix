@@ -9,13 +9,16 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
 use Konventix\Community\Data\MuteData;
+use Konventix\Community\Events\CommunityActionRecorded;
 use Konventix\Community\Events\MuteChanged;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Rooms\PushAfterCommit;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Silences one person in one room (spec §4.3, §6, D-COM-08; ADR-0015).
@@ -45,7 +48,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * in must be able to do this, so nothing here reads
  * `community_event_presence`.
  */
-final class MuteParticipant implements AuthorizesRows, AuthorizingAction
+final class MuteParticipant implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesRoomModeration;
 
@@ -54,7 +57,7 @@ final class MuteParticipant implements AuthorizesRows, AuthorizingAction
         return $this->moderates($actor, $arguments[0] ?? null, is_string($arguments[2] ?? null) ? $arguments[2] : null);
     }
 
-    public function handle(Room $room, string $userId, string $byUserId, string $reason, ?int $minutes): RoomMute
+    public function handle(Room $room, string $userId, ?string $byUserId, string $reason, ?int $minutes): RoomMute
     {
         $reason = trim($reason);
 
@@ -100,6 +103,11 @@ final class MuteParticipant implements AuthorizesRows, AuthorizingAction
             // resolved at all.
             $mute->forceFill(['brand_id' => $room->brand_id]);
             $mute->save();
+
+            AfterCommit::dispatch(new CommunityActionRecorded('community.participant-muted', $userId, $room->brand_id, [
+                'room_id' => $room->id,
+                'minutes' => $minutes,
+            ]));
 
             return $mute;
         });

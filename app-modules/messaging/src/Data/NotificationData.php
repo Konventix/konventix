@@ -32,6 +32,22 @@ final class NotificationData extends Data
         public readonly ?NoticeStateData $notice = null,
     ) {}
 
+    /**
+     * @param  iterable<InboxNotification>  $notifications
+     * @param  array<string, NoticeStateData>  $states  a notice row's state by notification id
+     * @return list<self>
+     */
+    public static function ofInbox(iterable $notifications, array $states): array
+    {
+        $rows = [];
+
+        foreach ($notifications as $notification) {
+            $rows[] = self::ofModel($notification, $states[(string) $notification->getKey()] ?? null);
+        }
+
+        return $rows;
+    }
+
     public static function ofModel(InboxNotification $notification, ?NoticeStateData $notice = null): self
     {
         return new self(

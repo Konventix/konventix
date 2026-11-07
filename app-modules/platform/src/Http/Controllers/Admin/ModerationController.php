@@ -70,6 +70,7 @@ final class ModerationController
         }
 
         return Inertia::render('admin/moderation/Index', [
+            // map-ok: the rows are `ModerationRowData` already; this only serializes them into the paginator's own envelope.
             'rows' => [...$page->toArray(), 'data' => array_map(static fn (ModerationRowData $row): array => $row->toArray(), $rows)],
             'brands' => $this->brandOptions(),
             'events' => app(ConsoleEventSources::class)->eventsFor($filters['brand']),

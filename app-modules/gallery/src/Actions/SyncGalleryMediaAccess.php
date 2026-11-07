@@ -14,6 +14,7 @@ use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\ProtectedMedia;
 
 /**
@@ -25,7 +26,7 @@ use Konventix\Platform\Media\ProtectedMedia;
  * done. Entering it: the images are released and get library URLs. Failed
  * and pending images are covered too: their originals sit on the same keys.
  */
-final class SyncGalleryMediaAccess implements AuthorizesRows, AuthorizingAction
+final class SyncGalleryMediaAccess implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

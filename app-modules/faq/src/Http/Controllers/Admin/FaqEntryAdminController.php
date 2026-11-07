@@ -12,6 +12,7 @@ use Konventix\Faq\Actions\CreateFaqEntry;
 use Konventix\Faq\Actions\DeleteFaqEntry;
 use Konventix\Faq\Actions\ReorderFaqEntries;
 use Konventix\Faq\Actions\UpdateFaqEntry;
+use Konventix\Faq\Data\FaqCategoryOptionData;
 use Konventix\Faq\Data\FaqEntryEditData;
 use Konventix\Faq\Data\FaqEntryInput;
 use Konventix\Faq\Http\Controllers\Admin\Concerns\ScopesToOperator;
@@ -128,7 +129,7 @@ final class FaqEntryAdminController
             'brand' => ['id' => $category->brand_id, 'name' => app(ConsoleScope::class)->brandNames()[$category->brand_id] ?? '—'],
             'category' => ['id' => $category->id, 'title' => $category->title],
             'entry' => $entry === null ? null : FaqEntryEditData::ofModel($entry)->toArray(),
-            'categories' => $categories->map(static fn (FaqCategory $row): array => ['id' => $row->id, 'title' => $row->title])->all(),
+            'categories' => FaqCategoryOptionData::ofModels($categories),
             'canUploadImages' => $this->holds($request, PlatformPermission::ManageMedia),
         ]);
     }

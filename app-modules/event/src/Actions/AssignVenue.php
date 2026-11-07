@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Event\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Event\Enums\Permission;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Events\VenueAssigned;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\Venue;
@@ -69,6 +70,8 @@ final class AssignVenue implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 city: $venue->city,
                 isPrimary: $isPrimary,
             ));
+
+            EventStateChangeRecorded::dispatch('event.venue-assigned', $event->id, $event->brand_id, ['venueId' => $venue->id, 'isPrimary' => $isPrimary]);
 
             return $event->refresh();
         });

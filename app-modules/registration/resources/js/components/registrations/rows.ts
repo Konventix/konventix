@@ -15,21 +15,7 @@ import { paymentStatusLabel, registrationStatusLabel } from '../../lib/labels';
  * it that is not markup at all. The page keeps the state and the handlers;
  * this file turns them into columns.
  */
-export type RegistrationRow = {
-    id: string;
-    eventId: string;
-    registrant: string;
-    registrantEmail: string | null;
-    organization: string | null;
-    status: string;
-    paymentStatus: string;
-    submittedAt: string;
-    approvable: boolean;
-    /** How many units of the offer this act buys (Task 19). */
-    quantity: number;
-    /** Confirmed and above one unit — the only rows a reduction applies to. */
-    reducible: boolean;
-};
+export type RegistrationRow = Konventix.Registration.Data.RegistrationRowData;
 
 const statusVariants: Record<string, BadgeVariants['variant']> = {
     submitted: 'outline',

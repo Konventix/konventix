@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -29,18 +30,8 @@ import StaticServerDialog from '../../../../components/admin/StaticServerDialog.
  */
 type ServerRow = Konventix.GameOps.Data.StaticServerRowData;
 
-interface PaginatedServers {
-    data: ServerRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    servers: PaginatedServers;
+    servers: Paginated<ServerRow>;
     brands: { id: string; name: string }[];
     games: Konventix.GameOps.Data.GameOptionData[];
     filters: DataTableFilters & { brand: string | null };

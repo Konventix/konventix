@@ -17,12 +17,7 @@ import { useRegistrationCouponCodes } from './useRegistrationCouponCodes';
  * (an instant type, whose codes are entered in the cart) only names the
  * person's own fitting codes.
  */
-type Offer = {
-    code: string;
-    name: string;
-    summary: string;
-    validUntil: string | null;
-};
+type Offer = Konventix.Commerce.Data.AvailableCouponData;
 
 const props = withDefaults(
     defineProps<{

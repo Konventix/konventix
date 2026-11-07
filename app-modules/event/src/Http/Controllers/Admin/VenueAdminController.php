@@ -11,6 +11,7 @@ use Inertia\Response;
 use Konventix\Event\Actions\CreateVenue;
 use Konventix\Event\Actions\UpdateVenue;
 use Konventix\Event\Data\VenueData;
+use Konventix\Event\Data\VenueRowData;
 use Konventix\Event\Models\Venue;
 use Konventix\Event\Queries\EditableVenueQuery;
 use Konventix\Event\Queries\VenuesAdminQuery;
@@ -59,10 +60,7 @@ class VenueAdminController
             ->withQueryString();
 
         return Inertia::render('admin/venues/Index', [
-            'venues' => $venues->through(fn (Venue $venue): array => [
-                'id' => $venue->getKey(),
-                ...VenueData::from($venue)->toArray(),
-            ]),
+            'venues' => $venues->through(fn (Venue $venue): array => VenueRowData::ofModel($venue)->toArray()),
             'brands' => $this->brandOptions(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);

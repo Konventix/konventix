@@ -84,4 +84,22 @@ return [
         'word_similarity' => (float) env('SEARCH_WORD_SIMILARITY', 0.5),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Storage endpoint hosts
+    |--------------------------------------------------------------------------
+    |
+    | A token may not point a brand's own object storage at a loopback,
+    | link-local, private or single-label host (`InternalEndpointGuard`, a
+    | check at save time). An instance that really uses an internal S3
+    | endpoint lists its host names here, comma separated in the environment
+    | (`STORAGE_ALLOWED_ENDPOINT_HOSTS=garage,minio.corp.example`). Empty by
+    | default. The console is not restricted.
+    |
+    */
+
+    'storage' => [
+        'allowed_endpoint_hosts' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('STORAGE_ALLOWED_ENDPOINT_HOSTS', ''))))),
+    ],
+
 ];

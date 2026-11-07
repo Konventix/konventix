@@ -14,6 +14,10 @@ declare namespace Konventix {
                 readonly description: string | null;
                 readonly published: boolean;
             };
+            export type FaqCategoryOptionData = {
+                readonly id: string;
+                readonly title: string;
+            };
             export type FaqCategoryPublicData = {
                 readonly id: string;
                 readonly slug: string;

@@ -76,6 +76,7 @@ use Konventix\Competition\Listeners\ForgetEligibilityOnRegistrationPurged;
 use Konventix\Competition\Listeners\Metrics\RecordCompetitionMetrics;
 use Konventix\Competition\Listeners\MoveCompetitionDataOnAccountsMerged;
 use Konventix\Competition\Listeners\ProjectAdmissionPresence;
+use Konventix\Competition\Listeners\ProjectAdmissionPresenceOnCheckedIn;
 use Konventix\Competition\Listeners\ProjectAgendaPause;
 use Konventix\Competition\Listeners\ProjectEligibilityOnRegistrationEvents;
 use Konventix\Competition\Listeners\ProjectEventSummary;
@@ -564,15 +565,23 @@ class CompetitionServiceProvider extends ModuleServiceProvider
             new McpToolSpec('close_competition_signup', 'competition', 'api.v1.competition.competitions.close-signup', 'Close signup of a published competition now', 'Entries stop whatever the window says; incomplete rosters wait for the organizer. Withdraws and mails nobody. Can be reopened until a bracket is drawn.', true, true),
             new McpToolSpec('reopen_competition_signup', 'competition', 'api.v1.competition.competitions.reopen-signup', 'Put a competition back on signup', 'Refused over a drawn bracket. Can mail: within a minute the scheduler sends the one signup-closing reminder (captains of incomplete teams, interested players without a team) if the close date is under 24 h away and none was sent before. Past its close date it closes again.', true, true),
             new McpToolSpec('start_competition', 'competition', 'api.v1.competition.competitions.start', 'Start a competition whose signup is closed', 'Needs a drawn first stage (a leaderboard needs none) and no incomplete roster; the drawn field must be the field. Final: no way back. Mails nobody.', true, true),
+            new McpToolSpec('finish_competition', 'competition', 'api.v1.competition.competitions.finish', 'Finish a running competition', 'Final: standings freeze, entrants\' ticket locks end and its chat room closes. Refused while its last stage is still being played. Mails nobody.', true, true),
             new McpToolSpec('list_competition_stages', 'competition', 'api.v1.competition.stages.index', 'List a competition\'s stages with their plans and whether each is drawn'),
             new McpToolSpec('add_competition_stage', 'competition', 'api.v1.competition.stages.store', 'Add a stage behind the last one', 'A second bracket or a final from the previous stage\'s top entrants.'),
+            new McpToolSpec('update_competition_stage', 'competition', 'api.v1.competition.stages.update', 'Replace a later stage that has not started', 'Send every field (read it first). Refused for the first stage (that is the competition\'s) and once the stage is drawn or has any match, score or standing.', true, true),
             new McpToolSpec('remove_competition_stage', 'competition', 'api.v1.competition.stages.destroy', 'Remove the last stage', 'Only an undrawn last stage behind the first can go; entrants are not touched.', true, true),
             new McpToolSpec('replace_competition_stage_plan', 'competition', 'api.v1.competition.stages.plan', 'Replace a stage\'s timing plan', 'Send the whole plan (read it first): fields and round overrides not sent are cleared. Moves the projected end shown on the public programme; the bracket and entrants are not touched.', true, true),
             new McpToolSpec('list_competition_pauses', 'competition', 'api.v1.competition.pauses.index', 'List the board pauses, optionally of one event', 'A pause with fromAgenda true belongs to the programme and cannot be changed here.'),
             new McpToolSpec('create_competition_pause', 'competition', 'api.v1.competition.pauses.store', 'Enter a pause that stops or slows an event\'s tournaments', 'Moves the projected end of the event\'s competitions, which the public programme shows.'),
             new McpToolSpec('update_competition_pause', 'competition', 'api.v1.competition.pauses.update', 'Replace a hand-made pause', 'Send every field (read it first). Refused for a pause from the programme.', true, true),
             new McpToolSpec('delete_competition_pause', 'competition', 'api.v1.competition.pauses.destroy', 'Delete a hand-made pause', 'Refused for a pause from the programme.', true, true),
+            new McpToolSpec('list_competition_entrants', 'competition', 'api.v1.competition.entrants.index', 'List a competition\'s entries with their rosters', null, false, null, true),
         );
+
+        // #687: an organizer entering a person mails or pushes that person (the
+        // entry-confirmed notice), which a tool call must not do on a model's
+        // say-so. The API serves scripts that mean it (operator decision, #680).
+        $tools->exempt('api.v1.competition.entrants.store', 'It tells the person it enters by mail or push; API only, by decision.');
     }
 
     /**
@@ -697,7 +706,9 @@ class CompetitionServiceProvider extends ModuleServiceProvider
         Event::listen(AdmissionIssued::class, [ProjectAdmissionPresence::class, 'handleIssued']);
         Event::listen(AdmissionHolderAssigned::class, [ProjectAdmissionPresence::class, 'handleHolderAssigned']);
         Event::listen(AdmissionHolderUnassigned::class, [ProjectAdmissionPresence::class, 'handleHolderUnassigned']);
-        Event::listen(AdmissionCheckedIn::class, [ProjectAdmissionPresence::class, 'handleCheckedIn']);
+        // Queued after commit (#718): the scan is fired inside the door's
+        // transaction and must not fail over a presence stamp.
+        Event::listen(AdmissionCheckedIn::class, ProjectAdmissionPresenceOnCheckedIn::class);
         Event::listen(AdmissionCheckInCancelled::class, [ProjectAdmissionPresence::class, 'handleCheckInCancelled']);
         Event::listen(AdmissionRevoked::class, [ProjectAdmissionPresence::class, 'handleRevoked']);
         Event::listen(AdmissionOwnershipAnnounced::class, [ProjectAdmissionPresence::class, 'handleOwnershipAnnounced']);

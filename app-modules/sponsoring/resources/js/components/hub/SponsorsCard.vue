@@ -7,11 +7,9 @@ import SponsorLogo from '@/components/SponsorLogo.vue';
  * hub shell. Logos at most 48 px high on a phone and 64 px from `md` on;
  * the card is never empty — the server withdraws it instead.
  */
-type Props = {
+const props = defineProps<{
     sponsors: Konventix.Sponsoring.Data.PublicSponsorData[];
-};
-
-const props = defineProps<Props>();
+}>();
 </script>
 
 <template>

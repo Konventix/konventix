@@ -18,6 +18,7 @@ use Konventix\Commerce\Events\OrderLineCancelled;
 use Konventix\Commerce\Events\OrderPaid;
 use Konventix\Commerce\Events\OrderRefunded;
 use Konventix\Commerce\Exceptions\ProviderRefusedRefundException;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\CheckedInAdmission;
 use Konventix\Commerce\Models\CreditNote;
 use Konventix\Commerce\Models\Invoice;
@@ -1033,6 +1034,9 @@ final class OrderAdminTestRefusingAdapter implements SettlementAdapter
 {
     public bool $misconfigured = false;
 
+    /** The provider's answer is lost, or the adapter fails in a way it did not translate (#744). */
+    public ?string $silent = null;
+
     public function markOrderPaid(
         string $accountId,
         Order $order,
@@ -1045,13 +1049,21 @@ final class OrderAdminTestRefusingAdapter implements SettlementAdapter
 
     public function refund(string $accountId, Order $order, string $amount, string $currency): ?string
     {
+        if ($this->silent === 'untranslated') {
+            throw new RuntimeException('SQLSTATE[08006] could not connect to server at 10.0.0.5 (password=hunter2)');
+        }
+
+        if ($this->silent !== null) {
+            throw RefundOutcomeUnclearException::providerSilent('spy', new RuntimeException('cURL error 28'));
+        }
+
         throw $this->misconfigured
             ? ProviderRefusedRefundException::misconfigured('spy', 'Invalid API Key provided.')
             : ProviderRefusedRefundException::refused('spy', 'The charge has already been refunded.');
     }
 }
 
-function orderAdminSpyRefundOrder(bool $misconfigured = false): Order
+function orderAdminSpyRefundOrder(bool $misconfigured = false, ?string $silent = null): Order
 {
     $order = Order::factory()->paid()->create(['total_gross' => '11.90']);
 
@@ -1066,10 +1078,45 @@ function orderAdminSpyRefundOrder(bool $misconfigured = false): Order
     app(SettlementAdapterRegistry::class)->register('spy', OrderAdminTestRefusingAdapter::class);
     $spy = app(OrderAdminTestRefusingAdapter::class);
     $spy->misconfigured = $misconfigured;
+    $spy->silent = $silent;
     app()->instance(OrderAdminTestRefusingAdapter::class, $spy);
 
     return $order;
 }
+
+/**
+ * #744: a provider that did not answer, or a failure that is none of the
+ * Action's refusals, is neither "the provider refused" nor "your input was
+ * wrong". The refund may have gone through: say so, in plain words, without any
+ * of the cause's text, and do not offer the form again as if it were a typo.
+ */
+it('tells the operator the refund may have gone through when the provider did not answer, with no cause text (#744)', function (string $silent): void {
+    [, $admin] = commerceOperator(orderAdminRefundPermissions());
+
+    $this->withBrand();
+    $order = orderAdminSpyRefundOrder(silent: $silent);
+
+    $response = $this->actingAs($admin)
+        ->post("http://admin.commerce.test/admin/orders/{$order->id}/refund", ['reasonCode' => 'customer-request']);
+
+    $toast = session('inertia.flash_data')['toast'];
+
+    $response->assertRedirect()->assertSessionHasNoErrors();
+    expect($toast['type'])->toBe('error')
+        ->and($toast['message'])->toContain('may have gone through')
+        ->and($toast['message'])->toContain('dashboard')
+        ->and($toast['message'])->not->toContain('hunter2')
+        ->and($toast['message'])->not->toContain('SQLSTATE')
+        ->and($toast['message'])->not->toContain('cURL')
+        ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
+})->with(['the provider is silent' => 'silent', 'an untranslated failure from the adapter' => 'untranslated']);
+
+it('has the German sentence for it in the catalogue (#744)', function (): void {
+    app()->setLocale('de');
+
+    expect(__('The payment provider did not answer, or the refund could not be recorded. The refund may have gone through. Check the payment in the provider\'s dashboard before you try again, so the money is not sent twice.'))
+        ->toContain('möglicherweise durchgegangen')->toContain('Dashboard des Anbieters');
+});
 
 /**
  * #247: the same shape as the refusing adapter above, but it succeeds and

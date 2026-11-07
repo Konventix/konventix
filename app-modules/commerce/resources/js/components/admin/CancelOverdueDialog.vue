@@ -27,26 +27,9 @@ import { cancelOverdue, overdueBankTransfers } from '@/routes/admin/orders';
  * cancels. The result, one line per order that was skipped, replaces the list
  * once the run has finished. Nothing here runs by itself.
  */
-type PreviewOrder = {
-    id: string;
-    reference: string;
-    payerName: string | null;
-    currency: string;
-    totalGross: string;
-    settlementDueOn: string | null;
-    daysOverdue: number;
-};
+type PreviewOrder = Konventix.Commerce.Data.OverdueOrderPreviewData;
 
-type Outcome = {
-    cancelled: number;
-    skipped: number;
-    items: {
-        orderId: string;
-        reference: string;
-        cancelled: boolean;
-        reason: string | null;
-    }[];
-};
+type Outcome = Konventix.Commerce.Data.BulkCancelOutcomeData;
 
 const props = defineProps<{ open: boolean }>();
 

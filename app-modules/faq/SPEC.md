@@ -27,7 +27,13 @@ through the token API (the Eventula help pages).
 - **The slot contribution** `support.form.before` (the "have you looked at the
   help?" hint), filled only when the visitor may see at least one entry.
 - **The token API routes** `GET|POST /v1/brands/{brand}/faq/categories` and
-  `/entries` (permission `faq.manage-entries` via the token's role).
+  `/entries` (permission `faq.manage-entries` via the token's role). Since
+  #750 also, by id and through the console's own Actions, `PUT`/`DELETE`
+  `categories/{category}` and `entries/{entry}`, `POST ...:publish` and
+  `:unpublish` on both, and `PUT categories/order` and
+  `categories/{category}/entries/order`. Every FAQ Action is `DryRunSafe`
+  (audit and the help-page cache bump run after commit) and the audit entry
+  names the token.
 
 ## Does not own
 

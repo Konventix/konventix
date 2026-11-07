@@ -30,7 +30,7 @@ final readonly class ResourceBookingHeld
         public string $resourceId,
         public string $brandId,
         public string $holderType,
-        public string $holderId,
+        public ?string $holderId,
         public int $quantity,
         public string $startsAt,
         public string $endsAt,

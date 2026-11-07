@@ -8,9 +8,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Konventix\Commerce\Actions\Imports\ImportOrder;
+use Konventix\Commerce\Data\Imports\ImportedOrderData;
 use Konventix\Commerce\Data\Imports\ImportOrderData;
 use Konventix\Commerce\Models\Order;
-use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Queries\ImportedOrderPaymentsQuery;
 use Konventix\Commerce\Queries\ImportedOrdersQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -60,20 +60,7 @@ final class OrderImportController
         $payments = $dispatcher->query(ImportedOrderPaymentsQuery::class)->whereIn('order_id', collect($page->items())->pluck('id'))
             ->orderBy('id')->get()->groupBy('order_id');
 
-        return ListEnvelope::from($page, fn (Order $order): array => [
-            'reference' => $order->getAttribute('reference'),
-            'id' => $order->id,
-            'payerUserId' => $order->payer_user_id,
-            'status' => $order->status->value,
-            'totalGross' => (string) $order->total_gross,
-            'provider' => $payments->get($order->id)?->first()?->provider,
-            'payments' => ($payments->get($order->id) ?? collect())->map(fn (Payment $p): array => [
-                'provider' => $p->provider,
-                'status' => $p->status->value,
-                'amount' => (string) $p->amount,
-                'transactionId' => $p->provider_transaction_id,
-            ])->values()->all(),
-        ]);
+        return ListEnvelope::from($page, fn (Order $order): array => ImportedOrderData::ofOrder($order, $payments->get($order->id) ?? collect())->toArray());
     }
 
     private function source(Request $request): string

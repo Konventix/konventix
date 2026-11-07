@@ -18,12 +18,13 @@ use Konventix\Faq\Support\FaqSlugs;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * A new question at the end of `$category` (D-FAQ-01). A taken slug is
  * refused (422), for the console and the importer alike.
  */
-final class CreateFaqEntry implements AuthorizesRows, AuthorizingAction
+final class CreateFaqEntry implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use WritesFaqContent;

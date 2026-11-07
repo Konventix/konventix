@@ -1,6 +1,11 @@
 declare namespace Konventix {
     namespace Staffing {
         namespace Data {
+            export type AssignableMemberData = {
+                readonly userId: string;
+                readonly displayName: string;
+                readonly username: string | null;
+            };
             export type CrewCellData = {
                 readonly teamId: string;
                 readonly function: string | null;
@@ -124,6 +129,14 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly requiredHeadcount: number;
                 readonly admissionRole: string;
+            };
+            export type StaffingEventCardData = {
+                readonly eventId: string;
+                readonly name: string | null;
+                readonly startsAt: string | null;
+                readonly brandName: string | null;
+                readonly teams: number;
+                readonly shifts: number;
             };
             export type TeamInput = {
                 readonly name: string;

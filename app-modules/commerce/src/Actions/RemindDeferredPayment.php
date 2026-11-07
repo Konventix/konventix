@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Messaging\Sending\ResolveBrandTimezone;
@@ -17,7 +18,6 @@ use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use RuntimeException;
 use Throwable;
 
 /**
@@ -74,7 +74,7 @@ final class RemindDeferredPayment implements AuthorizesRows, AuthorizingAction
             $refusal = self::refusal($locked);
 
             if ($refusal !== null) {
-                throw new RuntimeException($refusal);
+                throw OrderRefusedException::because($refusal);
             }
 
             $previous = $locked->settlement_reminded_at;
@@ -94,13 +94,13 @@ final class RemindDeferredPayment implements AuthorizesRows, AuthorizingAction
 
             report($e);
 
-            throw new RuntimeException(__('The reminder could not be sent. Try again in a moment.'), previous: $e);
+            throw OrderRefusedException::because(__('The reminder could not be sent. Try again in a moment.'));
         }
 
         if (! $sent) {
             $locked->forceFill(['settlement_reminded_at' => $previous])->save();
 
-            throw new RuntimeException(__('The reminder could not be sent: the payer has no email address to write to.'));
+            throw OrderRefusedException::because(__('The reminder could not be sent: the payer has no email address to write to.'));
         }
 
         $actor = app(ActorContext::class)->current();
@@ -113,11 +113,8 @@ final class RemindDeferredPayment implements AuthorizesRows, AuthorizingAction
                 'due_on' => $locked->settlement_due_on?->toDateString(),
                 'day' => now($zone)->toDateString(),
             ],
-            actorUserId: match (true) {
-                $actor === null, $actor->type === ActorType::System => null,
-                $actor->type === ActorType::User => $actor->id,
-                default => $actor->onBehalfOfUserId(),
-            },
+            // Only a person is the audit's user; a token is named by the ambient actor (ADR-0073).
+            actorUserId: $actor?->type === ActorType::User ? $actor->id : null,
         );
 
         $order->setRawAttributes($locked->getAttributes());

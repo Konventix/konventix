@@ -80,11 +80,7 @@ class TemplateAdminController
                 ->get()
                 ->groupBy('template_key');
 
-        $all = collect($this->registry->all())
-            ->map(fn (MessageTemplate $template): array => TemplateSummaryData::ofTemplate(
-                $template,
-                $overriddenByKey->get($template->key, collect())->pluck('locale')->values()->all(),
-            )->toArray())
+        $all = collect(TemplateSummaryData::ofTemplates($this->registry->all(), $overriddenByKey))
             ->when($request->filled('search'), function (Collection $templates) use ($request): Collection {
                 $term = mb_strtolower($request->string('search')->trim()->toString());
 

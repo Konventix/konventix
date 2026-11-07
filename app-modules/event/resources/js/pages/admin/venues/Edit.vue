@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -15,6 +14,7 @@ import {
 } from '@/routes/admin/venues';
 import { show as showVenue } from '@/routes/venue';
 import VenueAddressFields from '../../../components/admin/VenueAddressFields.vue';
+import VenueCoordinatesCard from '../../../components/admin/VenueCoordinatesCard.vue';
 import VenueImageList from '../../../components/admin/VenueImageList.vue';
 import VenueOpeningTimesFields from '../../../components/admin/VenueOpeningTimesFields.vue';
 import VenuePlacesFields from '../../../components/admin/VenuePlacesFields.vue';
@@ -31,12 +31,10 @@ import type { VenueForm } from '../../../lib/venueForm';
  * type. Every repeatable list on it is its own component: the two place
  * lists, the pictures, and the opening times of the site.
  */
-type Props = {
+const props = defineProps<{
     venue: { id: string; brandId: string } & Konventix.Event.Data.VenueData;
     media: Konventix.Platform.Data.MediaItemData[];
-};
-
-const props = defineProps<Props>();
+}>();
 const { canManageMedia } = useAdminCapabilities();
 
 const form = useForm<VenueForm>({
@@ -67,21 +65,6 @@ useUnsavedChanges(() => form.isDirty);
 function submit(): void {
     form.put(updateVenue(props.venue.id).url, { preserveScroll: true });
 }
-
-/** An empty coordinate box means "not pinned", never zero. */
-function toCoordinate(value: string | number | null): number | null {
-    const text = String(value).trim();
-
-    return text === '' || Number.isNaN(Number(text)) ? null : Number(text);
-}
-
-/** The four coordinate boxes, labelled from the catalog at setup time. */
-const coordinateFields = [
-    { key: 'latitude', label: trans('Building latitude') },
-    { key: 'longitude', label: trans('Building longitude') },
-    { key: 'entryLatitude', label: trans('Entrance latitude') },
-    { key: 'entryLongitude', label: trans('Entrance longitude') },
-] as const;
 
 function textOrNull(value: string | number | null): string | null {
     return String(value) || null;
@@ -150,39 +133,13 @@ function textOrNull(value: string | number | null): string | null {
                 </CardContent>
             </Card>
 
-            <Card class="border-border bg-surface">
-                <CardHeader
-                    ><CardTitle>{{ $t('Coordinates') }}</CardTitle></CardHeader
-                >
-                <CardContent class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div
-                        v-for="field in coordinateFields"
-                        :key="field.key"
-                        class="grid gap-2"
-                    >
-                        <Label :for="`venue-${field.key}`">
-                            {{ field.label }}
-                        </Label>
-                        <Input
-                            :id="`venue-${field.key}`"
-                            type="number"
-                            step="any"
-                            :model-value="form[field.key] ?? ''"
-                            @update:model-value="
-                                form[field.key] = toCoordinate($event)
-                            "
-                        />
-                        <InputError :message="form.errors[field.key]" />
-                    </div>
-                    <p class="text-xs text-text-muted sm:col-span-2">
-                        {{
-                            $t(
-                                'The entrance is what "Open in maps" sends a visitor to; without it the building\'s own pin is used.',
-                            )
-                        }}
-                    </p>
-                </CardContent>
-            </Card>
+            <VenueCoordinatesCard
+                v-model:latitude="form.latitude"
+                v-model:longitude="form.longitude"
+                v-model:entry-latitude="form.entryLatitude"
+                v-model:entry-longitude="form.entryLongitude"
+                :errors="form.errors"
+            />
 
             <Card class="border-border bg-surface">
                 <CardHeader

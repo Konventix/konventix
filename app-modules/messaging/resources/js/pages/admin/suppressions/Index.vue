@@ -7,11 +7,12 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
+import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
 import type {
     DataTableFilterDef,
     DataTableFilters,
 } from '@/composables/useDataTable';
-import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { index as suppressionsIndex } from '@/routes/admin/suppressions';
 import { suppressionColumns } from './columns';
 import type { SuppressionRow } from './columns';
@@ -21,18 +22,9 @@ import type { SuppressionRow } from './columns';
  * "Sperre aufheben". The state filter defaults to the live entries; "all"
  * is sent as `all` because absence means "active".
  */
-interface PaginatedSuppressions {
-    data: SuppressionRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
 
 const props = defineProps<{
-    suppressions: PaginatedSuppressions;
+    suppressions: Paginated<SuppressionRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & {
         brand: string | null;

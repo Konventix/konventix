@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Rooms;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Konventix\Competition\Data\CompetitionSlotData;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -25,7 +26,7 @@ final class ChatSlots
     public const string MATCH_SLOT = 'competition.match.chat';
 
     /**
-     * @return list<array{module: string, component: string, props: array<string, mixed>}>
+     * @return list<CompetitionSlotData>
      */
     public function forCompetition(Competition $competition, ?Authenticatable $viewer): array
     {
@@ -39,7 +40,7 @@ final class ChatSlots
     }
 
     /**
-     * @return list<array{module: string, component: string, props: array<string, mixed>}>
+     * @return list<CompetitionSlotData>
      */
     public function forMatch(CompetitionMatch $match, ?Authenticatable $viewer): array
     {
@@ -54,17 +55,10 @@ final class ChatSlots
 
     /**
      * @param  array<string, mixed>  $context
-     * @return list<array{module: string, component: string, props: array<string, mixed>}>
+     * @return list<CompetitionSlotData>
      */
     private function entries(string $slot, array $context): array
     {
-        /** @var list<array{module: string, component: string, props: array<string, mixed>}> */
-        return array_values(app(SlotRegistry::class)->for($slot, $context)
-            ->map(fn (array $entry): array => [
-                'module' => $entry['module'],
-                'component' => $entry['component'],
-                'props' => $entry['props'],
-            ])
-            ->all());
+        return CompetitionSlotData::ofEntries(app(SlotRegistry::class)->for($slot, $context));
     }
 }

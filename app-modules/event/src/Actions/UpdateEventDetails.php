@@ -16,10 +16,12 @@ use Konventix\Event\Events\EventDetailsUpdated;
 use Konventix\Event\Events\EventReentryPolicyChanged;
 use Konventix\Event\Events\EventRescheduled;
 use Konventix\Event\Events\EventSeatNamesPolicyChanged;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
@@ -28,7 +30,7 @@ use Konventix\Platform\Media\MediaLibrary;
  * actually moved — `EventRescheduled`, the event half the system cares
  * about (SPEC.md: it invalidates schedules, shift plans, bookings).
  */
-final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction
+final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand, GuardsEventSlugs;
 
@@ -143,6 +145,8 @@ final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction
                     seatNamesPublic: $event->seat_names_public,
                 ));
             }
+
+            EventStateChangeRecorded::dispatch('event.updated', $event->id, $event->brand_id);
 
             if ($days !== null) {
                 $this->syncEventDays->handle($event, $days);

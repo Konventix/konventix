@@ -10,6 +10,8 @@ use Konventix\Admission\Events\AdmissionHolderUnassigned;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Admission\Events\AdmissionRevoked;
+use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\CheckIn;
 use Konventix\Competition\Actions\CheckInEntrant;
 use Konventix\Competition\Actions\CreateTeam;
 use Konventix\Competition\Actions\EnterCompetition;
@@ -434,9 +436,8 @@ it('lets the #292 backfill put a pre-existing admission into the read model', fu
     // `handleOwnershipAnnounced()` a brand that switched the module on would
     // see an empty table and refuse every `requires_event_check_in` team.
     //
-    // It restates the holder and the state, and carries **no scan
-    // timestamp** — so the backfill alone brings the row back and not the
-    // door, which is exactly the recovery gap the listener's docblock names.
+    // Without a `firstCheckedInAt` it restates only the holder and the state,
+    // so the row comes back and not the door; the next test covers the scan.
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
 
@@ -739,6 +740,103 @@ it('ignores an out scan, drops the holder when the admission is unassigned and c
         // what the roster check matches on.
         ->and(AdmissionPresence::withoutBrandScope()->whereKey($unassignedAdmission)->first()->holder_user_id)
         ->toBeNull();
+});
+
+it('restores a lost door stamp from the ownership announcement, only adding or moving it earlier', function (): void {
+    // #718: the scan stamp is queued after commit and a lost job leaves the
+    // team refused at the tournament; `admission:announce-ownership` is the
+    // repair, carrying the admission's earliest standing `in` scan.
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = (string) Str::ulid();
+    $captain = competitionEligibleUser($eventId, $brand->id);
+    $admissionId = (string) Str::ulid();
+    $announce = fn (?string $first, string $state = 'assigned') => event(new AdmissionOwnershipAnnounced(
+        admissionId: $admissionId,
+        registrationId: (string) Str::ulid(),
+        eventId: $eventId,
+        brandId: $brand->id,
+        holderUserId: $captain,
+        buyerUserId: $captain,
+        state: $state,
+        firstCheckedInAt: $first,
+    ));
+    $stamp = fn () => AdmissionPresence::withoutBrandScope()->whereKey($admissionId)->first()?->checked_in_at;
+
+    // The row exists but the stamp was lost: the announcement brings it back.
+    $announce(null);
+    expect($stamp())->toBeNull();
+
+    $announce('2026-10-16T20:00:00+02:00');
+    expect($stamp()->toIso8601String())->toBe('2026-10-16T18:00:00+00:00')
+        ->and(AdmissionPresence::seenAtTheDoor($brand->id, $eventId, [$captain]))->toBe([$captain]);
+
+    // A later first scan never moves it later, an announcement without a scan
+    // never clears it, and a repeat changes nothing.
+    $announce('2026-10-16T21:00:00+02:00');
+    $announce(null);
+    $announce('2026-10-16T20:00:00+02:00');
+    expect($stamp()->toIso8601String())->toBe('2026-10-16T18:00:00+00:00');
+
+    // An earlier one (a late offline scan heard first) moves it earlier.
+    $announce('2026-10-16T19:00:00+02:00');
+    expect($stamp()->toIso8601String())->toBe('2026-10-16T17:00:00+00:00');
+
+    // Nothing else changes: holder and event stay, and a revoked admission
+    // is removed rather than stamped.
+    $row = AdmissionPresence::withoutBrandScope()->whereKey($admissionId)->first();
+    expect($row->holder_user_id)->toBe($captain)->and($row->event_id)->toBe($eventId);
+
+    $announce('2026-10-16T19:00:00+02:00', 'revoked');
+    expect(AdmissionPresence::withoutBrandScope()->whereKey($admissionId)->exists())->toBeFalse();
+});
+
+it('brings a lost stamp back through admission:announce-ownership and changes nothing else', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $eventId = (string) Str::ulid();
+    $captain = competitionEligibleUser($eventId, $brand->id);
+    $admission = Admission::factory()->create(['event_id' => $eventId, 'holder_user_id' => $captain]);
+    CheckIn::factory()->create(['admission_id' => $admission->id, 'registration_id' => $admission->registration_id, 'direction' => 'in', 'scanned_at' => '2026-10-16 18:00:00']);
+
+    // The scan stamp job was lost: the row exists with its holder, no stamp.
+    event(new AdmissionIssued(
+        admissionId: $admission->id,
+        registrationId: $admission->registration_id,
+        eventId: $eventId,
+        brandId: $admission->brand_id,
+        role: 'attendee',
+        holderUserId: $captain,
+        issuedAt: now()->toIso8601String(),
+        buyerUserId: null,
+    ));
+    $before = AdmissionPresence::withoutBrandScope()->whereKey($admission->id)->first()->only(['holder_user_id', 'event_id', 'buyer_user_id']);
+    expect(AdmissionPresence::seenAtTheDoor($brand->id, $eventId, [$captain]))->toBe([]);
+
+    $this->artisan('admission:announce-ownership')->assertSuccessful();
+
+    $row = AdmissionPresence::withoutBrandScope()->whereKey($admission->id)->first();
+    expect(AdmissionPresence::seenAtTheDoor($brand->id, $eventId, [$captain]))->toBe([$captain])
+        ->and($row->checked_in_at->toIso8601String())->toBe('2026-10-16T18:00:00+00:00')
+        ->and($row->only(['holder_user_id', 'event_id', 'buyer_user_id']))->toBe($before);
+});
+
+it('restores no door stamp while the competition module is off for the brand', function (): void {
+    $brand = $this->withBrand();
+    $admissionId = (string) Str::ulid();
+
+    event(new AdmissionOwnershipAnnounced(
+        admissionId: $admissionId,
+        registrationId: (string) Str::ulid(),
+        eventId: (string) Str::ulid(),
+        brandId: $brand->id,
+        holderUserId: (string) Str::ulid(),
+        buyerUserId: null,
+        state: 'assigned',
+        firstCheckedInAt: '2026-10-16T20:00:00+02:00',
+    ));
+
+    expect(AdmissionPresence::withoutBrandScope()->whereKey($admissionId)->exists())->toBeFalse();
 });
 
 it('projects nothing while the competition module is off for the event brand', function (): void {

@@ -14,14 +14,17 @@ use InvalidArgumentException;
 use Konventix\Compliance\Actions\DraftPolicyVersion;
 use Konventix\Compliance\Actions\DraftReferencedPolicyVersion;
 use Konventix\Compliance\Actions\PublishPolicyVersion;
+use Konventix\Compliance\Actions\UpdatePolicyVersion;
+use Konventix\Compliance\Data\CompliancePolicyVersionData;
 use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Exceptions\PolicyVersionNeedsEffectiveDateException;
 use Konventix\Compliance\Exceptions\PolicyVersionSupersededException;
+use Konventix\Compliance\Exceptions\PublishedPolicyVersionIsImmutableException;
 use Konventix\Compliance\Http\Controllers\Api\Concerns\LocatesPolicies;
-use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Compliance\Queries\ManagedPoliciesQuery;
 use Konventix\Compliance\Queries\PublishablePoliciesQuery;
+use Konventix\Compliance\Queries\ViewablePoliciesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
@@ -37,7 +40,7 @@ final class PolicyVersionController
      * 200 on a repeat. A label the policy already has is a 422 on `version`.
      */
     #[Endpoint(summary: 'Draft a policy version from Markdown', errors: ['validation_failed', 'http_409'], requestShape: ['contentMarkdown' => 'string', 'reference' => '?string', 'source' => '?string', 'version' => 'string'], query: ['brand' => 'string'])]
-    #[Returns(shape: ['id' => 'string', 'policyId' => 'string', 'version' => 'string', 'state' => 'string', 'requiresConsent' => 'bool', 'lawfulBasis' => 'string', 'effectiveAt' => '?datetime', 'publishedAt' => '?datetime'], status: 201)]
+    #[Returns(data: CompliancePolicyVersionData::class, status: 201)]
     public function store(Request $request, string $policy, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->policy($request, $policy, $dispatcher->query(ManagedPoliciesQuery::class));
@@ -60,7 +63,44 @@ final class PolicyVersionController
             abort(409, 'A version with this label was created concurrently; retry.');
         }
 
-        return response()->json(['data' => self::map($version)], $created ? 201 : 200);
+        return response()->json(['data' => CompliancePolicyVersionData::ofModel($version)->toArray()], $created ? 201 : 200);
+    }
+
+    /** One version with its Markdown text, from the policy the token may read. */
+    #[Endpoint(summary: 'Show a policy version with its text', query: ['brand' => 'string'])]
+    #[Returns(data: CompliancePolicyVersionData::class)]
+    public function show(Request $request, string $policy, string $version, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->policy($request, $policy, $dispatcher->query(ViewablePoliciesQuery::class));
+        $row = $model->versions()->withoutGlobalScope(BrandScope::class)->whereKey($version)->firstOrFail();
+
+        return response()->json(['data' => CompliancePolicyVersionData::ofModel($row, true)->toArray()]);
+    }
+
+    /**
+     * Replaces a **draft** version's label, text and terms (the console's
+     * draft editor, `UpdatePolicyVersion`). A published or superseded version
+     * is what people agreed to and stays as it is: 409, draft a new one.
+     */
+    #[Endpoint(summary: 'Replace a draft policy version\'s text and terms', errors: ['validation_failed', 'http_409'], requestShape: ['contentMarkdown' => 'string', 'version' => 'string', 'requiresConsent' => 'bool', 'lawfulBasis' => 'string', 'effectiveAt' => '?datetime'], query: ['brand' => 'string'])]
+    #[Returns(data: CompliancePolicyVersionData::class)]
+    public function update(Request $request, string $policy, string $version, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->policy($request, $policy, $dispatcher->query(ManagedPoliciesQuery::class));
+        $row = $model->versions()->withoutGlobalScope(BrandScope::class)->whereKey($version)->firstOrFail();
+
+        $request->validate(['contentMarkdown' => ['required', 'string', 'max:100000']]);
+        $data = PolicyVersionData::validateAndCreate([...$request->all(), 'content' => $request->input('contentMarkdown')]);
+
+        try {
+            $updated = $dispatcher->dispatch(UpdatePolicyVersion::class, $row, $data);
+        } catch (PublishedPolicyVersionIsImmutableException $e) {
+            abort(409, $e->getMessage());
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['version' => 'The policy already has a version with this label.']);
+        }
+
+        return response()->json(['data' => CompliancePolicyVersionData::ofModel($updated, true)->toArray()]);
     }
 
     /**
@@ -69,7 +109,7 @@ final class PolicyVersionController
      * a superseded one cannot come back this way (409).
      */
     #[Endpoint(summary: 'Publish a draft policy version', errors: ['validation_failed', 'http_409'], requestShape: ['effectiveAt' => '?datetime'], query: ['brand' => 'string'])]
-    #[Returns(shape: ['id' => 'string', 'policyId' => 'string', 'version' => 'string', 'state' => 'string', 'requiresConsent' => 'bool', 'lawfulBasis' => 'string', 'effectiveAt' => '?datetime', 'publishedAt' => '?datetime'])]
+    #[Returns(data: CompliancePolicyVersionData::class)]
     public function publish(Request $request, string $policy, string $version, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->policy($request, $policy, $dispatcher->query(PublishablePoliciesQuery::class));
@@ -92,23 +132,6 @@ final class PolicyVersionController
             abort(409, $e->getMessage());
         }
 
-        return response()->json(['data' => self::map($published)]);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function map(PolicyVersion $version): array
-    {
-        return [
-            'id' => (string) $version->getKey(),
-            'policyId' => (string) $version->policy_id,
-            'version' => $version->version,
-            'state' => $version->state->value,
-            'requiresConsent' => $version->requires_consent,
-            'lawfulBasis' => $version->lawful_basis->value,
-            'effectiveAt' => $version->effective_at?->toIso8601String(),
-            'publishedAt' => $version->published_at?->toIso8601String(),
-        ];
+        return response()->json(['data' => CompliancePolicyVersionData::ofModel($published)->toArray()]);
     }
 }

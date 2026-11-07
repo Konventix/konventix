@@ -14,26 +14,27 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Data\SlotEntryData;
 use Konventix\Platform\Exports\ExcelCsv;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Slots\SlotRegistry;
-use Konventix\Registration\Actions\ApproveRegistration;
+use Konventix\Registration\Actions\BulkApproveRegistrations;
 use Konventix\Registration\Actions\DecideEntryConditionAssertion;
 use Konventix\Registration\Actions\ExportRegistrations;
 use Konventix\Registration\Actions\ReduceRegistrationQuantity;
 use Konventix\Registration\Data\DecideEntryConditionData;
 use Konventix\Registration\Data\EntryConditionAssertionData;
 use Konventix\Registration\Data\ReduceRegistrationQuantityData;
+use Konventix\Registration\Data\RegistrationRowData;
 use Konventix\Registration\Enums\EntryConditionAssertionState;
 use Konventix\Registration\Enums\EntryConditionReasonCode;
 use Konventix\Registration\Enums\QuantityReductionReason;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Lookups\ConsoleEventSummaries;
 use Konventix\Registration\Lookups\RegistrantDirectory;
-use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\Registrant;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationQuantityReduction;
@@ -43,7 +44,6 @@ use Konventix\Registration\Queries\RegistrationExportQuery;
 use Konventix\Registration\Queries\RegistrationsQuery;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 /**
  * Operator console: the organizer-side registration list (SPEC.md "The
@@ -98,27 +98,7 @@ class RegistrationAdminController
                 /** @var Registrant|null $registrant */
                 $registrant = $registrants->get($registration->registrant_user_id);
 
-                return [
-                    'id' => $registration->getKey(),
-                    'eventId' => $registration->event_id,
-                    'registrant' => $registrant === null ? $registration->registrant_user_id : $registrant->display_name,
-                    'registrantEmail' => $registrant === null ? null : $registrant->email,
-                    'organization' => $registration->organization_name,
-                    'status' => $registration->status->value,
-                    'paymentStatus' => $registration->payment_status->value,
-                    // ISO 8601 with the offset, the same as this controller's
-                    // own CSV export below: a system instant (ADR-0027) that
-                    // the page shows in the reader's zone.
-                    'submittedAt' => $registration->submitted_at->toIso8601String(),
-                    'approvable' => $registration->status === RegistrationStatus::Submitted,
-                    // D-REG-15: how many units the act buys, and whether any
-                    // of them can be given back. `quantity > 1` is the whole
-                    // rule — removing the last unit is a cancellation, which
-                    // `CancelRegistration` owns.
-                    'quantity' => $registration->quantity,
-                    'reducible' => $registration->status === RegistrationStatus::Confirmed
-                        && $registration->quantity > 1,
-                ];
+                return RegistrationRowData::ofRegistration($registration, $registrant)->toArray();
             }),
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
             'statuses' => $this->statusValues(),
@@ -156,21 +136,7 @@ class RegistrationAdminController
     ): Response {
         $model = $this->registration($dispatcher, $scope, $registration);
 
-        $conditions = $dispatcher->query(RegistrationEntryConditionsQuery::class, $model)->get();
-        $demanded = fn (EntryCondition $condition): bool => $condition->getAttribute('demand_position') !== null;
-
-        $rows = $conditions
-            ->filter(fn (EntryCondition $condition): bool => $condition->assertions->isNotEmpty())
-            ->map(fn (EntryCondition $condition): EntryConditionAssertionData => EntryConditionAssertionData::ofAssertion(
-                $condition->assertions->firstOrFail(),
-                $condition,
-                stillRequired: $demanded($condition),
-            ))
-            ->concat($conditions
-                ->filter(fn (EntryCondition $condition): bool => $condition->assertions->isEmpty() && $demanded($condition))
-                ->map(fn (EntryCondition $condition): EntryConditionAssertionData => EntryConditionAssertionData::ofUnasserted($condition)))
-            ->values()
-            ->all();
+        $rows = EntryConditionAssertionData::listFor($dispatcher->query(RegistrationEntryConditionsQuery::class, $model)->get());
 
         /** @var Registrant|null $registrant */
         $registrant = $directory->byIds([$model->registrant_user_id])->get($model->registrant_user_id);
@@ -206,7 +172,7 @@ class RegistrationAdminController
     }
 
     /**
-     * @return array<int, array{module: string, component: string, props: array<string, mixed>}>
+     * @return list<SlotEntryData>
      */
     private function slotsFor(Registration $model): array
     {
@@ -218,19 +184,11 @@ class RegistrationAdminController
 
         return app(BrandContext::class)->withBrand(
             $brand,
-            fn (): array => $this->slots
-                ->for('registration.admin.show', [
-                    'registrationId' => (string) $model->getKey(),
-                    'brandId' => (string) $model->brand_id,
-                    'eventId' => $model->event_id,
-                ])
-                ->map(fn (array $entry): array => [
-                    'module' => $entry['module'],
-                    'component' => $entry['component'],
-                    'props' => $entry['props'],
-                ])
-                ->values()
-                ->all(),
+            fn (): array => SlotEntryData::ofEntries($this->slots->for('registration.admin.show', [
+                'registrationId' => (string) $model->getKey(),
+                'brandId' => (string) $model->brand_id,
+                'eventId' => $model->event_id,
+            ])),
         );
     }
 
@@ -362,31 +320,19 @@ class RegistrationAdminController
             ->get()
             ->keyBy(fn (Registration $registration): string => (string) $registration->getKey());
 
-        $approver = (string) $request->user()?->getKey();
+        // Ids outside the console scope, or gone, are skipped (as before). A
+        // selection with nothing in reach dispatches nothing, so it is never
+        // a 403 either: the Action refuses a call with no row to act on.
+        $reachable = array_values($found->all());
+        $skipped = count($ids) - count($reachable);
         $approved = 0;
-        $skipped = 0;
 
-        foreach ($ids as $id) {
-            $registration = $found->get($id);
-
-            if ($registration === null) {
-                $skipped++;
-
-                continue;
-            }
-
-            try {
-                $dispatcher->dispatch(ApproveRegistration::class, $registration, $approver);
-                $approved++;
-            } catch (AuthorizationDenied $e) {
-                // 403 is an answer, never a skipped row (ADR-0015 step 2).
-                throw $e;
-            } catch (Throwable) {
-                // Includes a `ModelNotFoundException`: a row the Action no
-                // longer finds (deleted since the list was read) is skipped
-                // like any other refusal, the rest of the selection runs on.
-                $skipped++;
-            }
+        if ($reachable !== []) {
+            // 403 is an answer, never a skipped row (ADR-0015 step 2): the
+            // Action authorizes the whole selection before it approves any.
+            $result = $dispatcher->dispatch(BulkApproveRegistrations::class, $reachable, (string) $request->user()?->getKey());
+            $approved = count($result['approved']);
+            $skipped += count($result['skipped']);
         }
 
         Inertia::flash('toast', [

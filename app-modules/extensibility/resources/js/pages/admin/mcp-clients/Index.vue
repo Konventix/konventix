@@ -13,14 +13,7 @@ import {
 import { formatDateTime } from '@/lib/datetime';
 import { block } from '@/routes/admin/mcp-clients';
 
-type Client = {
-    id: string;
-    name: string;
-    redirectHost: string;
-    people: number;
-    blocked: boolean;
-    lastUsedAt: string | null;
-};
+type Client = Konventix.Extensibility.Data.McpClientRowData;
 
 /**
  * MCP clients (ADR-0096): every application anyone approved on this

@@ -11,10 +11,13 @@ use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Data\StaticServerInput;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\StaticServer;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use LogicException;
 
 /**
@@ -26,10 +29,14 @@ use LogicException;
  * of keeping it, so a servers manager cannot repoint an entry at a host of
  * their own and have the stored RCON password sent there.
  *
+ * Audited as `game-ops.server-created` / `game-ops.server-updated` (#751): name,
+ * address and, per secret, only whether it is set afterwards, never its value.
+ * Database only, so a dry run is honest.
+ *
  * The row is locked for the read-merge-write. The brand comes from the
  * caller, not from context: the admin host resolves none (ADR-0029).
  */
-final class SaveStaticServer implements AuthorizesRows, AuthorizingAction
+final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesBrandRows;
 
@@ -56,6 +63,7 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction
                 ? new StaticServer
                 : StaticServer::withoutBrandScope()->lockForUpdate()->findOrFail($server->getKey());
 
+            $created = ! $row->exists;
             $stored = $row->secrets ?? [];
             $secrets = $stored;
             $endpointMoved = $row->exists && (mb_strtolower($row->host) !== mb_strtolower($input->host) || $row->port !== $input->port);
@@ -91,6 +99,14 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction
                 // same thing the pre-check would have.
                 throw self::isNameCollision($violation) ? self::nameTaken() : $violation;
             }
+
+            AfterCommit::dispatch(new GameOpsActionRecorded($created ? 'game-ops.server-created' : 'game-ops.server-updated', (string) $row->getKey(), $brandId, [
+                'name' => $row->name,
+                'host' => $row->host,
+                'port' => $row->port,
+                'rcon_password_set' => isset($secrets['rcon_password']),
+                'server_password_set' => isset($secrets['server_password']),
+            ]));
 
             return $row;
         });

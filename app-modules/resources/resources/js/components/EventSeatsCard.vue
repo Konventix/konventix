@@ -16,32 +16,12 @@ import { plan as planView, unplaced } from '@/routes/admin/events/seating';
  * It links to the organiser's plan view (F3b), which needs the same
  * capability, so the link is exactly as visible as the card.
  */
-type SeatFigures = {
-    places: number;
-    booked: number;
-    held: number;
-    blocked: number;
-    free: number;
-};
-
-type PlanSeats = SeatFigures & {
-    id: string;
-    name: string;
-    floorLabel: string | null;
-};
-
-type SeatStats = {
-    plans: PlanSeats[];
-    total: SeatFigures;
-    unplaced?: number;
-};
-
 const props = defineProps<{
     eventId: string;
     refreshToken?: number;
 }>();
 
-const stats = ref<SeatStats | null>(null);
+const stats = ref<Konventix.Resources.Data.SeatStatsData | null>(null);
 const loading = ref(true);
 const hidden = ref(false);
 

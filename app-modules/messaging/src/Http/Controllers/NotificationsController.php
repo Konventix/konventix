@@ -60,9 +60,7 @@ class NotificationsController
             'unread' => $dispatcher->query(InboxQuery::class)
                 ->whereNull('read_at')
                 ->count(),
-            'notifications' => $notifications
-                ->map(fn (InboxNotification $notification): NotificationData => NotificationData::ofModel($notification, $states[(string) $notification->getKey()] ?? null))
-                ->all(),
+            'notifications' => NotificationData::ofInbox($notifications, $states),
         ]);
     }
 

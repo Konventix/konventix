@@ -10,6 +10,7 @@ use Konventix\Commerce\Events\OrderPlaced;
 use Konventix\Commerce\Orders\AbandonedCheckouts;
 use Konventix\Platform\Brands\BrandSlugs;
 use Konventix\Platform\Observability\Metrics;
+use Konventix\Platform\Observability\RecordsAfterCommit;
 
 /**
  * One listener for the order outcomes (ADR-0059). Money is counted as cents
@@ -20,10 +21,21 @@ use Konventix\Platform\Observability\Metrics;
  * registration line — but is counted as `abandoned`, never as `cancelled`:
  * the cancellation rate is what an operator watches for real trouble, and
  * production's was four abandoned Stripe checkouts out of four.
+ *
+ * `OrderPaid` is fired inside the payment's transaction: the counter is
+ * written after the commit and a failure there is reported, never allowed to
+ * roll the payment back (#718, {@see RecordsAfterCommit}).
  */
 final class RecordOrderMetrics
 {
+    use RecordsAfterCommit;
+
     public function handle(OrderPlaced|OrderPaid|OrderCancelled $event): void
+    {
+        $this->recordAfterCommit(fn () => $this->record($event));
+    }
+
+    private function record(OrderPlaced|OrderPaid|OrderCancelled $event): void
     {
         $metrics = app(Metrics::class);
         $brand = BrandSlugs::of($event->brandId);

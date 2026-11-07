@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Seating\RowSeating;
 use Konventix\Registration\Data\TicketStatsRowData;
+use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Enums\TicketStatsState;
 use Konventix\Registration\Models\Quota;
@@ -63,6 +64,14 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  * figures are unchanged: a quota's total still counts the registrations of
  * every type that draws on it.
  *
+ * - **Held** is the part of a quota's consumed units that sit in an open
+ *   cart (`Registration::openUnpaid()` with a `cart_hold_expires_at`): places
+ *   the quota hands back when the hold lapses. It never leaves this class as
+ *   a number. It only decides *which word* a full row gets: `in-carts`
+ *   instead of `sold-out` when the group would have places again were its
+ *   holds released, so the page does not promise "sold out" for something
+ *   that can lift in minutes (#706).
+ *
  * The aggregates are cached per event, once for all blocks and selections
  * (the snapshot), as plain arrays for 30 seconds in the event's scope. A
  * registration does not move the scope: the short TTL is the freshness, and
@@ -77,7 +86,7 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  * is computed, so the answer is as fresh as the numbers (R6).
  *
  * @phpstan-type SnapshotType array{id: string, name: string, visibility: string, salesStart: string|null, salesEnd: string|null, sold: int, quotaIds: list<string>, rowSoldOut?: bool}
- * @phpstan-type SnapshotQuota array{total: int, available: int}
+ * @phpstan-type SnapshotQuota array{total: int, available: int, held: int}
  * @phpstan-type Snapshot array{types: list<SnapshotType>, quotas: array<string, SnapshotQuota>}
  */
 final class PublicTicketStats
@@ -240,24 +249,35 @@ final class PublicTicketStats
 
         // The units the active registrations of EVERY type on a quota account
         // for, whichever event they are for: what `consumed` holds beyond it
-        // is a blocked place, a reservation or a waitlist offer.
+        // is a blocked place, a reservation or a waitlist offer. In the same
+        // pass, the part that is an open cart hold: unpaid, not lapsed, not
+        // on its way by transfer and with its hold still running, so the
+        // quota gets those units back if the buyer walks away.
         $attributed = DB::table('registration_type_quota as link')
             ->join('registrations as registration', 'registration.registration_type_id', '=', 'link.registration_type_id')
             ->whereIn('link.quota_id', $quotaIds)
             ->where('registration.brand_id', $brandId)
             ->whereIn('registration.status', $active)
             ->groupBy('link.quota_id')
-            ->selectRaw('link.quota_id as quota_id, SUM(COALESCE(registration.quota_units, registration.quantity)) as units')
-            ->pluck('units', 'quota_id');
+            ->selectRaw(
+                'link.quota_id as quota_id, SUM(COALESCE(registration.quota_units, registration.quantity)) as units,'
+                .' SUM(CASE WHEN registration.payment_status = ? AND registration.payable_lapsed_at IS NULL'
+                .' AND registration.settlement_deferred_via IS NULL AND registration.cart_hold_expires_at > ?'
+                .' THEN COALESCE(registration.quota_units, registration.quantity) ELSE 0 END) as held',
+                [PaymentStatus::Pending->value, now()],
+            )
+            ->get()
+            ->keyBy('quota_id');
 
         $figures = [];
 
         foreach ($quotas as $quota) {
-            $held = max(0, $quota->consumed - (int) ($attributed[$quota->id] ?? 0));
+            $blocked = max(0, $quota->consumed - (int) ($attributed[$quota->id]->units ?? 0));
 
             $figures[$quota->id] = [
-                'total' => max(0, $quota->capacity - $held),
+                'total' => max(0, $quota->capacity - $blocked),
                 'available' => $quota->remaining(),
+                'held' => min((int) ($attributed[$quota->id]->held ?? 0), $quota->consumed),
             ];
         }
 
@@ -271,8 +291,8 @@ final class PublicTicketStats
     private function row(?string $name, array $group, array $quotas, int $fewLeftThreshold, bool $withNumbers, CarbonImmutable $now): TicketStatsRowData
     {
         $sold = array_sum(array_column($group, 'sold'));
-        [$total, $available] = $this->ceilingOf($group, $quotas);
-        [$state, $salesStart] = $this->stateOf($group, $available, $fewLeftThreshold, $now);
+        [$total, $available, $held] = $this->ceilingOf($group, $quotas);
+        [$state, $salesStart] = $this->stateOf($group, $total, $available, $held, $fewLeftThreshold, $now);
 
         // Every type of the group a row ticket with no row to sell: sold out
         // however many seats the quota still counts (#612).
@@ -291,12 +311,12 @@ final class PublicTicketStats
     }
 
     /**
-     * The group's ceiling (D-REG-26): `[total, available]`, both null when a
-     * type of the group draws on no quota.
+     * The group's ceiling (D-REG-26): `[total, available, held]`, the first
+     * two null when a type of the group draws on no quota.
      *
      * @param  list<SnapshotType>  $group
      * @param  array<string, SnapshotQuota>  $quotas
-     * @return array{int|null, int|null}
+     * @return array{int|null, int|null, int}
      */
     private function ceilingOf(array $group, array $quotas): array
     {
@@ -304,7 +324,7 @@ final class PublicTicketStats
 
         foreach ($perType as $quotaIds) {
             if ($quotaIds === []) {
-                return [null, null];
+                return [null, null, 0];
             }
         }
 
@@ -321,6 +341,7 @@ final class PublicTicketStats
         return [
             array_sum(array_map(static fn (string $id): int => $quotas[$id]['total'], $effective)),
             array_sum(array_map(static fn (string $id): int => $quotas[$id]['available'], $effective)),
+            array_sum(array_map(static fn (string $id): int => $quotas[$id]['held'], $effective)),
         ];
     }
 
@@ -328,12 +349,18 @@ final class PublicTicketStats
      * The precedence: nothing on sale and a start ahead is `before-sale`;
      * then no place left is `sold-out` — even after the sale window closed,
      * because "sold out" is the more useful thing to read; then a closed
-     * sale is `after-sale`; then few places left; then on sale.
+     * sale is `after-sale`; then few places left; then on sale. A full group
+     * whose places would come back with its cart holds is `in-carts`, not
+     * `sold-out` (#706).
+     *
+     * The few-left threshold is the organisation's, but never more than half
+     * of the group's places: a threshold at or above the total would say "only
+     * a few left" from the first ticket on, which is no information (#706).
      *
      * @param  list<SnapshotType>  $group
      * @return array{TicketStatsState, string|null}
      */
-    private function stateOf(array $group, ?int $available, int $fewLeftThreshold, CarbonImmutable $now): array
+    private function stateOf(array $group, ?int $total, ?int $available, int $held, int $fewLeftThreshold, CarbonImmutable $now): array
     {
         $onSale = false;
         $upcoming = null;
@@ -349,8 +376,13 @@ final class PublicTicketStats
             }
         }
 
+        if ($total !== null) {
+            $fewLeftThreshold = min($fewLeftThreshold, intdiv($total, 2));
+        }
+
         return match (true) {
             ! $onSale && $upcoming !== null => [TicketStatsState::BeforeSale, $upcoming->toIso8601String()],
+            $available !== null && $available <= 0 && $held > 0 => [TicketStatsState::InCarts, null],
             $available !== null && $available <= 0 => [TicketStatsState::SoldOut, null],
             ! $onSale => [TicketStatsState::AfterSale, null],
             $available !== null && $fewLeftThreshold > 0 && $available <= $fewLeftThreshold => [TicketStatsState::FewLeft, null],

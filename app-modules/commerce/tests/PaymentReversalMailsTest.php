@@ -289,7 +289,9 @@ it('says nothing about an external refund, whose own path already reports it', f
 it('tells the operators about money that arrived for a cancelled order', function (): void {
     $brand = $this->withBrand();
     $holder = reversalMailsOperator($brand->id);
-    Queue::fake();
+    // The notice listener is queued after commit (#718): let it run in-process
+    // and keep only the mail it raises.
+    Queue::fake([SendQueuedMessage::class]);
 
     $order = Order::factory()->create(['settles_type' => 'cart', 'payer_user_id' => null]);
 

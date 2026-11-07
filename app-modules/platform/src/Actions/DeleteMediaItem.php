@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\MediaItem;
 use Konventix\Platform\Models\MediaUsage;
 use Konventix\Platform\Storage\DiskResolver;
@@ -21,7 +24,7 @@ use Konventix\Platform\Storage\DiskResolver;
  * reference exists (ADR-0035: usage references make cleanup *possible*;
  * deleting under a live reference would break the referencing entity).
  */
-final class DeleteMediaItem implements AuthorizesRows, AuthorizingAction
+final class DeleteMediaItem implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -57,6 +60,8 @@ final class DeleteMediaItem implements AuthorizesRows, AuthorizingAction
             $paths = [$item->path, ...array_values($item->variants)];
 
             $item->delete();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.media-deleted', (string) $item->getKey(), (string) $item->brand_id, ['name' => $item->original_filename]));
 
             $this->disks->filesystem($item->disk)->delete($paths);
         });

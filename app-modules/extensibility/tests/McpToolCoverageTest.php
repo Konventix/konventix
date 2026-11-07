@@ -17,12 +17,15 @@ use Konventix\Platform\Mcp\McpToolRegistry;
  * a reasoned exemption — fails the build, and so does a tool whose route is gone.
  */
 
-/** @return array<string, string> route name => why it has no tool */
+/**
+ * Exemptions are declared by the owning module next to `registerMcpTools()`
+ * (`$tools->exempt($routeName, $reason)`, #735), never in a list here.
+ *
+ * @return array<string, string> route name => why it has no tool
+ */
 function mcpToolExemptions(): array
 {
-    return [
-        'api.v1.openapi' => 'The tool list is the description: every tool schema is generated from it, and the document (400 KB) exceeds a tool answer.',
-    ];
+    return app(McpToolRegistry::class)->exemptions();
 }
 
 /** @return list<Route> */
@@ -47,6 +50,22 @@ it('gives every /v1 endpoint a tool, or a stated reason not to', function (): vo
     }
 
     expect($missing)->toBe([], 'These /v1 endpoints have no MCP tool: register one in the owning module\'s registerMcpTools().');
+});
+
+it('lets a module declare its own exemption, with a reason', function (): void {
+    $registry = new McpToolRegistry;
+    $registry->exempt('api.v1.some.upload', 'A binary part.');
+
+    expect($registry->exemptions())->toBe(['api.v1.some.upload' => 'A binary part.'])
+        ->and(fn () => $registry->exempt('api.v1.other', '  '))->toThrow(LogicException::class);
+});
+
+it('audits personal data reads on the API exactly where a tool does, so neither path is silent', function (): void {
+    foreach (app(McpToolRegistry::class)->all() as $spec) {
+        $route = Routes::getRoutes()->getByName($spec->route);
+
+        expect((bool) ($route->defaults['personalData'] ?? false))->toBe($spec->personalData, "{$spec->name}: the tool's personalData and the route's ->defaults('personalData', true) must agree.");
+    }
 });
 
 it('keeps the exemptions and the tools honest', function (): void {

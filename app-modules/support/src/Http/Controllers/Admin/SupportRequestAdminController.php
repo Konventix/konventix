@@ -7,11 +7,9 @@ namespace Konventix\Support\Http\Controllers\Admin;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Messaging\Notices\NoticeStates;
 use Konventix\Messaging\Notices\NoticeTimezone;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -23,12 +21,13 @@ use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Platform\Users\UserDirectory;
 use Konventix\Support\Actions\AssignSupportRequest;
 use Konventix\Support\Actions\MarkKnownIssue;
-use Konventix\Support\Actions\MarkSupportRequestSeen;
 use Konventix\Support\Actions\PostSupportMessage;
 use Konventix\Support\Actions\SetExternalReference;
 use Konventix\Support\Actions\TransitionSupportRequest;
+use Konventix\Support\Actions\ViewSupportRequest;
 use Konventix\Support\Data\SupportAssigneeInputData;
 use Konventix\Support\Data\SupportAssigneeOptionData;
+use Konventix\Support\Data\SupportBrandOptionData;
 use Konventix\Support\Data\SupportExternalReferenceInputData;
 use Konventix\Support\Data\SupportInboxRowData;
 use Konventix\Support\Data\SupportKnownIssueInputData;
@@ -41,12 +40,14 @@ use Konventix\Support\Enums\SupportCategory;
 use Konventix\Support\Enums\SupportRequestState;
 use Konventix\Support\Exceptions\InvalidSupportTransition;
 use Konventix\Support\Links\SupportLinks;
+use Konventix\Support\Lookups\AssigneeOptions;
 use Konventix\Support\Lookups\TriageHolders;
 use Konventix\Support\Notices\RequestNoticeSubject;
 use Konventix\Support\Queries\ReporterContactQuery;
 use Konventix\Support\Queries\SupportRequestQuery;
 use Konventix\Support\Queries\SupportRequestsQuery;
 use Konventix\Support\Queries\SupportRequestToTriageQuery;
+use Konventix\Support\Scope\SupportInboxFilters;
 
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class SupportRequestAdminController
@@ -106,6 +107,7 @@ final class SupportRequestAdminController
             ->map(strval(...))
             ->all();
         $assigneeOptions = $this->assigneeOptions($directory, array_values($optionIds));
+        // map-ok: an id-to-name lookup handed to `SupportInboxRowData`; not a response shape.
         $assigneeNames = collect($assigneeOptions)->mapWithKeys(fn (SupportAssigneeOptionData $option): array => [$option->id => $option->name]);
 
         return Inertia::render('admin/support-requests/Index', [
@@ -118,10 +120,7 @@ final class SupportRequestAdminController
             'filters' => $this->currentFilters($request, $sort, $perPage, $filters),
             'states' => SupportRequestState::values(),
             'categories' => SupportCategory::values(),
-            'brands' => $brands->map(fn ($brand): array => [
-                'id' => (string) $brand->getKey(),
-                'name' => $brand->name,
-            ])->all(),
+            'brands' => SupportBrandOptionData::ofBrands($brands),
             'offersConsoleFilter' => $offersConsoleFilter,
             // No single row on the inbox: the flag reads the capability of the
             // writes' finder (R3).
@@ -137,13 +136,12 @@ final class SupportRequestAdminController
      *
      * The unmasked contact is fetched only for a holder of
      * `support.view-reporter-contact`, and recording the disclosure happens
-     * in the same breath as fetching it (§10.8).
+     * in the same breath as fetching it (§10.8) - both in `ViewSupportRequest`.
      */
     public function show(
         string $supportRequest,
         Request $request,
         ActionDispatcher $dispatcher,
-        AuditRecorder $auditRecorder,
         SupportLinks $links,
         TriageHolders $triageHolders,
         UserDirectory $directory,
@@ -152,9 +150,9 @@ final class SupportRequestAdminController
     ): Response {
         $model = $dispatcher->query(SupportRequestQuery::class, $supportRequest)->firstOrFail();
 
-        if ($model->state === SupportRequestState::Received) {
-            $dispatcher->dispatch(MarkSupportRequestSeen::class, $model, $this->actorId($request));
-        }
+        // Marks it seen and discloses the contact, audited (#683): one Action
+        // for the console and the token API.
+        $contact = $dispatcher->dispatch(ViewSupportRequest::class, $model, $this->actorId($request));
 
         $messages = array_values($model->messages->map(SupportRequestMessageData::fromModel(...))->all());
 
@@ -168,7 +166,7 @@ final class SupportRequestAdminController
             'detail' => SupportRequestDetailData::ofRequest(
                 request: $model,
                 brandLabel: $this->brandLabel($model->filed_on_brand_id),
-                reporterContact: $this->reporterContact($dispatcher, $auditRecorder, (string) $model->getKey(), $model->email, $model->user_id, $model->filed_on_brand_id),
+                reporterContact: $contact,
                 messages: $messages,
                 pageLogsUrl: $links->logsUrlFor($context->pageCorrelationId),
                 submitLogsUrl: $links->logsUrlFor($context->submitCorrelationId),
@@ -300,58 +298,21 @@ final class SupportRequestAdminController
      */
     private function resolveAssigneeFilter(Request $request): ?string
     {
-        $value = $request->string('assignee')->toString();
-
-        return in_array($value, ['me', 'none'], true) || Str::isUlid($value) ? $value : null;
+        return SupportInboxFilters::assignee($request->string('assignee')->toString());
     }
 
     /**
-     * The accounts named once, sorted by name with deleted accounts (null
-     * name) last. One directory call for the whole batch.
-     *
      * @param  list<string>  $ids
      * @return list<SupportAssigneeOptionData>
      */
     private function assigneeOptions(UserDirectory $directory, array $ids): array
     {
-        $ids = array_values(array_unique($ids));
-        $names = $directory->namesFor($ids);
-
-        $options = array_map(fn (string $id): SupportAssigneeOptionData => new SupportAssigneeOptionData(
-            $id,
-            $names[$id]['name'] ?? null,
-            $names[$id]['email'] ?? null,
-        ), $ids);
-
-        usort($options, fn (SupportAssigneeOptionData $a, SupportAssigneeOptionData $b): int => match (true) {
-            $a->name === null && $b->name === null => strcmp($a->id, $b->id),
-            $a->name === null => 1,
-            $b->name === null => -1,
-            default => strcasecmp($a->name, $b->name) ?: strcmp($a->id, $b->id),
-        });
-
-        return $options;
+        return (new AssigneeOptions($directory))->named($ids);
     }
 
-    /**
-     * Absent → the open pile; the literal `all` → no state filter at all;
-     * anything else → that state, or the open pile when it is not one.
-     */
     private function resolveStateFilter(Request $request): ?string
     {
-        if (! $request->has('state')) {
-            return SupportRequestsQuery::OPEN;
-        }
-
-        $value = $request->string('state')->toString();
-
-        if ($value === '' || $value === 'all') {
-            return null;
-        }
-
-        return in_array($value, [SupportRequestsQuery::OPEN, ...SupportRequestState::values()], true)
-            ? $value
-            : SupportRequestsQuery::OPEN;
+        return SupportInboxFilters::state($request->has('state'), $request->string('state')->toString());
     }
 
     /**
@@ -371,41 +332,6 @@ final class SupportRequestAdminController
         }
 
         return app(ConsoleScope::class)->brandNames()[$brandId] ?? $brandId;
-    }
-
-    /**
-     * The unmasked reporter, for a holder of `support.view-reporter-contact`
-     * only — and recorded every single time (§10.8).
-     *
-     * The address of a guest, or the ULID of an account, which is all the page
-     * shows when `reporterAccount()` cannot name that account.
-     */
-    private function reporterContact(
-        ActionDispatcher $dispatcher,
-        AuditRecorder $auditRecorder,
-        string $requestId,
-        ?string $email,
-        ?string $userId,
-        ?string $brandId,
-    ): ?string {
-        if (! $dispatcher->canQuery(ReporterContactQuery::class)) {
-            return null;
-        }
-
-        $contact = $email ?? $userId;
-
-        if ($contact === null) {
-            return null;
-        }
-
-        $auditRecorder->record(
-            action: 'support.reporter-contact.viewed',
-            subjectId: $requestId,
-            brandId: $brandId,
-            context: ['kind' => $email !== null ? 'email' : 'account'],
-        );
-
-        return $contact;
     }
 
     /**

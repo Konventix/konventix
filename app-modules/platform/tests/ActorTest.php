@@ -94,5 +94,8 @@ it('does not grant Authenticated to an API token (spec D2)', function (): void {
     };
 
     expect(Actor::fromPrincipal($token)->can(Permission::ViewBrands))->toBeTrue()
-        ->and(Actor::fromPrincipal($token)->can(Capability::Authenticated))->toBeFalse();
+        ->and(Actor::fromPrincipal($token)->can(Capability::Authenticated))->toBeFalse()
+        // The opt-in capability of #737 lets it through the capability check only.
+        ->and(Actor::fromPrincipal($token)->can(Capability::AuthenticatedOrToken))->toBeTrue()
+        ->and(Actor::system('x')->can(Capability::AuthenticatedOrToken))->toBeTrue();
 });

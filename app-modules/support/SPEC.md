@@ -530,3 +530,12 @@ it. A window below one day is refused by the sweep rather than obeyed.
   instance has more than one operator.
 - UI copy language: English like the rest of the application until the
   platform decides on i18n.
+
+## Token API and MCP (#683)
+
+Triage through `/v1` (`routes/api/v1/support.php`), per brand: `brands/{brand}/support-requests` (list, show), `:transition`, `assignee`, `assignee-options`, `known-issue`, `external-reference`, `notes` and `replies`, each with an MCP tool. The same Queries and Actions as the console.
+
+- **Opening is shared.** `Actions\ViewSupportRequest` marks a `received` request seen and discloses the reporter's contact, audited as `support.reporter-contact.viewed`, only with `support.view-reporter-contact`. The console page and `show` both run it.
+- **Reach.** A token sees the requests filed on the brands of its operator, narrowed to the brand in the path; reports filed on the operator console (no brand) are not reachable. `VisibleRequests` has no operator filter for users (#676), which the token branch does not inherit.
+- **A reply is a real mail.** `replies` is destructive and posts an `external` message in the organiser's name; the reporter is mailed if they consented. A token's message carries `author_api_token_id` (a null author means the reporter), so it is staff everywhere: thread, mail, escalation. A dry run mails nobody: the events go out through `AfterCommit`.
+- **Reporter text is untrusted.** Show returns it in `reporterMessage` and `reporterText`, with a `notice`; the tool descriptions say so. Support stays unsearchable by reporter address.

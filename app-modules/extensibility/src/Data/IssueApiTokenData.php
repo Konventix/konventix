@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Konventix\Extensibility\Data;
 
 use Carbon\CarbonImmutable;
+use Konventix\Platform\Money\Cents;
 use Spatie\LaravelData\Attributes\Validation\After;
 use Spatie\LaravelData\Attributes\Validation\Max;
+use Spatie\LaravelData\Attributes\Validation\Regex;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\LiteralTypeScriptType;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -24,6 +26,8 @@ final class IssueApiTokenData extends Data
         #[After('now'), LiteralTypeScriptType('string | null')]
         public readonly ?CarbonImmutable $expiresAt,
         public readonly bool $neverExpires = false,
+        #[Regex(Cents::AMOUNT_PATTERN)]
+        public readonly string $moneyLimit = '0',
     ) {}
 
     /**
@@ -37,5 +41,11 @@ final class IssueApiTokenData extends Data
             'roleIds' => ['present', 'array'],
             'roleIds.*' => ['string'],
         ];
+    }
+
+    /** What the token may move per 24 hours, in cents (#743). */
+    public function moneyLimitCents(): int
+    {
+        return Cents::parse($this->moneyLimit);
     }
 }

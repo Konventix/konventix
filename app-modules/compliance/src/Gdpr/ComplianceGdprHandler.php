@@ -24,7 +24,18 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * handled within its deadline. Deleting either to satisfy a deletion request
  * would destroy the proof that the deletion request was honoured — the one
  * self-defeating outcome in the whole fan-out. Neither row carries a name or
- * an address; the subject is a ULID pointing at Identity's tombstone.
+ * an address when the subject has an account: it is a ULID pointing at
+ * Identity's tombstone. A request about a bare address (an email-only
+ * subject, ADR-0050 §3) does keep that address in `subject_email`, on
+ * purpose: it is the only identifier such a request has, and
+ * `compliance:reapply-deletions` needs it to erase that address again after a
+ * backup restore (#700, #701). What the request keeps is the proof it was
+ * honoured, which outlives the data it erased.
+ *
+ * The audit trail is different: it is evidence of *what was done*, not of the
+ * erasure, so the one thing in it that is the person's own data — the old and
+ * new address of an operator's address change — is scrubbed (#701). The entry
+ * itself (who, when, whether marked verified) stays.
  */
 final class ComplianceGdprHandler implements GdprHandler
 {
@@ -88,6 +99,35 @@ final class ComplianceGdprHandler implements GdprHandler
             AuditLogEntry::query()
                 ->where('on_behalf_of_user_id', $subject->userId)
                 ->update(['on_behalf_of_user_id' => null]);
+
+            $this->scrubAddressChanges($subject->userId);
         }
+    }
+
+    /**
+     * `identity.email.changed-by-operator` carries both addresses in clear
+     * text (Identity SPEC, decision U10). Spec U10 kept them beyond an
+     * erasure on the audit trail's own 36-month clock; they are the erased
+     * person's addresses, though, and the account itself is scrubbed, so they
+     * go with it. Null rather than a marker: the console renders a missing
+     * key as absent, and a replay finds nothing to rewrite.
+     */
+    private function scrubAddressChanges(string $userId): void
+    {
+        AuditLogEntry::query()
+            ->where('action', 'identity.email.changed-by-operator')
+            ->where('subject_id', $userId)
+            ->each(function (AuditLogEntry $entry): void {
+                $context = $entry->context ?? [];
+
+                if (($context['old_email'] ?? null) === null && ($context['new_email'] ?? null) === null) {
+                    return;
+                }
+
+                $context['old_email'] = null;
+                $context['new_email'] = null;
+
+                $entry->forceFill(['context' => $context])->save();
+            });
     }
 }

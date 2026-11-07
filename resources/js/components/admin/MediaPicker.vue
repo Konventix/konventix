@@ -41,25 +41,26 @@ import {
  */
 type MediaItem = Konventix.Platform.Data.MediaItemData;
 
-type Props = {
-    /** Field label, e.g. "Logo (light)". */
-    label: string;
-    /** The chosen media ULID, or null for "use the bundled fallback". */
-    modelValue: string | null;
-    /** Candidates, newest first, already narrowed to this brand's images. */
-    media: MediaItem[];
-    /** The brand an upload lands in; without it there is nothing to upload into. */
-    brandId?: string | null;
-    /** Whether this person may manage media — the route refuses regardless. */
-    canUpload?: boolean;
-    describedBy?: string;
-};
-
-const props = withDefaults(defineProps<Props>(), {
-    brandId: null,
-    canUpload: false,
-    describedBy: undefined,
-});
+const props = withDefaults(
+    defineProps<{
+        /** Field label, e.g. "Logo (light)". */
+        label: string;
+        /** The chosen media ULID, or null for "use the bundled fallback". */
+        modelValue: string | null;
+        /** Candidates, newest first, already narrowed to this brand's images. */
+        media: MediaItem[];
+        /** The brand an upload lands in; without it there is nothing to upload into. */
+        brandId?: string | null;
+        /** Whether this person may manage media — the route refuses regardless. */
+        canUpload?: boolean;
+        describedBy?: string;
+    }>(),
+    {
+        brandId: null,
+        canUpload: false,
+        describedBy: undefined,
+    },
+);
 const emit = defineEmits<{ 'update:modelValue': [value: string | null] }>();
 
 const open = ref(false);

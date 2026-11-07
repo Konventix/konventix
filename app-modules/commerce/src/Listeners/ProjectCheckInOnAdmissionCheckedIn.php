@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Konventix\Commerce\Listeners;
 
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Date;
 use Konventix\Admission\Events\AdmissionCheckedIn;
+use Konventix\Admission\Events\AdmissionOwnershipAnnounced;
 use Konventix\Commerce\Models\CheckedInAdmission;
 
 /**
@@ -39,11 +41,32 @@ final class ProjectCheckInOnAdmissionCheckedIn
             return;
         }
 
-        $scanned = Date::parse($event->scannedAt);
+        $this->record($event->brandId, $event->admissionId, $event->registrationId, Date::parse($event->scannedAt));
+    }
+
+    /**
+     * The rebuild path (#720): `admission:announce-ownership` restates each
+     * admission with its first standing scan, which `konventix:reconcile`'s
+     * "check-in read model contradicts Admission" finding is repaired with.
+     * Only adds or moves a row earlier, exactly like a live scan; a row for
+     * an admission whose scans were all cancelled is {@see UnprojectCheckInOnAdmissionCheckInCancelled}'s
+     * to remove and is not touched here.
+     */
+    public function handleOwnershipAnnounced(AdmissionOwnershipAnnounced $event): void
+    {
+        if ($event->firstCheckedInAt === null || $event->registrationId === null) {
+            return;
+        }
+
+        $this->record($event->brandId, $event->admissionId, $event->registrationId, Date::parse($event->firstCheckedInAt));
+    }
+
+    private function record(string $brandId, string $admissionId, string $registrationId, CarbonInterface $scanned): void
+    {
 
         $existing = CheckedInAdmission::withoutBrandScope()
-            ->where('brand_id', $event->brandId)
-            ->where('admission_id', $event->admissionId)
+            ->where('brand_id', $brandId)
+            ->where('admission_id', $admissionId)
             ->first();
 
         if ($existing !== null) {
@@ -55,11 +78,11 @@ final class ProjectCheckInOnAdmissionCheckedIn
         }
 
         $row = new CheckedInAdmission([
-            'admission_id' => $event->admissionId,
-            'registration_id' => $event->registrationId,
+            'admission_id' => $admissionId,
+            'registration_id' => $registrationId,
             'first_checked_in_at' => $scanned,
         ]);
         // brand_id from the payload, not ambient context (ADR-0010).
-        $row->forceFill(['brand_id' => $event->brandId])->save();
+        $row->forceFill(['brand_id' => $brandId])->save();
     }
 }

@@ -10,11 +10,14 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Events\AdmissionActionRecorded;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\CheckpointLane;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Adds or renames a lane of a door checkpoint (#655, D-BDG-13). Names are
@@ -22,7 +25,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * the Devices and Label stations tabs show them by name. A new lane goes to
  * the end of the checkpoint's order.
  */
-final class SaveCheckpointLane implements AuthorizesRows, AuthorizingAction
+final class SaveCheckpointLane implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -70,6 +73,7 @@ final class SaveCheckpointLane implements AuthorizesRows, AuthorizingAction
 
             if ($lane !== null) {
                 $lane->forceFill(['name' => $name])->save();
+                $this->record($checkpoint, $lane, false);
 
                 return $lane;
             }
@@ -80,8 +84,19 @@ final class SaveCheckpointLane implements AuthorizesRows, AuthorizingAction
                 'sort_order' => ((int) $siblings->max('sort_order')) + 1,
             ]);
             $lane->forceFill(['brand_id' => $checkpoint->brand_id])->save();
+            $this->record($checkpoint, $lane, true);
 
             return $lane;
         });
+    }
+
+    private function record(Checkpoint $checkpoint, CheckpointLane $lane, bool $created): void
+    {
+        AfterCommit::dispatch(new AdmissionActionRecorded('admission.lane-saved', $lane->id, $checkpoint->brand_id, [
+            'event_id' => $checkpoint->event_id,
+            'checkpoint_id' => $checkpoint->id,
+            'name' => $lane->name,
+            'created' => $created,
+        ]));
     }
 }

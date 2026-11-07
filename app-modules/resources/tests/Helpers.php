@@ -1416,7 +1416,8 @@ function seatingRowClaim(string $eventId, string $seatRowId, ClaimState $state =
 function seatingRowOfPlaces(Plan $plan, ResourceType $type, int $seats, string $label, bool $groupsOnly = false, ?string $prefix = null): array
 {
     $row = SeatRow::factory()->forPlan($plan)->create(['label' => $label, 'groups_only' => $groupsOnly, 'seat_count' => $seats]);
-    $prefix ??= 'R'.Str::upper(Str::random(3));
+    // Eight characters: a plan holds several rows, and three collided in pipeline 4422 (#732).
+    $prefix ??= 'R'.Str::upper(Str::random(8));
     $places = [];
 
     for ($i = 1; $i <= $seats; $i++) {

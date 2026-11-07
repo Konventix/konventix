@@ -3,14 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { computed, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import DateTimeField from '@/components/datetime/DateTimeField.vue';
-import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { focusFirstInvalid } from '@/composables/useFormField';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { toInstant, toLocalDateTimeInput } from '@/lib/datetime';
@@ -18,17 +11,13 @@ import {
     index as typesIndex,
     update as updateType,
 } from '@/routes/admin/registration-types';
+import RegistrationTypeOfferCard from '../../../components/admin/RegistrationTypeOfferCard.vue';
+import RegistrationTypePriceCard from '../../../components/admin/RegistrationTypePriceCard.vue';
+import RegistrationTypeQuotasCard from '../../../components/admin/RegistrationTypeQuotasCard.vue';
+import RegistrationTypeSalesWindowCard from '../../../components/admin/RegistrationTypeSalesWindowCard.vue';
 import RegistrationTypeEntryConditionsCard from '../../../components/RegistrationTypeEntryConditionsCard.vue';
 import RegistrationTypeGrantsCard from '../../../components/RegistrationTypeGrantsCard.vue';
 import RegistrationTypePaymentCard from '../../../components/RegistrationTypePaymentCard.vue';
-import {
-    approvalLabel,
-    confirmationGateLabel,
-    priceDisplayLabel,
-    settlementLabel,
-    taxClassLabel,
-    visibilityLabel,
-} from '../../../lib/labels';
 import {
     settlementAxisOf,
     settlementForAxis,
@@ -47,7 +36,7 @@ import {
  */
 type Grant = Konventix.Registration.Data.GrantData;
 
-type Props = {
+const props = defineProps<{
     type: Konventix.Registration.Data.RegistrationTypeData & {
         id: string;
         brandName: string;
@@ -70,14 +59,8 @@ type Props = {
     eventPageUrl: string | null;
     registrations: number;
     termsFrozen: boolean;
-    seatingSlots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[];
-};
-
-const props = defineProps<Props>();
+    seatingSlots: Konventix.Platform.Data.SlotEntryData[];
+}>();
 
 /**
  * The sales window is an instant, and a `datetime-local` control is a wall
@@ -146,12 +129,6 @@ watch(needsPrice, (priced) => {
         : null;
 });
 
-function toggleQuota(quotaId: string, checked: boolean): void {
-    form.quotaIds = checked
-        ? [...new Set([...form.quotaIds, quotaId])]
-        : form.quotaIds.filter((id) => id !== quotaId);
-}
-
 function submit(): void {
     form.transform((data) => ({
         ...data,
@@ -204,178 +181,21 @@ function submit(): void {
             @submit.prevent="submit"
         >
             <div class="flex flex-col gap-6 lg:col-span-2">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('The offer') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <p
-                            v-if="props.termsFrozen"
-                            class="rounded-md border border-warning/30 bg-warning/10 p-3 text-sm text-text"
-                        >
-                            {{
-                                $t(
-                                    'People have already registered under these terms. Name, visibility and quota links stay editable; everything else would reinterpret their registrations, so it needs a new type.',
-                                )
-                            }}
-                        </p>
-
-                        <div class="grid gap-2">
-                            <Label for="type-name">{{ $t('Name') }}</Label>
-                            <Input id="type-name" v-model="form.name" />
-                            <InputError :message="form.errors.name" />
-                        </div>
-
-                        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <div class="grid gap-2">
-                                <Label for="type-event">{{
-                                    $t('Event')
-                                }}</Label>
-                                <NativeSelect
-                                    id="type-event"
-                                    v-model="form.eventId"
-                                    :disabled="props.termsFrozen"
-                                >
-                                    <option
-                                        v-for="event in props.events"
-                                        :key="event.id"
-                                        :value="event.id"
-                                    >
-                                        {{ event.name }}
-                                    </option>
-                                </NativeSelect>
-                                <InputError :message="form.errors.eventId" />
-                            </div>
-
-                            <div class="grid gap-2">
-                                <Label for="type-visibility">{{
-                                    $t('Visibility')
-                                }}</Label>
-                                <NativeSelect
-                                    id="type-visibility"
-                                    v-model="form.visibility"
-                                >
-                                    <option
-                                        v-for="value in props.options
-                                            .visibility"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ visibilityLabel(value) }}
-                                    </option>
-                                </NativeSelect>
-                                <InputError :message="form.errors.visibility" />
-                                <p class="text-sm text-text-muted">
-                                    <template
-                                        v-if="form.visibility === 'public'"
-                                        >{{
-                                            $t(
-                                                'This type is offered on the event’s own public page, never in the shop, and appears there as soon as you save.',
-                                            )
-                                        }}</template
-                                    >
-                                    <template
-                                        v-else-if="
-                                            form.visibility === 'invite_only'
-                                        "
-                                        >{{
-                                            $t(
-                                                'This type is not offered on the event’s public page. It is reachable by invitation only — an invited person gets their own link.',
-                                            )
-                                        }}</template
-                                    >
-                                    <template v-else>{{
-                                        $t(
-                                            'This type is not offered on the event’s public page. It is reachable only by someone who has the link.',
-                                        )
-                                    }}</template>
-                                    <a
-                                        v-if="
-                                            props.eventPageUrl &&
-                                            form.visibility === 'public'
-                                        "
-                                        :href="props.eventPageUrl"
-                                        target="_blank"
-                                        rel="noopener"
-                                        class="text-accent hover:underline"
-                                    >
-                                        {{ $t('Open the event page') }}
-                                    </a>
-                                </p>
-                            </div>
-
-                            <div class="grid gap-2">
-                                <Label for="type-approval">{{
-                                    $t('Approval')
-                                }}</Label>
-                                <NativeSelect
-                                    id="type-approval"
-                                    v-model="form.approval"
-                                    :disabled="props.termsFrozen"
-                                >
-                                    <option
-                                        v-for="value in props.options.approval"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ approvalLabel(value) }}
-                                    </option>
-                                </NativeSelect>
-                                <InputError :message="form.errors.approval" />
-                            </div>
-
-                            <div class="grid gap-2">
-                                <Label for="type-gate">
-                                    {{ $t('Confirmation gate') }}
-                                </Label>
-                                <NativeSelect
-                                    id="type-gate"
-                                    v-model="form.confirmationGate"
-                                    :disabled="props.termsFrozen"
-                                >
-                                    <option
-                                        v-for="value in props.options
-                                            .confirmationGate"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ confirmationGateLabel(value) }}
-                                    </option>
-                                </NativeSelect>
-                                <InputError
-                                    :message="form.errors.confirmationGate"
-                                />
-                            </div>
-
-                            <div class="grid gap-2">
-                                <Label for="type-max-quantity">{{
-                                    $t('Maximum per registration')
-                                }}</Label>
-                                <Input
-                                    id="type-max-quantity"
-                                    v-model.number="
-                                        form.maxQuantityPerRegistration
-                                    "
-                                    type="number"
-                                    min="1"
-                                    :placeholder="'1'"
-                                />
-                                <p class="text-xs text-text-muted">
-                                    {{
-                                        $t(
-                                            'How many units one person may buy in a single registration. Empty means one, and the form then offers no choice.',
-                                        )
-                                    }}
-                                </p>
-                                <InputError
-                                    :message="
-                                        form.errors.maxQuantityPerRegistration
-                                    "
-                                />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                <RegistrationTypeOfferCard
+                    v-model:name="form.name"
+                    v-model:event-id="form.eventId"
+                    v-model:visibility="form.visibility"
+                    v-model:approval="form.approval"
+                    v-model:confirmation-gate="form.confirmationGate"
+                    v-model:max-quantity-per-registration="
+                        form.maxQuantityPerRegistration
+                    "
+                    :terms-frozen="props.termsFrozen"
+                    :events="props.events"
+                    :options="props.options"
+                    :event-page-url="props.eventPageUrl"
+                    :errors="form.errors"
+                />
 
                 <RegistrationTypeGrantsCard
                     v-model="form.grants"
@@ -415,166 +235,26 @@ function submit(): void {
                     :errors="form.errors"
                 />
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Price') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <p v-if="!needsPrice" class="text-sm text-text-muted">
-                            {{
-                                $t(
-                                    'A “:settlement” type carries no price: no order, no invoice.',
-                                    {
-                                        settlement: settlementLabel(
-                                            form.settlement,
-                                        ),
-                                    },
-                                )
-                            }}
-                        </p>
+                <RegistrationTypePriceCard
+                    v-model:price-declaration="form.priceDeclaration"
+                    :needs-price="needsPrice"
+                    :settlement="form.settlement"
+                    :terms-frozen="props.termsFrozen"
+                    :options="props.options"
+                    :errors="form.errors"
+                />
 
-                        <template v-if="form.priceDeclaration">
-                            <div class="grid gap-2">
-                                <Label for="price-amount">{{
-                                    $t('Net amount')
-                                }}</Label>
-                                <Input
-                                    id="price-amount"
-                                    v-model="
-                                        form.priceDeclaration.unitAmountNet
-                                    "
-                                    :disabled="props.termsFrozen"
-                                    :placeholder="'250.00'"
-                                />
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="price-tax">{{
-                                    $t('Tax class')
-                                }}</Label>
-                                <NativeSelect
-                                    id="price-tax"
-                                    v-model="form.priceDeclaration.taxClass"
-                                    :disabled="props.termsFrozen"
-                                >
-                                    <option
-                                        v-for="value in props.options.taxClass"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ taxClassLabel(value) }}
-                                    </option>
-                                </NativeSelect>
-                                <p class="text-xs text-text-muted">
-                                    {{
-                                        $t(
-                                            'The class, not a rate — Commerce resolves the rate at settlement.',
-                                        )
-                                    }}
-                                </p>
-                            </div>
-                            <div class="grid gap-2">
-                                <Label for="price-display">{{
-                                    $t('Display')
-                                }}</Label>
-                                <NativeSelect
-                                    id="price-display"
-                                    v-model="form.priceDeclaration.display"
-                                    :disabled="props.termsFrozen"
-                                >
-                                    <option
-                                        v-for="value in props.options
-                                            .priceDisplay"
-                                        :key="value"
-                                        :value="value"
-                                    >
-                                        {{ priceDisplayLabel(value) }}
-                                    </option>
-                                </NativeSelect>
-                            </div>
-                        </template>
+                <RegistrationTypeSalesWindowCard
+                    v-model:sales-start="form.salesStart"
+                    v-model:sales-end="form.salesEnd"
+                    :errors="form.errors"
+                />
 
-                        <InputError :message="form.errors.priceDeclaration" />
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Sales window') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-4">
-                        <p class="text-sm text-text-muted">
-                            {{
-                                $t(
-                                    'When this type may be bought. Leave a field empty for no bound — the start is inclusive, the end is not.',
-                                )
-                            }}
-                        </p>
-
-                        <DateTimeField
-                            id="type-sales-start"
-                            v-model="form.salesStart"
-                            :label="$t('Sale starts')"
-                            :hint="
-                                $t(
-                                    'Before this, the landing page announces the type instead of linking to it.',
-                                )
-                            "
-                            :error="form.errors.salesStart"
-                        />
-
-                        <DateTimeField
-                            id="type-sales-end"
-                            v-model="form.salesEnd"
-                            :label="$t('Sale ends')"
-                            :hint="
-                                $t(
-                                    'Must be after the start. After it, the type disappears from the landing page and a new submission is refused; a cart line already placed stays payable.',
-                                )
-                            "
-                            :error="form.errors.salesEnd"
-                        />
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Quotas') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-3">
-                        <p
-                            v-if="props.quotas.length === 0"
-                            class="text-sm text-text-muted"
-                        >
-                            {{ $t('This brand has no quotas yet.') }}
-                        </p>
-
-                        <div
-                            v-for="quota in props.quotas"
-                            :key="quota.id"
-                            class="flex items-center gap-2"
-                        >
-                            <Checkbox
-                                :id="`quota-${quota.id}`"
-                                :model-value="form.quotaIds.includes(quota.id)"
-                                @update:model-value="
-                                    (value: boolean | 'indeterminate') =>
-                                        toggleQuota(quota.id, value === true)
-                                "
-                            />
-                            <Label
-                                :for="`quota-${quota.id}`"
-                                class="flex flex-1 justify-between gap-2"
-                            >
-                                <span>{{ quota.name }}</span>
-                                <span class="text-xs text-text-muted">
-                                    {{ quota.consumed }} / {{ quota.capacity }}
-                                </span>
-                            </Label>
-                        </div>
-
-                        <InputError :message="form.errors.quotaIds" />
-                    </CardContent>
-                </Card>
+                <RegistrationTypeQuotasCard
+                    v-model:quota-ids="form.quotaIds"
+                    :quotas="props.quotas"
+                    :errors="form.errors"
+                />
 
                 <div class="flex items-center gap-3">
                     <Button type="submit" :disabled="form.processing">

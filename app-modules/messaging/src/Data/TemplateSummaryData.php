@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\Messaging\Data;
 
+use Illuminate\Support\Collection;
+use Konventix\Messaging\Models\TemplateOverride;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -28,6 +30,25 @@ final class TemplateSummaryData extends Data
         public readonly string $defaultLocale,
         public readonly array $overriddenLocales,
     ) {}
+
+    /**
+     * @param  iterable<MessageTemplate>  $templates
+     * @param  Collection<string, Collection<int, TemplateOverride>>  $overriddenByKey  the brand's override rows per template key
+     * @return list<array<string, mixed>>
+     */
+    public static function ofTemplates(iterable $templates, Collection $overriddenByKey): array
+    {
+        $rows = [];
+
+        foreach ($templates as $template) {
+            $rows[] = self::ofTemplate(
+                $template,
+                array_values($overriddenByKey->get($template->key, collect())->map(fn (TemplateOverride $override): string => $override->locale)->all()),
+            )->toArray();
+        }
+
+        return $rows;
+    }
 
     /**
      * @param  list<string>  $overriddenLocales

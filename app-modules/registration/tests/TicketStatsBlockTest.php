@@ -23,6 +23,7 @@ use Konventix\Platform\Models\StaticPage;
 use Konventix\Registration\Blocks\TicketStatsBlock;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Enums\GrantKind;
+use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Enums\SeatingMode;
 use Konventix\Registration\Models\EventSummary;
@@ -459,16 +460,72 @@ it('says sold out when nothing is left, and only a few left at or below the thre
 
     $state = fn (int $threshold): string => ticketStatsResolve($summary, ['fewLeftThreshold' => $threshold])['rows'][0]['state'];
 
-    // 15 left.
+    // 15 left of 20; the threshold counts for no more than half the places (#706).
     expect($state(0))->toBe('on-sale')
-        ->and($state(14))->toBe('on-sale')
-        ->and($state(15))->toBe('few-left')
-        ->and($state(50))->toBe('few-left');
+        ->and($state(9))->toBe('on-sale')
+        ->and($state(10))->toBe('on-sale')
+        ->and($state(50))->toBe('on-sale');
 
+    ticketStatsSell($weekend, 7);
+    Quota::query()->update(['consumed' => 12]);
+    $this->travel(31)->seconds();
+
+    // 8 left: within the bound of 10, so the organisation's higher setting speaks.
+    expect($state(8))->toBe('few-left')
+        ->and($state(50))->toBe('few-left')
+        ->and($state(7))->toBe('on-sale');
+
+    ticketStatsSell($weekend, 8);
     Quota::query()->update(['consumed' => 20]);
     $this->travel(31)->seconds();
 
     expect($state(0))->toBe('sold-out')->and($state(15))->toBe('sold-out');
+});
+
+it('never says only a few left from the first ticket on, however high the threshold is set (#706)', function (): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend');
+    ticketStatsSell($weekend, 1);
+    ticketStatsQuota(20, 1, [$weekend]);
+
+    expect(ticketStatsResolve($summary, ['fewLeftThreshold' => 100000])['rows'][0]['state'])->toBe('on-sale');
+});
+
+it('says in carts, not sold out, when only open cart holds fill the quota — and sold out once they are paid (#706)', function (): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend');
+    ticketStatsSell($weekend, 8);
+    Registration::factory()->forType($weekend)->quantity(1)->count(2)->create([
+        'payment_status' => PaymentStatus::Pending,
+        'cart_hold_expires_at' => now()->addMinutes(10),
+    ]);
+    $quota = ticketStatsQuota(10, 10, [$weekend]);
+
+    $row = fn (): array => ticketStatsResolve($summary)['rows'][0];
+
+    expect($row()['state'])->toBe('in-carts')
+        // No hold count leaves the class: the sold figure is what it always was.
+        ->and($row()['sold'])->toBe(10)
+        ->and($row()['available'])->toBe(0);
+
+    // The status-only block carries the state and nothing else.
+    expect(ticketStatsResolve($summary, ['display' => 'status'])['rows'][0])
+        ->toMatchArray(['state' => 'in-carts', 'sold' => null, 'available' => null]);
+
+    // The holds are paid: the same ten units are now sold, for good.
+    Registration::query()->where('payment_status', PaymentStatus::Pending)->update(['payment_status' => PaymentStatus::Paid]);
+    $this->travel(31)->seconds();
+
+    expect($row()['state'])->toBe('sold-out');
+
+    // A lapsed hold that is still unpaid is no hold either.
+    Registration::query()->where('payment_status', PaymentStatus::Paid)->update(['payment_status' => PaymentStatus::Pending, 'cart_hold_expires_at' => now()->subMinute()]);
+    $this->travel(31)->seconds();
+
+    expect($row()['state'])->toBe('sold-out');
+    expect($quota->fresh()->consumed)->toBe(10);
 });
 
 it('announces a sale that has not started, names a sale that ended, and still says sold out after the end', function (): void {

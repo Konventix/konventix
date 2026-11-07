@@ -1,20 +1,12 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { Building2, Pencil, Plus, ShieldMinus } from '@lucide/vue';
+import { Building2, Pencil, ShieldMinus } from '@lucide/vue';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import UserSearchCombobox from '@/components/admin/UserSearchCombobox.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -28,8 +20,8 @@ import {
     edit as editRole,
     index as rolesIndex,
     revoke as revokeRole,
-    store as storeRole,
 } from '@/routes/admin/roles';
+import RoleCreateDialog from '../../../components/admin/roles/RoleCreateDialog.vue';
 
 /**
  * Per-brand role assignment (D-BATCH: Platform owns this screen). Members
@@ -37,22 +29,10 @@ import {
  * contract; an account that no longer exists arrives without them and shows
  * its ULID. The assign field is a type-ahead over the accounts in reach (#377).
  */
-type Member = { id: string; name: string | null; email: string | null };
-
-type RoleRow = {
-    id: string;
-    name: string;
-    displayName: string;
-    permissions: string[];
-    members: Member[];
-    defaultKey: string | null;
-    customized: boolean;
-};
-
 const props = defineProps<{
     brands: { id: string; name: string; operator?: boolean }[];
     selectedBrandId: string | null;
-    roles: RoleRow[];
+    roles: Konventix.Platform.Data.RoleRowData[];
 }>();
 
 /**
@@ -89,28 +69,14 @@ function submitAssign(roleId: string): void {
     });
 }
 
+// Through the card's own form, so a refusal (a role stronger than yours, the
+// last operator admin) shows as an error under that card like an assign does.
 function submitRevoke(roleId: string, userId: string): void {
-    router.post(
-        revokeRole().url,
-        { role_id: roleId, user_id: userId },
-        { preserveScroll: true },
-    );
-}
-
-const createOpen = ref(false);
-
-const createForm = useForm({
-    brand_id: props.selectedBrandId ?? '',
-    name: '',
-});
-
-function submitCreate(): void {
-    createForm.brand_id = props.selectedBrandId ?? '';
-    createForm.post(storeRole().url, {
-        onSuccess: () => {
-            createForm.reset('name');
-            createOpen.value = false;
-        },
+    form.role_id = roleId;
+    form.user_id = userId;
+    form.post(revokeRole().url, {
+        preserveScroll: true,
+        onSuccess: () => form.reset('user_id'),
     });
 }
 </script>
@@ -143,42 +109,7 @@ function submitCreate(): void {
                 </SelectContent>
             </Select>
 
-            <Dialog v-model:open="createOpen">
-                <DialogTrigger as-child>
-                    <Button>
-                        <Plus class="size-4" />
-                        {{ $t('New role') }}
-                    </Button>
-                </DialogTrigger>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>{{ $t('Create role') }}</DialogTitle>
-                    </DialogHeader>
-                    <form
-                        class="flex flex-col gap-4"
-                        @submit.prevent="submitCreate"
-                    >
-                        <div class="grid gap-2">
-                            <Label for="new-role-name">{{ $t('Name') }}</Label>
-                            <Input
-                                id="new-role-name"
-                                v-model="createForm.name"
-                            />
-                            <InputError :message="createForm.errors.name" />
-                        </div>
-                        <p class="text-xs text-text-muted">
-                            {{
-                                $t(
-                                    'Created for the selected brand — you grant its capabilities on the next screen.',
-                                )
-                            }}
-                        </p>
-                        <Button type="submit" :disabled="createForm.processing">
-                            {{ $t('Create') }}
-                        </Button>
-                    </form>
-                </DialogContent>
-            </Dialog>
+            <RoleCreateDialog :selected-brand-id="props.selectedBrandId" />
         </AdminPageHeader>
 
         <p v-if="props.roles.length === 0" class="text-sm text-text-muted">

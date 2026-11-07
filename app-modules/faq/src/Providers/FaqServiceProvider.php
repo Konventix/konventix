@@ -96,6 +96,16 @@ class FaqServiceProvider extends ModuleServiceProvider
             new McpToolSpec('create_faq_category', 'faq', 'api.v1.faq.categories.store', 'Create an FAQ category, or update the one with the same reference', null, true, true),
             new McpToolSpec('list_faq_entries', 'faq', 'api.v1.faq.entries.index', 'List FAQ entries'),
             new McpToolSpec('create_faq_entry', 'faq', 'api.v1.faq.entries.store', 'Create an FAQ entry, or update the one with the same reference', null, true, true),
+            new McpToolSpec('update_faq_category', 'faq', 'api.v1.faq.categories.update', 'Change an FAQ category', 'Send every field again.', true, true),
+            new McpToolSpec('delete_faq_category', 'faq', 'api.v1.faq.categories.destroy', 'Delete an FAQ category', 'With questions in it only when `withEntries` is true; they are deleted too.', true, true),
+            new McpToolSpec('publish_faq_category', 'faq', 'api.v1.faq.categories.publish', 'Publish an FAQ category', null, false, true),
+            new McpToolSpec('unpublish_faq_category', 'faq', 'api.v1.faq.categories.unpublish', 'Take an FAQ category off the help page', null, false, true),
+            new McpToolSpec('reorder_faq_categories', 'faq', 'api.v1.faq.categories.order', 'Put the FAQ categories in order', 'Send every category id.', false, true),
+            new McpToolSpec('update_faq_entry', 'faq', 'api.v1.faq.entries.update', 'Change an FAQ entry', 'Send every field again; `categoryId` moves it.', true, true),
+            new McpToolSpec('delete_faq_entry', 'faq', 'api.v1.faq.entries.destroy', 'Delete an FAQ entry', null, true, true),
+            new McpToolSpec('publish_faq_entry', 'faq', 'api.v1.faq.entries.publish', 'Publish an FAQ entry', null, false, true),
+            new McpToolSpec('unpublish_faq_entry', 'faq', 'api.v1.faq.entries.unpublish', 'Take an FAQ entry off the help page', null, false, true),
+            new McpToolSpec('reorder_faq_entries', 'faq', 'api.v1.faq.entries.order', 'Put the entries of an FAQ category in order', 'Send every entry id of the category.', false, true),
         );
     }
 }

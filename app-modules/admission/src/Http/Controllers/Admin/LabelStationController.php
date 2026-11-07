@@ -24,8 +24,6 @@ use Konventix\Admission\Data\PlaceLabelStationData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Lookups\LabelStationLookups;
-use Konventix\Admission\Models\Checkpoint;
-use Konventix\Admission\Models\CheckpointLane;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Models\LabelStation;
 use Konventix\Admission\Queries\CheckpointLanesQuery;
@@ -77,22 +75,9 @@ final class LabelStationController
 
         return Inertia::render('admin/entrance/LabelStations', [
             'tabs' => EntranceTabsData::ofEvent($summary, 'label-stations'),
-            'stations' => $stations
-                ->map(fn (LabelStation $station): LabelStationRowData => LabelStationRowData::ofStation(
-                    $station,
-                    $station->checkpoint_id === null ? null : ($doorNames[$station->checkpoint_id] ?? null),
-                    $station->created_by_user_id === null ? null : ($creators[$station->created_by_user_id] ?? null),
-                    $now,
-                    $stats[$station->id]['open'],
-                    $stats[$station->id]['failed'],
-                    $stats[$station->id]['lastFailure'],
-                    $station->lane_id === null ? null : ($laneNames[$station->lane_id] ?? null),
-                ))
-                ->all(),
-            'lanes' => $lanes->map(fn (CheckpointLane $lane): LaneOptionData => LaneOptionData::ofLane($lane))->all(),
-            'checkpoints' => $doors
-                ->map(fn (Checkpoint $door): CheckpointOptionData => new CheckpointOptionData($door->id, $door->name))
-                ->all(),
+            'stations' => LabelStationRowData::ofStations($stations, $doorNames, $creators, $laneNames, $stats, $now),
+            'lanes' => LaneOptionData::ofLanes($lanes),
+            'checkpoints' => CheckpointOptionData::ofModels($doors),
             'defaultExpiresAt' => $this->defaultExpiry($summary, $now)->toIso8601String(),
             'issued' => $issued === null
                 ? null

@@ -15,9 +15,13 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Commerce\Actions\BookPayment;
 use Konventix\Commerce\Actions\CancelUncollectedOnSiteOrders;
+use Konventix\Commerce\Data\BulkCancelOutcomeData;
+use Konventix\Commerce\Data\PosOrderData;
+use Konventix\Commerce\Data\PosStatusData;
+use Konventix\Commerce\Data\PosTicketData;
+use Konventix\Commerce\Data\UncollectedOrderData;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\PaymentMethod;
-use Konventix\Commerce\Models\IssuedAdmission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Queries\AdmissionForRegistrationQuery;
 use Konventix\Commerce\Queries\OrderRegistrationsQuery;
@@ -25,7 +29,6 @@ use Konventix\Commerce\Queries\OrdersToBookQuery;
 use Konventix\Commerce\Queries\PosOrdersQuery;
 use Konventix\Commerce\Queries\UncollectedOnSiteOrdersQuery;
 use Konventix\Commerce\Settlement\PaymentWindow;
-use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -71,21 +74,14 @@ final class PosController
         $orders = $orders->take(self::LIST_LIMIT);
 
         $names = $users->namesFor(
+            // map-ok: the payer ids handed to the user directory, not a response.
             array_values(array_unique(array_filter($orders->map(fn (Order $order): ?string => $order->payer_user_id)->all()))),
             $brandIds,
         );
 
         return Inertia::render('admin/pos/Index', [
             'event' => ['id' => $event],
-            'orders' => $orders->map(fn (Order $order): array => [
-                'id' => $order->getKey(),
-                'reference' => SettlementInstructions::orderReference($order),
-                'buyerName' => $names[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
-                'email' => $names[$order->payer_user_id]['email'] ?? $order->billing_party?->email,
-                'currency' => $order->currency,
-                'totalGross' => $order->total_gross,
-                'reversed' => $order->status === OrderStatus::PaymentReversed,
-            ])->values()->all(),
+            'orders' => PosOrderData::ofOrders($orders, $names),
             'truncated' => $truncated,
             'filters' => ['search' => $search === '' ? null : $search],
             'canCancelUncollected' => $dispatcher->can(CancelUncollectedOnSiteOrders::class, $event, $brandIds),
@@ -156,26 +152,21 @@ final class PosController
         // Every admission of every registration (a registration of several
         // places has several tickets); a registration counts as served once
         // it has at least one.
+        // map-ok: reads the admissions of each registration (one query per id); the answer is PosStatusData.
         $perRegistration = $registrationIds->map(fn (string $registrationId): Collection => $dispatcher
             ->query(AdmissionForRegistrationQuery::class, $brandIds, $registrationId)
             ->get());
 
         $served = $perRegistration->filter(fn (Collection $admissions): bool => $admissions->isNotEmpty())->count();
 
-        $tickets = $perRegistration
-            ->flatten(1)
-            ->map(fn (IssuedAdmission $admission): array => [
-                'reference' => $admission->ticket_reference,
-                'issuedAt' => $admission->issued_at->toIso8601String(),
-            ])
-            ->values();
+        $tickets = PosTicketData::ofAdmissions($perRegistration->flatten(1));
 
-        return response()->json([
-            'paid' => $model->status === OrderStatus::Paid,
-            'expected' => $registrationIds->count(),
-            'tickets' => $tickets->all(),
-            'ready' => $model->status === OrderStatus::Paid && $served >= $registrationIds->count() && $tickets->isNotEmpty(),
-        ]);
+        return response()->json(new PosStatusData(
+            paid: $model->status === OrderStatus::Paid,
+            expected: $registrationIds->count(),
+            tickets: $tickets,
+            ready: $model->status === OrderStatus::Paid && $served >= $registrationIds->count() && $tickets !== [],
+        ));
     }
 
     /**
@@ -191,19 +182,12 @@ final class PosController
             ->get();
 
         $names = $users->namesFor(
+            // map-ok: the payer ids handed to the user directory, not a response.
             array_values(array_unique(array_filter($orders->map(fn (Order $order): ?string => $order->payer_user_id)->all()))),
             $brandIds,
         );
 
-        return response()->json([
-            'orders' => $orders->map(fn (Order $order): array => [
-                'id' => $order->getKey(),
-                'reference' => SettlementInstructions::orderReference($order),
-                'payerName' => $names[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
-                'currency' => $order->currency,
-                'totalGross' => $order->total_gross,
-            ])->values()->all(),
-        ]);
+        return response()->json(['orders' => UncollectedOrderData::ofOrders($orders, $names)]);
     }
 
     public function cancelUncollected(Request $request, string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): RedirectResponse
@@ -219,7 +203,7 @@ final class PosController
 
         $outcome = $dispatcher->dispatch(CancelUncollectedOnSiteOrders::class, $event, $scope->brandIds(), array_values($validated['orderIds']));
 
-        Inertia::flash('bulkCancel', $outcome->toArray());
+        Inertia::flash('bulkCancel', BulkCancelOutcomeData::ofOutcome($outcome)->toArray());
 
         return back();
     }

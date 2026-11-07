@@ -10,11 +10,13 @@ use Konventix\Event\Data\HubLayoutEntryData;
 use Konventix\Event\Data\UpdateHubLayoutData;
 use Konventix\Event\Enums\Permission;
 use Konventix\Event\Events\EventHubLayoutChanged;
+use Konventix\Event\Events\EventStateChangeRecorded;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventHubLayout;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Replaces an event's live hub layout (design §6) and tells Platform. One
@@ -28,7 +30,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `brand_id` is never fillable and the `BelongsToBrand` hook has no ambient
  * brand to stamp here.
  */
-final class SaveEventHubLayout implements AuthorizesRows, AuthorizingAction
+final class SaveEventHubLayout implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -65,6 +67,8 @@ final class SaveEventHubLayout implements AuthorizesRows, AuthorizingAction
             cards: $cards,
             hubReplacesHome: $data->hubReplacesHome,
         ));
+
+        EventStateChangeRecorded::dispatch('event.hub-layout-saved', $event->id, $event->brand_id);
 
         return $layout;
     }

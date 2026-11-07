@@ -16,6 +16,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Brands\BrandMemberLookup;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\Brand;
@@ -29,7 +30,7 @@ use Konventix\Platform\Models\Brand;
  * moderator's operator, #431); avatar and banner
  * belong to the membership on `$brandId` only.
  */
-final class RequestProfileFieldsReset implements AuthorizesRows, AuthorizingAction
+final class RequestProfileFieldsReset implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use NotifiesProfileOwner;
 
@@ -52,7 +53,7 @@ final class RequestProfileFieldsReset implements AuthorizesRows, AuthorizingActi
      * @param  list<string>  $fields
      * @return list<string> the requested fields that are left alone (the person is not a member of the moderator's operator)
      */
-    public function handle(string $userId, string $brandId, array $fields, string $reason, string $moderatorUserId): array
+    public function handle(string $userId, string $brandId, array $fields, string $reason, ?string $moderatorUserId): array
     {
         $fields = array_values(array_intersect(ProfileFields::KEYS, $fields));
 

@@ -8,6 +8,7 @@
  * and shows one at a time; the counts are the server's, so a tab says what it
  * holds before it is opened.
  */
+// local-type: the tab strip's own UI contract, not backend data
 export type SeatAssignmentTab = {
     value: string;
     label: string;

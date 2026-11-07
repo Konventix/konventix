@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { ArrowLeft, Trash2 } from '@lucide/vue';
-import { trans, transChoice } from 'laravel-vue-i18n';
-import { computed, ref, watch } from 'vue';
+import { ArrowLeft } from '@lucide/vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import MediaPicker from '@/components/admin/MediaPicker.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,16 +9,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
-import { useAdminCapabilities } from '@/composables/useAdminCapabilities';
-import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     create as createSponsor,
-    destroy as destroySponsor,
     index as sponsorsIndex,
     store as storeSponsor,
     update as updateSponsor,
 } from '@/routes/admin/sponsors';
+import SponsorDeleteCard from '../../../components/admin/SponsorDeleteCard.vue';
+import SponsorLogoCard from '../../../components/admin/SponsorLogoCard.vue';
 
 /**
  * One sponsor, new or existing (event sponsors design §4, D-SPO-01/02):
@@ -37,15 +33,12 @@ import {
  * The description preview is the *saved* text rendered server-side
  * (`descriptionHtml`) — no Markdown library in the browser.
  */
-type Props = {
+const props = defineProps<{
     sponsor: Konventix.Sponsoring.Data.SponsorEditData | null;
     brand: { id: string; name: string };
     brands: { id: string; name: string }[];
     media: Konventix.Platform.Data.MediaItemData[];
-};
-
-const props = defineProps<Props>();
-const { canManageMedia } = useAdminCapabilities();
+}>();
 
 const form = useForm({
     brand_id: props.brand.id,
@@ -58,31 +51,6 @@ const form = useForm({
 });
 
 useUnsavedChanges(() => form.isDirty);
-
-function urlOf(mediaId: string | null): string | null {
-    return mediaId === null
-        ? null
-        : (props.media.find((item) => item.id === mediaId)?.url ?? null);
-}
-
-// MediaPicker's quick upload keeps the new file in its own list and only emits
-// the id, so the page's `media` prop does not know it yet and the preview
-// would stay blank. Reload just that prop to pick the new file up.
-watch(
-    () => [form.logoMediaId, form.logoDarkMediaId],
-    (ids) => {
-        const unknown = ids.some(
-            (id) => id !== null && !props.media.some((item) => item.id === id),
-        );
-
-        if (unknown) {
-            router.reload({ only: ['media'] });
-        }
-    },
-);
-
-const lightUrl = computed(() => urlOf(form.logoMediaId));
-const darkUrl = computed(() => urlOf(form.logoDarkMediaId) ?? lightUrl.value);
 
 function switchBrand(event: Event): void {
     const brand = (event.target as HTMLSelectElement).value;
@@ -104,32 +72,6 @@ function submit(): void {
 
     submission.put(updateSponsor(props.sponsor.id).url, {
         preserveScroll: true,
-    });
-}
-
-const deleteError = ref<string | null>(null);
-
-const ask = useConfirm();
-
-async function destroy(): Promise<void> {
-    if (
-        props.sponsor === null ||
-        !(await ask({
-            title: trans('Delete this sponsor? This cannot be undone.'),
-            confirmLabel: trans('Delete'),
-            destructive: true,
-        }))
-    ) {
-        return;
-    }
-
-    deleteError.value = null;
-
-    router.delete(destroySponsor(props.sponsor.id).url, {
-        preserveScroll: true,
-        onError: (errors) => {
-            deleteError.value = errors.sponsor ?? null;
-        },
     });
 }
 </script>
@@ -277,138 +219,18 @@ async function destroy(): Promise<void> {
             </div>
 
             <div class="flex flex-col gap-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>{{ $t('Logo') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="grid gap-4">
-                        <p
-                            id="sponsor-logo-hint"
-                            class="text-xs text-text-muted"
-                        >
-                            {{
-                                $t(
-                                    'A landscape picture from this brand’s media library. Without a dark logo the light one is used in both themes.',
-                                )
-                            }}
-                        </p>
-                        <MediaPicker
-                            v-model="form.logoMediaId"
-                            :label="$t('Logo (light mode)')"
-                            :media="props.media"
-                            :brand-id="props.brand.id"
-                            :can-upload="canManageMedia"
-                            described-by="sponsor-logo-hint"
-                        />
-                        <InputError :message="form.errors.logoMediaId" />
-                        <MediaPicker
-                            v-model="form.logoDarkMediaId"
-                            :label="$t('Logo (dark mode)')"
-                            :media="props.media"
-                            :brand-id="props.brand.id"
-                            :can-upload="canManageMedia"
-                            described-by="sponsor-logo-hint"
-                        />
-                        <InputError :message="form.errors.logoDarkMediaId" />
+                <SponsorLogoCard
+                    v-model:logo-media-id="form.logoMediaId"
+                    v-model:logo-dark-media-id="form.logoDarkMediaId"
+                    :media="props.media"
+                    :brand-id="props.brand.id"
+                    :errors="form.errors"
+                />
 
-                        <div class="grid gap-2">
-                            <span class="text-sm font-medium text-text">
-                                {{ $t('Preview') }}
-                            </span>
-                            <p
-                                v-if="lightUrl === null"
-                                class="text-xs text-text-muted"
-                            >
-                                {{ $t('Pick a logo to see it here.') }}
-                            </p>
-                            <div v-else class="grid gap-2">
-                                <span class="text-xs text-text-muted">
-                                    {{ $t('On a light background') }}
-                                </span>
-                                <div class="dark">
-                                    <div
-                                        class="flex h-24 items-center justify-center rounded-md border border-border bg-surface-inverted p-4"
-                                    >
-                                        <img
-                                            :src="lightUrl"
-                                            alt=""
-                                            class="h-12 w-auto max-w-full object-contain"
-                                        />
-                                    </div>
-                                </div>
-                                <span class="text-xs text-text-muted">
-                                    {{ $t('On a dark background') }}
-                                </span>
-                                <div class="dark">
-                                    <div
-                                        class="flex h-24 items-center justify-center rounded-md border border-border bg-surface p-4"
-                                    >
-                                        <img
-                                            :src="darkUrl ?? lightUrl"
-                                            alt=""
-                                            class="h-12 w-auto max-w-full object-contain"
-                                        />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card v-if="props.sponsor !== null">
-                    <CardHeader>
-                        <CardTitle>{{ $t('Delete') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="grid gap-3">
-                        <p class="text-sm text-text-muted">
-                            {{
-                                transChoice(
-                                    '{1} Chosen for :count event|[0,*] Chosen for :count events',
-                                    props.sponsor.eventCount,
-                                )
-                            }}
-                        </p>
-                        <p class="text-sm text-text-muted">
-                            {{
-                                transChoice(
-                                    '{1} Chosen for :count competition|[0,*] Chosen for :count competitions',
-                                    props.sponsor.competitionCount,
-                                )
-                            }}
-                        </p>
-                        <p
-                            v-for="usage in props.sponsor.usages"
-                            :key="usage.label"
-                            class="text-sm text-text-muted"
-                        >
-                            {{ transChoice(usage.label, usage.count) }}
-                        </p>
-                        <p class="text-sm text-text-muted">
-                            {{
-                                transChoice(
-                                    '{1} Used on :count page|[0,*] Used on :count pages',
-                                    props.sponsor.pageCount,
-                                )
-                            }}
-                        </p>
-                        <p class="text-xs text-text-muted">
-                            {{
-                                $t(
-                                    'A sponsor that an event, a competition, a prize or a page block still uses cannot be deleted — deactivate it instead.',
-                                )
-                            }}
-                        </p>
-                        <Button
-                            type="button"
-                            variant="destructive"
-                            @click="destroy"
-                        >
-                            <Trash2 class="size-4" />
-                            {{ $t('Delete') }}
-                        </Button>
-                        <InputError :message="deleteError ?? undefined" />
-                    </CardContent>
-                </Card>
+                <SponsorDeleteCard
+                    v-if="props.sponsor !== null"
+                    :sponsor="props.sponsor"
+                />
             </div>
         </form>
     </div>

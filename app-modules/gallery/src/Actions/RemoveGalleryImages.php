@@ -8,12 +8,15 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Gallery\Enums\Permission;
+use Konventix\Gallery\Events\GalleryActionRecorded;
 use Konventix\Gallery\Jobs\DeleteGalleryMedia;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Interactions\SubjectPurger;
 use Konventix\Platform\Media\ProtectedMedia;
 
@@ -27,8 +30,13 @@ use Konventix\Platform\Media\ProtectedMedia;
  * and media rows follow in queued slices (`DeleteGalleryMedia`) after
  * commit, with the ids captured up front: however many images go, the
  * request does no storage work and cannot time out half-way through it.
+ *
+ * `DryRunSafe` because of exactly that: no file is touched inside the
+ * transaction, and the delete jobs are queued after commit, so a dry run (a
+ * rolled-back transaction, queue faked by `DryRunContext`) leaves rows, media
+ * and files as they were (#685).
  */
-final class RemoveGalleryImages implements AuthorizesRows, AuthorizingAction
+final class RemoveGalleryImages implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -57,11 +65,13 @@ final class RemoveGalleryImages implements AuthorizesRows, AuthorizingAction
 
         $mediaIds = array_values($images->pluck('media_item_id')->map(static fn (mixed $id): string => (string) $id)->all());
 
-        DB::transaction(function () use ($images, $mediaIds): void {
+        DB::transaction(function () use ($images, $mediaIds, $gallery): void {
             $this->purger->purge('gallery', 'image', array_values($images->modelKeys()));
             GalleryImage::withoutBrandScope()->whereKey($images->modelKeys())->delete();
             $this->media->restrict($mediaIds);
             DeleteGalleryMedia::queueFor($mediaIds);
+
+            AfterCommit::dispatch(new GalleryActionRecorded('gallery.images-removed', $gallery->id, $gallery->brand_id, ['images' => count($mediaIds)]));
         });
 
         return $images->count();

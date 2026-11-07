@@ -46,6 +46,8 @@ Route::prefix('/events/{event}/shoutbox')
 // block names the brand it was made on. `{brand}` and `{user}` are ULIDs;
 // capability and scope are the dispatcher's (ADR-0015).
 Route::get('/community/profiles', [HiddenProfilesController::class, 'index'])->name('admin.community.profiles.index');
+Route::post('/community/profiles/{brand}', [HiddenProfilesController::class, 'store'])
+    ->whereUlid('brand')->name('admin.community.profiles.block');
 Route::delete('/community/profiles/{brand}/{user}/hidden', [HiddenProfilesController::class, 'destroy'])
     ->whereUlid(['brand', 'user'])->name('admin.community.profiles.unhide');
 

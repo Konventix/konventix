@@ -10,11 +10,13 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Actions\Concerns\GuardsProductVariantReferences;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\Product;
 use Konventix\Commerce\Models\ProductVariant;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Media\MediaLibrary;
 
 /**
@@ -23,7 +25,7 @@ use Konventix\Platform\Media\MediaLibrary;
  * (ADR-0035). Variant rows themselves cascade off the FK — nothing else
  * references one directly.
  */
-final class DeleteProduct implements AuthorizesRows, AuthorizingAction
+final class DeleteProduct implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsProductVariantReferences;
@@ -60,6 +62,7 @@ final class DeleteProduct implements AuthorizesRows, AuthorizingAction
             }
 
             $product->delete();
+            CommerceActionRecorded::dispatch('commerce.product.deleted', (string) $product->getKey(), (string) $product->brand_id);
         });
     }
 }

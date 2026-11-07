@@ -11,14 +11,8 @@ import {
 } from '@lucide/vue';
 import type { Component } from 'vue';
 
-type Card = {
-    title: string;
-    body: string;
-    icon: string | null;
-};
-
 defineProps<{
-    cards: Card[];
+    cards: Konventix.Platform.Data.Blocks.CardItemData[];
 }>();
 
 /**

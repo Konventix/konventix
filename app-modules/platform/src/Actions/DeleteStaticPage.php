@@ -8,10 +8,13 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\StaticPage;
 
@@ -19,7 +22,7 @@ use Konventix\Platform\Models\StaticPage;
  * Deletes a page and releases every media usage it held (ADR-0035) — nothing
  * else references a static page's blocks, so nothing else needs telling.
  */
-final class DeleteStaticPage implements AuthorizesRows, AuthorizingAction
+final class DeleteStaticPage implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
     use ValidatesBlockComposition;
@@ -47,6 +50,8 @@ final class DeleteStaticPage implements AuthorizesRows, AuthorizingAction
             }
 
             $page->delete();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.page-deleted', (string) $page->getKey(), (string) $page->brand_id, ['slug' => $page->slug]));
         });
     }
 }

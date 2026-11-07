@@ -23,6 +23,22 @@ final class ConsoleOidcRoleOptionData extends Data
     ) {}
 
     /**
+     * @param  iterable<Role>  $roles
+     * @param  array<string, string>  $brandNames  brand id => name
+     * @return list<array<string, mixed>>
+     */
+    public static function ofRoles(iterable $roles, string $operatorId, array $brandNames): array
+    {
+        $rows = [];
+
+        foreach ($roles as $role) {
+            $rows[] = self::ofRole($role, $operatorId, $brandNames)->toArray();
+        }
+
+        return $rows;
+    }
+
+    /**
      * @param  array<string, string>  $brandNames  brand id => name
      */
     public static function ofRole(Role $role, string $operatorId, array $brandNames): self

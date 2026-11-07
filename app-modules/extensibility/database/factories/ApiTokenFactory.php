@@ -21,6 +21,7 @@ class ApiTokenFactory extends Factory
             'name' => 'token-'.$this->faker->unique()->word(),
             'issued_by_user_id' => fn () => (string) Str::ulid(),
             'expires_at' => now()->addDays(30),
+            'money_limit_cents' => 0,
         ];
     }
 

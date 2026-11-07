@@ -18,12 +18,10 @@ import { store } from '@/routes/data-requests/public';
  * The submitted-state message is identical for every address on purpose
  * (ADR-0050 §5): this page must never reveal whether an address is known.
  */
-type Props = {
+const props = defineProps<{
     status?: string;
-    opened?: { deadline: string } | null;
-};
-
-const props = defineProps<Props>();
+    opened?: Konventix.Compliance.Data.PublicRequestOpenedData | null;
+}>();
 
 /**
  * The statutory deadline is a *day* — `deadline_at->toDateString()` — and

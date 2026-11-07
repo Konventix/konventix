@@ -1,34 +1,25 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
-import { trans } from 'laravel-vue-i18n';
 import { computed, reactive, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useConfirm } from '@/composables/useConfirm';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import {
     index as chainsIndex,
     update as updateChain,
 } from '@/routes/admin/notifications/chains';
 import { index as onCallIndex } from '@/routes/admin/notifications/on-call';
-import ChainStageCard from '../../../../components/notices/ChainStageCard.vue';
+import ChainStagesEditor from '../../../../components/admin/notifications/ChainStagesEditor.vue';
+import DefaultChainCard from '../../../../components/admin/notifications/DefaultChainCard.vue';
 import type { MemberInfo } from '../../../../components/notices/ChainStageCard.vue';
 import {
     addStage,
-    addTarget,
     dropGroup,
     groupUsage,
-    moveStage,
-    normaliseStages,
-    rememberMember,
-    memberError,
-    stageError,
-    removeTarget,
-    toggleBrand,
     toPayload,
 } from '../../../../components/notices/chainStages';
 import type { StageDraft } from '../../../../components/notices/chainStages';
@@ -43,7 +34,7 @@ import NoticeGroupsCard from '../../../../components/notices/NoticeGroupsCard.vu
  * of the stages. While a type has no chain, its default chain applies and is
  * shown in words.
  */
-type Props = {
+const props = defineProps<{
     types: Konventix.Messaging.Data.NoticeTypeOptionData[];
     type: string | null;
     delivery: Konventix.Messaging.Notices.NoticeDelivery | null;
@@ -61,10 +52,7 @@ type Props = {
         secondDefault: number;
         laterDefault: number;
     };
-};
-
-const props = defineProps<Props>();
-const ask = useConfirm();
+}>();
 
 const info = reactive<Record<string, MemberInfo>>({});
 
@@ -92,8 +80,6 @@ const form = useForm<{ delivery: string; stages: StageDraft[] }>({
     })),
 });
 
-const brandIds = computed(() => props.brands.map((brand) => brand.id));
-
 /** Another type is another page: the guard asks before a dirty draft is left. */
 function pickType(event: Event): void {
     const key = (event.target as HTMLSelectElement).value;
@@ -115,17 +101,6 @@ function cloneStages(stages: readonly StageDraft[]): StageDraft[] {
 }
 
 useUnsavedChanges(() => form.isDirty);
-
-function addMember(
-    index: number,
-    hit: { id: string; name: string; email: string; lacksAccess?: string[] },
-): void {
-    Object.assign(info, rememberMember(info, hit));
-
-    if (!form.stages[index].userIds.includes(hit.id)) {
-        form.stages[index].userIds.push(hit.id);
-    }
-}
 
 const usage = computed<Record<string, number>>(() =>
     Object.fromEntries(
@@ -156,20 +131,6 @@ watch(
         }
     },
 );
-
-async function removeStage(index: number): Promise<void> {
-    const confirmed = await ask({
-        title: trans('Remove stage :n?', { n: String(index + 1) }),
-        confirmLabel: trans('Remove'),
-        destructive: true,
-    });
-
-    if (confirmed) {
-        form.stages = normaliseStages(
-            form.stages.filter((_, position) => position !== index),
-        );
-    }
-}
 
 function submit(): void {
     if (props.type === null) {
@@ -262,138 +223,19 @@ function submit(): void {
                     <InputError :message="form.errors.delivery" />
                 </div>
 
-                <Card v-if="form.stages.length === 0">
-                    <CardHeader>
-                        <CardTitle>{{ $t('Default chain') }}</CardTitle>
-                    </CardHeader>
-                    <CardContent class="flex flex-col gap-2 text-sm">
-                        <p v-if="props.defaultStages.length === 0">
-                            {{
-                                $t(
-                                    'This notice type has no default chain: without stages it reaches nobody.',
-                                )
-                            }}
-                        </p>
-                        <p
-                            v-for="stage in props.defaultStages"
-                            :key="stage.position"
-                        >
-                            <span class="font-medium">{{
-                                $t('Stage :n', { n: String(stage.position) })
-                            }}</span>
-                            ·
-                            {{
-                                stage.delayMinutes === 0
-                                    ? $t('at once')
-                                    : $t('after :minutes minutes', {
-                                          minutes: String(stage.delayMinutes),
-                                      })
-                            }}
-                            <template v-if="stage.pauseAtNight">
-                                · {{ $t('nights not counted') }}
-                            </template>
-                            · {{ stage.targets.join(', ') }}
-                            <template v-if="stage.brandOnly">
-                                ·
-                                {{ $t('only for notices of a brand') }}
-                            </template>
-                        </p>
-                    </CardContent>
-                </Card>
+                <DefaultChainCard
+                    v-if="form.stages.length === 0"
+                    :default-stages="props.defaultStages"
+                />
 
-                <ChainStageCard
-                    v-for="(stage, index) in form.stages"
-                    :key="stage.key"
-                    :stage="stage"
-                    :index="index"
-                    :count="form.stages.length"
+                <ChainStagesEditor
+                    :form="form"
                     :info="info"
-                    :first-min="limits.firstMinDelay"
-                    :min="limits.minDelay"
-                    :max="limits.maxDelay"
-                    :delay-error="
-                        stageError(form.errors, index, 'delayMinutes')
-                    "
-                    :members-error="memberError(form.errors, index)"
                     :groups="groups"
                     :roles="roles"
                     :brands="brands"
-                    :type="props.type ?? ''"
-                    :groups-error="stageError(form.errors, index, 'groupIds')"
-                    :roles-error="stageError(form.errors, index, 'roleKeys')"
-                    :brands-error="stageError(form.errors, index, 'brandIds')"
-                    :targets-error="stageError(form.errors, index, 'targets')"
-                    @move="
-                        (direction) =>
-                            (form.stages = normaliseStages(
-                                moveStage(form.stages, index, direction),
-                            ))
-                    "
-                    @remove="removeStage(index)"
-                    @remove-member="
-                        (userId) =>
-                            (form.stages = removeTarget(
-                                form.stages,
-                                index,
-                                'userIds',
-                                userId,
-                            ))
-                    "
-                    @add-group="
-                        (id) =>
-                            (form.stages = addTarget(
-                                form.stages,
-                                index,
-                                'groupIds',
-                                id,
-                            ))
-                    "
-                    @remove-group="
-                        (id) =>
-                            (form.stages = removeTarget(
-                                form.stages,
-                                index,
-                                'groupIds',
-                                id,
-                            ))
-                    "
-                    @add-role="
-                        (key) =>
-                            (form.stages = addTarget(
-                                form.stages,
-                                index,
-                                'roleKeys',
-                                key,
-                            ))
-                    "
-                    @remove-role="
-                        (key) =>
-                            (form.stages = removeTarget(
-                                form.stages,
-                                index,
-                                'roleKeys',
-                                key,
-                            ))
-                    "
-                    @toggle-brand="
-                        (brandId) =>
-                            (form.stages = toggleBrand(
-                                form.stages,
-                                index,
-                                brandId,
-                                brandIds,
-                            ))
-                    "
-                    @add-member="(hit) => addMember(index, hit)"
-                    @update:delay-minutes="
-                        (value) => (form.stages[index].delayMinutes = value)
-                    "
-                    @update:pause-at-night="
-                        (value) => (form.stages[index].pauseAtNight = value)
-                    "
-                    @update:includes-on-call="
-                        (value) => (form.stages[index].includesOnCall = value)
-                    "
+                    :limits="limits"
+                    :type="props.type"
                 />
 
                 <p v-if="form.errors.stages" class="text-sm text-destructive">

@@ -8,11 +8,14 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Gallery\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Gallery\Enums\Permission;
+use Konventix\Gallery\Events\GalleryActionRecorded;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * A gallery goes with every image (failed ones included), its files and
@@ -20,7 +23,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * stays behind emptied — and the files follow in queued slices after
  * commit (`RemoveGalleryImages`).
  */
-final class DeleteGallery implements AuthorizesRows, AuthorizingAction
+final class DeleteGallery implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -43,6 +46,8 @@ final class DeleteGallery implements AuthorizesRows, AuthorizingAction
         DB::transaction(function () use ($gallery, $ids): void {
             $this->remove->handle($gallery, array_values($ids));
             $gallery->delete();
+
+            AfterCommit::dispatch(new GalleryActionRecorded('gallery.gallery-deleted', $gallery->id, $gallery->brand_id, ['images' => count($ids)]));
         });
     }
 }

@@ -11,6 +11,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Events\BrandThemeChoicesReset;
 use Konventix\Platform\Models\Brand;
@@ -26,7 +27,7 @@ use Konventix\Platform\Models\UserThemeChoice;
  *
  * Capability: platform.manage-brand-theme (checked by the dispatcher).
  */
-final class ResetBrandThemeChoices implements AuthorizesRows, AuthorizingAction
+final class ResetBrandThemeChoices implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 

@@ -56,6 +56,7 @@ use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\DashboardSelection;
 use Konventix\Platform\Dashboard\EventTimeline;
 use Konventix\Platform\Dashboard\NoEventTimeline;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Environment\DeploymentEnvironment;
@@ -115,6 +116,8 @@ use Konventix\Platform\Modules\BrandFeatures;
 use Konventix\Platform\Modules\ModuleGate;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Modules\RequestBrandLookup;
+use Konventix\Platform\Money\MoneyLimit;
+use Konventix\Platform\Money\RefusesTokenMoney;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
@@ -435,7 +438,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(ExternalReferences::class);
 
         $this->app->scoped(ActorContext::class);
+        $this->app->scoped(DryRunContext::class);
         $this->app->scoped(ActingClient::class);
+
+        // #743: closed unless Extensibility provides the real per-token limit (`bindIf` so either load order works).
+        $this->app->bindIf(MoneyLimit::class, RefusesTokenMoney::class);
 
         // 0.24.0 §4a: per-brand request data in the cache store. Stateless;
         // scoped all the same, so nothing it ever holds can outlive a request.
@@ -772,14 +779,75 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $tools->register(
             new McpToolSpec('list_brands', 'platform', 'api.v1.brands.index', 'List brands', 'Lists the brands you may work in, with their slug, name and domains', capabilities: []),
             new McpToolSpec('get_brand', 'platform', 'api.v1.brands.show', 'Show a brand'),
+            new McpToolSpec('create_brand', 'platform', 'api.v1.brands.store', 'Create a brand', 'Operator-only. hosts: the first is the primary; a host answers for exactly one brand, console, API or MCP.'),
+            new McpToolSpec('update_brand', 'platform', 'api.v1.brands.update', 'Replace a brand\'s identity and hosts', 'Operator-only. Replaces the whole form: send every field, hosts included. A host left out stops answering for the brand, so visitors on it get nothing.', true, true),
+            new McpToolSpec('get_brand_modules', 'platform', 'api.v1.brands.modules.show', 'Show which modules and features a brand has on'),
+            new McpToolSpec('set_brand_modules', 'platform', 'api.v1.brands.modules.update', 'Switch modules on or off for a brand', 'Operator-only. Switching a module off hides its pages, navigation and UI for that brand at once; the data stays. Only the named modules change. A shop goes offline when its commerce or registration module is switched off.', true, true),
+            new McpToolSpec('set_brand_features', 'platform', 'api.v1.brands.features.update', 'Switch brand features on or off', 'Operator-only. Only the named features change; switching one off hides what it adds for that brand.', true, true),
             new McpToolSpec('get_operator', 'platform', 'api.v1.operator', 'Show the operator'),
             new McpToolSpec('run_backfill', 'platform', 'api.v1.brands.backfills', 'Run a named backfill', null, true, true),
             new McpToolSpec('set_footer_links', 'platform', 'api.v1.brands.footer-links', 'Set the footer links of a brand', null, true, true),
             new McpToolSpec('list_media', 'platform', 'api.v1.brands.media', 'List a brand\'s media library', 'Files of the brand\'s library to pick by id, e.g. a sponsor logo (landscape: true). Uploading is done in the console.'),
             new McpToolSpec('get_import_summary', 'platform', 'api.v1.imports.summary', 'Summarise imported data'),
-            new McpToolSpec('sync_roles', 'platform', 'api.v1.brands.roles.sync', 'Synchronise the roles of a brand', null, true, true),
+            new McpToolSpec('list_static_pages', 'platform', 'api.v1.brands.static-pages.index', 'List the pages of a brand'),
+            new McpToolSpec('get_static_page', 'platform', 'api.v1.brands.static-pages.show', 'Show a page with its blocks'),
+            new McpToolSpec('delete_static_page', 'platform', 'api.v1.brands.static-pages.destroy', 'Delete a page', 'The page disappears for visitors at once.', true, true),
+            new McpToolSpec('delete_media', 'platform', 'api.v1.brands.media.destroy', 'Delete a file of a brand\'s media library', 'Refused while a page, brand mark or other record still uses the file.', true, true),
+            new McpToolSpec('get_brand_menu', 'platform', 'api.v1.brands.menu.show', 'Show a brand\'s menu'),
+            new McpToolSpec('set_brand_menu', 'platform', 'api.v1.brands.menu.update', 'Replace a brand\'s whole menu', 'Replaces the whole menu as sent: read it first and send every entry. Children name their parent by key.', true, true),
+            new McpToolSpec('get_brand_footer', 'platform', 'api.v1.brands.footer.show', 'Show a brand\'s own footer'),
+            new McpToolSpec('set_footer_columns', 'platform', 'api.v1.brands.footer-columns', 'Replace the footer columns of a brand', 'Replaces all columns as sent (at most 4).', true, true),
+            new McpToolSpec('get_brand_theme', 'platform', 'api.v1.brands.theme.show', 'Show a brand\'s theme and theme settings'),
+            new McpToolSpec('export_brand_theme', 'platform', 'api.v1.brands.theme.export', 'Export a brand\'s theme with every token at its effective value'),
+            new McpToolSpec('set_brand_theme', 'platform', 'api.v1.brands.theme.update', 'Replace a brand\'s theme', 'Replaces the whole document as sent: tokens, darkTokens, shape, fonts. Colours must pass the contrast check or it is refused.', true, true),
+            new McpToolSpec('set_brand_theme_settings', 'platform', 'api.v1.brands.theme.settings', 'Set which catalogue themes a brand offers and its default', null, true, true),
+            new McpToolSpec('reset_brand_theme_choices', 'platform', 'api.v1.brands.theme.reset-choices', 'Reset every visitor\'s own theme choice on a brand', 'Everybody follows the brand default again.', true, true),
+            new McpToolSpec('list_theme_catalogue', 'platform', 'api.v1.theme-catalogue.index', 'List the catalogue themes'),
+            new McpToolSpec('create_catalogue_theme', 'platform', 'api.v1.theme-catalogue.store', 'Create a catalogue theme', 'Operator-only. Same document as a brand theme, plus a name.'),
+            new McpToolSpec('update_catalogue_theme', 'platform', 'api.v1.theme-catalogue.update', 'Replace a catalogue theme', 'Operator-only. Replaces the whole document as sent; brands offering it change at once.', true, true),
+            new McpToolSpec('duplicate_catalogue_theme', 'platform', 'api.v1.theme-catalogue.duplicate', 'Copy a catalogue theme'),
+            new McpToolSpec('delete_catalogue_theme', 'platform', 'api.v1.theme-catalogue.destroy', 'Delete a catalogue theme', 'Refused while a brand offers it or defaults to it.', true, true),
+            new McpToolSpec('export_catalogue_theme', 'platform', 'api.v1.theme-catalogue.export', 'Export a catalogue theme with every token at its effective value'),
+            new McpToolSpec('list_theme_fonts', 'platform', 'api.v1.theme-fonts.index', 'List the fonts themes can name'),
+            new McpToolSpec('update_theme_font', 'platform', 'api.v1.theme-fonts.update', 'Replace a font\'s name, family, weights and styles', 'Operator-only. The family cannot change while a theme uses it.', true, true),
+            new McpToolSpec('delete_theme_font', 'platform', 'api.v1.theme-fonts.destroy', 'Delete a font', 'Refused while a theme uses its family.', true, true),
             new McpToolSpec('set_static_page', 'platform', 'api.v1.brands.static-pages', 'Set a static page of a brand', null, true, true),
         );
+
+        // Roles and rights are API-only (operator's decision, #741): a model that can hand out capabilities is a
+        // different risk from one that reads. The Actions refuse what the caller does not hold, and audit.
+        foreach ([
+            'api.v1.roles.index' => 'Roles and rights are API-only.',
+            'api.v1.roles.show' => 'Roles and rights are API-only.',
+            'api.v1.roles.candidates' => 'Roles and rights are API-only.',
+            'api.v1.roles.store' => 'Creating a role is a grant of rights: API-only (operator\'s decision, #741).',
+            'api.v1.roles.update' => 'Changing what a role grants is a grant of rights: API-only (operator\'s decision, #741).',
+            'api.v1.roles.assign' => 'Giving a role to a person is a grant of rights: API-only (operator\'s decision, #741).',
+            'api.v1.operator.settings.show' => 'The operator\'s legal seller and contact: API-only (operator\'s decision, #741).',
+            'api.v1.operator.settings.update' => 'The operator\'s legal seller prints on invoices: API-only (operator\'s decision, #741).',
+            'api.v1.brands.storage-settings.show' => 'Storage settings carry credentials: API-only (operator\'s decision, #741).',
+            'api.v1.brands.storage-settings.update' => 'Storage settings carry credentials and an endpoint: API-only (operator\'s decision, #741).',
+            'api.v1.brands.moderation.index' => 'Comment moderation is API-only (scout decision, #741): the words are personal data.',
+            'api.v1.brands.moderation.approve' => 'Comment moderation is API-only (scout decision, #741).',
+            'api.v1.brands.moderation.hide' => 'Comment moderation is API-only (scout decision, #741).',
+            'api.v1.brands.moderation.remove' => 'Comment moderation is API-only (scout decision, #741).',
+            'api.v1.brands.moderation.resolve' => 'Closing reports can remove another module\'s subject or reset a person\'s profile: moderation is API-only (operator\'s decision, #741).',
+            'api.v1.brands.roles.sync' => 'Syncing roles rewrites the default roles of every brand: role writes are API-only (D-V1-09).',
+            'api.v1.roles.revoke' => 'Taking a role from a person changes rights: API-only (operator\'s decision, #741).',
+        ] as $route => $reason) {
+            $tools->exempt($route, $reason);
+        }
+
+        // Files that become themes or fonts are binary parts, which a tool call does not carry (operator's decision, #736, #741).
+        foreach ([
+            'api.v1.brands.theme.import' => 'A theme file is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); set the theme with set_brand_theme instead.',
+            'api.v1.theme-catalogue.import' => 'A theme file is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); create the theme with create_catalogue_theme instead.',
+            'api.v1.theme-fonts.store' => 'A font is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); API-only.',
+        ] as $route => $reason) {
+            $tools->exempt($route, $reason);
+        }
+
+        $tools->exempt('api.v1.brands.media.store', 'A file upload is a binary multipart part, which a tool call does not carry (operator\'s decision, #736); the sponsor logo journey is API-only.');
     }
 
     protected function registerNavigation(): void

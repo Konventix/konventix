@@ -899,6 +899,7 @@ independent review of #661 and is open to revision.
 | D-V1-01 | State-change paths in `/v1` | **The colon form, `shifts/{shift}:publish`,** in every module. Commerce's `coupons/{coupon}/disable` stays, because it has been released since 0.23.0. | #659, #662 |
 | D-V1-02 | Who may list disciplines through the API | **`manage-competitions` may read them too,** so that role can create a competition on its own. Writes and the console pages keep `manage-disciplines`. | #666 |
 | D-V1-03 | Which modules join `/v1` and MCP, and how far | **Agenda, Content, Sponsoring, Competition's planning, Messaging read-only.** Publishing content mails nobody unless the call says `notify: true`. Logos are uploaded in the console, the API picks from a media list. Messaging never returns mail text. Competition's tournament desk stays out. Newsletter is dropped, its module is empty. Access follows roles only. | #662 to #667 |
+| D-V1-03a | Amendment to D-V1-03: logos through the API | **Logos can be uploaded through the token API** (`POST /v1/brands/{brand}/media`, multipart, over the console's `UploadMediaItem` and one shared rule set, 10 MB, no SVG; own rate limit; audited; no dry run). It is API-only, with no MCP tool. Gallery images (30 MB) stay out: the API host's ingress caps bodies at 12 MB. | #736 |
 | D-V1-04 | Sponsor Manager and media | **The default role gets `platform.view-media`,** so it can pick a logo through MCP. `DefaultRole::of()` now accepts `platform.*`, and ADR-0045 says so. | #664 |
 | D-EVL-05 | Auditing state changes | **Every event state change writes an audit entry naming who did it.** A replay that rebuilds read models writes none. | #672 |
 
@@ -929,6 +930,48 @@ found no shared search, only each module's own `ilike` queries. Nothing is built
 | D-CMP-58 | Editing a later stage | **Allowed until the stage has started:** drawn, closed, or any match, score entry, standing or call to play. The first stage stays under the competition's own form. "How many advance" may change after the stage before has finished, as long as the next stage isn't drawn. | #681, the last part a default |
 | D-REG-35 | Who "Who's coming" counts and names | **Live tickets of confirmed registrations: each person once, each unassigned ticket once. Named only if the holder holds a ticket and opted in themselves.** A buyer without a ticket isn't named; crew tickets don't count. Amends ADR-0064. | #682 |
 | D-MCP-08 | MCP on production | **Not for now.** Production stays without host, keys or switch; staging and dev keep it. The closed fleet MR !161 holds the certificate and route, if this changes. | #651 |
+
+## Round 29 — 0.42.0: closing the token API's gaps (2026-11-06, operator)
+
+Source: GitLab #689. The scope grew from "the last modules" to as much of the console as a token can safely reach, built in ordered slices (#731 to #746). D-V1-09's account lock and D-V1-11's merge are defaults taken in the run and are open to revision.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-V1-05 | How far 0.42.0 goes | **Close as many gaps as possible, in ordered slices, one release at the end, before the freeze on 2026-11-18.** Cut at the last green develop commit if not everything is green by 2026-11-14. | #689 |
+| D-V1-06 | What a token may change | **Seats and door planning, money, roles and rights, community moderation,** each with a capability, an audit entry and `dryRun`. | #689 |
+| D-V1-07 | Money | **A limit per token, default 0,** set only by a person in the console. Refunds never land before the limit. | #743, #744 |
+| D-V1-08 | Support replies | **Tokens and AI clients may reply to the reporter directly.** | #683 |
+| D-V1-09 | MCP is narrower than the API | **API only: money, roles, entries for a person, file uploads, moderation writes.** Account lock and unlock follow moderation, since profile blocking is the weaker action. | #689, #737, #742, default |
+| D-V1-10 | Sensitive settings, API only | **Email change with the verified mark; SSO role mappings, only roles the token holds itself; storage settings with a write-only secret.** A token changes the address of, locks or unlocks only an account whose every right it holds. | #741, #742, #747 |
+| D-V1-11 | Stays out | **The API and MCP switches, settlement bank details, pairing door devices and the check-in scan, reading secrets back, tokens minting tokens, the tournament desk, Messaging writes.** Account merge isn't built: it needs a person as the actor. | #689, #742, default |
+| D-V1-12 | Blocking a profile | **Direct blocking in the console and the API, with a required reason,** without a report behind it. | #737 |
+| D-V1-13 | Door planning on closed events | **Stays editable,** in the console and the API. | #684 |
+| D-V1-14 | The order import | **Stays open to tokens, protected:** operator-only right, imported accounts and registrations only, API only, every batch audited. | #744 |
+| D-V1-15 | Module switches on MCP | **Stay a tool,** marked destructive, like the console they warn and refuse nothing. | #741 |
+| D-V1-16 | Telling the old address | **A notice goes to the old address whenever someone else changes it, in 0.42.0,** with the new one masked. | #748 |
+| D-V1-17 | Cancelling an unpaid order by token | **Allowed, outside the money limit.** No money moves, though the cancellation voids the unpaid invoice. Audited. | #744 |
+| D-V1-18 | Event and FAQ in the token API | **In 0.42.0.** Conclude, cancel and archive are API only and need the event's name in the request, as the console makes a person type it. | #750 |
+| D-V1-19 | GameOps sessions and servers in the token API | **In 0.42.0, writes API only.** Passwords are write-only. Connections stay out. | #751 |
+
+## Round 30 — the whole-repo review of v0.41.0 (2026-11-06, operator)
+
+Source: the review of 2026-11-06, issues #690 to #725.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-RV-01 | Trust in Brand Admins | **Everyone with Brand Admin is trusted, no secret rotation for now.** | #691 |
+| D-RV-02 | Open registrations per person | **At most 5.** | #693 |
+| D-RV-03 | Addresses in the audit trail after an erasure | **Scrubbed.** Reverses Identity spec U10. | #701 |
+| D-RV-04 | The hard rules | **Fixed in the 0.42.0 run,** with a CI ratchet against new violations. | #721, #746 |
+| D-RV-05 | Develop pipelines | **Every one runs to the end,** so a stack of pushes can't hide a broken commit. | #731 |
+| D-RV-06 | Horizon | **Two pods for good,** on staging and production. | #716 |
+| D-RV-07 | Rollback rehearsal | **Not done.** The way back stays reverting the pin; the migrations are additive. | #717 |
+| D-RV-08 | Load test | **Before the next big sale, in 0.43.0.** | #714 |
+| D-RV-09 | Template overrides | **An interpreter instead of Blade, in 0.43.0.** | #745 |
+| D-RV-10 | A cart without an account | **A cart keeps needing an account** (ADR-0047, ADR-0080). | default kept |
+| D-RV-11 | Focus ring after a shortcut | **Stays, and goes on Esc.** | #726 |
+| D-RV-12 | Seat plans on ended events | **No names gate and no organiser switch.** Names follow the event's switch and the person's own setting; unpublish the plan to hide it. | !277 |
+| D-RV-13 | Long pages before SX31 | **All of them get split in this run,** the door, money and seat pages included. Those move only what is presentational. | #746 |
 
 ## Open
 

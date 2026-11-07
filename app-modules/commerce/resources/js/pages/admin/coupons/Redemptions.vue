@@ -18,7 +18,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useDataTable } from '@/composables/useDataTable';
-import type { DataTableFilters } from '@/composables/useDataTable';
+import type { DataTableFilters, Paginated } from '@/composables/useDataTable';
 import { formatMoney } from '@/lib/money';
 import {
     giveBack as giveBackRoute,
@@ -33,19 +33,9 @@ import { couponRedemptionStateLabel } from '../../../lib/labels';
  */
 type Row = Konventix.Commerce.Data.CouponRedemptionRowData;
 
-interface PaginatedRedemptions {
-    data: Row[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
     coupon: { id: string; name: string; brandName: string; status: string };
-    redemptions: PaginatedRedemptions;
+    redemptions: Paginated<Row>;
 }>();
 
 const { setPage } = useDataTable(

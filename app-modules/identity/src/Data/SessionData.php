@@ -38,6 +38,21 @@ final class SessionData extends Data
      * the meta hash `Sessions\IndexedRedisSessionHandler` writes, and both
      * storages hand the page the identical four facts.
      */
+    /**
+     * @param  iterable<SessionSummary>  $sessions
+     * @return list<self>
+     */
+    public static function ofSummaries(iterable $sessions, string $currentSessionId): array
+    {
+        $rows = [];
+
+        foreach ($sessions as $session) {
+            $rows[] = self::fromSummary($session, $currentSessionId);
+        }
+
+        return $rows;
+    }
+
     public static function fromSummary(SessionSummary $session, string $currentSessionId): self
     {
         return new self(

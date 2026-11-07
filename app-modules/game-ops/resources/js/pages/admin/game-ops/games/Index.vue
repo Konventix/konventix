@@ -9,6 +9,7 @@ import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -25,18 +26,8 @@ import GameCreateDialog from '../../../../components/admin/GameCreateDialog.vue'
  */
 type GameRow = Konventix.GameOps.Data.GameRowData;
 
-interface PaginatedGames {
-    data: GameRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    games: PaginatedGames;
+    games: Paginated<GameRow>;
     brands: { id: string; name: string }[];
     engines: string[];
     filters: DataTableFilters & { brand: string | null };

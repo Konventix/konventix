@@ -194,3 +194,9 @@ it('smoke-tests the horizon role from the built image', function (): void {
         ->and($ci)->toContain('horizon:status')
         ->and($ci)->toContain('horizon:terminate');
 });
+
+it('lets every develop pipeline finish, whatever is pushed after it (#731)', function (): void {
+    $ci = (string) file_get_contents(base_path('.gitlab-ci.yml'));
+
+    expect($ci)->toMatch('/- if: \$CI_COMMIT_BRANCH == "develop"\n\s+auto_cancel:\n\s+on_new_commit: none\n/');
+});

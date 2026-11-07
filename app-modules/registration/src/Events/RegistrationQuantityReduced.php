@@ -55,5 +55,6 @@ final readonly class RegistrationQuantityReduced
         public string $reasonCode,
         public ?string $reducedByUserId,
         public string $reducedAt,
+        public ?string $reducedByTokenId = null,
     ) {}
 }

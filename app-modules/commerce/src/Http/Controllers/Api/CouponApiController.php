@@ -9,17 +9,24 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Konventix\Commerce\Actions\AddSharedCouponCode;
+use Konventix\Commerce\Actions\ArchiveCoupon;
 use Konventix\Commerce\Actions\DisableCoupon;
+use Konventix\Commerce\Actions\DisableCouponCode;
+use Konventix\Commerce\Actions\EnableCoupon;
 use Konventix\Commerce\Actions\GenerateCouponCodes;
+use Konventix\Commerce\Actions\GiveCouponUseBack;
 use Konventix\Commerce\Actions\IssuePersonalCouponCodes;
 use Konventix\Commerce\Actions\SaveCoupon;
+use Konventix\Commerce\Data\CommerceCouponCodeData;
+use Konventix\Commerce\Data\CommerceCouponData;
+use Konventix\Commerce\Data\CommerceCouponRedemptionData;
+use Konventix\Commerce\Data\CommerceIssuedCodeData;
 use Konventix\Commerce\Data\SaveCouponData;
 use Konventix\Commerce\Enums\CouponStatus;
 use Konventix\Commerce\Models\Coupon;
-use Konventix\Commerce\Models\CouponAudience;
 use Konventix\Commerce\Models\CouponCode;
 use Konventix\Commerce\Models\CouponRedemption;
-use Konventix\Commerce\Models\CouponTarget;
+use Konventix\Commerce\Queries\CouponCodesQuery;
 use Konventix\Commerce\Queries\CouponQuery;
 use Konventix\Commerce\Queries\CouponRedemptionsQuery;
 use Konventix\Commerce\Queries\CouponsQuery;
@@ -44,26 +51,8 @@ use Konventix\Platform\Models\Brand;
  */
 final class CouponApiController
 {
-    public const array COUPON_SHAPE = [
-        'id' => 'string',
-        'name' => 'string',
-        'kind' => 'string',
-        'value' => 'string',
-        'combinable' => 'bool',
-        'startsAt' => '?string',
-        'endsAt' => '?string',
-        'minOrderGross' => '?string',
-        'maxUses' => '?int',
-        'maxUsesPerPerson' => '?int',
-        'maxUnitsPerOrder' => '?int',
-        'status' => 'string',
-        'uses' => 'int',
-        'targets' => [['kind' => 'string', 'targetId' => 'string']],
-        'audiences' => [['rule' => 'string', 'eventId' => 'string']],
-    ];
-
     #[Endpoint(summary: 'List the coupons of the brand', errors: ['validation_failed'], query: ['status' => 'string', 'event' => 'string'])]
-    #[Returns(list: true, shape: self::COUPON_SHAPE)]
+    #[Returns(list: true, data: CommerceCouponData::class)]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $filters = $request->validate([
@@ -80,35 +69,35 @@ final class CouponApiController
             ->orderBy('id')
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, fn (Coupon $coupon): array => self::map($coupon));
+        return ListEnvelope::from($page, fn (Coupon $coupon): array => CommerceCouponData::ofModel($coupon)->toArray());
     }
 
     #[Endpoint(summary: 'Create a coupon with its targets and audience', errors: ['validation_failed'], request: SaveCouponData::class)]
-    #[Returns(shape: self::COUPON_SHAPE, status: 201)]
+    #[Returns(data: CommerceCouponData::class, status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $coupon = $dispatcher->dispatch(SaveCoupon::class, $this->brand($request), null, SaveCouponData::validateAndCreate($request->all()));
 
-        return response()->json(['data' => self::map($this->find($request, $dispatcher, (string) $coupon->getKey()))], 201);
+        return response()->json(['data' => CommerceCouponData::ofModel($this->find($request, $dispatcher, (string) $coupon->getKey()))->toArray()], 201);
     }
 
     #[Endpoint(summary: 'Change a coupon, its targets and its audience', errors: ['validation_failed', 'not_found'], request: SaveCouponData::class)]
-    #[Returns(shape: self::COUPON_SHAPE)]
+    #[Returns(data: CommerceCouponData::class)]
     public function update(Request $request, string $coupon, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->find($request, $dispatcher, $coupon);
         $dispatcher->dispatch(SaveCoupon::class, $this->brand($request), $model, SaveCouponData::validateAndCreate($request->all()));
 
-        return response()->json(['data' => self::map($this->find($request, $dispatcher, $coupon))]);
+        return response()->json(['data' => CommerceCouponData::ofModel($this->find($request, $dispatcher, $coupon))->toArray()]);
     }
 
     #[Endpoint(summary: 'Switch a coupon off', errors: ['not_found'])]
-    #[Returns(shape: self::COUPON_SHAPE)]
+    #[Returns(data: CommerceCouponData::class)]
     public function disable(Request $request, string $coupon, ActionDispatcher $dispatcher): JsonResponse
     {
         $dispatcher->dispatch(DisableCoupon::class, $this->find($request, $dispatcher, $coupon));
 
-        return response()->json(['data' => self::map($this->find($request, $dispatcher, $coupon))]);
+        return response()->json(['data' => CommerceCouponData::ofModel($this->find($request, $dispatcher, $coupon))->toArray()]);
     }
 
     #[Endpoint(
@@ -146,21 +135,13 @@ final class CouponApiController
 
         return response()->json(['data' => [
             'mode' => $input['mode'],
-            'codes' => array_map(static fn (CouponCode $code): array => [
-                'id' => (string) $code->getKey(),
-                'code' => $code->code,
-                'maxUses' => $code->max_uses,
-            ], $codes),
+            'codes' => CommerceIssuedCodeData::ofCodes($codes),
             'queued' => $queued,
         ]], 201);
     }
 
     #[Endpoint(summary: 'List the redemptions of a coupon', errors: ['validation_failed', 'not_found'], query: ['state' => 'string'])]
-    #[Returns(list: true, shape: [
-        'id' => 'string', 'couponCodeId' => 'string', 'payerUserId' => 'string', 'state' => 'string',
-        'orderId' => '?string', 'registrationId' => '?string', 'discountNet' => 'string', 'discountGross' => 'string',
-        'currency' => 'string', 'reservedAt' => '?string', 'spentAt' => '?string', 'releasedAt' => '?string', 'releasedReason' => '?string',
-    ])]
+    #[Returns(list: true, data: CommerceCouponRedemptionData::class)]
     public function redemptions(Request $request, string $coupon, ActionDispatcher $dispatcher): JsonResponse
     {
         $model = $this->find($request, $dispatcher, $coupon);
@@ -170,21 +151,84 @@ final class CouponApiController
             ->when($state !== null, static fn (Builder $query): Builder => $query->where('state', $state))
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, static fn (CouponRedemption $redemption): array => [
-            'id' => (string) $redemption->getKey(),
-            'couponCodeId' => (string) $redemption->coupon_code_id,
-            'payerUserId' => (string) $redemption->payer_user_id,
-            'state' => $redemption->state->value,
-            'orderId' => $redemption->order_id,
-            'registrationId' => $redemption->registration_id,
-            'discountNet' => (string) $redemption->discount_net,
-            'discountGross' => (string) $redemption->discount_gross,
-            'currency' => $redemption->currency,
-            'reservedAt' => $redemption->created_at?->toIso8601String(),
-            'spentAt' => $redemption->spent_at?->toIso8601String(),
-            'releasedAt' => $redemption->released_at?->toIso8601String(),
-            'releasedReason' => $redemption->released_reason,
-        ]);
+        return ListEnvelope::from($page, static fn (CouponRedemption $redemption): array => CommerceCouponRedemptionData::ofModel($redemption)->toArray());
+    }
+
+    #[Endpoint(summary: 'One coupon with its targets and audience')]
+    #[Returns(data: CommerceCouponData::class)]
+    public function show(Request $request, string $coupon, ActionDispatcher $dispatcher): JsonResponse
+    {
+        return response()->json(['data' => CommerceCouponData::ofModel($this->find($request, $dispatcher, $coupon))->toArray()]);
+    }
+
+    /** `:enable` (D-V1-01): switches a coupon back on; an archived one stays archived and off. */
+    #[Endpoint(summary: 'Switch a coupon back on', errors: ['not_found'])]
+    #[Returns(data: CommerceCouponData::class)]
+    public function enable(Request $request, string $coupon, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $dispatcher->dispatch(EnableCoupon::class, $this->find($request, $dispatcher, $coupon));
+
+        return response()->json(['data' => CommerceCouponData::ofModel($this->find($request, $dispatcher, $coupon))->toArray()]);
+    }
+
+    /** `:archive`: takes the coupon out of the index and switches it off; its codes and uses stay for the books. */
+    #[Endpoint(summary: 'Archive a coupon', errors: ['not_found'])]
+    #[Returns(data: CommerceCouponData::class)]
+    public function archive(Request $request, string $coupon, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $dispatcher->dispatch(ArchiveCoupon::class, $this->find($request, $dispatcher, $coupon));
+
+        return response()->json(['data' => CommerceCouponData::ofModel($this->find($request, $dispatcher, $coupon))->toArray()]);
+    }
+
+    /** Personal codes name whose they are: a personal-data read. */
+    #[Endpoint(summary: 'List the codes of a coupon with their uses', errors: ['not_found'], query: ['limit' => 'int', 'cursor' => 'string'])]
+    #[Returns(list: true, data: CommerceCouponCodeData::class)]
+    public function codeIndex(Request $request, string $coupon, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $page = $dispatcher->query(CouponCodesQuery::class, $this->find($request, $dispatcher, $coupon))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
+
+        return ListEnvelope::from($page, static fn (CouponCode $code): array => CommerceCouponCodeData::ofModel($code)->toArray());
+    }
+
+    /** `:disable` on a code (the released coupon route keeps its slash): the coupon and its other codes stay usable. */
+    #[Endpoint(summary: 'Switch one code of a coupon off', errors: ['not_found'])]
+    #[Returns(data: CommerceCouponCodeData::class)]
+    public function disableCode(Request $request, string $coupon, string $code, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->find($request, $dispatcher, $coupon);
+        abort_unless(Str::isUlid($code), 404);
+
+        /** @var CouponCode $row */
+        $row = $dispatcher->query(CouponCodesQuery::class, $model)->whereKey($code)->firstOrFail();
+        $dispatcher->dispatch(DisableCouponCode::class, $row);
+
+        return response()->json(['data' => CommerceCouponCodeData::ofModel($dispatcher->query(CouponCodesQuery::class, $model)->whereKey($code)->firstOrFail())->toArray()]);
+    }
+
+    /**
+     * Returns a spent use, or a reserved use no order holds, so the person may
+     * use the code again; the row stays, released with the reason. Audited by
+     * the Action. No dry run and no MCP tool: it changes what a buyer may claim.
+     */
+    #[Endpoint(summary: 'Give a spent coupon use back, with a reason', errors: ['validation_failed', 'not_found'], requestShape: ['reason' => 'string'])]
+    #[Returns(data: CommerceCouponRedemptionData::class)]
+    public function giveBack(Request $request, string $coupon, string $redemption, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->find($request, $dispatcher, $coupon);
+        $validated = $request->validate(['reason' => ['required', 'string', 'max:255']]);
+        abort_unless(Str::isUlid($redemption), 404);
+
+        /** @var CouponRedemption $row */
+        $row = $dispatcher->query(CouponRedemptionsQuery::class, $model)->whereKey($redemption)->firstOrFail();
+
+        /** @var CouponRedemption $released */
+        $released = $dispatcher->dispatch(GiveCouponUseBack::class, $row, (string) $validated['reason']);
+
+        return response()->json(['data' => CommerceCouponRedemptionData::ofModel($released)->toArray()]);
     }
 
     private function brand(Request $request): Brand
@@ -203,38 +247,5 @@ final class CouponApiController
         abort_if($coupon === null, 404);
 
         return $coupon;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function map(Coupon $coupon): array
-    {
-        return [
-            'id' => (string) $coupon->getKey(),
-            'name' => $coupon->name,
-            'kind' => $coupon->kind->value,
-            'value' => (string) $coupon->value,
-            'combinable' => (bool) $coupon->combinable,
-            'startsAt' => $coupon->starts_at->toIso8601String(),
-            'endsAt' => $coupon->ends_at?->toIso8601String(),
-            'minOrderGross' => $coupon->min_order_gross === null ? null : (string) $coupon->min_order_gross,
-            'maxUses' => $coupon->max_uses,
-            'maxUsesPerPerson' => $coupon->max_uses_per_person,
-            'maxUnitsPerOrder' => $coupon->max_units_per_order,
-            'status' => match ($status = CouponStatus::of($coupon, now())) {
-                CouponStatus::SwitchedOff => 'disabled',
-                default => $status->value,
-            },
-            'uses' => (int) $coupon->getAttribute('uses_count'),
-            'targets' => $coupon->targets->map(static fn (CouponTarget $target): array => [
-                'kind' => $target->kind->value,
-                'targetId' => (string) $target->target_id,
-            ])->values()->all(),
-            'audiences' => $coupon->audiences->map(static fn (CouponAudience $audience): array => [
-                'rule' => $audience->rule->value,
-                'eventId' => (string) $audience->event_id,
-            ])->values()->all(),
-        ];
     }
 }

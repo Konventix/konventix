@@ -10,12 +10,15 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Events\AdmissionActionRecorded;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Creates or renames a door checkpoint from the console (entrance PWA design
@@ -40,7 +43,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * touches `hands_over_pickups` (ADR-0087 point 10): where a door stands and
  * what its devices are trusted with are two decisions.
  */
-final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction
+final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -97,6 +100,7 @@ final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction
                     'station_id' => $stationId,
                 ]);
                 $checkpoint->forceFill(['brand_id' => $brandId])->save();
+                $this->record('admission.checkpoint-saved', $checkpoint, ['created' => true]);
 
                 return $checkpoint;
             }
@@ -106,9 +110,22 @@ final class SaveCheckpoint implements AuthorizesRows, AuthorizingAction
                 'hands_over_pickups' => $handsOverPickups ?? $checkpoint->hands_over_pickups,
                 'station_id' => $stationId,
             ])->save();
+            $this->record('admission.checkpoint-saved', $checkpoint, ['created' => false]);
 
             return $checkpoint;
         });
+    }
+
+    /**
+     * @param  array<string, scalar|null>  $context
+     */
+    private function record(string $action, Checkpoint $checkpoint, array $context): void
+    {
+        AfterCommit::dispatch(new AdmissionActionRecorded($action, $checkpoint->id, $checkpoint->brand_id, [
+            'event_id' => $checkpoint->event_id,
+            'name' => $checkpoint->name,
+            ...$context,
+        ]));
     }
 
     /**

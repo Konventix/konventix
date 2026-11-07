@@ -10,7 +10,11 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Authorization\AfterCommit;
+use Konventix\Platform\DryRun\DryRunContext;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
+use Konventix\Platform\Models\Brand;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
 
@@ -60,7 +64,43 @@ final class BatchRunner
             }
         }
 
+        $this->audit($results);
+
         return $results;
+    }
+
+    /**
+     * One audit entry per batch (D-V1-14, #744), for every import kind: who
+     * (the ambient actor, a token when it is one), what kind, from which
+     * source, for which brand, and how many items were created, already
+     * existed or failed. Counts and names only, never an item (accounts and
+     * orders carry personal data). The kind is the import route's own name
+     * (`api.v1.imports.orders.store` records `orders`), so a new import is
+     * covered the day it uses the runner. A dry run records nothing: its
+     * rows roll back and nothing happened.
+     *
+     * @param  list<BatchItemResult>  $results
+     */
+    private function audit(array $results): void
+    {
+        if (app(DryRunContext::class)->active()) {
+            return;
+        }
+
+        $request = request();
+        $brand = $request->attributes->get('brand');
+        $brandId = $brand instanceof Brand ? (string) $brand->getKey() : null;
+        $route = (string) $request->route()?->getName();
+        $kind = $route === '' ? 'unknown' : (preg_replace(['/^api\.v1\.(imports\.)?/', '/\.store$/'], '', $route) ?? $route);
+        $count = fn (string $status): int => count(array_filter($results, fn (BatchItemResult $r): bool => $r->status === $status));
+
+        AfterCommit::dispatch(new PlatformActionRecorded('platform.import-batch', $brandId ?? $kind, $brandId, [
+            'kind' => $kind,
+            'source' => $request->query('source') === null ? null : mb_substr((string) $request->query('source'), 0, 100),
+            'created' => $count('created'),
+            'existing' => $count('existing'),
+            'failed' => $count('failed'),
+        ]));
     }
 
     /**

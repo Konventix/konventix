@@ -6,6 +6,8 @@ namespace Konventix\Platform\Storage;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Facades\Storage;
+use Konventix\Platform\DryRun\DryRunContext;
+use Konventix\Platform\DryRun\DryRunFilesystem;
 use Konventix\Platform\Models\BrandStorageSetting;
 use RuntimeException;
 
@@ -121,7 +123,10 @@ class DiskResolver
 
         // Built, not registered: a named disk would be cached in the
         // FilesystemManager singleton and survive into the next request.
-        return $this->memo[$diskName] = Storage::build($config);
+        $disk = Storage::build($config);
+
+        // A dry run reads a brand's bucket but never writes to it (#735).
+        return $this->memo[$diskName] = app(DryRunContext::class)->active() ? new DryRunFilesystem($disk) : $disk;
     }
 
     /**

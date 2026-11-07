@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Competition\Console;
 
 use Illuminate\Database\Eloquent\Collection;
+use Konventix\Competition\Data\EntrantInterestedData;
+use Konventix\Competition\Data\EntrantRosterMemberData;
+use Konventix\Competition\Data\EntrantRosterRowData;
 use Konventix\Competition\Data\PersonOptionData;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionInterest;
@@ -66,30 +69,27 @@ final class EntrantsPageReader
                 $team = $teams->get($entrant->competition_team_id);
                 $roster = $team?->memberUserIds() ?? [];
 
-                return [
-                    'id' => (string) $entrant->getKey(),
-                    'state' => $entrant->state->value,
-                    'withdrawalReason' => $entrant->withdrawal_reason?->value,
-                    'teamId' => $entrant->competition_team_id,
-                    'teamName' => $team->name ?? '—',
-                    'inviteCode' => $team->invite_code ?? null,
-                    'missing' => max(0, $teamSize - count($roster)),
-                    'members' => array_map(
-                        fn (string $userId): array => [
-                            'userId' => $userId,
-                            'displayName' => $names[$userId] ?? '—',
-                        ],
+                return (new EntrantRosterRowData(
+                    id: (string) $entrant->getKey(),
+                    state: $entrant->state,
+                    withdrawalReason: $entrant->withdrawal_reason,
+                    teamId: $entrant->competition_team_id,
+                    teamName: $team->name ?? '—',
+                    inviteCode: $team->invite_code ?? null,
+                    missing: max(0, $teamSize - count($roster)),
+                    members: array_map(
+                        fn (string $userId): EntrantRosterMemberData => new EntrantRosterMemberData($userId, $names[$userId] ?? '—'),
                         $roster,
                     ),
-                ];
+                ))->toArray();
             })->all()),
             // The list the fill-up picks from, oldest first, so the person
             // who spoke up first is offered first (§5.3).
-            'interested' => array_values($interests->map(fn (CompetitionInterest $interest): array => [
-                'userId' => (string) $interest->user_id,
-                'displayName' => $names[(string) $interest->user_id] ?? '—',
-                'note' => $interest->note,
-            ])->all()),
+            'interested' => array_values($interests->map(fn (CompetitionInterest $interest): array => (new EntrantInterestedData(
+                userId: (string) $interest->user_id,
+                displayName: $names[(string) $interest->user_id] ?? '—',
+                note: $interest->note,
+            ))->toArray())->all()),
             'teams' => array_values($teams->map(fn (CompetitionTeam $team): array => [
                 'id' => (string) $team->getKey(),
                 'name' => $team->name,

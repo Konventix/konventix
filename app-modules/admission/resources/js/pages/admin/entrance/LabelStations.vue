@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { Head, router, useForm } from '@inertiajs/vue3';
-import { Check, Copy, Plus } from '@lucide/vue';
+import { Plus } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import DateTimeField from '@/components/datetime/DateTimeField.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -16,8 +15,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
-import { RowActions } from '@/components/ui/row-actions';
 import {
     Select,
     SelectContent,
@@ -25,20 +22,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
-import {
-    formatDateTime,
-    toInstant,
-    toLocalDateTimeInput,
-} from '@/lib/datetime';
+import { toInstant, toLocalDateTimeInput } from '@/lib/datetime';
 import type { RowAction } from '@/lib/rowActions';
 import {
     place,
@@ -48,18 +33,11 @@ import {
     testLabel,
 } from '@/routes/admin/events/entrance/label-stations';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
-import {
-    printerStateClass,
-    printerStateLabel,
-    showsPrinter,
-    statusClass,
-    statusLabel,
-    warningText,
-} from '../../../components/entrance/labelStationStatus';
+import LabelStationsTable from '../../../components/entrance/LabelStationsTable.vue';
+import LabelStationTokenDialog from '../../../components/entrance/LabelStationTokenDialog.vue';
 import {
     placementOptions,
     placementPayload,
-    placementValue,
     WHOLE_EVENT,
 } from '../../../components/entrance/lanePlacement';
 
@@ -251,159 +229,14 @@ async function copy(key: string, text: string): Promise<void> {
             }}
         </p>
 
-        <Table v-else sticky-first data-test="stations-table">
-            <TableHeader>
-                <TableRow>
-                    <TableHead>{{ $t('Label') }}</TableHead>
-                    <TableHead>{{ $t('Assigned to') }}</TableHead>
-                    <TableHead>{{ $t('Status') }}</TableHead>
-                    <TableHead>{{ $t('Print on check-in') }}</TableHead>
-                    <TableHead>{{ $t('Last seen') }}</TableHead>
-                    <TableHead>{{ $t('Printer') }}</TableHead>
-                    <TableHead>{{ $t('Open jobs') }}</TableHead>
-                    <TableHead>{{ $t('Failed jobs') }}</TableHead>
-                    <TableHead>{{ $t('Valid until') }}</TableHead>
-                    <TableHead>{{ $t('Created by') }}</TableHead>
-                    <TableHead align="right">
-                        <span class="sr-only">{{ $t('Actions') }}</span>
-                    </TableHead>
-                </TableRow>
-            </TableHeader>
-            <TableBody>
-                <TableRow v-for="row in stations" :key="row.id">
-                    <TableCell class="font-medium">{{ row.label }}</TableCell>
-                    <TableCell data-test="station-placement-cell">
-                        <NativeSelect
-                            v-if="row.status === 'active'"
-                            :model-value="placementValue(row)"
-                            :aria-label="
-                                $t('Assigned to: :station', {
-                                    station: row.label,
-                                })
-                            "
-                            data-test="station-placement"
-                            @update:model-value="
-                                (value: unknown) =>
-                                    setPlacement(row, String(value))
-                            "
-                        >
-                            <option
-                                v-for="option in options"
-                                :key="option.value"
-                                :value="option.value"
-                            >
-                                {{ option.label }}
-                            </option>
-                        </NativeSelect>
-                        <span v-else>
-                            {{
-                                row.checkpointName === null
-                                    ? $t('Whole event')
-                                    : row.laneName === null
-                                      ? $t(':checkpoint (all lanes)', {
-                                            checkpoint: row.checkpointName,
-                                        })
-                                      : $t(':checkpoint → :lane', {
-                                            checkpoint: row.checkpointName,
-                                            lane: row.laneName,
-                                        })
-                            }}
-                        </span>
-                    </TableCell>
-                    <TableCell :class="statusClass(row.status)">
-                        {{ statusLabel(row.status) }}
-                    </TableCell>
-                    <TableCell>
-                        <Checkbox
-                            v-if="row.status === 'active'"
-                            :model-value="row.printOnCheckIn"
-                            :aria-label="
-                                $t('Print on check-in: :station', {
-                                    station: row.label,
-                                })
-                            "
-                            data-test="print-on-check-in"
-                            @update:model-value="
-                                setPrintOnCheckIn(row, $event === true)
-                            "
-                        />
-                        <span v-else>—</span>
-                    </TableCell>
-                    <TableCell>
-                        {{
-                            row.lastSeenAt === null
-                                ? $t('Never')
-                                : formatDateTime(row.lastSeenAt)
-                        }}
-                    </TableCell>
-                    <TableCell data-test="station-printer">
-                        <template v-if="showsPrinter(row)">
-                            <span
-                                :class="printerStateClass(row.printerState)"
-                                data-test="station-printer-state"
-                            >
-                                {{ printerStateLabel(row.printerState) }}
-                            </span>
-                            <span
-                                v-if="row.statusReportedAt !== null"
-                                class="block text-xs text-text-muted"
-                                data-test="station-report"
-                            >
-                                {{
-                                    $t('Client :version · reported :time', {
-                                        version: row.clientVersion ?? '?',
-                                        time: formatDateTime(
-                                            row.statusReportedAt,
-                                        ),
-                                    })
-                                }}
-                            </span>
-                            <span
-                                v-if="row.statusDetail"
-                                class="block text-xs text-text-muted"
-                            >
-                                {{ row.statusDetail }}
-                            </span>
-                            <span
-                                v-if="warningText(row) !== null"
-                                role="alert"
-                                class="mt-1 block max-w-64 text-xs font-medium text-danger"
-                                data-test="station-warning"
-                            >
-                                {{ warningText(row) }}
-                            </span>
-                        </template>
-                        <span v-else>—</span>
-                    </TableCell>
-                    <TableCell>{{ row.openJobs }}</TableCell>
-                    <TableCell>
-                        <span :class="row.failedJobs > 0 ? 'text-danger' : ''">
-                            {{ row.failedJobs }}
-                        </span>
-                        <span
-                            v-if="row.lastFailure"
-                            class="block text-xs text-text-muted"
-                        >
-                            {{ row.lastFailure }}
-                        </span>
-                    </TableCell>
-                    <TableCell>
-                        {{
-                            row.expiresAt === null
-                                ? '—'
-                                : formatDateTime(row.expiresAt)
-                        }}
-                    </TableCell>
-                    <TableCell>{{ row.createdByName ?? '—' }}</TableCell>
-                    <TableCell align="right">
-                        <RowActions
-                            :actions="stationActions(row)"
-                            :label="$t('More actions')"
-                        />
-                    </TableCell>
-                </TableRow>
-            </TableBody>
-        </Table>
+        <LabelStationsTable
+            v-else
+            :stations="stations"
+            :options="options"
+            :actions="stationActions"
+            @set-placement="setPlacement"
+            @set-print-on-check-in="setPrintOnCheckIn"
+        />
 
         <p
             v-if="stations.length > 0"
@@ -528,67 +361,12 @@ async function copy(key: string, text: string): Promise<void> {
             </DialogContent>
         </Dialog>
 
-        <!-- The token, shown once -->
-        <Dialog
+        <LabelStationTokenDialog
             :open="issuedOpen"
-            @update:open="(open: boolean) => !open && closeIssued()"
-        >
-            <DialogContent v-if="issued">
-                <DialogHeader>
-                    <DialogTitle>
-                        {{ $t('Token for :device', { device: issued.label }) }}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {{
-                            $t(
-                                'Put this token and the address below into the station’s configuration. It is shown only once: closing this window loses it for good.',
-                            )
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-
-                <div v-if="issued.apiBase" class="grid gap-2">
-                    <Label for="station-api-base">{{ $t('Address') }}</Label>
-                    <Input
-                        id="station-api-base"
-                        :model-value="issued.apiBase"
-                        readonly
-                        class="font-mono text-xs"
-                        @focus="($event.target as HTMLInputElement).select()"
-                    />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="station-token">{{ $t('Token') }}</Label>
-                    <Input
-                        id="station-token"
-                        :model-value="issued.token"
-                        readonly
-                        class="font-mono text-xs"
-                        data-test="station-token"
-                        @focus="($event.target as HTMLInputElement).select()"
-                    />
-                </div>
-
-                <div class="flex items-center gap-3">
-                    <Button
-                        type="button"
-                        variant="secondary"
-                        @click="copy('token', issued.token)"
-                    >
-                        <component
-                            :is="copied === 'token' ? Check : Copy"
-                            class="size-4"
-                        />
-                        {{
-                            copied === 'token' ? $t('Copied') : $t('Copy token')
-                        }}
-                    </Button>
-                    <Button type="button" @click="closeIssued">
-                        {{ $t('Done') }}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
+            :issued="issued"
+            :copied="copied"
+            @close="closeIssued"
+            @copy="(token) => copy('token', token)"
+        />
     </EntranceTabs>
 </template>

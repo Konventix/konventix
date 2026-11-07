@@ -30,6 +30,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $operator_id
  * @property string $name
  * @property string|null $token_hash
+ * @property int $money_limit_cents
  * @property string|null $issued_by_user_id
  * @property Carbon|null $created_at
  * @property Carbon|null $expires_at
@@ -96,6 +97,7 @@ class ApiToken extends Model implements ActsOnBehalfOfUser, Authenticatable, Aut
             'expires_at' => 'datetime',
             'last_used_at' => 'datetime',
             'revoked_at' => 'datetime',
+            'money_limit_cents' => 'integer',
         ];
     }
 

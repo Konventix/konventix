@@ -66,6 +66,7 @@ const stale = computed(
                 search.answeredTerm.value !== trimmed.value)),
 );
 
+// local-type: a row the palette builds client-side from the navigation menu; the server sends none of it
 type MenuHit = {
     key: string;
     label: string;

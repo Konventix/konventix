@@ -23,7 +23,7 @@ final readonly class SeatAssignedByOperator implements AuditableEvent
         public string $registrationId,
         public string $claimId,
         public array $refs,
-        public string $actorUserId,
+        public ?string $actorUserId,
         public array $previousRefs = [],
     ) {}
 

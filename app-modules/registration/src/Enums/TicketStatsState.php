@@ -27,6 +27,12 @@ enum TicketStatsState: string
     /** Every place is taken. */
     case SoldOut = 'sold-out';
 
+    /**
+     * Every place is taken, but only because of open carts: the places come
+     * back if those carts lapse (#706). Carries no count of them.
+     */
+    case InCarts = 'in-carts';
+
     /** The sale is over and nothing is left to announce. */
     case AfterSale = 'after-sale';
 }

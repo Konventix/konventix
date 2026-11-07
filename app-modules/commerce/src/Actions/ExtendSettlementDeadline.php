@@ -11,6 +11,7 @@ use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\OrderStatus;
 use Konventix\Commerce\Enums\Permission;
 use Konventix\Commerce\Exceptions\InvalidSettlementDeadlineException;
+use Konventix\Commerce\Exceptions\OrderRefusedException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Compliance\Audit\AuditRecorder;
@@ -19,7 +20,7 @@ use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use RuntimeException;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Throwable;
 
 /**
@@ -30,7 +31,7 @@ use Throwable;
  * old and the new day. The deadline is shown, never enforced (ADR-0071), so
  * this only changes what is shown and when the order counts as overdue.
  */
-final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingAction
+final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -76,7 +77,7 @@ final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingActio
             if ($locked->isLegacy()
                 || $locked->status !== OrderStatus::Pending
                 || ! $locked->awaitsBankTransfer()) {
-                throw new RuntimeException(__('Only an order that waits for a bank transfer has a deadline to extend.'));
+                throw OrderRefusedException::because(__('Only an order that waits for a bank transfer has a deadline to extend.'));
             }
 
             $from = $locked->settlement_due_on?->toDateString();
@@ -93,11 +94,8 @@ final class ExtendSettlementDeadline implements AuthorizesRows, AuthorizingActio
             subjectId: (string) $locked->getKey(),
             brandId: (string) $locked->brand_id,
             context: ['from' => $from, 'to' => $dueOn],
-            actorUserId: match (true) {
-                $actor === null, $actor->type === ActorType::System => null,
-                $actor->type === ActorType::User => $actor->id,
-                default => $actor->onBehalfOfUserId(),
-            },
+            // Only a person is the audit's user; a token is named by the ambient actor (ADR-0073).
+            actorUserId: $actor?->type === ActorType::User ? $actor->id : null,
         );
 
         $order->setRawAttributes($locked->getAttributes());

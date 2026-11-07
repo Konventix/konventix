@@ -10,10 +10,12 @@ use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Actions\Concerns\LocksSessions;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Jobs\AbortHandlerMatch;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -21,7 +23,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * The desk's "Retry" on a failed session (spec §4.4, §6.6): whatever server
  * it still holds goes back, a TMT2 match left from before is stopped, and a
  * fresh provisioning cycle starts with the next attempt's key. Only from
- * `failed`.
+ * `failed`. Audited as `game-ops.session-retried` (#751); `$record` is false
+ * for `ConfigureAnyway`, which audits itself.
  */
 final class RetrySession implements AuthorizesRows, AuthorizingAction
 {
@@ -32,9 +35,9 @@ final class RetrySession implements AuthorizesRows, AuthorizingAction
         return Permission::OperateSessions;
     }
 
-    public function handle(MatchSession $session): Deployment
+    public function handle(MatchSession $session, bool $record = true): Deployment
     {
-        return DB::transaction(function () use ($session): Deployment {
+        return DB::transaction(function () use ($session, $record): Deployment {
             $session = $this->lockSession($session);
 
             if ($session->state !== MatchSessionState::Failed) {
@@ -58,7 +61,13 @@ final class RetrySession implements AuthorizesRows, AuthorizingAction
                 'handler_misses' => 0,
             ])->save();
 
-            return app(AcquireServer::class)->handle($session);
+            $deployment = app(AcquireServer::class)->handle($session, false);
+
+            if ($record) {
+                AfterCommit::dispatch(new GameOpsActionRecorded('game-ops.session-retried', (string) $session->getKey(), (string) $session->brand_id, ['attempt' => (int) $session->attempt]));
+            }
+
+            return $deployment;
         });
     }
 }

@@ -22,6 +22,13 @@ declare namespace Konventix {
                 readonly description: string | null;
                 readonly mode: Konventix.Resources.Enums.CapacityMode;
             };
+            export type CurrentPlaceData = {
+                readonly placeId: string;
+                readonly ref: string;
+                readonly zone: string | null;
+                readonly category: string;
+                readonly admissionId: string | null;
+            };
             export type LabelSchemaData = {
                 readonly row: string;
                 readonly place: string;
@@ -230,6 +237,16 @@ declare namespace Konventix {
                 readonly warnings: Konventix.Resources.Data.PlanWarningData[];
                 readonly savedAt: string;
             };
+            export type PlanSeatStatsData = {
+                readonly id: string;
+                readonly name: string;
+                readonly floorLabel: string | null;
+                readonly places: number;
+                readonly booked: number;
+                readonly held: number;
+                readonly blocked: number;
+                readonly free: number;
+            };
             export type PlanValidationData = {
                 readonly conflicts: Konventix.Resources.Data.PlanConflictData[];
                 readonly warnings: Konventix.Resources.Data.PlanWarningData[];
@@ -305,6 +322,7 @@ declare namespace Konventix {
                 readonly eventId: string;
                 readonly plan: Konventix.Resources.Data.PlanViewData;
                 readonly categories: Konventix.Resources.Data.CategoryData[];
+                readonly ended: boolean;
             };
             export type PublicSeatplanEditorOptionsData = {
                 readonly plans: Konventix.Resources.Data.PublicSeatplanEditorPlanData[];
@@ -518,6 +536,18 @@ declare namespace Konventix {
                 readonly registrationUrl: string | null;
                 readonly groupName: string | null;
             };
+            export type SeatStatsData = {
+                readonly plans: Konventix.Resources.Data.PlanSeatStatsData[];
+                readonly unplaced: number;
+                readonly total: Konventix.Resources.Data.SeatStatsTotalData;
+            };
+            export type SeatStatsTotalData = {
+                readonly places: number;
+                readonly booked: number;
+                readonly held: number;
+                readonly blocked: number;
+                readonly free: number;
+            };
             export type SeatSummaryData = {
                 readonly registrationId: string;
                 readonly claimState: string;
@@ -596,6 +626,23 @@ declare namespace Konventix {
                 readonly buyerName: string | null;
                 readonly registrationUrl: string | null;
                 readonly lastReminderAt: string | null;
+            };
+            export type UnplacedClaimAdmissionData = {
+                readonly id: string;
+                readonly holderName: string | null;
+            };
+            export type UnplacedClaimRowData = {
+                readonly id: string;
+                readonly registrationId: string;
+                readonly registrationUrl: string | null;
+                readonly registrantName: string | null;
+                readonly quantity: number;
+                readonly seatingMode: 'pick' | 'assign';
+                readonly categoryNames: string[];
+                readonly createdAt: string | null;
+                readonly partial: boolean;
+                readonly isRowTicket: boolean;
+                readonly admissions: Konventix.Resources.Data.UnplacedClaimAdmissionData[];
             };
         }
         namespace Enums {

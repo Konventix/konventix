@@ -62,4 +62,31 @@ final class EntranceDeviceRowData extends Data
             lockIdleMinutes: $device->lock_idle_minutes,
         );
     }
+
+    /**
+     * The tab's rows: each device with its door, creator and lane named, all
+     * looked up once by the caller.
+     *
+     * @param  iterable<EntranceDevice>  $devices
+     * @param  array<string, string>|\ArrayAccess<string, string>  $doorNames  by checkpoint id
+     * @param  array<string, string|null>  $creators  by user id
+     * @param  array<string, string>|\ArrayAccess<string, string>  $laneNames  by lane id
+     * @return list<self>
+     */
+    public static function ofDevices(iterable $devices, array|\ArrayAccess $doorNames, array $creators, array|\ArrayAccess $laneNames, CarbonInterface $now): array
+    {
+        $rows = [];
+
+        foreach ($devices as $device) {
+            $rows[] = self::ofDevice(
+                $device,
+                $doorNames[$device->checkpoint_id] ?? null,
+                $device->created_by_user_id === null ? null : ($creators[$device->created_by_user_id] ?? null),
+                $now,
+                $device->lane_id === null ? null : ($laneNames[$device->lane_id] ?? null),
+            );
+        }
+
+        return $rows;
+    }
 }

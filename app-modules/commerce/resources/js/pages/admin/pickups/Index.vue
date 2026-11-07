@@ -1,20 +1,19 @@
 <script setup lang="ts">
 import { Head, Link, router } from '@inertiajs/vue3';
-import { ClipboardList, UserCheck, UserX } from '@lucide/vue';
+import { ClipboardList } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { usePollWhileVisible } from '@/composables/usePollWhileVisible';
-import { formatDateTime } from '@/lib/datetime';
 import {
     index as pickupsIndex,
     pickingList,
 } from '@/routes/admin/events/pickups';
 import PickupOrderPanel from '../../../components/admin/PickupOrderPanel.vue';
-import { pickupFilterLabel, pickupProgressLabel } from '../../../lib/labels';
+import PickupOrderRow from '../../../components/admin/PickupOrderRow.vue';
+import { pickupFilterLabel } from '../../../lib/labels';
 import { consoleQuery } from '../../../lib/pickupHandover';
 
 /**
@@ -165,21 +164,8 @@ watch(
 
 onBeforeUnmount(() => clearTimeout(searchTimer));
 
-const progressClass: Record<string, string> = {
-    paid: 'bg-warning/15 text-warning-contrast',
-    prepared: 'bg-accent/15 text-accent',
-    partial: 'bg-warning/15 text-warning-contrast',
-    done: 'bg-success/15 text-success',
-};
-
 function countOf(filter: string): number {
     return props.counts[filter as keyof typeof props.counts] ?? 0;
-}
-
-function summary(order: Konventix.Commerce.Data.PickupOrderData): string {
-    return order.lines
-        .map((line) => `${line.quantity}× ${line.label}`)
-        .join(', ');
 }
 
 const pickupPointText = computed(() => {
@@ -314,76 +300,11 @@ const pickupPointText = computed(() => {
                     data-test="pickup-orders"
                 >
                     <li v-for="order in orders" :key="order.orderId">
-                        <Link
+                        <PickupOrderRow
+                            :order="order"
                             :href="orderHref(order.orderId)"
-                            preserve-scroll
-                            preserve-state
-                            class="flex min-h-16 flex-col gap-1 rounded-lg border border-border bg-surface p-3 hover:bg-subtle focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-                            :class="
-                                selected?.orderId === order.orderId
-                                    ? 'border-accent ring-2 ring-accent/40'
-                                    : ''
-                            "
-                            :aria-current="
-                                selected?.orderId === order.orderId
-                                    ? 'true'
-                                    : undefined
-                            "
-                            :data-test="`order-${order.orderId}`"
-                        >
-                            <span
-                                class="flex flex-wrap items-center justify-between gap-2"
-                            >
-                                <span
-                                    class="min-w-0 font-medium break-words text-text"
-                                    >{{
-                                        order.buyerName ?? order.orderReference
-                                    }}</span
-                                >
-                                <Badge
-                                    variant="outline"
-                                    :class="progressClass[order.progress]"
-                                >
-                                    {{ pickupProgressLabel(order.progress) }}
-                                </Badge>
-                            </span>
-                            <span
-                                class="flex flex-wrap items-center gap-x-2 text-sm text-text-muted"
-                            >
-                                <span class="font-mono">{{
-                                    order.pickupCode
-                                }}</span>
-                                <span class="font-mono">{{
-                                    order.orderReference
-                                }}</span>
-                                <span
-                                    v-if="order.ticketCheckedIn !== null"
-                                    class="inline-flex items-center gap-1"
-                                >
-                                    <UserCheck
-                                        v-if="order.ticketCheckedIn"
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />
-                                    <UserX
-                                        v-else
-                                        class="size-4"
-                                        aria-hidden="true"
-                                    />
-                                    {{
-                                        order.ticketCheckedIn
-                                            ? $t('Checked in')
-                                            : $t('Not checked in')
-                                    }}
-                                </span>
-                                <span v-if="order.paidAt">{{
-                                    formatDateTime(order.paidAt)
-                                }}</span>
-                            </span>
-                            <span class="text-sm break-words text-text-muted">{{
-                                summary(order)
-                            }}</span>
-                        </Link>
+                            :selected="selected?.orderId === order.orderId"
+                        />
                     </li>
                 </ul>
 

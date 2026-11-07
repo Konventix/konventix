@@ -20,6 +20,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandUrl;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Calendar\CalendarFile;
+use Konventix\Platform\Data\SlotEntryData;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -173,17 +174,11 @@ final class EventLandingController
     }
 
     /**
-     * @return list<array{module: string, component: string, props: array<string, mixed>}>
+     * @return list<SlotEntryData>
      */
     private function slotEntries(string $slot, Event $event): array
     {
-        return array_values($this->slots->for($slot, ['eventId' => $event->getKey(), 'eventSlug' => $event->slug])
-            ->map(fn (array $entry): array => [
-                'module' => $entry['module'],
-                'component' => $entry['component'],
-                'props' => $entry['props'],
-            ])
-            ->all());
+        return SlotEntryData::ofEntries($this->slots->for($slot, ['eventId' => $event->getKey(), 'eventSlug' => $event->slug]));
     }
 
     /**

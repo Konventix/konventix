@@ -119,6 +119,10 @@ declare namespace Konventix {
                 readonly email: string;
                 readonly settingsUrl: string | null;
             };
+            export type EmailChangedOldAddressMailData = {
+                readonly brandName: string;
+                readonly newEmailMasked: string;
+            };
             export type LinkedAccountData = {
                 readonly provider: string;
                 readonly label: string;
@@ -223,6 +227,46 @@ declare namespace Konventix {
                 readonly inherited: boolean;
                 readonly effective: boolean;
                 readonly source: Konventix.Identity.Enums.SwitchSource;
+            };
+            export type UserEditData = {
+                readonly id: string;
+                readonly name: string;
+                readonly email: string;
+                readonly locale: string | null;
+                readonly timezone: string | null;
+                readonly state: string;
+                readonly verified: boolean;
+                readonly emailUndeliverableAt: string | null;
+                readonly emailUndeliverableReason: string | null;
+                readonly twoFactor: boolean;
+                readonly createdAt: string | null;
+                readonly mergedInto: Konventix.Identity.Data.UserMergedIntoData | null;
+            };
+            export type UserMembershipLineData = {
+                readonly brand: string;
+                readonly firstSeenAt: string;
+            };
+            export type UserMergedAccountData = {
+                readonly id: string;
+                readonly email: string;
+                readonly mergedAt: string | null;
+            };
+            export type UserMergedIntoData = {
+                readonly id: string;
+                readonly email: string;
+            };
+            export type UserRoleLineData = {
+                readonly name: string;
+                readonly brand: string;
+            };
+            export type UserRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly email: string;
+                readonly state: string;
+                readonly verified: boolean;
+                readonly undeliverable: boolean;
+                readonly brandCount: number;
             };
             export type VerifyEmailChangeMailData = {
                 readonly verifyUrl: string;

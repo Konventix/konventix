@@ -155,6 +155,6 @@ final class AssignmentController
         $rows = $dispatcher->query(AssignableMembersQuery::class, $summary->brand_id, $term)
             ->get(['id', 'display_name', 'username']);
 
-        return response()->json($rows->map(static fn ($profile): array => AssignableMemberData::fromProfile($profile)->toArray())->values()->all());
+        return response()->json(AssignableMemberData::ofProfiles($rows));
     }
 }

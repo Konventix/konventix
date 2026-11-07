@@ -11,9 +11,11 @@ use Konventix\Compliance\Actions\Concerns\ChecksComplianceScope;
 use Konventix\Compliance\Data\PolicyVersionData;
 use Konventix\Compliance\Enums\Permission;
 use Konventix\Compliance\Enums\PolicyVersionState;
+use Konventix\Compliance\Events\ComplianceActionRecorded;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
@@ -71,6 +73,7 @@ final class DraftPolicyVersion implements AuthorizesRows, AuthorizingAction, Dry
                 'brand_id' => $policy->brand_id,
                 'policy_id' => $policy->getKey(),
             ])->save();
+            AfterCommit::dispatch(new ComplianceActionRecorded('compliance.policy-version-drafted', (string) $version->getKey(), $policy->brand_id, ['policy_id' => (string) $policy->getKey(), 'version' => $version->version]));
 
             return $version;
         });

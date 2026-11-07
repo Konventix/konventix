@@ -9,6 +9,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Resources\Data\SeatStatsData;
 use Konventix\Resources\Queries\EventPlanSeatsQuery;
 use Konventix\Resources\Queries\UnplacedClaimsQuery;
 
@@ -28,38 +29,9 @@ final class PlanStatsController
 {
     public function __invoke(string $event, ActionDispatcher $dispatcher, ConsoleScope $scope): JsonResponse
     {
-        $plans = $dispatcher->query(EventPlanSeatsQuery::class, $scope->brandIds(), $event)
-            ->toBase()
-            ->get()
-            ->map(function (object $row): array {
-                $places = (int) $row->places;
-                $blocked = (int) $row->blocked;
-                $booked = (int) $row->booked;
-                $held = (int) $row->held;
+        $rows = $dispatcher->query(EventPlanSeatsQuery::class, $scope->brandIds(), $event)->toBase()->get();
+        $unplaced = $dispatcher->query(UnplacedClaimsQuery::class, $scope->brandIds(), $event)->count();
 
-                return [
-                    'id' => (string) $row->plan_id,
-                    'name' => (string) $row->name,
-                    'floorLabel' => $row->floor_label === null ? null : (string) $row->floor_label,
-                    'places' => $places,
-                    'booked' => $booked,
-                    'held' => $held,
-                    'blocked' => $blocked,
-                    'free' => $places - $blocked - $booked - $held,
-                ];
-            })
-            ->values();
-
-        return response()->json([
-            'plans' => $plans,
-            'unplaced' => $dispatcher->query(UnplacedClaimsQuery::class, $scope->brandIds(), $event)->count(),
-            'total' => [
-                'places' => $plans->sum('places'),
-                'booked' => $plans->sum('booked'),
-                'held' => $plans->sum('held'),
-                'blocked' => $plans->sum('blocked'),
-                'free' => $plans->sum('free'),
-            ],
-        ]);
+        return response()->json(SeatStatsData::ofRows($rows, $unplaced));
     }
 }

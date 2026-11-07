@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Platform\Data;
 
+use Konventix\Platform\Data\Concerns\OfModels;
 use Konventix\Platform\Enums\BrandMenuItemKind;
 use Konventix\Platform\Links\LinkTarget;
 use Konventix\Platform\Models\BrandMenuItem;
@@ -25,6 +26,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 #[TypeScript]
 class BrandMenuItemData extends Data
 {
+    use OfModels;
+
     public function __construct(
         public string $key,
         public BrandMenuItemKind $kind,

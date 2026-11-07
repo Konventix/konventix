@@ -91,14 +91,7 @@ final class MyOrdersController
             ->groupBy('order_id');
 
         return Inertia::render('commerce/my/Index', [
-            'orders' => $orders
-                ->map(function (Order $order) use ($invoices, $creditNotes): array {
-                    /** @var list<CreditNote> $orderCreditNotes */
-                    $orderCreditNotes = $creditNotes->get($order->getKey(), collect())->values()->all();
-
-                    return MyOrderData::ofOrder($order, $invoices->get($order->getKey()), $orderCreditNotes)->toArray();
-                })
-                ->all(),
+            'orders' => MyOrderData::ofOrders($orders, $invoices, $creditNotes),
             'showingAbandoned' => $showAbandoned,
             'abandonedCount' => $abandonedCount,
         ]);

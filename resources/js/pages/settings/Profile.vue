@@ -3,6 +3,7 @@ import { Form, Head, router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref, useTemplateRef } from 'vue';
 import MembershipImageController from '@/actions/Konventix/Identity/Http/Controllers/MembershipImageController';
 import ProfileController from '@/actions/Konventix/Identity/Http/Controllers/ProfileController';
+import ConsoleShortcutsSettings from '@/components/ConsoleShortcutsSettings.vue';
 import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
@@ -835,46 +836,10 @@ function submitBanner(event: Event): void {
         </div>
     </div>
 
-    <div
+    <ConsoleShortcutsSettings
         v-if="consoleShortcuts"
-        class="flex flex-col space-y-6"
-        data-test="console-shortcuts"
-    >
-        <Heading
-            variant="small"
-            :title="$t('Keyboard shortcuts')"
-            :description="
-                $t(
-                    'Single keys such as ? / s and g then a letter, in the admin console. Ctrl/Cmd+K always works.',
-                )
-            "
-        />
-        <Form
-            v-bind="ProfileController.updateShortcuts.form()"
-            class="space-y-4"
-            v-slot="{ processing }"
-        >
-            <input type="hidden" name="enabled" value="0" />
-            <label class="flex items-start gap-2 text-sm">
-                <input
-                    type="checkbox"
-                    name="enabled"
-                    value="1"
-                    class="mt-1 size-4 accent-accent"
-                    data-test="console-shortcuts-toggle"
-                    :checked="consoleShortcuts.enabled"
-                />
-                <span>{{
-                    $t('Use single-key shortcuts in the admin console')
-                }}</span>
-            </label>
-            <Button
-                :disabled="processing"
-                data-test="update-console-shortcuts-button"
-                >{{ $t('Save') }}</Button
-            >
-        </Form>
-    </div>
+        :enabled="consoleShortcuts.enabled"
+    />
 
     <DeleteUser />
 </template>

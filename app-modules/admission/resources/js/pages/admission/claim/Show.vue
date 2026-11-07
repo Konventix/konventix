@@ -19,22 +19,17 @@ import { show as showEvent } from '@/routes/event';
  * person is the manager's call. The inviter is a handle (ADR-0065) and
  * the event links to its page when the summary knows the slug.
  */
-// Spelled out rather than `Konventix.Admission.Data.ClaimLandingData`: a
-// bare namespaced type fails the SFC compiler's macro type resolver (see
-// `seating/Pick.vue`). Mirrors `ClaimLandingData`.
-type Props = {
-    linkId: string;
-    eventName: string | null;
-    eventSlug: string | null;
-    role: string;
-    managerUsername: string | null;
-    intendedEmail: string | null;
-    expiresAt: string;
-    alreadyHolderOfAnother: boolean;
-    claimUrl: string;
-};
-
-const props = defineProps<Props>();
+const props = defineProps<{
+    linkId: Konventix.Admission.Data.ClaimLandingData['linkId'];
+    eventName: Konventix.Admission.Data.ClaimLandingData['eventName'];
+    eventSlug: Konventix.Admission.Data.ClaimLandingData['eventSlug'];
+    role: Konventix.Admission.Data.ClaimLandingData['role'];
+    managerUsername: Konventix.Admission.Data.ClaimLandingData['managerUsername'];
+    intendedEmail: Konventix.Admission.Data.ClaimLandingData['intendedEmail'];
+    expiresAt: Konventix.Admission.Data.ClaimLandingData['expiresAt'];
+    alreadyHolderOfAnother: Konventix.Admission.Data.ClaimLandingData['alreadyHolderOfAnother'];
+    claimUrl: Konventix.Admission.Data.ClaimLandingData['claimUrl'];
+}>();
 
 const claiming = ref(false);
 

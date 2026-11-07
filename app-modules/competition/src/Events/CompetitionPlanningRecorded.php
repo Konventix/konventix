@@ -24,7 +24,7 @@ use Konventix\Compliance\Audit\AuditEntry;
  * `competition.stage-removed`,
  * `competition.stage-plan-saved`, `competition.pause-created`,
  * `competition.pause-updated`, `competition.pause-deleted`,
- * `competition.started`, `competition.signup-closed`,
+ * `competition.started`, `competition.finished` (#687), `competition.signup-closed`,
  * `competition.signup-reopened`, and the desk's `competition.entry-created`
  * (#680, D-CMP-57: an organizer entered a person; subject the entrant, ids
  * only). The scheduler's close of a lapsed window

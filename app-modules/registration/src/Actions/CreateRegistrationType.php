@@ -7,14 +7,17 @@ namespace Konventix\Registration\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Registration\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Registration\Actions\Concerns\GuardsTypeConfiguration;
 use Konventix\Registration\Actions\Concerns\SyncsTypeEntryConditions;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
 use Konventix\Registration\Data\RegistrationTypeData;
 use Konventix\Registration\Enums\Permission;
+use Konventix\Registration\Events\RegistrationActionRecorded;
 use Konventix\Registration\Models\RegistrationType;
 
 /**
@@ -25,7 +28,7 @@ use Konventix\Registration\Models\RegistrationType;
  * `brand_id` is passed in and force-filled: the operator console creates
  * types for a brand it is not resolved into (ADR-0029).
  */
-final class CreateRegistrationType implements AuthorizesRows, AuthorizingAction
+final class CreateRegistrationType implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
     use GuardsTypeConfiguration;
@@ -98,6 +101,8 @@ final class CreateRegistrationType implements AuthorizesRows, AuthorizingAction
             // asks for stays editable after it has sold, because the
             // evidence is each assertion's own snapshot.
             $this->syncEntryConditions($type, $data->entryConditionIds);
+
+            AfterCommit::dispatch(new RegistrationActionRecorded('registration.type-created', (string) $type->getKey(), $brandId, ['name' => $type->name, 'event_id' => $type->event_id]));
 
             return $type->refresh();
         });

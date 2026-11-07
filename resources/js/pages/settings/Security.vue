@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { edit } from '@/routes/security';
 
-type Props = {
+const props = defineProps<{
     hasPassword: boolean;
     passwordRules: string;
     canManageTwoFactor: boolean;
@@ -24,9 +24,7 @@ type Props = {
     sessionsAvailable: boolean;
     canManagePasskeys: boolean;
     passkeys?: Konventix.Identity.Data.PasskeyData[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 const passwordForm = useTemplateRef('passwordForm');
 

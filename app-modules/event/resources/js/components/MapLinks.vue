@@ -21,13 +21,14 @@ import type { MapPlatform } from '../lib/mapLinks';
  * script or image comes from a map provider, so none of them receives a
  * request — or the coordinates — until the person picks one.
  */
-type Props = {
-    links: Konventix.Event.Data.MapLinksData;
-    /** Names the place for a screen reader when the page lists several; null for the venue itself. */
-    placeName?: string | null;
-};
-
-const props = withDefaults(defineProps<Props>(), { placeName: null });
+const props = withDefaults(
+    defineProps<{
+        links: Konventix.Event.Data.MapLinksData;
+        /** Names the place for a screen reader when the page lists several; null for the venue itself. */
+        placeName?: string | null;
+    }>(),
+    { placeName: null },
+);
 
 const platform = ref<MapPlatform>('other');
 

@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '@/lib/datetime';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
-import {
-    desk as competitionDesk,
-    entrants as competitionEntrants,
-} from '@/routes/admin/competitions';
 import { checkIn as checkInEntrant } from '@/routes/admin/entrants';
 import { undo as undoCheckIn } from '@/routes/admin/entrants/check-in';
+import CheckInModeCard from '../../../../components/admin/desk/CheckInModeCard.vue';
 
 /**
  * The desk's check-in list (design §6).
@@ -48,16 +45,9 @@ import { undo as undoCheckIn } from '@/routes/admin/entrants/check-in';
  * carries its own text (.ai/rules/js.md); "Show seats" is a toggle
  * (`aria-pressed`) named for its team.
  */
-type Member = { userId: string; displayName: string; atTheDoor: boolean };
+type Member = Konventix.Competition.Data.CheckInDeskMemberData;
 
-type EntrantRow = {
-    id: string;
-    state: string;
-    teamName: string;
-    checkedInAt: string | null;
-    ready: boolean;
-    members: Member[];
-};
+type EntrantRow = Konventix.Competition.Data.CheckInDeskRowData;
 
 const props = defineProps<{
     competition: {
@@ -74,11 +64,7 @@ const props = defineProps<{
     };
     entrants: EntrantRow[];
     /** Other modules' panels for the desk (`competition.desk.check-in`). */
-    slots: {
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }[];
+    slots: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
 
 // The team whose seats are shown, by entrant id.
@@ -169,84 +155,7 @@ function undo(entrant: EntrantRow): void {
             "
         />
 
-        <section
-            class="flex flex-col gap-2 rounded-xl border border-border bg-surface-raised p-4 text-sm"
-        >
-            <p class="text-text">
-                {{ $t('Mode:') }}
-                <strong>{{ props.competition.checkInModeLabel }}</strong>
-                <template v-if="props.competition.requiresEventCheckIn">
-                    {{
-                        $t(
-                            '— every roster member must have been scanned at the event door.',
-                        )
-                    }}
-                </template>
-            </p>
-
-            <p
-                v-if="props.competition.checkInMode === 'self_service'"
-                class="text-text-muted"
-            >
-                <template v-if="props.competition.selfServiceOpensAt">
-                    {{
-                        $t(
-                            'Captains may check in from :time (:minutes minutes before the start) until the competition starts.',
-                            {
-                                time: formatDateTime(
-                                    props.competition.selfServiceOpensAt,
-                                ),
-                                minutes: String(
-                                    props.competition.checkInOpensMinutesBefore,
-                                ),
-                            },
-                        )
-                    }}
-                    {{
-                        props.competition.selfServiceIsOpen
-                            ? $t('The window is open now.')
-                            : $t('It is not open yet.')
-                    }}
-                </template>
-                <template v-else>
-                    {{
-                        $t(
-                            'This competition has no start time, so the self-service window never opens. Set one on the competition, or check the teams in here.',
-                        )
-                    }}
-                </template>
-            </p>
-
-            <p
-                v-else-if="props.competition.checkInMode === 'none'"
-                class="text-text-muted"
-            >
-                {{
-                    $t(
-                        'This competition does not require a check-in: every entered team counts as ready. You may still tick teams off here.',
-                    )
-                }}
-            </p>
-
-            <p v-else class="text-text-muted">
-                {{ $t('Only this desk checks teams in.') }}
-            </p>
-
-            <p class="flex flex-wrap gap-4">
-                <Link
-                    :href="competitionDesk(props.competition.id).url"
-                    class="underline underline-offset-4 hover:text-accent"
-                >
-                    {{ $t('Tournament desk') }}
-                </Link>
-                <Link
-                    :href="competitionEntrants(props.competition.id).url"
-                    class="underline underline-offset-4 hover:text-accent"
-                >
-                    {{ $t('Entrants and rosters') }}
-                </Link>
-            </p>
-        </section>
+        <CheckInModeCard :competition="props.competition" />
 
         <template
             v-for="slot in slots"

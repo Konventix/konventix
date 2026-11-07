@@ -27,24 +27,9 @@ import { cancelUncollected, uncollected } from '@/routes/admin/events/pos';
  * cancels. The result, one line per order that was skipped, replaces the list
  * once the run has finished. Nothing here runs by itself.
  */
-type PreviewOrder = {
-    id: string;
-    reference: string;
-    payerName: string | null;
-    currency: string;
-    totalGross: string;
-};
+type PreviewOrder = Konventix.Commerce.Data.UncollectedOrderData;
 
-type Outcome = {
-    cancelled: number;
-    skipped: number;
-    items: {
-        orderId: string;
-        reference: string;
-        cancelled: boolean;
-        reason: string | null;
-    }[];
-};
+type Outcome = Konventix.Commerce.Data.BulkCancelOutcomeData;
 
 const props = defineProps<{ open: boolean; eventId: string }>();
 

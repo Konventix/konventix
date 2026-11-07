@@ -10,13 +10,16 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Events\AdmissionActionRecorded;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\LabelStation;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Deletes a door checkpoint (entrance PWA design §4.3) — only while nothing
@@ -25,7 +28,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * needs; so either one refuses the delete. The console checkpoint is never
  * deletable: check-ins written from the console point at it.
  */
-final class DeleteCheckpoint implements AuthorizesRows, AuthorizingAction
+final class DeleteCheckpoint implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -76,6 +79,11 @@ final class DeleteCheckpoint implements AuthorizesRows, AuthorizingAction
             }
 
             $locked->delete();
+
+            AfterCommit::dispatch(new AdmissionActionRecorded('admission.checkpoint-deleted', $locked->id, $locked->brand_id, [
+                'event_id' => $locked->event_id,
+                'name' => $locked->name,
+            ]));
         });
     }
 }

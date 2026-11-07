@@ -32,6 +32,7 @@ import { edit as agendaEdit } from '@/routes/admin/events/agenda';
  * the item and a link to the programme editor instead (§8.2).
  */
 type Pause = Konventix.Competition.Data.BoardPauseData;
+// local-type: the pause form's own fields (strings from the inputs); form state, not the stored pause.
 type PauseFormData = {
     label: string;
     startsAt: string;

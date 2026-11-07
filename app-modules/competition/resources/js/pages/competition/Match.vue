@@ -22,16 +22,10 @@ import { usePollWhile } from '../../components/public/usePollWhile';
  * shown on the event's wall clock (ADR-0027, §10a "Time"), as the hub card
  * shows it.
  */
-type SlotContribution = {
-    module: string;
-    component: string;
-    props: Record<string, unknown>;
-};
-
 const props = defineProps<{
     page: Konventix.Competition.Data.MatchPageData;
     /** Community's room panel, only for readers of the match room (spec A6). */
-    chat: SlotContribution[];
+    chat: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
 
 usePollWhile(() => props.page.pollSeconds);

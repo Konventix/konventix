@@ -142,6 +142,7 @@ use Konventix\Commerce\Settlement\BankTransferSettlementAdapter;
 use Konventix\Commerce\Settlement\InvalidateSettlementSnapshots;
 use Konventix\Commerce\Settlement\LocalHostedCheckoutAdapter;
 use Konventix\Commerce\Settlement\ManualSettlementAdapter;
+use Konventix\Commerce\Settlement\Mollie\DryRunMollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieApi;
 use Konventix\Commerce\Settlement\Mollie\MollieSettlementAdapter;
 use Konventix\Commerce\Settlement\Mollie\SdkMollieApi;
@@ -151,11 +152,13 @@ use Konventix\Commerce\Settlement\OnSiteSettlementAdapter;
 use Konventix\Commerce\Settlement\PspTimeouts;
 use Konventix\Commerce\Settlement\SettlementAccountSnapshots;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
+use Konventix\Commerce\Settlement\Stripe\DryRunStripeApi;
 use Konventix\Commerce\Settlement\Stripe\SdkStripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeApi;
 use Konventix\Commerce\Settlement\Stripe\StripeCredentials;
 use Konventix\Commerce\Settlement\Stripe\StripeNotConfiguredException;
 use Konventix\Commerce\Settlement\Stripe\StripeSettlementAdapter;
+use Konventix\Commerce\Settlement\Unzer\DryRunUnzerApi;
 use Konventix\Commerce\Settlement\Unzer\SdkUnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerSettlementAdapter;
@@ -192,6 +195,7 @@ use Konventix\Platform\Dashboard\AttentionRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\PaymentMethodOptionData;
+use Konventix\Platform\DryRun\DryRunContext;
 use Konventix\Platform\Enums\CookieCategory;
 use Konventix\Platform\Features\BrandFeature;
 use Konventix\Platform\Features\BrandFeatureRegistry;
@@ -597,6 +601,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // guard can know a registration was used.
         Event::listen(AdmissionCheckedIn::class, ProjectCheckInOnAdmissionCheckedIn::class);
         Event::listen(AdmissionCheckInCancelled::class, UnprojectCheckInOnAdmissionCheckInCancelled::class);
+        Event::listen(AdmissionOwnershipAnnounced::class, [ProjectCheckInOnAdmissionCheckedIn::class, 'handleOwnershipAnnounced']);
 
         // #359 (R7): which event a registration belongs to, so an order can
         // be linked to its event without reading the binding-context bag.
@@ -629,10 +634,10 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen(OrderPaid::class, IssueInvoiceOnOrderPaid::class);
 
         // Spec §5.1, ruling A1: an open invoice the payer already holds,
-        // paid by this payment, confirmed to the payer. MUST stay directly
-        // after IssueInvoiceOnOrderPaid: the dispatcher calls listeners in
-        // registration order, and this one reads the snapshot
-        // MarkInvoicePaid has just written (it emits no event of its own).
+        // paid by this payment, confirmed to the payer. Queued after the
+        // commit (#718), so it reads the snapshot MarkInvoicePaid wrote
+        // whatever the registration order; the invoice above stays in the
+        // transaction because a paid order must have its Rechnung (ADR-0048).
         Event::listen(OrderPaid::class, SendPaymentReceivedMailOnOrderPaid::class);
 
         // F5c (D-COM-22): a paid pickup order's payer gets the code, whichever
@@ -766,8 +771,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // Mollie and Unzer have no platform credential (ADR-0039): the
         // brand's own key travels with every call, so the bindings need no
         // config beyond the timeouts, which the container injects.
-        $this->app->bind(MollieApi::class, SdkMollieApi::class);
-        $this->app->bind(UnzerApi::class, SdkUnzerApi::class);
+        //
+        // While a request runs dry (#735) all three providers resolve to a
+        // refusing implementation: the one central stop for a refund or a
+        // checkout session, so no Action has to remember to check.
+        $dryRun = fn (): bool => $this->app->make(DryRunContext::class)->active();
+        $this->app->bind(MollieApi::class, fn () => $dryRun() ? new DryRunMollieApi : $this->app->make(SdkMollieApi::class));
+        $this->app->bind(UnzerApi::class, fn () => $dryRun() ? new DryRunUnzerApi : $this->app->make(SdkUnzerApi::class));
 
         // Scoped, not bound fresh per resolution: the console asks the same
         // question eight times to render one card and once more per
@@ -800,7 +810,11 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // names the missing half itself. What is left is the message, for
         // whoever meets this in a log, a failed job or a console command; the
         // typed class keeps that message findable (#194).
-        $this->app->bind(StripeApi::class, function (): StripeApi {
+        $this->app->bind(StripeApi::class, function () use ($dryRun): StripeApi {
+            if ($dryRun()) {
+                return new DryRunStripeApi;
+            }
+
             $secret = $this->app->make(StripeCredentials::class)->secret();
 
             if ($secret === null) {
@@ -2721,7 +2735,49 @@ class CommerceServiceProvider extends ModuleServiceProvider
             new McpToolSpec('disable_coupon', 'commerce', 'api.v1.coupons.disable', 'Disable a coupon', null, true, true),
             new McpToolSpec('list_coupon_redemptions', 'commerce', 'api.v1.coupons.redemptions.index', 'List coupon redemptions'),
             new McpToolSpec('list_imported_orders', 'commerce', 'api.v1.imports.orders.index', 'List imported orders', personalData: true),
-            new McpToolSpec('import_orders', 'commerce', 'api.v1.imports.orders.store', 'Import orders', null, true, true),
+            new McpToolSpec('get_coupon', 'commerce', 'api.v1.coupons.show', 'Show a coupon'),
+            new McpToolSpec('enable_coupon', 'commerce', 'api.v1.coupons.enable', 'Switch a coupon back on', null, false, true),
+            new McpToolSpec('archive_coupon', 'commerce', 'api.v1.coupons.archive', 'Archive a coupon', 'Takes it out of the index and switches it off; codes and uses stay.', true, true),
+            new McpToolSpec('list_coupon_codes', 'commerce', 'api.v1.coupons.codes.index', 'List the codes of a coupon', personalData: true),
+            new McpToolSpec('disable_coupon_code', 'commerce', 'api.v1.coupons.codes.disable', 'Switch one coupon code off', null, true, true),
+            new McpToolSpec('list_products', 'commerce', 'api.v1.products.index', 'List shop products'),
+            new McpToolSpec('get_product', 'commerce', 'api.v1.products.show', 'Show a product with its variants'),
+            new McpToolSpec('list_product_variants', 'commerce', 'api.v1.products.variants.index', 'List the variants of a product'),
+            new McpToolSpec('create_product', 'commerce', 'api.v1.products.store', 'Create a product with its variants'),
+            new McpToolSpec('update_product', 'commerce', 'api.v1.products.update', 'Replace a product and its variants', 'Send every field and the whole variant list; a variant left out is deleted.', true, true),
+            new McpToolSpec('delete_product', 'commerce', 'api.v1.products.destroy', 'Delete a product no order refers to', null, true, true),
+            new McpToolSpec('list_product_categories', 'commerce', 'api.v1.product-categories.index', 'List shop categories'),
+            new McpToolSpec('get_product_category', 'commerce', 'api.v1.product-categories.show', 'Show a shop category'),
+            new McpToolSpec('create_product_category', 'commerce', 'api.v1.product-categories.store', 'Create a shop category'),
+            new McpToolSpec('update_product_category', 'commerce', 'api.v1.product-categories.update', 'Replace a shop category', null, true, true),
+            new McpToolSpec('delete_product_category', 'commerce', 'api.v1.product-categories.destroy', 'Delete a shop category that holds no products', null, true, true),
+            new McpToolSpec('list_orders', 'commerce', 'api.v1.orders.index', 'List orders', personalData: true),
+            new McpToolSpec('get_order', 'commerce', 'api.v1.orders.show', 'Show an order with lines, payments and credit notes', personalData: true),
+            new McpToolSpec('list_overdue_orders', 'commerce', 'api.v1.orders.overdue', 'List bank-transfer orders past their due day', personalData: true),
+            new McpToolSpec('list_settlement_accounts', 'commerce', 'api.v1.settlement-accounts.index', 'List the brand\'s settlement accounts', 'Provider and label only; no bank details.'),
+            new McpToolSpec('get_commerce_settings', 'commerce', 'api.v1.commerce-settings.show', 'Show the brand\'s Commerce settings'),
+            new McpToolSpec('get_waiting_room_settings', 'commerce', 'api.v1.waiting-room-settings.show', 'Show the brand\'s waiting-room settings'),
+            new McpToolSpec('get_commerce_event_stats', 'commerce', 'api.v1.events.commerce-stats', 'Money numbers of an event'),
+            new McpToolSpec('get_bookkeeping_settings', 'commerce', 'api.v1.bookkeeping.settings.show', 'Show the bookkeeping export settings'),
         );
+
+        $tools->exempt('api.v1.orders.refund', 'Sends money back to a payer: API only, within the token\'s money limit; a model moves no money.');
+        $tools->exempt('api.v1.orders.book-payment', 'Marks an order paid and counts its gross against the token\'s money limit: API only, a model books no money.');
+        $tools->exempt('api.v1.orders.cancel-unpaid', 'Gives up an order and voids its invoice: API only.');
+        $tools->exempt('api.v1.orders.return-stock', 'Puts a cancelled order\'s stock back: API only, order writes are not tools.');
+        $tools->exempt('api.v1.orders.remind', 'Mails the payer: API only, a model sends no mail to a person.');
+        $tools->exempt('api.v1.orders.extend-deadline', 'Moves what a payer owes by when: API only, order writes are not tools.');
+        $tools->exempt('api.v1.orders.billing-address', 'Completes the billing party and may issue an invoice: API only.');
+        $tools->exempt('api.v1.commerce-settings.update', 'Settings writes are API only.');
+        $tools->exempt('api.v1.waiting-room-settings.update', 'Settings writes are API only.');
+        $tools->exempt('api.v1.bookkeeping.settings.update', 'Settings writes are API only.');
+        $tools->exempt('api.v1.coupons.redemptions.give-back', 'Gives a spent coupon use back: it changes what a buyer may claim, API only.');
+        $tools->exempt('api.v1.invoices.document', 'A PDF of the archive that names the buyer: a download, no use for a model.');
+        $tools->exempt('api.v1.credit-notes.document', 'A PDF of the archive that names the buyer: a download, no use for a model.');
+        $tools->exempt('api.v1.bookkeeping.datev', 'The financial export of the whole operator, a file for the tax advisor.');
+        $tools->exempt('api.v1.bookkeeping.journal', 'The financial export of the whole operator, a file for the tax advisor.');
+
+        // D-V1-14 (#744): the order import settles orders as paid elsewhere, which is money.
+        $tools->exempt('api.v1.imports.orders.store', 'The order import books purchases as paid without a payment provider: money is API only, by decision (#744).');
     }
 }

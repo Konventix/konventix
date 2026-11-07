@@ -19,10 +19,11 @@ use Konventix\Resources\Actions\PlaceClaimForOperator;
 use Konventix\Resources\Actions\ReleaseSeatForOperator;
 use Konventix\Resources\Actions\TransferResourceBooking;
 use Konventix\Resources\Data\OperatorPlacementData;
-use Konventix\Resources\Enums\ClaimState;
-use Konventix\Resources\Models\ResourceAdmission;
+use Konventix\Resources\Data\UnplacedClaimRowData;
 use Konventix\Resources\Models\ResourceBooking;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Queries\BookingPlaceOptionsQuery;
+use Konventix\Resources\Queries\ClaimPlaceOptionsQuery;
 use Konventix\Resources\Queries\PendingRowTicketsQuery;
 use Konventix\Resources\Queries\RowClaimsAdminQuery;
 use Konventix\Resources\Queries\SeatBookingsAdminQuery;
@@ -60,10 +61,6 @@ final class SeatAssignmentAdminController
 
         $window = $reader->window($event, $scope->brandIds());
         $figures = $reader->unplacedFigures($claims, $scope->brandIds());
-        $names = $figures['names'];
-        $typeNames = $figures['typeNames'];
-        $held = $figures['held'];
-        $admissions = $figures['admissions'];
 
         $actor = Actor::fromPrincipal($request->user() ?? abort(403));
 
@@ -91,30 +88,7 @@ final class SeatAssignmentAdminController
 
         return Inertia::render('admin/seating/Unplaced', [
             'event' => ['id' => $window->event_id, 'name' => $window->name],
-            'claims' => $claims->map(fn (ResourceClaim $claim): array => [
-                'id' => $claim->id,
-                'registrationId' => $claim->registration_id,
-                'registrationUrl' => $mayOpenRegistrations ? route('admin.registrations.show', $claim->registration_id) : null,
-                'registrantName' => $claim->registrant_user_id === null
-                    ? null
-                    : ($names[$claim->registrant_user_id]['name'] ?? substr($claim->registrant_user_id, -8)),
-                'quantity' => $claim->quantity,
-                'seatingMode' => $claim->seating_mode->value,
-                'categoryNames' => collect($claim->resource_type_ids)
-                    ->map(fn (string $id): string => (string) ($typeNames[$id] ?? substr($id, -8)))
-                    ->values()->all(),
-                'createdAt' => $claim->created_at?->toIso8601String(),
-                'partial' => $claim->state === ClaimState::Placed && (int) ($held[$claim->id] ?? 0) < $claim->quantity,
-                // A row ticket is moved to a row, never seated place by place (ADR-0090).
-                'isRowTicket' => $claim->isRowClaim(),
-                'admissions' => $admissions[$claim->id]
-                    ->map(fn (ResourceAdmission $admission): array => [
-                        'id' => $admission->id,
-                        'holderName' => $admission->holder_user_id === null
-                            ? null
-                            : ($names[$admission->holder_user_id]['name'] ?? substr($admission->holder_user_id, -8)),
-                    ])->values()->all(),
-            ])->values()->all(),
+            'claims' => UnplacedClaimRowData::ofClaims($claims, $figures, $mayOpenRegistrations),
             // The Row tickets tab (ADR-0090, design §7.4, #613).
             'rowTickets' => $rowTickets->tickets($rowClaims, $scope->brandIds(), $mayOpenRegistrations),
             'canPlace' => $actor->can(PlaceClaimForOperator::capability()),
@@ -134,9 +108,8 @@ final class SeatAssignmentAdminController
     {
         $model = $this->findClaim($dispatcher, $scope, $claim);
 
-        abort_unless($dispatcher->can(PlaceClaimForOperator::class, $model), 403);
-
-        return response()->json($reader->claimOptions($model));
+        // `book-on-behalf`, asked by the Query that finds the places (403 without it).
+        return response()->json($reader->claimOptions($model, $dispatcher->query(ClaimPlaceOptionsQuery::class, $model)));
     }
 
     /**
@@ -147,9 +120,7 @@ final class SeatAssignmentAdminController
     {
         $model = $this->findBooking($dispatcher, $scope, $booking);
 
-        abort_unless($dispatcher->can(TransferResourceBooking::class, $model), 403);
-
-        return response()->json($reader->bookingOptions($model));
+        return response()->json($reader->bookingOptions($dispatcher->query(BookingPlaceOptionsQuery::class, $model)));
     }
 
     public function transfer(Request $request, string $booking, ActionDispatcher $dispatcher, ConsoleScope $scope, SeatAssignmentReader $reader): RedirectResponse

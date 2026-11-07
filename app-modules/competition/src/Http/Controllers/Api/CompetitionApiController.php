@@ -10,6 +10,7 @@ use Illuminate\Validation\Rule;
 use Konventix\Competition\Actions\CancelCompetition;
 use Konventix\Competition\Actions\CloseSignup;
 use Konventix\Competition\Actions\CreateCompetition;
+use Konventix\Competition\Actions\FinishCompetition;
 use Konventix\Competition\Actions\PublishCompetition;
 use Konventix\Competition\Actions\ReopenSignup;
 use Konventix\Competition\Actions\StartCompetition;
@@ -38,15 +39,14 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  * both are the Query's and the Action's own check, so a controller here only
  * dispatches and maps.
  *
- * The console's one `/transition` is six endpoints here, each with its own
+ * The console's one `/transition` is seven endpoints here, each with its own
  * honest effect: publish (`draft` to `published`), unpublish (`published` back
- * to `draft`), close signup, reopen it, start and cancel. Finishing is the
- * tournament desk's and has no endpoint. Every lifecycle write that the table
- * refuses is a 409 naming where the competition stands; start and reopen have
+ * to `draft`), close signup, reopen it, start, finish (#687) and cancel. Every
+ * lifecycle write that the table refuses is a 409 naming where the competition stands; start and reopen have
  * preconditions beyond the table (a drawn stage, no incomplete roster, no
  * drawn bracket to reopen over), and their 409 says which one failed.
  *
- * Mail: none of the six sends any. Two of them can arm the scheduler's one
+ * Mail: none of the seven sends any (a finish only closes the competition's chat room). Two of them can arm the scheduler's one
  * "signup closes soon" reminder (`competition:signup-tick`,
  * `RemindSignupClosing`): a republish and a reopen put the competition on
  * `Published`, and when its close date is then less than 24 hours away and no
@@ -153,6 +153,13 @@ final class CompetitionApiController
     public function start(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler): JsonResponse
     {
         return $this->moved($request, $competition, $dispatcher, $assembler, StartCompetition::class, 'started', CompetitionStatus::SignupClosed);
+    }
+
+    #[Endpoint(summary: 'Finish a running competition: standings are final; refused while its last stage is still being played', errors: ['http_409'])]
+    #[Returns(data: CompetitionApiData::class)]
+    public function finish(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler): JsonResponse
+    {
+        return $this->moved($request, $competition, $dispatcher, $assembler, FinishCompetition::class, 'finished', CompetitionStatus::Running);
     }
 
     #[Endpoint(summary: 'Call a competition off; the page stays, marked cancelled', errors: ['http_409'])]

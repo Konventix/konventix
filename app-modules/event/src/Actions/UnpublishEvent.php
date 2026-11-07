@@ -16,6 +16,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Withdraws an event from public view (SPEC.md "Event lifecycle").
@@ -24,7 +25,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * event's own progress is not discarded back to `Draft`. Controllers never
  * write `state` or `published_at` directly.
  */
-final class UnpublishEvent implements AuthorizesRows, AuthorizingAction
+final class UnpublishEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

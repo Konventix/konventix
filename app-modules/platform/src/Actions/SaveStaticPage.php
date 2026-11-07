@@ -9,14 +9,17 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\ValidatesBlockComposition;
 use Konventix\Platform\Data\Blocks\BlockData;
 use Konventix\Platform\Data\UpdateStaticPageData;
 use Konventix\Platform\Enums\BrandMenuItemKind;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
@@ -34,8 +37,13 @@ use Konventix\Platform\Models\StaticPage;
  * sure the brand's menu has a top-level entry for this page, `false` makes
  * sure it has none, `null` leaves the menu alone. Both are idempotent, so
  * saving twice never doubles an entry.
+ *
+ * Given a brand instead of a page, it creates the page here, in the same
+ * transaction as the save and after every guard (#741): a save that is refused
+ * leaves no empty draft behind. The token API's `PUT static-pages/{slug}`
+ * relies on that, since a client retries a refusal.
  */
-final class SaveStaticPage implements AuthorizesRows, AuthorizingAction
+final class SaveStaticPage implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
     use ValidatesBlockComposition;
@@ -56,8 +64,14 @@ final class SaveStaticPage implements AuthorizesRows, AuthorizingAction
         private readonly MediaLibrary $media,
     ) {}
 
-    public function handle(StaticPage $page, UpdateStaticPageData $data): StaticPage
+    public function handle(StaticPage|Brand $page, UpdateStaticPageData $data): StaticPage
     {
+        if ($page instanceof Brand) {
+            $new = new StaticPage;
+            $new->brand_id = (string) $page->getKey();
+            $page = $new;
+        }
+
         $brand = Brand::query()->findOrFail($page->brand_id);
 
         // Validation runs with the page's brand in context so the registry's
@@ -71,6 +85,8 @@ final class SaveStaticPage implements AuthorizesRows, AuthorizingAction
             $this->guardSlug($brand, $data->slug, $page->getKey());
             $this->guardOwnedMedia($brand, $this->mediaIdsIn($blocks));
 
+            $creating = ! $page->exists;
+
             $before = $this->mediaIdsIn(array_values($page->blocks?->toArray() ?? []));
 
             $page->fill([
@@ -81,8 +97,14 @@ final class SaveStaticPage implements AuthorizesRows, AuthorizingAction
                 'visibility' => $data->visibility,
             ])->save();
 
+            if ($creating) {
+                AfterCommit::dispatch(new PlatformActionRecorded('platform.page-created', (string) $page->getKey(), (string) $brand->getKey(), ['slug' => $data->slug]));
+            }
+
             $this->syncUsages($page, $before, $this->mediaIdsIn($blocks));
             $this->syncMenuEntry($page, $data->showInMenu);
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.page-saved', (string) $page->getKey(), (string) $page->brand_id, ['slug' => $data->slug, 'published' => $data->published]));
 
             return $page->refresh();
         });

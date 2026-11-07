@@ -7,13 +7,16 @@ namespace Konventix\Community\Actions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Konventix\Community\Actions\Concerns\AuthorizesRoomModeration;
+use Konventix\Community\Events\CommunityActionRecorded;
 use Konventix\Community\Events\MuteChanged;
 use Konventix\Community\Models\Room;
 use Konventix\Community\Models\RoomMute;
 use Konventix\Community\Rooms\PushAfterCommit;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Lifts every mute a person is still serving in one room (spec §6,
@@ -34,7 +37,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * Returns how many rows were lifted, so a console can say "nothing to
  * lift" rather than claim an act that did not happen.
  */
-final class UnmuteParticipant implements AuthorizesRows, AuthorizingAction
+final class UnmuteParticipant implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesRoomModeration;
 
@@ -61,6 +64,8 @@ final class UnmuteParticipant implements AuthorizesRows, AuthorizingAction
         // Nothing lifted, nothing to tell the person: a double click on
         // "Lift mute" must not wake their browser twice.
         if ($lifted > 0) {
+            AfterCommit::dispatch(new CommunityActionRecorded('community.participant-unmuted', $userId, $room->brand_id, ['room_id' => $room->id]));
+
             $changed = new MuteChanged(
                 roomId: $room->id,
                 brandId: $room->brand_id,

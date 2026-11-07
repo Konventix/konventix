@@ -23,6 +23,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 
 /**
  * The webhook-side settlement transition (ADR-0039), shared by every PSP
@@ -39,7 +40,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * booking and PlaceOrderFromCart (a €0 order's `none` payment) call
  * handle() from inside their own Action.
  */
-final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction
+final class RecordPaymentSuccess implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     public static function capability(): BackedEnum
     {

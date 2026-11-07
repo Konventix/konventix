@@ -9,6 +9,7 @@ import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -33,18 +34,8 @@ import { disciplineKindLabel } from '../../../components/public/labels';
  */
 type DisciplineRow = Konventix.Competition.Data.DisciplineRowData;
 
-interface PaginatedDisciplines {
-    data: DisciplineRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    disciplines: PaginatedDisciplines;
+    disciplines: Paginated<DisciplineRow>;
     brands: { id: string; name: string }[];
     options: {
         kind: string[];

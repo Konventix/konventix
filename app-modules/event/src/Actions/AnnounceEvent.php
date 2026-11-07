@@ -16,12 +16,13 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Teases an event: Draft → Announced (SPEC.md "Event lifecycle"). The only
  * path to `Announced` — controllers never write `state` directly.
  */
-final class AnnounceEvent implements AuthorizesRows, AuthorizingAction
+final class AnnounceEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

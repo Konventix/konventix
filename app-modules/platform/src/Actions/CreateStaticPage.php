@@ -9,10 +9,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Data\CreateStaticPageData;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\StaticPage;
 
@@ -21,7 +24,7 @@ use Konventix\Platform\Models\StaticPage;
  * page starts unpublished and blockless — the composer is where an operator
  * builds it out, immediately after creation.
  */
-final class CreateStaticPage implements AuthorizesRows, AuthorizingAction
+final class CreateStaticPage implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -46,6 +49,8 @@ final class CreateStaticPage implements AuthorizesRows, AuthorizingAction
             // to stamp: the page's brand is the operator's explicit choice.
             $page->brand_id = $brand->getKey();
             $page->save();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.page-created', (string) $page->getKey(), (string) $brand->getKey(), ['slug' => $data->slug]));
 
             return $page;
         });

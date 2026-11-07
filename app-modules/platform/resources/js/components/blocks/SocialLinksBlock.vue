@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import { Globe } from '@lucide/vue';
 
-type SocialLink = {
-    network: string;
-    url: string;
-    label: string | null;
-};
-
 defineProps<{
-    links: SocialLink[];
+    links: Konventix.Platform.Data.Blocks.SocialLinkData[];
 }>();
 
 /**

@@ -20,6 +20,8 @@ final readonly class Endpoint
      * @param  class-string|null  $request  a Data class describing the JSON body
      * @param  bool  $items  the body is `{items: [<request>...]}` (a batch import)
      * @param  array<string, string>  $requestShape  a body no Data class describes: property => type ('string', '?int', 'string[]', 'bool', 'object')
+     * @param  array<string, string>  $multipart  a `multipart/form-data` body instead of JSON: field => type ('file' is a binary part; otherwise as `requestShape`), a trailing `!` marks it required
+     * @param  string|null  $file  the answer is a file of this media type (a PDF, a CSV), not JSON: documented as a binary body
      * @param  array<string, string>  $query  query parameter => type, a trailing `!` marks it required
      */
     public function __construct(
@@ -29,6 +31,8 @@ final readonly class Endpoint
         public bool $items = false,
         public array $requestShape = [],
         public array $query = [],
+        public array $multipart = [],
         public bool $noContent = false,
+        public ?string $file = null,
     ) {}
 }

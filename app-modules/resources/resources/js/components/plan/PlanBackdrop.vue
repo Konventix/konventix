@@ -42,6 +42,7 @@ import { IDENTITY_ORIENTATION } from './transform';
  */
 type Document = Konventix.Resources.Data.PlanDocumentData;
 type Element = Konventix.Resources.Data.PlanElementData;
+// local-type: an element with its computed placement on the sheet, derived in the component
 type Placed = { element: Element; origin: Point; center: Point; box: Bbox };
 
 const props = withDefaults(

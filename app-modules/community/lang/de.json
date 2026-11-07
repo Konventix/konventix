@@ -199,5 +199,12 @@
     "Contact removed.": "Kontakt entfernt.",
     "Person blocked.": "Person gesperrt.",
     "Connection requests": "Verbindungsanfragen",
-    "Accepted connection requests": "Angenommene Verbindungsanfragen"
+    "Accepted connection requests": "Angenommene Verbindungsanfragen",
+    "Block": "Sperren",
+    "Block @:name?": "@:name sperren?",
+    "The profile answers 404 to everyone, its owner included, and the owner is told why. You can unblock it here.": "Das Profil ist für alle nicht mehr erreichbar, auch für die Person selbst, und sie erfährt den Grund. Du kannst es hier wieder entsperren.",
+    "Profile blocked.": "Profil gesperrt.",
+    "No profile with this username on this brand.": "Kein Profil mit diesem Benutzernamen in dieser Marke.",
+    "Reason the owner is shown": "Grund, der der Person angezeigt wird",
+    "Block a profile": "Profil sperren"
 }

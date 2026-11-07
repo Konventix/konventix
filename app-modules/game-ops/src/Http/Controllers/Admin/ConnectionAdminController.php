@@ -11,7 +11,6 @@ use Inertia\Response;
 use Konventix\GameOps\Actions\SaveConnection;
 use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Data\ConnectionBrandData;
-use Konventix\GameOps\Data\ConnectionCardData;
 use Konventix\GameOps\Data\ConnectionInput;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Http\Controllers\Admin\Concerns\ScopesToOperator;
@@ -48,31 +47,20 @@ final class ConnectionAdminController
 
         $byBrandAndKind = $rows->keyBy(static fn (GameOpsConnection $connection): string => $connection->brand_id.'|'.$connection->kind->value);
 
-        $brands = $selection->selectedFirst($scope->brands())
-            ->filter(static fn (Brand $brand): bool => in_array((string) $brand->getKey(), $brandIds, true))
-            ->map(static fn (Brand $brand): ConnectionBrandData => new ConnectionBrandData(
-                id: (string) $brand->getKey(),
-                name: $brand->name,
-                cards: array_map(
-                    static fn (ConnectionKind $kind): ConnectionCardData => ConnectionCardData::ofConnection(
-                        (string) $brand->getKey(),
-                        $brand->name,
-                        $kind,
-                        $byBrandAndKind->get($brand->getKey().'|'.$kind->value),
-                    ),
-                    ConnectionKind::cases(),
-                ),
-            ))
-            ->values();
+        $brands = ConnectionBrandData::ofBrands(
+            $selection->selectedFirst($scope->brands())
+                ->filter(static fn (Brand $brand): bool => in_array((string) $brand->getKey(), $brandIds, true)),
+            $byBrandAndKind,
+        );
 
         $spawnpointBrandIds = $rows
             ->filter(static fn (GameOpsConnection $connection): bool => $connection->kind === ConnectionKind::Spawnpoint)
-            ->map(static fn (GameOpsConnection $connection): string => $connection->brand_id)
+            ->pluck('brand_id')
             ->values()
             ->all();
 
         return Inertia::render('admin/game-ops/connections/Index', [
-            'brands' => ConnectionBrandData::collect($brands->all()),
+            'brands' => $brands,
             'selectedBrandId' => $selection->brandId(),
             // The kinds "Test connection" supports; the page shows the button
             // on a stored card of one of them.

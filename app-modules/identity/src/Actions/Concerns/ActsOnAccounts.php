@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Identity\Actions\Concerns;
 
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Concerns\ScopesAccounts;
+use Konventix\Identity\Enums\AccountState;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
@@ -62,5 +64,53 @@ trait ActsOnAccounts
     private function accountInScope(User $user, ConsoleScope $scope): bool
     {
         return $this->whereAccountInScope(User::query()->whereKey($user->getKey()), $scope)->exists();
+    }
+
+    /**
+     * Whether an API token may change the sign-in address of, lock or unlock
+     * `$user` (#742). A new address plus "verified" is the first step of taking
+     * an account over (a password reset goes to it), and a lock takes a person
+     * out of the whole instance, so a token may only do either to an
+     * account whose every capability, over every role it holds on any team,
+     * the token holds itself - the rule of `GuardsRoleWrites::guardRoleHeld`
+     * (#734) turned around: a token that manages users but is weaker than an
+     * administrator must not be able to become that administrator. A
+     * closed account (merged, anonymized) is refused too. A person in the
+     * console is not constrained (the console never was); the console's own
+     * check is the capability and the row rule.
+     */
+    private function tokenMayActOnAccount(Actor $actor, User $user): bool
+    {
+        if ($actor->type !== ActorType::ApiToken) {
+            return true;
+        }
+
+        if (in_array($user->state, [AccountState::Anonymized, AccountState::Merged], true)) {
+            return false;
+        }
+
+        $roles = (string) config('permission.table_names.model_has_roles', 'model_has_roles');
+        $rolePermissions = (string) config('permission.table_names.role_has_permissions', 'role_has_permissions');
+        $permissions = (string) config('permission.table_names.permissions', 'permissions');
+
+        $held = DB::table("{$roles} as mhr")
+            ->join("{$rolePermissions} as rhp", 'rhp.role_id', '=', 'mhr.role_id')
+            ->join("{$permissions} as p", 'p.id', '=', 'rhp.permission_id')
+            ->where('mhr.model_type', $user->getMorphClass())
+            ->where('mhr.model_id', $user->getKey())
+            ->distinct()
+            ->pluck('p.name')
+            ->map(strval(...));
+
+        // A permission given straight to the account (A2) is as strong as one a role carries.
+        $direct = DB::table((string) config('permission.table_names.model_has_permissions', 'model_has_permissions').' as mhp')
+            ->join("{$permissions} as dp", 'dp.id', '=', 'mhp.permission_id')
+            ->where('mhp.model_type', $user->getMorphClass())
+            ->where('mhp.model_id', $user->getKey())
+            ->distinct()
+            ->pluck('dp.name')
+            ->map(strval(...));
+
+        return $held->merge($direct)->every(fn (string $name): bool => $actor->can($name));
     }
 }

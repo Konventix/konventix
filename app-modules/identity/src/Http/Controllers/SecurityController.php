@@ -15,7 +15,6 @@ use Konventix\Identity\Data\PasswordUpdateData;
 use Konventix\Identity\Data\SessionData;
 use Konventix\Identity\Http\Requests\TwoFactorAuthenticationRequest;
 use Konventix\Identity\Sessions\SessionRepository;
-use Konventix\Identity\Sessions\SessionSummary;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Laravel\Fortify\Features;
 use Laravel\Fortify\Fortify;
@@ -47,9 +46,7 @@ class SecurityController
             'hasPassword' => $user->hasPassword(),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'canManageTwoFactor' => Features::canManageTwoFactorAuthentication(),
-            'sessions' => collect($this->sessions->activeFor($user))
-                ->map(fn (SessionSummary $session) => SessionData::fromSummary($session, $request->session()->getId()))
-                ->values(),
+            'sessions' => SessionData::ofSummaries($this->sessions->activeFor($user), $request->session()->getId()),
             // The database driver keeps rows, and the redis driver keeps the
             // per-user index `Sessions\IndexedRedisSessionHandler` writes; on
             // array, file or cookie there is nothing to show or to revoke, and
@@ -62,11 +59,9 @@ class SecurityController
         if (Features::canManagePasskeys()) {
             // The list lives here rather than on a route of its own: the
             // package exposes no index, and this page is the only reader.
-            $props['passkeys'] = $user->passkeys()
+            $props['passkeys'] = PasskeyData::ofPasskeys($user->passkeys()
                 ->orderBy('created_at')
-                ->get()
-                ->map(fn ($passkey) => PasskeyData::fromModel($passkey))
-                ->values();
+                ->get());
         }
 
         if (Features::canManageTwoFactorAuthentication()) {

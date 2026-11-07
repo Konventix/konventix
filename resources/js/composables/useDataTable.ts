@@ -23,6 +23,21 @@ export interface DataTableFilters {
     [key: string]: string | number | string[] | null | undefined;
 }
 
+/**
+ * Laravel's length-aware paginator as Inertia receives it from
+ * `->through(...)` / `->paginate()`: the framework's envelope around one
+ * page of rows, not a backend shape of ours (the rows are the generated type).
+ */
+export interface Paginated<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+}
+
 export interface DataTableFilterOption {
     value: string;
     label: string;

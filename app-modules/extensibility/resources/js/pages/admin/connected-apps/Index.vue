@@ -13,13 +13,7 @@ import {
 import { formatDateTime } from '@/lib/datetime';
 import { destroy } from '@/routes/admin/connected-apps';
 
-type App = {
-    id: string;
-    name: string;
-    redirectHost: string;
-    connectedAt: string | null;
-    lastUsedAt: string | null;
-};
+type App = Konventix.Extensibility.Data.ConnectedAppData;
 
 /**
  * Connected applications (ADR-0096): the AI clients this person approved.

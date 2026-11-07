@@ -32,7 +32,7 @@ import ProgrammeList from '../../components/ProgrammeList.vue';
  * `days` holds only the days that have something on them — `ProgrammeBuilder`
  * omits an empty one rather than offering the switcher a blank grid.
  */
-type Props = {
+const props = defineProps<{
     event: {
         name: string | null;
         slug: string;
@@ -41,9 +41,7 @@ type Props = {
         today: string;
     };
     days: Konventix.Agenda.Data.ProgrammeDayData[];
-};
-
-const props = defineProps<Props>();
+}>();
 
 const selectedDayId = ref<string>(
     (props.days.find((day) => day.date === props.event.today) ?? props.days[0])

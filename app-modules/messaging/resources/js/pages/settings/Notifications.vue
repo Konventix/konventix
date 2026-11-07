@@ -18,16 +18,8 @@ import { channelLabel } from '../../lib/labels';
  * appears here by declaration alone. Non-suppressible topics render as
  * always-on — security notices deliberately offer no choice.
  */
-type TopicChannel = { channel: string; enabled: boolean };
-type TopicRow = {
-    key: string;
-    label: string;
-    suppressible: boolean;
-    channels: TopicChannel[];
-};
-
 const props = defineProps<{
-    topics: TopicRow[];
+    topics: Konventix.Messaging.Data.NotificationTopicData[];
     vapidPublicKey: string | null;
 }>();
 

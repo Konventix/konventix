@@ -80,5 +80,13 @@
     "Switching the MCP server off does not end any connection: every approval stays stored and works again when the switch is turned back on. To end all connections now, revoke them here; each person then approves again.": "Das Ausschalten des MCP-Servers beendet keine Verbindung: Jede Freigabe bleibt gespeichert und gilt wieder, sobald der Schalter eingeschaltet wird. Um alle Verbindungen jetzt zu beenden, widerrufe sie hier; danach muss jede Person erneut freigeben.",
     "Revoke all MCP connections": "Alle MCP-Verbindungen widerrufen",
     "Yes, end all connections": "Ja, alle Verbindungen beenden",
-    "{0} No connection was active.|{1} :count connection ended.|[2,*] :count connections ended.": "{0} Es war keine Verbindung aktiv.|{1} :count Verbindung beendet.|[2,*] :count Verbindungen beendet."
+    "{0} No connection was active.|{1} :count connection ended.|[2,*] :count connections ended.": "{0} Es war keine Verbindung aktiv.|{1} :count Verbindung beendet.|[2,*] :count Verbindungen beendet.",
+    "Money limit": "Geldlimit",
+    "Change money limit": "Geldlimit ändern",
+    "Change money limit of :token": "Geldlimit von :token ändern",
+    "Money limit of :token": "Geldlimit von :token",
+    "Money limit per 24 hours (EUR)": "Geldlimit pro 24 Stunden (EUR)",
+    "How much money the token may send back (refunds) within any 24 hours. 0 means none: the token moves no money until you set a limit.": "Wie viel Geld das Token innerhalb von 24 Stunden zurückzahlen darf (Erstattungen). 0 bedeutet keines: Das Token bewegt kein Geld, bis du ein Limit setzt.",
+    ":used of :limit used in 24 hours": ":used von :limit in 24 Stunden verbraucht",
+    "Used in the last 24 hours: :used. Only a person can change this; a token never can.": "In den letzten 24 Stunden verbraucht: :used. Das kann nur eine Person ändern, ein Token nie."
 }

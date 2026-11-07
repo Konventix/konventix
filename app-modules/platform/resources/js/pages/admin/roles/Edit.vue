@@ -16,23 +16,13 @@ import { editableGrants } from '../../../components/admin/roleGrants';
  * is discovered from every module's Permission enum — a capability appears
  * here by declaration alone, grouped by its module prefix.
  */
-type Props = {
-    role: {
-        id: string;
-        name: string;
-        displayName: string;
-        brandId: string;
-        brandName: string;
-        defaultKey: string | null;
-        customized: boolean;
-    };
+const props = defineProps<{
+    role: Konventix.Platform.Data.RoleDetailData;
     granted: string[];
-    catalog: { module: string; permissions: string[] }[];
+    catalog: Konventix.Platform.Data.PermissionGroupData[];
     operatorScope: boolean;
     consoleEntry: string;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const form = useForm({
     name: props.role.name,

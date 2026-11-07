@@ -29,16 +29,15 @@ import {
  * The address follows the name until the organiser edits it. The cover is
  * chosen among the gallery's processed images, so a new gallery has none.
  */
-type Option = { id: string; name: string };
 type Visibility = Konventix.Gallery.Enums.GalleryVisibility;
 
 const props = defineProps<{
     gallery: Konventix.Gallery.Data.GalleryEditData | null;
-    brand: Option;
-    brands: Option[];
-    events: Option[];
+    brand: Konventix.Gallery.Data.GalleryOptionData;
+    brands: Konventix.Gallery.Data.GalleryOptionData[];
+    events: Konventix.Gallery.Data.GalleryOptionData[];
     images: Konventix.Gallery.Data.GalleryImageRowData[];
-    commentModes: { value: string; label: string }[];
+    commentModes: Konventix.Gallery.Data.GalleryCommentModeData[];
 }>();
 
 const form = useForm({

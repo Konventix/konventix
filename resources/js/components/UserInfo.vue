@@ -4,11 +4,9 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useInitials } from '@/composables/useInitials';
 import type { AuthenticatedUser } from '@/types';
 
-type Props = {
+const props = defineProps<{
     user: AuthenticatedUser;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const { getInitials } = useInitials();
 

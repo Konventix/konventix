@@ -14,17 +14,9 @@ import { index as newsIndex, show as showEntry } from '@/routes/content';
  * `published_at` included, since that array is hand-built there rather than
  * projected through a `Data` class.
  */
-type Entry = {
-    id: string;
-    slug: string;
-    title: string;
-    teaser: string | null;
-    published_at: string | null;
-};
-
 defineProps<{
     heading: string | null;
-    entries: Entry[];
+    entries: Konventix.Content.Data.LatestNewsEntryData[];
 }>();
 
 function formatDate(value: string | null): string {

@@ -12,11 +12,14 @@ use Illuminate\Validation\ValidationException;
 use Konventix\Admission\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Admission\Data\EventDoorCheckData;
 use Konventix\Admission\Enums\Permission;
+use Konventix\Admission\Events\AdmissionActionRecorded;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Saves the event-wide check list as a whole (D-ENT-05, spec §4.4).
@@ -33,7 +36,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * projectors overwrite them as they always do. Two first saves racing on the
  * unique `(brand_id, event_id)` index: the loser re-runs and finds the row.
  */
-final class SaveEventDoorChecks implements AuthorizesRows, AuthorizingAction
+final class SaveEventDoorChecks implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 
@@ -98,6 +101,8 @@ final class SaveEventDoorChecks implements AuthorizesRows, AuthorizingAction
 
                 $profile->door_checks = $saved;
                 $profile->save();
+
+                AfterCommit::dispatch(new AdmissionActionRecorded('admission.door-checks-saved', $eventId, $brandId, ['count' => count($saved)]));
 
                 return EventDoorCheckData::ofProfile($profile);
             });

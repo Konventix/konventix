@@ -10,6 +10,7 @@ import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -37,18 +38,8 @@ import {
  * report filed on the operator host belongs to no brand at all (ADR-0063)
  * and "no brand" is a question a brand picker cannot otherwise ask.
  */
-interface PaginatedRequests {
-    data: SupportRequestRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    requests: PaginatedRequests;
+    requests: Paginated<SupportRequestRow>;
     filters: DataTableFilters & {
         state: string | null;
         category: string | null;

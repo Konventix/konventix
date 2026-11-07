@@ -8,8 +8,10 @@ use BackedEnum;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Support\Actions\Concerns\ChecksSupportScope;
 use Konventix\Support\Enums\Permission;
 use Konventix\Support\Events\SupportRequestKnownIssueMarked;
@@ -35,7 +37,7 @@ use Konventix\Support\Models\SupportRequest;
  * acceptable delay for a wrong one coming down, and the two are the same
  * key.
  */
-final class MarkKnownIssue implements AuthorizesRows, AuthorizingAction
+final class MarkKnownIssue implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksSupportScope;
 
@@ -53,7 +55,7 @@ final class MarkKnownIssue implements AuthorizesRows, AuthorizingAction
         SupportRequest $request,
         bool $isKnownIssue,
         ?string $notice,
-        string $actorUserId,
+        ?string $actorUserId,
     ): SupportRequest {
         $notice = $notice === null || trim($notice) === '' ? null : trim($notice);
 
@@ -68,7 +70,7 @@ final class MarkKnownIssue implements AuthorizesRows, AuthorizingAction
         Cache::forget(KnownIssues::cacheKey($request->filed_on_brand_id));
         Cache::forget(KnownIssues::cacheKey(null));
 
-        event(new SupportRequestKnownIssueMarked(
+        AfterCommit::dispatch(new SupportRequestKnownIssueMarked(
             requestId: (string) $request->getKey(),
             brandId: $request->filed_on_brand_id,
             isKnownIssue: $isKnownIssue,

@@ -67,7 +67,7 @@ final class NotifyOperatorsOnReporterReply
 
         // The reporter's own entry, and nothing else: a guest writes with
         // no author id at all, an account writes with their own.
-        if ($event->authorUserId !== null && $event->authorUserId !== $request->user_id) {
+        if ($event->authorApiTokenId !== null || ($event->authorUserId !== null && $event->authorUserId !== $request->user_id)) {
             return;
         }
 

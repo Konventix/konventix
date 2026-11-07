@@ -189,7 +189,14 @@ workflow:
         on_job_failure: all
     - if: $CI_COMMIT_TAG
     - if: $CI_COMMIT_BRANCH == "main"
+    # Every push to develop finishes its pipeline (#731). With several agents on
+    # develop, a newer push cancelled the running pipeline, so on 2026-11-06 four
+    # in a row (4362 to 4365) ended without a verdict and a failure stayed unseen
+    # until a later run. A develop pipeline is the record of that commit and what
+    # a release freezes on, so it is worth a runner. Merge requests still cancel.
     - if: $CI_COMMIT_BRANCH == "develop"
+      auto_cancel:
+        on_new_commit: none
     # Once a merge request is open its pipeline is the one anybody reads, and
     # running both would spend a runner twice on the same commit.
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
@@ -853,7 +860,17 @@ test:php:
       # of them: 81 tests died with "out of shared memory … increase
       # max_locks_per_transaction" before this. compose.yaml sets the same on
       # the dev stack's pgsql.
-      command: ["postgres", "-c", "max_locks_per_transaction=512"]
+      #
+      # `lock_timeout`: a test whose second session holds a lock the first one
+      # waits for is a deadlock Postgres can't see, and it used to sit there
+      # until the 45-minute job limit (three shards on 2026-11-06). Now it is a
+      # failing test with a name. A race test sets its own shorter one and
+      # goes back with RESET, not `= 0`, or this would stop applying.
+      #
+      # `statement_timeout`: the watchdog below then caught a shard's worker
+      # with no lock wait at all, seven minutes into one `FittingSeatRows`
+      # count. A statement that long fails too, naming its test.
+      command: ["postgres", "-c", "max_locks_per_transaction=512", "-c", "lock_timeout=120000", "-c", "statement_timeout=180000"]
     - name: redis:7-alpine
       alias: redis
   variables:
@@ -957,7 +974,19 @@ test:php:
     - |
       procs=$(nproc)
       [ "$procs" -gt 6 ] && procs=6
-      php artisan test --parallel --processes="$procs" --configuration=phpunit.selection.xml --log-junit=junit.xml
+      # A run that isn't done after 25 minutes (about 10 is normal) has probably
+      # hung, and a killed run names no test. So say what is still going on.
+      (
+        sleep 1500
+        echo "--- test watchdog: still running after 25 minutes"
+        ps -eo pid,etimes,stat,wchan:20,cmd --sort=-etimes 2>/dev/null | head -20 | cut -c1-160 || true
+        php -r '$pdo = new PDO("pgsql:host=postgres;dbname=testing", "konventix", "password"); foreach ($pdo->query("select datname, pid, state, wait_event_type, wait_event, now() - query_start as running, left(query, 1500) as query from pg_stat_activity where datname like \x27testing%\x27 and pid <> pg_backend_pid()", PDO::FETCH_ASSOC) as $row) { echo json_encode($row), PHP_EOL; }' || true
+      ) &
+      watchdog=$!
+      status=0
+      php artisan test --parallel --processes="$procs" --configuration=phpunit.selection.xml --log-junit=junit.xml || status=$?
+      kill "$watchdog" 2>/dev/null || true
+      exit "$status"
   artifacts:
     when: always
     expire_in: 1 week

@@ -21,12 +21,10 @@ use Konventix\Identity\Data\ConsoleOidcRoleMappingsData;
 use Konventix\Identity\Data\ConsoleOidcRoleOptionData;
 use Konventix\Identity\Data\ConsoleOidcSettingsData;
 use Konventix\Identity\Data\ConsoleOidcStatusData;
-use Konventix\Identity\Models\ConsoleOidcRoleMapping;
 use Konventix\Identity\Queries\ConsoleOidcRoleMappingsQuery;
 use Konventix\Identity\Queries\ConsoleSsoRoleOptionsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\AuthorizingAction;
-use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Operators\SelectionClass;
@@ -55,16 +53,10 @@ final class ConsoleSsoSettingsController
         return Inertia::render('admin/settings/ConsoleSso', [
             'settings' => ConsoleOidcSettingsData::ofRow($settings->row()),
             'status' => ConsoleOidcStatusData::ofSettings($settings, route('console-oidc.callback')),
-            'mappings' => $mappings
-                ->map(fn (ConsoleOidcRoleMapping $mapping): ConsoleOidcRoleMappingData => ConsoleOidcRoleMappingData::ofModel($mapping))
-                ->values()
-                ->all(),
+            'mappings' => ConsoleOidcRoleMappingData::ofModels($mappings),
             'canEditMappings' => $canEditMappings,
             'canEditSettings' => $dispatcher->can(SaveConsoleOidcSettings::class),
-            'roles' => $roles
-                ->map(fn (Role $role): ConsoleOidcRoleOptionData => ConsoleOidcRoleOptionData::ofRole($role, $operatorId, $brandNames))
-                ->values()
-                ->all(),
+            'roles' => ConsoleOidcRoleOptionData::ofRoles($roles, $operatorId, $brandNames),
         ]);
     }
 

@@ -14,8 +14,9 @@ use Konventix\Compliance\Audit\AuditEntry;
  * and whether the operator marked the new one verified instead of sending the
  * confirmation link. Fired only when the address actually changes, inside the
  * action's transaction. Scalars only (ADR-0004). Both addresses are kept in
- * clear text by the audit trail, which outlives an erasure: spec decision U10
- * (the issue asks for "old and new address"); the audit log is operator-internal.
+ * clear text by the audit trail (spec decision U10: the issue asks for "old
+ * and new address"; the audit log is operator-internal), until the account is
+ * erased: Compliance's GDPR handler then nulls them (#701).
  */
 final class UserEmailChangedByOperator implements AuditableEvent
 {

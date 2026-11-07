@@ -16,6 +16,7 @@ use Konventix\Event\Models\Event;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Makes an event publicly visible (SPEC.md "Event lifecycle").
@@ -23,7 +24,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * Legal from `Draft` or `Announced`. Controllers never write `state` or
  * `published_at` directly — this is the only path to `Published`.
  */
-final class PublishEvent implements AuthorizesRows, AuthorizingAction
+final class PublishEvent implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleBrand;
 

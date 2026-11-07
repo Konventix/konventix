@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Konventix\Content\Actions\ArchiveEntry;
 use Konventix\Content\Actions\CreateEntry;
@@ -27,11 +26,10 @@ use Konventix\Content\Queries\EditableEntriesQuery;
 use Konventix\Content\Queries\EntriesQuery;
 use Konventix\Content\Queries\PublishableEntriesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
-use Konventix\Platform\Authorization\Actor;
-use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
+use Konventix\Platform\Http\Concerns\ResolvesApiActor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
 
@@ -62,6 +60,8 @@ use Konventix\Platform\Modules\ModuleGate;
  */
 final class EntryApiController
 {
+    use ResolvesApiActor;
+
     #[Endpoint(summary: 'List the entries of the brand, without their text', query: ['limit' => 'int', 'type' => 'string', 'state' => 'string'])]
     #[Returns(list: true, data: EntryListItemData::class)]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
@@ -188,18 +188,5 @@ final class EntryApiController
     {
         /** @var ContentEntry */
         return $dispatcher->query(PublishableEntriesQuery::class, [$this->brandId($request)])->findOrFail($entry);
-    }
-
-    /**
-     * The person to record as the author of a new entry, or null when the
-     * caller is not a user: an API token has no user id, so the entry has no
-     * author and the audit entry names the token. An MCP call runs as the
-     * person, who becomes the author.
-     */
-    private function actorUserId(): ?string
-    {
-        $actor = Actor::fromPrincipal(Auth::user() ?? abort(401));
-
-        return $actor->type === ActorType::User ? $actor->id : null;
     }
 }

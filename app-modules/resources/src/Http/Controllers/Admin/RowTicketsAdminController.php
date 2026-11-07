@@ -14,11 +14,11 @@ use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Resources\Actions\MoveRowClaim;
-use Konventix\Resources\Actions\PlaceClaimForOperator;
 use Konventix\Resources\Actions\SwapRowSeats;
 use Konventix\Resources\Data\MoveRowData;
 use Konventix\Resources\Data\SwapRowSeatsData;
 use Konventix\Resources\Models\ResourceClaim;
+use Konventix\Resources\Queries\RowMoveTargetsQuery;
 use Konventix\Resources\Queries\SeatClaimsAdminQuery;
 use Konventix\Resources\Support\RowTicketsReader;
 
@@ -43,11 +43,8 @@ final class RowTicketsAdminController
     {
         $model = $this->findClaim($dispatcher, $scope, $claim);
 
-        // The capability to seat on somebody's behalf, on this claim's brand —
-        // the placement dialog's own check (`SeatAssignmentAdminController::options()`).
-        abort_unless($dispatcher->can(PlaceClaimForOperator::class, $model), 403);
-
-        return response()->json(['rows' => $reader->targets($model, MoveRowClaim::ACTOR_OPERATOR)]);
+        // `book-on-behalf` on this claim's brand, asked by the Query that finds the rows (403 without it).
+        return response()->json(['rows' => $reader->targetsOf($model, $dispatcher->query(RowMoveTargetsQuery::class, $model)->get())]);
     }
 
     public function move(Request $request, string $claim, ActionDispatcher $dispatcher, ConsoleScope $scope, RowTicketsReader $reader): RedirectResponse

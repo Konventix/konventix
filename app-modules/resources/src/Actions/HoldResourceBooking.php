@@ -63,7 +63,7 @@ final class HoldResourceBooking implements AuthorizesRows, AuthorizingAction
     public function handle(
         Resource $resource,
         string $holderType,
-        string $holderId,
+        ?string $holderId,
         CarbonInterface $startsAt,
         CarbonInterface $endsAt,
         int $quantity = 1,

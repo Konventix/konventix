@@ -46,7 +46,7 @@ final readonly class ShoutboxMessageRemoved
         public string $messageId,
         public string $roomId,
         public string $brandId,
-        public string $removedByUserId,
+        public ?string $removedByUserId,
         public string $reason,
         public string $removedAt,
     ) {}

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Data\CommerceBrandSettingsData;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Models\CommerceBrandSettings;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -53,6 +54,10 @@ final class UpdateCommerceBrandSettings implements AuthorizesRows, AuthorizingAc
             }
 
             $settings->save();
+            CommerceActionRecorded::dispatch('commerce.brand-settings.saved', (string) $brand->getKey(), (string) $brand->getKey(), [
+                'reversal_repayment_days' => $settings->reversal_repayment_days,
+                'default_payment_method' => $settings->default_payment_method,
+            ]);
 
             return $settings;
         });

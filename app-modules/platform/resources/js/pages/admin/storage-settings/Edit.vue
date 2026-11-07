@@ -19,24 +19,11 @@ import { update as updateStorageSettings } from '@/routes/admin/storage-settings
  * setting; everything already uploaded keeps the disk recorded on its own
  * row until `storage:migrate` moves it.
  */
-type Props = {
+const props = defineProps<{
     brand: { id: string; name: string };
     itemsInOwnBucket: number;
-    settings: {
-        useOwnStorage: boolean;
-        bucket: string | null;
-        region: string | null;
-        endpoint: string | null;
-        prefix: string | null;
-        usePathStyleEndpoint: boolean;
-        publicDirect: boolean;
-        url: string | null;
-        accessKeyId: string | null;
-        hasSecretAccessKey: boolean;
-    };
-};
-
-const props = defineProps<Props>();
+    settings: Konventix.Platform.Data.StorageSettingsViewData;
+}>();
 
 const form = useForm({
     useOwnStorage: props.settings.useOwnStorage,

@@ -7,6 +7,7 @@ namespace Konventix\Registration\Actions;
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Models\Scopes\BrandScope;
@@ -16,6 +17,7 @@ use Konventix\Registration\Actions\Concerns\SyncsTypeEntryConditions;
 use Konventix\Registration\Actions\Concerns\SyncsTypeQuotas;
 use Konventix\Registration\Data\RegistrationTypeData;
 use Konventix\Registration\Enums\Permission;
+use Konventix\Registration\Events\RegistrationActionRecorded;
 use Konventix\Registration\Models\RegistrationType;
 
 /**
@@ -104,6 +106,8 @@ final class UpdateRegistrationType implements AuthorizesRows, AuthorizingAction
             // *not asserted*, and a removed condition leaves its historic
             // rows standing.
             $this->syncEntryConditions($type, $data->entryConditionIds);
+
+            AfterCommit::dispatch(new RegistrationActionRecorded('registration.type-updated', (string) $type->getKey(), $type->brand_id, ['name' => $type->name, 'event_id' => $type->event_id]));
 
             // The quotas it now draws on ride along (addendum §2.3), escaped
             // per relation: `refresh()` reloads relations through the brand

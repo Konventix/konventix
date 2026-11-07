@@ -31,6 +31,18 @@ final class EligiblePlaces
      */
     public function forClaim(ResourceClaim $claim, ?array $placeIds = null): Collection
     {
+        return $this->queryForClaim($claim, $placeIds)->get()->keyBy('id');
+    }
+
+    /**
+     * The same places as a builder, for the console's and the token API's
+     * options Queries to narrow further (`ClaimPlaceOptionsQuery`).
+     *
+     * @param  list<string>|null  $placeIds  null = every eligible place
+     * @return Builder<BookableResource>
+     */
+    public function queryForClaim(ResourceClaim $claim, ?array $placeIds = null): Builder
+    {
         return BookableResource::withoutBrandScope()
             ->select('resources.*')
             ->join('resource_plans', 'resource_plans.id', '=', 'resources.plan_id')
@@ -43,9 +55,7 @@ final class EligiblePlaces
             ->whereNotNull('resource_plans.published_at')
             ->when($claim->isRowClaim(), fn (Builder $query) => $this->inOwnRow($query, $claim))
             ->when(! $claim->isRowClaim(), fn (Builder $query) => $this->outsideRowsClosedToSingles($query, $claim->brand_id))
-            ->orderBy('resources.ref')
-            ->get()
-            ->keyBy('id');
+            ->orderBy('resources.ref');
     }
 
     /**

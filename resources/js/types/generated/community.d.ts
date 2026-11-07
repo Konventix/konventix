@@ -1,6 +1,14 @@
 declare namespace Konventix {
     namespace Community {
         namespace Data {
+            export type BlockProfileData = {
+                readonly username: string;
+                readonly reason: string;
+            };
+            export type BlockableBrandData = {
+                readonly id: string;
+                readonly name: string;
+            };
             export type HiddenProfileData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -46,6 +54,19 @@ declare namespace Konventix {
                 readonly presence: Konventix.Community.Data.ShoutboxPresenceData[];
                 readonly hub: Konventix.Community.Data.ShoutboxPresenceData[];
                 readonly state: Konventix.Community.Data.RoomLiveStateData | null;
+            };
+            export type RoomLinesData = {
+                readonly roomId: string;
+                readonly lockedAt: string | null;
+                readonly lockedReason: string | null;
+                readonly closedAt: string | null;
+                readonly lines: Array<
+                    | Konventix.Community.Data.ShoutboxLineData
+                    | Konventix.Community.Data.ShoutboxTombstoneData
+                >;
+                readonly hasMore: boolean;
+                readonly removed: Konventix.Community.Data.ShoutboxTombstoneData[];
+                readonly syncedAt: string;
             };
             export type RoomLiveStateData = {
                 readonly notice: string | null;

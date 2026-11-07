@@ -1,24 +1,16 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import {
-    ArrowLeft,
-    CheckCircle2,
-    Clock3,
-    FileText,
-    RotateCcw,
-    XCircle,
-} from '@lucide/vue';
+import { ArrowLeft, FileText } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
-import { formatMoney } from '@/lib/money';
-import { taxNote } from '@/lib/purchaseTexts';
+import { formatDateTime } from '@/lib/datetime';
 import { index as myOrders } from '@/routes/commerce/mine';
 import { show as showRegistration } from '@/routes/registration/mine';
-import AwaitingSettlementNotice from '../../../components/AwaitingSettlementNotice.vue';
 import BankTransferInstructions from '../../../components/BankTransferInstructions.vue';
 import FulfillmentNote from '../../../components/FulfillmentNote.vue';
+import MyOrderStatusBanner from '../../../components/MyOrderStatusBanner.vue';
+import MyOrderSummaryCard from '../../../components/MyOrderSummaryCard.vue';
 import OnSiteInstructions from '../../../components/OnSiteInstructions.vue';
 import PickupCodeCard from '../../../components/PickupCodeCard.vue';
 import { legacySourceLabel, orderStatusLabel } from '../../../lib/labels';
@@ -60,23 +52,6 @@ const statusTone: Record<string, string> = {
     payment_reversed: 'bg-danger/15 text-danger',
     abandoned: 'bg-subtle text-text-muted',
 };
-
-const paid = computed(() => props.order.status === 'paid');
-const reversed = computed(() => props.order.status === 'payment_reversed');
-// A deferred order waits for a person, not a provider (ADR-0071): it gets
-// its own banner below, never "waiting for the provider".
-const awaitingConfirmation = computed(
-    () =>
-        props.order.status === 'pending' &&
-        props.order.paymentStatus === 'pending' &&
-        props.order.awaitingSettlementVia === null,
-);
-const lastAttemptFailed = computed(
-    () =>
-        props.order.status === 'pending' &&
-        (props.order.paymentStatus === 'failed' ||
-            props.order.paymentStatus === 'expired'),
-);
 
 const billingLines = computed(() => {
     const party = props.order.billingParty;
@@ -127,85 +102,7 @@ const billingLines = computed(() => {
             </p>
         </header>
 
-        <div
-            v-if="paid"
-            role="status"
-            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-success"
-        >
-            <CheckCircle2 class="size-5" />
-            <span v-if="props.order.paidAt">
-                {{
-                    $t('Payment received — you are all set (:time).', {
-                        time: formatDateTime(props.order.paidAt),
-                    })
-                }}
-            </span>
-            <span v-else>{{ $t('Payment received — you are all set.') }}</span>
-            <span v-if="props.order.paymentProviderLabel" class="text-sm">
-                {{
-                    $t('Paid via :via', {
-                        via: [
-                            props.order.paymentProviderLabel,
-                            props.order.paymentMethodLabel,
-                            props.order.paymentReference,
-                        ]
-                            .filter((part) => part)
-                            .join(' · '),
-                    })
-                }}
-            </span>
-        </div>
-
-        <div
-            v-else-if="reversed"
-            role="status"
-            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
-        >
-            <RotateCcw class="size-5" />
-            <span v-if="props.order.repayDueOn">
-                {{ $t('Payment reversed — this amount is owed again until') }}
-                <time :datetime="props.order.repayDueOn">{{
-                    formatCalendarDate(props.order.repayDueOn)
-                }}</time
-                >.
-            </span>
-            <span v-else>
-                {{ $t('Payment reversed — this amount is owed again.') }}
-            </span>
-        </div>
-
-        <AwaitingSettlementNotice
-            v-else-if="props.order.awaitingSettlementVia"
-            :via="props.order.awaitingSettlementVia"
-            variant="banner"
-            :overdue="props.order.settlementOverdue"
-        />
-
-        <div
-            v-else-if="awaitingConfirmation"
-            role="status"
-            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-text-muted"
-        >
-            <Clock3 class="size-5" />
-            <span>
-                {{
-                    $t(
-                        'Waiting for the payment confirmation from the provider. This page can safely be revisited later.',
-                    )
-                }}
-            </span>
-        </div>
-
-        <div
-            v-else-if="lastAttemptFailed"
-            role="status"
-            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
-        >
-            <XCircle class="size-5" />
-            <span>{{
-                $t('The last payment attempt did not go through.')
-            }}</span>
-        </div>
+        <MyOrderStatusBanner :order="props.order" />
 
         <div class="flex flex-wrap items-center gap-2">
             <span
@@ -235,96 +132,7 @@ const billingLines = computed(() => {
             :instructions="props.order.onSite"
         />
 
-        <Card class="border-border bg-surface">
-            <CardHeader>
-                <CardTitle>{{ $t('Order summary') }}</CardTitle>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-2 text-sm">
-                <div
-                    v-for="(line, index) in props.order.lines"
-                    :key="index"
-                    class="flex items-start justify-between gap-3"
-                >
-                    <span class="min-w-0 break-words">
-                        {{ line.quantity }}×
-                        <Link
-                            v-if="line.registrationUrl ?? line.productUrl"
-                            :href="
-                                line.registrationUrl ?? line.productUrl ?? ''
-                            "
-                            class="underline-offset-4 hover:underline"
-                        >
-                            {{ line.label }}
-                        </Link>
-                        <span v-else>{{ line.label }}</span>
-                    </span>
-                    <span class="shrink-0 tabular-nums">{{
-                        formatMoney(
-                            line.listGross ?? line.lineGross,
-                            props.order.currency,
-                        )
-                    }}</span>
-                </div>
-                <template v-if="props.order.coupons.length > 0">
-                    <div
-                        class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2"
-                    >
-                        <span>{{ $t('Subtotal') }}</span>
-                        <span class="shrink-0 tabular-nums">{{
-                            formatMoney(
-                                props.order.subtotalGross ??
-                                    props.order.totalGross,
-                                props.order.currency,
-                            )
-                        }}</span>
-                    </div>
-                    <div
-                        v-for="coupon in props.order.coupons"
-                        :key="coupon.code"
-                        class="flex items-baseline justify-between gap-3 text-text-muted"
-                    >
-                        <span class="min-w-0 break-all">{{
-                            $t('Discount (:code)', { code: coupon.code })
-                        }}</span>
-                        <span class="shrink-0 tabular-nums">{{
-                            '−' +
-                            formatMoney(
-                                coupon.discountGross,
-                                props.order.currency,
-                            )
-                        }}</span>
-                    </div>
-                </template>
-                <div
-                    class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold"
-                >
-                    <span>{{ $t('Total') }}</span>
-                    <span class="shrink-0 tabular-nums">{{
-                        formatMoney(
-                            props.order.totalGross,
-                            props.order.currency,
-                        )
-                    }}</span>
-                </div>
-                <p class="text-right text-xs text-text-muted">
-                    {{ taxNote('gross', props.order.smallBusinessScheme) }}
-                </p>
-                <p class="text-right text-xs text-text-muted">
-                    {{
-                        $t(':net net, includes :tax tax', {
-                            net: formatMoney(
-                                props.order.totalNet,
-                                props.order.currency,
-                            ),
-                            tax: formatMoney(
-                                props.order.totalTax,
-                                props.order.currency,
-                            ),
-                        })
-                    }}
-                </p>
-            </CardContent>
-        </Card>
+        <MyOrderSummaryCard :order="props.order" />
 
         <!-- F5b (ADR-0087): where the goods of a pickup order are collected. -->
         <Card v-if="props.order.fulfillment" class="border-border bg-surface">

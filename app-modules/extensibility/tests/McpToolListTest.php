@@ -5,10 +5,8 @@ declare(strict_types=1);
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Extensibility\Http\Middleware\RestrictMcpHost;
 use Konventix\Extensibility\Mcp\ToolCapabilities;
-use Konventix\Identity\Models\User;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
@@ -29,46 +27,6 @@ function mcpListNames(): array
     return collect(mcpCall('tools/list')->assertOk()->json('result.tools'))->pluck('name')->sort()->values()->all();
 }
 
-/** @return list<string> every permission some tool asks for */
-function mcpListAllCapabilities(): array
-{
-    return collect(app(McpToolRegistry::class)->all())
-        ->flatMap(fn ($spec): array => ToolCapabilities::of($spec))
-        ->unique()->values()->all();
-}
-
-/**
- * Modules start switched off for a brand: switch the given ones on for it (all gateable ones by default).
- *
- * @param  list<string>|null  $modules
- */
-function mcpListModulesOn(Brand $brand, ?array $modules = null): void
-{
-    $gate = app(ModuleGate::class);
-
-    foreach ($modules ?? $gate->gateableModuleNames() as $module) {
-        Feature::for($brand)->activate($gate->featureName($module));
-    }
-}
-
-/** A role at one brand (with console entry) for a user. */
-function mcpListBrandRole(User $user, Brand $brand, array $permissions): Role
-{
-    $registrar = app(PermissionRegistrar::class);
-    $registrar->setPermissionsTeamId($brand->getKey());
-
-    foreach (['platform.access-admin', ...$permissions] as $name) {
-        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-    }
-
-    $role = Role::query()->create(['name' => 'Brand '.uniqid(), 'guard_name' => 'web', 'brand_id' => $brand->getKey()]);
-    $role->givePermissionTo(['platform.access-admin', ...$permissions]);
-    $user->assignRole($role);
-    $registrar->setPermissionsTeamId(null);
-
-    return $role;
-}
-
 it('lists every tool to an operator-level person holding every capability', function (): void {
     [$operator] = mcpPersonFor(mcpListAllCapabilities());
     mcpListModulesOn(Brand::factory()->create(['operator_id' => $operator->getKey()]));
@@ -84,7 +42,8 @@ it('lists far fewer tools to a person with a narrow role, and always the ones th
 
     expect($names)->toContain('list_faq_entries', 'create_faq_entry', 'list_brands', 'whoami')
         ->not->toContain('create_coupon', 'import_orders', 'sync_roles')
-        ->and(count($names))->toBeLessThan(10);
+        // A tenth of the registry, not a fixed number: every module that joins `/v1` adds tools to the one role.
+        ->and(count($names))->toBeLessThan(count(app(McpToolRegistry::class)->all()) / 10);
 });
 
 it('takes a removed role out of the very next list', function (): void {

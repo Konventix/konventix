@@ -25,12 +25,10 @@ import type { AuthenticatedUser } from '@/types';
  * one, so the same entries render as ordinary links there instead of being
  * duplicated into a second component.
  */
-type Props = {
+const { variant = 'menu' } = defineProps<{
     user: AuthenticatedUser;
     variant?: 'menu' | 'plain';
-};
-
-const { variant = 'menu' } = defineProps<Props>();
+}>();
 
 const emit = defineEmits<{ logout: []; close: [] }>();
 

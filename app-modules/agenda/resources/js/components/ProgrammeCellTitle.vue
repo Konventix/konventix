@@ -20,11 +20,9 @@ import { TableLink } from '@/components/ui/table';
  * block sits on an inner span, so it adds to the link's underline instead
  * of replacing it (both set `text-decoration-line`).
  */
-type Props = {
+const props = defineProps<{
     cell: Konventix.Agenda.Data.ProgrammeCellData;
-};
-
-const props = defineProps<Props>();
+}>();
 </script>
 
 <template>

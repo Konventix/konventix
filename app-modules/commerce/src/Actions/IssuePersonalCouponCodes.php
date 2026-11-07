@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Commerce\Actions\Concerns\ChecksConsoleBrand;
 use Konventix\Commerce\Enums\Permission;
+use Konventix\Commerce\Events\CommerceActionRecorded;
 use Konventix\Commerce\Jobs\IssuePersonalCouponCodesJob;
 use Konventix\Commerce\Models\Coupon;
 use Konventix\Platform\Authorization\Actor;
@@ -66,6 +67,7 @@ final class IssuePersonalCouponCodes implements AuthorizesRows, AuthorizingActio
             foreach (array_chunk($members, self::BATCH) as $batch) {
                 IssuePersonalCouponCodesJob::dispatch((string) $coupon->getKey(), $brandId, $batch, $notify)->afterCommit();
             }
+            CommerceActionRecorded::dispatch('commerce.coupon-codes.issue-queued', (string) $coupon->getKey(), $brandId, ['recipients' => count($members), 'notify' => $notify]);
         });
 
         return count($members);

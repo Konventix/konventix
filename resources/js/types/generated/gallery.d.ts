@@ -8,6 +8,16 @@ declare namespace Konventix {
                 readonly nextId: string | null;
                 readonly interactions: Konventix.Platform.Data.Interactions.SubjectInteractionsData;
             };
+            export type GalleryChoiceData = {
+                readonly id: string;
+                readonly name: string;
+                readonly state: Konventix.Gallery.Enums.GalleryState;
+                readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
+            };
+            export type GalleryCommentModeData = {
+                readonly value: string;
+                readonly label: string;
+            };
             export type GalleryEditData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -31,6 +41,10 @@ declare namespace Konventix {
                 readonly eventUrl: string | null;
                 readonly imageCount: number;
             };
+            export type GalleryImageCaptionInput = {
+                readonly caption: string | null;
+                readonly altText: string | null;
+            };
             export type GalleryImageData = {
                 readonly id: string;
                 readonly thumbUrl: string;
@@ -39,6 +53,13 @@ declare namespace Konventix {
                 readonly caption: string | null;
                 readonly likeCount: number;
                 readonly position: number;
+            };
+            export type GalleryImageIdsInput = {
+                readonly imageIds: string[];
+            };
+            export type GalleryImageMoveInput = {
+                readonly targetGalleryId: string;
+                readonly imageIds: string[];
             };
             export type GalleryImagePageData = {
                 readonly images: Konventix.Gallery.Data.GalleryImageData[];
@@ -61,6 +82,10 @@ declare namespace Konventix {
                 readonly visibility: Konventix.Gallery.Enums.GalleryVisibility;
                 readonly commentMode: Konventix.Platform.Enums.CommentMode;
                 readonly coverImageId: string | null;
+            };
+            export type GalleryOptionData = {
+                readonly id: string;
+                readonly name: string;
             };
             export type GalleryRowData = {
                 readonly id: string;

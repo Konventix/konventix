@@ -11,16 +11,19 @@ use Konventix\Community\Models\CommunityMember;
 use Konventix\Community\Profiles\ModerationReach;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
 
 /**
  * Lifts a profile block on one brand from the console (#110). The row check
  * says the brand is inside the moderator's console scope (and Community is on
- * there); a system actor passes. Returns whether anything changed.
+ * there); a system actor passes. Returns whether anything changed. A token
+ * (#737) passes no moderator: the audit entry names it from the ambient actor.
  */
-final class UnhideProfile implements AuthorizesRows, AuthorizingAction
+final class UnhideProfile implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     public static function capability(): BackedEnum
     {
@@ -33,7 +36,7 @@ final class UnhideProfile implements AuthorizesRows, AuthorizingAction
             || app(ModerationReach::class)->allows((string) $arguments[1]);
     }
 
-    public function handle(string $userId, string $brandId, string $moderatorUserId): bool
+    public function handle(string $userId, string $brandId, ?string $moderatorUserId): bool
     {
         $lifted = DB::transaction(function () use ($userId, $brandId): bool {
             $member = CommunityMember::withoutBrandScope()
@@ -53,7 +56,7 @@ final class UnhideProfile implements AuthorizesRows, AuthorizingAction
 
         if ($lifted) {
             $event = new ProfileUnhidden($userId, $brandId, $moderatorUserId, now()->toIso8601String());
-            DB::afterCommit(static fn () => event($event));
+            AfterCommit::dispatch($event);
         }
 
         return $lifted;

@@ -34,5 +34,11 @@ final readonly class AdmissionOwnershipAnnounced
         /** Additive (#360): lets Commerce's issued-admission read model backfill. */
         public ?string $ticketReference = null,
         public ?string $issuedAt = null,
+        /**
+         * Additive (#720): the earliest standing `in` scan of the admission,
+         * or null for none. Lets Commerce's refund-guarding check-in read
+         * model be rebuilt (`admission:announce-ownership`).
+         */
+        public ?string $firstCheckedInAt = null,
     ) {}
 }

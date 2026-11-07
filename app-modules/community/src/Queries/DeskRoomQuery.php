@@ -37,7 +37,7 @@ final class DeskRoomQuery implements Query
 {
     public static function capability(): BackedEnum
     {
-        return Capability::Authenticated;
+        return Capability::AuthenticatedOrToken;
     }
 
     /**
@@ -61,6 +61,12 @@ final class DeskRoomQuery implements Query
         }
 
         $brandId = $type->describe($subjectId)->brandId;
+
+        // The token API names the brand of its path (#737): a subject of
+        // another brand is nothing there, even inside the token's scope.
+        if (is_string($arguments[2] ?? null) && $arguments[2] !== $brandId) {
+            return $nothing;
+        }
 
         if (! app(ConsoleScope::class)->allows($brandId)
             || ! app(ModuleGate::class)->isActiveForBrand(CommunityServiceProvider::moduleName(), $brandId)

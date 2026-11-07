@@ -43,6 +43,8 @@ final class OpenApiGenerator
         'in_use' => 409,
         'internal_error' => 500,
         'invalid_token' => 401,
+        'money_limit_exceeded' => 403,
+        'money_movement_unclear' => 409,
         'not_acceptable' => 406,
         'not_found' => 404,
         'quota_exhausted' => 422,
@@ -240,6 +242,10 @@ final class OpenApiGenerator
      */
     private function requestBody(Endpoint $endpoint, DataSchemaBuilder $builder): ?array
     {
+        if ($endpoint->multipart !== []) {
+            return ['required' => true, 'content' => ['multipart/form-data' => ['schema' => $this->multipartSchema($endpoint->multipart)]]];
+        }
+
         if ($endpoint->request !== null) {
             $ref = $builder->ref($endpoint->request);
             $schema = $endpoint->items
@@ -255,6 +261,29 @@ final class OpenApiGenerator
     }
 
     /**
+     * A form body: a `file` field is a binary part, the rest are scalars.
+     *
+     * @param  array<string, string>  $fields
+     * @return array<string, mixed>
+     */
+    private function multipartSchema(array $fields): array
+    {
+        $properties = [];
+        $required = [];
+
+        foreach ($fields as $name => $type) {
+            if (str_ends_with($type, '!')) {
+                $required[] = $name;
+            }
+
+            $type = rtrim($type, '!');
+            $properties[$name] = $type === 'file' ? ['type' => 'string', 'format' => 'binary'] : $this->typeSchema($type);
+        }
+
+        return ['type' => 'object', ...($required === [] ? [] : ['required' => $required]), 'properties' => $properties];
+    }
+
+    /**
      * @return array<array-key, mixed>
      */
     private function responses(Endpoint $endpoint, ?Returns $returns, DataSchemaBuilder $builder, string $method, bool $dryRunSafe, Route $route): array
@@ -263,6 +292,8 @@ final class OpenApiGenerator
 
         if ($endpoint->noContent) {
             $responses['204'] = ['description' => 'No content.'];
+        } elseif ($endpoint->file !== null) {
+            $responses['200'] = ['description' => 'The file.', 'content' => [$endpoint->file => ['schema' => ['type' => 'string', 'format' => 'binary']]]];
         } elseif ($returns === null) {
             // JSON the controller does not build as an envelope (a stored document, the description itself).
             $responses['200'] = ['description' => 'Success.', 'content' => ['application/json' => ['schema' => ['type' => 'object']]]];

@@ -28,21 +28,8 @@ import type {
  * per live account, instead of the single "the account" the page used to
  * show.
  */
-export type SettlementAccount = {
-    id: string;
-    provider: string;
-    label: string | null;
-    checkoutLabel: string | null;
-    statementDescriptorSuffix: string | null;
-    providerAccountId: string | null;
-    connectedAt: string | null;
-    offered: boolean;
-    /** ADR-0071 point 6: a deferred row's details; null for a PSP row. */
-    details:
-        | Konventix.Commerce.Data.BankTransferDetailsData
-        | Konventix.Commerce.Data.OnSiteDetailsData
-        | null;
-};
+export type SettlementAccount =
+    Konventix.Commerce.Data.SettlementAccountCardData;
 
 const props = defineProps<{
     account: SettlementAccount;
@@ -161,6 +148,7 @@ async function disconnect(): Promise<void> {
     );
 }
 
+// local-type: the card's status badge, built here from the account; never sent by the backend
 type OfferedStatus = {
     text: string;
     variant: 'default' | 'secondary' | 'destructive';

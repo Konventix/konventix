@@ -37,7 +37,7 @@ type ProfileProps = {
     isSelf: boolean;
 };
 
-type Props = {
+const props = defineProps<{
     profile: ProfileProps;
     viewerIsMember: boolean;
     comments: Konventix.Platform.Data.Interactions.CommentPageData | null;
@@ -45,9 +45,7 @@ type Props = {
     canReport: boolean;
     reportSubjectId: string | null;
     connect: ConnectProp | null;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const { getInitials } = useInitials();
 

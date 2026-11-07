@@ -18,6 +18,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
     index as brandsIndex,
@@ -26,18 +27,8 @@ import {
 import { brandColumns } from './columns';
 import type { BrandRow } from './columns';
 
-interface PaginatedBrands {
-    data: BrandRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    brands: PaginatedBrands;
+    brands: Paginated<BrandRow>;
     filters: DataTableFilters;
 }>();
 

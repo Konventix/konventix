@@ -28,6 +28,8 @@ use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
+use Konventix\Platform\Mcp\McpToolRegistry;
+use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Media\UploadReferences;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
@@ -176,5 +178,34 @@ class GalleryServiceProvider extends ModuleServiceProvider
 
         // The unattached-upload sweep asks before it deletes (#426).
         $this->app->tag([GalleryUploadReferences::class], UploadReferences::TAG);
+    }
+
+    /**
+     * D-MCP-05 (ADR-0096): this module's `/v1` endpoints as MCP tools (#685).
+     * There is no upload tool: gallery images allow 30 MB and bytes do not
+     * belong in a tool call.
+     *
+     * Hints: an update overwrites, a delete or remove deletes files for good,
+     * and a reorder or move rewrites the order or place of the images, so
+     * those are destructive. Publish and unpublish are idempotent but change
+     * who sees the photos, so a client should not skip its prompt for them
+     * either.
+     */
+    protected function registerMcpTools(McpToolRegistry $tools): void
+    {
+        $tools->register(
+            new McpToolSpec('list_galleries', 'gallery', 'api.v1.gallery.galleries.index', 'List the galleries of a brand'),
+            new McpToolSpec('get_gallery', 'gallery', 'api.v1.gallery.galleries.show', 'Show a gallery'),
+            new McpToolSpec('create_gallery', 'gallery', 'api.v1.gallery.galleries.store', 'Create a draft gallery', 'visibility "event" needs eventId; images are uploaded in the console.'),
+            new McpToolSpec('update_gallery', 'gallery', 'api.v1.gallery.galleries.update', 'Replace a gallery\'s details', 'Send every field: the gallery is replaced as sent, an omitted coverImageId clears the cover. A visibility change moves the files.', true, true),
+            new McpToolSpec('delete_gallery', 'gallery', 'api.v1.gallery.galleries.destroy', 'Delete a gallery', 'Deletes every image, its files, comments and reactions for good.', true, true),
+            new McpToolSpec('publish_gallery', 'gallery', 'api.v1.gallery.galleries.publish', 'Publish a gallery', 'Needs one processed image. Public visibility makes the photos visible to everyone.', true, true),
+            new McpToolSpec('unpublish_gallery', 'gallery', 'api.v1.gallery.galleries.unpublish', 'Take a gallery back to draft', null, true, true),
+            new McpToolSpec('list_gallery_images', 'gallery', 'api.v1.gallery.images.index', 'List a gallery\'s images', 'Metadata only: caption, alt text, file name, state.', false, null, true),
+            new McpToolSpec('update_gallery_image', 'gallery', 'api.v1.gallery.images.update', 'Replace an image\'s caption and alt text', 'Send both; null clears one.', true, true),
+            new McpToolSpec('reorder_gallery_images', 'gallery', 'api.v1.gallery.images.reorder', 'Put images first in the order sent', 'Images not named follow by capture time.', true, true),
+            new McpToolSpec('move_gallery_images', 'gallery', 'api.v1.gallery.images.move', 'Move images to another gallery of the brand', null, true, true),
+            new McpToolSpec('remove_gallery_images', 'gallery', 'api.v1.gallery.images.remove', 'Remove images from a gallery', 'Deletes the images and their files for good.', true, true),
+        );
     }
 }

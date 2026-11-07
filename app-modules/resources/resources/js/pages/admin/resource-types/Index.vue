@@ -7,8 +7,9 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import DataTableToolbar from '@/components/admin/DataTableToolbar.vue';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -36,18 +37,8 @@ import { capacityModeLabel } from '../../../components/plan/labels';
  */
 type TypeRow = Konventix.Resources.Data.ResourceTypeRowData;
 
-interface PaginatedTypes {
-    data: TypeRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    types: PaginatedTypes;
+    types: Paginated<TypeRow>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string; brandId: string }[];
     options: { mode: string[]; token: string[] };

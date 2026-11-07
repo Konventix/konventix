@@ -9,13 +9,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\FooterLinkData;
 use Konventix\Platform\Data\FooterLinksData;
 use Konventix\Platform\Enums\FooterLinkKind;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Models\Operator;
@@ -27,7 +30,7 @@ use Konventix\Platform\Models\Operator;
  * as editing a label — there is no separate reorder endpoint to fall out of
  * sync with this one.
  */
-final class UpdateFooterLinks implements AuthorizesRows, AuthorizingAction
+final class UpdateFooterLinks implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -85,6 +88,8 @@ final class UpdateFooterLinks implements AuthorizesRows, AuthorizingAction
 
                 $saved[] = $row;
             }
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.footer-links-saved', $data->brandId ?? (string) $operator->getKey(), $data->brandId, ['links' => count($saved)]));
 
             return $saved;
         });

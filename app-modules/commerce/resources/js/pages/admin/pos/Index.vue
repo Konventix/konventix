@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { Head, Link, router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatMoney } from '@/lib/money';
-import { index as attendeesIndex } from '@/routes/admin/events/attendees';
-import { checkIn as scannerIndex } from '@/routes/admin/events/entrance';
 import { book, index as posIndex, status } from '@/routes/admin/events/pos';
 import CancelUncollectedDialog from '../../../components/admin/CancelUncollectedDialog.vue';
+import PosBookedRow from '../../../components/admin/PosBookedRow.vue';
 
 /**
  * Kasse (#360, ADR-0018): the door cash desk. Every row is an order that
@@ -18,16 +17,9 @@ import CancelUncollectedDialog from '../../../components/admin/CancelUncollected
  * issued. After 30 s the payment stays booked and the row points to the
  * attendee list.
  */
-type PosOrder = {
-    id: string;
-    reference: string;
-    buyerName: string | null;
-    email: string | null;
-    currency: string;
-    totalGross: string;
-    reversed: boolean;
-};
+type PosOrder = Konventix.Commerce.Data.PosOrderData;
 
+// local-type: the desk's own row state while a booking confirms; never sent by the backend
 type Booked = {
     order: PosOrder;
     state: 'confirming' | 'ready' | 'timeout' | 'error';
@@ -168,11 +160,12 @@ async function poll(): Promise<void> {
                     return;
                 }
 
-                const body = await response.json();
+                const body: Konventix.Commerce.Data.PosStatusData =
+                    await response.json();
 
                 if (body.ready) {
                     row.tickets = body.tickets.map(
-                        (ticket: { reference: string }) => ticket.reference,
+                        (ticket) => ticket.reference,
                     );
                     row.state = 'ready';
 
@@ -226,57 +219,14 @@ onBeforeUnmount(() => {
         <!-- A persistent live region: its content changes, the region itself is
              never created or removed, so screen readers announce the results. -->
         <div role="status" class="flex flex-col gap-2" data-test="pos-booked">
-            <div
+            <PosBookedRow
                 v-for="row in bookedRows"
                 :key="row.order.id"
-                class="rounded-lg border border-border p-4"
-                :data-test="`booked-${row.order.id}`"
-            >
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="min-w-0 font-medium break-words">{{
-                        row.order.buyerName ?? row.order.reference
-                    }}</span>
-                    <span>{{
-                        formatMoney(row.order.totalGross, row.order.currency)
-                    }}</span>
-                </div>
-                <p
-                    v-if="row.state === 'confirming'"
-                    class="mt-2 text-sm text-text-muted"
-                >
-                    {{ $t('Payment booked, confirming …') }}
-                </p>
-                <div
-                    v-else-if="row.state === 'ready'"
-                    class="mt-2 flex flex-wrap items-center gap-3 text-sm"
-                >
-                    <span class="min-w-0 break-words text-success">{{
-                        $t('Ticket :reference', {
-                            reference: row.tickets.join(', '),
-                        })
-                    }}</span>
-                    <Link :href="scannerIndex(event.id).url" class="underline">
-                        {{ $t('On to the scanner') }}
-                    </Link>
-                </div>
-                <p v-else class="mt-2 text-sm text-text-muted">
-                    {{
-                        row.state === 'error'
-                            ? $t(
-                                  'The payment is booked, but the ticket status could not be checked. Look it up in the attendee list.',
-                              )
-                            : $t(
-                                  'The payment is booked, but the ticket is not here yet. Look it up in the attendee list.',
-                              )
-                    }}
-                    <Link
-                        :href="attendeesIndex(event.id).url"
-                        class="underline"
-                    >
-                        {{ $t('Attendees') }}
-                    </Link>
-                </p>
-            </div>
+                :order="row.order"
+                :state="row.state"
+                :tickets="row.tickets"
+                :event-id="event.id"
+            />
         </div>
 
         <p v-if="open.length === 0" class="text-sm text-text-muted">

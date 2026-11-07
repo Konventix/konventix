@@ -1,0 +1,16 @@
+app-modules/admission/resources/js/pages/admin/entrance/CheckIn.vue	470
+app-modules/admission/resources/js/pages/admin/entrance/Checkpoints.vue	403
+app-modules/admission/resources/js/pages/admin/entrance/Devices.vue	502
+app-modules/admission/resources/js/pages/admin/entrance/LabelStations.vue	372
+app-modules/commerce/resources/js/pages/admin/orders/Show.vue	407
+app-modules/commerce/resources/js/pages/admin/pickups/Index.vue	353
+app-modules/commerce/resources/js/pages/admin/pos/Index.vue	390
+app-modules/commerce/resources/js/pages/cart/Show.vue	533
+app-modules/commerce/resources/js/pages/pay/Order.vue	310
+app-modules/competition/resources/js/pages/admin/competitions/desk/CheckIn.vue	322
+app-modules/registration/resources/js/pages/admin/registrations/Index.vue	301
+app-modules/registration/resources/js/pages/registration/Register.vue	311
+app-modules/resources/resources/js/pages/admin/seating/Unplaced.vue	317
+app-modules/resources/resources/js/pages/seating/Pick.vue	381
+app-modules/resources/resources/js/pages/seating/RowSwitch.vue	301
+resources/js/pages/settings/Profile.vue	845

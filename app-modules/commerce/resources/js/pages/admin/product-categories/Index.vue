@@ -20,7 +20,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
+import type { DataTableFilters, Paginated } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
@@ -40,18 +40,8 @@ import type { CategoryRow } from './columns';
  * description and the default pre-order deadline are set on the editor this
  * redirects to — the same split the products' "New product" dialog makes.
  */
-interface PaginatedCategories {
-    data: CategoryRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    categories: PaginatedCategories;
+    categories: Paginated<CategoryRow>;
     brands: { id: string; name: string }[];
     filters: DataTableFilters & { brand: string | null };
 }>();

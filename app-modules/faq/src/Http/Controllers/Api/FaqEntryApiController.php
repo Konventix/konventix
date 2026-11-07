@@ -7,17 +7,21 @@ namespace Konventix\Faq\Http\Controllers\Api;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Konventix\Faq\Actions\DeleteFaqEntry;
+use Konventix\Faq\Actions\ReorderFaqEntries;
+use Konventix\Faq\Actions\UpdateFaqEntry;
 use Konventix\Faq\Actions\UpsertFaqEntry;
+use Konventix\Faq\Data\FaqEntryApiData;
+use Konventix\Faq\Data\FaqEntryInput;
 use Konventix\Faq\Data\FaqEntryUpsertData;
+use Konventix\Faq\Http\Controllers\Api\Concerns\ResolvesFaqRows;
 use Konventix\Faq\Models\FaqEntry;
-use Konventix\Faq\Providers\FaqServiceProvider;
 use Konventix\Faq\Queries\FaqEntriesQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
-use Konventix\Platform\Models\Brand;
-use Konventix\Platform\Modules\ModuleGate;
 
 /**
  * FAQ questions through the Token API (#461): the migration wrapper upserts
@@ -25,17 +29,7 @@ use Konventix\Platform\Modules\ModuleGate;
  */
 final class FaqEntryApiController
 {
-    public const array ITEM_SHAPE = [
-        'id' => 'string',
-        'reference' => '?string',
-        'categoryReference' => '?string',
-        'question' => 'string',
-        'slug' => 'string',
-        'answer' => 'string',
-        'visibility' => 'string',
-        'position' => 'int',
-        'published' => 'bool',
-    ];
+    use ResolvesFaqRows;
 
     public const array UPSERT_SHAPE = [
         'id' => 'string',
@@ -48,7 +42,7 @@ final class FaqEntryApiController
     ];
 
     #[Endpoint(summary: 'List the FAQ questions of the brand', errors: ['validation_failed'], query: ['limit' => 'int', 'category' => 'string'])]
-    #[Returns(list: true, shape: self::ITEM_SHAPE)]
+    #[Returns(list: true, data: FaqEntryApiData::class)]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $category = $request->validate(['category' => ['nullable', 'string', 'max:120']])['category'] ?? null;
@@ -59,17 +53,7 @@ final class FaqEntryApiController
             ->orderBy('id')
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, fn (FaqEntry $entry): array => [
-            'id' => (string) $entry->getKey(),
-            'reference' => $entry->reference,
-            'categoryReference' => $entry->category->reference,
-            'question' => $entry->question,
-            'slug' => $entry->slug,
-            'answer' => $entry->answer,
-            'visibility' => $entry->visibility->value,
-            'position' => $entry->position,
-            'published' => $entry->isPublished(),
-        ]);
+        return ListEnvelope::from($page, fn (FaqEntry $entry): array => FaqEntryApiData::ofModel($entry)->toArray());
     }
 
     /**
@@ -106,14 +90,57 @@ final class FaqEntryApiController
         ]], $result['created'] ? 201 : 200);
     }
 
-    private function brand(Request $request): Brand
+    /** The whole form again, as in the console; a blank slug keeps the current one, a `categoryId` moves the question. */
+    #[Endpoint(summary: 'Change a FAQ question', errors: ['validation_failed'], request: FaqEntryInput::class)]
+    #[Returns(data: FaqEntryApiData::class)]
+    public function update(Request $request, string $entry, ActionDispatcher $dispatcher): JsonResponse
     {
-        /** @var Brand $brand */
-        $brand = $request->attributes->get('brand');
+        $model = $this->entry($request, $dispatcher, $entry);
 
-        // Reads honour the module gate like the writes (which the Action refuses with a 403).
-        abort_unless(app(ModuleGate::class)->isActiveForBrand(FaqServiceProvider::moduleName(), (string) $brand->getKey()), 403);
+        $updated = $dispatcher->dispatch(UpdateFaqEntry::class, $model, FaqEntryInput::validateAndCreate($request->all()));
 
-        return $brand;
+        return response()->json(['data' => FaqEntryApiData::ofModel($updated->load('category'))->toArray()]);
+    }
+
+    #[Endpoint(summary: 'Delete a FAQ question', noContent: true)]
+    public function destroy(Request $request, string $entry, ActionDispatcher $dispatcher): Response
+    {
+        $dispatcher->dispatch(DeleteFaqEntry::class, $this->entry($request, $dispatcher, $entry));
+
+        return response()->noContent();
+    }
+
+    #[Endpoint(summary: 'Publish a FAQ question on the help page')]
+    #[Returns(data: FaqEntryApiData::class)]
+    public function publish(Request $request, string $entry, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->entry($request, $dispatcher, $entry);
+
+        $updated = $dispatcher->dispatch(UpdateFaqEntry::class, $model, FaqEntryInput::ofEntry($model, published: true));
+
+        return response()->json(['data' => FaqEntryApiData::ofModel($updated->load('category'))->toArray()]);
+    }
+
+    #[Endpoint(summary: 'Take a FAQ question off the help page')]
+    #[Returns(data: FaqEntryApiData::class)]
+    public function unpublish(Request $request, string $entry, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->entry($request, $dispatcher, $entry);
+
+        $updated = $dispatcher->dispatch(UpdateFaqEntry::class, $model, FaqEntryInput::ofEntry($model, published: false));
+
+        return response()->json(['data' => FaqEntryApiData::ofModel($updated->load('category'))->toArray()]);
+    }
+
+    /** Every question of the category, in the new order. */
+    #[Endpoint(summary: 'Put the questions of a FAQ category in order', errors: ['validation_failed'], requestShape: ['ids' => 'string[]'], noContent: true)]
+    public function reorder(Request $request, string $category, ActionDispatcher $dispatcher): Response
+    {
+        $model = $this->category($request, $dispatcher, $category);
+        $ids = $request->validate(['ids' => ['present', 'array'], 'ids.*' => ['ulid']])['ids'];
+
+        $dispatcher->dispatch(ReorderFaqEntries::class, $model, array_values($ids));
+
+        return response()->noContent();
     }
 }

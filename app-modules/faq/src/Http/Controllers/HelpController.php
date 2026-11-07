@@ -9,10 +9,7 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Faq\Data\FaqCategoryPublicData;
-use Konventix\Faq\Data\FaqEntryPublicData;
 use Konventix\Faq\Http\Controllers\Concerns\ReadsAsViewer;
-use Konventix\Faq\Models\FaqCategory;
-use Konventix\Faq\Models\FaqEntry;
 use Konventix\Faq\Queries\ViewableFaqCategoriesQuery;
 use Konventix\Faq\Queries\ViewableFaqEntriesQuery;
 use Konventix\Faq\Support\FaqMarkdown;
@@ -55,12 +52,7 @@ final class HelpController
         }
 
         return Inertia::render('faq/Index', [
-            'categories' => $categories->map(fn (FaqCategory $category): FaqCategoryPublicData => FaqCategoryPublicData::ofCategory(
-                $category,
-                array_values(($entries[$category->id] ?? collect())
-                    ->map(fn (FaqEntry $entry): FaqEntryPublicData => FaqEntryPublicData::ofEntry($entry, $markdown->toHtml($entry->answer, $brandId)))
-                    ->all()),
-            ))->values()->all(),
+            'categories' => FaqCategoryPublicData::ofCategories($categories, $entries->all(), $markdown, $brandId),
             'query' => $term,
         ]);
     }

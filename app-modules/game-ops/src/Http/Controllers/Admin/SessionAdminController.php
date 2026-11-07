@@ -7,7 +7,6 @@ namespace Konventix\GameOps\Http\Controllers\Admin;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\GameOps\Actions\AbandonSession;
@@ -27,8 +26,7 @@ use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Queries\SessionDetailQuery;
 use Konventix\GameOps\Queries\SessionsQuery;
 use Konventix\GameOps\Queries\StaticServerOptionsQuery;
-use Konventix\GameOps\Sessions\DeskAffordances;
-use Konventix\GameOps\Sessions\IllegalSessionTransition;
+use Konventix\GameOps\Sessions\DeskActions;
 use Konventix\GameOps\Sessions\ServerTimeLimit;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -97,25 +95,17 @@ final class SessionAdminController
     {
         $model = $this->findSession($dispatcher, $session);
         $current = $model->currentDeployment();
-        $states = DeskAffordances::for($model, $current);
+        $can = DeskActions::available($dispatcher, $model, $current);
         $eventNames = array_column($this->eventOptions($events, $model->brand_id), 'name', 'id');
-        $canManualServer = $states['manualServer'] && $dispatcher->can(AttachManualServer::class, $model);
         // The picker's servers, for a desk that may attach one: the read needs
         // `operate-sessions`, and a viewer still gets the page without it.
-        $staticServers = $canManualServer
+        $staticServers = $can['manualServer']
             ? StaticServerOptionData::ofModels($dispatcher->query(StaticServerOptionsQuery::class, (string) $model->brand_id, (string) $model->game_id)->get())
             : [];
 
         return Inertia::render('admin/game-ops/sessions/Show', [
             'session' => SessionDetailData::ofSession($model, $eventNames[$model->event_id] ?? null, $current, $limit->reached($model, $current))->toArray(),
-            'can' => [
-                'start' => $states['start'] && $dispatcher->can(AcquireServer::class, $model),
-                'retry' => $states['retry'] && $dispatcher->can(RetrySession::class, $model),
-                'manualServer' => $canManualServer,
-                'configureAnyway' => $states['configureAnyway'] && $dispatcher->can(ConfigureAnyway::class, $model),
-                'release' => $states['release'] && $dispatcher->can(ReleaseServer::class, $model),
-                'abandon' => $states['abandon'] && $dispatcher->can(AbandonSession::class, $model),
-            ],
+            'can' => $can,
             'staticServers' => $staticServers,
             'live' => $model->state === MatchSessionState::Live,
         ]);
@@ -158,7 +148,7 @@ final class SessionAdminController
     public function release(Request $request, string $session, ActionDispatcher $dispatcher): RedirectResponse
     {
         return $this->act($dispatcher, $session, 'release', function (MatchSession $model) use ($request, $dispatcher): mixed {
-            $this->requireConfirmationWhileLive($request, $model);
+            DeskActions::requireConfirmationWhileLive($model, $request->boolean('confirmed'));
 
             return $dispatcher->dispatch(ReleaseServer::class, $model);
         }, __('Server released.'));
@@ -167,7 +157,7 @@ final class SessionAdminController
     public function abandon(Request $request, string $session, ActionDispatcher $dispatcher): RedirectResponse
     {
         return $this->act($dispatcher, $session, 'abandon', function (MatchSession $model) use ($request, $dispatcher): mixed {
-            $this->requireConfirmationWhileLive($request, $model);
+            DeskActions::requireConfirmationWhileLive($model, $request->boolean('confirmed'));
 
             return $dispatcher->dispatch(AbandonSession::class, $model);
         }, __('Session abandoned. The match is no longer automated.'));
@@ -184,6 +174,7 @@ final class SessionAdminController
     {
         $brand = $this->resolveBrandFilter($request);
         $state = $this->resolveFilters($request, [
+            // map-ok: the state values the filter accepts, handed to `resolveFilters`; nothing is serialized here.
             'state' => array_map(static fn (MatchSessionState $case): string => $case->value, MatchSessionState::cases()),
         ]);
 
@@ -209,15 +200,7 @@ final class SessionAdminController
         $model = $this->findSession($dispatcher, $session);
         $back = to_route('admin.game-ops.sessions.show', $model->getKey());
 
-        if (! DeskAffordances::for($model, $model->currentDeployment())[$affordance]) {
-            Inertia::flash('toast', ['type' => 'error', 'message' => __('This session has moved on. Reload and try again.')]);
-
-            return $back;
-        }
-
-        try {
-            $run($model);
-        } catch (IllegalSessionTransition) {
+        if (! DeskActions::run($model, $affordance, $run)) {
             Inertia::flash('toast', ['type' => 'error', 'message' => __('This session has moved on. Reload and try again.')]);
 
             return $back;
@@ -226,15 +209,6 @@ final class SessionAdminController
         Inertia::flash('toast', ['type' => 'success', 'message' => $done]);
 
         return $back;
-    }
-
-    private function requireConfirmationWhileLive(Request $request, MatchSession $session): void
-    {
-        if ($session->state === MatchSessionState::Live && ! $request->boolean('confirmed')) {
-            throw ValidationException::withMessages([
-                'confirmed' => __('The match is live. Confirm that its server may go.'),
-            ]);
-        }
     }
 
     /**

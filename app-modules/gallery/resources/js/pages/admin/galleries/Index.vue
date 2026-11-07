@@ -12,6 +12,7 @@ import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import type {
     DataTableFilterDef,
     DataTableFilters,
+    Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
@@ -35,18 +36,8 @@ import { index as moderationIndex } from '@/routes/admin/moderation';
  */
 type GalleryRow = Konventix.Gallery.Data.GalleryRowData;
 
-interface PaginatedGalleries {
-    data: GalleryRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
-
 const props = defineProps<{
-    galleries: PaginatedGalleries;
+    galleries: Paginated<GalleryRow>;
     brands: { id: string; name: string }[];
     events: { id: string; name: string }[];
     canModerate: boolean;

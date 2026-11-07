@@ -68,6 +68,7 @@ const props = defineProps<{
     zoom: number;
 }>();
 
+// local-type: the label the component draws on a place, derived from the document and occupancy
 type Label = {
     id: string;
     text: string;

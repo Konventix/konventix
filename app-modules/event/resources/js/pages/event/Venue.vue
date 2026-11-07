@@ -17,35 +17,13 @@ import { weekdays } from '../../lib/venueForm';
  * from by `MapLinks` (D-EVT-18), not an embedded map: no third-party frame on
  * a public page, and nothing to consent to.
  */
-type MapLinksData = Konventix.Event.Data.MapLinksData;
-
-type Place = {
-    label: string;
-    address: string | null;
-    mapLinks: MapLinksData | null;
-};
-
-type Props = {
-    venue: {
-        name: string;
-        description: string | null;
-        addressLine1: string;
-        addressLine2: string | null;
-        postalCode: string;
-        city: string;
-        countryCode: string;
-        accessNotes: string | null;
-        publicTransport: string | null;
-        seatPlanReference: string | null;
-        mapLinks: MapLinksData | null;
-    };
-    images: { url: string; alt: string | null }[];
-    openingTimes: { dayOfWeek: number; opensAt: string; closesAt: string }[];
-    parkingSpots: Place[];
-    loadingZones: Place[];
-};
-
-const props = defineProps<Props>();
+const props = defineProps<{
+    venue: Konventix.Event.Data.VenuePageData;
+    images: Konventix.Event.Data.VenueImageData[];
+    openingTimes: Konventix.Event.Data.OpeningPeriodData[];
+    parkingSpots: Konventix.Event.Data.VenueAccessPlaceData[];
+    loadingZones: Konventix.Event.Data.VenueAccessPlaceData[];
+}>();
 
 const days = weekdays();
 

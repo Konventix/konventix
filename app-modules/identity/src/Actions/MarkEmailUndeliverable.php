@@ -16,6 +16,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 
 /**
  * Marks an account's address undeliverable (#529): sets both columns, clears
@@ -29,7 +30,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * Written in the ADR-0015 standard already although Identity converts in
  * 0.31.0: the bounce listener dispatches it as a system actor.
  */
-final class MarkEmailUndeliverable implements AuthorizesRows, AuthorizingAction
+final class MarkEmailUndeliverable implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ActsOnAccounts;
 
@@ -40,7 +41,14 @@ final class MarkEmailUndeliverable implements AuthorizesRows, AuthorizingAction
 
     public function authorize(Actor $actor, mixed ...$arguments): bool
     {
-        return $this->mayActOnAccounts($actor, $arguments);
+        $user = $arguments[0] ?? null;
+
+        // A mark forces an address change on the account, so a token gets the same
+        // reach limit as a lock or an address change (#742); a person and the bounce
+        // listener (system) are not limited.
+        return $this->mayActOnAccounts($actor, $arguments)
+            && $user instanceof User
+            && $this->tokenMayActOnAccount($actor, $user);
     }
 
     /**

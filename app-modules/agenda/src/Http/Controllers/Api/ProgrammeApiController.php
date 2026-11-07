@@ -15,7 +15,6 @@ use Konventix\Agenda\Data\LocationData;
 use Konventix\Agenda\Data\TrackData;
 use Konventix\Agenda\Http\Controllers\Api\Concerns\ResolvesAgendaEvent;
 use Konventix\Agenda\Models\EventSummary;
-use Konventix\Agenda\Models\Location;
 use Konventix\Agenda\Models\Track;
 use Konventix\Agenda\Queries\CompetitionEntriesQuery;
 use Konventix\Agenda\Queries\LocationsQuery;
@@ -132,14 +131,12 @@ final class ProgrammeApiController
 
     private function tracksOf(ActionDispatcher $dispatcher, EventSummary $summary): JsonResponse
     {
-        return response()->json(['data' => $dispatcher->query(TracksQuery::class, $summary)->get()
-            ->map(static fn (Track $track): array => TrackData::fromModel($track)->toArray())->all()]);
+        return response()->json(['data' => TrackData::ofModels($dispatcher->query(TracksQuery::class, $summary)->get())]);
     }
 
     private function placesOf(ActionDispatcher $dispatcher, EventSummary $summary): JsonResponse
     {
-        return response()->json(['data' => $dispatcher->query(LocationsQuery::class, $summary)->get()
-            ->map(static fn (Location $place): array => LocationData::fromModel($place)->toArray())->all()]);
+        return response()->json(['data' => LocationData::ofModels($dispatcher->query(LocationsQuery::class, $summary)->get())]);
     }
 
     private function selectionOf(ActionDispatcher $dispatcher, EventSummary $summary): JsonResponse

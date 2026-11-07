@@ -13,7 +13,9 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Konventix\Extensibility\Http\Middleware\ResolveApiHost;
 use Konventix\Extensibility\Http\Middleware\RestrictApiHost;
+use Konventix\Platform\DryRun\DryRunBlocked;
 use Konventix\Platform\ExternalReferences\ExternalReferenceConflict;
+use Konventix\Platform\Money\MoneyLimitExceeded;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
@@ -43,6 +45,8 @@ final class ProblemRenderer
 
         [$status, $code, $detail, $errors, $headers] = match (true) {
             $e instanceof ApiProblem => [$e->getStatusCode(), $e->problemCode, $e->getMessage(), $e->errors, $e->getHeaders()],
+            // A dry run that reached an effect it cannot simulate (#735).
+            $e instanceof DryRunBlocked => [409, 'dry_run_blocked', $e->getMessage(), [], []],
             // A coded refusal from a module that may not name ApiProblem: an HttpException carrying a public `problemCode`, as BatchRunner reads it.
             $e instanceof HttpExceptionInterface && property_exists($e, 'problemCode') && is_string($e->problemCode) => [$e->getStatusCode(), $e->problemCode, $e->getMessage(), [], $e->getHeaders()],
             $e instanceof AuthenticationException => [401, 'invalid_token', 'Missing, unknown, expired or revoked token.', [], ['WWW-Authenticate' => 'Bearer error="invalid_token"']],
@@ -72,6 +76,9 @@ final class ProblemRenderer
             $headers['RateLimit-Reset'] = (string) ($headers['Retry-After'] ?? 60);
         }
 
+        // #743: a refusal by the money limit carries the numbers behind it.
+        $moneyLimit = $e instanceof MoneyLimitExceeded ? $e->status->toArray() : null;
+
         $body = array_filter([
             'type' => 'https://konventix.de/problems/'.$code,
             'title' => Response::$statusTexts[$status] ?? 'Error',
@@ -79,6 +86,7 @@ final class ProblemRenderer
             'detail' => $detail,
             'code' => $code,
             'errors' => $errors === [] ? null : $errors,
+            'moneyLimit' => $moneyLimit,
         ], fn ($value) => $value !== null);
 
         return new JsonResponse($body, $status, [...$headers, 'Content-Type' => 'application/problem+json']);

@@ -21,6 +21,7 @@ use Konventix\Extensibility\Console\PruneMcpClientsCommand;
 use Konventix\Extensibility\Events\McpTokenIssued;
 use Konventix\Extensibility\Gdpr\ExtensibilityGdprHandler;
 use Konventix\Extensibility\Http\Middleware\AddRateLimitHeaders;
+use Konventix\Extensibility\Http\Middleware\AuditPersonalDataRead;
 use Konventix\Extensibility\Http\Middleware\AuthenticateApiToken;
 use Konventix\Extensibility\Http\Middleware\AuthenticateMcpToken;
 use Konventix\Extensibility\Http\Middleware\DryRun;
@@ -41,6 +42,7 @@ use Konventix\Extensibility\Mcp\McpPrincipal;
 use Konventix\Extensibility\Mcp\McpTokenVerifier;
 use Konventix\Extensibility\Metrics\ExtensibilityMetrics;
 use Konventix\Extensibility\Models\McpClient;
+use Konventix\Extensibility\Money\ApiTokenMoneyLimit;
 use Konventix\Extensibility\OAuth\Bridge\GrantAwareAccessTokenRepository;
 use Konventix\Extensibility\OAuth\Bridge\GuardedAuthCodeRepository;
 use Konventix\Extensibility\OAuth\Bridge\GuardedRefreshTokenRepository;
@@ -58,6 +60,7 @@ use Konventix\Platform\Http\Middleware\ResolveConsoleScope;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
+use Konventix\Platform\Money\MoneyLimit;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
@@ -94,6 +97,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
             ResolveConsoleScope::class,
             ResolveApiBrand::class,
             DryRun::class,
+            AuditPersonalDataRead::class,
             AddRateLimitHeaders::class,
             'throttle:api-token',
             IdempotencyKey::class,
@@ -107,6 +111,9 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         // still applies, so the import limiter keys on the person when one is calling.
         RateLimiter::for('api-token', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.per_minute'))
             ->by('api-token:'.($request->user('api')?->getAuthIdentifier() ?? $request->ip())));
+        // A file upload (10 MB each) is far heavier than a call: its own, much lower ceiling per token.
+        RateLimiter::for('api-upload', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.upload_per_minute'))
+            ->by('api-upload:'.($request->user('api')?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('api-import', fn (Request $request) => Limit::perMinute((int) config('extensibility.api.import_per_minute'))
             ->by('api-import:'.($request->user('api')?->getAuthIdentifier() ?? $this->mcpKey($request) ?? $request->ip())));
 
@@ -194,6 +201,7 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
     protected function registerMcpTools(McpToolRegistry $tools): void
     {
         $tools->register(new McpToolSpec('whoami', 'extensibility', 'api.v1.me', 'Show who you are', 'Shows the person this client acts for and the roles and capabilities their calls are checked against', capabilities: []));
+        $tools->exempt('api.v1.openapi', 'The tool list is the description: every tool schema is generated from it, and the document (400 KB) exceeds a tool answer.');
     }
 
     protected function registerBindings(): void
@@ -205,6 +213,9 @@ class ExtensibilityServiceProvider extends ModuleServiceProvider
         Passport::ignoreRoutes();
 
         $this->app->bind(McpTokenVerifier::class, PassportTokenVerifier::class);
+
+        // #743: the per-token money limit Commerce asks through Platform's contract.
+        $this->app->bind(MoneyLimit::class, ApiTokenMoneyLimit::class);
 
         // Replay detection, the absolute grant lifetime, the real code lifetime (review items 2, L2).
         $this->app->scoped(GrantContext::class);

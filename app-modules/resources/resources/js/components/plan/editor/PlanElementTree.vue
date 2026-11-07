@@ -22,6 +22,7 @@ const props = defineProps<{
 
 const store = props.store;
 
+// local-type: a tree row the component derives from the plan document
 type Row = { element: PlanElement; depth: number };
 
 const rows = computed<Row[]>(() => {

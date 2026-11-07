@@ -14,6 +14,7 @@ use Konventix\Commerce\Actions\SaveBookkeepingSettings;
 use Konventix\Commerce\Bookkeeping\CollectDocumentJournal;
 use Konventix\Commerce\Bookkeeping\DatevBuchungsstapelWriter;
 use Konventix\Commerce\Bookkeeping\JournalCsvWriter;
+use Konventix\Commerce\Data\CommerceBookkeepingSettingsData;
 use Konventix\Commerce\Models\BookkeepingSettings;
 use Konventix\Commerce\Queries\BookkeepingSettingsQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -43,16 +44,7 @@ class BookkeepingExportController
         $settings = $this->settingsOf($dispatcher, $operator);
 
         return Inertia::render('admin/bookkeeping/Index', [
-            'settings' => [
-                'consultantNumber' => $settings->consultant_number,
-                'clientNumber' => $settings->client_number,
-                'glAccountLength' => $settings->gl_account_length,
-                'debtorAccount' => $settings->debtor_account,
-                'revenueStandard' => $settings->revenue_standard,
-                'revenueReduced' => $settings->revenue_reduced,
-                'revenueReverseCharge' => $settings->revenue_reverse_charge,
-                'revenueSmallBusiness' => $settings->revenue_small_business,
-            ],
+            'settings' => CommerceBookkeepingSettingsData::ofModel($settings),
         ]);
     }
 

@@ -17,37 +17,7 @@ import { index as ordersIndex } from '@/routes/admin/orders';
  * reads Commerce data. Without `commerce.view-orders` the endpoint answers
  * 403 and the card renders nothing at all.
  */
-type PaidRow = {
-    currency: string;
-    gross: string;
-    count: number;
-    refunded: string;
-};
-
-type OpenRow = {
-    provider: string;
-    providerLabel: string;
-    currency: string;
-    count: number;
-    gross: string;
-};
-
-type ReversedRow = {
-    currency: string;
-    count: number;
-    gross: string;
-};
-
-type CommerceStats = {
-    paid: PaidRow[];
-    open: OpenRow[];
-    reversed?: ReversedRow[];
-    canBook: boolean;
-    /** F5d: may hand over pickup orders (`commerce.manage-products`). */
-    canHandOver?: boolean;
-    /** F5d: paid orders of the event with goods to collect. */
-    pickupOrders?: number;
-};
+type CommerceStats = Konventix.Commerce.Data.EventRevenueStatsData;
 
 const props = defineProps<{
     eventId: string;

@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Theme;
 use Konventix\Platform\Theming\ThemeUsage;
 use LogicException;
@@ -26,7 +29,7 @@ use LogicException;
  *
  * Capability: platform.manage-theme-catalogue (checked by the dispatcher).
  */
-final class DeleteCatalogueTheme implements AuthorizesRows, AuthorizingAction
+final class DeleteCatalogueTheme implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -60,6 +63,8 @@ final class DeleteCatalogueTheme implements AuthorizesRows, AuthorizingAction
 
             // The stylesheet lives on the row (ADR-0074) and goes with it.
             $locked->delete();
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.theme-deleted', (string) $locked->getKey(), null, ['name' => $locked->name]));
         });
     }
 }

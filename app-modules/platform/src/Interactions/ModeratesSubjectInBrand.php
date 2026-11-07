@@ -12,5 +12,5 @@ namespace Konventix\Platform\Interactions;
  */
 interface ModeratesSubjectInBrand
 {
-    public function removeSubjectInBrand(string $id, string $reason, string $moderatorUserId, string $brandId): void;
+    public function removeSubjectInBrand(string $id, string $reason, ?string $moderatorUserId, string $brandId): void;
 }

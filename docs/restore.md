@@ -43,9 +43,9 @@ metadata:
   namespace: konventix
 spec:
   instances: 1
-  imageName: ghcr.io/cloudnative-pg/postgresql:18.4-minimal-trixie
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.6-minimal-trixie # the live cluster's own
   storage:
-    size: 5Gi
+    size: 10Gi # at least the live cluster's
     storageClass: ceph-rbd-retain
   bootstrap:
     recovery:
@@ -58,16 +58,41 @@ spec:
         name: barman-cloud.cloudnative-pg.io
         parameters:
           barmanObjectName: konventix-db # the ObjectStore above, by name
-          serverName: konventix-db
-  plugins:
+          serverName: <the live cluster's serverName> # see below
+  plugins: # a real recovery only: leave this block out in a rehearsal
     - name: barman-cloud.cloudnative-pg.io
       isWALArchiver: true
       parameters:
         barmanObjectName: konventix-db
+        serverName: konventix-db-restored # a new one, never the live cluster's
 ```
 
-This manifest has not been applied to a live cluster yet; the first
-rehearsal must validate it before this runbook is trusted as written.
+Read the values from the live cluster instead of trusting this page, because a
+wrong `serverName` finds no backups, and instances differ (staging's ends in
+`-r3`):
+
+```
+kubectl -n konventix get cluster konventix-db -o jsonpath='{.spec.imageName} {.spec.storage.size} {.spec.plugins[0].parameters.serverName}{"\n"}'
+```
+
+Leave out `recoveryTarget` to recover to the newest WAL. In a rehearsal also
+leave out `plugins`, so the side cluster archives nothing, and set
+`enablePDB: false`, so it can't block a node drain. Its volume is retained: to
+remove a rehearsal, set the volume's reclaim policy to `Delete` first, or a
+full copy of the data stays in Ceph.
+
+**A web pod can't reach the recovered database by environment.** The config is
+cached, so `env DB_HOST=konventix-db-restored-rw php artisan …` still talks to
+the **live** database. To run a command against the recovered one without
+moving the application, switch inside the process and check first:
+
+```
+kubectl -n konventix exec deploy/konventix-web -c web -- php artisan tinker --execute '
+config(["database.connections.pgsql.host" => "konventix-db-restored-rw"]); DB::purge("pgsql");
+$c = DB::selectOne("select current_setting(\x27cluster_name\x27) c")->c; echo "cluster=", $c, PHP_EOL;
+if ($c !== "konventix-db-restored") { echo "ABORT", PHP_EOL; return; }
+echo Artisan::call("commerce:verify-invoice-documents"), PHP_EOL, Artisan::output();'
+```
 
 Apply it, then watch it come up:
 
@@ -175,3 +200,4 @@ rehearsal, filled in as it happens, not written ahead of time.
 
 | Date | Duration | Findings |
 | --- | --- | --- |
+| 2026-11-06 | 2 min 41 s to healthy, 113 MB, staging, database only | Side cluster without WAL archiving; the application never pointed at it, so steps 4 and 5 are unrehearsed, and so is step 6. Newest data about 1 minute before the start. 250 of 257 tables identical, the rest had moved on since. Invoices: 103 checked, 0 missing, 182 orphan files from demo reseeds. It found this page's manifest out of date (image, size, `serverName`) and the cached-config trap, both fixed above. Production not rehearsed yet. |

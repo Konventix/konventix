@@ -77,7 +77,7 @@ final class GalleryImageSubjectType implements SubjectType
         );
     }
 
-    public function removeSubject(string $id, string $reason, string $moderatorUserId): void
+    public function removeSubject(string $id, string $reason, ?string $moderatorUserId): void
     {
         $image = GalleryImage::withoutBrandScope()->find($id);
 

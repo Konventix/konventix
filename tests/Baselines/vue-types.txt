@@ -1,0 +1,4 @@
+app-modules/community/resources/js/pages/community/Contacts.vue	2
+app-modules/community/resources/js/pages/community/Profile.vue	1
+resources/js/components/admin/MergeAccountsCard.vue	1
+resources/js/components/admin/UserSearchCombobox.vue	1

@@ -345,7 +345,7 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // only thing that crosses (ADR-0004) — it carries `{key, outcome}`
         // and this module is the one that knows what a key means. A refusal
         // records a fact and revokes nothing (T-8, ADR-0005).
-        Event::listen(AdmissionCheckedIn::class, [RecordDoorVerification::class, 'handle']);
+        Event::listen(AdmissionCheckedIn::class, RecordDoorVerification::class);
 
         // #682, ADR-0064 amendment: "who is coming" counts and names ticket
         // holders, so the live tickets of a registration and their holders
@@ -1152,6 +1152,18 @@ class RegistrationServiceProvider extends ModuleServiceProvider
             new McpToolSpec('list_quotas', 'registration', 'api.v1.quotas.index', 'List quotas'),
             new McpToolSpec('create_quota', 'registration', 'api.v1.quotas.store', 'Create a quota'),
             new McpToolSpec('link_quota_registration_types', 'registration', 'api.v1.quotas.link', 'Set the registration types of a quota', null, true, true),
+            new McpToolSpec('update_quota', 'registration', 'api.v1.quotas.update', 'Update a quota', null, true, true),
+            new McpToolSpec('get_registration_stats', 'registration', 'api.v1.events.registration-stats', 'Get the registration figures of an event'),
+            new McpToolSpec('list_registrations', 'registration', 'api.v1.registrations.index', 'List registrations', personalData: true),
+            new McpToolSpec('get_registration', 'registration', 'api.v1.registrations.show', 'Get a registration with its entry-condition declarations', personalData: true),
+            new McpToolSpec('approve_registrations', 'registration', 'api.v1.registrations.approve', 'Approve submitted registrations', 'Mails the buyers; cannot be undone.', true, false),
+            new McpToolSpec('decide_entry_condition', 'registration', 'api.v1.registrations.entry-conditions.decide', 'Verify, refuse or waive an entry-condition declaration', null, true, true),
+            new McpToolSpec('list_entry_conditions', 'registration', 'api.v1.entry-conditions.index', 'List entry conditions'),
+            new McpToolSpec('create_entry_condition', 'registration', 'api.v1.entry-conditions.store', 'Create an entry condition'),
+            new McpToolSpec('update_entry_condition', 'registration', 'api.v1.entry-conditions.update', 'Update an entry condition', null, true, true),
+            new McpToolSpec('archive_entry_condition', 'registration', 'api.v1.entry-conditions.archive', 'Archive an entry condition', null, true, true),
         );
+
+        $tools->exempt('api.v1.registration-types.store', 'The type form is the largest input in the API and alone breaks the tool size budget (#688, #738); a client creates types through the REST endpoint, or with import_registration_types.');
     }
 }

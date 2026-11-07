@@ -15,8 +15,9 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useConsoleSelection } from '@/composables/useConsoleSelection';
-import type { DataTableFilters } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import type { DataTableFilters } from '@/composables/useDataTable';
+import type { Paginated } from '@/composables/useDataTable';
 import {
     seedSelectionFilters,
     useSelectionListFilters,
@@ -33,31 +34,10 @@ import { requestStateLabel, requestTypeLabel } from '../../../lib/labels';
  * rather than a date, because the only question this screen answers is
  * "what runs out first".
  */
-type RequestRow = {
-    id: string;
-    subjectId: string;
-    subjectName: string | null;
-    subjectEmail: string | null;
-    brandName: string;
-    type: Konventix.Compliance.Enums.DataSubjectRequestType;
-    state: Konventix.Compliance.Enums.DataSubjectRequestState;
-    deadlineAt: string;
-    daysLeft: number;
-    openModules: number;
-};
-
-interface PaginatedRequests {
-    data: RequestRow[];
-    current_page: number;
-    last_page: number;
-    per_page: number;
-    total: number;
-    from: number | null;
-    to: number | null;
-}
+type RequestRow = Konventix.Compliance.Data.SubjectRequestRowData;
 
 const props = defineProps<{
-    requests: PaginatedRequests;
+    requests: Paginated<RequestRow>;
     states: Konventix.Compliance.Enums.DataSubjectRequestState[];
     types: Konventix.Compliance.Enums.DataSubjectRequestType[];
     brands: { id: string; name: string }[];

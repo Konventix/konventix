@@ -19,14 +19,11 @@ import { formatDateTime } from '@/lib/datetime';
  */
 // Spelled out rather than `Konventix.Content.Data.AnnouncementsCardData`:
 // a bare namespaced type fails the SFC compiler's macro type resolver (see
-// `admission/tickets/Show.vue`). The entry type is nested, not top level,
-// so it stays named. Mirrors `AnnouncementsCardData`.
-type Props = {
+// `admission/tickets/Show.vue`). Mirrors `AnnouncementsCardData`.
+const props = defineProps<{
     entries: Konventix.Content.Data.AnnouncementItemData[];
     newsUrl: string;
-};
-
-const props = defineProps<Props>();
+}>();
 </script>
 
 <template>

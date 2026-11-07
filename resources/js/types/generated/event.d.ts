@@ -17,10 +17,43 @@ declare namespace Konventix {
                 readonly seatNamesPublic: boolean;
                 readonly legacySlug: string | null;
             };
+            export type EventDayFormData = {
+                readonly date: string;
+                readonly label: string | null;
+                readonly day_ends_at: string | null;
+            };
+            export type EventHeaderData = {
+                readonly id: string;
+                readonly name: string;
+                readonly state: string;
+                readonly startsAt: string;
+                readonly endsAt: string;
+                readonly timezone: string;
+            };
             export type EventLandingData = {
                 readonly event: Konventix.Event.Data.PublicEventData;
                 readonly days: Konventix.Event.Data.PublicEventDayData[];
                 readonly venues: Konventix.Event.Data.PublicEventVenueData[];
+            };
+            export type EventRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly slug: string;
+                readonly state: string;
+                readonly startsAt: string;
+                readonly timezone: string;
+            };
+            export type EventVenueLinkData = {
+                readonly id: string;
+                readonly name: string;
+                readonly city: string;
+                readonly isPrimary: boolean;
+            };
+            export type HubCatalogueEntryData = {
+                readonly key: string;
+                readonly label: string;
+                readonly kind: 'card' | 'link';
+                readonly module: string;
             };
             export type HubLayoutEntryData = {
                 readonly key: string;
@@ -88,6 +121,11 @@ declare namespace Konventix {
                 readonly imageUrl: string | null;
                 readonly imageAlt: string | null;
             };
+            export type VenueAccessPlaceData = {
+                readonly label: string;
+                readonly address: string | null;
+                readonly mapLinks: Konventix.Event.Data.MapLinksData | null;
+            };
             export type VenueData = {
                 readonly name: string;
                 readonly addressLine1: string;
@@ -110,11 +148,56 @@ declare namespace Konventix {
                 readonly imageMediaIds: string[];
                 readonly primaryMediaId: string | null;
             };
+            export type VenueImageData = {
+                readonly url: string;
+                readonly alt: string | null;
+            };
+            export type VenueOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly city: string;
+            };
+            export type VenuePageData = {
+                readonly name: string;
+                readonly description: string | null;
+                readonly addressLine1: string;
+                readonly addressLine2: string | null;
+                readonly postalCode: string;
+                readonly city: string;
+                readonly countryCode: string;
+                readonly accessNotes: string | null;
+                readonly publicTransport: string | null;
+                readonly seatPlanReference: string | null;
+                readonly mapLinks: Konventix.Event.Data.MapLinksData | null;
+            };
             export type VenuePlaceData = {
                 readonly label: string;
                 readonly address: string | null;
                 readonly latitude: number | null;
                 readonly longitude: number | null;
+            };
+            export type VenueRowData = {
+                readonly id: string;
+                readonly name: string;
+                readonly addressLine1: string;
+                readonly addressLine2: string | null;
+                readonly postalCode: string;
+                readonly city: string;
+                readonly countryCode: string;
+                readonly latitude: number | null;
+                readonly longitude: number | null;
+                readonly accessNotes: string | null;
+                readonly openingTimes: Konventix.Event.Data.OpeningPeriodData[];
+                readonly slug: string | null;
+                readonly description: string | null;
+                readonly entryLatitude: number | null;
+                readonly entryLongitude: number | null;
+                readonly seatPlanReference: string | null;
+                readonly publicTransport: string | null;
+                readonly parkingSpots: Konventix.Event.Data.VenuePlaceData[];
+                readonly loadingZones: Konventix.Event.Data.VenuePlaceData[];
+                readonly imageMediaIds: string[];
+                readonly primaryMediaId: string | null;
             };
             namespace Blocks {
                 export type CountdownBlockData = {

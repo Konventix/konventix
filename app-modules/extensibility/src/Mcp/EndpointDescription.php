@@ -79,13 +79,14 @@ final class EndpointDescription
             $schema = self::rewrite($parameter['schema'] ?? ['type' => 'string'], $used);
 
             if (isset($parameter['description'])) {
-                $schema['description'] = $parameter['description'];
+                // The OpenAPI text for `dryRun` explains the header and the body; a tool needs one line (#688).
+                $schema['description'] = $parameter['name'] === 'dryRun' ? 'Preview: run in a rolled-back transaction, save nothing.' : $parameter['description'];
             }
 
             match ($parameter['in']) {
                 'path' => $add($parameter['name'], $schema, 'path', true),
                 'query' => $add($parameter['name'], $schema, $parameter['name'] === 'dryRun' ? 'dryRun' : 'query', (bool) ($parameter['required'] ?? false)),
-                'header' => $add('idempotencyKey', ['type' => 'string', 'maxLength' => 255, 'description' => 'Repeating a call with the same key and arguments within 24 hours returns the first answer instead of acting twice.'], 'header', false),
+                'header' => $add('idempotencyKey', ['type' => 'string', 'maxLength' => 255, 'description' => 'Same key and arguments within 24 h: the first answer is returned.'], 'header', false),
                 default => null,
             };
         }

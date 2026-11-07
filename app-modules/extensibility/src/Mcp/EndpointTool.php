@@ -47,19 +47,11 @@ class EndpointTool extends Tool
 
     public function description(): string
     {
-        $description = $this->describe();
-        $text = $this->spec->description ?? $description->summary;
-        $notes = [];
-
-        if (isset($description->properties['brand'])) {
-            $notes[] = 'Pass the brand slug as `brand` (see list_brands).';
-        }
-
-        if ($description->hasDryRun()) {
-            $notes[] = 'Pass `dryRun: true` to preview the effect without saving anything.';
-        }
-
-        return trim($text.'. '.implode(' ', $notes));
+        // Only what the endpoint says about itself. "Pass the brand slug" and "pass
+        // dryRun to preview" are not repeated per tool (#688): the server's
+        // instructions say them once, and the `brand` and `dryRun` arguments
+        // describe themselves; ~150 bytes a tool times 150 tools is 20 KB per list.
+        return rtrim(trim($this->spec->description ?? $this->describe()->summary), '.').'.';
     }
 
     /**

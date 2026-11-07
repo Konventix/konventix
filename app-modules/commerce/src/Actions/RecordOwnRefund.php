@@ -18,6 +18,7 @@ use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\MovesMoney;
 use RuntimeException;
 
 /**
@@ -53,7 +54,7 @@ use RuntimeException;
  * Escapes BrandScope by taking `brand_id` from the order rather than from
  * ambient context (ADR-0010).
  */
-final class RecordOwnRefund implements AuthorizesRows, AuthorizingAction
+final class RecordOwnRefund implements AuthorizesRows, AuthorizingAction, MovesMoney
 {
     use ChecksConsoleBrand;
     use LocksMoneyRowsInOneOrder;

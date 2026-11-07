@@ -16,6 +16,9 @@ use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Registration\Actions\CreateQuota;
 use Konventix\Registration\Actions\Imports\ImportRegistrationType;
 use Konventix\Registration\Actions\LinkQuotaToTypes;
+use Konventix\Registration\Actions\UpdateQuota;
+use Konventix\Registration\Data\QuotaApiData;
+use Konventix\Registration\Data\QuotaCoverageApiData;
 use Konventix\Registration\Data\QuotaData;
 use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Queries\ApiQuotaQuery;
@@ -29,29 +32,27 @@ use Konventix\Registration\Queries\QuotasQuery;
 final class QuotaController
 {
     #[Endpoint(summary: 'List the quotas of the brand')]
-    #[Returns(list: true, shape: ['id' => 'string', 'name' => 'string', 'capacity' => 'int', 'consumed' => 'int', 'resourceTypeId' => '?string', 'registrationTypeIds' => 'string[]'])]
+    #[Returns(list: true, data: QuotaCoverageApiData::class)]
     public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         $page = $dispatcher->query(QuotasQuery::class)
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, fn (Quota $quota): array => self::map($quota) + [
-            'registrationTypeIds' => $quota->registrationTypes->pluck('id')->sort()->values()->all(),
-        ]);
+        return ListEnvelope::from($page, fn (Quota $quota): array => QuotaCoverageApiData::ofQuota($quota)->toArray());
     }
 
     #[Endpoint(summary: 'Create a quota', errors: ['validation_failed'], request: QuotaData::class)]
-    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'capacity' => 'int', 'consumed' => 'int', 'resourceTypeId' => '?string'], status: 201)]
+    #[Returns(data: QuotaApiData::class, status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher): JsonResponse
     {
         /** @var Quota $quota */
         $quota = $dispatcher->dispatch(CreateQuota::class, $request->attributes->get('brand')->getKey(), QuotaData::validateAndCreate($request->all()));
 
-        return response()->json(['data' => self::map($quota)], 201);
+        return response()->json(['data' => QuotaApiData::ofModel($quota)->toArray()], 201);
     }
 
     #[Endpoint(summary: 'Replace the registration types a quota covers', errors: ['validation_failed'], requestShape: ['registrationTypes' => 'string[]'], query: ['source' => 'string'])]
-    #[Returns(shape: ['id' => 'string', 'name' => 'string', 'capacity' => 'int', 'consumed' => 'int', 'resourceTypeId' => '?string', 'registrationTypeIds' => 'string[]'])]
+    #[Returns(data: QuotaCoverageApiData::class)]
     public function link(Request $request, string $quota, ActionDispatcher $dispatcher, ExternalReferences $references): JsonResponse
     {
         $entries = $request->input('registrationTypes');
@@ -80,22 +81,19 @@ final class QuotaController
         /** @var Quota $model */
         $model = $dispatcher->dispatch(LinkQuotaToTypes::class, $found, array_values(array_unique($ids)));
 
-        return response()->json(['data' => self::map($model) + [
-            'registrationTypeIds' => $model->registrationTypes->pluck('id')->sort()->values()->all(),
-        ]]);
+        return response()->json(['data' => QuotaCoverageApiData::ofQuota($model)->toArray()]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
-    private static function map(Quota $quota): array
+    #[Endpoint(summary: 'Rename a quota or move its capacity; capacity cannot go below what is taken', errors: ['validation_failed'], request: QuotaData::class)]
+    #[Returns(data: QuotaApiData::class)]
+    public function update(Request $request, string $quota, ActionDispatcher $dispatcher): JsonResponse
     {
-        return [
-            'id' => $quota->id,
-            'name' => $quota->name,
-            'capacity' => $quota->capacity,
-            'consumed' => $quota->consumed,
-            'resourceTypeId' => $quota->resource_type_id,
-        ];
+        abort_unless(Str::isUlid($quota), 404);
+        $found = $dispatcher->query(ApiQuotaQuery::class, $quota)->firstOrFail();
+
+        /** @var Quota $model */
+        $model = $dispatcher->dispatch(UpdateQuota::class, $found, QuotaData::validateAndCreate($request->all()));
+
+        return response()->json(['data' => QuotaApiData::ofModel($model)->toArray()]);
     }
 }

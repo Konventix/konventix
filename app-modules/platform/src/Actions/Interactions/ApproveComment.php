@@ -10,6 +10,7 @@ use Konventix\Platform\Actions\Interactions\Concerns\TransitionsComment;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Enums\CommentState;
 use Konventix\Platform\Enums\Permission;
 use Konventix\Platform\Models\InteractionComment;
@@ -17,7 +18,7 @@ use Konventix\Platform\Models\InteractionComment;
 /**
  * A moderator lets a pending comment through, or restores a hidden one (D-INT-07).
  */
-final class ApproveComment implements AuthorizesRows, AuthorizingAction
+final class ApproveComment implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope, TransitionsComment;
 
@@ -31,7 +32,7 @@ final class ApproveComment implements AuthorizesRows, AuthorizingAction
         return $this->mayActOnRows($actor, ...$arguments);
     }
 
-    public function handle(InteractionComment $comment, string $moderatorUserId): InteractionComment
+    public function handle(InteractionComment $comment, ?string $moderatorUserId): InteractionComment
     {
         return $this->transition($comment, CommentState::Visible, [CommentState::Pending, CommentState::Hidden], $moderatorUserId);
     }

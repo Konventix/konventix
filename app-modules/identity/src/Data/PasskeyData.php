@@ -27,6 +27,21 @@ final class PasskeyData extends Data
     ) {}
 
     /**
+     * @param  iterable<Passkey>  $passkeys
+     * @return list<self>
+     */
+    public static function ofPasskeys(iterable $passkeys): array
+    {
+        $rows = [];
+
+        foreach ($passkeys as $passkey) {
+            $rows[] = self::fromModel($passkey);
+        }
+
+        return $rows;
+    }
+
+    /**
      * Typed to the package's base model on purpose: the `PasskeyUser`
      * contract fixes the relation to that type, and Identity's own
      * `Models\Passkey` (the row `Passkeys::usePasskeyModel()` delivers)

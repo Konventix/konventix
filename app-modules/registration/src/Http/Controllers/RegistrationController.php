@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Data\SlotEntryData;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Actions\JoinWaitlist;
 use Konventix\Registration\Actions\SubmitRegistration;
@@ -258,11 +259,11 @@ final class RegistrationController
      * context is scalars this module builds; what comes back is rendered by
      * component name and never interpreted (ADR-0004).
      *
-     * @return list<array{module: string, component: string, props: array<string, mixed>}>
+     * @return list<SlotEntryData>
      */
     private function couponSlots(RegistrationType $type, ?string $invite): array
     {
-        return array_values(app(SlotRegistry::class)->for('registration.coupons', [
+        return SlotEntryData::ofEntries(app(SlotRegistry::class)->for('registration.coupons', [
             'brandId' => (string) $type->brand_id,
             'eventId' => (string) $type->event_id,
             'registrationTypeId' => (string) $type->getKey(),
@@ -270,10 +271,6 @@ final class RegistrationController
             'userId' => (string) auth()->id(),
             'previewUrl' => route('registration.coupon-preview', ['event_ulid' => $type->event_id, 'type' => $type->getKey()], false),
             'inviteToken' => $invite,
-        ])->map(fn (array $entry): array => [
-            'module' => $entry['module'],
-            'component' => $entry['component'],
-            'props' => $entry['props'],
-        ])->all());
+        ]));
     }
 }

@@ -55,7 +55,7 @@ final readonly class Subject
     /**
      * The moderation removal, with the brand when the type asks for it.
      */
-    public function remove(string $reason, string $moderatorUserId): void
+    public function remove(string $reason, ?string $moderatorUserId): void
     {
         if ($this->type instanceof ModeratesSubjectInBrand) {
             $this->type->removeSubjectInBrand($this->id, $reason, $moderatorUserId, $this->brandId);
@@ -73,7 +73,7 @@ final readonly class Subject
      * @param  list<string>  $fields
      * @return list<string> labels of the fields the type left alone
      */
-    public function resetFields(array $fields, string $reason, string $moderatorUserId): array
+    public function resetFields(array $fields, string $reason, ?string $moderatorUserId): array
     {
         if (! $this->type instanceof ResetsSubjectFields) {
             throw new LogicException('This subject type offers no field reset.');

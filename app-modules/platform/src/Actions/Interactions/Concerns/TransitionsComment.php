@@ -22,7 +22,7 @@ trait TransitionsComment
     /**
      * @param  list<CommentState>  $from
      */
-    private function transition(InteractionComment $comment, CommentState $to, array $from, string $moderatorUserId): InteractionComment
+    private function transition(InteractionComment $comment, CommentState $to, array $from, ?string $moderatorUserId): InteractionComment
     {
         if ($comment->state === $to) {
             return $comment;

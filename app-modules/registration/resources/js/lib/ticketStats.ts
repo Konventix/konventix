@@ -23,7 +23,8 @@ export function barShare(row: Row): number | null {
     if (
         row.sold === null ||
         row.total === null ||
-        row.state === 'before-sale'
+        row.state === 'before-sale' ||
+        row.state === 'in-carts'
     ) {
         return null;
     }
@@ -47,6 +48,8 @@ export function statusTone(state: Row['state']): StatsTone {
             return 'warning';
         case 'sold-out':
             return 'danger';
+        case 'in-carts':
+            return 'warning';
         default:
             return 'neutral';
     }
@@ -71,6 +74,8 @@ export function statusText(row: Row, display: Display): string {
                   });
         case 'sold-out':
             return trans('Sold out');
+        case 'in-carts':
+            return trans('Currently in carts');
         case 'after-sale':
             return trans('Sale ended');
         case 'few-left':
@@ -86,10 +91,16 @@ export function statusText(row: Row, display: Display): string {
 
 /**
  * "12 of 100 sold" beside the bar, "12 sold" where there is no ceiling, and
- * nothing in a block reduced to its status or before the sale starts.
+ * nothing in a block reduced to its status, before the sale starts, or while
+ * the last places sit in carts: the sold figure counts those holds, and
+ * "100 of 100 sold" would contradict the "Currently in carts" beside it.
  */
 export function figuresText(row: Row): string | null {
-    if (row.sold === null || row.state === 'before-sale') {
+    if (
+        row.sold === null ||
+        row.state === 'before-sale' ||
+        row.state === 'in-carts'
+    ) {
         return null;
     }
 

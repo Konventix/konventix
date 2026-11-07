@@ -11,6 +11,7 @@ use Konventix\Commerce\Actions\RefundOrder;
 use Konventix\Commerce\Data\CreditNoteLineSelectionData;
 use Konventix\Commerce\Enums\OperationsNoticeKind;
 use Konventix\Commerce\Enums\OrderStatus;
+use Konventix\Commerce\Exceptions\RefundOutcomeUnclearException;
 use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Notices\OperationsNotices;
@@ -20,6 +21,7 @@ use Konventix\Commerce\Settlement\SettlementInstructions;
 use Konventix\Compliance\Audit\AuditRecorder;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Money\MoneyActor;
 use Konventix\Registration\Events\RegistrationQuantityReduced;
 use Throwable;
 
@@ -79,6 +81,17 @@ use Throwable;
  * notice (ADR-0057 point 8) and the job is not retried into a second refund
  * attempt. The money is then sent back by hand in the provider's dashboard,
  * which `RecordPaymentReversal`'s `external_refund` path already records.
+ *
+ * **An unknown outcome is the same notice with the opposite advice (#744).**
+ * `RefundOutcomeUnclearException` (the provider did not answer, or the books
+ * failed after it did) means the money may already have gone back, so the
+ * notice says to look in the provider's dashboard *before* sending anything.
+ * Nothing retries it: the exception is caught here, and `$tries = 1` keeps a
+ * worker that died mid-call (or a failing notice) from running the job a
+ * second time. A token's ledger refuses that repeat; the system has no ledger,
+ * so for a console reduction this is what stops a second payment. Replaying the
+ * event by hand after an unclear outcome would still ask the provider again,
+ * which is why the notice says to send nothing.
  */
 final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
 {
@@ -90,6 +103,14 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
      * back — takes this job with it.
      */
     public bool $afterCommit = true;
+
+    /**
+     * One attempt, whatever the supervisor says (#744): a second run after the
+     * provider may have been asked would refund again. `retry_after` (90 s) is
+     * above the PSP clients' total timeout, so a slow call is not handed to a
+     * second worker, and a job that died mid-call fails instead of re-running.
+     */
+    public int $tries = 1;
 
     private const string KIND_REGISTRATION = 'registration';
 
@@ -156,6 +177,7 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
                     orderLineId: (string) $line->getKey(),
                     quantity: $units,
                 )],
+                chargeTo: $event->reducedByTokenId === null ? null : MoneyActor::token($event->reducedByTokenId),
             );
 
             // The explicit half of the audit trail (Round 6, D-BATCH), the
@@ -183,14 +205,16 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
         } catch (Throwable $exception) {
             $this->notifyOperators($event, $order, $credited->lineGross, $exception);
 
-            Log::error('The refund for a reduced registration did not go through; the reduction stands (D-REG-15).', [
-                'order_id' => $order->id,
-                'brand_id' => $order->brand_id,
-                'registration_id' => $event->registrationId,
-                'reduction_id' => $event->reductionId,
-                'amount' => $credited->lineGross,
-                'reason' => $exception->getMessage(),
-            ]);
+            Log::error($exception instanceof RefundOutcomeUnclearException
+                ? 'The refund for a reduced registration has an unknown outcome at the provider; a person must check before anything is sent again (#744).'
+                : 'The refund for a reduced registration did not go through; the reduction stands (D-REG-15).', [
+                    'order_id' => $order->id,
+                    'brand_id' => $order->brand_id,
+                    'registration_id' => $event->registrationId,
+                    'reduction_id' => $event->reductionId,
+                    'amount' => $credited->lineGross,
+                    'reason' => $exception->getMessage(),
+                ]);
         }
     }
 
@@ -223,6 +247,20 @@ final class RefundUnitsOnRegistrationQuantityReduced implements ShouldQueue
         Throwable $exception,
     ): void {
         $orderNumberShort = SettlementInstructions::orderReference($order);
+
+        if ($exception instanceof RefundOutcomeUnclearException) {
+            $title = "Erstattung unklar: Bestellung {$orderNumberShort}";
+            $detail = sprintf(
+                '%s. Für %d entfallene Einheit(en) sollten %s %s erstattet werden, aber der Zahlungsanbieter hat nicht geantwortet oder die Erstattung konnte nicht erfasst werden. Sie ist möglicherweise durchgegangen. Zuerst im Dashboard des Anbieters prüfen und nichts erneut schicken. Die Reduzierung selbst steht.',
+                $title,
+                $event->removedUnits,
+                $gross,
+                $order->currency,
+            );
+            $this->notices->raiseNotice(OperationsNoticeKind::UnitRefundFailed, $event->brandId, $order->id, $event->reductionId, $title, $detail, $this->adminUrl->to($event->brandId, 'admin.orders.show', ['order' => $order->id]));
+
+            return;
+        }
 
         $title = "Erstattung offen: Bestellung {$orderNumberShort}";
         $detail = sprintf(

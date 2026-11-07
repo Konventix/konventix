@@ -9,13 +9,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
+use Konventix\Platform\Authorization\DryRunSafe;
 use Konventix\Platform\Caching\InvalidateBrandCache;
 use Konventix\Platform\Data\BrandMenuData;
 use Konventix\Platform\Data\BrandMenuItemData;
 use Konventix\Platform\Enums\BrandMenuItemKind;
 use Konventix\Platform\Enums\Permission;
+use Konventix\Platform\Events\PlatformActionRecorded;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\BrandMenuItem;
 use Konventix\Platform\Models\Operator;
@@ -30,7 +33,7 @@ use Konventix\Platform\Models\StaticPage;
  * Runs on the admin host, where no brand is resolved (ADR-0029): every
  * read escapes the brand scope and every row is stamped explicitly.
  */
-final class UpdateBrandMenu implements AuthorizesRows, AuthorizingAction
+final class UpdateBrandMenu implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use ChecksConsoleScope;
 
@@ -94,6 +97,8 @@ final class UpdateBrandMenu implements AuthorizesRows, AuthorizingAction
                 $ids[$item->key] = $row->getKey();
                 $saved[] = $row;
             }
+
+            AfterCommit::dispatch(new PlatformActionRecorded('platform.menu-saved', $data->brandId, $data->brandId, ['items' => count($saved)]));
 
             return $saved;
         });

@@ -13,15 +13,14 @@ import ImageManager from '../../../components/admin/ImageManager.vue';
  * once the gallery exists — the images. A new gallery has no images to
  * manage yet, so the second section only appears after the first save.
  */
-type Option = { id: string; name: string };
 
 const props = defineProps<{
     gallery: Konventix.Gallery.Data.GalleryEditData | null;
-    brand: Option;
-    brands: Option[];
-    events: Option[];
-    galleries: Option[];
-    commentModes: { value: string; label: string }[];
+    brand: Konventix.Gallery.Data.GalleryOptionData;
+    brands: Konventix.Gallery.Data.GalleryOptionData[];
+    events: Konventix.Gallery.Data.GalleryOptionData[];
+    galleries: Konventix.Gallery.Data.GalleryOptionData[];
+    commentModes: Konventix.Gallery.Data.GalleryCommentModeData[];
     canModerate: boolean;
     openReports: number;
 }>();

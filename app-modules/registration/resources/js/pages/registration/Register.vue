@@ -32,24 +32,24 @@ import RegistrationEntryConditions from '../../components/RegistrationEntryCondi
  * and `/shop` use. It printed a hardcoded "… € net" before, whatever the
  * type declared.
  */
-type Props = {
-    registrationTypeId: string;
-    eventId: string;
-    name: string;
-    settlement: string;
-    confirmationGate: string;
-    price: Konventix.Registration.Data.PriceDeclarationData | null;
-    endPrice: Konventix.Platform.Data.EndPriceData | null;
-    termsDays: number;
-    maxQuantity: number;
-    entryConditions: Konventix.Registration.Data.PublicEntryConditionData[];
-    alternativeRegistrationTypeId: string | null;
-    alternativeRegistrationTypeName: string | null;
+const props = defineProps<{
+    registrationTypeId: Konventix.Registration.Data.RegistrationFormData['registrationTypeId'];
+    eventId: Konventix.Registration.Data.RegistrationFormData['eventId'];
+    name: Konventix.Registration.Data.RegistrationFormData['name'];
+    settlement: Konventix.Registration.Data.RegistrationFormData['settlement'];
+    confirmationGate: Konventix.Registration.Data.RegistrationFormData['confirmationGate'];
+    price: Konventix.Registration.Data.RegistrationFormData['price'];
+    endPrice: Konventix.Registration.Data.RegistrationFormData['endPrice'];
+    termsDays: Konventix.Registration.Data.RegistrationFormData['termsDays'];
+    maxQuantity: Konventix.Registration.Data.RegistrationFormData['maxQuantity'];
+    entryConditions: Konventix.Registration.Data.RegistrationFormData['entryConditions'];
+    alternativeRegistrationTypeId: Konventix.Registration.Data.RegistrationFormData['alternativeRegistrationTypeId'];
+    alternativeRegistrationTypeName: Konventix.Registration.Data.RegistrationFormData['alternativeRegistrationTypeName'];
     /**
      * A row ticket with no completely empty fitting row left (#612): the
      * form says so and offers no submission.
      */
-    rowSoldOut: boolean;
+    rowSoldOut: Konventix.Registration.Data.RegistrationFormData['rowSoldOut'];
     /**
      * Compliance's contributions to this page's own `registration.consent`
      * slot (ADR-0066 §6.2, §7.1) — the legal texts this registration is
@@ -57,24 +57,14 @@ type Props = {
      * know which module answered, and Registration never learns that a
      * policy exists (ADR-0004).
      */
-    consentSlots: Array<{
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }>;
+    consentSlots: Konventix.Platform.Data.SlotEntryData[];
     /**
      * Commerce's contributions to this page's own `registration.coupons`
      * slot (coupons spec §6): the code field for an invoice-settled type.
      * Rendered by component name; the page never learns what a coupon is.
      */
-    couponSlots: Array<{
-        module: string;
-        component: string;
-        props: Record<string, unknown>;
-    }>;
-};
-
-const props = defineProps<Props>();
+    couponSlots: Konventix.Platform.Data.SlotEntryData[];
+}>();
 const page = usePage();
 
 /** Invoice settlement legally needs the recipient's postal address. */

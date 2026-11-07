@@ -29,35 +29,11 @@ import {
  *
  * Export and deletion requests join this page with the DSR console.
  */
-type ConsentRow = {
-    id: string;
-    policyName: string;
-    policySlug: string;
-    version: string;
-    grantedAt: string;
-    withdrawnAt: string | null;
-    captureContext: string;
-    required: boolean;
-    selfServiceWithdrawal: boolean;
-    withdrawalPending: boolean;
-};
+type ConsentRow = Konventix.Compliance.Data.MyConsentData;
 
-type OutstandingRow = {
-    id: string;
-    name: string;
-    slug: string;
-    version: string;
-};
+type OutstandingRow = Konventix.Compliance.Data.MyOutstandingPolicyData;
 
-type RequestRow = {
-    id: string;
-    type: Konventix.Compliance.Enums.DataSubjectRequestType;
-    state: Konventix.Compliance.Enums.DataSubjectRequestState;
-    openedAt: string | null;
-    deadlineAt: string;
-    downloadable: boolean;
-    archiveExpiresAt: string | null;
-};
+type RequestRow = Konventix.Compliance.Data.MySubjectRequestData;
 
 const props = defineProps<{
     consents: ConsentRow[];

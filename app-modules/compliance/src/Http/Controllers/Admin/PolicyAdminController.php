@@ -7,7 +7,6 @@ namespace Konventix\Compliance\Http\Controllers\Admin;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Compliance\Actions\BindPolicy;
@@ -15,9 +14,12 @@ use Konventix\Compliance\Actions\CreatePolicy;
 use Konventix\Compliance\Actions\UpdatePolicy;
 use Konventix\Compliance\Data\CheckoutLegalTextGapData;
 use Konventix\Compliance\Data\CheckoutLegalTextRoleData;
+use Konventix\Compliance\Data\PolicyBindingKindData;
 use Konventix\Compliance\Data\PolicyData;
-use Konventix\Compliance\Data\PolicyVersionData;
-use Konventix\Compliance\Enums\PolicyBindingKind;
+use Konventix\Compliance\Data\PolicyEditData;
+use Konventix\Compliance\Data\PolicyRowData;
+use Konventix\Compliance\Data\PolicyVersionEditData;
+use Konventix\Compliance\Data\PolicyVersionLineData;
 use Konventix\Compliance\Enums\PolicyVersionState;
 use Konventix\Compliance\Models\Policy;
 use Konventix\Compliance\Models\PolicyVersion;
@@ -93,48 +95,14 @@ class PolicyAdminController
         $boundPolicyIds = $reader->boundPolicyIds($ids);
 
         return Inertia::render('admin/policies/Index', [
-            'policies' => $policies->through(function (Policy $policy) use ($boundPolicyIds, $brandNames, $scope, $shadows, $versions): array {
-                /** @var Collection<int, PolicyVersion> $own */
-                $own = $versions->get($policy->getKey(), collect());
-                $published = $own->firstWhere('state', PolicyVersionState::Published);
-                $operatorWide = $policy->isOperatorWide();
-
-                return [
-                    'id' => $policy->getKey(),
-                    'name' => $policy->name,
-                    'slug' => $policy->slug,
-                    // Which of the two scopes this row is (GitLab #76). A
-                    // list that showed only "Brand: —" for the operator's own
-                    // texts would read as broken data rather than as the
-                    // fallback every brand inherits.
-                    'scope' => $operatorWide ? 'operator' : 'brand',
-                    // The operator-wide text a brand user reads but may not
-                    // change (#370).
-                    'inherited' => $operatorWide && ! $scope->allBrandsAllowed(),
-                    'brandName' => $operatorWide
-                        ? __('Operator-wide')
-                        : ($brandNames[$policy->brand_id] ?? '—'),
-                    // How many brands have overridden this operator text —
-                    // an operator text binds fewer brands than it looks like
-                    // it does once one of them publishes its own.
-                    'shadowedByBrands' => $operatorWide ? ($shadows['brandCounts'][$policy->slug] ?? 0) : 0,
-                    // ... and, from the other side, whether this brand row is
-                    // the override.
-                    'shadowsOperator' => ! $operatorWide && in_array($policy->slug, $shadows['operatorSlugs'], true),
-                    // D-CPL-04: no binding means this text applies
-                    // everywhere the brand sells, which is the default and
-                    // needs no marker. A bound one is the exception, so the
-                    // list says so.
-                    'bound' => in_array((string) $policy->getKey(), $boundPolicyIds, true),
-                    'versions' => $own->count(),
-                    'publishedVersion' => $published?->version,
-                    'requiresConsent' => (bool) $published?->requires_consent,
-                    // ISO-8601 with the offset in it: the console renders
-                    // every effective date in the reader's own zone, and a
-                    // bare `Y-m-d` cannot say which day it means abroad.
-                    'effectiveAt' => $published?->effective_at?->toIso8601String(),
-                ];
-            }),
+            'policies' => $policies->through(fn (Policy $policy): array => PolicyRowData::ofPolicy(
+                $policy,
+                $versions->get($policy->getKey(), collect()),
+                $scope->allBrandsAllowed(),
+                $brandNames,
+                $shadows,
+                $boundPolicyIds,
+            )->toArray()),
             'brands' => $this->brandOptions(),
             'canManageOperatorWide' => $scope->allBrandsAllowed(),
             // The convention `CheckoutLegalTexts::SLUGS` is (#200): which
@@ -229,18 +197,7 @@ class PolicyAdminController
         $selected = $this->selectedVersion($versions, $request->string('version')->toString());
 
         return Inertia::render('admin/policies/Edit', [
-            'policy' => [
-                'id' => $model->getKey(),
-                'scope' => $model->isOperatorWide() ? 'operator' : 'brand',
-                'inherited' => $inherited,
-                'brandName' => $model->isOperatorWide()
-                    ? __('Operator-wide')
-                    : ($scope->brandNames()[$model->brand_id] ?? '—'),
-                'slugFrozen' => $versions->contains(
-                    fn (PolicyVersion $version): bool => $version->state !== PolicyVersionState::Draft,
-                ),
-                ...PolicyData::fromModel($model)->toArray(),
-            ],
+            'policy' => PolicyEditData::ofPolicy($model, $versions, $inherited, $scope->brandNames()),
             // Which role this policy plays at checkout, and the whole
             // catalogue beside it so the editor can say what the other one
             // is (#200). Null where the slug plays none — a privacy policy
@@ -281,31 +238,12 @@ class PolicyAdminController
                 // operator, siblings included: offer nothing (#370).
                 $inherited ? [] : $targets->optionsFor($model->brand_id),
             ),
-            'bindingKinds' => array_map(fn (PolicyBindingKind $kind): array => [
-                'value' => $kind->value,
-                'label' => $kind->label(),
-                'plural' => $kind->pluralLabel(),
-            ], PolicyBindingKind::cases()),
+            'bindingKinds' => PolicyBindingKindData::cases(),
             // D-CPL-16: binding a text is its own capability, separate from
             // writing one. A reader without it sees the card and no controls.
             'canManageBindings' => ! $inherited && Actor::fromPrincipal($request->user())->can(BindPolicy::capability()),
-            'versions' => $versions->map(fn (PolicyVersion $version): array => [
-                'id' => $version->getKey(),
-                'version' => $version->version,
-                'state' => $version->state->value,
-                'requiresConsent' => $version->requires_consent,
-                'effectiveAt' => $version->effective_at?->toIso8601String(),
-                'publishedAt' => $version->published_at?->toIso8601String(),
-                'consents' => (int) ($consents[$version->getKey()] ?? 0),
-                'editable' => ! $inherited && $version->state === PolicyVersionState::Draft,
-            ])->all(),
-            'selected' => $selected === null ? null : [
-                'id' => $selected->getKey(),
-                'state' => $selected->state->value,
-                'editable' => ! $inherited && $selected->state === PolicyVersionState::Draft,
-                'preview' => $markdown->toHtml($selected->content),
-                ...PolicyVersionData::fromModel($selected)->toArray(),
-            ],
+            'versions' => PolicyVersionLineData::ofVersions($versions, $consents, $inherited),
+            'selected' => $selected === null ? null : PolicyVersionEditData::ofVersion($selected, $inherited, $markdown->toHtml($selected->content)),
         ]);
     }
 

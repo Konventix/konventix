@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { CheckCircle2, RotateCcw, XCircle } from '@lucide/vue';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import InputError from '@/components/InputError.vue';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
-import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
-import { formatMoney } from '@/lib/money';
-import { fulfilmentNote, taxNote } from '@/lib/purchaseTexts';
+import { formatDateTime } from '@/lib/datetime';
+import { fulfilmentNote } from '@/lib/purchaseTexts';
 import { show as showMyOrder } from '@/routes/commerce/mine';
 import { choose as chooseOrderAccount } from '@/routes/commerce/pay/order';
 import AwaitingSettlementNotice from '../../components/AwaitingSettlementNotice.vue';
 import CartBillingFields from '../../components/CartBillingFields.vue';
 import PaymentChoiceList from '../../components/PaymentChoiceList.vue';
+import PayOrderStatusBanner from '../../components/PayOrderStatusBanner.vue';
+import PayOrderSummaryCard from '../../components/PayOrderSummaryCard.vue';
 import {
     choiceAfterRefusal,
     describedByIds,
@@ -49,22 +48,9 @@ import {
  * server takes onto the order when the invoice is issued.
  */
 
-type Props = {
-    order: {
-        id: string;
-        status: string;
-        currency: string;
-        /**
-         * The §19 UStG election as settlement resolved it for this order
-         * (#244): no VAT is charged at all then, and the total's label says
-         * so rather than claiming one.
-         */
-        smallBusinessScheme: boolean;
-        totalNet: string;
-        totalTax: string;
-        totalGross: string;
-        lines: Konventix.Commerce.Data.MyOrderLineData[];
-    };
+const props = defineProps<{
+    /** The totals as snapshotted on the order and its lines (`PayOrderData`; #244 for the §19 UStG election). */
+    order: Konventix.Commerce.Data.PayOrderData;
     accounts: Konventix.Commerce.Data.CheckoutAccountData[];
     /** The account id ticked in advance (`DefaultPaymentMethod`), null while nothing is offered. */
     defaultChoice: string | null;
@@ -91,9 +77,7 @@ type Props = {
     awaitingSettlementVia: string | null;
     /** The transfer's due day (a calendar date), null at the entrance. */
     settlementDueOn: string | null;
-};
-
-const props = defineProps<Props>();
+}>();
 
 const page = usePage();
 const accountError = computed(() => page.props.errors.account);
@@ -212,99 +196,14 @@ const choiceDescribedBy = computed(() =>
     >
         <h1 class="text-2xl font-semibold">{{ $t('Pay for your order') }}</h1>
 
-        <Card class="border-border bg-surface">
-            <CardHeader>
-                <CardTitle>{{ $t('Order summary') }}</CardTitle>
-            </CardHeader>
-            <CardContent class="flex flex-col gap-2 text-sm">
-                <div
-                    v-for="(line, index) in props.order.lines"
-                    :key="index"
-                    class="flex items-start justify-between gap-3"
-                >
-                    <span class="min-w-0 break-words">
-                        {{ line.quantity }}×
-                        <Link
-                            v-if="line.registrationUrl ?? line.productUrl"
-                            :href="
-                                line.registrationUrl ?? line.productUrl ?? ''
-                            "
-                            class="underline-offset-4 hover:underline"
-                        >
-                            {{ line.label }}
-                        </Link>
-                        <template v-else>{{ line.label }}</template>
-                    </span>
-                    <span class="shrink-0 tabular-nums">{{
-                        formatMoney(line.lineGross, props.order.currency)
-                    }}</span>
-                </div>
-                <div
-                    class="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold"
-                >
-                    <span>{{ $t('Total') }}</span>
-                    <span class="shrink-0 tabular-nums">{{
-                        formatMoney(
-                            props.order.totalGross,
-                            props.order.currency,
-                        )
-                    }}</span>
-                </div>
-                <p class="text-right text-xs text-text-muted">
-                    {{ taxNote('gross', props.order.smallBusinessScheme) }}
-                </p>
-                <p class="text-right text-xs text-text-muted">
-                    {{
-                        $t('includes :amount tax', {
-                            amount: formatMoney(
-                                props.order.totalTax,
-                                props.order.currency,
-                            ),
-                        })
-                    }}
-                </p>
-            </CardContent>
-        </Card>
+        <PayOrderSummaryCard :order="props.order" />
 
-        <div
-            v-if="paid"
-            role="status"
-            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-success"
-        >
-            <CheckCircle2 class="size-5" />
-            <span>{{ $t('Payment received — you are all set.') }}</span>
-        </div>
-
-        <div
-            v-else-if="reversed"
-            id="pay-order-reversed-notice"
-            role="status"
-            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
-        >
-            <RotateCcw class="size-5" />
-            <span v-if="props.repayDueOn">
-                {{ $t('Payment reversed — this amount is owed again until') }}
-                <time :datetime="props.repayDueOn">{{
-                    formatCalendarDate(props.repayDueOn)
-                }}</time
-                >.
-            </span>
-            <span v-else>
-                {{ $t('Payment reversed — this amount is owed again.') }}
-            </span>
-        </div>
-
-        <div
-            v-else-if="lastAttemptFailed"
-            id="pay-order-failed-notice"
-            role="status"
-            class="flex items-center gap-3 rounded-surfaces-inset edge-surfaces border-border bg-surface p-4 text-danger"
-        >
-            <XCircle class="size-5" />
-            <span>{{
-                $t('The last payment attempt did not go through.')
-            }}</span>
-        </div>
+        <PayOrderStatusBanner
+            :paid="paid"
+            :reversed="reversed"
+            :last-attempt-failed="lastAttemptFailed"
+            :repay-due-on="props.repayDueOn"
+        />
 
         <!--
             #186: a reversed order is payable long past the reservation the
