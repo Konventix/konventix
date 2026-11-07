@@ -6,6 +6,7 @@ namespace Konventix\Platform\Data\Api;
 
 use Closure;
 use Konventix\Platform\Data\BrandStorageSettingsData;
+use Konventix\Platform\Storage\InternalEndpointGuard;
 use Spatie\LaravelData\Data;
 
 /**
@@ -15,6 +16,11 @@ use Spatie\LaravelData\Data;
  * (`https://key:secret@host`), which would put a secret into a field every
  * answer, log and audit entry shows. The secret goes in `secretAccessKey` and
  * nowhere else; a null one keeps the stored one.
+ *
+ * The endpoint may not point at the instance's own network (S1, see
+ * {@see InternalEndpointGuard}). That is a check at save time, not protection
+ * against a DNS answer that changes later, and only the token route has it:
+ * the console stays as it is.
  */
 final class PlatformStorageSettingsInput extends Data
 {
@@ -42,6 +48,11 @@ final class PlatformStorageSettingsInput extends Data
 
         $rules = BrandStorageSettingsData::rules();
         $rules['endpoint'][] = $noCredentials;
+        $rules['endpoint'][] = function (string $attribute, mixed $value, Closure $fail): void {
+            if (is_string($value) && $value !== '' && app(InternalEndpointGuard::class)->refuses($value)) {
+                $fail(__('This address points at an internal or private network and cannot be used as a storage endpoint.'));
+            }
+        };
         $rules['url'][] = $noCredentials;
 
         return $rules;

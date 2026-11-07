@@ -280,3 +280,22 @@ it('preselects the console selection by listing its brand first (#379)', functio
             ->where('selectedBrandId', null)
             ->where('brands', fn ($brands) => collect($brands)->pluck('name')->contains('Aaa') && collect($brands)->pluck('name')->contains('Zzz')));
 });
+
+it('lets a person in the console repoint storage while files live there: moving it on purpose is theirs to do (S2 stays token-only)', function (): void {
+    $brand = $this->withBrand();
+    [, $admin] = storageSettingsAdmin();
+    BrandStorageSetting::factory()->create(['bucket' => 'sxlan-media']);
+    MediaItem::factory()->create(['disk' => 'media:'.$brand->getKey()]);
+
+    $this->actingAs($admin)
+        ->put('http://admin.storage.test/admin/storage-settings/'.$brand->getKey(), [
+            'useOwnStorage' => true,
+            'bucket' => 'moved-media',
+            'endpoint' => 'http://garage:3900',
+            'accessKeyId' => 'GKbrand',
+            'secretAccessKey' => 'super-secret',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(BrandStorageSetting::withoutBrandScope()->sole()->bucket)->toBe('moved-media');
+});

@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Actions\Concerns\ChecksConsoleScope;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Authorization\ActorContext;
+use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -29,6 +31,12 @@ use Konventix\Platform\Models\MediaItem;
  * own row, and would stop resolving if their settings vanished — so this
  * refuses to clear while any item still lives on the brand's bucket, and
  * names `storage:migrate` as the way out.
+ *
+ * Repointing is the same hazard (S2): changing the bucket, endpoint, prefix,
+ * public URL or direct-serving flag while files live there makes every one of
+ * them resolve from the new target. A token gets the same refusal as a
+ * clear; changing only the key and secret stays open. The console is not
+ * restricted: moving storage on purpose is a person's job.
  */
 final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
@@ -64,6 +72,10 @@ final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAct
                 throw ValidationException::withMessages([
                     'secretAccessKey' => __('A secret access key is required the first time this brand gets its own storage.'),
                 ]);
+            }
+
+            if ($settings !== null) {
+                $this->refuseRepointingForToken($brandId, $settings, $data);
             }
 
             if ($settings === null) {
@@ -102,16 +114,59 @@ final class UpdateBrandStorageSettings implements AuthorizesRows, AuthorizingAct
         AfterCommit::dispatch(new PlatformActionRecorded('platform.storage-settings-saved', $brandId, $brandId, $context));
     }
 
+    private function refuseRepointingForToken(string $brandId, BrandStorageSetting $settings, BrandStorageSettingsData $data): void
+    {
+        if (app(ActorContext::class)->current()?->type !== ActorType::ApiToken) {
+            return;
+        }
+
+        $changed = null;
+
+        foreach ([
+            'bucket' => [$settings->bucket, $data->bucket],
+            'endpoint' => [$settings->endpoint, $data->endpoint],
+            'prefix' => [$settings->prefix, $data->prefix ?: 'media'],
+            'url' => [$settings->url, $data->url],
+            'publicDirect' => [(bool) $settings->public_direct, $data->publicDirect],
+        ] as $field => [$stored, $incoming]) {
+            if (($stored === '' ? null : $stored) !== ($incoming === '' ? null : $incoming)) {
+                $changed = $field;
+
+                break;
+            }
+        }
+
+        if ($changed === null) {
+            return;
+        }
+
+        $remaining = $this->filesOnOwnBucket($brandId);
+
+        if ($remaining > 0) {
+            throw ValidationException::withMessages([
+                $changed => __(
+                    ':count file(s) still live in this brand\'s own bucket. Move them first with `storage:migrate`, or they resolve from the wrong place.',
+                    ['count' => $remaining],
+                ),
+            ]);
+        }
+    }
+
+    private function filesOnOwnBucket(string $brandId): int
+    {
+        return MediaItem::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('disk', 'media:'.$brandId)
+            ->count();
+    }
+
     private function clear(string $brandId, ?BrandStorageSetting $settings): void
     {
         if ($settings === null) {
             return;
         }
 
-        $remaining = MediaItem::withoutBrandScope()
-            ->where('brand_id', $brandId)
-            ->where('disk', 'media:'.$brandId)
-            ->count();
+        $remaining = $this->filesOnOwnBucket($brandId);
 
         if ($remaining > 0) {
             throw ValidationException::withMessages([

@@ -205,3 +205,46 @@ it('runs a dry run of the operator settings and of a media delete without changi
         ->and(MediaItem::withoutBrandScope()->whereKey($item->getKey())->exists())->toBeTrue()
         ->and(DB::table('audit_log_entries')->whereIn('action', ['platform.operator-settings-saved', 'platform.media-deleted'])->count())->toBe(0);
 });
+
+it('refuses a storage endpoint on the instance\'s own network on the token route, and writes nothing (S1)', function (string $endpoint): void {
+    ['secret' => $secret, 'brand' => $brand] = opApiWorld();
+
+    $this->putJson(apiUrl('brands/sxlan/storage-settings'), opApiStorageBody(['endpoint' => $endpoint]), apiHeaders($secret))
+        ->assertStatus(422)->assertJsonValidationErrors('endpoint');
+
+    expect(BrandStorageSetting::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(0);
+})->with(['http://169.254.169.254', 'http://localhost:6379', 'http://10.0.0.5:9000', 'http://[::1]:8080', 'http://valkey', 'http://127.1']);
+
+it('lets a token use an internal endpoint host the instance lists (S1)', function (): void {
+    config(['platform.storage.allowed_endpoint_hosts' => ['garage']]);
+    ['secret' => $secret] = opApiWorld();
+
+    $this->putJson(apiUrl('brands/sxlan/storage-settings'), opApiStorageBody(['endpoint' => 'http://garage:3900']), apiHeaders($secret))->assertOk();
+});
+
+it('refuses repointing a brand\'s own storage while files live in it, but lets the key change (S2)', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = opApiWorld();
+    $headers = apiHeaders($secret);
+    $this->putJson(apiUrl('brands/sxlan/storage-settings'), opApiStorageBody(), $headers)->assertOk();
+    MediaItem::factory()->create(['brand_id' => $brand->getKey(), 'disk' => 'media:'.$brand->getKey()]);
+
+    foreach (['bucket' => 'attacker', 'endpoint' => 'https://evil.example.test', 'url' => 'https://cdn.example.test'] as $field => $value) {
+        foreach (['', '?dryRun=true'] as $query) {
+            $this->putJson(apiUrl("brands/sxlan/storage-settings{$query}"), opApiStorageBody([$field => $value, 'secretAccessKey' => null]), $headers)
+                ->assertStatus(422)->assertJsonValidationErrors($field);
+        }
+    }
+
+    expect(BrandStorageSetting::withoutBrandScope()->where('brand_id', $brand->getKey())->sole())->bucket->toBe('sxlan-media');
+
+    // Only the key and secret: allowed; and the same body again changes nothing.
+    $this->putJson(apiUrl('brands/sxlan/storage-settings'), opApiStorageBody(['accessKeyId' => 'AKIANEW', 'secretAccessKey' => 'rotated-secret-456']), $headers)->assertOk();
+    $this->putJson(apiUrl('brands/sxlan/storage-settings'), opApiStorageBody(['secretAccessKey' => null]), $headers)->assertOk();
+});
+
+it('repoints storage freely while no file lives in it (S2)', function (): void {
+    ['secret' => $secret] = opApiWorld();
+    $this->putJson(apiUrl('brands/sxlan/storage-settings'), opApiStorageBody(), apiHeaders($secret))->assertOk();
+
+    $this->putJson(apiUrl('brands/sxlan/storage-settings'), opApiStorageBody(['bucket' => 'other', 'secretAccessKey' => null]), apiHeaders($secret))->assertOk()->assertJsonPath('data.bucket', 'other');
+});
