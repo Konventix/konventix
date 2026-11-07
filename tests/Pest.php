@@ -20,6 +20,14 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature', __DIR__.'/../app-modules');
 
+// Browser tests (#754) drive a real Chromium against the application served
+// in-process by pest-plugin-browser, so they share the test's database
+// transaction. They are not in phpunit.xml's suites and `test:php` never
+// runs them: the `test:browser` job does (docs/development.md).
+pest()->extend(TestCase::class)
+    ->use(RefreshDatabase::class)
+    ->in('Browser');
+
 /*
 |--------------------------------------------------------------------------
 | Shared helpers
@@ -36,6 +44,8 @@ pest()->extend(TestCase::class)
 
 foreach ([
     ...(glob(__DIR__.'/Helpers.php') ?: []),
+    ...(glob(__DIR__.'/DryRunHelpers.php') ?: []),
+    ...(glob(__DIR__.'/Browser/Helpers.php') ?: []),
     ...(glob(__DIR__.'/../app-modules/*/tests/Helpers.php') ?: []),
 ] as $helpers) {
     require_once $helpers;

@@ -42,3 +42,6 @@ frankenphp-worker.php
 # Stripe CLI state: compose.yaml points XDG_CONFIG_HOME at the app's own
 # config/ inside the container, so `stripe listen` drops a telemetry id here.
 /config/stripe/
+
+# Failure screenshots of the browser tests (tests/Browser)
+/tests/Browser/Screenshots
