@@ -52,6 +52,13 @@ it('opens every operator console screen without a JavaScript or console error', 
 
     $this->actingAs($admin);
 
+    // As in production, where the console is rendered by the browser alone
+    // (`INERTIA_SSR_CONSOLE`, ADR-0049 §6). phpunit.xml switches it on so
+    // that DryRunTest renders every console screen on the server, and a
+    // browser hydrating server-rendered console markup reports mismatches
+    // no operator ever sees.
+    config(['inertia.ssr.console' => false]);
+
     $failures = [];
     $opened = 0;
 
