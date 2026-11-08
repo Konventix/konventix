@@ -16,11 +16,17 @@
       `state` answer against a real TMT2 (the handler is tested against its
       documented API only).
 
+- [ ] 0.43.0 (#760): a competition picker in the catalogue server form (the
+      assignment exists as `competition_id`, set through the API) for the
+      Minecraft chat of slice 4 (D-GOP-21 is open).
+- [x] 0.43.0 (#760): server kinds, event assignments, join links, the player's
+      server page, the hub link and the probe list (ADR-0102).
+
 ## Backlog
 
 Product follow-ups (design §15):
 
-- [ ] Public CSTV link for spectators on the match page.
+- [ ] Public CSTV link for spectators on the match page (the event's server page lists the TV links of running match servers for ticket holders since 0.43.0).
 - [ ] A catalogue server's reachability check (RCON ping from the console)
       and a gauge of free versus held catalogue servers.
 - [ ] Reverb push for the sessions console; polling is the contract today.

@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Servers;
+
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Konventix\GameOps\Data\EventServersPageData;
+use Konventix\GameOps\Data\PlayerMatchServerData;
+use Konventix\GameOps\Data\PlayerServerData;
+use Konventix\GameOps\Models\Deployment;
+use Konventix\GameOps\Models\EventSummary;
+use Konventix\GameOps\Models\StaticServer;
+use Konventix\GameOps\Queries\EventMatchServersQuery;
+use Konventix\GameOps\Queries\EventServersQuery;
+use Konventix\GameOps\Queries\PlayableEventQuery;
+use Konventix\Platform\Audience\TicketHolding;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+
+/**
+ * Builds the player's server page of one event (#760, D-GOP-19). The single
+ * place that decides who sees an address:
+ *
+ *  - the event must be one this brand has told GameOps about, published or
+ *    running, or the page is a 404;
+ *  - only a signed-in holder of a live ticket for that event (Platform's
+ *    `TicketHolding`, which Admission answers from its own rows) gets any
+ *    server, with the join password in the link; everybody else gets the
+ *    event's name and the fact that the page needs a ticket, nothing more.
+ *
+ * Reads go through Queries; a row's secrets are read only here, only for
+ * a holder, and only into `Servers\JoinLinks`.
+ */
+final class EventServersPage
+{
+    /** The page refreshes its status this often, in seconds. */
+    public const int POLL_SECONDS = 15;
+
+    public function __construct(
+        private readonly ActionDispatcher $dispatcher,
+        private readonly TicketHolding $tickets,
+    ) {}
+
+    /**
+     * @throws ModelNotFoundException when the event is no page of this brand
+     */
+    public function for(?Authenticatable $user, string $slug, string $feedUrl): EventServersPageData
+    {
+        $reader = $user === null ? $this->dispatcher->as(Actor::system('game-ops:public')) : $this->dispatcher;
+
+        /** @var EventSummary $event */
+        $event = $reader->query(PlayableEventQuery::class)->where('slug', $slug)->firstOrFail();
+        $eventId = $event->event_id;
+        $hasTicket = $user !== null && $this->tickets->holds((string) $user->getAuthIdentifier(), $eventId);
+
+        $servers = [];
+        $matchServers = [];
+
+        if ($hasTicket) {
+            $reader = $this->dispatcher;
+
+            foreach ($reader->query(EventServersQuery::class, $eventId)->get() as $server) {
+                /** @var StaticServer $server */
+                $servers[] = new PlayerServerData(
+                    id: (string) $server->getKey(),
+                    name: $server->name,
+                    kind: $server->kind,
+                    join: JoinLinks::forStatic($server, revealPassword: true),
+                    status: null,
+                );
+            }
+
+            $listed = array_map(static fn (PlayerServerData $server): string => $server->id, $servers);
+
+            foreach ($reader->query(EventMatchServersQuery::class, $eventId)->get() as $deployment) {
+                /** @var Deployment $deployment */
+                // A catalogue server already listed keeps its own row.
+                if ($deployment->static_server_id !== null && in_array($deployment->static_server_id, $listed, true)) {
+                    continue;
+                }
+
+                $matchServers[] = new PlayerMatchServerData(
+                    id: (string) $deployment->getKey(),
+                    label: StaticServerUsage::label($deployment->getAttributes()['session_sides'] ?? null) ?? '',
+                    tvUrl: JoinLinks::steam((string) $deployment->host, (int) $deployment->tv_port),
+                    address: JoinLinks::address((string) $deployment->host, (int) $deployment->port),
+                    status: null,
+                );
+            }
+        }
+
+        return new EventServersPageData(
+            eventName: (string) $event->name,
+            eventSlug: (string) $event->slug,
+            signedIn: $user !== null,
+            hasTicket: $hasTicket,
+            servers: $servers,
+            matchServers: $matchServers,
+            feedUrl: $feedUrl,
+            pollSeconds: $hasTicket ? self::POLL_SECONDS : null,
+        );
+    }
+}

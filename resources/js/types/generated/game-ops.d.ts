@@ -51,6 +51,16 @@ declare namespace Konventix {
                 readonly releasedAt: string | null;
                 readonly failureDetail: string | null;
             };
+            export type EventServersPageData = {
+                readonly eventName: string;
+                readonly eventSlug: string;
+                readonly signedIn: boolean;
+                readonly hasTicket: boolean;
+                readonly servers: Konventix.GameOps.Data.PlayerServerData[];
+                readonly matchServers: Konventix.GameOps.Data.PlayerMatchServerData[];
+                readonly feedUrl: string;
+                readonly pollSeconds: number | null;
+            };
             export type GameEditData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -99,10 +109,30 @@ declare namespace Konventix {
                 readonly rconPassword: string;
                 readonly serverPassword: string | null;
             };
+            export type PlayerMatchServerData = {
+                readonly id: string;
+                readonly label: string;
+                readonly tvUrl: string;
+                readonly address: string;
+                readonly status: Konventix.GameOps.Data.ServerStatusData | null;
+            };
+            export type PlayerServerData = {
+                readonly id: string;
+                readonly name: string;
+                readonly kind: Konventix.GameOps.Enums.ServerKind;
+                readonly join: Konventix.GameOps.Data.ServerJoinData;
+                readonly status: Konventix.GameOps.Data.ServerStatusData | null;
+            };
             export type ServerEventOptionData = {
                 readonly id: string;
                 readonly brandId: string;
                 readonly name: string;
+            };
+            export type ServerJoinData = {
+                readonly address: string;
+                readonly connectUrl: string | null;
+                readonly tvUrl: string | null;
+                readonly password: string | null;
             };
             export type ServerStatusData = {
                 readonly online: boolean;

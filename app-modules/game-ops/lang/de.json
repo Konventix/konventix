@@ -214,5 +214,14 @@
     "Visible to players": "Für Spieler sichtbar",
     "Online, :players of :max players": "Online, :players von :max Spielern",
     "Minecraft Java": "Minecraft Java",
-    "Counter-Strike 2": "Counter-Strike 2"
+    "Counter-Strike 2": "Counter-Strike 2",
+    "Servers – :event": "Server – :event",
+    "The game servers of this event are shown to people with a valid ticket.": "Die Gameserver dieser Veranstaltung sehen Personen mit einem gültigen Ticket.",
+    "to see them.": "an, um sie zu sehen.",
+    "No servers are listed for this event right now.": "Für diese Veranstaltung sind gerade keine Server eingetragen.",
+    "Copy the address": "Adresse kopieren",
+    "Join in Steam": "In Steam beitreten",
+    "Watch on TV": "Als Zuschauer ansehen",
+    "Matches being played": "Laufende Spiele",
+    "Password": "Passwort"
 }

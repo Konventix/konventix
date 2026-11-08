@@ -91,7 +91,8 @@ it('gives a roster member the connect line on the match page', function (): void
             ->component('competition/Match')
             ->where('page.connect.host', '10.99.142.111')
             ->where('page.connect.port', 27015)
-            ->where('page.connect.password', 'sxlan-4711'));
+            ->where('page.connect.password', 'sxlan-4711')
+            ->where('page.connect.steamUrl', 'steam://connect/10.99.142.111:27015/sxlan-4711'));
 });
 
 it('gives a guest and a member of no side no connect line and no password', function (): void {

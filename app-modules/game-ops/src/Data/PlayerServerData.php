@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Konventix\GameOps\Data;
+
+use Konventix\GameOps\Enums\ServerKind;
+use Spatie\LaravelData\Data;
+use Spatie\TypeScriptTransformer\Attributes\TypeScript;
+
+/**
+ * A catalogue server as a ticket holder sees it on the event's server page
+ * (#760): name, kind, the last probe's answer (null until one exists) and
+ * the join data. No notes, no RCON, nothing an operator keeps.
+ */
+#[TypeScript]
+final class PlayerServerData extends Data
+{
+    public function __construct(
+        public readonly string $id,
+        public readonly string $name,
+        public readonly ServerKind $kind,
+        public readonly ServerJoinData $join,
+        public readonly ?ServerStatusData $status = null,
+    ) {}
+}

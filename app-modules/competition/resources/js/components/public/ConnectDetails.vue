@@ -66,6 +66,12 @@ onUnmounted(clearCopied);
             >
                 <Copy class="size-4" />
             </Button>
+            <a
+                :href="props.connect.steamUrl"
+                class="text-sm font-medium text-text underline decoration-border underline-offset-4 hover:decoration-current"
+                data-test="steam-join"
+                >{{ $t('Join in Steam') }}</a
+            >
             <span v-if="copied" class="text-xs text-text-muted" role="status">{{
                 $t('Copied')
             }}</span>

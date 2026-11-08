@@ -942,5 +942,6 @@
     "An entry can only be added while the competition is published or its signup is closed; this one is :status.": "Ein Eintrag lässt sich nur anlegen, solange das Turnier veröffentlicht oder die Anmeldung geschlossen ist; dieses ist: :status.",
     "The bracket is already drawn, so no entry can be added. Reset the draw first.": "Das Bracket ist bereits ausgelost, daher lässt sich kein Eintrag mehr anlegen. Setze zuerst die Auslosung zurück.",
     "Playing locks your ticket, so you cannot pass it on to someone else. It is released when you leave the team or the tournament is over.": "Wer mitspielt, dessen Ticket ist gesperrt und lässt sich nicht an jemand anderen weitergeben. Die Sperre endet, wenn du das Team verlässt oder das Turnier vorbei ist.",
-    "Entering a person locks their ticket, so its holder cannot change. The lock ends when the entry is withdrawn or the competition is over.": "Mit der Anmeldung wird das Ticket der Person gesperrt, der Inhaber kann sich also nicht ändern. Die Sperre endet, wenn die Anmeldung zurückgezogen wird oder der Wettbewerb vorbei ist."
+    "Entering a person locks their ticket, so its holder cannot change. The lock ends when the entry is withdrawn or the competition is over.": "Mit der Anmeldung wird das Ticket der Person gesperrt, der Inhaber kann sich also nicht ändern. Die Sperre endet, wenn die Anmeldung zurückgezogen wird oder der Wettbewerb vorbei ist.",
+    "Join in Steam": "In Steam beitreten"
 }

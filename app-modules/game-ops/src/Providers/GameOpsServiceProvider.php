@@ -6,6 +6,7 @@ namespace Konventix\GameOps\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Client\Events\ConnectionFailed;
@@ -59,6 +60,7 @@ use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Metrics\GameOpsGauges;
 use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Queries\ConnectionsQuery;
+use Konventix\GameOps\Queries\EventServersQuery;
 use Konventix\GameOps\Queries\GamesQuery;
 use Konventix\GameOps\Queries\SessionsQuery;
 use Konventix\GameOps\Queries\StaticServersQuery;
@@ -72,6 +74,11 @@ use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
 use Konventix\Identity\Events\UserAnonymized;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Hub\HubLink;
+use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -108,6 +115,9 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         parent::boot();
 
         $this->registerMetrics();
+
+        // The player server page's JSON refresh (#760): a tab polls every 15 s.
+        RateLimiter::for('game-ops-servers', fn (Request $request): Limit => Limit::perMinute(30)->by('game-ops-servers:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
         RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit => app(GameOpsWebhookThrottle::class)->limit($request));
 
@@ -192,6 +202,27 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app, [
             GameEngine::Cs2->value => Tmt2MatchHandler::class,
         ]));
+    }
+
+    /**
+     * The live hub's "Servers" quick link (#760): the player's server page of
+     * the member's running event, shown only while the event has a server
+     * switched visible, so the menu never offers an empty page. Asked as the
+     * member through the same Query the page reads.
+     */
+    protected function registerHub(): void
+    {
+        $this->app->make(HubRegistry::class)->add(new HubLink(
+            module: 'game-ops',
+            key: 'game-ops.servers',
+            label: 'Game servers',
+            url: static fn (ActiveEventData $event, Authenticatable $user): ?string => $event->eventSlug !== null
+                && app(ActionDispatcher::class)->as(Actor::fromPrincipal($user))->query(EventServersQuery::class, $event->eventId)->exists()
+                    ? route('game-ops.event.servers', ['slug' => $event->eventSlug], absolute: false)
+                    : null,
+            icon: 'server',
+            order: 30,
+        ));
     }
 
     /**

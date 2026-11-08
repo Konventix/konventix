@@ -37,6 +37,7 @@ use Konventix\Faq\Models\FaqEntry;
 use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\GameOps\Models\EventSummary as GameOpsEventSummary;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\Identity\Models\User;
@@ -526,6 +527,12 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'slug' && $name === 'agenda.programme' => AgendaEventSummary::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->whereIn('state', ['published', 'running', 'concluded'])
+                ->value('slug'),
+            // The player's server page resolves its slug against GameOps' own
+            // event summary and 404s unless the event is published or running.
+            $parameter === 'slug' && $name === 'game-ops.event.servers' => GameOpsEventSummary::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->whereIn('state', GameOpsEventSummary::PLAYABLE_STATES)
                 ->value('slug'),
             // `venue.show` 404s unless the venue belongs to a publicly
             // visible event; the seed assigns each brand's first venue to

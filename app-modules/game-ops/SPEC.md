@@ -52,7 +52,19 @@ and it couples to the rest of the platform through nothing but events.
   flag and notes. The desk picks one when it attaches a manual server; nothing
   is leased from the catalogue, Spawnpoint stays the only automatic provider.
   A server holding a non-terminal deployment is "in use"
-  (`Servers\StaticServerUsage`) and cannot be deleted.
+  (`Servers\StaticServerUsage`) and cannot be deleted. Since 0.43.0 (#760,
+  ADR-0102) it has a `kind` (`ServerKind`: CS2 or Minecraft Java; a Minecraft
+  entry has an RCON port and no TV port or join password and is only
+  registered, never started or configured), is assigned to events through
+  `game_ops_static_server_events` and shown to players while `is_visible`.
+  `Servers\JoinLinks` builds the join data on the server and
+  `Servers\EventServersPage` decides who sees it: the player's page
+  `/events/{slug}/servers` shows servers only to a signed-in holder of a live
+  ticket for the event (`TicketHolding`), with the TV links of its running
+  match servers. `Servers\ServerTargets` lists what the status poller probes.
+- **Event summary** (`game_ops_event_summaries`, brand-scoped): the slug, name,
+  state and window of an event, projected from Event's contract events
+  (`Listeners\ProjectEventSummary`).
 - **Webhook receipts** (`game_ops_webhook_receipts`): the dedupe of
   Spawnpoint's at-least-once deliveries.
 - **The contracts and their drivers** (D-GOP-06):
