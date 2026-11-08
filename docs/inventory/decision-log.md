@@ -973,6 +973,19 @@ Source: the review of 2026-11-06, issues #690 to #725.
 | D-RV-12 | Seat plans on ended events | **No names gate and no organiser switch.** Names follow the event's switch and the person's own setting; unpublish the plan to hide it. | !277 |
 | D-RV-13 | Long pages before SX31 | **All of them get split in this run,** the door, money and seat pages included. Those move only what is presentational. | #746 |
 
+## Round 31 — 0.42.3: Plausible and the LAN Party Publishing Standard (2026-11-08, operator)
+
+Source: GitLab #90 and #757. Both ship with the mobile fixes (#756) in 0.42.3.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-ANA-01 | Plausible sites | **One site per brand** on the operator's Plausible instance. A brand stores its site's public script id. Analytics is off unless the instance is switched on (by default only on production) and the brand has an id. | #90 |
+| D-ANA-02 | What is measured | **The brand's site, never the console.** URLs go out as route patterns with ids, tokens and references replaced. Goals: event page, ticket selection, seat chosen, checkout started, purchase completed. No user, ticket or order ids. | #90 |
+| D-ANA-03 | Where the script comes from | **Relayed through the brand's own host,** script and events, so the CSP stays `'self'`. | #90 |
+| D-PUB-01 | How much of LPPS | **The full v2 document, LAN details included,** kept in an optional record per event, not as columns on every event. Reverses the inventory's drop of the LAN fields (EVT-F-013, PUB-F-006). | #757 |
+| D-PUB-02 | Which events are listed | **Off per brand until switched on; then every published event unless marked "not listed".** Listing stays separate from publishing. | #757 |
+| D-PUB-03 | Release | **Together with the mobile fixes in 0.42.3.** | #756, #90, #757 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the
