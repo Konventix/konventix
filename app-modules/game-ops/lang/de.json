@@ -249,5 +249,6 @@
     "Show the data as a table": "Daten als Tabelle zeigen",
     "No outages in this range.": "Keine Ausfälle in diesem Zeitraum.",
     "outages": "Ausfälle",
-    "Status": "Status"
+    "Status": "Status",
+    "History": "Verlauf"
 }

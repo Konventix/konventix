@@ -70,6 +70,9 @@ use Konventix\GameOps\Search\ServerSearchSource;
 use Konventix\GameOps\Search\SessionSearchSource;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
+use Konventix\GameOps\Status\CurrentTargets;
+use Konventix\GameOps\Status\ProbeAddress;
+use Konventix\GameOps\Status\ProbeTargetSource;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
@@ -117,10 +120,14 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
+        ProbeAddress::warnAboutInvalid();
+
         // The player server page's JSON refresh (#760): a tab polls every 15 s.
         RateLimiter::for('game-ops-servers', fn (Request $request): Limit => Limit::perMinute(30)->by('game-ops-servers:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
         RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit => app(GameOpsWebhookThrottle::class)->limit($request));
+
+        $this->app->bind(ProbeTargetSource::class, CurrentTargets::class);
 
         $this->commands([
             AnnounceCatalogueCommand::class,

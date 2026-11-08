@@ -17,6 +17,7 @@ import type {
 import { useDataTable } from '@/composables/useDataTable';
 import {
     destroy as destroyServer,
+    history as serverHistory,
     index as serversIndex,
     toggle as toggleServer,
 } from '@/routes/admin/game-ops/servers';
@@ -192,6 +193,10 @@ const columns: ColumnDef<ServerRow>[] = [
                 label: trans('Edit'),
                 inline: true,
                 onSelect: () => openEdit(row),
+            },
+            {
+                label: trans('History'),
+                onSelect: () => router.visit(serverHistory(row.id).url),
             },
             {
                 label: row.isEnabled ? trans('Disable') : trans('Enable'),

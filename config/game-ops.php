@@ -44,14 +44,19 @@ return [
     // `round_budget`, so a dead server costs its own timeout, never the round.
     // A current status expires from the cache after `status_ttl` seconds (a
     // server nobody polls any more reads as unknown, not as a stale "online").
-    // `allow_private` lets the probes reach private and reserved addresses; off
-    // in production so a catalogue entry cannot be used to scan the cluster.
+    // `allow_cidrs` (comma-separated, IPv4 and IPv6, e.g. `10.99.142.96/27,10.99.142.128/27`) lists
+    // the networks the probes may reach although they are private: a LAN's
+    // servers sit on private addresses. Loopback, link-local and unspecified
+    // addresses stay refused whatever is listed; any other private address is
+    // refused (`Status\ProbeAddress`, ADR-0103). `allow_private` is the test
+    // suite's switch for its loopback fake servers and is set nowhere else.
     'status' => [
         'poll_seconds' => (int) env('GAME_OPS_STATUS_POLL_SECONDS', 30),
         'probe_timeout' => (float) env('GAME_OPS_STATUS_PROBE_TIMEOUT', 2.0),
         'round_budget' => (float) env('GAME_OPS_STATUS_ROUND_BUDGET', 6.0),
         'status_ttl' => (int) env('GAME_OPS_STATUS_TTL', 120),
         'history_retention_days' => (int) env('GAME_OPS_STATUS_HISTORY_DAYS', 30),
-        'allow_private' => (bool) env('GAME_OPS_STATUS_ALLOW_PRIVATE', false),
+        'allow_cidrs' => (string) env('GAME_OPS_STATUS_ALLOW_CIDRS', ''),
+        'allow_private' => false,
     ],
 ];

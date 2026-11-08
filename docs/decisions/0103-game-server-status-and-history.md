@@ -51,13 +51,23 @@ history only, no alerting (D-GOP-24).
    `online = false`; minutes without a sample mean nobody was polling and are not an
    outage. `PruneServerSamples` forgets rows older than `history_retention_days` (30),
    run by `game-ops:resync` beside the webhook receipts.
-5. **Probes must not scan the cluster.** A catalogue host is typed by a brand's staff
-   and the probe runs inside the cluster. Loopback, link-local (the metadata address),
-   private and reserved addresses are refused as `blocked`, after name resolution,
-   unless `status.allow_private` is on. Name lookups are cached (five minutes, one
-   minute for a failure) because resolution is the one blocking call left in a round.
-   Cluster-internal public-looking ranges cannot be told apart from the outside by an
-   address filter; the NetworkPolicy of the chart is the second line.
+5. **Probes must not scan the cluster, and may reach a LAN's private servers.** A
+   catalogue host is typed by a brand's staff and the probe runs inside the cluster.
+   At SX31 the game servers have private addresses (operator, 2026-11-08), so
+   private space is an allow-list, not a switch: `GAME_OPS_STATUS_ALLOW_CIDRS`
+   (`game-ops.status.allow_cidrs`), comma-separated CIDRs, IPv4 and IPv6, default
+   empty, e.g. `GAME_OPS_STATUS_ALLOW_CIDRS=10.99.142.96/27,10.99.142.128/27`. A
+   resolved address inside a listed CIDR may be probed although it is private or
+   reserved; any other private or reserved address is `blocked`. Loopback,
+   link-local (including 169.254.169.254) and unspecified addresses are blocked
+   always, even inside a listed CIDR, and an IPv4-mapped IPv6 address is judged as
+   the IPv4 it stands for. A name resolving to several addresses is probed only if
+   ALL of them are allowed (the safer choice: DNS cannot steer a probe into the
+   cluster by mixing in one of its addresses). An invalid entry is ignored with one
+   warning at boot, never a crash. `game-ops.status.allow_private` stays only as
+   the test suite's switch for its loopback fake servers; production config and
+   the chart never set it. Name lookups are cached (five minutes, a failure one
+   minute) because resolution is the one blocking call left in a round.
 6. **Console and API.** The history page per catalogue server (`admin.game-ops.servers.history`,
    behind `manage-servers`): status, player curve (the console's `LineChart`), outages
    and the share of sampled minutes the server answered, over 6 hours to 30 days. The

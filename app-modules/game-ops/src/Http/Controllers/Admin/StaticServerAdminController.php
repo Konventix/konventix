@@ -51,7 +51,7 @@ final class StaticServerAdminController
     /** The history ranges the console offers, as relative-time modifiers. */
     private const array HISTORY_RANGES = ['6h' => '6 hours', '24h' => '24 hours', '7d' => '7 days', '30d' => '30 days'];
 
-    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, ConsoleEventSources $events): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, ConsoleEventSources $events, ServerStatusStore $statuses): Response
     {
         $brandIds = $this->operatorBrandIds();
         $servers = $dispatcher->query(StaticServersQuery::class, $brandIds);
@@ -79,8 +79,17 @@ final class StaticServerAdminController
             ->paginate($perPage)
             ->withQueryString();
 
+        // One cache read for the page: the list never queries a server (#760).
+        $keys = [];
+
+        foreach ($page->items() as $server) {
+            $keys[] = 'static:'.$server->getKey();
+        }
+
+        $current = $statuses->many($keys);
+
         return Inertia::render('admin/game-ops/servers/Index', [
-            'servers' => $page->through(fn (StaticServer $server): array => StaticServerRowData::ofModel($server, $brandNames)->toArray()),
+            'servers' => $page->through(fn (StaticServer $server): array => StaticServerRowData::ofModel($server, $brandNames, $current['static:'.$server->getKey()] ?? null)->toArray()),
             'brands' => $this->operatorBrandOptions(),
             'games' => GameOptionData::ofModels($games->get()),
             'events' => ServerEventOptionData::ofEvents(array_values(array_filter(

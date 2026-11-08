@@ -20,6 +20,7 @@ use Konventix\GameOps\Http\Controllers\Api\Concerns\ResolvesBrand;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Queries\ServerHistoryQuery;
 use Konventix\GameOps\Queries\StaticServersQuery;
+use Konventix\GameOps\Status\ServerStatusStore;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
@@ -56,7 +57,7 @@ final class StaticServerApiController
             ->orderBy('game_ops_static_servers.id')
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, fn (StaticServer $server): array => StaticServerRowData::ofModel($server, [(string) $brand->getKey() => $brand->name])->toArray());
+        return ListEnvelope::from($page, fn (StaticServer $server): array => StaticServerRowData::ofModel($server, [(string) $brand->getKey() => $brand->name], app(ServerStatusStore::class)->get('static:'.$server->getKey()))->toArray());
     }
 
     #[Endpoint(summary: 'Read a static server; its passwords are never returned, only whether each is set')]
@@ -148,6 +149,6 @@ final class StaticServerApiController
         /** @var StaticServer $row */
         $row = $dispatcher->query(StaticServersQuery::class, [(string) $brand->getKey()])->whereKey($id)->firstOrFail();
 
-        return response()->json(['data' => StaticServerRowData::ofModel($row, [(string) $brand->getKey() => $brand->name])->toArray()], $status);
+        return response()->json(['data' => StaticServerRowData::ofModel($row, [(string) $brand->getKey() => $brand->name], app(ServerStatusStore::class)->get('static:'.$row->getKey()))->toArray()], $status);
     }
 }

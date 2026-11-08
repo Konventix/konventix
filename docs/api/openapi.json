@@ -34719,6 +34719,107 @@
                 }
             }
         },
+        "/brands/{brand}/servers/{server}/history": {
+            "get": {
+                "operationId": "game-ops.servers.history",
+                "summary": "Read a static server's status history: the player curve, the outages and the share of minutes it answered, over `hours` (1 to 720, default 24)",
+                "tags": [
+                    "GameOps"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "brand",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The brand slug."
+                    },
+                    {
+                        "name": "server",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "hours",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/ServerHistoryData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Problem: `invalid_token`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Problem: `not_found`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Problem: `rate_limited`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/brands/{brand}/servers/{server}:toggle": {
             "post": {
                 "operationId": "game-ops.servers.toggle",
@@ -54365,6 +54466,107 @@
                     "free"
                 ]
             },
+            "ServerHistoryData": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "samples": {
+                        "type": "integer"
+                    },
+                    "uptimePercent": {
+                        "type": [
+                            "number",
+                            "null"
+                        ]
+                    },
+                    "peakPlayers": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "points": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ServerHistoryPointData"
+                        }
+                    },
+                    "outages": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ServerOutageData"
+                        }
+                    }
+                },
+                "required": [
+                    "from",
+                    "to",
+                    "samples",
+                    "points",
+                    "outages"
+                ]
+            },
+            "ServerHistoryPointData": {
+                "type": "object",
+                "properties": {
+                    "at": {
+                        "type": "string"
+                    },
+                    "online": {
+                        "type": "boolean"
+                    },
+                    "players": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "maxPlayers": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "latencyMs": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    }
+                },
+                "required": [
+                    "at",
+                    "online"
+                ]
+            },
+            "ServerOutageData": {
+                "type": "object",
+                "properties": {
+                    "from": {
+                        "type": "string"
+                    },
+                    "to": {
+                        "type": "string"
+                    },
+                    "minutes": {
+                        "type": "integer"
+                    },
+                    "ongoing": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "from",
+                    "to",
+                    "minutes",
+                    "ongoing"
+                ]
+            },
             "ServerStatusData": {
                 "type": "object",
                 "properties": {
@@ -54390,6 +54592,12 @@
                         ]
                     },
                     "version": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "name": {
                         "type": [
                             "string",
                             "null"

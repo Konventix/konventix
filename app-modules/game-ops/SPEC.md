@@ -296,8 +296,9 @@ scheduler has no brand) and `withoutOverlapping(10)`:
   names, all at once on non-blocking sockets (`probe_timeout` 2 s per probe,
   `round_budget` 6 s per round), caches each answer and upserts the minute's
   sample. It takes no queue slot. A brand with GameOps off is skipped, and a
-  host that does not resolve or points at a loopback, link-local, private or
-  reserved address is `blocked` unless `status.allow_private`. Counted as
+  host that does not resolve, or resolves to a loopback, link-local,
+  unspecified, or private or reserved address outside `status.allow_cidrs`
+  (`GAME_OPS_STATUS_ALLOW_CIDRS`, e.g. `10.99.142.96/27,10.99.142.128/27`), is `blocked`. Counted as
   `game_ops_probes_total{kind,brand,outcome}` and timed as
   `game_ops_probe_round_seconds`. The cluster must reach UDP on a CS2 server's
   game port and TCP on a Minecraft server's port.
