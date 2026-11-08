@@ -34,6 +34,7 @@ const props = defineProps<{
     servers: Paginated<ServerRow>;
     brands: { id: string; name: string }[];
     games: Konventix.GameOps.Data.GameOptionData[];
+    events: Konventix.GameOps.Data.ServerEventOptionData[];
     filters: DataTableFilters & { brand: string | null };
 }>();
 
@@ -133,6 +134,14 @@ const columns: ColumnDef<ServerRow>[] = [
             ),
     }),
     col.text<ServerRow>('brandName', { label: trans('Brand'), muted: true }),
+    col.text<ServerRow>('kind', {
+        label: trans('Type'),
+        muted: true,
+        text: (row) =>
+            row.kind === 'minecraft_java'
+                ? trans('Minecraft Java')
+                : trans('Counter-Strike 2'),
+    }),
     col.text<ServerRow>('gameName', {
         label: trans('Game'),
         muted: true,
@@ -148,6 +157,26 @@ const columns: ColumnDef<ServerRow>[] = [
         label: trans('Status'),
         variant: (row) => (row.isEnabled ? 'default' : 'outline'),
         text: (row) => (row.isEnabled ? trans('Enabled') : trans('Disabled')),
+    }),
+    col.badge<ServerRow>('status', {
+        label: trans('Live status'),
+        variant: (row) => (row.status?.online === true ? 'default' : 'outline'),
+        text: (row) => {
+            if (row.status === null) {
+                return trans('Unknown');
+            }
+
+            if (!row.status.online) {
+                return trans('Offline');
+            }
+
+            return row.status.players !== null && row.status.maxPlayers !== null
+                ? trans('Online, :players of :max players', {
+                      players: String(row.status.players),
+                      max: String(row.status.maxPlayers),
+                  })
+                : trans('Online');
+        },
     }),
     col.link<ServerRow>('inUseBy', {
         label: trans('In use'),
@@ -236,6 +265,7 @@ const columns: ColumnDef<ServerRow>[] = [
             :server="editing"
             :brands="props.brands"
             :games="props.games"
+            :events="props.events"
         />
     </div>
 </template>

@@ -54365,6 +54365,51 @@
                     "free"
                 ]
             },
+            "ServerStatusData": {
+                "type": "object",
+                "properties": {
+                    "online": {
+                        "type": "boolean"
+                    },
+                    "players": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "maxPlayers": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "map": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "version": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "latencyMs": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "checkedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "online",
+                    "checkedAt"
+                ]
+            },
             "SessionActionsData": {
                 "type": "object",
                 "properties": {
@@ -55324,6 +55369,44 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "kind": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "cs2",
+                            "minecraft_java",
+                            null
+                        ]
+                    },
+                    "rconPort": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "isVisible": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "competitionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "eventIds": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -55396,6 +55479,44 @@
                         "type": [
                             "string",
                             "null"
+                        ]
+                    },
+                    "kind": {
+                        "type": "string",
+                        "enum": [
+                            "cs2",
+                            "minecraft_java"
+                        ]
+                    },
+                    "rconPort": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
+                    },
+                    "isVisible": {
+                        "type": "boolean"
+                    },
+                    "competitionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "eventIds": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "status": {
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/ServerStatusData"
+                            },
+                            {
+                                "type": "null"
+                            }
                         ]
                     }
                 },

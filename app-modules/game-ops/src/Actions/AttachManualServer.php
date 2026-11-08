@@ -15,6 +15,7 @@ use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Jobs\AbortHandlerMatch;
 use Konventix\GameOps\Jobs\ConfigureMatch;
@@ -150,6 +151,7 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
         if ($server === null
             || $server->brand_id !== $session->brand_id
             || ! $server->is_enabled
+            || $server->kind !== ServerKind::Cs2
             || ($server->game_id !== null && $server->game_id !== $session->game_id)) {
             throw ValidationException::withMessages([
                 'staticServerId' => __('This server is not available for this match.'),

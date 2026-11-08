@@ -204,5 +204,15 @@
     "Kept the surviving account's entry; the closed account's duplicate was removed.": "Der Eintrag des verbleibenden Kontos bleibt; das Duplikat des geschlossenen Kontos wurde entfernt.",
     "Match rosters": "Spielaufstellungen",
     "Games": "Spiele",
-    ":count mode|:count modes": ":count Modus|:count Modi"
+    ":count mode|:count modes": ":count Modus|:count Modi",
+    "Choose events of this brand.": "Wähle Veranstaltungen dieser Brand.",
+    "A server that a match holds cannot change its kind.": "Ein Server, den ein Match belegt, kann seinen Typ nicht ändern.",
+    "Live status": "Live-Status",
+    "RCON port": "RCON-Port",
+    "Ticket holders of these events see the server with its join link. A server without an event is console-only.": "Ticketinhaber dieser Veranstaltungen sehen den Server mit seinem Beitritts-Link. Ein Server ohne Veranstaltung ist nur in der Konsole sichtbar.",
+    "This brand has no events yet.": "Diese Brand hat noch keine Veranstaltungen.",
+    "Visible to players": "Für Spieler sichtbar",
+    "Online, :players of :max players": "Online, :players von :max Spielern",
+    "Minecraft Java": "Minecraft Java",
+    "Counter-Strike 2": "Counter-Strike 2"
 }

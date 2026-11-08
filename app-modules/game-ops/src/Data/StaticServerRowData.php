@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Data;
 
+use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Servers\StaticServerUsage;
 use Spatie\LaravelData\Data;
@@ -13,7 +14,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * One row of the "Game servers" list and the edit dialog's seed (spec B12).
  * The secrets are deliberately not here, only whether each is set: the RCON
  * and join passwords never reach the browser. `inUseBy` is the holder's
- * "Team A vs Team B", `inUseSessionId` links to its page.
+ * "Team A vs Team B", `inUseSessionId` links to its page. `kind`, `rconPort`,
+ * `isVisible`, `competitionId` and `eventIds` are the #760 additions (the
+ * assignments are the pivot's event ULIDs); `status` is the last probe's
+ * answer and stays null until the status slice fills it.
  */
 #[TypeScript]
 final class StaticServerRowData extends Data
@@ -34,6 +38,13 @@ final class StaticServerRowData extends Data
         public readonly bool $serverPasswordSet,
         public readonly ?string $inUseSessionId,
         public readonly ?string $inUseBy,
+        public readonly ServerKind $kind = ServerKind::Cs2,
+        public readonly ?int $rconPort = null,
+        public readonly bool $isVisible = false,
+        public readonly ?string $competitionId = null,
+        /** @var list<string> */
+        public readonly array $eventIds = [],
+        public readonly ?ServerStatusData $status = null,
     ) {}
 
     /**
@@ -42,7 +53,7 @@ final class StaticServerRowData extends Data
      *
      * @param  array<string, string>  $brandNames  brand ULID => name
      */
-    public static function ofModel(StaticServer $server, array $brandNames): self
+    public static function ofModel(StaticServer $server, array $brandNames, ?ServerStatusData $status = null): self
     {
         $attributes = $server->getAttributes();
 
@@ -62,6 +73,12 @@ final class StaticServerRowData extends Data
             serverPasswordSet: $server->has_server_password,
             inUseSessionId: isset($attributes['in_use_session_id']) ? (string) $attributes['in_use_session_id'] : null,
             inUseBy: StaticServerUsage::label($attributes['in_use_sides'] ?? null),
+            kind: $server->kind,
+            rconPort: $server->rcon_port,
+            isVisible: $server->is_visible,
+            competitionId: $server->competition_id,
+            eventIds: StaticServerUsage::eventIds($attributes['event_ids'] ?? null),
+            status: $status,
         );
     }
 }

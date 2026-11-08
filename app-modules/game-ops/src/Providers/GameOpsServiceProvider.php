@@ -18,6 +18,17 @@ use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventAnnounced;
+use Konventix\Event\Events\EventArchived;
+use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventConcluded;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventPublished;
+use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
+use Konventix\Event\Events\EventUnpublished;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Console\LeadTickCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
@@ -39,6 +50,7 @@ use Konventix\GameOps\Listeners\ForgetSessionMembers;
 use Konventix\GameOps\Listeners\Metrics\RecordGameOpsMetrics;
 use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
 use Konventix\GameOps\Listeners\MoveGameOpsDataOnAccountsMerged;
+use Konventix\GameOps\Listeners\ProjectEventSummary;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
 use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
@@ -274,6 +286,16 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
         Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);
         Event::listen(MatchRoomMessagePosted::class, [RelayRoomMessageToServer::class, 'handle']);
+
+        // The event's slug, name, state and window for the players' server
+        // page and the status probe (#760, ADR-0004), Competition's pattern:
+        // ungated, backfilled by `event:replay-details --with-state`.
+        Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
+        Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
+        Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+        foreach ([EventAnnounced::class, EventPublished::class, EventUnpublished::class, EventStarted::class, EventStartUndone::class, EventConcluded::class, EventCancelled::class, EventArchived::class] as $lifecycle) {
+            Event::listen($lifecycle, [ProjectEventSummary::class, 'handleLifecycle']);
+        }
 
         // Metrics (ADR-0059): ungated, like every recorder on a module's own events.
         Event::listen(MatchSessionLive::class, [RecordGameOpsMetrics::class, 'handleLive']);

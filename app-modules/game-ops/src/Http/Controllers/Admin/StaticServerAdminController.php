@@ -12,6 +12,7 @@ use Konventix\GameOps\Actions\DeleteStaticServer;
 use Konventix\GameOps\Actions\SaveStaticServer;
 use Konventix\GameOps\Actions\ToggleStaticServer;
 use Konventix\GameOps\Data\GameOptionData;
+use Konventix\GameOps\Data\ServerEventOptionData;
 use Konventix\GameOps\Data\StaticServerInput;
 use Konventix\GameOps\Data\StaticServerRowData;
 use Konventix\GameOps\Http\Controllers\Admin\Concerns\ScopesToOperator;
@@ -20,6 +21,7 @@ use Konventix\GameOps\Queries\ServerGamesQuery;
 use Konventix\GameOps\Queries\StaticServersQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
+use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
@@ -32,7 +34,9 @@ use Konventix\Platform\Rules\VisibleBrand;
  * `SaveStaticServer`, `ToggleStaticServer` and `DeleteStaticServer`. Nothing
  * here checks a gate or touches a model's query builder — the architecture
  * test reads this file for exactly that. The secrets are write-only: the
- * rows say whether each is set, never what it is.
+ * rows say whether each is set, never what it is. The event list for the
+ * assignment picker is the console's own (`ConsoleEventSources`), narrowed to
+ * the brands GameOps is on for (#760).
  */
 #[ConsoleSelectionClass(SelectionClass::BrandBound)]
 final class StaticServerAdminController
@@ -40,7 +44,7 @@ final class StaticServerAdminController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope): Response
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, ConsoleEventSources $events): Response
     {
         $brandIds = $this->operatorBrandIds();
         $servers = $dispatcher->query(StaticServersQuery::class, $brandIds);
@@ -72,6 +76,10 @@ final class StaticServerAdminController
             'servers' => $page->through(fn (StaticServer $server): array => StaticServerRowData::ofModel($server, $brandNames)->toArray()),
             'brands' => $this->operatorBrandOptions(),
             'games' => GameOptionData::ofModels($games->get()),
+            'events' => ServerEventOptionData::ofEvents(array_values(array_filter(
+                $events->eventsFor(null),
+                static fn (array $event): bool => in_array($event['brandId'], $brandIds, true),
+            ))),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
     }

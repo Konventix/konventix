@@ -99,6 +99,20 @@ declare namespace Konventix {
                 readonly rconPassword: string;
                 readonly serverPassword: string | null;
             };
+            export type ServerEventOptionData = {
+                readonly id: string;
+                readonly brandId: string;
+                readonly name: string;
+            };
+            export type ServerStatusData = {
+                readonly online: boolean;
+                readonly players: number | null;
+                readonly maxPlayers: number | null;
+                readonly map: string | null;
+                readonly version: string | null;
+                readonly latencyMs: number | null;
+                readonly checkedAt: string;
+            };
             export type SessionDetailData = {
                 readonly id: string;
                 readonly brandId: string;
@@ -159,6 +173,11 @@ declare namespace Konventix {
                 readonly clearRconPassword: boolean;
                 readonly clearServerPassword: boolean;
                 readonly notes: string | null;
+                readonly kind: Konventix.GameOps.Enums.ServerKind | null;
+                readonly rconPort: number | null;
+                readonly isVisible: boolean | null;
+                readonly competitionId: string | null;
+                readonly eventIds: string[] | null;
             };
             export type StaticServerOptionData = {
                 readonly id: string;
@@ -188,6 +207,12 @@ declare namespace Konventix {
                 readonly serverPasswordSet: boolean;
                 readonly inUseSessionId: string | null;
                 readonly inUseBy: string | null;
+                readonly kind: Konventix.GameOps.Enums.ServerKind;
+                readonly rconPort: number | null;
+                readonly isVisible: boolean;
+                readonly competitionId: string | null;
+                readonly eventIds: string[];
+                readonly status: Konventix.GameOps.Data.ServerStatusData | null;
             };
             export type TemplateOptionData = {
                 readonly name: string;
@@ -232,6 +257,7 @@ declare namespace Konventix {
                 | 'game-ops.manage-servers'
                 | 'game-ops.view-sessions'
                 | 'game-ops.operate-sessions';
+            export type ServerKind = 'cs2' | 'minecraft_java';
         }
     }
 }

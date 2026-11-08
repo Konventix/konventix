@@ -11,13 +11,17 @@ use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Data\StaticServerInput;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\StaticServer;
+use Konventix\GameOps\Models\StaticServerEvent;
+use Konventix\GameOps\Servers\StaticServerUsage;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\DryRunSafe;
+use Konventix\Platform\Operators\ConsoleEventSources;
 use LogicException;
 
 /**
@@ -28,6 +32,13 @@ use LogicException;
  * when the host or the port changes, a blank secret field clears it instead
  * of keeping it, so a servers manager cannot repoint an entry at a host of
  * their own and have the stored RCON password sent there.
+ *
+ * The kind (#760, D-GOP-18) shapes what is stored: a Minecraft server keeps
+ * no TV port and no join password (a stored one is dropped) and gets an RCON
+ * port; a CS2 server keeps no RCON port. A server a match holds cannot
+ * change kind. `eventIds` replaces the event assignments (D-GOP-19) and each
+ * must be an event of the brand. The RCON port counts as part of the
+ * endpoint a stored password belongs to.
  *
  * Audited as `game-ops.server-created` / `game-ops.server-updated` (#751): name,
  * address and, per secret, only whether it is set afterwards, never its value.
@@ -57,6 +68,7 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
         return DB::transaction(function () use ($brandId, $input, $server): StaticServer {
             $this->guardName($brandId, $input->name, $server?->getKey());
             $this->guardGame($brandId, $input->gameId);
+            $eventIds = $input->eventIds === null ? null : $this->guardEvents($brandId, $input->eventIds);
 
             /** @var StaticServer $row */
             $row = $server === null
@@ -66,11 +78,23 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
             $created = ! $row->exists;
             $stored = $row->secrets ?? [];
             $secrets = $stored;
-            $endpointMoved = $row->exists && (mb_strtolower($row->host) !== mb_strtolower($input->host) || $row->port !== $input->port);
+            $kind = $input->kind ?? ($row->exists ? $row->kind : ServerKind::Cs2);
+            $minecraft = $kind === ServerKind::MinecraftJava;
+            $rconPort = $minecraft ? ($input->rconPort ?? $row->rcon_port ?? ServerKind::MINECRAFT_DEFAULT_RCON_PORT) : null;
+
+            if ($row->exists && $row->kind !== $kind) {
+                $this->guardKindChange($row);
+            }
+
+            $endpointMoved = $row->exists && (
+                mb_strtolower($row->host) !== mb_strtolower($input->host)
+                || $row->port !== $input->port
+                || $row->rcon_port !== $rconPort
+            );
 
             foreach ([
                 'rcon_password' => [$input->rconPassword, $input->clearRconPassword],
-                'server_password' => [$input->serverPassword, $input->clearServerPassword],
+                'server_password' => [$minecraft ? null : $input->serverPassword, $input->clearServerPassword || $minecraft],
             ] as $key => [$typed, $clear]) {
                 if (is_string($typed) && trim($typed) !== '') {
                     $secrets[$key] = $typed;
@@ -81,11 +105,15 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
 
             $row->forceFill([
                 'brand_id' => $brandId,
-                'game_id' => $input->gameId,
+                'game_id' => $minecraft ? null : $input->gameId,
                 'name' => $input->name,
+                'kind' => $kind,
                 'host' => $input->host,
                 'port' => $input->port,
-                'tv_port' => $input->tvPort,
+                'tv_port' => $minecraft ? null : $input->tvPort,
+                'rcon_port' => $rconPort,
+                'is_visible' => $input->isVisible ?? ($row->exists ? $row->is_visible : false),
+                'competition_id' => $input->competitionId,
                 'secrets' => $secrets === [] ? null : $secrets,
                 'notes' => $input->notes !== null && trim($input->notes) !== '' ? $input->notes : null,
                 ...($row->exists ? [] : ['is_enabled' => true]),
@@ -100,8 +128,15 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
                 throw self::isNameCollision($violation) ? self::nameTaken() : $violation;
             }
 
+            if ($eventIds !== null) {
+                $this->syncEvents($row, $brandId, $eventIds);
+            }
+
             AfterCommit::dispatch(new GameOpsActionRecorded($created ? 'game-ops.server-created' : 'game-ops.server-updated', (string) $row->getKey(), $brandId, [
                 'name' => $row->name,
+                'kind' => $row->kind->value,
+                'visible' => $row->is_visible,
+                ...($eventIds === null ? [] : ['event_ids' => implode(',', $eventIds)]),
                 'host' => $row->host,
                 'port' => $row->port,
                 'rcon_password_set' => isset($secrets['rcon_password']),
@@ -138,6 +173,68 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
 
         if ($taken) {
             throw self::nameTaken();
+        }
+    }
+
+    /**
+     * Every given event must be one of the brand's, as the console's event
+     * list knows it (GameOps keeps no event of its own to ask for this).
+     *
+     * @param  list<string>  $eventIds
+     * @return list<string> the ids, deduplicated, in the order given
+     */
+    private function guardEvents(string $brandId, array $eventIds): array
+    {
+        $eventIds = array_values(array_unique($eventIds));
+
+        if ($eventIds === []) {
+            return [];
+        }
+
+        $known = array_column(array_filter(
+            app(ConsoleEventSources::class)->eventsFor($brandId),
+            static fn (array $event): bool => $event['brandId'] === $brandId,
+        ), 'id');
+
+        if (array_diff($eventIds, $known) !== []) {
+            throw ValidationException::withMessages([
+                'eventIds' => __('Choose events of this brand.'),
+            ]);
+        }
+
+        return $eventIds;
+    }
+
+    /**
+     * A server a match holds keeps its kind: the match was attached as a CS2
+     * server, with a TV port and a join password.
+     */
+    private function guardKindChange(StaticServer $row): void
+    {
+        if (StaticServerUsage::busyDeployment((string) $row->getKey()) !== null) {
+            throw ValidationException::withMessages([
+                'kind' => __('A server that a match holds cannot change its kind.'),
+            ]);
+        }
+    }
+
+    /**
+     * @param  list<string>  $eventIds
+     */
+    private function syncEvents(StaticServer $row, string $brandId, array $eventIds): void
+    {
+        $links = StaticServerEvent::withoutBrandScope()->where('static_server_id', $row->getKey());
+
+        (clone $links)->whereNotIn('event_id', $eventIds)->delete();
+
+        $have = (clone $links)->pluck('event_id')->all();
+
+        foreach (array_diff($eventIds, $have) as $eventId) {
+            (new StaticServerEvent)->forceFill([
+                'brand_id' => $brandId,
+                'static_server_id' => $row->getKey(),
+                'event_id' => $eventId,
+            ])->save();
         }
     }
 

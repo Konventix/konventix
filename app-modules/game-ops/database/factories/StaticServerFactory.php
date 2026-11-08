@@ -6,6 +6,7 @@ namespace Konventix\GameOps\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
+use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\StaticServer;
 
@@ -28,11 +29,14 @@ class StaticServerFactory extends Factory
         return [
             'name' => 'Server '.Str::upper(Str::random(5)),
             'game_id' => null,
+            'kind' => ServerKind::Cs2,
             'host' => '10.99.1.5',
             'port' => 27015,
             'tv_port' => 27020,
+            'rcon_port' => null,
             'secrets' => ['rcon_password' => 'static-rcon-secret', 'server_password' => 'static-join-secret'],
             'is_enabled' => true,
+            'is_visible' => false,
             'notes' => null,
         ];
     }
@@ -40,6 +44,22 @@ class StaticServerFactory extends Factory
     public function disabled(): static
     {
         return $this->state(fn (): array => ['is_enabled' => false]);
+    }
+
+    public function minecraft(): static
+    {
+        return $this->state(fn (): array => [
+            'kind' => ServerKind::MinecraftJava,
+            'port' => ServerKind::MINECRAFT_DEFAULT_PORT,
+            'tv_port' => null,
+            'rcon_port' => ServerKind::MINECRAFT_DEFAULT_RCON_PORT,
+            'secrets' => ['rcon_password' => 'mc-rcon-secret'],
+        ]);
+    }
+
+    public function visible(): static
+    {
+        return $this->state(fn (): array => ['is_visible' => true]);
     }
 
     public function forGame(Game $game): static

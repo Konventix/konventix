@@ -32,6 +32,7 @@ import SecretField from './SecretField.vue';
  */
 type ServerRow = Konventix.GameOps.Data.StaticServerRowData;
 type GameOption = Konventix.GameOps.Data.GameOptionData;
+type EventOption = Konventix.GameOps.Data.ServerEventOptionData;
 
 const props = defineProps<{
     open: boolean;
@@ -39,6 +40,7 @@ const props = defineProps<{
     server: ServerRow | null;
     brands: { id: string; name: string }[];
     games: GameOption[];
+    events: EventOption[];
 }>();
 
 const emit = defineEmits<{ 'update:open': [boolean] }>();
@@ -51,10 +53,17 @@ function seed() {
             props.server?.brandId ??
             preselectBrandId(props.brands, selection.value?.brandId),
         name: props.server?.name ?? '',
+        kind: (props.server?.kind ?? 'cs2') as string,
         gameId: props.server?.gameId ?? '',
         host: props.server?.host ?? '',
         port: props.server?.port ?? 27015,
         tvPort: (props.server?.tvPort ?? '') as number | '',
+        rconPort: (props.server?.rconPort ?? 25575) as number | '',
+        eventIds: [...(props.server?.eventIds ?? [])] as string[],
+        isVisible: props.server?.isVisible ?? false,
+        // Set through the API only (the chat's competition, D-GOP-22): the
+        // dialog carries it back unchanged so a save here never drops it.
+        competitionId: props.server?.competitionId ?? null,
         rconPassword: '',
         serverPassword: '',
         clearRconPassword: false,
@@ -96,12 +105,52 @@ watch(
     },
 );
 
+const isMinecraft = computed(() => form.kind === 'minecraft_java');
+
+const brandEvents = computed(() =>
+    props.events.filter((event) => event.brandId === form.brand_id),
+);
+
+// A changed brand drops events it does not have.
+watch(
+    () => form.brand_id,
+    () => {
+        form.eventIds = form.eventIds.filter((id) =>
+            brandEvents.value.some((event) => event.id === id),
+        );
+    },
+);
+
+// Switching the kind of a server nobody has typed a port into yet moves the
+// port to that game's default.
+watch(
+    () => form.kind,
+    (kind, before) => {
+        const defaults: Record<string, number> = {
+            cs2: 27015,
+            minecraft_java: 25565,
+        };
+
+        if (Number(form.port) === defaults[before]) {
+            form.port = defaults[kind];
+        }
+    },
+);
+
+function toggleEvent(id: string, on: boolean): void {
+    form.eventIds = on
+        ? [...form.eventIds, id]
+        : form.eventIds.filter((eventId) => eventId !== id);
+}
+
 const endpointMoved = computed(
     () =>
         props.server !== null &&
         (props.server.rconPasswordSet || props.server.serverPasswordSet) &&
         (form.host.trim().toLowerCase() !== props.server.host.toLowerCase() ||
-            Number(form.port) !== props.server.port),
+            Number(form.port) !== props.server.port ||
+            (isMinecraft.value &&
+                Number(form.rconPort) !== (props.server.rconPort ?? 25575))),
 );
 
 function submit(): void {
@@ -119,8 +168,15 @@ function submit(): void {
 
     form.transform((data) => ({
         ...data,
-        gameId: data.gameId || null,
-        tvPort: data.tvPort === '' ? null : data.tvPort,
+        gameId: data.kind === 'minecraft_java' ? null : data.gameId || null,
+        tvPort:
+            data.kind === 'minecraft_java' || data.tvPort === ''
+                ? null
+                : data.tvPort,
+        rconPort:
+            data.kind !== 'minecraft_java' || data.rconPort === ''
+                ? null
+                : data.rconPort,
         rconPassword: data.rconPassword || null,
         serverPassword: data.serverPassword || null,
         notes: data.notes || null,
@@ -180,6 +236,18 @@ function submit(): void {
                     <InputError :message="form.errors.name" />
                 </div>
                 <div class="grid gap-2">
+                    <Label for="static-server-kind">{{ $t('Type') }}</Label>
+                    <NativeSelect id="static-server-kind" v-model="form.kind">
+                        <option value="cs2">
+                            {{ $t('Counter-Strike 2') }}
+                        </option>
+                        <option value="minecraft_java">
+                            {{ $t('Minecraft Java') }}
+                        </option>
+                    </NativeSelect>
+                    <InputError :message="form.errors.kind" />
+                </div>
+                <div v-if="!isMinecraft" class="grid gap-2">
                     <Label for="static-server-game">{{ $t('Game') }}</Label>
                     <NativeSelect id="static-server-game" v-model="form.gameId">
                         <option value="">{{ $t('Any game') }}</option>
@@ -216,7 +284,20 @@ function submit(): void {
                         />
                         <InputError :message="form.errors.port" />
                     </div>
-                    <div class="grid gap-2">
+                    <div v-if="isMinecraft" class="grid gap-2">
+                        <Label for="static-server-rcon-port">{{
+                            $t('RCON port')
+                        }}</Label>
+                        <Input
+                            id="static-server-rcon-port"
+                            v-model.number="form.rconPort"
+                            type="number"
+                            min="1"
+                            max="65535"
+                        />
+                        <InputError :message="form.errors.rconPort" />
+                    </div>
+                    <div v-else class="grid gap-2">
                         <Label for="static-server-tv-port">{{
                             $t('Spectator (TV) port')
                         }}</Label>
@@ -268,6 +349,7 @@ function submit(): void {
                     >
                 </div>
                 <SecretField
+                    v-if="!isMinecraft"
                     id="static-server-password"
                     v-model="form.serverPassword"
                     :label="$t('Server password (optional)')"
@@ -275,7 +357,7 @@ function submit(): void {
                     :error="form.errors.serverPassword"
                 />
                 <div
-                    v-if="server?.serverPasswordSet"
+                    v-if="!isMinecraft && server?.serverPasswordSet"
                     class="flex items-start gap-2"
                 >
                     <Checkbox
@@ -291,6 +373,61 @@ function submit(): void {
                         for="static-server-clear-password"
                         class="text-sm font-normal"
                         >{{ $t('Remove the stored server password') }}</Label
+                    >
+                </div>
+                <fieldset class="grid gap-2">
+                    <legend class="text-sm font-medium">
+                        {{ $t('Events') }}
+                    </legend>
+                    <p class="text-sm text-muted-foreground">
+                        {{
+                            $t(
+                                'Ticket holders of these events see the server with its join link. A server without an event is console-only.',
+                            )
+                        }}
+                    </p>
+                    <p
+                        v-if="brandEvents.length === 0"
+                        class="text-sm text-muted-foreground"
+                    >
+                        {{ $t('This brand has no events yet.') }}
+                    </p>
+                    <div
+                        v-for="event in brandEvents"
+                        :key="event.id"
+                        class="flex items-start gap-2"
+                    >
+                        <Checkbox
+                            :id="`static-server-event-${event.id}`"
+                            class="mt-0.5"
+                            :model-value="form.eventIds.includes(event.id)"
+                            @update:model-value="
+                                (value: boolean | 'indeterminate') =>
+                                    toggleEvent(event.id, value === true)
+                            "
+                        />
+                        <Label
+                            :for="`static-server-event-${event.id}`"
+                            class="text-sm font-normal"
+                            >{{ event.name }}</Label
+                        >
+                    </div>
+                    <InputError :message="form.errors.eventIds" />
+                </fieldset>
+                <div class="flex items-start gap-2">
+                    <Checkbox
+                        id="static-server-visible"
+                        class="mt-0.5"
+                        :model-value="form.isVisible"
+                        @update:model-value="
+                            (value: boolean | 'indeterminate') =>
+                                (form.isVisible = value === true)
+                        "
+                    />
+                    <Label
+                        for="static-server-visible"
+                        class="text-sm font-normal"
+                        >{{ $t('Visible to players') }}</Label
                     >
                 </div>
                 <div class="grid gap-2">
