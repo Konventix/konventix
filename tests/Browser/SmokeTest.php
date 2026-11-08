@@ -2,13 +2,9 @@
 
 declare(strict_types=1);
 
-use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Storage;
-use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
-use Konventix\Registration\Models\Registration;
-use Tests\TestCase;
 
 /**
  * The smoke test (#754): every operator console screen and every public and
@@ -31,26 +27,8 @@ beforeEach(function (): void {
     dryRunSeed($this);
 });
 
-/**
- * Whether the app answers `$url` for `$user` with an Inertia page, i.e. with
- * something a browser has a page to run for.
- */
-function smokeIsPage(TestCase $test, ?User $user, string $url): bool
-{
-    $response = dryRunVisit($test, $user, $url);
-
-    if ($response->getStatusCode() !== 200 || ! str_contains((string) $response->headers->get('Content-Type'), 'text/html')) {
-        return false;
-    }
-
-    return str_contains((string) $response->getContent(), 'data-page="app"');
-}
-
 it('opens every operator console screen without a JavaScript or console error', function (): void {
-    $brand = Brand::query()->firstWhere('slug', 'sxlan');
-    $admin = User::query()->firstWhere('email', 'admin@konventix.test');
-
-    $this->actingAs($admin);
+    $this->actingAs(User::query()->firstWhere('email', 'admin@konventix.test'));
 
     // As in production, where the console is rendered by the browser alone
     // (`INERTIA_SSR_CONSOLE`, ADR-0049 §6). phpunit.xml switches it on so
@@ -59,27 +37,15 @@ it('opens every operator console screen without a JavaScript or console error', 
     // no operator ever sees.
     config(['inertia.ssr.console' => false]);
 
+    // The page list is shared with the phone walk and the coverage guard
+    // (`tests/Browser/Walk.php`).
+    $targets = walkConsoleTargets($this);
     $failures = [];
-    $opened = 0;
+    $opened = count($targets);
 
-    foreach (dryRunRoutes()->filter(dryRunIsConsoleRoute(...)) as $route) {
-        /** @var RoutingRoute $route */
-        $parameters = dryRunParameters($route, $brand);
-
-        if ($parameters === null) {
-            continue;
-        }
-
-        $url = dryRunUrl($route, [...$parameters, ...dryRunQueryDefaults($route)], 'admin.localhost');
-
-        if (! smokeIsPage($this, $admin, $url)) {
-            continue;
-        }
-
-        $opened++;
-
-        if (($problems = browserProblems(browserUrlFrom($url))) !== []) {
-            $failures[] = "{$route->getName()} ({$url}):\n    ".implode("\n    ", $problems);
+    foreach ($targets as $target) {
+        if (($problems = browserProblems(browserUrlFrom($target['url']))) !== []) {
+            $failures[] = "{$target['name']} ({$target['url']}):\n    ".implode("\n    ", $problems);
         }
     }
 
@@ -89,43 +55,15 @@ it('opens every operator console screen without a JavaScript or console error', 
 });
 
 it('opens every public and account screen of a brand without a JavaScript or console error', function (string $slug): void {
-    $brand = Brand::query()->firstWhere('slug', $slug);
-    $host = $brand->domains()->value('host');
+    $this->actingAs(walkMember(Brand::query()->firstWhere('slug', $slug)));
 
-    // The member DryRunTest walks the account screens as: someone with a
-    // registration, so the order, ticket and seat pages have something to show.
-    $member = User::query()
-        ->whereIn('id', BrandMembership::withoutBrandScope()->where('brand_id', $brand->getKey())->select('user_id'))
-        ->whereIn('id', Registration::withoutBrandScope()->where('brand_id', $brand->getKey())->select('registrant_user_id'))
-        ->orderBy('id')
-        ->firstOrFail();
-
-    $this->actingAs($member);
-
+    $targets = walkBrandTargets($this, $slug);
     $failures = [];
-    $opened = 0;
+    $opened = count($targets);
 
-    $routes = dryRunRoutes()
-        ->reject(dryRunIsConsoleRoute(...))
-        ->filter(fn (RoutingRoute $route): bool => dryRunIsReachableForBrand($route, $brand));
-
-    foreach ($routes as $route) {
-        $parameters = dryRunParameters($route, $brand, $member);
-
-        if ($parameters === null) {
-            continue;
-        }
-
-        $url = dryRunUrl($route, [...$parameters, ...dryRunQueryDefaults($route)], $host);
-
-        if (! smokeIsPage($this, $member, $url)) {
-            continue;
-        }
-
-        $opened++;
-
-        if (($problems = browserProblems(browserUrlFrom($url))) !== []) {
-            $failures[] = "{$route->getName()} ({$url}):\n    ".implode("\n    ", $problems);
+    foreach ($targets as $target) {
+        if (($problems = browserProblems(browserUrlFrom($target['url']))) !== []) {
+            $failures[] = "{$target['name']} ({$target['url']}):\n    ".implode("\n    ", $problems);
         }
     }
 

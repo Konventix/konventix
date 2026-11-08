@@ -706,6 +706,25 @@ test:js:
   script:
     - npm run test:js
 
+test:js:coverage:
+  # Line coverage of the component tests as a report (#755): no threshold, so
+  # nothing here can fail a pipeline for a number. It runs the same tests as
+  # `test:js` once more with the v8 provider, which is why it is a job of its
+  # own and not a change to that one: coverage slows the run and a red
+  # `test:js` must always mean a failing test.
+  timeout: 20m
+  stage: test
+  extends: .js
+  rules: *tier-everywhere
+  needs: [prepare:toolchain]
+  allow_failure: true
+  script:
+    - npm run test:js:coverage
+  artifacts:
+    when: always
+    expire_in: 2 weeks
+    paths: [coverage]
+
 build:test-assets:
   # Bounded so a hung runner fails fast and `retry` above takes over (#599).
   timeout: 20m
@@ -1044,6 +1063,9 @@ test:browser:
     # Inside the project directory so a retried job, or a later one given a
     # cache, finds the download; the default is under $HOME.
     PLAYWRIGHT_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/ms-playwright
+    # What Pest runs besides the directory: everything but the phone walk,
+    # which has a job of its own (`test:browser:mobile`, #755).
+    BROWSER_TESTS: "--exclude-group=mobile"
   script:
     - !reference [.setup, php]
     # The whole tree, not `--omit=dev` as in `test:php`: Playwright is a dev
@@ -1075,7 +1097,7 @@ test:browser:
     # because `tests/Browser` is in no suite of phpunit.xml: `test:php` never
     # runs it.
     - status=0
-    - php artisan test --compact tests/Browser --log-junit=junit.xml || status=$?
+    - php artisan test --compact tests/Browser $BROWSER_TESTS --log-junit=junit.xml || status=$?
     # The Playwright server is started through a shell and outlives the test
     # process; end it so the job does not wait for its output stream.
     - pkill -f "playwright run-server" || true
@@ -1085,6 +1107,23 @@ test:browser:
     when: always
     expire_in: 1 week
     paths: [ssr.log, junit.xml, tests/Browser/Screenshots]
+    reports:
+      junit: junit.xml
+
+test:browser:mobile:
+  # The same walk as the smoke test at phone size, as a report (#755): every
+  # page's horizontal overflow, main landmark and a full-page screenshot, with
+  # a gallery to look through. It fails only when the walk itself breaks or
+  # opens too few pages, never for what it finds, and is advisory like its
+  # sibling. A job of its own because it is about as long again as the whole
+  # desktop job and shares nothing with it but the setup.
+  extends: test:browser
+  variables:
+    BROWSER_TESTS: "--group=mobile"
+  artifacts:
+    when: always
+    expire_in: 2 weeks
+    paths: [ssr.log, junit.xml, tests/Browser/Screenshots/mobile]
     reports:
       junit: junit.xml
 

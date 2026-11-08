@@ -38,8 +38,13 @@ function browserUrl(string $path = '/', string $host = 'localhost'): string
  * This builds the same context `visit()` does with the extra recorder added.
  * `$context` hands it back for a caller that opens many pages and has to close
  * each one's context, or the browser grows with every page it was shown.
+ * `$device` is the screen the page is opened on (the phone walk, #755),
+ * `$contextOverrides` anything about it to change (the walk takes its
+ * screenshots at one pixel per point).
+ *
+ * @param  array<string, mixed>  $contextOverrides
  */
-function browserOpen(string $url, ?Context &$context = null): AwaitableWebpage
+function browserOpen(string $url, ?Context &$context = null, Device $device = Device::DESKTOP, array $contextOverrides = []): AwaitableWebpage
 {
     $browser = Playwright::browser(Playwright::defaultBrowserType())->launch();
 
@@ -47,7 +52,8 @@ function browserOpen(string $url, ?Context &$context = null): AwaitableWebpage
         'locale' => 'en-US',
         'timezoneId' => 'UTC',
         'colorScheme' => Playwright::defaultColorScheme()->value,
-        ...Device::DESKTOP->context(),
+        ...$device->context(),
+        ...$contextOverrides,
     ]);
 
     $context->addInitScript(InitScript::get().<<<'JS'
@@ -122,18 +128,39 @@ function browserUrlFrom(string $url): string
 
 /**
  * What is wrong with the page at `$url`, as readable lines; empty when it is
- * clean. Opens it, waits for the network to settle, and collects the plugin's
+ * clean. Opens it, waits for the network to settle, runs `$drive` when the
+ * page is one the browser has to click its way to, and collects the plugin's
  * JavaScript errors and the recorder's console errors, rejected promises and
  * failed asset loads.
  *
  * @return list<string>
  */
-function browserProblems(string $url): array
+function browserProblems(string $url, ?Closure $drive = null): array
 {
     $page = browserOpen($url, $context);
     $page->waitForEvent('networkidle');
 
-    $problems = [
+    if ($drive !== null) {
+        $drive($page);
+        $page->waitForEvent('networkidle');
+    }
+
+    $problems = browserCollectProblems($page);
+
+    $context->close();
+
+    return $problems;
+}
+
+/**
+ * What the plugin and the recorder have collected on `$page` so far, as
+ * readable lines (see `browserProblems()`).
+ *
+ * @return list<string>
+ */
+function browserCollectProblems(AwaitableWebpage $page): array
+{
+    return [
         ...array_map(
             fn (array $error): string => 'JavaScript error: '.$error['message'],
             $page->page()->javaScriptErrors(),
@@ -143,10 +170,6 @@ function browserProblems(string $url): array
             (array) $page->page()->evaluate('window.__pestBrowser.consoleErrors || []'),
         ),
     ];
-
-    $context->close();
-
-    return $problems;
 }
 
 /**

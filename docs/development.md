@@ -233,9 +233,28 @@ header, so `tests/Browser/Helpers.php` opens pages under the seeded host
   the test (or in a helper the test calls).
 - The plugin's server process outlives the test run. Between runs, `pkill -f 'playwright run-server'`.
 
+**The phone walk and the pages the smoke cannot reach** (#755). `tests/Browser/Walk.php` holds the page
+lists the smoke test, the phone walk and the coverage guard share (the route table's pages for the
+console and both brands, in route-name order), and `tests/Browser/WalkExtras.php` the screens no route
+walk reaches: the signed-out ones, a login that ends at the second factor, the pay pages, expired
+links, the console's refusals, the live hub. Each extra says how to get there (`prepare`: the URL and
+who is signed in; `drive`: what to click) and which Inertia component it must answer with;
+`ExtraPagesTest` opens each one test by test. `MobileWalkTest` (group `mobile`) walks all of it on an
+iPhone 15 (390 x 844) and writes `tests/Browser/Screenshots/mobile/report.json`, `index.html` (the
+gallery: findings first, then every page's screenshot) and the screenshots. It is a report: it lists
+pages whose document scrolls sideways (naming the elements that stick out), pages with no visible
+main landmark, and fails only if the walk breaks or opens too few pages. A page that is new and that
+no walk opens fails `tests/Feature/BrowserCoverageTest.php` unless it is on
+`tests/Baselines/browser-flow-pages.txt` with a reason. Run the walk with
+`php artisan test tests/Browser/MobileWalkTest.php` and open the gallery in a browser.
+
+Line coverage of the component tests: `npm run test:js:coverage` (HTML report in `coverage/`, no
+threshold; the `test:js:coverage` CI job keeps it for two weeks).
+
 **In CI** the `test:browser` job runs the suite on develop and main (a merge request presses it by
 hand). It is advisory for the first week (`allow_failure`, `.ai/rules/ci.md`). It installs Chromium
-itself, starts the SSR process like `test:php`, and runs one process.
+itself, starts the SSR process like `test:php`, and runs one process. The phone walk is the advisory
+`test:browser:mobile` job (artifacts for two weeks), which `test:browser` leaves out.
 
 **Reading a failure.** The message names the page and what it expected. A failed assertion also
 writes a screenshot to `tests/Browser/Screenshots/<test name>.png`: in CI it is an artifact of the
