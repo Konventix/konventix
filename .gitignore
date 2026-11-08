@@ -45,3 +45,4 @@ frankenphp-worker.php
 
 # Failure screenshots of the browser tests (tests/Browser)
 /tests/Browser/Screenshots
+/coverage

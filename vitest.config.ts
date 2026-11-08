@@ -84,5 +84,27 @@ export default defineConfig({
             'resources/js/**/*.{test,spec}.{ts,tsx}',
             'app-modules/*/resources/js/**/*.{test,spec}.{ts,tsx}',
         ],
+        // Line coverage of the component tests, a report with no threshold
+        // (`npm run test:js:coverage`, the `test:js:coverage` CI job, #755).
+        // Every source file is listed, not only the ones a test happened to
+        // import, so a component nobody tests shows up as 0 % instead of
+        // being missing from the total. The generated client files are not
+        // ours to test.
+        coverage: {
+            provider: 'v8',
+            reporter: ['text-summary', 'json-summary', 'html'],
+            reportsDirectory: 'coverage',
+            include: [
+                'resources/js/**/*.{ts,vue}',
+                'app-modules/*/resources/js/**/*.{ts,vue}',
+            ],
+            exclude: [
+                '**/*.{test,spec}.ts',
+                '**/*.d.ts',
+                '**/types/generated/**',
+                'resources/js/{routes,actions,wayfinder}/**',
+                'app-modules/*/resources/js/{routes,actions,wayfinder}/**',
+            ],
+        },
     },
 });
