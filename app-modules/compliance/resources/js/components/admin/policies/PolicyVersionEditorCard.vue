@@ -135,7 +135,7 @@ function saveVersion(): void {
                     }}
                 </p>
 
-                <div class="grid gap-2">
+                <div class="grid grid-cols-1 gap-2">
                     <Label for="version-lawful-basis">
                         {{ $t('Lawful basis') }}
                     </Label>

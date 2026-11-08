@@ -14,6 +14,7 @@ import EventDaysCard from '../../../components/admin/EventDaysCard.vue';
 import EventIdentityFields from '../../../components/admin/EventIdentityFields.vue';
 import EventScheduleFields from '../../../components/admin/EventScheduleFields.vue';
 import EventVenuesCard from '../../../components/admin/EventVenuesCard.vue';
+import LanDetailsCard from '../../../components/admin/LanDetailsCard.vue';
 import { joinWallClock, wallClockParts } from '../../../lib/wallClock';
 
 /**
@@ -43,6 +44,7 @@ const props = defineProps<{
     availableVenues: Konventix.Event.Data.VenueOptionData[];
     /** The brand's images for the banner picker (#292). */
     media: Konventix.Platform.Data.MediaItemData[];
+    lan: Konventix.Event.Data.LanDetailsCardData | null;
 }>();
 const form = useForm({
     name: props.event.name,
@@ -192,5 +194,7 @@ function submit(): void {
             :venues="props.venues"
             :available-venues="props.availableVenues"
         />
+
+        <LanDetailsCard v-if="props.lan" :card="props.lan" />
     </div>
 </template>

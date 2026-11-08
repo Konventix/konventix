@@ -41,6 +41,8 @@ declare module '@inertiajs/core' {
                 /** The brand's support address (#97); null when neither brand nor operator has one. */
                 supportEmail: string | null;
             };
+            /** Plausible, per brand (#90): this page's masked path and goals; null where analytics is off. */
+            analytics: Konventix.Platform.Data.AnalyticsPageData | null;
             /** The corner ribbon off production; null on production. */
             environment: Konventix.Platform.Data.EnvironmentRibbonData | null;
             auth: Auth;

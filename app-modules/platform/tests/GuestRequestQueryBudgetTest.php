@@ -139,9 +139,11 @@ it('reads each brand-cache version key once per warm request', function (): void
     // (0.26.0 #97: one read, no query on a warm request); 18 with the cookie
     // dialog's privacy link (`PrivacyPolicyLink::forBrand`, shared
     // `cookies.privacyUrl`, #11): one brand-cache read per warm brand-host
-    // request, no DB query. Lower is fine, higher fails.
+    // request, no DB query; 19 with Event's LAN Party Publishing switch
+    // (#757, `LppsSwitch`: one brand-cache read per brand-host page, for the
+    // discovery link in the head, no DB query). Lower is fine, higher fails.
     expect($versionReads)->toBe(2)
-        ->and($cacheReads)->toBeLessThanOrEqual(18);
+        ->and($cacheReads)->toBeLessThanOrEqual(19);
 });
 
 it('recomputes after a brand edit and settles again', function (): void {

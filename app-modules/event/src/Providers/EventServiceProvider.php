@@ -7,26 +7,36 @@ namespace Konventix\Event\Providers;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\View;
+use Illuminate\View\View as ViewContract;
+use Konventix\Event\Actions\SaveLppsBrandSettings;
 use Konventix\Event\Blocks\CountdownBlock;
 use Konventix\Event\Blocks\EventHeroBlock;
 use Konventix\Event\Console\ReplayEventDetailsCommand;
 use Konventix\Event\Dashboard\EventsTimeline;
+use Konventix\Event\Data\LppsBrandSettingsData;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Metrics\EventMetrics;
 use Konventix\Event\Models\Event;
 use Konventix\Event\Models\EventDay;
 use Konventix\Event\Models\EventVenue;
+use Konventix\Event\Models\LppsBrandSettings;
 use Konventix\Event\Models\Venue;
+use Konventix\Event\Publishing\LppsSwitch;
 use Konventix\Event\Queries\EventsAdminQuery;
 use Konventix\Event\Queries\VenuesAdminQuery;
 use Konventix\Event\Search\EventSearchSource;
 use Konventix\Event\Search\VenueSearchSource;
 use Konventix\Event\Targets\EventTargetProvider;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Blocks\BlockRegistry;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Dashboard\EventTimeline;
+use Konventix\Platform\Features\BrandSettingsCard;
+use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Models\Brand;
@@ -75,8 +85,64 @@ class EventServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
         $this->rebindEventTimeline();
+        $this->shareDiscoveryLink();
 
         $this->commands([ReplayEventDetailsCommand::class]);
+    }
+
+    /**
+     * The LAN Party Publishing discovery link (D-PUB-02, #757): while the
+     * brand has LPPS on, its pages carry
+     * `<link rel="alternate" type="application/json" href="/.well-known/lan-party.json">`
+     * in the head, so a directory crawler that finds any page finds the
+     * document. Shared as the generic `headLinks` the root template prints; the
+     * answer is the cached switch (`LppsSwitch`), and the closure resolves its
+     * services per call, never capturing them (Octane).
+     */
+    private function shareDiscoveryLink(): void
+    {
+        View::composer('app', static function (ViewContract $view): void {
+            $brand = app(BrandContext::class)->current();
+
+            if ($brand === null || ! app(LppsSwitch::class)->enabled((string) $brand->getKey())) {
+                return;
+            }
+
+            $view->with('headLinks', [
+                ...($view->getData()['headLinks'] ?? []),
+                [
+                    'rel' => 'alternate',
+                    'type' => 'application/json',
+                    'href' => '/.well-known/lan-party.json',
+                    'title' => 'LAN Party',
+                ],
+            ]);
+        });
+    }
+
+    /**
+     * The brand's LAN directory settings (D-PUB-02, #757): the LPPS switch and
+     * the Steam and Discord links, a card on the brand edit page shown only to
+     * a viewer who may save it (`platform.manage-brands`, inside the console
+     * scope).
+     */
+    protected function registerBrandSettingsCards(): void
+    {
+        $this->app->make(BrandSettingsCardRegistry::class)->register(
+            new BrandSettingsCard(
+                component: 'event/admin/LppsBrandSettingsCard',
+                props: static function (Brand $brand): ?array {
+                    if (! app(ActionDispatcher::class)->can(SaveLppsBrandSettings::class, $brand)) {
+                        return null;
+                    }
+
+                    return [
+                        'brandId' => $brand->getKey(),
+                        'settings' => LppsBrandSettingsData::ofRow(LppsBrandSettings::forBrand((string) $brand->getKey()))->toArray(),
+                    ];
+                },
+            ),
+        );
     }
 
     /**

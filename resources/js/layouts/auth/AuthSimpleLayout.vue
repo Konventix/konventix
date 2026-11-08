@@ -12,7 +12,7 @@ defineProps<{
 </script>
 
 <template>
-    <div
+    <main
         class="flex min-h-svh flex-col items-center justify-center gap-6 bg-surface p-6 md:p-10"
     >
         <EnvironmentRibbon />
@@ -46,5 +46,5 @@ defineProps<{
                 <OperatorPresenceNotice />
             </div>
         </div>
-    </div>
+    </main>
 </template>

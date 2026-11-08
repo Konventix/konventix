@@ -24,9 +24,11 @@ use Konventix\Event\Data\EventDayFormData;
 use Konventix\Event\Data\EventHeaderData;
 use Konventix\Event\Data\EventRowData;
 use Konventix\Event\Data\EventVenueLinkData;
+use Konventix\Event\Data\LanDetailsCardData;
 use Konventix\Event\Data\VenueOptionData;
 use Konventix\Event\Http\Controllers\Concerns\ReadsEventForm;
 use Konventix\Event\Models\Event;
+use Konventix\Event\Publishing\LppsSwitch;
 use Konventix\Event\Queries\EditableEventQuery;
 use Konventix\Event\Queries\EventsAdminQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -183,10 +185,10 @@ class EventAdminController
         ]);
     }
 
-    public function edit(string $event, MediaLibrary $library, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
+    public function edit(string $event, MediaLibrary $library, ConsoleScope $scope, ActionDispatcher $dispatcher, LppsSwitch $lpps): Response
     {
         $model = $dispatcher
-            ->query(EditableEventQuery::class, $scope->brandIds(), ['days', 'venues', 'brandVenues'])
+            ->query(EditableEventQuery::class, $scope->brandIds(), ['days', 'venues', 'brandVenues', 'lanDetails'])
             ->whereKey($event)
             ->firstOrFail();
 
@@ -205,6 +207,8 @@ class EventAdminController
             'days' => EventDayFormData::ofDays($model->days),
             'venues' => EventVenueLinkData::ofVenues($model->venues),
             'availableVenues' => VenueOptionData::ofVenues($model->brandVenues),
+            // The LAN details card exists only while the brand has LPPS on (D-PUB-02, #757).
+            'lan' => $lpps->enabled($model->brand_id) ? LanDetailsCardData::ofEvent($model) : null,
         ]);
     }
 

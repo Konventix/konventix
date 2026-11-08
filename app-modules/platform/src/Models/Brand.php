@@ -35,6 +35,7 @@ use Konventix\Platform\Jobs\PurgeBrandMedia;
  * @property string|null $logo_media_id
  * @property string|null $logo_dark_media_id
  * @property string|null $favicon_media_id
+ * @property string|null $analytics_script_id
  * @property string|null $reverb_app_key
  * @property string|null $reverb_app_secret
  * @property Carbon|null $created_at

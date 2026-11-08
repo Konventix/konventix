@@ -156,6 +156,23 @@ models (lessons-from-lancore #1); this one imports none.
   owners of them — neither consumer may read Event's models directly
   (ADR-0004).
 
+- **LAN Party Publishing (D-PUB-01, D-PUB-02, ADR-0100, #757)** — the brand's
+  LPPS v2 document at `GET /.well-known/lan-party.json` (the `lean` route group:
+  no session, no cookie; 404 until the brand switches it on; `public, max-age=300`,
+  open to any origin; built at most every five minutes per brand). Two additive
+  tables: `lpps_brand_settings` (the switch, the Steam group and the Discord invite,
+  one row per brand, saved by `SaveLppsBrandSettings` under `platform.manage-brands`)
+  and `event_lan_details` (one optional row per event: the standard's 0-15 bitsets
+  for attendance mode, sleeping, alcohol, smoking, age and food policy, showers, the
+  three speeds in Mbps, and the "not listed" switch; saved by `SaveEventLanDetails`
+  under `update-event`, audited as `event.lan-details-saved`). The document is built
+  by `Publishing\LanPartyDocument` from `PublicEventsQuery` narrowed to announced,
+  published, running and cancelled events that have not ended and are not marked, each
+  nested under its primary venue (an event with no venue is left out). Capacity and
+  tickets are asked of Platform's `Sales\EventCapacity` and `Sales\PublicTicketOffers`
+  (Registration binds both), never read. While the switch is on the brand host's head
+  carries the `rel="alternate"` discovery link.
+
 ## Does not own
 
 | Nearby concept | Owned by |
@@ -222,6 +239,8 @@ maintains from them.
 | `BrandArchived` | Platform | Archive the brand's events rather than leaving them reachable |
 | `DataExportRequested` | Compliance | Contribute any organiser contact details held on an event to the export |
 | `UserDeletionRequested` | Compliance | Anonymize organiser contact references; usually a no-op, and the handler says so explicitly rather than being absent |
+
+And two Platform contracts, asked at build time and never listened to: `Sales\EventCapacity` and `Sales\PublicTicketOffers`, for the LAN Party Publishing document (#757).
 
 Event keeps no read models of participant data. Anything it would want to
 display about registrations or attendance is a query the *other* module answers

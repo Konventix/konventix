@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use JsonSchema\Constraints\Factory;
+use JsonSchema\SchemaStorage;
+use JsonSchema\Validator;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -148,4 +151,81 @@ function eventConsoleSignIn(Operator $operator, User $user, ?string $activeBrand
     if ($activeBrandId !== null) {
         $scope->activate($activeBrandId);
     }
+}
+
+/**
+ * Validates a LAN Party Publishing document (JSON text) against the vendored
+ * v2 schema (#757), the contract the endpoint is held to. The schema is
+ * registered under its own `$id`, so its internal `#/definitions/...`
+ * references resolve from the fixture and nothing is fetched. Returns the
+ * validator's messages, empty for a valid document.
+ *
+ * @return list<string>
+ */
+function lppsSchemaErrors(string $json): array
+{
+    $schema = json_decode((string) file_get_contents(__DIR__.'/Fixtures/lan-party-publishing-standard-v2.schema'));
+
+    $storage = new SchemaStorage;
+    $storage->addSchema($schema->{'$id'}, $schema);
+
+    $validator = new Validator(new Factory($storage));
+    $document = json_decode($json);
+    $validator->validate($document, $schema);
+
+    return array_map(
+        fn (array $error): string => $error['property'].': '.$error['message'],
+        $validator->getErrors(),
+    );
+}
+
+/**
+ * Every object key anywhere in a decoded document, for the "nothing but the
+ * standard's own fields" check (#757).
+ *
+ * @return list<string>
+ */
+function lppsKeysOf(mixed $node): array
+{
+    $keys = [];
+
+    if (is_array($node)) {
+        foreach ($node as $key => $value) {
+            if (is_string($key)) {
+                $keys[] = $key;
+            }
+
+            $keys = [...$keys, ...lppsKeysOf($value)];
+        }
+    }
+
+    return array_values(array_unique($keys));
+}
+
+/**
+ * A second signed-in person on the same operator as `eventsAdminOperator()`,
+ * holding only the given capabilities, for the "may not" half of a test that
+ * already made its admin (the helper's role name is unique per operator).
+ *
+ * @param  list<string>  $permissions
+ */
+function eventsAdminOther(array $permissions): User
+{
+    $operator = instanceOperator();
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+
+    foreach ($permissions as $name) {
+        PermissionModel::query()->firstOrCreate(['name' => $name, 'guard_name' => 'web']);
+    }
+
+    $role = Role::query()->create(['name' => 'Limited Admin', 'guard_name' => 'web', 'brand_id' => $operator->getKey()]);
+    $role->givePermissionTo($permissions);
+
+    $user = User::factory()->create();
+    $user->assignRole($role);
+
+    $registrar->setPermissionsTeamId(null);
+
+    return $user;
 }

@@ -100,4 +100,14 @@ return [
         ],
     ],
 
+    // Plausible analytics per brand (#90, D-ANA-01..03, ADR-0101). `url` is the
+    // self-hosted instance and has no default: without it nothing is offered.
+    // `enabled` follows the environment ribbon's switch (#68, DeploymentEnvironment)
+    // when unset: on for a production instance only, so a staging that carries
+    // a restored production database stays silent unless switched on here.
+    'plausible' => [
+        'url' => env('PLAUSIBLE_URL'),
+        'enabled' => env('PLAUSIBLE_ENABLED'),
+    ],
+
 ];

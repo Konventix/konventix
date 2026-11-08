@@ -258,7 +258,7 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
             </CardContent>
         </Card>
 
-        <section class="grid gap-2">
+        <section class="grid grid-cols-1 gap-2">
             <h2 class="text-lg font-semibold">{{ $t('Servers') }}</h2>
             <DataTable
                 data-test="session-deployments"

@@ -23,6 +23,7 @@ use Konventix\Commerce\Queries\MyOrdersQuery;
 use Konventix\Commerce\Settlement\PayLink;
 use Konventix\Commerce\Settlement\PaymentWindow;
 use Konventix\Commerce\Settlement\SettlementInstructions;
+use Konventix\Platform\Analytics\AnalyticsGoals;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
@@ -143,6 +144,13 @@ final class MyOrdersController
         $deferred = $model->pendingDeferredPayment();
         $bankTransfer = $deferred === null ? null : $this->instructions->bankTransferFor($model);
         $giroCode = $bankTransfer === null ? null : $this->instructions->giroCodeFor($bankTransfer);
+
+        // #90 (D-ANA-02): an order that turned paid inside this visitor's own
+        // checkout counts as a purchase, once per order (a no-op where
+        // analytics is off).
+        if ($model->status === OrderStatus::Paid && $model->paid_at !== null) {
+            app(AnalyticsGoals::class)->purchaseCompleted((string) $model->getKey(), $model->paid_at->getTimestamp(), (string) $model->total_gross, $model->currency);
+        }
 
         return Inertia::render('commerce/my/Show', [
             'order' => MyOrderDetailData::ofOrder(

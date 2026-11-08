@@ -52,6 +52,11 @@
             <link rel="manifest" href="/manifest.json">
         @endif
 
+        {{-- Links a module adds to the head of its host's pages (e.g. Event's LAN Party Publishing discovery link). --}}
+        @foreach (($headLinks ?? []) as $link)
+            <link rel="{{ $link['rel'] }}" type="{{ $link['type'] }}" href="{{ $link['href'] }}" title="{{ $link['title'] }}">
+        @endforeach
+
         @fonts
 
         {{-- Page chunk may live in the host or any module's pages dir (.ai/rules/resources.md). --}}
@@ -86,6 +91,17 @@
             @endif
             <script type="application/json" id="konventix-theme-selection">{!! \Konventix\Platform\Theming\ThemeHeadScript::json($themeSelection) !!}</script>
             <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">{!! \Konventix\Platform\Theming\ThemeHeadScript::source() !!}</script>
+        @endif
+        {{--
+            Plausible's tracker (#90, D-ANA-03), relayed through this host so
+            the CSP stays 'self'. Only when the page says analytics is on for
+            this brand (`analytics` is null on the console, off-instances and
+            brands without a site); the init stub and the page views live in
+            the app bundle (resources/js/lib/analytics.ts), because the CSP
+            allows no inline script beyond the nonced ones here.
+        --}}
+        @if (($page['props']['analytics'] ?? null) !== null)
+            <script defer src="/site/s.js" nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}"></script>
         @endif
         <x-inertia::head>
             {{-- The brand's name, not the deployment's: a visitor on a brand

@@ -126,7 +126,7 @@ const columns: ColumnDef<EntryRow>[] = [
                 </Link>
             </Button>
         </CardHeader>
-        <CardContent class="grid gap-4">
+        <CardContent class="grid grid-cols-1 gap-4">
             <DataTable
                 data-test="faq-entries-table"
                 :columns="columns"

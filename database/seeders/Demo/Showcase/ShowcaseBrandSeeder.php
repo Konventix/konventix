@@ -7,7 +7,10 @@ namespace Database\Seeders\Demo\Showcase;
 use Database\Seeders\Demo\DemoMediaSeeder;
 use Illuminate\Support\Collection;
 use Konventix\Event\Actions\CreateVenue;
+use Konventix\Event\Actions\SaveLppsBrandSettings;
+use Konventix\Event\Data\LppsBrandSettingsData;
 use Konventix\Event\Data\VenueData;
+use Konventix\Event\Models\LppsBrandSettings;
 use Konventix\Event\Models\Venue;
 use Konventix\Platform\Actions\CreateBrand;
 use Konventix\Platform\Actions\UpdateBrand;
@@ -169,6 +172,7 @@ final class ShowcaseBrandSeeder
         }
 
         $this->activateModules($brand, $created);
+        $this->switchOnLanDirectory($brand);
 
         $media = $this->media->handle($brand);
 
@@ -232,6 +236,24 @@ final class ShowcaseBrandSeeder
                 description: 'Die Turnhalle für Turniertage und kleinere Treffen.',
             ),
         ];
+    }
+
+    /**
+     * The demo brand publishes its LAN Party Publishing document (D-PUB-02,
+     * #757), so a staging instance shows one at
+     * `/.well-known/lan-party.json`. Only while the brand has no LPPS
+     * settings at all: an operator who switched it off keeps their choice.
+     * The community links are left out, as the demo has no Steam group or
+     * Discord server.
+     */
+    private function switchOnLanDirectory(Brand $brand): void
+    {
+        if (LppsBrandSettings::withoutBrandScope()->where('brand_id', $brand->getKey())->exists()) {
+            return;
+        }
+
+        $this->dispatcher->as(Actor::system('event:showcase-seed'))
+            ->dispatch(SaveLppsBrandSettings::class, $brand, new LppsBrandSettingsData(enabled: true));
     }
 
     private function activateModules(Brand $brand, bool $created): void

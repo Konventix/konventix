@@ -16,6 +16,8 @@ use Konventix\Event\Actions\PublishEvent;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\EventVisibility;
 use Konventix\Event\Models\Event;
+use Konventix\Event\Models\EventLanDetails;
+use Konventix\Event\Models\LppsBrandSettings;
 use Konventix\Identity\Enums\ProfileVisibility;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
@@ -53,6 +55,17 @@ beforeEach(function (): void {
         showcaseForeignFixtureForTest();
         showcaseForeignSnapshotForTest(showcaseTableSnapshotForTest());
     });
+});
+
+it('switches the LAN directory document on for the demo brand, with LAN details on its events (#757)', function () {
+    $brand = showcaseBrandForTest();
+
+    expect(LppsBrandSettings::forBrand((string) $brand->getKey())->enabled)->toBeTrue();
+
+    $with = EventLanDetails::withoutBrandScope()->where('brand_id', $brand->getKey())->get();
+
+    expect($with)->toHaveCount(Event::withoutBrandScope()->where('brand_id', $brand->getKey())->count())
+        ->and($with->first()->sleeping)->toBe(12);
 });
 
 it('seeds the brand, its modules, seven events, the personas and the members', function () {

@@ -21,7 +21,7 @@ use Konventix\Platform\Models\Scopes\BrandScope;
  * Arguments: `[0]` brand ULIDs (an empty list is the whole console scope),
  * `[1]` the relations the page needs, out of `days`, `venues`,
  * `brandVenues` (the venues of the event's own brand, the assignable
- * ones) and `hubLayout`; unknown names are ignored. Every relation is
+ * ones), `hubLayout` and `lanDetails` (#757); unknown names are ignored. Every relation is
  * loaded with `BrandScope` removed: the admin host hardens the scope to zero
  * rows, and a relation re-applies it on the related model
  * (.ai/rules/app-modules-src.md).
@@ -32,7 +32,7 @@ final class EditableEventQuery implements Query
 {
     use NarrowsToConsoleScope;
 
-    private const array RELATIONS = ['days', 'venues', 'brandVenues', 'hubLayout'];
+    private const array RELATIONS = ['days', 'venues', 'brandVenues', 'hubLayout', 'lanDetails'];
 
     public static function capability(): BackedEnum
     {

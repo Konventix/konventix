@@ -113,3 +113,29 @@ it('sees a page that scrolls sideways, a table in its own box and a clipped one 
         ->and($clipped['clippedCount'])->toBe(1)
         ->and($clipped['culprits'][0]['selector'])->toBe('div#cut');
 });
+
+it('writes gallery links that work from the folder the gallery sits in', function (): void {
+    $row = [
+        'number' => '001', 'group' => 'console', 'name' => 'Example', 'url' => '/admin/example', 'screenshot' => 'mobile/001-console-Example.png',
+        'findings' => [], 'priority' => 2, 'culprits' => [], 'culpritCount' => 0,
+    ];
+
+    // index.html sits inside mobile/, so a path with the folder in it 404s.
+    expect(walkGalleryHtml([$row], []))
+        ->toContain('src="001-console-Example.png"')
+        ->toContain('href="001-console-Example.png"')
+        ->not->toContain('mobile/001');
+});
+
+it('has no finding outside the accepted baseline, and no accepted finding that is gone', function (): void {
+    // Runs after the walks above and judges what they collected; on its own
+    // (a --filter) there is nothing to judge.
+    if (count(walkRows()) < 100) {
+        $this->markTestSkipped('The walks did not run in this process.');
+    }
+
+    $result = walkUnacceptedFindings(walkRows());
+
+    expect($result['new'])->toBe([], 'Fix the page, or accept the finding with a reason in tests/Baselines/mobile-walk-accepted.txt')
+        ->and($result['stale'])->toBe([], 'Gone from the walk: remove the line from tests/Baselines/mobile-walk-accepted.txt');
+});
