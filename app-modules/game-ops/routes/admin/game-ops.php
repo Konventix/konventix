@@ -49,6 +49,7 @@ Route::post('/game-ops/servers', [StaticServerAdminController::class, 'store'])-
 
 Route::whereUlid('server')->group(function (): void {
     Route::put('/game-ops/servers/{server}', [StaticServerAdminController::class, 'update'])->name('admin.game-ops.servers.update');
+    Route::get('/game-ops/servers/{server}/history', [StaticServerAdminController::class, 'history'])->name('admin.game-ops.servers.history');
     Route::post('/game-ops/servers/{server}/toggle', [StaticServerAdminController::class, 'toggle'])->name('admin.game-ops.servers.toggle');
     Route::delete('/game-ops/servers/{server}', [StaticServerAdminController::class, 'destroy'])->name('admin.game-ops.servers.destroy');
 });

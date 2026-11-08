@@ -17,6 +17,7 @@ use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\StaticServer;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -79,6 +80,29 @@ final class DemoGameOpsSeeder
         ));
 
         $this->seedSession($brandId);
+        $this->seedServer($brandId);
+    }
+
+    /**
+     * One catalogue server so the servers console, and its history page, have
+     * a row. An obvious placeholder on a reserved `.example` host; nothing is
+     * ever leased from it or probed through it unless an event assigns it.
+     */
+    private function seedServer(string $brandId): void
+    {
+        if (StaticServer::withoutBrandScope()->forBrand($brandId)->exists()) {
+            return;
+        }
+
+        $server = new StaticServer;
+        $server->forceFill([
+            'brand_id' => $brandId,
+            'name' => 'Demo CS2 server',
+            'host' => 'cs2.demo.example',
+            'port' => 27015,
+            'tv_port' => 27020,
+            'is_enabled' => true,
+        ])->save();
     }
 
     /**

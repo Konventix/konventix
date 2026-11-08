@@ -40,6 +40,7 @@ use Konventix\Gallery\Models\GalleryImage;
 use Konventix\GameOps\Models\EventSummary as GameOpsEventSummary;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\StaticServer;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
@@ -742,6 +743,12 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // `{session}` a plain ULID. `DemoGameOpsSeeder` gives the LAN
             // archetype one session that needs the desk.
             $parameter === 'session' && str_starts_with($name, 'admin.game-ops.sessions.') => MatchSession::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->value('id'),
+            // The GameOps catalogue server's history page
+            // (`admin.game-ops.servers.history`), `{server}` a plain ULID.
+            // `DemoGameOpsSeeder` gives the LAN archetype one server.
+            $parameter === 'server' && str_starts_with($name, 'admin.game-ops.servers.') => StaticServer::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->value('id'),
             // The board's block modal (`admin.competition-stages.board`).

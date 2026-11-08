@@ -32,6 +32,7 @@ use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Console\LeadTickCommand;
+use Konventix\GameOps\Console\PollServerStatusCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
 use Konventix\GameOps\Console\ResyncCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
@@ -124,6 +125,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         $this->commands([
             AnnounceCatalogueCommand::class,
             LeadTickCommand::class,
+            PollServerStatusCommand::class,
             ReconcileCommand::class,
             ResyncCommand::class,
         ]);
@@ -159,6 +161,19 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             $schedule->command(LeadTickCommand::class)->everyMinute()->withoutOverlapping(10);
             $schedule->command(ReconcileCommand::class)->everyMinute()->withoutOverlapping(10);
             $schedule->command(ResyncCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
+
+            // Server status (#760, D-GOP-20): a sub-minute task, every
+            // `status.poll_seconds`. The round is bounded by the probe
+            // timeouts, so the 2-minute mutex is only a net for a killed run.
+            $poll = $schedule->command(PollServerStatusCommand::class)->withoutOverlapping(2);
+
+            match ((int) config('game-ops.status.poll_seconds', 30)) {
+                10 => $poll->everyTenSeconds(),
+                15 => $poll->everyFifteenSeconds(),
+                20 => $poll->everyTwentySeconds(),
+                60 => $poll->everyMinute(),
+                default => $poll->everyThirtySeconds(),
+            };
         });
     }
 
@@ -358,6 +373,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             new McpToolSpec('get_game_session', 'game-ops', 'api.v1.game-ops.sessions.show', 'Read a match session with its servers and the desk actions open to you'),
             new McpToolSpec('list_game_servers', 'game-ops', 'api.v1.game-ops.servers.index', 'List the brand\'s static game servers'),
             new McpToolSpec('get_game_server', 'game-ops', 'api.v1.game-ops.servers.show', 'Read a static game server; passwords are never returned'),
+            new McpToolSpec('get_game_server_history', 'game-ops', 'api.v1.game-ops.servers.history', 'Read a static game server\'s status history: player curve, outages and uptime'),
         );
 
         foreach (['start', 'retry', 'manual-server', 'configure-anyway', 'release', 'abandon'] as $button) {

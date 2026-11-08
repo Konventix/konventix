@@ -38,4 +38,20 @@ return [
     'http_timeout' => (int) env('GAME_OPS_HTTP_TIMEOUT', 10),
     'template_cache_seconds' => 600,
     'receipt_retention_days' => 7,
+    // Server status and history (#760, D-GOP-20, D-GOP-24). The poll runs from
+    // the scheduler every `poll_seconds` (10, 15, 20, 30 or 60); one probe is
+    // cut off after `probe_timeout` seconds and the whole round after
+    // `round_budget`, so a dead server costs its own timeout, never the round.
+    // A current status expires from the cache after `status_ttl` seconds (a
+    // server nobody polls any more reads as unknown, not as a stale "online").
+    // `allow_private` lets the probes reach private and reserved addresses; off
+    // in production so a catalogue entry cannot be used to scan the cluster.
+    'status' => [
+        'poll_seconds' => (int) env('GAME_OPS_STATUS_POLL_SECONDS', 30),
+        'probe_timeout' => (float) env('GAME_OPS_STATUS_PROBE_TIMEOUT', 2.0),
+        'round_budget' => (float) env('GAME_OPS_STATUS_ROUND_BUDGET', 6.0),
+        'status_ttl' => (int) env('GAME_OPS_STATUS_TTL', 120),
+        'history_retention_days' => (int) env('GAME_OPS_STATUS_HISTORY_DAYS', 30),
+        'allow_private' => (bool) env('GAME_OPS_STATUS_ALLOW_PRIVATE', false),
+    ],
 ];

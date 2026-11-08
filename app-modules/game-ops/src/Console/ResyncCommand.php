@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Console;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
 use Konventix\GameOps\Actions\ApplyLeasePhase;
+use Konventix\GameOps\Actions\PruneServerSamples;
 use Konventix\GameOps\Actions\PruneWebhookReceipts;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\DeploymentProvider;
@@ -47,7 +48,8 @@ use Throwable;
  *
  * The listing is complete or it throws (`leasesLabelled()` pages to the end
  * or fails), so a brand whose list could not be read is skipped whole and
- * never judged on half an answer. Then the old webhook receipts are pruned.
+ * never judged on half an answer. Then the old webhook receipts and server
+ * status samples (#760) are pruned.
  * One brand failing (Spawnpoint down, credentials wrong) is reported and
  * skipped; the others still run. A separate command from `game-ops:reconcile`
  * so the two schedules never share a mutex. Per-deployment status, renewal
@@ -57,7 +59,7 @@ final class ResyncCommand extends Command
 {
     protected $signature = 'game-ops:resync';
 
-    protected $description = 'Reconcile every GameOps deployment with the leases Spawnpoint lists, release strangers, prune old webhook receipts.';
+    protected $description = 'Reconcile every GameOps deployment with the leases Spawnpoint lists, release strangers, prune old webhook receipts and server samples.';
 
     public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers, SpawnpointWebhookInbox $inbox, ModuleGate $gate, BrandContext $brands): int
     {
@@ -80,7 +82,8 @@ final class ResyncCommand extends Command
         }
 
         $pruned = $system->dispatch(PruneWebhookReceipts::class);
-        $this->info("Resync done, {$pruned} old webhook receipt(s) pruned.");
+        $samples = $system->dispatch(PruneServerSamples::class);
+        $this->info("Resync done, {$pruned} old webhook receipt(s) and {$samples} old server sample(s) pruned.");
 
         return self::SUCCESS;
     }

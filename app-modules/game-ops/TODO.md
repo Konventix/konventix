@@ -6,6 +6,13 @@
 
 ## Next
 
+- [ ] Try the status poll against a real CS2 server (UDP on the game port) and
+      a Minecraft Java server (TCP) on staging, and check that the cluster
+      reaches both (#760 slice 2, ADR-0103).
+- [ ] The per-event history view (the player curve of every server assigned
+      to an event) waits for the event assignment of slice 1; the per-server
+      view and the API are done.
+
 - [ ] Hand the drafted answers to the Spawnpoint side (design §16): webhook
       URL, labels, key format, template, TMT2 network. The operator sends
       them; the module needs nothing more from it.

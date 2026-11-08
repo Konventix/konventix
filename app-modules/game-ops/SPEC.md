@@ -67,6 +67,15 @@ and it couples to the rest of the platform through nothing but events.
   (`Listeners\ProjectEventSummary`).
 - **Webhook receipts** (`game_ops_webhook_receipts`): the dedupe of
   Spawnpoint's at-least-once deliveries.
+- **Server status and history** (#760, ADR-0103, D-GOP-20, D-GOP-24): the
+  current status of every probed server in the cache (`Data\ServerStatusData`,
+  `game-ops:status:<type>:<id>`, 120 s) and `game_ops_server_samples`
+  (`ServerSample`): one row per target (`static` or `deployment` plus its ULID,
+  no foreign key) and minute with online, players, max players and latency,
+  pruned after 30 days. Counts only, never a player name. The probes are
+  `Status\Probes\A2sInfoSession` (CS2, UDP) and `SlpSession` (Minecraft Java,
+  TCP), run all at once by `Status\ProbeRound`; `Status\ServerStatusPoll` ties
+  the targets, the brand gate, the cache, the samples and the metrics together.
 - **The contracts and their drivers** (D-GOP-06):
   - `Servers\ServerProvider` — `acquire`, `status`, `credentials`,
     `release`, `leasesLabelled`, `templates`; optional `RenewsLeases`.
@@ -281,6 +290,17 @@ the reason, source address and a truncated event id, never the body.
 
 Scheduled by the module, every run gated per brand inside the command (the
 scheduler has no brand) and `withoutOverlapping(10)`:
+
+- `game-ops:poll-status` (every `status.poll_seconds`, 30 by default, a
+  sub-minute task; `withoutOverlapping(2)`): probes the servers `ServerTargets`
+  names, all at once on non-blocking sockets (`probe_timeout` 2 s per probe,
+  `round_budget` 6 s per round), caches each answer and upserts the minute's
+  sample. It takes no queue slot. A brand with GameOps off is skipped, and a
+  host that does not resolve or points at a loopback, link-local, private or
+  reserved address is `blocked` unless `status.allow_private`. Counted as
+  `game_ops_probes_total{kind,brand,outcome}` and timed as
+  `game_ops_probe_round_seconds`. The cluster must reach UDP on a CS2 server's
+  game port and TCP on a Minecraft server's port.
 
 - `game-ops:tick` (every minute): a `waiting` session whose
   `scheduled_at` is within the mode's lead minutes starts provisioning.
