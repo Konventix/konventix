@@ -67,6 +67,7 @@ use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Sales\EventCapacity;
+use Konventix\Platform\Sales\PublicTicketOffers;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
@@ -127,6 +128,7 @@ use Konventix\Registration\Models\EventSummary;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Offers\InvalidateShopOffers;
 use Konventix\Registration\Offers\PublicOffers;
+use Konventix\Registration\Offers\RegistrationPublicTicketOffers;
 use Konventix\Registration\Queries\ConfirmedTicketsQuery;
 use Konventix\Registration\Queries\EntryConditionsQuery;
 use Konventix\Registration\Queries\MyRegistrationsQuery;
@@ -220,6 +222,11 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // of an event, from the `ticket-stats` block's event-wide figures,
         // for the `event-hero` block's capacity bar.
         $this->app->bind(EventCapacity::class, RegistrationEventCapacity::class);
+
+        // Platform's `Sales\PublicTicketOffers` (D-PUB-01, #757): the ticket
+        // types of the public event page, for Event's LAN Party Publishing
+        // document.
+        $this->app->bind(PublicTicketOffers::class, RegistrationPublicTicketOffers::class);
     }
 
     /**

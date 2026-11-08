@@ -160,6 +160,8 @@ use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Sales\EventCapacity;
 use Konventix\Platform\Sales\NoEventCapacity;
+use Konventix\Platform\Sales\NoPublicTicketOffers;
+use Konventix\Platform\Sales\PublicTicketOffers;
 use Konventix\Platform\Search\MediaSearchSource;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Search\StaticPageSearchSource;
@@ -577,6 +579,11 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // hero draws no capacity bar without it; `singletonIf` for the
         // reason above.
         $this->app->singletonIf(EventCapacity::class, NoEventCapacity::class);
+
+        // "Which ticket types may a visitor be told about?" starts as "none"
+        // (D-PUB-01, #757): Registration binds the real answer, the offers of
+        // the public event page. Fails closed, for the reason above.
+        $this->app->singletonIf(PublicTicketOffers::class, NoPublicTicketOffers::class);
 
         // "Which sponsor may another module show?" starts out as "none"
         // (competition sponsors and prizes design D-CSP-04): Sponsoring binds
