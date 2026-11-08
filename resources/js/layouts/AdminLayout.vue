@@ -23,7 +23,7 @@ import { useCookieSettingsDialog } from '@/composables/useCookieSettingsDialog';
 import { useSearchPalette } from '@/composables/useSearchPalette';
 import { useShortcutHelp } from '@/composables/useShortcutHelp';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
-import { toasterOffsets } from '@/lib/toasterOffset';
+import { FEEDBACK_CLEARANCE_CLASS, toasterOffsets } from '@/lib/toasterOffset';
 import type { BreadcrumbItem } from '@/types';
 
 withDefaults(
@@ -100,7 +100,11 @@ const supportLauncher = resolveRegisteredComponent('support/SupportLauncher');
         <AdminSidebar />
         <AppContent variant="sidebar" class="overflow-x-hidden">
             <AppSidebarHeader :breadcrumbs="breadcrumbs" />
-            <div class="flex-1 p-6 lg:p-8">
+            <!-- Room at the end for the feedback button, which floats over it (#761). -->
+            <div
+                class="flex-1 p-6 lg:p-8"
+                :class="supportLauncher ? FEEDBACK_CLEARANCE_CLASS : ''"
+            >
                 <slot />
             </div>
         </AppContent>

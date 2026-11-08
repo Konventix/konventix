@@ -18,7 +18,7 @@ use Tests\TestCase;
 | The walks' page lists (#754, #755)
 |--------------------------------------------------------------------------
 |
-| Shared by the smoke test, the phone-size walk (`MobileWalkTest`) and the
+| Shared by the smoke test, the layout walk (`LayoutWalkTest`) and the
 | guard that no page goes untested (`tests/Feature/BrowserCoverageTest.php`),
 | so all three see exactly the same pages in exactly the same order. Loaded
 | once per process from `tests/Pest.php`, like the dry run's helpers.
@@ -211,15 +211,40 @@ function walkActAs(TestCase $test, ?User $user): void
 */
 
 /**
- * The screen of the phone walk: a current iPhone, 390 x 844 points.
+ * The screens of the layout walk (#755, #761), keyed by the name the report,
+ * the screenshot folder and the accepted baseline use: a current iPhone, a
+ * desktop browser in half a 1920-wide window, and one filling a 1920 x 1080
+ * screen. Desktop sizes render at one pixel per point, like the phone.
+ *
+ * @return array<string, array{label: string, width: int, height: int, device: Device, context: array<string, mixed>}>
  */
-function walkPhone(): Device
+function walkSizes(): array
 {
-    return Device::IPHONE_15;
+    $desktop = fn (int $width): array => ['viewport' => ['width' => $width, 'height' => 1080], 'deviceScaleFactor' => 1, 'isMobile' => false, 'hasTouch' => false];
+
+    return [
+        'phone' => ['label' => 'phone (iPhone 15)', 'width' => 390, 'height' => 844, 'device' => Device::IPHONE_15, 'context' => ['deviceScaleFactor' => 1]],
+        'desktop-half' => ['label' => 'desktop, half window', 'width' => 960, 'height' => 1080, 'device' => Device::DESKTOP, 'context' => $desktop(960)],
+        'desktop-full' => ['label' => 'desktop, full screen', 'width' => 1920, 'height' => 1080, 'device' => Device::DESKTOP, 'context' => $desktop(1920)],
+    ];
 }
 
 /**
- * What the page looks like on a phone, measured in the page itself: whether
+ * The sizes this process walks: all of them, or the comma separated list in
+ * `WALK_SIZES` (the CI matrix gives each job one).
+ *
+ * @return list<string>
+ */
+function walkSelectedSizes(): array
+{
+    $wanted = array_filter(array_map('trim', explode(',', (string) getenv('WALK_SIZES'))));
+    $names = array_keys(walkSizes());
+
+    return $wanted === [] ? $names : array_values(array_intersect($names, $wanted));
+}
+
+/**
+ * What the page looks like at the walk's size, measured in the page itself: whether
  * the document scrolls sideways, which elements stick out when it does, and
  * whether the main landmark is there and has a body.
  *
@@ -324,6 +349,95 @@ function walkMeasureScript(): string
 }
 
 /**
+ * Where a control is covered by something that stays put (#761), measured in
+ * the page itself, after scrolling to the bottom of the document.
+ *
+ * The bottom is the one scroll position nothing can be moved out of: content
+ * at the end of the page cannot slide out from under a fixed corner button,
+ * while content further up can be scrolled to a place the button is not. A
+ * control is reported when its centre (or both of its outer quarters) is
+ * covered by an element that is `position: fixed` or `sticky`, that is neither
+ * its ancestor nor its descendant, and that `elementFromPoint` puts on top,
+ * and scrolling up (which only moves the control down) cannot bring it out
+ * from under the cover while still on screen. A control that itself sits in a
+ * fixed or sticky container never moves relative to its cover, so it counts
+ * at any position. Hidden, zero-size, inert and clipped (screen-reader-only)
+ * controls are left out; `pointer-events: none` layers are not on top for
+ * `elementFromPoint`, which is what a click would see too.
+ */
+function walkObstructionScript(): string
+{
+    return <<<'JS'
+        (() => {
+            const doc = document.documentElement;
+            const vw = doc.clientWidth;
+            const vh = window.innerHeight;
+            const scroller = document.scrollingElement || doc;
+            window.scrollTo({ top: Math.max(0, scroller.scrollHeight - vh), left: window.scrollX, behavior: 'instant' });
+            const upRoom = window.scrollY;
+
+            const describe = (el) => {
+                let selector = el.tagName.toLowerCase();
+                if (el.id) selector += '#' + el.id;
+                const classes = (typeof el.className === 'string' ? el.className : '').split(/\s+/).filter(Boolean);
+                if (classes.length) selector += '.' + classes.slice(0, 3).join('.');
+                const text = (el.innerText || el.getAttribute('aria-label') || el.getAttribute('value') || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+                return { tag: el.tagName.toLowerCase(), selector, text };
+            };
+
+            // The nearest element at or above `el` that stays put on screen.
+            const pinned = (el) => {
+                for (let node = el; node && node !== document.body && node !== doc; node = node.parentElement) {
+                    const position = getComputedStyle(node).position;
+                    if (position === 'fixed' || position === 'sticky') return node;
+                }
+                return null;
+            };
+
+            const coverOf = (el, x, y) => {
+                const top = document.elementFromPoint(x, y);
+                if (!top || top === el || el.contains(top) || top.contains(el)) return null;
+                const cover = pinned(top);
+                if (!cover || cover.contains(el) || el.contains(cover)) return null;
+                return cover;
+            };
+
+            const found = [];
+            const selector = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], summary';
+            for (const el of document.body.querySelectorAll(selector)) {
+                const rect = el.getBoundingClientRect();
+                if (rect.width < 4 || rect.height < 4) continue;
+                if (!el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || el.closest('[inert]')) continue;
+                // Visually hidden until focused (a skip link): `sr-only` clips
+                // the box, and it comes forward when it has the focus.
+                const style = getComputedStyle(el);
+                if ((style.clip !== 'auto' && style.clip !== '') || (style.clipPath !== 'none' && style.clipPath !== '')) continue;
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                if (cx < 0 || cx >= vw || cy < 0 || cy >= vh) continue;
+
+                const centre = coverOf(el, cx, cy);
+                const left = centre ? null : coverOf(el, rect.left + rect.width * 0.25, cy);
+                const right = centre || !left ? null : coverOf(el, rect.left + rect.width * 0.75, cy);
+                const cover = centre || (left && right ? left : null);
+                if (!cover) continue;
+
+                // Scrolling up moves the control down: out from under a cover
+                // that ends above where it would still be on screen.
+                const coverRect = cover.getBoundingClientRect();
+                const shift = coverRect.bottom + 1 - cy;
+                const stuck = pinned(el) !== null;
+                if (!stuck && shift <= upRoom && coverRect.bottom + 1 + rect.height / 2 <= vh) continue;
+
+                found.push({ ...describe(el), by: describe(cover), stuck, x: Math.round(cx), y: Math.round(cy) });
+            }
+
+            return { obstructions: found.slice(0, 8), obstructionCount: found.length, scrolledTo: Math.round(window.scrollY) };
+        })()
+        JS;
+}
+
+/**
  * Where the walk keeps what it collected, in the order it was collected.
  *
  * @return ArrayObject<int, array<string, mixed>>
@@ -336,8 +450,18 @@ function walkRows(): ArrayObject
 }
 
 /**
- * Opens one target at phone size, measures it and takes its screenshot, and
- * adds the result to the walk's rows. Never fails on what it finds: the
+ * The rows collected at one size.
+ *
+ * @return list<array<string, mixed>>
+ */
+function walkRowsOf(string $size): array
+{
+    return array_values(array_filter(iterator_to_array(walkRows()), fn (array $row): bool => $row['size'] === $size));
+}
+
+/**
+ * Opens one target at the given size, measures it and takes its screenshot,
+ * and adds the result to the walk's rows. Never fails on what it finds: the
  * report is the result. A page that cannot be opened at all throws, which is
  * the walk breaking.
  *
@@ -345,42 +469,68 @@ function walkRows(): ArrayObject
  * @param  (Closure(AwaitableWebpage): void)|null  $drive
  * @return array<string, mixed>
  */
-function walkVisitPhone(array $target, ?Closure $drive = null): array
+function walkVisit(string $size, array $target, ?Closure $drive = null): array
 {
-    $page = browserOpen($target['url'], $context, walkPhone(), ['deviceScaleFactor' => 1]);
-    $page->waitForEvent('networkidle');
+    $screen = walkSizes()[$size];
 
-    if ($drive !== null) {
-        $drive($page);
+    // One more try when a script of the page failed to load and the page came
+    // up without its landmark: the in-process server dropping a request is
+    // the walk's trouble, not the page's, and a report with a phantom
+    // "no main landmark" costs a person a look at a picture of a blank page.
+    for ($attempt = 1; ; $attempt++) {
+        $page = browserOpen($target['url'], $context, $screen['device'], $screen['context']);
         $page->waitForEvent('networkidle');
-    }
 
-    // A page that fills its main landmark after the first idle (blocks that
-    // arrive late) would read as empty: give it up to three seconds to show
-    // some text before measuring. A page that is empty for good just waits.
-    for ($attempt = 0; $attempt < 15; $attempt++) {
-        $hasText = (bool) $page->page()->evaluate('(() => { const m = document.querySelector(\'#main-content, main, [role="main"]\'); return m === null || (m.innerText || \'\').trim().length > 0; })()');
+        if ($drive !== null) {
+            $drive($page);
+            $page->waitForEvent('networkidle');
+        }
 
-        if ($hasText) {
+        // A page that fills its main landmark after the first idle (blocks that
+        // arrive late) would read as empty: give it up to three seconds to show
+        // some text before measuring. A page that is empty for good just waits.
+        for ($wait = 0; $wait < 15; $wait++) {
+            $hasText = (bool) $page->page()->evaluate('(() => { const m = document.querySelector(\'#main-content, main, [role="main"]\'); return m === null || (m.innerText || \'\').trim().length > 0; })()');
+
+            if ($hasText) {
+                break;
+            }
+
+            usleep(200_000);
+        }
+
+        /** @var array<string, mixed> $measured */
+        $measured = (array) $page->page()->evaluate(walkMeasureScript());
+
+        if ($attempt >= 2 || $measured['main'] !== null || browserCollectProblems($page) === []) {
             break;
         }
 
-        usleep(200_000);
+        $context->close();
     }
 
-    /** @var array<string, mixed> $measured */
-    $measured = (array) $page->page()->evaluate(walkMeasureScript());
-
-    $number = str_pad((string) (count(walkRows()) + 1), 3, '0', STR_PAD_LEFT);
-    $file = $number.'-'.trim((string) preg_replace('/[^a-z0-9._-]+/i', '-', $target['group'].'-'.$target['name']), '-').'.png';
-    $directory = base_path('tests/Browser/Screenshots/mobile');
+    $number = str_pad((string) (count(walkRowsOf($size)) + 1), 3, '0', STR_PAD_LEFT);
+    $stem = $number.'-'.trim((string) preg_replace('/[^a-z0-9._-]+/i', '-', $target['group'].'-'.$target['name']), '-');
+    $directory = base_path('tests/Browser/Screenshots/'.$size);
     is_dir($directory) || mkdir($directory, 0755, true);
-    $page->page()->screenshot(true, 'mobile/'.$file);
+    $page->page()->screenshot(true, $size.'/'.$stem.'.png');
+
+    // After the full-page picture, because it scrolls to the bottom.
+    /** @var array<string, mixed> $obstructed */
+    $obstructed = (array) $page->page()->evaluate(walkObstructionScript());
+    $obstructionShot = null;
+
+    if (($obstructed['obstructionCount'] ?? 0) > 0) {
+        // What the visitor sees at the end of the page, for the gallery.
+        $obstructionShot = $size.'/'.$stem.'-bottom.png';
+        $page->page()->screenshot(false, $obstructionShot);
+    }
 
     $problems = browserCollectProblems($page);
     $context->close();
 
     $row = [
+        'size' => $size,
         'number' => $number,
         'group' => $target['group'],
         'name' => $target['name'],
@@ -389,13 +539,16 @@ function walkVisitPhone(array $target, ?Closure $drive = null): array
         // as far as its own JSON goes, so the declared name stands for it.
         'component' => $drive === null ? ($measured['component'] ?? null) : ($target['component'] ?? null),
         'expectedComponent' => $target['component'] ?? null,
-        'screenshot' => 'mobile/'.$file,
+        'screenshot' => $size.'/'.$stem.'.png',
+        'obstructionShot' => $obstructionShot,
         'viewport' => $measured['viewport'],
         'scrollWidth' => $measured['scrollWidth'],
         'overflowBy' => $measured['overflowBy'],
         'culprits' => $measured['culprits'],
         'culpritCount' => $measured['culpritCount'],
         'clippedCount' => $measured['clippedCount'],
+        'obstructions' => $obstructed['obstructions'],
+        'obstructionCount' => $obstructed['obstructionCount'],
         'main' => $measured['main'],
         'problems' => $problems,
     ];
@@ -406,7 +559,7 @@ function walkVisitPhone(array $target, ?Closure $drive = null): array
 }
 
 /**
- * How soon a phone page matters, for ordering the findings: the door, the
+ * How soon a page matters, for ordering the findings: the door, the
  * checkout and the seat pages first (people use them standing in a queue, one
  * handed), then everything else public, then the console.
  */
@@ -424,9 +577,9 @@ function walkPriorityOf(array $row): int
 }
 
 /**
- * The findings of a row: what is wrong on a phone, one sentence each, keyed by
- * the kind the accepted baseline names them with (`scrolls`, `clipped`,
- * `no-main`, `main-hidden`, `main-empty`).
+ * The findings of a row: what is wrong at its size, one sentence each, keyed
+ * by the kind the accepted baseline names them with (`scrolls`, `clipped`,
+ * `obstructed`, `no-main`, `main-hidden`, `main-empty`).
  *
  * @param  array<string, mixed>  $row
  * @return array<string, string>
@@ -443,6 +596,10 @@ function walkFindingsOf(array $row): array
         $findings['clipped'] = "content is cut off, not scrolled: {$row['clippedCount']} element(s) reach past the edge of a full-width box with overflow hidden";
     }
 
+    if (($row['obstructionCount'] ?? 0) > 0) {
+        $findings['obstructed'] = "{$row['obstructionCount']} control(s) lie under a fixed or sticky element that scrolling does not move away";
+    }
+
     if ($row['main'] === null) {
         $findings['no-main'] = 'no main landmark (no #main-content, <main> or role="main")';
     } elseif (! $row['main']['visible']) {
@@ -455,22 +612,23 @@ function walkFindingsOf(array $row): array
 }
 
 /**
- * The findings a person has looked at and accepted: page name and kind, with
- * the reason, from `tests/Baselines/mobile-walk-accepted.txt` (#756).
+ * The findings a person has looked at and accepted: size, page name and kind,
+ * with the reason, from `tests/Baselines/layout-walk-accepted.txt` (#756,
+ * #761).
  *
- * @return array<string, string> "name<TAB>kind" => reason
+ * @return array<string, string> "size<TAB>name<TAB>kind" => reason
  */
 function walkAcceptedFindings(): array
 {
     $accepted = [];
 
-    foreach (file(base_path('tests/Baselines/mobile-walk-accepted.txt'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+    foreach (file(base_path('tests/Baselines/layout-walk-accepted.txt'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
         if (str_starts_with($line, '#')) {
             continue;
         }
 
-        [$name, $kind, $reason] = array_pad(explode("\t", $line, 3), 3, '');
-        $accepted[$name."\t".$kind] = trim($reason);
+        [$size, $name, $kind, $reason] = array_pad(explode("\t", $line, 4), 4, '');
+        $accepted[$size."\t".$name."\t".$kind] = trim($reason);
     }
 
     return $accepted;
@@ -478,24 +636,27 @@ function walkAcceptedFindings(): array
 
 /**
  * What the walk found that is not accepted, and what is accepted that it no
- * longer finds (a stale line is a fix nobody noticed, so it fails too).
+ * longer finds (a stale line is a fix nobody noticed, so it fails too). Only
+ * the baseline lines of the sizes the rows cover are judged: a process that
+ * walked one size says nothing about the others.
  *
  * @param  iterable<array<string, mixed>>  $rows
+ * @param  list<string>  $sizes
  * @return array{new: list<string>, stale: list<string>}
  */
-function walkUnacceptedFindings(iterable $rows): array
+function walkUnacceptedFindings(iterable $rows, array $sizes): array
 {
-    $accepted = walkAcceptedFindings();
+    $accepted = array_filter(walkAcceptedFindings(), fn (string $key): bool => in_array(explode("\t", $key)[0], $sizes, true), ARRAY_FILTER_USE_KEY);
     $seen = [];
     $new = [];
 
     foreach ($rows as $row) {
         foreach (array_keys(walkFindingsOf($row)) as $kind) {
-            $key = $row['name']."\t".$kind;
+            $key = $row['size']."\t".$row['name']."\t".$kind;
             $seen[$key] = true;
 
             if (! array_key_exists($key, $accepted)) {
-                $new[] = "{$row['name']} ({$row['url']}): {$kind}";
+                $new[] = "[{$row['size']}] {$row['name']} ({$row['url']}): {$kind}";
             }
         }
     }
@@ -504,37 +665,47 @@ function walkUnacceptedFindings(iterable $rows): array
 }
 
 /**
- * Writes `report.json` and the gallery next to the screenshots. Called when
- * the walk file is done, whatever it found, so a walk that broke half way
- * still leaves what it had.
+ * Writes `report.json` and the gallery next to the screenshots, one folder
+ * per size. Called when the walk file is done, whatever it found, so a walk
+ * that broke half way still leaves what it had.
  */
 function walkWriteReport(): void
 {
-    $directory = base_path('tests/Browser/Screenshots/mobile');
-    is_dir($directory) || mkdir($directory, 0755, true);
+    foreach (walkSizes() as $size => $screen) {
+        $walked = walkRowsOf($size);
 
-    $rows = [];
+        if ($walked === []) {
+            continue;
+        }
 
-    foreach (walkRows() as $row) {
-        $row['findings'] = walkFindingsOf($row);
-        $row['priority'] = walkPriorityOf($row);
-        $rows[] = $row;
+        $directory = base_path('tests/Browser/Screenshots/'.$size);
+        is_dir($directory) || mkdir($directory, 0755, true);
+
+        $rows = [];
+
+        foreach ($walked as $row) {
+            $row['findings'] = walkFindingsOf($row);
+            $row['priority'] = walkPriorityOf($row);
+            $rows[] = $row;
+        }
+
+        $found = array_values(array_filter($rows, fn (array $row): bool => $row['findings'] !== []));
+        usort($found, fn (array $a, array $b): int => [$a['priority'], -$a['obstructionCount'], -$a['overflowBy'], -$a['clippedCount'], $a['number']] <=> [$b['priority'], -$b['obstructionCount'], -$b['overflowBy'], -$b['clippedCount'], $b['number']]);
+
+        file_put_contents($directory.'/report.json', json_encode([
+            'size' => $size,
+            'viewport' => ['width' => $screen['width'], 'height' => $screen['height'], 'label' => $screen['label']],
+            'pages' => count($rows),
+            'withFindings' => count($found),
+            'overflowing' => count(array_filter($rows, fn (array $row): bool => $row['overflowBy'] > 0)),
+            'clipped' => count(array_filter($rows, fn (array $row): bool => $row['clippedCount'] > 0)),
+            'obstructed' => count(array_filter($rows, fn (array $row): bool => $row['obstructionCount'] > 0)),
+            'findings' => $found,
+            'pagesWalked' => $rows,
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+        file_put_contents($directory.'/index.html', walkGalleryHtml($rows, $found, $size));
     }
-
-    $found = array_values(array_filter($rows, fn (array $row): bool => $row['findings'] !== []));
-    usort($found, fn (array $a, array $b): int => [$a['priority'], -$a['overflowBy'], -$a['clippedCount'], $a['number']] <=> [$b['priority'], -$b['overflowBy'], -$b['clippedCount'], $b['number']]);
-
-    file_put_contents($directory.'/report.json', json_encode([
-        'viewport' => ['width' => 390, 'height' => 844, 'device' => 'iPhone 15'],
-        'pages' => count($rows),
-        'withFindings' => count($found),
-        'overflowing' => count(array_filter($rows, fn (array $row): bool => $row['overflowBy'] > 0)),
-        'clipped' => count(array_filter($rows, fn (array $row): bool => $row['clippedCount'] > 0)),
-        'findings' => $found,
-        'pagesWalked' => $rows,
-    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-
-    file_put_contents($directory.'/index.html', walkGalleryHtml($rows, $found));
 }
 
 /**
@@ -545,12 +716,14 @@ function walkWriteReport(): void
  * @param  list<array<string, mixed>>  $rows
  * @param  list<array<string, mixed>>  $found
  */
-function walkGalleryHtml(array $rows, array $found): string
+function walkGalleryHtml(array $rows, array $found, string $size = 'phone'): string
 {
     $e = fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     $priorities = [0 => 'Door, checkout and seat pages', 1 => 'Public and account pages', 2 => 'Console pages'];
+    $screen = walkSizes()[$size];
+    $title = 'Konventix, '.$screen['label'].' ('.$screen['width'].' x '.$screen['height'].')';
 
-    $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Konventix on a phone (390 x 844)</title>'
+    $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>'.$e($title).'</title>'
         .'<meta name="viewport" content="width=device-width, initial-scale=1"><style>'
         .'body{font:14px/1.45 system-ui,sans-serif;margin:0;padding:1.5rem;background:#f6f6f7;color:#18181b}'
         .'h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2.2rem}h3{font-size:.95rem;margin:1.4rem 0 .4rem}'
@@ -561,9 +734,11 @@ function walkGalleryHtml(array $rows, array $found): string
         .'figcaption{margin-top:.4rem;font-size:12px;word-break:break-all}.tag{color:#b91c1c;font-weight:600}.muted{color:#52525b}'
         .'a{color:#1d4ed8}</style></head><body>';
 
-    $html .= '<h1>Konventix on a phone (390 x 844, iPhone 15)</h1>';
+    $html .= '<h1>'.$e($title).'</h1>';
     $html .= '<p>'.count($rows).' pages, '.count($found).' with findings. A page with a table in its own scroll box is fine; '
-        .'only what widens the document counts. Screenshots are full-page, at one pixel per point.</p>';
+        .'only what widens the document counts. A control under a fixed or sticky element at the bottom of the page '
+        .'(where scrolling cannot uncover it) is "obstructed", with a picture of the bottom of the page. '
+        .'Screenshots are full-page, at one pixel per point.</p>';
 
     $html .= '<h2>Findings</h2>';
 
@@ -571,36 +746,43 @@ function walkGalleryHtml(array $rows, array $found): string
         $html .= '<p>None.</p>';
     }
 
-    foreach ($priorities as $priority => $title) {
+    foreach ($priorities as $priority => $heading) {
         $group = array_values(array_filter($found, fn (array $row): bool => $row['priority'] === $priority));
 
         if ($group === []) {
             continue;
         }
 
-        $html .= '<h3>'.$e($title).'</h3><table><tr><th>Page</th><th>URL</th><th>What</th><th>Elements that stick out (right edge, width)</th></tr>';
+        $html .= '<h3>'.$e($heading).'</h3><table><tr><th>Page</th><th>URL</th><th>What</th><th>Elements that stick out (right edge, width) or lie covered (by what)</th></tr>';
 
         foreach ($group as $row) {
             $culprits = array_map(
                 fn (array $c): string => '<code>'.$e($c['selector']).'</code> '.($c['kind'] === 'clipped' ? '(cut off) ' : '').($c['text'] !== '' ? '"'.$e($c['text']).'" ' : '').$e("right {$c['right']} px, {$c['width']} px wide"),
                 $row['culprits'],
             );
+            $covered = array_map(
+                fn (array $c): string => '<code>'.$e($c['selector']).'</code> '.($c['text'] !== '' ? '"'.$e($c['text']).'" ' : '').'is under <code>'.$e($c['by']['selector']).'</code>'.($c['by']['text'] !== '' ? ' "'.$e($c['by']['text']).'"' : '').($c['stuck'] ? ' (it sits in a fixed or sticky box itself)' : ''),
+                $row['obstructions'],
+            );
+            $more = ($row['culpritCount'] > count($culprits) ? '<br><span class="muted">and '.($row['culpritCount'] - count($culprits)).' more</span>' : '')
+                .($row['obstructionCount'] > count($covered) ? '<br><span class="muted">and '.($row['obstructionCount'] - count($covered)).' more covered</span>' : '');
+            $shot = $row['obstructionShot'] === null ? '' : '<br><a href="'.$e(basename($row['obstructionShot'])).'">bottom of the page</a>';
             $html .= '<tr><td><a href="#p'.$e($row['number']).'">'.$e($row['name']).'</a><br><span class="muted">'.$e($row['group']).'</span></td>'
                 .'<td><code>'.$e($row['url']).'</code></td><td>'.implode('<br>', array_map($e, $row['findings'])).'</td>'
-                .'<td>'.implode('<br>', $culprits).($row['culpritCount'] > count($culprits) ? '<br><span class="muted">and '.($row['culpritCount'] - count($culprits)).' more</span>' : '').'</td></tr>';
+                .'<td>'.implode('<br>', [...$culprits, ...$covered]).$more.$shot.'</td></tr>';
         }
 
         $html .= '</table>';
     }
 
-    foreach (['console' => 'Console', 'public' => 'Public', 'account' => 'Account'] as $key => $title) {
+    foreach (['console' => 'Console', 'public' => 'Public', 'account' => 'Account'] as $key => $heading) {
         $group = array_values(array_filter($rows, fn (array $row): bool => $row['group'] === $key));
 
-        $html .= '<h2>'.$e($title).' ('.count($group).')</h2><div class="grid">';
+        $html .= '<h2>'.$e($heading).' ('.count($group).')</h2><div class="grid">';
 
         foreach ($group as $row) {
             $html .= '<figure id="p'.$e($row['number']).'" class="'.($row['findings'] === [] ? '' : 'bad').'">'
-                .'<a href="'.$e(basename($row['screenshot'])).'"><img loading="lazy" src="'.$e(basename($row['screenshot'])).'" alt="'.$e($row['name']).' on a phone"></a>'
+                .'<a href="'.$e(basename($row['screenshot'])).'"><img loading="lazy" src="'.$e(basename($row['screenshot'])).'" alt="'.$e($row['name']).', '.$e($screen['label']).'"></a>'
                 .'<figcaption><strong>'.$e($row['name']).'</strong>'
                 .($row['findings'] === [] ? '' : ' <span class="tag">'.count($row['findings']).' finding(s)</span>')
                 .'<br><code>'.$e($row['url']).'</code></figcaption></figure>';

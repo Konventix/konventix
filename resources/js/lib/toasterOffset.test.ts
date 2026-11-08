@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     FEEDBACK_BUTTON_BOTTOM_PX,
     FEEDBACK_BUTTON_CLEARANCE_PX,
+    FEEDBACK_CLEARANCE_CLASS,
     FEEDBACK_BUTTON_HEIGHT_PX,
     toasterOffsets,
 } from './toasterOffset';
@@ -80,6 +81,30 @@ describe('toasterOffsets', () => {
         for (const [, source] of shells) {
             expect(source).toContain(
                 '<Toaster v-bind="toasterOffsets(supportLauncher !== null)" />',
+            );
+        }
+    });
+
+    it('keeps the end of the page clear of the button by the same distance (#761)', () => {
+        const steps = FEEDBACK_CLEARANCE_CLASS.split(' ').map((name) =>
+            Number(/(?:^|:)pb-(\d+)$/.exec(name)?.[1]),
+        );
+
+        expect(steps).toHaveLength(2);
+
+        for (const step of steps) {
+            expect(step * TAILWIND_STEP_PX).toBe(FEEDBACK_BUTTON_CLEARANCE_PX);
+        }
+    });
+
+    it('is applied by every shell that mounts the button, only while it is mounted', () => {
+        for (const [path, source] of Object.entries(layouts)) {
+            if (!source.includes('support/SupportLauncher')) {
+                continue;
+            }
+
+            expect(source, path).toContain(
+                'supportLauncher ? FEEDBACK_CLEARANCE_CLASS',
             );
         }
     });

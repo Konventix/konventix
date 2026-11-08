@@ -1064,8 +1064,9 @@ test:browser:
     # cache, finds the download; the default is under $HOME.
     PLAYWRIGHT_BROWSERS_PATH: $CI_PROJECT_DIR/.cache/ms-playwright
     # What Pest runs besides the directory: everything but the phone walk,
-    # which has a job of its own (`test:browser:mobile`, #755).
-    BROWSER_TESTS: "--exclude-group=mobile"
+    # which has jobs of its own (`test:browser:walk`, one per screen size,
+    # #755, #761).
+    BROWSER_TESTS: "--exclude-group=walk"
   script:
     - !reference [.setup, php]
     # The whole tree, not `--omit=dev` as in `test:php`: Playwright is a dev
@@ -1110,21 +1111,26 @@ test:browser:
     reports:
       junit: junit.xml
 
-test:browser:mobile:
-  # The same walk as the smoke test at phone size, as a report (#755): every
-  # page's horizontal overflow, main landmark and a full-page screenshot, with
-  # a gallery to look through. It fails when the walk itself breaks, opens too
-  # few pages, or finds something not on the accepted list
-  # (tests/Baselines/mobile-walk-accepted.txt, #756), and is advisory
-  # (allow_failure, inherited) like its sibling. A job of its own because it is about as long again as the whole
-  # desktop job and shares nothing with it but the setup.
+test:browser:walk:
+  # The same walk as the smoke test at three screen sizes, as a report (#755,
+  # #761): every page's horizontal overflow, controls lying under a fixed or
+  # sticky element, main landmark and a full-page screenshot, with a gallery
+  # per size to look through. One job per size (`WALK_SIZES`), in parallel,
+  # because the walk is about as long again as the whole desktop job per size
+  # and shares nothing with it but the setup. Each fails when the walk itself
+  # breaks, opens too few pages, or finds something not on the accepted list
+  # (tests/Baselines/layout-walk-accepted.txt, #756), and is advisory
+  # (allow_failure, inherited) like its sibling.
   extends: test:browser
+  parallel:
+    matrix:
+      - WALK_SIZES: [phone, desktop-half, desktop-full]
   variables:
-    BROWSER_TESTS: "--group=mobile"
+    BROWSER_TESTS: "--group=walk"
   artifacts:
     when: always
     expire_in: 2 weeks
-    paths: [ssr.log, junit.xml, tests/Browser/Screenshots/mobile]
+    paths: [ssr.log, junit.xml, "tests/Browser/Screenshots/$WALK_SIZES"]
     reports:
       junit: junit.xml
 
