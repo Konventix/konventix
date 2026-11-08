@@ -13,6 +13,7 @@ use Konventix\Compliance\Support\PrivacyPolicyLink;
 use Konventix\Identity\Profile\AvatarUrlResolver;
 use Konventix\Messaging\Support\SupportAddress;
 use Konventix\Platform\Actions\UploadMediaItem;
+use Konventix\Platform\Analytics\AnalyticsPage;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Blocks\BlockCompositionRenderer;
 use Konventix\Platform\Branding\BrandIdentityResolver;
@@ -245,6 +246,11 @@ class HandleInertiaRequests extends Middleware
             // null on production, and the shell renders nothing then. The
             // decision is the server's, never the component's.
             'environment' => app(DeploymentEnvironment::class)->ribbon(),
+            // Plausible, per brand (#90, D-ANA-02): the page's masked path and
+            // the goals it counts as, or null when analytics is off, on the
+            // console and on any host without a brand. Null also keeps the
+            // tracker tag out of the document.
+            'analytics' => fn (): ?array => app(AnalyticsPage::class)->forRequest($request)?->toArray(),
             // This response's correlation ID (ADR-0056), the same value as
             // its `X-Request-ID` header: what a report from the browser
             // (#88) quotes so that the log lines behind it can be found.

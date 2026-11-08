@@ -395,6 +395,13 @@ depends on brand resolution and gating working.
 
 ## Done
 
+- [x] Visitor statistics per brand (#90, ADR-0101, D-ANA-01..03): `brands.analytics_script_id`
+      set on the brand page through `UpdateBrandAnalytics`; the Plausible tracker and its
+      events relayed on the brand's own host (`routes/lean/analytics.php`, `/site/s.js` and
+      `/site/e`); route-pattern URLs masked by `Analytics\UrlMasker` (guarded by
+      `AnalyticsMaskingTest`); funnel goals decided by `Analytics\AnalyticsGoals`. Off unless
+      `PLAUSIBLE_URL` is set and the instance is production (or `PLAUSIBLE_ENABLED`).
+
 - [x] Theme catalogue (#313, ADR-0074, plan
       `docs/superpowers/plans/2026-10-01-theme-catalogue.md`): v3 theme
       documents with shape tokens and fonts, generated immutable

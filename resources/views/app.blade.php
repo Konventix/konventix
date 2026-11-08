@@ -92,6 +92,17 @@
             <script type="application/json" id="konventix-theme-selection">{!! \Konventix\Platform\Theming\ThemeHeadScript::json($themeSelection) !!}</script>
             <script nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}">{!! \Konventix\Platform\Theming\ThemeHeadScript::source() !!}</script>
         @endif
+        {{--
+            Plausible's tracker (#90, D-ANA-03), relayed through this host so
+            the CSP stays 'self'. Only when the page says analytics is on for
+            this brand (`analytics` is null on the console, off-instances and
+            brands without a site); the init stub and the page views live in
+            the app bundle (resources/js/lib/analytics.ts), because the CSP
+            allows no inline script beyond the nonced ones here.
+        --}}
+        @if (($page['props']['analytics'] ?? null) !== null)
+            <script defer src="/site/s.js" nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}"></script>
+        @endif
         <x-inertia::head>
             {{-- The brand's name, not the deployment's: a visitor on a brand
                  host never sees the operator's application name (ADR-0001). --}}

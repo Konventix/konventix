@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Konventix\Platform\Analytics\AnalyticsGoals;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Resources\Actions\AssignPlaceToAdmission;
 use Konventix\Resources\Data\PickPlacesData;
@@ -53,6 +54,9 @@ final class AdmissionSeatController
             AssignPlaceToAdmission::ACTOR_REGISTRANT,
             (string) $request->user()->getAuthIdentifier(),
         );
+
+        // #90 (D-ANA-02): a saved seat is the funnel's "Seat chosen" (no-op where analytics is off).
+        app(AnalyticsGoals::class)->flash(AnalyticsGoals::SEAT_CHOSEN);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Your seat is saved.')]);
 

@@ -10,6 +10,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Actions\CreateBrand;
 use Konventix\Platform\Actions\UpdateBrand;
+use Konventix\Platform\Actions\UpdateBrandAnalytics;
 use Konventix\Platform\Actions\UpdateBrandFeatures;
 use Konventix\Platform\Actions\UpdateBrandModules;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -20,6 +21,7 @@ use Konventix\Platform\Data\BrandFeatureData;
 use Konventix\Platform\Data\BrandModuleData;
 use Konventix\Platform\Data\BrandRowData;
 use Konventix\Platform\Data\BrandSettingsCardData;
+use Konventix\Platform\Data\UpdateBrandAnalyticsData;
 use Konventix\Platform\Data\UpdateBrandData;
 use Konventix\Platform\Features\BrandFeatureRegistry;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
@@ -116,6 +118,17 @@ class BrandAdminController
         $dispatcher->dispatch(UpdateBrand::class, $brand, $data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Brand saved.')]);
+
+        return to_route('admin.brands.edit', $brand);
+    }
+
+    public function updateAnalytics(Brand $brand, UpdateBrandAnalyticsData $data, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $brand = $this->brand($dispatcher, $brand);
+
+        $dispatcher->dispatch(UpdateBrandAnalytics::class, $brand, $data);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Analytics settings saved.')]);
 
         return to_route('admin.brands.edit', $brand);
     }

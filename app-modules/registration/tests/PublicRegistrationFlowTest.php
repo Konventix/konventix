@@ -7,6 +7,7 @@ use Inertia\Testing\AssertableInertia;
 use Konventix\Admission\Models\Admission;
 use Konventix\Commerce\Models\Order;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Registration\Enums\ConfirmationGate;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationVisibility;
@@ -134,4 +135,25 @@ it('leaves visibility other than public unreachable for submission', function ()
         ->assertForbidden();
 
     expect(Registration::count())->toBe(0);
+});
+
+it('counts the registration form as "Ticket selection started" with the masked path and no id (#90)', function (): void {
+    $brand = $this->withBrand();
+    config(['services.plausible.url' => 'https://plausible.test', 'services.plausible.enabled' => true]);
+    $brand->forceFill(['analytics_script_id' => 'pa-TestSiteId123456'])->save();
+    app(BrandContext::class)->set($brand->refresh());
+
+    $type = RegistrationType::factory()->create();
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get("/events/{$type->event_id}/register/{$type->id}")
+        ->assertOk()
+        ->assertInertia(function (AssertableInertia $page) use ($type): void {
+            $page->where('analytics.path', '/events/:event_ulid/register/:type')
+                ->where('analytics.goals.0.name', 'Ticket selection started')
+                ->where('analytics.goals.0.props', null);
+
+            expect(json_encode($page->toArray()['props']['analytics']))->not->toContain($type->event_id)->not->toContain((string) $type->id);
+        });
 });

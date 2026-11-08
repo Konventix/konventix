@@ -27,9 +27,12 @@ use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Event\Events\EventHubLayoutChanged;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Platform\Accounts\AccountMergeReport;
+use Konventix\Platform\Actions\UpdateBrandAnalytics;
+use Konventix\Platform\Analytics\AnalyticsSettings;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Authorization\ActingClient;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorContext;
 use Konventix\Platform\Blocks\BlockRegistry;
@@ -65,6 +68,7 @@ use Konventix\Platform\Events\ReportFiled;
 use Konventix\Platform\Events\ReportResolved;
 use Konventix\Platform\ExternalReferences\ExternalReferences;
 use Konventix\Platform\Features\BrandFeatureRegistry;
+use Konventix\Platform\Features\BrandSettingsCard;
 use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Frontend\BoundedSsrGateway;
 use Konventix\Platform\Frontend\MemoizedVite;
@@ -337,6 +341,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // address; a script minting sessions is what it bounds.
         RateLimiter::for('platform-session-start', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('platform-session-start:'.($request->ip() ?? 'unknown')));
+
+        // The Plausible event relay (#90): per address, and sized for a LAN
+        // party behind one NAT, where every page view and every goal is an
+        // event from the same address.
+        RateLimiter::for('analytics-relay', fn (Request $request): Limit => Limit::perMinute(600)
+            ->by('analytics-relay:'.($request->ip() ?? 'unknown')));
 
         // Spec §3: per user, every interactions write route is behind `auth`.
         RateLimiter::for('interactions-comment', fn (Request $request): Limit => Limit::perMinute(10)
@@ -732,6 +742,38 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $registry->register(new CardsBlock);
         $registry->register(new SocialLinksBlock);
         $registry->register(new InstanceVersionBlock($this->app->make(InstanceVersion::class)));
+    }
+
+    /**
+     * #90 (D-ANA-01): the brand's Plausible site, a card on the brand edit
+     * page. Shown only where the deployment has a Plausible instance and to a
+     * viewer who may save it; the closure runs per request and resolves its
+     * bindings itself (.ai/rules/providers.md).
+     */
+    protected function registerBrandSettingsCards(): void
+    {
+        $this->app->make(BrandSettingsCardRegistry::class)->register(
+            new BrandSettingsCard(
+                component: 'platform/admin/BrandAnalyticsCard',
+                props: static function (Brand $brand): ?array {
+                    $settings = app(AnalyticsSettings::class);
+
+                    if ($settings->instanceUrl() === null || ! app(ActionDispatcher::class)->can(UpdateBrandAnalytics::class, $brand)) {
+                        return null;
+                    }
+
+                    return [
+                        'brandId' => (string) $brand->getKey(),
+                        'scriptId' => $brand->analytics_script_id,
+                        'instanceUrl' => $settings->instanceUrl(),
+                        // Whether this deployment sends anything at all right
+                        // now (production, or switched on): the card says so,
+                        // because a saved id on a staging instance does nothing.
+                        'instanceOn' => $settings->instanceOn(),
+                    ];
+                },
+            ),
+        );
     }
 
     /**

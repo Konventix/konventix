@@ -59,6 +59,8 @@ Route::get('/brands/{brand}/edit', [BrandAdminController::class, 'edit'])->name(
 Route::put('/brands/{brand}', [BrandAdminController::class, 'update'])->name('admin.brands.update');
 Route::put('/brands/{brand}/modules', [BrandAdminController::class, 'updateModules'])->name('admin.brands.modules.update');
 Route::put('/brands/{brand}/features', [BrandAdminController::class, 'updateFeatures'])->name('admin.brands.features.update');
+// The brand's Plausible site (#90, D-ANA-01); the card is Platform's own (registerBrandSettingsCards).
+Route::put('/brands/{brand}/analytics', [BrandAdminController::class, 'updateAnalytics'])->name('admin.brands.analytics.update');
 
 // A brand's static pages, composed of registered block types (slice 21a).
 // `{page}` is a plain string: the admin host resolves no brand, so an

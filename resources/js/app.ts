@@ -3,6 +3,7 @@ import { createInertiaApp, http, router } from '@inertiajs/vue3';
 import { configureEcho } from '@laravel/echo-vue';
 import type { DefineComponent } from 'vue';
 import { initializeTheme } from '@/composables/useAppearance';
+import { startAnalytics } from '@/lib/analytics';
 import { followThemeSelection } from '@/lib/brandTheme';
 import {
     configureDateTime,
@@ -246,6 +247,12 @@ createInertiaApp({
             pinBrowserZoneForServer();
         } else {
             deferBrowserZoneUntilHydrated(app);
+
+            // Plausible (#90): only when the server sent the `analytics` prop,
+            // i.e. a brand host with a site and an instance switched on.
+            startAnalytics(page, (listener) =>
+                router.on('navigate', (event) => listener(event.detail.page)),
+            );
         }
     },
     progress: {

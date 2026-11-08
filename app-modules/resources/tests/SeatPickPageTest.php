@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Identity\Models\User;
+use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Models\Brand;
 use Konventix\Resources\Enums\BookingState;
 use Konventix\Resources\Enums\ClaimState;
@@ -344,4 +345,25 @@ it('refuses an empty pick before touching the Action', function (): void {
         ->from('/my/registrations/'.$scene['registrationId'].'/seat')
         ->post('/my/registrations/'.$scene['registrationId'].'/seat', ['placeIds' => []])
         ->assertSessionHasErrors('placeIds');
+});
+
+it('reports "Seat chosen" to the page after a saved pick, once, and nothing where analytics is off', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = seatPickScene($brand, places: 1);
+    $url = '/my/registrations/'.$scene['registrationId'].'/seat';
+
+    // Off: the instance has no Plausible url (#90).
+    $this->actingAs($scene['user'])->post($url, ['placeIds' => [$scene['places'][0]->getKey()]])->assertRedirect($url);
+    $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page->where('analytics', null));
+
+    config(['services.plausible.url' => 'https://plausible.test', 'services.plausible.enabled' => true]);
+    $brand->forceFill(['analytics_script_id' => 'pa-TestSiteId123456'])->save();
+    app(BrandContext::class)->set($brand->refresh());
+
+    $this->actingAs($scene['user'])->post($url, ['placeIds' => [$scene['places'][0]->getKey()]])->assertRedirect($url);
+    $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('analytics.events.0.name', 'Seat chosen')
+        ->where('analytics.events.0.props', null));
+    $this->get($url)->assertInertia(fn (AssertableInertia $page) => $page->where('analytics.events', []));
 });

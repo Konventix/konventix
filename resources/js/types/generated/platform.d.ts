@@ -19,6 +19,20 @@ declare namespace Konventix {
             export type AdminFavoriteOrderData = {
                 ids: string[];
             };
+            export type AnalyticsGoalData = {
+                readonly name: string;
+                readonly props: Record<string, string> | null;
+                readonly revenue: Konventix.Platform.Data.AnalyticsRevenueData | null;
+            };
+            export type AnalyticsPageData = {
+                readonly path: string;
+                readonly goals: Konventix.Platform.Data.AnalyticsGoalData[];
+                readonly events: Konventix.Platform.Data.AnalyticsGoalData[];
+            };
+            export type AnalyticsRevenueData = {
+                readonly amount: string;
+                readonly currency: string;
+            };
             export type AttentionItemData = {
                 readonly key: string;
                 readonly label: string;
@@ -608,6 +622,9 @@ declare namespace Konventix {
             export type ThemeUsageData = {
                 offeredBy: number;
                 defaultFor: number;
+            };
+            export type UpdateBrandAnalyticsData = {
+                readonly scriptId: string | null;
             };
             export type UpdateBrandData = {
                 name: string;
