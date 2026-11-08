@@ -14,8 +14,10 @@ use Konventix\Event\Actions\CancelEvent;
 use Konventix\Event\Actions\ConcludeEvent;
 use Konventix\Event\Actions\CreateEvent;
 use Konventix\Event\Actions\PublishEvent;
+use Konventix\Event\Actions\SaveEventLanDetails;
 use Konventix\Event\Actions\StartEvent;
 use Konventix\Event\Data\EventData;
+use Konventix\Event\Data\LanDetailsData;
 use Konventix\Event\Enums\AttendeeListVisibility;
 use Konventix\Event\Enums\EventLifecycleState;
 use Konventix\Event\Enums\EventVisibility;
@@ -175,6 +177,22 @@ final class ShowcaseEventSeeder
             );
 
             $this->event()->dispatch(AssignVenue::class, $event, $venue, true);
+
+            // The demo LAN's details for the LAN directory document (D-PUB-01,
+            // #757): in person, shared rooms and camping, a fixed-wire network.
+            $this->event()->dispatch(SaveEventLanDetails::class, $event, new LanDetailsData(
+                notListed: false,
+                attendanceMode: 1,
+                sleeping: 12,
+                hasShowers: true,
+                alcoholPolicy: 1,
+                smokingPolicy: 2,
+                agePolicy: 5,
+                foodPolicy: 4,
+                networkMbps: 1000,
+                internetMbps: 250,
+                wifiMbps: 300,
+            ));
 
             match ($stage->openState()) {
                 EventLifecycleState::Announced => $this->event()->dispatch(AnnounceEvent::class, $event),

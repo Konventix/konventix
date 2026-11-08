@@ -8,6 +8,19 @@
 
 (nothing outstanding — Slice 3 closed this section; see Done)
 
+- [x] **LAN Party Publishing Standard per brand, 0.42.3** (#757, D-PUB-01,
+      D-PUB-02, ADR-0100): `GET /.well-known/lan-party.json` (lean group, 404 until
+      the brand switches it on, cached five minutes per brand), `lpps_brand_settings`
+      and `event_lan_details`, `SaveLppsBrandSettings` and `SaveEventLanDetails`,
+      the "LAN directories" card on the brand page and the "LAN details" card on
+      the event page, the discovery link in the head, `Sales\PublicTicketOffers`
+      (Platform) bound by Registration, the showcase brand switched on with demo
+      LAN details. Validated against the vendored v2 schema in
+      `LanPartyDocumentTest`. Follow-ups: the listing switch and LAN details in the
+      token API (small, through the same Actions); a brand-holdable right so brand
+      people, not only the operator, can switch LPPS on; `previousStartDate` and
+      `EventRescheduled` once the model remembers a previous start.
+
 - [x] **Conclude an event that is over in one step, 0.35.4** (#628, D-EVT-17):
       `ConcludeEvent` is legal from `Published` and `Announced` too once
       `Event::hasEnded()` (wall-clock end in the event's zone, ADR-0027);

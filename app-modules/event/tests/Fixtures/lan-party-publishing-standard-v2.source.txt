@@ -1,0 +1,5 @@
+lan-party-publishing-standard-v2.schema is the v2 JSON schema of the LAN Party Publishing Standard, vendored unchanged as the contract our document is validated against (#757, LanPartyDocumentTest).
+
+Source: https://raw.githubusercontent.com/jamesread/lan-party-publishing-standard/main/lan-party-publishing-standard-v2.schema
+Fetched: 2026-11-08
+Human-readable specification: https://github.com/jamesread/lan-party-publishing-standard

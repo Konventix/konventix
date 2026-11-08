@@ -14,6 +14,7 @@ use Konventix\Event\Http\Controllers\Admin\EventAdminController;
 use Konventix\Event\Http\Controllers\Admin\EventHubLayoutController;
 use Konventix\Event\Http\Controllers\Admin\EventLifecycleController;
 use Konventix\Event\Http\Controllers\Admin\EventVenueController;
+use Konventix\Event\Http\Controllers\Admin\LppsAdminController;
 use Konventix\Event\Http\Controllers\Admin\VenueAdminController;
 
 Route::get('/events', [EventAdminController::class, 'index'])->name('admin.events.index');
@@ -39,6 +40,12 @@ Route::put('/events/{event}/hub', [EventHubLayoutController::class, 'update'])->
 // Venue assignment on an event (D-EVT-15).
 Route::post('/events/{event}/venues', [EventVenueController::class, 'store'])->name('admin.events.venues.store');
 Route::delete('/events/{event}/venues/{venue}', [EventVenueController::class, 'destroy'])->name('admin.events.venues.destroy');
+
+// LAN Party Publishing (D-PUB-01, D-PUB-02): an event's LAN details with its
+// "not listed" switch, and the brand's switch and community links (the card on
+// the brand edit page).
+Route::put('/events/{event}/lan-details', [LppsAdminController::class, 'updateEvent'])->name('admin.events.lan-details.update');
+Route::put('/brands/{brand}/lpps-settings', [LppsAdminController::class, 'updateBrand'])->name('admin.brands.lpps-settings.update');
 
 // Brand-owned reusable venues.
 Route::get('/venues', [VenueAdminController::class, 'index'])->name('admin.venues.index');

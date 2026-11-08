@@ -59,6 +59,38 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly visible: boolean;
             };
+            export type LanDetailFieldData = {
+                readonly property: string;
+                readonly label: string;
+                readonly options: Konventix.Event.Data.LanDetailOptionData[];
+            };
+            export type LanDetailOptionData = {
+                readonly value: number;
+                readonly label: string;
+            };
+            export type LanDetailsCardData = {
+                readonly eventId: string;
+                readonly details: Konventix.Event.Data.LanDetailsData;
+                readonly fields: Konventix.Event.Data.LanDetailFieldData[];
+            };
+            export type LanDetailsData = {
+                readonly notListed: boolean;
+                readonly attendanceMode: number;
+                readonly sleeping: number;
+                readonly hasShowers: boolean;
+                readonly alcoholPolicy: number;
+                readonly smokingPolicy: number;
+                readonly agePolicy: number;
+                readonly foodPolicy: number;
+                readonly networkMbps: number | null;
+                readonly internetMbps: number | null;
+                readonly wifiMbps: number | null;
+            };
+            export type LppsBrandSettingsData = {
+                readonly enabled: boolean;
+                readonly steamGroupUrl: string | null;
+                readonly discordInviteUrl: string | null;
+            };
             export type MapLinksData = {
                 readonly openStreetMapUrl: string;
                 readonly googleMapsUrl: string;

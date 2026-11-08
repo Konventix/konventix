@@ -52,6 +52,11 @@
             <link rel="manifest" href="/manifest.json">
         @endif
 
+        {{-- Links a module adds to the head of its host's pages (e.g. Event's LAN Party Publishing discovery link). --}}
+        @foreach (($headLinks ?? []) as $link)
+            <link rel="{{ $link['rel'] }}" type="{{ $link['type'] }}" href="{{ $link['href'] }}" title="{{ $link['title'] }}">
+        @endforeach
+
         @fonts
 
         {{-- Page chunk may live in the host or any module's pages dir (.ai/rules/resources.md). --}}

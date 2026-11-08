@@ -139,6 +139,19 @@ class Event extends Model
     }
 
     /**
+     * The event's LAN details and "not listed in LAN directories" switch
+     * (D-PUB-01, #757), at most one row per event. Read by `EditableEventQuery`
+     * for the console card with `BrandScope` removed, and by the LAN Party
+     * Publishing document.
+     *
+     * @return HasOne<EventLanDetails, $this>
+     */
+    public function lanDetails(): HasOne
+    {
+        return $this->hasOne(EventLanDetails::class);
+    }
+
+    /**
      * The organizer's promised local start time, converted to a real instant
      * through this event's timezone (ADR-0027). The single accessor
      * consuming code must use instead of `Carbon::parse($event->starts_at)`.
