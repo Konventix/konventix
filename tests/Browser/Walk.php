@@ -355,6 +355,19 @@ function walkVisitPhone(array $target, ?Closure $drive = null): array
         $page->waitForEvent('networkidle');
     }
 
+    // A page that fills its main landmark after the first idle (blocks that
+    // arrive late) would read as empty: give it up to three seconds to show
+    // some text before measuring. A page that is empty for good just waits.
+    for ($attempt = 0; $attempt < 15; $attempt++) {
+        $hasText = (bool) $page->page()->evaluate('(() => { const m = document.querySelector(\'#main-content, main, [role="main"]\'); return m === null || (m.innerText || \'\').trim().length > 0; })()');
+
+        if ($hasText) {
+            break;
+        }
+
+        usleep(200_000);
+    }
+
     /** @var array<string, mixed> $measured */
     $measured = (array) $page->page()->evaluate(walkMeasureScript());
 
@@ -411,32 +424,83 @@ function walkPriorityOf(array $row): int
 }
 
 /**
- * The findings of a row: what is wrong on a phone, one sentence each.
+ * The findings of a row: what is wrong on a phone, one sentence each, keyed by
+ * the kind the accepted baseline names them with (`scrolls`, `clipped`,
+ * `no-main`, `main-hidden`, `main-empty`).
  *
  * @param  array<string, mixed>  $row
- * @return list<string>
+ * @return array<string, string>
  */
 function walkFindingsOf(array $row): array
 {
     $findings = [];
 
     if ($row['overflowBy'] > 0) {
-        $findings[] = "the page scrolls sideways: {$row['scrollWidth']} px wide in a {$row['viewport']} px viewport";
+        $findings['scrolls'] = "the page scrolls sideways: {$row['scrollWidth']} px wide in a {$row['viewport']} px viewport";
     }
 
     if ($row['clippedCount'] > 0) {
-        $findings[] = "content is cut off, not scrolled: {$row['clippedCount']} element(s) reach past the edge of a full-width box with overflow hidden";
+        $findings['clipped'] = "content is cut off, not scrolled: {$row['clippedCount']} element(s) reach past the edge of a full-width box with overflow hidden";
     }
 
     if ($row['main'] === null) {
-        $findings[] = 'no main landmark (no #main-content, <main> or role="main")';
+        $findings['no-main'] = 'no main landmark (no #main-content, <main> or role="main")';
     } elseif (! $row['main']['visible']) {
-        $findings[] = 'the main landmark has no height or is hidden';
+        $findings['main-hidden'] = 'the main landmark has no height or is hidden';
     } elseif ($row['main']['textLength'] === 0) {
-        $findings[] = 'the main landmark shows no text';
+        $findings['main-empty'] = 'the main landmark shows no text';
     }
 
     return $findings;
+}
+
+/**
+ * The findings a person has looked at and accepted: page name and kind, with
+ * the reason, from `tests/Baselines/mobile-walk-accepted.txt` (#756).
+ *
+ * @return array<string, string> "name<TAB>kind" => reason
+ */
+function walkAcceptedFindings(): array
+{
+    $accepted = [];
+
+    foreach (file(base_path('tests/Baselines/mobile-walk-accepted.txt'), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        if (str_starts_with($line, '#')) {
+            continue;
+        }
+
+        [$name, $kind, $reason] = array_pad(explode("\t", $line, 3), 3, '');
+        $accepted[$name."\t".$kind] = trim($reason);
+    }
+
+    return $accepted;
+}
+
+/**
+ * What the walk found that is not accepted, and what is accepted that it no
+ * longer finds (a stale line is a fix nobody noticed, so it fails too).
+ *
+ * @param  iterable<array<string, mixed>>  $rows
+ * @return array{new: list<string>, stale: list<string>}
+ */
+function walkUnacceptedFindings(iterable $rows): array
+{
+    $accepted = walkAcceptedFindings();
+    $seen = [];
+    $new = [];
+
+    foreach ($rows as $row) {
+        foreach (array_keys(walkFindingsOf($row)) as $kind) {
+            $key = $row['name']."\t".$kind;
+            $seen[$key] = true;
+
+            if (! array_key_exists($key, $accepted)) {
+                $new[] = "{$row['name']} ({$row['url']}): {$kind}";
+            }
+        }
+    }
+
+    return ['new' => $new, 'stale' => array_map(fn (string $key): string => str_replace("\t", ': ', $key), array_keys(array_diff_key($accepted, $seen)))];
 }
 
 /**
@@ -536,7 +600,7 @@ function walkGalleryHtml(array $rows, array $found): string
 
         foreach ($group as $row) {
             $html .= '<figure id="p'.$e($row['number']).'" class="'.($row['findings'] === [] ? '' : 'bad').'">'
-                .'<a href="'.$e($row['screenshot']).'"><img loading="lazy" src="'.$e($row['screenshot']).'" alt="'.$e($row['name']).' on a phone"></a>'
+                .'<a href="'.$e(basename($row['screenshot'])).'"><img loading="lazy" src="'.$e(basename($row['screenshot'])).'" alt="'.$e($row['name']).' on a phone"></a>'
                 .'<figcaption><strong>'.$e($row['name']).'</strong>'
                 .($row['findings'] === [] ? '' : ' <span class="tag">'.count($row['findings']).' finding(s)</span>')
                 .'<br><code>'.$e($row['url']).'</code></figcaption></figure>';

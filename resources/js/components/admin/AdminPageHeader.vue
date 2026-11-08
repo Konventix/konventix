@@ -17,7 +17,10 @@ defineProps<{
             <h1 class="text-2xl font-semibold wrap-anywhere text-text">
                 {{ title }}
             </h1>
-            <p v-if="description" class="min-w-0 text-sm text-text-muted">
+            <p
+                v-if="description"
+                class="min-w-0 text-sm wrap-anywhere text-text-muted"
+            >
                 {{ description }}
             </p>
         </div>

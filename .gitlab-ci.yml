@@ -1113,9 +1113,10 @@ test:browser:
 test:browser:mobile:
   # The same walk as the smoke test at phone size, as a report (#755): every
   # page's horizontal overflow, main landmark and a full-page screenshot, with
-  # a gallery to look through. It fails only when the walk itself breaks or
-  # opens too few pages, never for what it finds, and is advisory like its
-  # sibling. A job of its own because it is about as long again as the whole
+  # a gallery to look through. It fails when the walk itself breaks, opens too
+  # few pages, or finds something not on the accepted list
+  # (tests/Baselines/mobile-walk-accepted.txt, #756), and is advisory
+  # (allow_failure, inherited) like its sibling. A job of its own because it is about as long again as the whole
   # desktop job and shares nothing with it but the setup.
   extends: test:browser
   variables:

@@ -101,7 +101,7 @@ watch(
 </script>
 
 <template>
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
         <div class="space-y-6">
             <div
                 role="tablist"

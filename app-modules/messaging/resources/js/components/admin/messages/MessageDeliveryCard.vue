@@ -18,7 +18,9 @@ defineProps<{ message: Konventix.Messaging.Data.MessageLogDetailData }>();
             <CardTitle>{{ $t('Delivery') }}</CardTitle>
         </CardHeader>
         <CardContent>
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+            <dl
+                class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm"
+            >
                 <dt class="text-text-muted">{{ $t('Channel') }}</dt>
                 <dd>{{ channelLabel(message.channel) }}</dd>
                 <dt class="text-text-muted">{{ $t('Template') }}</dt>
@@ -28,7 +30,7 @@ defineProps<{ message: Konventix.Messaging.Data.MessageLogDetailData }>();
                 <dt class="text-text-muted">{{ $t('Topic') }}</dt>
                 <dd>{{ message.topicKey ?? '—' }}</dd>
                 <dt class="text-text-muted">{{ $t('Recipient') }}</dt>
-                <dd>
+                <dd class="wrap-anywhere">
                     <MessageRecipient
                         :recipient-name="message.recipientName"
                         :recipient-username="message.recipientUsername"

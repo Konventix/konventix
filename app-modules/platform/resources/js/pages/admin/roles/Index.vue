@@ -128,7 +128,9 @@ function submitRevoke(roleId: string, userId: string): void {
             class="border-border bg-surface"
         >
             <CardHeader>
-                <CardTitle class="flex items-baseline gap-3">
+                <CardTitle
+                    class="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                >
                     {{ role.displayName }}
                     <span class="text-xs font-normal text-text-muted">
                         {{
@@ -225,7 +227,7 @@ function submitRevoke(roleId: string, userId: string): void {
                     class="flex items-end gap-2"
                     @submit.prevent="submitAssign(role.id)"
                 >
-                    <div class="grid flex-1 gap-1">
+                    <div class="grid min-w-0 flex-1 gap-1">
                         <Label :for="`assign-${role.id}`" class="text-xs">
                             {{ $t('Assign to an account') }}
                         </Label>
