@@ -46,6 +46,7 @@ foreach ([
     ...(glob(__DIR__.'/Helpers.php') ?: []),
     ...(glob(__DIR__.'/DryRunHelpers.php') ?: []),
     ...(glob(__DIR__.'/Browser/Helpers.php') ?: []),
+    ...(glob(__DIR__.'/Browser/Walk.php') ?: []),
     ...(glob(__DIR__.'/../app-modules/*/tests/Helpers.php') ?: []),
 ] as $helpers) {
     require_once $helpers;

@@ -1,0 +1,5 @@
+# Pages no browser walk opens (tests/Feature/BrowserCoverageTest.php): component, a tab, and why.
+# A page leaves this list the day a walk opens it, and a new page goes on it only with a reason that names the flow test that opens it, or says why nothing can.
+auth/McpConsent	No browser test: the consent screen of the MCP host needs the OAuth server on its own host, Passport keys and a client registered over that host (McpOAuthTest reaches it over HTTP).
+auth/CompleteSocialSignup	No browser test: it answers only to a provider identity stashed in the session by a real provider callback, with sign-up switched on for that provider (SocialAuthController tests reach it over HTTP).
+waiting-room/Show	No browser test: it needs a queue ticket in the Redis store for the visitor cookie, which only the gate in front of the shop hands out under load (the waiting room tests reach it over HTTP).
