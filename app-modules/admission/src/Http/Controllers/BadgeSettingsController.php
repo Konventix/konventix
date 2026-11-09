@@ -8,7 +8,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Inertia\Inertia;
+use Konventix\Admission\Actions\DownloadA6Badge;
 use Konventix\Admission\Actions\SaveBadgeSettings;
+use Konventix\Admission\Documents\InvalidA6Pdf;
 use Konventix\Admission\Labels\BadgeFieldSelection;
 use Konventix\Admission\Labels\BadgeFieldsResolver;
 use Konventix\Admission\Labels\BadgeLabelRenderer;
@@ -84,5 +86,26 @@ final class BadgeSettingsController
         $selection = BadgeFieldSelection::fromArray($fields);
 
         return $crew ? $selection->withTicketTypeForced() : $selection;
+    }
+
+    /**
+     * The A6 badge for the holder or the buyer (#759, D-BDG-15): a 404 where
+     * the ticket's rules do not give the route `download`.
+     */
+    public function download(Request $request, string $admission, ActionDispatcher $dispatcher): Response
+    {
+        $own = $dispatcher->query(OwnAdmissionQuery::class)->whereKey($admission)->firstOrFail();
+
+        try {
+            $bytes = $dispatcher->dispatch(DownloadA6Badge::class, $own, (string) $request->user()?->getAuthIdentifier());
+        } catch (InvalidA6Pdf) {
+            abort(404);
+        }
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="badge.pdf"',
+            'Cache-Control' => 'no-store, private',
+        ]);
     }
 }

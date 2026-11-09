@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Admission\Labels;
 
+use Konventix\Admission\Data\A6RuleData;
 use Konventix\Admission\Data\EventBadgeRulesData;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeRule;
@@ -51,19 +52,45 @@ final class BadgeRuleBook
     /**
      * What applies per ticket type and for crew.
      *
-     * @return list<array{key: string, name: string|null, crew: bool, enabled: bool, source: string}>
+     * @return list<array{key: string, name: string|null, crew: bool, enabled: bool, source: string, a6: bool, a6Routes: list<string>, a6Source: string}>
      */
     public function overview(string $brandId, string $eventId): array
     {
         $rows = [];
 
         foreach ($this->typesOfEvent($brandId, $eventId) as $typeId => $name) {
-            $rows[] = ['key' => $typeId, 'name' => $name, 'crew' => false] + $this->policy->labelFrom($brandId, $eventId, false, $typeId);
+            $rows[] = ['key' => $typeId, 'name' => $name, 'crew' => false] + $this->policy->labelFrom($brandId, $eventId, false, $typeId) + $this->a6Summary($brandId, $eventId, false, $typeId);
         }
 
-        $rows[] = ['key' => 'crew', 'name' => null, 'crew' => true] + $this->policy->labelFrom($brandId, $eventId, true, null);
+        $rows[] = ['key' => 'crew', 'name' => null, 'crew' => true] + $this->policy->labelFrom($brandId, $eventId, true, null) + $this->a6Summary($brandId, $eventId, true, null);
 
         return $rows;
+    }
+
+    /**
+     * @return array{a6: bool, a6Routes: list<string>, a6Source: string}
+     */
+    private function a6Summary(string $brandId, string $eventId, bool $crew, ?string $typeId): array
+    {
+        $a6 = $this->policy->a6From($brandId, $eventId, $crew, $typeId);
+
+        return ['a6' => $a6['enabled'], 'a6Routes' => $a6['routes'], 'a6Source' => $a6['source']];
+    }
+
+    /**
+     * Where the A6 PDF of an event comes from: its own, the brand's, or none.
+     *
+     * @return array{source: 'event'|'brand'|null}
+     */
+    public function documentOf(string $brandId, string $eventId): array
+    {
+        $a6 = $this->policy->a6From($brandId, $eventId, false, null)['document'];
+
+        if ($a6 === null) {
+            return ['source' => null];
+        }
+
+        return ['source' => $this->rule($brandId, BadgeRule::keyFor(BadgeRule::EVENT, $eventId))?->a6_media_id === $a6 ? 'event' : 'brand'];
     }
 
     /**
@@ -77,9 +104,12 @@ final class BadgeRuleBook
         $brand = $this->rule($brandId, BadgeRule::keyFor(BadgeRule::BRAND));
         $event = $this->rule($brandId, BadgeRule::keyFor(BadgeRule::EVENT, $eventId));
         $types = [];
+        $typesA6 = [];
 
         foreach (array_keys($this->typesOfEvent($brandId, $eventId)) as $typeId) {
-            $types[$typeId] = $this->rule($brandId, BadgeRule::keyFor(BadgeRule::TYPE, $eventId, $typeId))?->label_enabled;
+            $typeRule = $this->rule($brandId, BadgeRule::keyFor(BadgeRule::TYPE, $eventId, $typeId));
+            $types[$typeId] = $typeRule?->label_enabled;
+            $typesA6[$typeId] = A6RuleData::ofRule($typeRule);
         }
 
         return [
@@ -88,6 +118,10 @@ final class BadgeRuleBook
                 crewLabel: $this->rule($brandId, BadgeRule::keyFor(BadgeRule::EVENT_CREW, $eventId))?->label_enabled,
                 types: $types,
                 fields: $event?->fields,
+                a6: A6RuleData::ofRule($event),
+                crewA6: A6RuleData::ofRule($this->rule($brandId, BadgeRule::keyFor(BadgeRule::EVENT_CREW, $eventId))),
+                typesA6: $typesA6,
+                hasDocument: $event?->a6_media_id !== null,
             ),
             'brandConfigured' => $brand !== null,
             'brandFields' => $brand?->fields === null ? BadgeFieldConfig::defaults() : BadgeFieldConfig::fromArray($brand->fields)->fields,

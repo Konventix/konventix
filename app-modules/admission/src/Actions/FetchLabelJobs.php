@@ -7,10 +7,13 @@ namespace Konventix\Admission\Actions;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -69,7 +72,13 @@ final class FetchLabelJobs implements AuthorizesRows, AuthorizingAction
                 ->get();
 
             $policy = app(BadgePolicy::class);
-            $handOut = $jobs->reject(function (LabelJob $job) use ($policy): bool {
+            $handOut = $jobs->reject(function (LabelJob $job) use ($policy, $station): bool {
+                // A job of a medium the station does not print is never
+                // handed to it (an old client gets no A6 job, D-BDG-28).
+                if (! $station->printsMedium($job->medium)) {
+                    return true;
+                }
+
                 // A rule that now says "no label" stops a first-check-in job
                 // that is still waiting (#759, D-BDG-19). A reprint or a test
                 // label is the staff's own request and always prints
@@ -80,7 +89,17 @@ final class FetchLabelJobs implements AuthorizesRows, AuthorizingAction
 
                 $admission = Admission::withoutBrandScope()->whereKey($job->admission_id)->first();
 
-                if ($admission === null || $policy->labelFor($admission)) {
+                if ($admission === null) {
+                    return false;
+                }
+
+                // An A6 job that the rules no longer give the entrance route
+                // (or whose visitor has meanwhile got an A6) stops too.
+                $stillWanted = $job->medium === BadgeMedium::A6
+                    ? $policy->a6Allows($admission, BadgeRoute::Entrance) && ! BadgeIssuance::withoutBrandScope()->where('admission_id', $admission->id)->where('medium', BadgeMedium::A6->value)->exists()
+                    : $policy->labelFor($admission);
+
+                if ($stillWanted) {
                     return false;
                 }
 

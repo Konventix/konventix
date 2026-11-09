@@ -22,6 +22,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $registration_type_id
  * @property bool|null $label_enabled
  * @property array<string, array{mode: string, default: bool}>|null $fields
+ * @property bool|null $a6_enabled
+ * @property list<string>|null $a6_routes
+ * @property string|null $a6_media_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -42,7 +45,7 @@ class BadgeRule extends Model
 
     protected $table = 'admission_badge_rules';
 
-    protected $fillable = ['rule_key', 'scope', 'event_id', 'registration_type_id', 'label_enabled', 'fields'];
+    protected $fillable = ['rule_key', 'scope', 'event_id', 'registration_type_id', 'label_enabled', 'fields', 'a6_enabled', 'a6_routes', 'a6_media_id'];
 
     public static function keyFor(string $scope, ?string $eventId = null, ?string $typeId = null): string
     {
@@ -60,6 +63,6 @@ class BadgeRule extends Model
      */
     protected function casts(): array
     {
-        return ['label_enabled' => 'boolean', 'fields' => 'array'];
+        return ['label_enabled' => 'boolean', 'fields' => 'array', 'a6_enabled' => 'boolean', 'a6_routes' => 'array'];
     }
 }

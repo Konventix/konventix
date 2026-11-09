@@ -21,6 +21,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * - `badgeUrl` is the console route of the A6 badge PDF, set only for a
  *   viewer holding `admission.print-badge` (since #759, D-BDG-27, not the old
  *   per-event template badge, which is gone).
+ * - `labelAllowed` and `a6Allowed` are what the badge rules say for this ticket;
+ *   the console prints either way (D-BDG-26) and shows a notice when they say
+ *   no, because the print is then logged as an exception.
  * - `canPrintBadge` is true only for a viewer holding `admission.print-badge`
  *   who may act on this ticket; it gates the console's badge buttons.
  * - `canCheckIn`, `canCheckOut` and `owedDoorChecks` follow the list's own
@@ -73,6 +76,9 @@ final class TicketDetailData extends Data
         public readonly array $owedDoorChecks,
         #[DataCollectionOf(AdmissionLockData::class)]
         public readonly array $locks = [],
+        /** What the rules say about this ticket (#759, D-BDG-26): the console may print either way, and says so when they say no. */
+        public readonly bool $labelAllowed = true,
+        public readonly bool $a6Allowed = false,
         /** The ticket's badge ledger, oldest first (#759, D-BDG-25). */
         #[DataCollectionOf(BadgeIssuanceRowData::class)]
         public readonly array $issuances = [],

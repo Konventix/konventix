@@ -10,11 +10,14 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
@@ -25,7 +28,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\SystemOnly;
 
 /**
- * A visitor's FIRST check-in at the event creates one label job (#655,
+ * A visitor's FIRST check-in at the event creates one label job (and, where the
+ * rules give the A6 the entrance route, one A6 job; #759, D-BDG-15, D-BDG-28) (#655,
  * D-BDG-01), routed by D-BDG-13. The scanner's lane comes from the check-in's
  * device (a console check-in has none). In order:
  *
@@ -62,10 +66,10 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
 {
     use SystemOnly;
 
-    public function handle(string $brandId, string $eventId, string $admissionId, ?string $checkpointId, string $checkInId): ?LabelJob
+    public function handle(string $brandId, string $eventId, string $admissionId, ?string $checkpointId, string $checkInId, BadgeMedium $medium = BadgeMedium::Label): ?LabelJob
     {
         try {
-            return DB::transaction(fn (): ?LabelJob => $this->queue($brandId, $eventId, $admissionId, $checkpointId, $checkInId));
+            return DB::transaction(fn (): ?LabelJob => $this->queue($brandId, $eventId, $admissionId, $checkpointId, $checkInId, $medium));
         } catch (UniqueConstraintViolationException) {
             // The partial unique index on live `first` jobs caught a second
             // worker: the label is already queued.
@@ -73,7 +77,7 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
         }
     }
 
-    private function queue(string $brandId, string $eventId, string $admissionId, ?string $checkpointId, string $checkInId): ?LabelJob
+    private function queue(string $brandId, string $eventId, string $admissionId, ?string $checkpointId, string $checkInId, BadgeMedium $medium): ?LabelJob
     {
         // One admission at a time: two check-ins of it (two doors, two
         // workers) decide "first" one after the other, never both on a
@@ -89,8 +93,21 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
         }
 
         // The brand's, event's or ticket type's rule (#759, D-BDG-16): no
-        // label for this ticket, no job. Unconfigured rules say yes.
-        if (! app(BadgePolicy::class)->labelFor($admission)) {
+        // label for this ticket, no job; for the A6, only where the rule gives
+        // the entrance route and a PDF is there, and the visitor has none yet
+        // (a download counts, D-BDG-15). Unconfigured rules say yes for the
+        // label (as before) and no for the A6.
+        $policy = app(BadgePolicy::class);
+
+        if ($medium === BadgeMedium::Label ? ! $policy->labelFor($admission) : ! $policy->a6Allows($admission, BadgeRoute::Entrance)) {
+            return null;
+        }
+
+        if ($medium === BadgeMedium::A6 && BadgeIssuance::withoutBrandScope()
+            ->where('brand_id', $brandId)
+            ->where('admission_id', $admissionId)
+            ->where('medium', BadgeMedium::A6->value)
+            ->exists()) {
             return null;
         }
 
@@ -116,6 +133,7 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
             ->where('brand_id', $brandId)
             ->where('admission_id', $admissionId)
             ->where('kind', LabelJobKind::First)
+            ->where('medium', $medium->value)
             ->whereNotIn('status', [LabelJobStatus::Expired, LabelJobStatus::Failed])
             ->exists();
 
@@ -123,10 +141,11 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
             return null;
         }
 
-        $station = $this->stationFor($brandId, $eventId, $checkpointId, $this->laneOf($brandId, $checkInId));
+        $station = $this->stationFor($brandId, $eventId, $checkpointId, $this->laneOf($brandId, $checkInId), $medium);
 
         if ($station === null) {
-            Log::info('No label station for the first check-in; no label queued.', [
+            Log::info('No label station for the first check-in; no job queued.', [
+                'medium' => $medium->value,
                 'admission_id' => $admissionId,
                 'event_id' => $eventId,
                 'checkpoint_id' => $checkpointId,
@@ -140,6 +159,7 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
             'event_id' => $eventId,
             'admission_id' => $admissionId,
             'kind' => LabelJobKind::First,
+            'medium' => $medium,
             'status' => LabelJobStatus::Pending,
         ]);
         $job->forceFill(['brand_id' => $brandId])->save();
@@ -170,11 +190,16 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
         return is_string($laneId) ? $laneId : null;
     }
 
-    private function stationFor(string $brandId, string $eventId, ?string $checkpointId, ?string $laneId): ?LabelStation
+    private function stationFor(string $brandId, string $eventId, ?string $checkpointId, ?string $laneId, BadgeMedium $medium): ?LabelStation
     {
+        // Only stations whose client said it prints the medium: a station that
+        // never said (clients up to 1.2.0) prints labels only (D-BDG-28).
         $active = fn (): Builder => LabelStation::withoutBrandScope()
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
+            ->where(fn ($prints) => $medium === BadgeMedium::Label
+                ? $prints->whereNull('prints')->orWhereJsonContains('prints', 'label')
+                : $prints->whereJsonContains('prints', 'a6'))
             ->whereNull('revoked_at')
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->orderBy('created_at')

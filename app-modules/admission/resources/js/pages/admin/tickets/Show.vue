@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -79,6 +80,17 @@ function reprint(): void {
                 </Link>
             </Button>
             <Button
+                v-if="ticket.badgeUrl !== null"
+                as-child
+                variant="outline"
+                size="sm"
+                data-test="print-a6"
+            >
+                <a :href="ticket.badgeUrl" target="_blank" rel="noopener">
+                    {{ $t('Print A6 badge') }}
+                </a>
+            </Button>
+            <Button
                 v-if="ticket.canPrintBadge && ticket.labelStations.length > 0"
                 variant="outline"
                 size="sm"
@@ -103,6 +115,38 @@ function reprint(): void {
                 {{ $t('Check out') }}
             </Button>
         </AdminPageHeader>
+
+        <Alert
+            v-if="
+                ticket.canPrintBadge &&
+                (!ticket.labelAllowed || !ticket.a6Allowed)
+            "
+            data-test="badge-rules-notice"
+        >
+            <AlertDescription>
+                <template v-if="!ticket.labelAllowed && !ticket.a6Allowed">
+                    {{
+                        $t(
+                            'The badge rules give this ticket neither a label nor an A6 badge. You may still print them; the print is logged.',
+                        )
+                    }}
+                </template>
+                <template v-else-if="!ticket.labelAllowed">
+                    {{
+                        $t(
+                            'The badge rules give this ticket no label. You may still print one; the print is logged.',
+                        )
+                    }}
+                </template>
+                <template v-else>
+                    {{
+                        $t(
+                            'The badge rules give this ticket no A6 badge. You may still print one; the print is logged.',
+                        )
+                    }}
+                </template>
+            </AlertDescription>
+        </Alert>
 
         <TicketFacts :ticket="ticket" />
 

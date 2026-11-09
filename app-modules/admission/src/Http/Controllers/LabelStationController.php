@@ -12,6 +12,8 @@ use Konventix\Admission\Actions\AcknowledgeLabelJob;
 use Konventix\Admission\Actions\FailLabelJob;
 use Konventix\Admission\Actions\FetchLabelJobs;
 use Konventix\Admission\Actions\RecordLabelStationStatus;
+use Konventix\Admission\Documents\A6BadgeSource;
+use Konventix\Admission\Enums\BadgeMedium;
 use Konventix\Admission\Enums\PrinterState;
 use Konventix\Admission\Http\Middleware\EnsureLabelStation;
 use Konventix\Admission\Labels\BadgeFieldsResolver;
@@ -54,13 +56,25 @@ final class LabelStationController
         $items = [];
 
         foreach ($jobs as $job) {
-            $items[] = [
-                'id' => $job->id,
-                'kind' => $job->kind->value,
-                'created_at' => $job->created_at?->toIso8601String(),
-                'label_url' => '/api/label-station/jobs/'.$job->id.'/label.png',
-                'fields' => (object) $resolver->forJob($job)->toArray(),
-            ];
+            // An A6 job carries the document, no label and no fields: the PDF
+            // is the same for everybody and has no personal data (#759, D-BDG-14).
+            $items[] = $job->medium === BadgeMedium::A6
+                ? [
+                    'id' => $job->id,
+                    'kind' => $job->kind->value,
+                    'medium' => 'a6',
+                    'created_at' => $job->created_at?->toIso8601String(),
+                    'document_url' => '/api/label-station/jobs/'.$job->id.'/document',
+                    'fields' => (object) [],
+                ]
+                : [
+                    'id' => $job->id,
+                    'kind' => $job->kind->value,
+                    'medium' => 'label',
+                    'created_at' => $job->created_at?->toIso8601String(),
+                    'label_url' => '/api/label-station/jobs/'.$job->id.'/label.png',
+                    'fields' => (object) $resolver->forJob($job)->toArray(),
+                ];
         }
 
         return response()->json(['station' => $payload->of($station), 'jobs' => $items]);
@@ -71,6 +85,7 @@ final class LabelStationController
         $station = $this->station($request);
         $model = $this->job($dispatcher, $station, $job);
 
+        abort_if($model->medium === BadgeMedium::A6, 404, 'This job has no label, fetch its document.');
         abort_if($model->isExpiredAt(now()), 410, 'This label job has expired.');
 
         $validated = $request->validate(['rotate' => ['nullable', 'integer', 'in:0,90']]);
@@ -78,6 +93,28 @@ final class LabelStationController
 
         return response($renderer->png($resolver->forJob($model), $rotate), 200, [
             'Content-Type' => 'image/png',
+            'Cache-Control' => 'no-store, private',
+        ]);
+    }
+
+    /**
+     * The A6 badge of an A6 job as a PDF, one copy, both sides (#759, D-BDG-28),
+     * marked TESTSYSTEM off production. 404 for a job of another station or a
+     * label job, 410 for an expired one.
+     */
+    public function document(Request $request, string $job, ActionDispatcher $dispatcher, A6BadgeSource $source): Response
+    {
+        $model = $this->job($dispatcher, $this->station($request), $job);
+
+        abort_unless($model->medium === BadgeMedium::A6 && $model->admission_id !== null, 404);
+        abort_if($model->isExpiredAt(now()), 410, 'This job has expired.');
+
+        $bytes = $source->copyForJob($model);
+
+        abort_if($bytes === null, 404, 'No A6 badge PDF is uploaded.');
+
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
             'Cache-Control' => 'no-store, private',
         ]);
     }
@@ -113,6 +150,10 @@ final class LabelStationController
             'printer_state' => ['required', 'string', Rule::enum(PrinterState::class)],
             'labels_remaining' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'detail' => ['nullable', 'string', 'max:200'],
+            // What the client can print (#759, D-BDG-28); a client that says
+            // nothing, every one up to 1.2.0, prints labels only.
+            'prints' => ['nullable', 'array', 'max:2'],
+            'prints.*' => ['string', Rule::enum(BadgeMedium::class)],
         ]);
 
         $this->asStation($dispatcher)->dispatch(
@@ -122,6 +163,7 @@ final class LabelStationController
             PrinterState::from($validated['printer_state']),
             isset($validated['labels_remaining']) ? (int) $validated['labels_remaining'] : null,
             $validated['detail'] ?? null,
+            isset($validated['prints']) ? array_values(array_unique($validated['prints'])) : null,
         );
 
         return response()->noContent();

@@ -171,6 +171,7 @@ final class CollapseCrewAdmissions implements AuthorizesRows, AuthorizingAction
         $survivorHasFirst = LabelJob::withoutBrandScope()
             ->where('admission_id', $survivor->id)
             ->where('kind', LabelJobKind::First)
+            ->where('medium', 'label')
             ->whereNotIn('status', [LabelJobStatus::Expired, LabelJobStatus::Failed])
             ->exists();
 
@@ -178,6 +179,7 @@ final class CollapseCrewAdmissions implements AuthorizesRows, AuthorizingAction
             $carried = LabelJob::withoutBrandScope()
                 ->where('admission_id', $duplicate->id)
                 ->where('kind', LabelJobKind::First)
+                ->where('medium', 'label')
                 ->where('status', LabelJobStatus::Printed)
                 ->update(['admission_id' => $survivor->id]);
         }

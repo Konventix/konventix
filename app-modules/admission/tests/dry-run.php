@@ -20,6 +20,13 @@ return [
         'label-station.ping' => 'station-token API',
         'label-station.jobs' => 'station-token API',
         'label-station.jobs.label' => 'station-token API',
+        'label-station.jobs.document' => 'station-token API',
+        // The A6 badge routes (#759) answer a PDF and write the badge ledger
+        // as they do; they need an uploaded PDF and a rule that gives the
+        // route, which the demo seed does not set up. Their own tests do.
+        'admin.admissions.a6' => 'prints a ticket and writes the badge ledger; needs an uploaded A6 PDF',
+        'admin.events.attendees.a6' => 'prints a batch and writes the badge ledger; needs an uploaded A6 PDF',
+        'admission.tickets.badge-pdf' => 'downloads the A6 badge; needs an uploaded PDF and the download route',
         // Reached from an emailed link and nowhere else: it carries a
         // one-time credential in the URL that seeded data cannot produce.
         // Its own test mints one.

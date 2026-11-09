@@ -226,6 +226,30 @@ class MediaLibrary
     }
 
     /**
+     * The stored bytes of a library PDF of the given brand, or null when the
+     * item is unknown, belongs to another brand, is not a PDF or is gone from
+     * its disk. For a module that composes a document from an uploaded PDF
+     * (Admission's A6 badge, #759) and may not read `MediaItem` itself.
+     */
+    public function pdfContentsOf(string $mediaId, string $brandId): ?string
+    {
+        $item = MediaItem::withoutBrandScope()
+            ->whereKey($mediaId)
+            ->where('brand_id', $brandId)
+            ->where('access', MediaAccess::Library->value)
+            ->where('mime_type', 'application/pdf')
+            ->first();
+
+        if ($item === null) {
+            return null;
+        }
+
+        $disk = $this->disks->filesystem($item->disk);
+
+        return $disk->exists($item->path) ? $disk->get($item->path) : null;
+    }
+
+    /**
      * Whether a media item is an image of the given brand's library — what a
      * picker offers (`pickableImages()`), as a yes/no for a save that takes a
      * picture. Public and protected gallery images (proofs among them) and

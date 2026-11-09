@@ -22,7 +22,10 @@ final class RecordLabelStationStatus implements AuthorizesRows, AuthorizingActio
 {
     use SystemOnly;
 
-    public function handle(LabelStation $station, string $clientVersion, PrinterState $printerState, ?int $labelsRemaining, ?string $detail): void
+    /**
+     * @param  list<string>|null  $prints  what the client can print; null leaves what the station had (#759)
+     */
+    public function handle(LabelStation $station, string $clientVersion, PrinterState $printerState, ?int $labelsRemaining, ?string $detail, ?array $prints = null): void
     {
         $detail = $detail === null ? null : trim($detail);
 
@@ -32,6 +35,7 @@ final class RecordLabelStationStatus implements AuthorizesRows, AuthorizingActio
             'labels_remaining' => $labelsRemaining,
             'status_detail' => $detail === '' ? null : $detail,
             'status_reported_at' => now(),
+            ...($prints === null ? [] : ['prints' => $prints]),
         ])->saveQuietly();
     }
 }

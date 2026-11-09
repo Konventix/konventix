@@ -48,6 +48,7 @@ const props = defineProps<{
     bannerAlt: Konventix.Admission.Data.TicketPageData['bannerAlt'];
     bannerSrcset?: Konventix.Admission.Data.TicketPageData['bannerSrcset'];
     badge?: Konventix.Admission.Data.TicketPageData['badge'];
+    handout?: Konventix.Admission.Data.TicketPageData['handout'];
     role: Konventix.Admission.Data.TicketPageData['role'];
     state: Konventix.Admission.Data.TicketPageData['state'];
     validRange: Konventix.Admission.Data.TicketPageData['validRange'];
@@ -123,6 +124,82 @@ const assignError = computed(
                 :admission-id="props.id"
                 :badge="props.badge"
             />
+
+            <section
+                v-if="props.handout"
+                class="grid gap-3 p-4"
+                data-test="ticket-handout"
+            >
+                <p class="text-sm" data-test="ticket-handout-text">
+                    <template
+                        v-if="
+                            props.handout.label &&
+                            props.handout.a6 === 'printer'
+                        "
+                    >
+                        {{
+                            $t(
+                                'At the entrance you get your A6 badge from the printer and a label.',
+                            )
+                        }}
+                    </template>
+                    <template
+                        v-else-if="
+                            props.handout.label && props.handout.a6 === 'batch'
+                        "
+                    >
+                        {{
+                            $t(
+                                'At the entrance you get your A6 badge from the prepared stack and a label.',
+                            )
+                        }}
+                    </template>
+                    <template
+                        v-else-if="
+                            props.handout.label &&
+                            props.handout.a6 === 'download'
+                        "
+                    >
+                        {{
+                            $t(
+                                'Download your A6 badge, print it and bring it. At the entrance you get a label.',
+                            )
+                        }}
+                    </template>
+                    <template v-else-if="props.handout.label">
+                        {{ $t('At the entrance you get a label.') }}
+                    </template>
+                    <template v-else-if="props.handout.a6 === 'printer'">
+                        {{
+                            $t(
+                                'At the entrance you get your A6 badge from the printer.',
+                            )
+                        }}
+                    </template>
+                    <template v-else-if="props.handout.a6 === 'batch'">
+                        {{
+                            $t(
+                                'At the entrance you get your A6 badge from the prepared stack.',
+                            )
+                        }}
+                    </template>
+                    <template v-else>
+                        {{
+                            $t('Download your A6 badge, print it and bring it.')
+                        }}
+                    </template>
+                </p>
+                <div v-if="props.handout.downloadUrl">
+                    <a
+                        :href="props.handout.downloadUrl"
+                        class="inline-flex min-h-11 items-center gap-2 rounded-controls edge-controls-flat bg-accent px-4 py-2 text-sm font-medium text-on-accent shadow-controls-flat hover:bg-accent/90"
+                        data-test="ticket-badge-download"
+                    >
+                        <FileDown class="size-4" aria-hidden="true" />
+                        {{ $t('Download badge') }}
+                    </a>
+                </div>
+            </section>
 
             <footer
                 class="flex flex-wrap items-center gap-2 border-t border-border bg-surface p-4"

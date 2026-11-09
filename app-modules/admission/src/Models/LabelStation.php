@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Konventix\Admission\Database\Factories\LabelStationFactory;
+use Konventix\Admission\Enums\BadgeMedium;
 use Konventix\Admission\Enums\PrinterState;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 use SensitiveParameter;
@@ -34,6 +35,7 @@ use SensitiveParameter;
  * @property string|null $client_version
  * @property PrinterState|null $printer_state
  * @property int|null $labels_remaining
+ * @property list<string>|null $prints
  * @property string|null $status_detail
  * @property Carbon|null $status_reported_at
  * @property Carbon|null $revoked_at
@@ -159,6 +161,15 @@ class LabelStation extends Model
     }
 
     /**
+     * Whether the station's client said it prints this medium (#759, D-BDG-28).
+     * A station that never said (every client up to 1.2.0) prints labels only.
+     */
+    public function printsMedium(BadgeMedium $medium): bool
+    {
+        return in_array($medium->value, $this->prints ?? [BadgeMedium::Label->value], true);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -169,6 +180,7 @@ class LabelStation extends Model
             'last_seen_at' => 'datetime',
             'printer_state' => PrinterState::class,
             'labels_remaining' => 'integer',
+            'prints' => 'array',
             'status_reported_at' => 'datetime',
             'revoked_at' => 'datetime',
             'expires_at' => 'datetime',

@@ -19,12 +19,18 @@ final class EventBadgeRulesData extends Data
     /**
      * @param  array<string, bool|null>  $types
      * @param  array<string, array{mode: string, default: bool}>|null  $fields
+     * @param  array<string, A6RuleData>  $typesA6
      */
     public function __construct(
         public readonly ?bool $labelEnabled,
         public readonly ?bool $crewLabel,
         public readonly array $types = [],
         public readonly ?array $fields = null,
+        public readonly A6RuleData $a6 = new A6RuleData,
+        public readonly A6RuleData $crewA6 = new A6RuleData,
+        /** Ticket type id => the A6 answer for that type. */
+        public readonly array $typesA6 = [],
+        public readonly bool $hasDocument = false,
     ) {}
 
     /**
@@ -37,6 +43,7 @@ final class EventBadgeRulesData extends Data
             'crewLabel' => ['nullable', 'boolean'],
             'types' => ['nullable', 'array'],
             'types.*' => ['nullable', 'boolean'],
-        ] + BadgeFieldRulesData::rules('fields', false);
+            'typesA6' => ['nullable', 'array'],
+        ] + A6RuleData::rulesFor('a6') + A6RuleData::rulesFor('crewA6') + A6RuleData::rulesFor('typesA6.*') + BadgeFieldRulesData::rules('fields', false);
     }
 }

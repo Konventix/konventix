@@ -56656,6 +56656,12 @@
                             "$ref": "#/components/schemas/AdmissionLockData"
                         }
                     },
+                    "labelAllowed": {
+                        "type": "boolean"
+                    },
+                    "a6Allowed": {
+                        "type": "boolean"
+                    },
                     "issuances": {
                         "type": "array",
                         "items": {

@@ -11,6 +11,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
+use Konventix\Admission\Http\Controllers\Admin\A6BadgeController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
 use Konventix\Admission\Http\Controllers\Admin\BadgeRulesController;
 use Konventix\Admission\Http\Controllers\Admin\BrandBadgeRulesController;
@@ -25,6 +26,13 @@ use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
 use Konventix\Admission\Http\Controllers\Admin\LabelReprintController;
 use Konventix\Admission\Http\Controllers\Admin\LabelStationController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
+
+// The A6 badge from the console (#759, D-BDG-15, D-BDG-26): one ticket, and a
+// batch for the attendee list. Both GET the PDF and write the ledger.
+Route::get('/admissions/{admission}/a6', [A6BadgeController::class, 'show'])
+    ->name('admin.admissions.a6');
+Route::get('/events/{event}/attendees/a6', [A6BadgeController::class, 'batch'])
+    ->name('admin.events.attendees.a6');
 
 Route::get('/events/{event}/admission-stats', AdmissionStatsController::class)
     ->name('admin.events.admission-stats');
@@ -132,6 +140,14 @@ Route::put('/events/{event}/entrance/badge-rules', [BadgeRulesController::class,
     ->name('admin.events.entrance.badge-rules.update');
 Route::put('/brands/{brand}/badge-rules', [BrandBadgeRulesController::class, 'update'])
     ->name('admin.brands.badge-rules.update');
+Route::post('/events/{event}/entrance/badge-rules/pdf', [BadgeRulesController::class, 'pdf'])
+    ->name('admin.events.entrance.badge-rules.pdf');
+Route::delete('/events/{event}/entrance/badge-rules/pdf', [BadgeRulesController::class, 'removePdf'])
+    ->name('admin.events.entrance.badge-rules.pdf.remove');
+Route::post('/brands/{brand}/badge-rules/pdf', [BrandBadgeRulesController::class, 'pdf'])
+    ->name('admin.brands.badge-rules.pdf');
+Route::delete('/brands/{brand}/badge-rules/pdf', [BrandBadgeRulesController::class, 'removePdf'])
+    ->name('admin.brands.badge-rules.pdf.remove');
 
 // Einlass → Log (entrance PWA design §4.5): gated by
 // `admission.view-check-in-log`, then scoped to the host's operator.

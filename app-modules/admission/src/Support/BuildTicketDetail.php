@@ -12,9 +12,11 @@ use Konventix\Admission\Data\CheckInHistoryRowData;
 use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Data\TicketDetailData;
 use Konventix\Admission\Data\TicketDoorCheckData;
+use Konventix\Admission\Documents\A6BadgeSource;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\CheckpointKind;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\CheckIn;
@@ -119,8 +121,12 @@ final class BuildTicketDetail
             registrationStatus: $summary?->status,
             doorChecks: $this->doorChecks($admission, $rows),
             history: array_values($rows->map(fn (CheckIn $row): CheckInHistoryRowData => $this->historyRow($row, $checkpoints, $devices, $people))->all()),
-            badgeUrl: null,
+            badgeUrl: $canPrintBadge && app(A6BadgeSource::class)->mediaIdFor($admission) !== null
+                ? route('admin.admissions.a6', ['admission' => $admission->id], absolute: false)
+                : null,
             canPrintBadge: $canPrintBadge,
+            labelAllowed: app(BadgePolicy::class)->labelFor($admission),
+            a6Allowed: app(BadgePolicy::class)->a6For($admission)['enabled'],
             canCheckIn: $actions['canCheckIn'],
             canCheckOut: $actions['canCheckOut'],
             owedDoorChecks: $actions['owedDoorChecks'],

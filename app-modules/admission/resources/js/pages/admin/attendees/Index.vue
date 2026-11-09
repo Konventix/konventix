@@ -20,6 +20,7 @@ import {
     index as attendeesIndex,
     print as printAttendees,
 } from '@/routes/admin/events/attendees';
+import AttendeeA6Buttons from '../../../components/attendees/AttendeeA6Buttons.vue';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
 import {
@@ -219,6 +220,11 @@ const pagination = computed(() => ({
                     {{ $t('Print list') }}
                 </a>
             </Button>
+            <AttendeeA6Buttons
+                v-if="canPrintBadge"
+                :event-id="event.id"
+                :query="paperQuery"
+            />
             <Button as-child variant="outline" size="sm">
                 <Link :href="showEvent(event.id).url">
                     <ArrowLeft class="size-4" />

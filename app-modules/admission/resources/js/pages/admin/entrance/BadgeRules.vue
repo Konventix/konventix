@@ -8,6 +8,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import A6PdfUpload from '../../../components/badges/A6PdfUpload.vue';
+import A6RuleEditor from '../../../components/badges/A6RuleEditor.vue';
 import BadgeFieldRulesEditor from '../../../components/badges/BadgeFieldRulesEditor.vue';
 import EntranceTabs from '../../../components/entrance/EntranceTabs.vue';
 
@@ -18,6 +20,9 @@ type OverviewRow = {
     crew: boolean;
     enabled: boolean;
     source: string;
+    a6: boolean;
+    a6Routes: string[];
+    a6Source: string;
 };
 // local-type: one row of the label field table
 type FieldRule = { mode: string; default: boolean };
@@ -38,12 +43,22 @@ const props = defineProps<{
     brandConfigured: boolean;
     brandFields: Record<string, FieldRule>;
     fieldKeys: string[];
+    document: { source: 'event' | 'brand' | null };
+    withoutRules: 'today' | 'off';
 }>();
 
 const form = useForm({
     labelEnabled: props.rules.labelEnabled,
     crewLabel: props.rules.crewLabel,
     types: { ...props.rules.types } as Record<string, boolean | null>,
+    a6: { ...props.rules.a6 },
+    crewA6: { ...props.rules.crewA6 },
+    typesA6: Object.fromEntries(
+        Object.entries(props.rules.typesA6).map(([id, rule]) => [
+            id,
+            { ...rule },
+        ]),
+    ) as Record<string, Konventix.Admission.Data.A6RuleData>,
     overrideFields: props.rules.fields !== null,
     fields: (props.rules.fields ?? props.brandFields) as Record<
         string,
@@ -62,11 +77,20 @@ const sources: Record<string, () => string> = {
     default: () => trans('Not set: as before'),
 };
 
+const routeNames: Record<string, () => string> = {
+    download: () => trans('Download'),
+    entrance: () => trans('Printer at the entrance'),
+    batch: () => trans('Batch print in the console'),
+};
+
 function submit(): void {
     form.transform((data) => ({
         labelEnabled: data.labelEnabled,
         crewLabel: data.crewLabel,
         types: data.types,
+        a6: data.a6,
+        crewA6: data.crewA6,
+        typesA6: data.typesA6,
         fields: data.overrideFields ? data.fields : null,
     })).put(BadgeRulesController.update(props.event.id).url, {
         preserveScroll: true,
@@ -94,11 +118,20 @@ function submit(): void {
                 class="text-sm text-text-muted"
                 data-test="badge-rules-brand-unset"
             >
-                {{
-                    $t(
-                        'The brand has no badge rules yet: every holder gets a label, as before.',
-                    )
-                }}
+                <template v-if="withoutRules === 'off'">
+                    {{
+                        $t(
+                            'The brand has no badge rules yet: nobody gets a label or an A6 badge until the operator saves them.',
+                        )
+                    }}
+                </template>
+                <template v-else>
+                    {{
+                        $t(
+                            'The brand has no badge rules yet: every holder gets a label, as before.',
+                        )
+                    }}
+                </template>
             </p>
             <ul class="flex flex-col gap-1 text-sm">
                 <li
@@ -111,6 +144,21 @@ function submit(): void {
                     {{ row.enabled ? $t('Label') : $t('No label') }}
                     <span class="text-text-muted"
                         >({{ sources[row.source]() }})</span
+                    >
+                    ·
+                    <template v-if="row.a6">
+                        {{ $t('A6 badge') }}:
+                        {{
+                            row.a6Routes.length === 0
+                                ? $t('no route')
+                                : row.a6Routes
+                                      .map((r) => routeNames[r]())
+                                      .join(', ')
+                        }}
+                    </template>
+                    <template v-else>{{ $t('No A6 badge') }}</template>
+                    <span class="text-text-muted"
+                        >({{ sources[row.a6Source]() }})</span
                     >
                 </li>
             </ul>
@@ -129,6 +177,28 @@ function submit(): void {
                     <option :value="false">{{ $t('No label') }}</option>
                 </NativeSelect>
                 <InputError :message="form.errors.labelEnabled" />
+            </div>
+
+            <div class="grid max-w-md gap-2">
+                <Label for="badge-event-a6-a6-enabled">{{
+                    $t('A6 badge for this event')
+                }}</Label>
+                <A6RuleEditor
+                    v-model="form.a6"
+                    id-prefix="badge-event-a6"
+                    :inherit-label="$t('Same as the brand')"
+                />
+            </div>
+
+            <div class="grid max-w-md gap-2">
+                <Label for="badge-event-crew-a6-a6-enabled">{{
+                    $t('A6 badge for crew')
+                }}</Label>
+                <A6RuleEditor
+                    v-model="form.crewA6"
+                    id-prefix="badge-event-crew-a6"
+                    :inherit-label="$t('Same as the event')"
+                />
             </div>
 
             <div class="grid max-w-xs gap-2">
@@ -159,6 +229,11 @@ function submit(): void {
                     <option :value="true">{{ $t('Label') }}</option>
                     <option :value="false">{{ $t('No label') }}</option>
                 </NativeSelect>
+                <A6RuleEditor
+                    v-model="form.typesA6[typeId]"
+                    :id-prefix="`badge-type-${typeId}`"
+                    :inherit-label="$t('Same as the event')"
+                />
             </div>
             <p class="text-sm text-text-muted">
                 {{ $t('Only ticket types that have been sold appear here.') }}
@@ -184,5 +259,13 @@ function submit(): void {
                 </Button>
             </div>
         </form>
+
+        <A6PdfUpload
+            id-prefix="badge-event"
+            :uploaded="rules.hasDocument"
+            :inherited-from="document.source === 'brand' ? 'brand' : null"
+            :upload-url="BadgeRulesController.pdf(event.id).url"
+            :remove-url="BadgeRulesController.removePdf(event.id).url"
+        />
     </EntranceTabs>
 </template>
