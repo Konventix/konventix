@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDateTime } from '@/lib/datetime';
 import { token as rotateToken } from '@/routes/admin/game-ops/servers/chat';
 
@@ -32,7 +34,26 @@ onMounted(() => {
 
 onBeforeUnmount(() => stopListening?.());
 
-function rotate(): void {
+const ask = useConfirm();
+
+// Rotating a token the plugin already uses silences the chat until the new
+// one is in its config (#763): ask first. Generating the first one breaks
+// nothing, so it goes straight through.
+async function rotate(): Promise<void> {
+    if (
+        props.server.tokenSet &&
+        !(await ask({
+            title: trans('Rotate the chat token?'),
+            body: trans(
+                "The old token stops working at once. The chat stays silent until the new token is entered in the plugin's config on the server.",
+            ),
+            confirmLabel: trans('Rotate token'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
     router.post(rotateToken(props.server.id).url, {}, { preserveScroll: true });
 }
 

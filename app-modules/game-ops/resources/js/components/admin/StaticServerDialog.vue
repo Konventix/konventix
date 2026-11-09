@@ -162,9 +162,11 @@ const endpointMoved = computed(
         props.server !== null &&
         (props.server.rconPasswordSet || props.server.serverPasswordSet) &&
         (form.host.trim().toLowerCase() !== props.server.host.toLowerCase() ||
-            Number(form.port) !== props.server.port ||
-            (isMinecraft.value &&
-                Number(form.rconPort) !== (props.server.rconPort ?? 25575))),
+            // A Minecraft server's RCON runs on its own port, so the game
+            // port alone keeps the password (#763); CS2 has RCON on it.
+            (isMinecraft.value
+                ? Number(form.rconPort) !== (props.server.rconPort ?? 25575)
+                : Number(form.port) !== props.server.port)),
 );
 
 function submit(): void {

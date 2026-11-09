@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDateTime } from '@/lib/datetime';
 import { token as rotateToken } from '@/routes/admin/game-ops/servers/chat';
 
@@ -16,7 +18,22 @@ const props = defineProps<{
     lastLine: string;
 }>();
 
-function rotate(): void {
+const ask = useConfirm();
+
+async function rotate(): Promise<void> {
+    if (
+        !(await ask({
+            title: trans('Rotate the log secret?'),
+            body: trans(
+                'Konventix replaces its log address on the server over RCON: the old address is taken off and the new one registered. The server chat is quiet until that is confirmed.',
+            ),
+            confirmLabel: trans('Rotate log secret'),
+            destructive: true,
+        }))
+    ) {
+        return;
+    }
+
     router.post(rotateToken(props.server.id).url, {}, { preserveScroll: true });
 }
 </script>

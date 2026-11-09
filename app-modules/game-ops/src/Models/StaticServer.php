@@ -62,6 +62,14 @@ class StaticServer extends Model
 
     protected $table = 'game_ops_static_servers';
 
+    /**
+     * Not stored: the secrets (`rcon_password`, `server_password`) the last
+     * `SaveStaticServer` dropped because the address moved (#763).
+     *
+     * @var list<string>
+     */
+    public array $secretsDropped = [];
+
     /** @var list<string> */
     protected $guarded = ['*'];
 

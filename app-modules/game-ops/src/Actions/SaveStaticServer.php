@@ -36,6 +36,13 @@ use LogicException;
  * of keeping it, so a servers manager cannot repoint an entry at a host of
  * their own and have the stored RCON password sent there.
  *
+ * A Minecraft server's RCON runs on its own `rcon_port` (#763), so its RCON
+ * password is dropped only when the host or the RCON port changes, not when
+ * the game port does; the join password and CS2 (RCON on the game port) keep
+ * the rule above. The returned row says which secrets went because the
+ * address moved (`StaticServer::$secretsDropped`) so the console can tell
+ * the person to enter them again.
+ *
  * The kind (#760, D-GOP-18) shapes what is stored: a Minecraft server keeps
  * no TV port and no join password (a stored one is dropped) and gets an RCON
  * port; a CS2 server keeps no RCON port. A server a match holds cannot
@@ -112,19 +119,35 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
             $fun = $kind === ServerKind::Cs2 && ($input->isFunServer ?? $funBefore);
             $oldLogUrl = $funBefore && $row->chat_log_secret !== null ? Cs2LogSecret::url((string) $row->getKey(), $row->chat_log_secret) : null;
 
+            $hostMoved = $row->exists && mb_strtolower($row->host) !== mb_strtolower($input->host);
             $endpointMoved = $row->exists && (
-                mb_strtolower($row->host) !== mb_strtolower($input->host)
+                $hostMoved
                 || $row->port !== $input->port
                 || $row->rcon_port !== $rconPort
             );
+            // A Minecraft server's RCON runs on its own port (#763): the
+            // game port is not the address its RCON password was entered
+            // for. CS2 has RCON on the game port, so it keeps the full rule.
+            $rconMoved = $minecraft
+                ? $hostMoved || ($row->exists && $row->rcon_port !== $rconPort)
+                : $endpointMoved;
+
+            $dropped = [];
 
             foreach ([
-                'rcon_password' => [$input->rconPassword, $input->clearRconPassword],
-                'server_password' => [$minecraft ? null : $input->serverPassword, $input->clearServerPassword || $minecraft],
-            ] as $key => [$typed, $clear]) {
+                'rcon_password' => [$input->rconPassword, $input->clearRconPassword, $rconMoved],
+                'server_password' => [$minecraft ? null : $input->serverPassword, $input->clearServerPassword || $minecraft, $endpointMoved],
+            ] as $key => [$typed, $clear, $moved]) {
                 if (is_string($typed) && trim($typed) !== '') {
                     $secrets[$key] = $typed;
-                } elseif ($clear || $endpointMoved) {
+                } elseif ($clear || $moved) {
+                    // Only a secret that went because the address moved is
+                    // worth telling the person about: they cleared the other
+                    // kind themselves.
+                    if (! $clear && isset($secrets[$key])) {
+                        $dropped[] = $key;
+                    }
+
                     unset($secrets[$key]);
                 }
             }
@@ -186,6 +209,8 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
                 'rcon_password_set' => isset($secrets['rcon_password']),
                 'server_password_set' => isset($secrets['server_password']),
             ]));
+
+            $row->secretsDropped = $dropped;
 
             return $row;
         });
