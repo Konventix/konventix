@@ -191,17 +191,3 @@ it('prints the condition and its hint on the ticket, and renders a stamped admis
     expect(str_starts_with(app(TicketDocumentRenderer::class)->render(collect([$admission])), '%PDF'))->toBeTrue();
 });
 
-it('keeps every entry condition off the badge', function (): void {
-    // D-ADM-07, structural rather than by rendering: the decision is that
-    // `BadgeDocumentRenderer` and the badge templates are untouched, and a
-    // grep says so for every future template as well.
-    $sources = [
-        file_get_contents(base_path('app-modules/admission/src/Documents/BadgeDocumentRenderer.php')),
-        ...array_map(file_get_contents(...), glob(base_path('app-modules/admission/resources/views/badges/*.blade.php')) ?: []),
-    ];
-
-    foreach ($sources as $source) {
-        expect($source)->not->toContain('entry_conditions')
-            ->and($source)->not->toContain('entryConditions');
-    }
-});

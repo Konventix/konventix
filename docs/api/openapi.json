@@ -56606,6 +56606,9 @@
                             "null"
                         ]
                     },
+                    "canPrintBadge": {
+                        "type": "boolean"
+                    },
                     "canCheckIn": {
                         "type": "boolean"
                     },
@@ -56641,6 +56644,7 @@
                     "ticketType",
                     "doorChecks",
                     "history",
+                    "canPrintBadge",
                     "canCheckIn",
                     "canCheckOut",
                     "owedDoorChecks"

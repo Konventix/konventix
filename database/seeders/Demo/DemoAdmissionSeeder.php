@@ -10,12 +10,10 @@ use Konventix\Admission\Actions\ClaimAdmission;
 use Konventix\Admission\Actions\IssueAdmissionClaimLink;
 use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Actions\RotateEntranceSigningKey;
-use Konventix\Admission\Data\BadgeLayoutData;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Enums\StationType;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
-use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
@@ -25,12 +23,11 @@ use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
 use Konventix\Event\Models\Event;
 use Konventix\Identity\Models\User;
-use Konventix\Platform\Media\MediaLibrary;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\MediaItem;
 
 /**
- * The door: badge artwork, the checkpoints and scanners behind the entrance
+ * The door: the checkpoints and scanners behind the entrance
  * client, the brand's signing key, and a floor's worth of real check-ins.
  *
  * Admissions themselves are never created here — they are issued by
@@ -55,7 +52,6 @@ final class DemoAdmissionSeeder
         private readonly RotateEntranceSigningKey $rotateKey,
         private readonly IssueAdmissionClaimLink $issueClaimLink,
         private readonly ClaimAdmission $claimAdmission,
-        private readonly MediaLibrary $library,
     ) {}
 
     /**
@@ -79,46 +75,11 @@ final class DemoAdmissionSeeder
      */
     public function handle(Event $event, array $media, Collection $members): void
     {
-        $this->seedBadgeTemplate($event, $media);
-
         $checkpoints = $this->seedCheckpoints($event);
 
         $this->seedDevices($checkpoints);
         $this->seedCheckIns($event, $checkpoints);
         $this->seedClaimLinks($event, $members);
-    }
-
-    /**
-     * The event's fallback badge template (D-ADM-05), pointing at the brand's
-     * media by ULID and never a path (ADR-0035). This is what puts genuine
-     * usage references in the library — a seeded badge PDF renders with the
-     * artwork, and the console refuses to delete a file the badge needs.
-     *
-     * @param  array<string, MediaItem>  $media
-     */
-    private function seedBadgeTemplate(Event $event, array $media): void
-    {
-        $alreadySeeded = BadgeTemplate::query()
-            ->where('event_id', $event->getKey())
-            ->whereNull('role')
-            ->exists();
-
-        if ($alreadySeeded) {
-            return;
-        }
-
-        $template = BadgeTemplate::factory()
-            ->forEvent($event->getKey())
-            ->withLayout(new BadgeLayoutData(
-                logoMediaId: ($media['logo'] ?? null)?->getKey(),
-                backgroundMediaId: ($media['badge-background'] ?? null)?->getKey(),
-                footerText: $event->name,
-            ))
-            ->create(['name' => "{$event->name} badge"]);
-
-        foreach ($template->layout->mediaIds() as $mediaId) {
-            $this->library->recordUsage($mediaId, 'admission', 'badge_template', $template->getKey());
-        }
     }
 
     /**

@@ -51,16 +51,6 @@ declare namespace Konventix {
                 readonly canCheckOut: boolean;
                 readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
             };
-            export type BadgeLayoutData = {
-                readonly size: string;
-                readonly orientation: string;
-                readonly logoMediaId: string | null;
-                readonly backgroundMediaId: string | null;
-                readonly accentColor: string;
-                readonly showRole: boolean;
-                readonly showQrCode: boolean;
-                readonly footerText: string | null;
-            };
             export type BrandBadgeRulesData = {
                 readonly labelEnabled: boolean;
                 readonly crewLabel: boolean | null;
@@ -392,6 +382,7 @@ declare namespace Konventix {
                 readonly doorChecks: Konventix.Admission.Data.TicketDoorCheckData[];
                 readonly history: Konventix.Admission.Data.CheckInHistoryRowData[];
                 readonly badgeUrl: string | null;
+                readonly canPrintBadge: boolean;
                 readonly canCheckIn: boolean;
                 readonly canCheckOut: boolean;
                 readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];

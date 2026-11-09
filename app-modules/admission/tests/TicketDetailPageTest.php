@@ -121,7 +121,7 @@ it('shows the history in scanned_at order, door and console apart, and the door 
             ->where('ticket.canCheckOut', false)
             ->where('ticket.owedDoorChecks', [])
             // No `admission.print-badge` on this admin.
-            ->where('ticket.badgeUrl', null));
+            ->where('ticket.canPrintBadge', false));
 });
 
 it('links the badge only for print-badge, and shows a crew ticket without a registration', function (): void {
@@ -134,7 +134,7 @@ it('links the badge only for print-badge, and shows a crew ticket without a regi
         ->get(attendeeTicketUrl($operator, $crew->id))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('ticket.badgeUrl', "/admin/admissions/{$crew->id}/badge")
+            ->where('ticket.canPrintBadge', true)
             ->where('ticket.registrationId', null)
             ->where('ticket.registrationStatus', null)
             ->where('ticket.ticketType', 'crew')

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
-use Konventix\Admission\Documents\BadgeDocumentRenderer;
 use Konventix\Admission\Documents\TicketDocumentRenderer;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Identity\Models\User;
@@ -67,19 +66,3 @@ it('renders an unheld ticket in the buyer’s locale', function (): void {
     expect($seen)->toBe('Nicht zugewiesen');
 });
 
-it('renders a badge in its holder’s locale', function (): void {
-    $this->withBrand();
-    $holder = User::factory()->create(['locale' => 'de']);
-    $admission = ticketAdmissionFor((string) Str::ulid(), overrides: ['holder_user_id' => $holder->id]);
-
-    $seen = null;
-    View::composer('admission::badges.document', function () use (&$seen): void {
-        $seen = app()->getLocale();
-    });
-
-    app()->setLocale('en');
-
-    app(BadgeDocumentRenderer::class)->render($admission, null, null, null);
-
-    expect($seen)->toBe('de')->and(app()->getLocale())->toBe('en');
-});

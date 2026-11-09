@@ -13,17 +13,14 @@ use Konventix\Admission\Actions\EnsureEntranceSigningKey;
 use Konventix\Admission\Actions\RevokeEntranceDevice;
 use Konventix\Admission\Actions\SaveCheckpoint;
 use Konventix\Admission\Actions\SaveEventDoorChecks;
-use Konventix\Admission\Data\BadgeLayoutData;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\StationType;
-use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventStation;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\IssuedDevice;
-use Konventix\Platform\Media\MediaLibrary;
 
 /**
  * The entrance side of every showcase event (Admission, SC-A2): the brand's
@@ -42,26 +39,10 @@ use Konventix\Platform\Media\MediaLibrary;
  * it once. Past editions pair theirs under the travelled clock, so their
  * tablets have long expired, as at a real past event.
  *
- * Badge templates have no Action (the console has no badge editor yet), so
- * they are written as the model with explicit attributes, and their artwork is
- * recorded in the media library like `DemoAdmissionSeeder` does, so the
- * library refuses to delete what a badge prints (ADR-0035).
- *
  * @phpstan-type Door array{name: string, station: array{StationType, string}|null, pickup: bool, tablets: list<string>, revoked: list<string>}
  */
 final class ShowcaseEntrance
 {
-    /** The fallback template of every event (`role` null, D-ADM-05). */
-    public const string BADGE_TEMPLATE = 'Standard-Badge';
-
-    /** The crew's template at the editions with a crew on duty. */
-    public const string CREW_BADGE_TEMPLATE = 'Crew-Badge';
-
-    /** The brand accent (`ShowcaseBrandSeeder::ACCENT`, hsl 173 80% 26%) as hex. */
-    private const string ACCENT_HEX = '#0d776b';
-
-    private const string CREW_ACCENT_HEX = '#b45309';
-
     public const string MAIN_DOOR = 'Haupteingang';
 
     public const string INFOPOINT_DOOR = 'Infopoint';
@@ -75,8 +56,6 @@ final class ShowcaseEntrance
     public const string WRISTBAND_CHECK = 'Bändchen angelegt';
 
     public const string BAG_CHECK = 'Taschenkontrolle';
-
-    public function __construct(private readonly MediaLibrary $media) {}
 
     /**
      * The brand's key that signs every KVX1 code (ADR-0033). `BrandCreated`
@@ -101,8 +80,6 @@ final class ShowcaseEntrance
 
             return;
         }
-
-        $this->badgeTemplates($showcase, $context);
 
         foreach (self::doors($showcase->stage) as $door) {
             $checkpoint = $this->door($showcase, $summary, $door, $context);
@@ -171,54 +148,6 @@ final class ShowcaseEntrance
             ShowcaseStage::Presale => [$wristband, ['label' => self::BAG_CHECK, 'scope' => 'every_entry']],
             default => [],
         };
-    }
-
-    /**
-     * The event's fallback badge, and a crew badge where a crew works the
-     * doors. No Action exists for a badge template (see the class docblock).
-     */
-    private function badgeTemplates(ShowcaseEvent $showcase, ShowcaseContext $context): void
-    {
-        $media = $context->media();
-        $event = $showcase->event;
-        $templates = [[self::BADGE_TEMPLATE, null, self::ACCENT_HEX, $event->name]];
-
-        if (in_array($showcase->stage, [ShowcaseStage::Live, ShowcaseStage::Presale, ShowcaseStage::Concluded], true)) {
-            $templates[] = [self::CREW_BADGE_TEMPLATE, 'crew', self::CREW_ACCENT_HEX, 'Crew · '.$event->name];
-        }
-
-        foreach ($templates as [$name, $role, $accent, $footer]) {
-            $exists = BadgeTemplate::query()
-                ->where('event_id', $event->getKey())
-                ->where(fn ($query) => $role === null ? $query->whereNull('role') : $query->where('role', $role))
-                ->exists();
-
-            if ($exists) {
-                continue;
-            }
-
-            $template = new BadgeTemplate([
-                'event_id' => $event->getKey(),
-                'name' => $name,
-                'role' => $role,
-                'layout' => new BadgeLayoutData(
-                    size: BadgeLayoutData::SIZE_A6,
-                    orientation: 'portrait',
-                    logoMediaId: ($media['logo'] ?? null)?->getKey(),
-                    backgroundMediaId: ($media['badge-background'] ?? null)?->getKey(),
-                    accentColor: $accent,
-                    showRole: true,
-                    showQrCode: true,
-                    footerText: $footer,
-                ),
-            ]);
-            // brand_id from the event, not only the ambient brand (ADR-0010).
-            $template->forceFill(['brand_id' => $event->brand_id])->save();
-
-            foreach ($template->layout->mediaIds() as $mediaId) {
-                $this->media->recordUsage($mediaId, 'admission', 'badge_template', $template->getKey());
-            }
-        }
     }
 
     /**

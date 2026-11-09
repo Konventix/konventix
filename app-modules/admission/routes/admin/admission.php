@@ -25,13 +25,9 @@ use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
 use Konventix\Admission\Http\Controllers\Admin\LabelReprintController;
 use Konventix\Admission\Http\Controllers\Admin\LabelStationController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
-use Konventix\Admission\Http\Controllers\BadgeController;
 
 Route::get('/events/{event}/admission-stats', AdmissionStatsController::class)
     ->name('admin.events.admission-stats');
-
-Route::get('/admissions/{admission}/badge', [BadgeController::class, 'show'])
-    ->name('admin.admissions.badge');
 
 // The attendee list (#329, attendee-list design §4.1): gated by
 // `admission.check-in-attendees`, then scoped to the host's operator.

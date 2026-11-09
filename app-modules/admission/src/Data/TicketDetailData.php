@@ -18,8 +18,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * - The registration fields are null for a crew ticket, which has none.
  * - `doorChecks` is every stamped `entry_conditions` entry with its latest
  *   recorded outcome; `history` is every check-in row, oldest first.
- * - `badgeUrl` points at the existing `admin.admissions.badge` and is set
- *   only for a viewer holding `admission.print-badge`.
+ * - `badgeUrl` is the console route of the A6 badge PDF, set only for a
+ *   viewer holding `admission.print-badge` (since #759, D-BDG-27, not the old
+ *   per-event template badge, which is gone).
+ * - `canPrintBadge` is true only for a viewer holding `admission.print-badge`
+ *   who may act on this ticket; it gates the console's badge buttons.
  * - `canCheckIn`, `canCheckOut` and `owedDoorChecks` follow the list's own
  *   rule (`AttendeeRowData::admits()`, `Support\LatestAcceptedCheckIn` on
  *   the current event day, `Support\OwedDoorChecks`).
@@ -60,7 +63,9 @@ final class TicketDetailData extends Data
         public readonly array $doorChecks,
         #[DataCollectionOf(CheckInHistoryRowData::class)]
         public readonly array $history,
+        /** The A6 badge for the console to print (#759); null until the ticket's rules give one, and without `print-badge`. */
         public readonly ?string $badgeUrl,
+        public readonly bool $canPrintBadge,
         public readonly bool $canCheckIn,
         public readonly bool $canCheckOut,
         #[DataCollectionOf(DoorCheckData::class)]

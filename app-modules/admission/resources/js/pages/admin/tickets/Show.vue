@@ -78,19 +78,7 @@ function reprint(): void {
                 </Link>
             </Button>
             <Button
-                v-if="ticket.badgeUrl !== null"
-                as-child
-                variant="outline"
-                size="sm"
-            >
-                <a :href="ticket.badgeUrl" target="_blank" rel="noopener">
-                    {{ $t('Print badge') }}
-                </a>
-            </Button>
-            <Button
-                v-if="
-                    ticket.badgeUrl !== null && ticket.labelStations.length > 0
-                "
+                v-if="ticket.canPrintBadge && ticket.labelStations.length > 0"
                 variant="outline"
                 size="sm"
                 data-test="reprint-label"
