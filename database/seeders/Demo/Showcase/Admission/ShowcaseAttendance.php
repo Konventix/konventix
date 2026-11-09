@@ -16,11 +16,10 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Actions\CancelCheckIn;
 use Konventix\Admission\Actions\CheckInFromConsole;
 use Konventix\Admission\Actions\CheckInFromDevice;
-use Konventix\Admission\Enums\BadgeMedium;
-use Konventix\Admission\Enums\BadgeRoute;
-use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Models\Admission;
@@ -31,6 +30,7 @@ use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\OperatorAttribution;
 use Konventix\Admission\Support\OwedChecks;
+use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
 
 /**

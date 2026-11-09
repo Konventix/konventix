@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\BadgeSetting;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
+use Konventix\Admission\Support\RecordBadgeIssuance;
 
 /**
  * The label station API (#655, D-BDG-02): token auth, station isolation, data
@@ -248,12 +251,12 @@ it('keeps a station revoked mid-session out', function (): void {
 it('judges a reprint per medium: a label after an A6 is the first label, a second label is a reprint', function (): void {
     $scene = labelStationScene($this->withBrand());
     $admission = $scene['admission'];
-    $ledger = app(\Konventix\Admission\Support\RecordBadgeIssuance::class);
+    $ledger = app(RecordBadgeIssuance::class);
 
-    $a6 = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::A6, \Konventix\Admission\Enums\BadgeRoute::Console, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
-    $first = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::Label, \Konventix\Admission\Enums\BadgeRoute::Entrance);
-    $second = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::Label, \Konventix\Admission\Enums\BadgeRoute::Console);
-    $again = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::A6, \Konventix\Admission\Enums\BadgeRoute::Batch);
+    $a6 = $ledger->handle($admission, BadgeMedium::A6, BadgeRoute::Console, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    $first = $ledger->handle($admission, BadgeMedium::Label, BadgeRoute::Entrance);
+    $second = $ledger->handle($admission, BadgeMedium::Label, BadgeRoute::Console);
+    $again = $ledger->handle($admission, BadgeMedium::A6, BadgeRoute::Batch);
 
     expect($a6->reprint)->toBeFalse()
         ->and($a6->document_media_id)->toBe('01ARZ3NDEKTSV4RRFFQ69G5FAV')

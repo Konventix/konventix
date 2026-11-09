@@ -190,4 +190,3 @@ it('prints the condition and its hint on the ticket, and renders a stamped admis
 
     expect(str_starts_with(app(TicketDocumentRenderer::class)->render(collect([$admission])), '%PDF'))->toBeTrue();
 });
-

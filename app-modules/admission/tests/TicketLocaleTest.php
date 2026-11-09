@@ -65,4 +65,3 @@ it('renders an unheld ticket in the buyer’s locale', function (): void {
 
     expect($seen)->toBe('Nicht zugewiesen');
 });
-

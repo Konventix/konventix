@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Support;
 
 use Konventix\Admission\Data\TicketBadgeData;
-use Konventix\Admission\Data\TicketManagerData;
 use Konventix\Admission\Data\TicketHandoutData;
+use Konventix\Admission\Data\TicketManagerData;
 use Konventix\Admission\Data\TicketPageData;
 use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Enums\AdmissionState;

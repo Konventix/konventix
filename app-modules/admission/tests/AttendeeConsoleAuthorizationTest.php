@@ -10,7 +10,6 @@ use Konventix\Admission\Actions\CheckInFromConsole;
 use Konventix\Admission\Actions\ExportAttendees;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Queries\AttendeeEventQuery;

@@ -10,8 +10,8 @@ declare(strict_types=1);
  */
 
 use Illuminate\Support\Facades\Route;
-use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\A6BadgeController;
+use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
 use Konventix\Admission\Http\Controllers\Admin\BadgeRulesController;
 use Konventix\Admission\Http\Controllers\Admin\BrandBadgeRulesController;

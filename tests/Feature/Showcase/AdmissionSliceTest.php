@@ -50,7 +50,6 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Hub\HubCatalogue;
-use Konventix\Platform\Models\MediaUsage;
 use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\SubmitRegistrationData;
