@@ -5,6 +5,7 @@ import type { OwedCheck } from './checks';
 import { codeAction, isOversizedCode } from './codeAction';
 import { checkedInKey, evaluateScan } from './evaluate';
 import { playFeedback, setSoundEnabled, getSoundEnabled } from './feedback';
+import { handoutWords, resolveHandout } from './handout';
 import { operatorFields } from './nameTag';
 import { pickupScanAction } from './pickup';
 import {
@@ -420,6 +421,16 @@ export function useScanPipeline(
             direction,
             checks: owed,
             ticketType: null,
+            // A scan carries ids only: the crew list tells a crew ticket, the
+            // table's agreement tells the rest (#759).
+            handout: handoutWords(
+                resolveHandout(session.badgeHandouts.value, {
+                    crew:
+                        decision.admissionId !== null &&
+                        session.crewAdmissions.value.has(decision.admissionId),
+                    typeName: null,
+                }),
+            ),
             clientScanId,
         });
         playFeedback(decision.accepted ? 'accept' : 'refuse', soundOn.value);

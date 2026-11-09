@@ -14,8 +14,10 @@ use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Identity\Queries\AccountsInScopeQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
+use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
 use Konventix\Platform\Operators\ConsoleScope;
 use Spatie\Permission\PermissionRegistrar;
@@ -142,4 +144,45 @@ it('previews a merge through the dispatcher without moving anything', function (
 
     expect($report->isDryRun())->toBeTrue()
         ->and($other->refresh()->state)->toBe(AccountState::Active);
+});
+
+it('lets a console user change the address of, lock or unlock only an account whose every right they hold (#747)', function (): void {
+    [$operator, $manager] = identityConsoleAdmin(['platform.access-admin', 'identity.view-users', 'identity.manage-users', 'identity.lock-user', 'identity.unlock-user']);
+    $registrar = app(PermissionRegistrar::class);
+    $registrar->setPermissionsTeamId($operator->getKey());
+    $registrar->forgetCachedPermissions();
+
+    // An account holding a right the manager lacks (a role) and one holding it directly (A2).
+    PermissionModel::query()->firstOrCreate(['name' => 'platform.manage-api-tokens', 'guard_name' => 'web']);
+    $stronger = User::factory()->create();
+    $stronger->assignRole(Role::query()->create(['name' => 'Stronger', 'guard_name' => 'web', 'brand_id' => $operator->getKey()])->givePermissionTo('platform.manage-api-tokens'));
+    $direct = User::factory()->create(['email' => 'direct@example.test']);
+    $direct->givePermissionTo('platform.manage-api-tokens');
+    $equal = User::factory()->create();
+    $equal->assignRole(Role::query()->create(['name' => 'Equal', 'guard_name' => 'web', 'brand_id' => $operator->getKey()])->givePermissionTo('identity.view-users'));
+    $plain = User::factory()->create();
+    foreach ([$stronger, $equal, $plain, $direct] as $account) {
+        BrandMembership::factory()->create(['user_id' => $account->getKey(), 'brand_id' => Brand::factory()->for($operator)->create()->getKey()]);
+    }
+    $registrar->setPermissionsTeamId(null);
+
+    identityConsoleSignIn($operator, $manager);
+    $dispatcher = app(ActionDispatcher::class);
+    $data = fn (): AdminUpdateUserData => AdminUpdateUserData::from(['name' => 'X', 'email' => 'new@example.test', 'locale' => null, 'timezone' => null]);
+
+    foreach ([$stronger, $direct] as $account) {
+        expect($dispatcher->can(UpdateUserAccount::class, $account, $data()))->toBeFalse()
+            ->and($dispatcher->can(LockUserAccount::class, $account, 'x'))->toBeFalse()
+            ->and($dispatcher->can(UnlockUserAccount::class, $account))->toBeFalse();
+    }
+
+    foreach ([$equal, $plain] as $account) {
+        expect($dispatcher->can(UpdateUserAccount::class, $account, $data()))->toBeTrue()
+            ->and($dispatcher->can(LockUserAccount::class, $account, 'x'))->toBeTrue()
+            ->and($dispatcher->can(UnlockUserAccount::class, $account))->toBeTrue();
+    }
+
+    $before = $stronger->email;
+    expect(fn () => $dispatcher->dispatch(UpdateUserAccount::class, $stronger, $data()))->toThrow(AuthorizationDenied::class);
+    expect($stronger->fresh()->email)->toBe($before);
 });

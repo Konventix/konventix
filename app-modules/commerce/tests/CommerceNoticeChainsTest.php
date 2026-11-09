@@ -427,9 +427,9 @@ it('leaves no loop over role holders anywhere in Commerce (ADR-0095)', function 
             $offenders[] = $relative.' resolves role holders';
         }
 
-        // The template is registered by the provider and named by
+        // The template is registered by `Mail/CommerceMessageTemplates` and named by
         // `OperationsNotices`; nobody sends it by hand.
-        if (! in_array($relative, ['Providers/CommerceServiceProvider.php', 'Notices/OperationsNotices.php'], true) && str_contains($code, "'commerce.operations-notice'")) {
+        if (! in_array($relative, ['Mail/CommerceMessageTemplates.php', 'Notices/OperationsNotices.php'], true) && str_contains($code, "'commerce.operations-notice'")) {
             $offenders[] = $relative.' names commerce.operations-notice';
         }
     }

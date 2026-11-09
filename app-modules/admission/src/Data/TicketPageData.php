@@ -60,5 +60,7 @@ final class TicketPageData extends Data
         public readonly ?string $bannerSrcset = null,
         /** The holder's label settings (#655); null for a manager who is not the holder. */
         public readonly ?TicketBadgeData $badge = null,
+        /** What the visitor gets at the entrance, and the A6 download where allowed (#759). */
+        public readonly ?TicketHandoutData $handout = null,
     ) {}
 }

@@ -24,6 +24,7 @@ Route::middleware([NoStoreResponses::class, EnsureLabelStation::class])
         Route::get('ping', [LabelStationController::class, 'ping'])->name('ping');
         Route::get('jobs', [LabelStationController::class, 'jobs'])->name('jobs');
         Route::get('jobs/{job}/label.png', [LabelStationController::class, 'label'])->name('jobs.label');
+        Route::get('jobs/{job}/document', [LabelStationController::class, 'document'])->name('jobs.document');
         Route::post('jobs/{job}/ack', [LabelStationController::class, 'ack'])->name('jobs.ack');
         Route::post('status', [LabelStationController::class, 'status'])->name('status');
         Route::post('jobs/{job}/fail', [LabelStationController::class, 'fail'])->name('jobs.fail');

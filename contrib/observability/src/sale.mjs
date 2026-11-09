@@ -924,6 +924,54 @@ export default dashboard({
                 { w: 12 },
             ),
         ]),
+        row('Badges and labels', [
+            stat(
+                'Labels issued',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_badges_issued_total{${J}, medium="label"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Labels a station printed and acknowledged, or the console sent again, in the selected range (#759). The ledger line per label.',
+                },
+            ),
+            stat(
+                'A6 badges issued',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_badges_issued_total{${J}, medium="a6"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'A6 badges handed out by the entrance printer, the console, the batch print or a download in the selected range. The first download counts as issued.',
+                },
+            ),
+            stat(
+                'Reprints',
+                [
+                    prom(
+                        `sum(increase(konventix_admission_badges_issued_total{${J}, reprint="yes"}[$__range]))`,
+                    ),
+                ],
+                {
+                    description:
+                        'Badges issued again for a ticket that already had one of the same medium. A run of them at one event is the shape of lost or damaged badges.',
+                },
+            ),
+            timeseries(
+                'Badges issued per hour by medium and route',
+                [
+                    prom(
+                        `sum by (brand, medium, route) (increase(konventix_admission_badges_issued_total{${J}}[1h]))`,
+                        '{{brand}} {{medium}} {{route}}',
+                    ),
+                ],
+                { w: 12 },
+            ),
+        ]),
         row('Tickets and calendars', [
             stat(
                 'Tickets rendered',

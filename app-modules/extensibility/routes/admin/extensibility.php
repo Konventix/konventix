@@ -19,6 +19,7 @@ Route::prefix('settings/api-tokens')->name('admin.api-tokens.')->group(function 
     Route::post('/', [ApiTokenAdminController::class, 'store'])->name('store');
     Route::put('{token}/roles', [ApiTokenAdminController::class, 'roles'])->name('roles');
     Route::put('{token}/money-limit', [ApiTokenAdminController::class, 'moneyLimit'])->name('money-limit');
+    Route::post('{token}/money-movements/{movement}/resolve', [ApiTokenAdminController::class, 'resolveMovement'])->name('resolve-movement');
     Route::delete('{token}', [ApiTokenAdminController::class, 'revoke'])->name('revoke');
 });
 

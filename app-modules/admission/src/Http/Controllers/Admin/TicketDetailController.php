@@ -6,7 +6,7 @@ namespace Konventix\Admission\Http\Controllers\Admin;
 
 use Inertia\Inertia;
 use Inertia\Response;
-use Konventix\Admission\Actions\IssueBadge;
+use Konventix\Admission\Actions\RequestLabelReprint;
 use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Queries\AttendeeTicketQuery;
@@ -22,7 +22,7 @@ use Konventix\Platform\Operators\SelectionClass;
  * full check-in history, the registration as Admission knows it, the badge
  * link and the same check-in / check-out actions as the list. The ticket is
  * read through `AttendeeTicketQuery` (403 without `check-in-attendees`, then
- * 404 outside the console scope); the badge link shows when `IssueBadge`
+ * 404 outside the console scope); the badge link shows when `RequestLabelReprint`
  * would be allowed for this very ticket (R3).
  */
 #[ConsoleSelectionClass(SelectionClass::EventAddressed)]
@@ -34,7 +34,7 @@ final class TicketDetailController
     {
         $model = $this->resolveAdmission($dispatcher, AttendeeTicketQuery::class, $admission);
 
-        $canPrint = $dispatcher->can(IssueBadge::class, $model);
+        $canPrint = $dispatcher->can(RequestLabelReprint::class, $model);
         // The event's usable label stations for the reprint button (#655).
         $stations = $canPrint
             ? LabelStationOptionData::ofModels($dispatcher->query(ReprintStationsQuery::class, $model)->orderBy('label')->orderBy('id')->get())

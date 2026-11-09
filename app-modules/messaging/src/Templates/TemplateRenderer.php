@@ -58,10 +58,23 @@ final class TemplateRenderer
             : $override->body;
 
         return app(Locales::class)->within($locale, fn (): RenderedMessage => new RenderedMessage(
-            subject: Blade::render($subjectTemplate, $data),
-            body: $this->withAcknowledgeLink(Blade::render($bodyTemplate, $data), $data, $message->channel),
+            subject: $this->renderText($subjectTemplate, $data, $override?->subject !== null),
+            body: $this->withAcknowledgeLink($this->renderText($bodyTemplate, $data, $override?->body !== null), $data, $message->channel),
             locale: $locale,
         ));
+    }
+
+    /**
+     * An override goes through the interpreter when `messaging.templates.engine`
+     * says so (#745); the code's default templates are Blade either way.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function renderText(string $template, array $data, bool $isOverride): string
+    {
+        return $isOverride && TemplateInterpreter::enabled()
+            ? app(TemplateInterpreter::class)->render($template, $data)
+            : Blade::render($template, $data);
     }
 
     /**
@@ -135,8 +148,8 @@ final class TemplateRenderer
     public function renderString(string $subject, string $body, string $locale, array $payload): RenderedMessage
     {
         return app(Locales::class)->within($locale, fn (): RenderedMessage => new RenderedMessage(
-            subject: Blade::render($subject, $payload),
-            body: Blade::render($body, $payload),
+            subject: $this->renderText($subject, $payload, true),
+            body: $this->renderText($body, $payload, true),
             locale: $locale,
         ));
     }

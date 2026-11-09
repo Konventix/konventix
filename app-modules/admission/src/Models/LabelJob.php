@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Konventix\Admission\Database\Factories\LabelJobFactory;
+use Konventix\Admission\Enums\BadgeMedium;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
@@ -25,6 +26,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $event_id
  * @property string|null $admission_id
  * @property LabelJobKind $kind
+ * @property BadgeMedium $medium
  * @property LabelJobStatus $status
  * @property array<string, mixed>|null $test_fields
  * @property string|null $failure_reason
@@ -53,11 +55,15 @@ class LabelJob extends Model
 
     protected $table = 'admission_label_jobs';
 
+    /** @var array<string, mixed> */
+    protected $attributes = ['medium' => 'label'];
+
     protected $fillable = [
         'label_station_id',
         'event_id',
         'admission_id',
         'kind',
+        'medium',
         'status',
         'test_fields',
         'failure_reason',
@@ -81,6 +87,7 @@ class LabelJob extends Model
     {
         return [
             'kind' => LabelJobKind::class,
+            'medium' => BadgeMedium::class,
             'status' => LabelJobStatus::class,
             'test_fields' => 'array',
             'fetched_at' => 'datetime',

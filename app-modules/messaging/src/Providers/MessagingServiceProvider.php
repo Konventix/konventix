@@ -26,6 +26,7 @@ use Konventix\Messaging\Channels\PushChannel;
 use Konventix\Messaging\Channels\WebPushSender;
 use Konventix\Messaging\Console\AdvanceNoticesCommand;
 use Konventix\Messaging\Console\CollectBouncesCommand;
+use Konventix\Messaging\Console\CompareTemplateEnginesCommand;
 use Konventix\Messaging\Console\FlushHeldMessagesCommand;
 use Konventix\Messaging\Console\GenerateVapidKeysCommand;
 use Konventix\Messaging\Console\IngestBounceCommand;
@@ -652,6 +653,7 @@ class MessagingServiceProvider extends ModuleServiceProvider
     {
         if ($this->app->runningInConsole()) {
             $this->commands([
+                CompareTemplateEnginesCommand::class,
                 FlushHeldMessagesCommand::class,
                 GenerateVapidKeysCommand::class,
                 IngestBounceCommand::class,

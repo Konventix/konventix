@@ -17,9 +17,11 @@ use Konventix\Commerce\Models\Order;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Settlement\Unzer\SdkUnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerApi;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaymentSnapshot;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaypageSnapshot;
+use Konventix\Commerce\Settlement\Unzer\UnzerServerFailure;
 use Konventix\Commerce\Settlement\Unzer\UnzerSettlementAdapter;
 use UnzerSDK\Exceptions\UnzerApiException;
 
@@ -106,8 +108,15 @@ final class UnzerAdapterTestFakeApi implements UnzerApi
     /** The refusal is a curl error or an empty answer: no Unzer error code (#744). */
     public bool $transportFailure = false;
 
+    /** Unzer failed on its side with an error body: the SDK hid the HTTP status, `SdkUnzerApi` reports it (#749). */
+    public bool $serverFailure = false;
+
     public function refundPayment(string $paymentId, float $amount, string $privateKey): string
     {
+        if ($this->serverFailure) {
+            throw new UnzerServerFailure(503, new UnzerApiException('Unavailable', '', 'API.000.000.999'));
+        }
+
         if ($this->refuseRefund) {
             // What Unzer's answer carries: its error code. A transport failure has none (#744).
             throw $this->transportFailure
@@ -321,6 +330,46 @@ it('does not call a lost Unzer answer a refusal (#744)', function (): void {
     expect(fn () => app(UnzerSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
         ->toThrow(RefundOutcomeUnclearException::class);
 });
+
+/**
+ * #749: a server failure Unzer answers with an error body is not a refusal either.
+ */
+it('does not call an Unzer server failure a refusal (#749)', function (): void {
+    [$account, $order, $fake] = unzerAdapterTestSetup();
+
+    Payment::factory()->succeeded()->create([
+        'order_id' => $order->id,
+        'provider' => SettlementAccount::PROVIDER_UNZER,
+        'settlement_account_id' => $account->id,
+        'external_id' => 'ppg_fake_1',
+        'provider_transaction_id' => 's-pay-9',
+        'amount' => '119.00',
+        'currency' => 'EUR',
+    ]);
+
+    $fake->serverFailure = true;
+
+    expect(fn () => app(UnzerSettlementAdapter::class)->refund($account->id, $order, '119.00', 'EUR'))
+        ->toThrow(RefundOutcomeUnclearException::class);
+});
+
+/** The mapping from what the SDK raised and the status the adapter saw (#749); off by default, and 4xx is always a refusal. */
+it('maps an Unzer failure by its HTTP status only when the switch is on', function (?int $status, bool $on, bool $unclear): void {
+    $sdk = new UnzerApiException('Boom', '', 'API.340.100.007');
+
+    $mapped = SdkUnzerApi::classifyRefundFailure($sdk, $status, $on);
+
+    expect($mapped instanceof UnzerServerFailure)->toBe($unclear)
+        ->and($unclear ? $mapped->getPrevious() : $mapped)->toBe($sdk);
+})->with([
+    'off, 503' => [503, false, false],
+    'on, 503' => [503, true, true],
+    'on, 500' => [500, true, true],
+    'on, 408' => [408, true, true],
+    'on, 409 stays a refusal' => [409, true, false],
+    'on, 400 stays a refusal' => [400, true, false],
+    'on, status unknown' => [null, true, false],
+]);
 
 /**
  * The reversal half of the same account-level fetch-back (ADR-0057

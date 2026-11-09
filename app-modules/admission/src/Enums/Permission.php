@@ -26,6 +26,11 @@ enum Permission: string
     case ManageCheckpoints = 'admission.manage-checkpoints';
     case ViewCheckInLog = 'admission.view-check-in-log';
     case PrintBadge = 'admission.print-badge';
+    // Per-event and per-ticket-type overrides of the badge rules (#759,
+    // D-BDG-18). The brand's own rules are the operator's
+    // (`platform.manage-brands`). Held by the Einlass desk like
+    // `manage-checkpoints`.
+    case ManageBadgeRules = 'admission.manage-badge-rules';
     // The console desk (attendee-list design §5, D-ATT-06, #329): the
     // attendee list plus checking a ticket in or out by hand. Separate
     // because the door never sees a name (ADR-0033) and this does. Operator

@@ -228,11 +228,20 @@ final class MergeUserAccounts implements AuthorizesRows, AuthorizingAction
         }
     }
 
-    /** System actors and requests outside a resolved console reach every account. */
+    /**
+     * System actors and requests outside a resolved console reach every
+     * account. #747: an API token is neither, so it reaches only what a
+     * resolved scope reaches (a merge is not on the API today; this keeps it
+     * closed if it ever is).
+     */
     private function closedAccountReachable(User $other): bool
     {
         $actor = app(ActorContext::class)->current();
         $scope = app(ConsoleScope::class);
+
+        if ($actor !== null && $actor->type === ActorType::ApiToken) {
+            return $scope->isResolved() && $this->accountInScope($other, $scope);
+        }
 
         if ($actor === null || $actor->type !== ActorType::User || ! $scope->isResolved()) {
             return true;

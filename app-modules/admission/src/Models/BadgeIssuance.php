@@ -13,13 +13,13 @@ use Konventix\Admission\Database\Factories\BadgeIssuanceFactory;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
- * A record that a badge was printed. Exists so `reprint` is a fact rather
+ * A record that a badge was issued (a label or an A6, by which route). Exists so `reprint` is a fact rather
  * than a guess — SPEC.md's "Owns" makes Admission responsible for "when it is
  * issued, and when it is reprinted", which is only answerable if the first
  * print left a trace.
  *
  * The PDF itself is not stored: a badge is reproducible on demand from the
- * admission and its template, so keeping attendee-bearing documents on disk
+ * admission and the A6 PDF, so keeping attendee-bearing documents on disk
  * would add GDPR surface without adding capability. That is the opposite
  * choice from Commerce's invoices, which GoBD requires archived unaltered
  * (ADR-0031) — different obligations, different answer.
@@ -27,7 +27,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $id
  * @property string $brand_id
  * @property string $admission_id
- * @property string|null $badge_template_id
+ * @property string|null $document_media_id
+ * @property string $medium
+ * @property string|null $route
  * @property string|null $issued_by_user_id
  * @property bool $reprint
  * @property Carbon $issued_at
@@ -43,7 +45,9 @@ class BadgeIssuance extends Model
 
     protected $fillable = [
         'admission_id',
-        'badge_template_id',
+        'document_media_id',
+        'medium',
+        'route',
         'issued_by_user_id',
         'reprint',
         'issued_at',

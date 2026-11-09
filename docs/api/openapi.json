@@ -45902,6 +45902,35 @@
                     "owedDoorChecks"
                 ]
             },
+            "BadgeIssuanceRowData": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "medium": {
+                        "type": "string"
+                    },
+                    "route": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reprint": {
+                        "type": "boolean"
+                    },
+                    "issuedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "medium",
+                    "reprint",
+                    "issuedAt"
+                ]
+            },
             "BatchItemResult": {
                 "type": "object",
                 "required": [
@@ -56606,6 +56635,9 @@
                             "null"
                         ]
                     },
+                    "canPrintBadge": {
+                        "type": "boolean"
+                    },
                     "canCheckIn": {
                         "type": "boolean"
                     },
@@ -56622,6 +56654,18 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AdmissionLockData"
+                        }
+                    },
+                    "labelAllowed": {
+                        "type": "boolean"
+                    },
+                    "a6Allowed": {
+                        "type": "boolean"
+                    },
+                    "issuances": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BadgeIssuanceRowData"
                         }
                     },
                     "labelStations": {
@@ -56641,6 +56685,7 @@
                     "ticketType",
                     "doorChecks",
                     "history",
+                    "canPrintBadge",
                     "canCheckIn",
                     "canCheckOut",
                     "owedDoorChecks"

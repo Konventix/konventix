@@ -47,4 +47,17 @@ return [
 
     'token_pepper_from_app_key' => ! env('ADMISSION_TOKEN_PEPPER'),
 
+    /*
+    | What a brand without saved badge rules does (#759, D-BDG-17).
+    |
+    | `today`: as before the rules existed, every holder gets a label at the
+    | first check-in and the ticket page shows its label section. `off`: the
+    | operator's decision D-BDG-17, no label until the brand's rules are saved.
+    | A6 badges are new and never happen without rules, in either mode.
+    */
+
+    'badges' => [
+        'without_rules' => env('ADMISSION_BADGES_WITHOUT_RULES', 'today') === 'off' ? 'off' : 'today',
+    ],
+
 ];

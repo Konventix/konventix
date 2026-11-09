@@ -7,14 +7,18 @@ namespace Konventix\Admission\Support;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Konventix\Admission\Data\AttendeeRowData;
+use Konventix\Admission\Data\BadgeIssuanceRowData;
 use Konventix\Admission\Data\CheckInHistoryRowData;
 use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Data\TicketDetailData;
 use Konventix\Admission\Data\TicketDoorCheckData;
+use Konventix\Admission\Documents\A6BadgeSource;
 use Konventix\Admission\Enums\CheckInRejectionReason;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\CheckpointKind;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
@@ -117,11 +121,30 @@ final class BuildTicketDetail
             registrationStatus: $summary?->status,
             doorChecks: $this->doorChecks($admission, $rows),
             history: array_values($rows->map(fn (CheckIn $row): CheckInHistoryRowData => $this->historyRow($row, $checkpoints, $devices, $people))->all()),
-            badgeUrl: $canPrintBadge ? route('admin.admissions.badge', ['admission' => $admission->id], absolute: false) : null,
+            badgeUrl: $canPrintBadge && app(A6BadgeSource::class)->mediaIdFor($admission) !== null
+                ? route('admin.admissions.a6', ['admission' => $admission->id], absolute: false)
+                : null,
+            canPrintBadge: $canPrintBadge,
+            labelAllowed: app(BadgePolicy::class)->labelFor($admission),
+            a6Allowed: app(BadgePolicy::class)->a6For($admission)['enabled'],
             canCheckIn: $actions['canCheckIn'],
             canCheckOut: $actions['canCheckOut'],
             owedDoorChecks: $actions['owedDoorChecks'],
             locks: AdmissionLocks::dataFor($brandId, [$admission->id])[$admission->id] ?? [],
+            issuances: array_values(BadgeIssuance::withoutBrandScope()
+                ->where('brand_id', $brandId)
+                ->where('admission_id', $admission->id)
+                ->orderBy('issued_at')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (BadgeIssuance $issuance): BadgeIssuanceRowData => new BadgeIssuanceRowData(
+                    $issuance->id,
+                    $issuance->medium,
+                    $issuance->route,
+                    $issuance->reprint,
+                    $issuance->issued_at->toIso8601String(),
+                ))
+                ->all()),
             labelStations: $labelStations,
         );
     }

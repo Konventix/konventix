@@ -121,6 +121,11 @@ Route::middleware(['auth'])->group(function (): void {
         ->name('admission.tickets.badge-label');
     Route::put('/my/tickets/{admission}/badge', [BadgeSettingsController::class, 'update'])
         ->name('admission.tickets.badge.update');
+
+    // The A6 badge for the holder and the buyer (#759, D-BDG-15); 404 unless
+    // the ticket's rules give the route `download`.
+    Route::get('/my/tickets/{admission}/badge.pdf', [BadgeSettingsController::class, 'download'])
+        ->name('admission.tickets.badge-pdf');
 });
 
 /*

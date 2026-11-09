@@ -12,6 +12,7 @@ use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\LabelReprintRequested;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
@@ -83,6 +84,7 @@ final class RequestLabelReprint implements AuthorizesRows, AuthorizingAction
             brandId: $admission->brand_id,
             actorUserId: $requestedByUserId,
             label: $station->label,
+            againstRule: ! app(BadgePolicy::class)->labelFor($admission),
         ));
 
         return $job;

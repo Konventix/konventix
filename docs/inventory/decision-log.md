@@ -1002,6 +1002,31 @@ Source: GitLab #760. Minecraft servers are not managed by Konventix or Spawnpoin
 | D-GOP-25 | When | **All of it before SX31,** in 0.43.0, before the freeze on 2026-11-18. | #760 |
 | D-GOP-26 | Client version | **Per game, with an override per server; "latest" is the default and an explicit choice.** Players see a version only when a specific one is set; the console shows it beside the version the server reports and flags a mismatch for Minecraft. | #760 |
 
+## Round 33 — badges and labels by rule, an uploaded A6 (2026-11-08, operator; 2026-11-09)
+
+Source: GitLab #759, ADR-0105. Amends ADR-0098; D-BDG-14 changes D-BDG-10, D-BDG-15 changes D-BDG-01, D-BDG-20 changes D-BDG-03, D-BDG-21 changes ADR-0098 point 3, D-BDG-27 replaces D-ADM-05. (The issue planned this as Round 32 and ADR-0102; both numbers went to the game server work.)
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-BDG-14 | The A6 | **An uploaded two-page PDF, the same for everybody, no personal data.** One per brand, an event may upload its own. Konventix designs nothing but keeps and hands out the file. | #759 |
+| D-BDG-15 | Routes for the A6 | **Download, printer at the entrance, batch print in the console;** chosen per brand, event and ticket type. Holders and buyers can download. The label still comes from the label printer. Print-at-home is allowed for the A6. | #759 |
+| D-BDG-16 | Who gets what | **Label yes/no and A6 no/yes with routes,** per brand, overridable per event and per ticket type. Crew is its own group on the brand and the event. Empty inherits. | #759 |
+| D-BDG-17 | Without settings | **Everything off until the operator has set the brand.** Built as a switch, see D-BDG-31. | #759 |
+| D-BDG-18 | Who sets | **Brand rules: the operator only** (`platform.manage-brands`, like LPPS). **Event and ticket type: brand users with `admission.manage-badge-rules`.** | #759 |
+| D-BDG-19 | When a change applies | **The current rule, at printing, showing and downloading,** also for tickets already sold and jobs already waiting. | #759 |
+| D-BDG-20 | Label fields | **Per brand, overridable per event; each field always, visitor's choice (default on or off) or never:** username, name, seat, ticket type, social handles, profile QR. | #759 |
+| D-BDG-21 | The profile QR | **A field of its own;** it still needs a username. | #759 |
+| D-BDG-22 | Crew | **Shows the role always** (D-BDG-09 stays), even when the ticket type field says never. | #759 |
+| D-BDG-23 | Fixed fields | **Only the ticket page shows them:** "always" is shown locked, "never" is not shown. No notice before purchase. | #759 |
+| D-BDG-24 | The door | **The entrance PWA shows what is handed out after the scan,** without personal data (ADR-0033 stays). | #759 |
+| D-BDG-25 | Ledger | **Medium and route** (label, A6 at the entrance, from the console single or batch, downloaded). The first download counts as issued. A reprint is judged per medium. | #759 |
+| D-BDG-26 | Staff | **May always print from the console,** label and A6, also against the rules, with a notice and an audit entry. | #759 |
+| D-BDG-27 | The old console badge | **Goes** (D-ADM-05: template, renderer, entrance token as QR). The uploaded A6 replaces it; #23 is superseded. | #759 |
+| D-BDG-28 | A6 at the entrance | **Generic:** a job has a medium, a station says what it prints. The hardware is open (label-station#9). | #759 |
+| D-BDG-29 | Dependency | **`setasign/fpdi` (MIT)** for the TESTSYSTEM mark (#72) and the batch. | #759 |
+| D-BDG-30 | When | **Before SX31, together,** in 0.43.x. | #759 |
+| D-BDG-31 | Without settings, for now (operator, 2026-11-09) | **As today** (a label for every holder, the ticket page section as before), behind the switch `admission.badges.without_rules` (env `ADMISSION_BADGES_WITHOUT_RULES`: `today`, the default, or `off`, which is D-BDG-17). The operator flips it right after the production deployment. The A6 is off without rules in both modes. | #759 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

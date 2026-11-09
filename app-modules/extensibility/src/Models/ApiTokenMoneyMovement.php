@@ -6,6 +6,7 @@ namespace Konventix\Extensibility\Models;
 
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 /**
  * One line of the money ledger of an API token (#743). Written only by
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $amount_cents
  * @property string $currency
  * @property string $status
+ * @property Carbon|null $created_at
  */
 class ApiTokenMoneyMovement extends Model
 {

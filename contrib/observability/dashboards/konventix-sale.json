@@ -4603,11 +4603,243 @@
     {
       "id": 90,
       "type": "row",
-      "title": "Tickets and calendars",
+      "title": "Badges and labels",
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 238,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Labels issued",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 239
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_admission_badges_issued_total{job=\"$release\", namespace=\"$namespace\", medium=\"label\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Labels a station printed and acknowledged, or the console sent again, in the selected range (#759). The ledger line per label.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 91
+    },
+    {
+      "type": "stat",
+      "title": "A6 badges issued",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 239
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_admission_badges_issued_total{job=\"$release\", namespace=\"$namespace\", medium=\"a6\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "A6 badges handed out by the entrance printer, the console, the batch print or a download in the selected range. The first download counts as issued.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 92
+    },
+    {
+      "type": "stat",
+      "title": "Reprints",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 239
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_admission_badges_issued_total{job=\"$release\", namespace=\"$namespace\", reprint=\"yes\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Badges issued again for a ticket that already had one of the same medium. A run of them at one event is the shape of lost or damaged badges.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 93
+    },
+    {
+      "type": "timeseries",
+      "title": "Badges issued per hour by medium and route",
+      "gridPos": {
+        "w": 12,
+        "h": 8,
+        "x": 12,
+        "y": 239
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (brand, medium, route) (increase(konventix_admission_badges_issued_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{brand}} {{medium}} {{route}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 94
+    },
+    {
+      "id": 95,
+      "type": "row",
+      "title": "Tickets and calendars",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 247,
         "w": 24,
         "h": 1
       },
@@ -4620,7 +4852,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 239
+        "y": 248
       },
       "targets": [
         {
@@ -4666,7 +4898,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 91
+      "id": 96
     },
     {
       "type": "stat",
@@ -4675,7 +4907,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 239
+        "y": 248
       },
       "targets": [
         {
@@ -4720,7 +4952,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 92
+      "id": 97
     },
     {
       "type": "stat",
@@ -4729,7 +4961,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 239
+        "y": 248
       },
       "targets": [
         {
@@ -4775,7 +5007,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 93
+      "id": 98
     },
     {
       "type": "timeseries",
@@ -4784,7 +5016,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 239
+        "y": 248
       },
       "targets": [
         {
@@ -4839,7 +5071,7 @@
           "sort": "desc"
         }
       },
-      "id": 94
+      "id": 99
     },
     {
       "type": "timeseries",
@@ -4848,7 +5080,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 247
+        "y": 256
       },
       "targets": [
         {
@@ -4893,7 +5125,7 @@
           "sort": "desc"
         }
       },
-      "id": 95
+      "id": 100
     }
   ]
 }

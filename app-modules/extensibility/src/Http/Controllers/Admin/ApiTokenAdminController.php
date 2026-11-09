@@ -8,8 +8,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 use Konventix\Extensibility\Actions\ChangeApiTokenRoles;
 use Konventix\Extensibility\Actions\IssueApiToken;
+use Konventix\Extensibility\Actions\ResolveApiTokenMoneyMovement;
 use Konventix\Extensibility\Actions\RevokeApiToken;
 use Konventix\Extensibility\Actions\SetApiTokenMoneyLimit;
 use Konventix\Extensibility\Data\ApiTokenRoleOptionData;
@@ -88,6 +90,27 @@ final class ApiTokenAdminController
         ])['moneyLimit'];
 
         $dispatcher->dispatch(SetApiTokenMoneyLimit::class, $token, Cents::parse($amount));
+
+        return back();
+    }
+
+    /**
+     * #749: a person settles an unclear movement after looking at the provider's dashboard.
+     * An unknown or already settled movement is a 404; the Action refuses a token as actor.
+     */
+    public function resolveMovement(Request $request, ApiToken $token, string $movement, ConsoleScope $scope, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $this->ownedBy($token, $scope);
+
+        $outcome = (string) $request->validate([
+            'outcome' => ['required', 'string', 'in:'.ResolveApiTokenMoneyMovement::PAID.','.ResolveApiTokenMoneyMovement::NOT_PAID],
+        ])['outcome'];
+
+        try {
+            $dispatcher->dispatch(ResolveApiTokenMoneyMovement::class, $token, $movement, $outcome);
+        } catch (InvalidArgumentException) {
+            abort(404);
+        }
 
         return back();
     }

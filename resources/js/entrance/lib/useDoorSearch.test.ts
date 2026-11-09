@@ -48,6 +48,8 @@ function setup() {
         days: ref(DAYS),
         reentryPolicy: ref<'once_per_day'>('once_per_day'),
         checkedIn: ref(new Set<string>()),
+        crewAdmissions: ref(new Set<string>()),
+        badgeHandouts: ref(null),
         onReset: (fn: () => void) => resets.push(fn),
     } as unknown as DoorSession;
     const pipeline = {
@@ -229,5 +231,30 @@ describe('useDoorSearch', () => {
         const { search } = setup();
 
         expect(search.operatorTag.value).toEqual({ operator_user_id: 'u1' });
+    });
+});
+
+describe('useDoorSearch handout (#759)', () => {
+    it('shows what to hand over for the ticket type the server named, and nothing without a table', async () => {
+        const { search, pipeline, session } = setup();
+        const at = new Date('2026-08-12T10:00:00');
+        const handout = () =>
+            (pipeline.verdict.value as unknown as { handout: string | null })
+                .handout;
+
+        await search.onSearchVerdict(served(), at);
+        expect(handout()).toBeNull();
+
+        session.badgeHandouts.value = {
+            types: [
+                { id: 't1', name: 'Weekend', label: true, a6: 'printer' },
+                { id: 't2', name: 'Day pass', label: false, a6: 'none' },
+            ],
+            crew: { label: true, a6: 'none' },
+            default: { label: true, a6: 'none' },
+        };
+        await search.onSearchVerdict(served(), at);
+
+        expect(handout()).toBe('A6 from the printer + label');
     });
 });

@@ -54,7 +54,7 @@ final class GenerateInvoiceDocument implements ShouldQueue
             ->whereKey($this->invoiceId)
             ->first();
 
-        if ($invoice === null || $invoice->document_path !== null) {
+        if ($invoice === null || $invoice->document_path !== null || $invoice->document_released_at !== null) {
             return;
         }
 

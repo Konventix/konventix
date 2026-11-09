@@ -1083,6 +1083,68 @@ page or the attendee list.
 `api_version` (1). Fields are only added within a version; a change that breaks
 a client raises it.
 
+### Badges and labels by rule — the step after the deploy (0.43.x, #759, ADR-0105)
+
+Who gets a **label** and who gets an **A6 badge**, and which label fields appear,
+is decided by rules: per brand (the operator only, a card on the brand page), per
+event and per ticket type (brand users with `admission.manage-badge-rules`, the
+Einlass tab **Badges and labels**). The A6 is an uploaded two-page PDF.
+
+**What the deploy changes: nothing a person sees.** The migrations are additive
+(`admission_badge_rules`; `medium` and `route` on `badge_issuances`, whose
+`badge_template_id` becomes `document_media_id`; `medium` on `admission_label_jobs`
+with the one-live-first-job index now per medium; `prints` on
+`admission_label_stations`). The old console badge, its route and its seeded
+templates are removed; the `badge_templates` table stays, unread, until a later
+release. Old label station clients (up to 1.2.0) keep working: they never say they
+print A6, so they never get an A6 job, and `api_version` stays 1.
+
+**The switch.** `ADMISSION_BADGES_WITHOUT_RULES` (config
+`admission.badges.without_rules`) says what a brand with **no saved badge rules**
+does:
+
+- `today` (the default): every holder gets a label at the first check-in and the
+  ticket page shows its label section, exactly as before. The A6 is off.
+- `off` (D-BDG-17): no label and no A6 until the brand's rules are saved. The brand
+  card, the Einlass tab and the Label stations tab say so; the Label stations tab
+  warns when the rules give no ticket of an event a label.
+
+The brand's rules count as saved once the operator presses **Save** on the card
+(it is pre-filled with the old defaults: username, seat, ticket type and QR as a
+choice, on; name and handles as a choice, off). **Order for production:** deploy
+with `today`, save the brand's rules on the card (and upload the A6 PDF if the A6 is
+wanted), check the ticket page and a test check-in, and only then set
+`ADMISSION_BADGES_WITHOUT_RULES=off` in the fleet values if the operator wants
+D-BDG-17. Setting `off` before saving the rules stops printing at the door.
+
+**After the deploy, once:** `permissions:sync` (the new capability
+`admission.manage-badge-rules` reaches the Entrance Desk role). No backfill.
+
+**The A6 PDF.** Upload on the brand card, or per event. Two pages, A6 (105 x 148 mm),
+upright or landscape, both turned the same way. The free FPDI parser cannot read a
+PDF with compressed cross-reference streams: the upload then says "save it again as
+PDF 1.4". Off production (`APP_ENV` other than production) every copy carries a red
+TESTSYSTEM mark; the file is never stored with personal data and copies are made per
+request. `setasign/fpdi` is a direct requirement (`^2.6`, locked 2.6.9).
+
+**A6 at the entrance** needs a station whose client reports `prints` with `a6`
+through `POST /api/label-station/status`. There is no such client yet
+(konventix/label-station#9); until there is, use the routes download and batch.
+
+**The door display.** The entrance feed carries `badge_handouts` (null until the
+brand has a rule). Cached bundles ignore the key; the new bundle keeps what it has
+when the feed lacks it. See the precache check in CI (`contrib/check-entrance-precache.mjs`).
+
+**Metrics.** `admission_badges_issued_total{brand,medium,route,reprint}`, on the sale
+dashboard's "Badges and labels" row. There is no alert for "the rules print
+nothing": it is a state the operator chose, and the console says so.
+
+**Audit entries.** `admission.badge-rules-saved`, `admission.badge-pdf-set`,
+`admission.badge-pdf-removed`, `admission.a6-batch-printed`,
+`admission.a6-printed-against-rule`, and `against_rule` on
+`admission.label-station.reprint-requested` (the console printed what the rules
+would not have given).
+
 ### Linking existing orders to their event — the post-deploy step for 0.23.3
 
 The 0.23.3 migration adds `orders.event_id` and its index only; it moves no

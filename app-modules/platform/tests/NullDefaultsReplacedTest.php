@@ -17,7 +17,9 @@ use Konventix\Platform\Pricing\PaymentMethodCatalogue;
 use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Sales\EventCapacity;
+use Konventix\Platform\Sales\EventTicketTypes;
 use Konventix\Platform\Sales\NoEventCapacity;
+use Konventix\Platform\Sales\NoEventTicketTypes;
 use Konventix\Platform\Seating\NoRowSeating;
 use Konventix\Platform\Seating\NoSeatUnitLedger;
 use Konventix\Platform\Seating\RowSeating;
@@ -46,6 +48,7 @@ it('resolves the real implementation of every contract Platform binds a null def
     'seat unit ledger (Registration)' => [SeatUnitLedger::class, NoSeatUnitLedger::class],
     'row seating (Resources)' => [RowSeating::class, NoRowSeating::class],
     'event capacity (Registration)' => [EventCapacity::class, NoEventCapacity::class],
+    'event ticket types (Registration)' => [EventTicketTypes::class, NoEventTicketTypes::class],
     'sponsor display (Sponsoring)' => [SponsorDisplay::class, NoSponsorDisplay::class],
     'event timeline (Event)' => [EventTimeline::class, NoEventTimeline::class],
 ]);

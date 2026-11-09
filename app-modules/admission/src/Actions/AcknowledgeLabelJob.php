@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Konventix\Admission\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Documents\A6BadgeSource;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Models\Admission;
@@ -50,6 +53,7 @@ final class AcknowledgeLabelJob implements AuthorizesRows, AuthorizingAction
                 LabelJob::withoutBrandScope()
                     ->where('admission_id', $locked->admission_id)
                     ->where('kind', LabelJobKind::First)
+                    ->where('medium', $locked->medium)
                     ->whereKeyNot($locked->id)
                     ->where('status', LabelJobStatus::Pending)
                     ->update(['status' => LabelJobStatus::Expired, 'expired_at' => now()]);
@@ -71,7 +75,15 @@ final class AcknowledgeLabelJob implements AuthorizesRows, AuthorizingAction
                 ->first();
 
             if ($admission !== null) {
-                $this->ledger->handle($admission, null, $locked->requested_by_user_id);
+                // A reprint is the console's doing, a first label the entrance's.
+                // An A6 job is the entrance printer's.
+                $this->ledger->handle(
+                    $admission,
+                    $locked->medium,
+                    $locked->kind === LabelJobKind::Reprint ? BadgeRoute::Console : BadgeRoute::Entrance,
+                    $locked->medium === BadgeMedium::A6 ? app(A6BadgeSource::class)->mediaIdFor($admission) : null,
+                    $locked->requested_by_user_id,
+                );
             }
         });
     }

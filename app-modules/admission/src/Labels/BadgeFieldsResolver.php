@@ -39,6 +39,7 @@ final class BadgeFieldsResolver
         private readonly BrandUrl $brandUrl,
         private readonly LocaleResolver $localeResolver,
         private readonly Locales $locales,
+        private readonly BadgePolicy $policy,
     ) {}
 
     /**
@@ -49,11 +50,42 @@ final class BadgeFieldsResolver
     {
         $setting = BadgeSetting::withoutBrandScope()->where('admission_id', $admission->id)->first();
 
-        $selection = $setting !== null && $setting->holder_user_id === $admission->holder_user_id
-            ? BadgeFieldSelection::fromArray($setting->fields)
-            : BadgeFieldSelection::defaults();
+        $config = $this->policy->fieldConfig($admission->brand_id, $admission->event_id);
+
+        return $this->constrain(
+            $admission,
+            $setting !== null && $setting->holder_user_id === $admission->holder_user_id
+                ? BadgeFieldSelection::fromArray($setting->fields)
+                : $config->initial(),
+        );
+    }
+
+    /**
+     * A choice clamped to the organiser's rules (#759, D-BDG-20): "always" is
+     * on, "never" is off, "choice" is the holder's. A crew admission always
+     * shows its role, whatever the ticket type field says (D-BDG-22).
+     */
+    public function constrain(Admission $admission, BadgeFieldSelection $chosen): BadgeFieldSelection
+    {
+        $selection = $this->policy->fieldConfig($admission->brand_id, $admission->event_id)->constrain($chosen);
 
         return $this->isCrew($admission) ? $selection->withTicketTypeForced() : $selection;
+    }
+
+    /**
+     * How each field is offered to the holder (always, choice, never); the
+     * QR is listed only when it is a field of its own.
+     *
+     * @return array{modes: array<string, string>, qrOwn: bool}
+     */
+    public function modesFor(Admission $admission): array
+    {
+        $config = $this->policy->fieldConfig($admission->brand_id, $admission->event_id);
+
+        return [
+            'modes' => array_map(static fn (array $field): string => $field['mode'], $config->fields),
+            'qrOwn' => $config->qrOwn,
+        ];
     }
 
     public function isCrew(Admission $admission): bool
@@ -82,7 +114,7 @@ final class BadgeFieldsResolver
 
     public function resolve(Admission $admission, ?BadgeFieldSelection $selection = null): BadgeFields
     {
-        $selection ??= $this->selectionFor($admission);
+        $selection = $selection === null ? $this->selectionFor($admission) : $this->constrain($admission, $selection);
         $person = $admission->holder_user_id === null ? null : Person::query()->find($admission->holder_user_id);
 
         // An erased holder (GDPR) has nothing personal to print: no name, no
@@ -104,10 +136,11 @@ final class BadgeFieldsResolver
                 seatLine: $seat === null ? null : (str_contains($seat, ',') || str_contains($seat, '–') ? $seat : (string) __('Seat :seat', ['seat' => $seat])),
                 ticketType: $selection->ticketType ? $this->ticketTypeOf($admission) : null,
                 socialHandles: $selection->socialHandles ? $this->handlesOf($person) : [],
-                // The QR points at the profile, so it follows the Username
-                // switch: Username off, no QR (the operator may decide
-                // otherwise later; D-BDG-03).
-                qrUrl: $selection->username ? $this->qrUrlFor($admission->brand_id, $username) : null,
+                // The QR points at the profile. Until the organiser makes it a
+                // field of its own it follows the Username switch (D-BDG-03);
+                // then it follows its own (D-BDG-21). Either way it needs a
+                // username.
+                qrUrl: $selection->qr ? $this->qrUrlFor($admission->brand_id, $username) : null,
             );
         });
     }

@@ -32,7 +32,6 @@ use Konventix\Admission\Exceptions\EventClosedException;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionClaimLink;
 use Konventix\Admission\Models\BadgeIssuance;
-use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\EntranceDevice;
@@ -51,7 +50,6 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Hub\HubCatalogue;
-use Konventix\Platform\Models\MediaUsage;
 use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\SubmitRegistrationData;
@@ -276,17 +274,11 @@ it('pairs the doors with the plan\'s stations, the tablets and the badges', func
     expect($checks(ShowcaseStage::Live))->toBe([ShowcaseEntrance::WRISTBAND_CHECK.':first_entry'])
         ->and($checks(ShowcaseStage::Presale))->toBe([ShowcaseEntrance::WRISTBAND_CHECK.':first_entry', ShowcaseEntrance::BAG_CHECK.':every_entry']);
 
-    // A fallback badge on every event and a crew badge where a crew works,
-    // their artwork recorded in the media library.
-    $templates = BadgeTemplate::query()->get();
-    $liveTemplates = $templates->where('event_id', $live->getKey())->keyBy('name');
-
-    expect($templates->whereNull('role')->pluck('event_id')->unique())->toHaveCount(7)
-        ->and($liveTemplates[ShowcaseEntrance::CREW_BADGE_TEMPLATE]->role)->toBe('crew')
-        ->and($liveTemplates[ShowcaseEntrance::BADGE_TEMPLATE]->layout->logoMediaId)->not->toBeNull()
-        ->and(MediaUsage::query()->where('module', 'admission')->where('entity_type', 'badge_template')->where('entity_id', $liveTemplates[ShowcaseEntrance::BADGE_TEMPLATE]->getKey())->count())->toBe(2)
-        // The signing key the brand's codes are signed with.
-        ->and(EntranceSigningKey::query()->whereNull('retired_at')->count())->toBe(1);
+    // The old console badge templates are gone (#759, D-BDG-27); the brand's
+    // signing key is what the doors verify against.
+    expect(
+        EntranceSigningKey::query()->whereNull('retired_at')->count(),
+    )->toBe(1);
 
     // The Turniertag's gym has no plan here: the run says so instead of failing.
     expect(showcaseSeedOutputForTest())->toContain("demo-turniertag-abgesagt door Eingang Turnhalle without a station, Floor's station Einlass missing.");
@@ -519,7 +511,6 @@ it('changes nothing on a second run', function () {
         EntranceSigningKey::query()->count(),
         Checkpoint::query()->count(),
         EntranceDevice::query()->count(),
-        BadgeTemplate::query()->count(),
         CheckIn::query()->count(),
         AdmissionClaimLink::query()->count(),
         EventHubLayout::query()->count(),

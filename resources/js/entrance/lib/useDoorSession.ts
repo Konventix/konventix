@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue';
 import { applyPresenceEntry } from './evaluate';
 import type { EventDay, LocalState, ReentryPolicy } from './evaluate';
 import { createGeneration } from './generation';
+import type { BadgeHandouts } from './handout';
 import {
     afterUnwiped,
     guardDevice,
@@ -95,6 +96,8 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
     const reentryPolicy = ref<ReentryPolicy>('unlimited');
     const revoked = ref<Set<string>>(new Set());
     const crewAdmissions = ref<Set<string>>(new Set());
+    /** What the guest gets after the scan, per ticket type (#759); null until the brand set badge rules. */
+    const badgeHandouts = ref<BadgeHandouts | null>(null);
     const checkedIn = ref<Set<string>>(new Set());
     /**
      * The document checks per admission, from the feed's `entry_conditions`
@@ -247,6 +250,8 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         crewAdmissions.value = new Set(
             (await getState<string[]>('crew_admissions')) ?? [],
         );
+        badgeHandouts.value =
+            (await getState<BadgeHandouts | null>('badge_handouts')) ?? null;
         cursor.value = (await getState<number>('cursor')) ?? 0;
         pollSeconds.value = (await getState<number>('poll_seconds')) ?? 30;
         staleAfterSeconds.value =
@@ -307,6 +312,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         days.value = [];
         reentryPolicy.value = 'unlimited';
         crewAdmissions.value = new Set();
+        badgeHandouts.value = null;
         revoked.value = new Set();
         checkedIn.value = new Set();
         conditionsByAdmission.value = new Map();
@@ -563,6 +569,11 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
                 crewAdmissions.value = new Set(delta.crew_admissions);
             }
 
+            // Absent from a server older than #759: the door keeps what it has.
+            if (delta.badge_handouts !== undefined) {
+                badgeHandouts.value = delta.badge_handouts;
+            }
+
             pollSeconds.value = delta.poll_seconds;
             staleAfterSeconds.value = delta.stale_after_seconds;
             lastSyncedAt.value = new Date();
@@ -578,6 +589,11 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
                 ...(delta.crew_admissions === undefined
                     ? []
                     : ([['crew_admissions', delta.crew_admissions]] as Array<
+                          [string, unknown]
+                      >)),
+                ...(delta.badge_handouts === undefined
+                    ? []
+                    : ([['badge_handouts', delta.badge_handouts]] as Array<
                           [string, unknown]
                       >)),
                 ['poll_seconds', delta.poll_seconds],
@@ -806,6 +822,7 @@ export function useDoorSession(env: Partial<DoorSessionEnv> = {}) {
         days,
         reentryPolicy,
         crewAdmissions,
+        badgeHandouts,
         revoked,
         checkedIn,
         conditionsByAdmission,

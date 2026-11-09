@@ -26,20 +26,41 @@ const fields = reactive({
     seat: props.badge.seat,
     ticket_type: props.badge.ticketType,
     social_handles: props.badge.socialHandles,
+    qr: props.badge.qr,
 });
 const saving = ref(false);
 
-const switches = [
+const allSwitches = [
     { key: 'username', label: () => trans('Username') },
     { key: 'name', label: () => trans('Name') },
     { key: 'seat', label: () => trans('Seat') },
     { key: 'ticket_type', label: () => trans('Ticket type') },
     { key: 'social_handles', label: () => trans('Social handles') },
+    { key: 'qr', label: () => trans('Profile QR code') },
 ] as const;
+
+type SwitchKey = (typeof allSwitches)[number]['key'];
+
+// The organiser decides per field (#759, D-BDG-20): "never" is not offered at
+// all, "always" is shown on and locked, "choice" is a switch. The QR is a
+// switch of its own only where the organiser made it a field (D-BDG-21).
+function modeOf(key: SwitchKey): string {
+    return props.badge.modes?.[key] ?? 'choice';
+}
+
+const switches = computed(() =>
+    allSwitches.filter(
+        (item) =>
+            (item.key !== 'qr' || props.badge.qrOwn) &&
+            modeOf(item.key) !== 'never',
+    ),
+);
 
 const previewUrl = computed(() => {
     const query = new URLSearchParams(
-        Object.entries(fields).map(([key, on]) => [key, on ? '1' : '0']),
+        Object.entries(fields)
+            .filter(([key]) => key !== 'qr' || props.badge.qrOwn)
+            .map(([key, on]) => [key, on ? '1' : '0']),
     );
 
     return `${badgeLabel(props.admissionId).url}?${query.toString()}`;
@@ -53,17 +74,29 @@ watch(
         fields.seat = badge.seat;
         fields.ticket_type = badge.ticketType;
         fields.social_handles = badge.socialHandles;
+        fields.qr = badge.qr;
     },
 );
 
-function disabled(key: (typeof switches)[number]['key']): boolean {
-    return key === 'ticket_type' && props.badge.ticketTypeLocked;
+function disabled(key: SwitchKey): boolean {
+    return (
+        (key === 'ticket_type' && props.badge.ticketTypeLocked) ||
+        modeOf(key) === 'always'
+    );
 }
 
 function save(): void {
     router.put(
         badgeUpdate(props.admissionId).url,
-        { ...fields },
+        props.badge.qrOwn
+            ? { ...fields }
+            : {
+                  username: fields.username,
+                  name: fields.name,
+                  seat: fields.seat,
+                  ticket_type: fields.ticket_type,
+                  social_handles: fields.social_handles,
+              },
         {
             preserveScroll: true,
             onStart: () => (saving.value = true),
@@ -108,7 +141,25 @@ function save(): void {
                     <Label :for="`badge-${item.key}`">{{ item.label() }}</Label>
                 </div>
                 <p
-                    v-if="!badge.hasUsername"
+                    v-if="badge.qrOwn && !badge.hasUsername"
+                    class="text-sm text-text-muted"
+                    data-test="badge-no-username"
+                >
+                    {{
+                        $t(
+                            'Without a username there is no profile QR code on the label.',
+                        )
+                    }}
+                </p>
+                <p
+                    v-else-if="badge.qrOwn"
+                    class="text-sm text-text-muted"
+                    data-test="badge-qr-own-note"
+                >
+                    {{ $t('The QR code on the label leads to your profile.') }}
+                </p>
+                <p
+                    v-else-if="!badge.hasUsername"
                     class="text-sm text-text-muted"
                     data-test="badge-no-username"
                 >

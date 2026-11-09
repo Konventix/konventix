@@ -123,6 +123,17 @@ final class AdmissionMetrics
                 'Active label stations with open jobs that are not printing them, by reason (printer_stopped, not_seen).',
                 ['brand', 'reason'],
             ),
+
+            // #759, D-BDG-25: badges handed out, by what (`label`, `a6`), the
+            // way (`entrance`, `console`, `batch`, `download`) and whether it
+            // repeats an earlier one of the same medium. Recorded by
+            // Support\RecordBadgeIssuance for every ledger line.
+            new MetricDefinition(
+                'admission_badges_issued_total',
+                MetricKind::Counter,
+                'Badges issued, by medium, route and whether they repeat an earlier one of the same medium.',
+                ['brand', 'medium', 'route', 'reprint'],
+            ),
         ];
     }
 }

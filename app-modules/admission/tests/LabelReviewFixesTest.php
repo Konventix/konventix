@@ -126,6 +126,9 @@ it('dedupes duplicate first jobs on migration, keeping the oldest', function ():
     $scene = labelStationScene($this->withBrand());
     $migration = require __DIR__.'/../database/migrations/2026_11_06_100000_add_live_first_label_unique_index_to_admission_label_jobs.php';
     $migration->down();
+    // The per-medium index of #759 replaced the old one; take it out too, so
+    // the duplicates the old migration cleans up can be written.
+    DB::statement('DROP INDEX IF EXISTS admission_label_jobs_one_live_first_per_medium');
 
     $oldest = labelJobForReview($scene, ['created_at' => now()->subMinutes(10)]);
     $newer = labelJobForReview($scene, ['created_at' => now()->subMinutes(5)]);
@@ -138,7 +141,7 @@ it('dedupes duplicate first jobs on migration, keeping the oldest', function ():
         ->and(LabelJob::query()->whereKey($expired->id)->exists())->toBeTrue();
 
     $migration->down();
-    $migration->up();
+    DB::statement("CREATE UNIQUE INDEX admission_label_jobs_one_live_first_per_medium ON admission_label_jobs (admission_id, medium) WHERE kind = 'first' AND status NOT IN ('expired', 'failed')");
 });
 
 // 2. Erased people ----------------------------------------------------------

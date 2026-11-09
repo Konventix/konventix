@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Compliance\Console;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
-use Konventix\Compliance\Enums\RetentionClockStart;
-use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Models\DataSubjectRequest;
-use Konventix\Compliance\Models\RetentionClock;
 use Konventix\Compliance\Models\RetentionRule;
+use Konventix\Compliance\Retention\PendingRetentionSignals;
 
 /**
  * The daily retention sweep (SPEC "Owns" — retention rules and the data
@@ -43,10 +42,7 @@ final class ApplyRetentionRulesCommand extends Command
 
         /** @var RetentionRule $rule */
         foreach (RetentionRule::query()->where('active', true)->get() as $rule) {
-            $emitted += match ($rule->clock_start) {
-                RetentionClockStart::RecordAge => $this->emitForRecordAge($rule, $dryRun),
-                RetentionClockStart::EventConcluded => $this->emitForConcludedEvents($rule, $dryRun),
-            };
+            $emitted += $this->emitFor($rule, $dryRun);
         }
 
         $archives = $this->purgeExpiredArchives($dryRun);
@@ -62,51 +58,21 @@ final class ApplyRetentionRulesCommand extends Command
         return self::SUCCESS;
     }
 
-    private function emitForRecordAge(RetentionRule $rule, bool $dryRun): int
+    private function emitFor(RetentionRule $rule, bool $dryRun): int
     {
-        $cutoff = now()->subMonths($rule->retention_months);
+        $signals = app(PendingRetentionSignals::class)->forRule($rule);
 
-        $this->line("  {$rule->data_category}: everything before {$cutoff->toDateString()}");
-
-        if (! $dryRun) {
-            event(new RetentionPeriodElapsed(
-                ruleId: $rule->getKey(),
-                brandId: $rule->brand_id,
-                dataCategory: $rule->data_category,
-                cutoffAt: $cutoff->toIso8601String(),
-            ));
-        }
-
-        return 1;
-    }
-
-    /**
-     * One signal per concluded event whose period has run out, carrying the
-     * event id — a consumer of an event-scoped category needs to know *which*
-     * event's data is out of retention, not merely that some date passed.
-     */
-    private function emitForConcludedEvents(RetentionRule $rule, bool $dryRun): int
-    {
-        $clocks = RetentionClock::query()
-            ->when($rule->brand_id !== null, fn ($query) => $query->where('brand_id', $rule->brand_id))
-            ->where('concluded_at', '<=', now()->subMonths($rule->retention_months))
-            ->get();
-
-        foreach ($clocks as $clock) {
-            $this->line("  {$rule->data_category}: event {$clock->event_id}");
+        foreach ($signals as $signal) {
+            $this->line($signal->eventId === null
+                ? "  {$rule->data_category}: everything before ".Carbon::parse($signal->cutoffAt)->toDateString()
+                : "  {$rule->data_category}: event {$signal->eventId}");
 
             if (! $dryRun) {
-                event(new RetentionPeriodElapsed(
-                    ruleId: $rule->getKey(),
-                    brandId: $clock->brand_id,
-                    dataCategory: $rule->data_category,
-                    cutoffAt: $clock->concluded_at->copy()->addMonths($rule->retention_months)->toIso8601String(),
-                    eventId: $clock->event_id,
-                ));
+                event($signal);
             }
         }
 
-        return $clocks->count();
+        return count($signals);
     }
 
     /**

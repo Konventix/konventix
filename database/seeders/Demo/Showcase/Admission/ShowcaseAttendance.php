@@ -16,9 +16,10 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Actions\CancelCheckIn;
 use Konventix\Admission\Actions\CheckInFromConsole;
 use Konventix\Admission\Actions\CheckInFromDevice;
-use Konventix\Admission\Actions\IssueBadge;
 use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Exceptions\ConsoleCheckInRefusedException;
 use Konventix\Admission\Models\Admission;
@@ -29,6 +30,7 @@ use Konventix\Admission\Models\EntranceEventProfile;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Support\OperatorAttribution;
 use Konventix\Admission\Support\OwedChecks;
+use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Admission\Tokens\IssueAdmissionToken;
 
 /**
@@ -44,7 +46,7 @@ use Konventix\Admission\Tokens\IssueAdmissionToken;
  * from the tablet within the five minutes (`CancelCheckIn`), two guests whose
  * code would not load checked in at the console by Hanna
  * (`CheckInFromConsole`) and one checked out there; the crew through the crew
- * door before the doors open, and their badges printed (`IssueBadge`), one of
+ * door before the doors open, and their badges printed (`RecordBadgeIssuance`), one of
  * them twice. Each scan answers the door checks the ticket owes
  * (`OwedChecks`), as the tablet asks them.
  *
@@ -508,7 +510,7 @@ final class ShowcaseAttendance
         $printed = $crew->take(self::CREW_BADGES)->values();
 
         foreach ([...$printed->all(), $printed->first()] as $admission) {
-            $context->as('admission')->dispatch(IssueBadge::class, $admission, $hanna);
+            app(RecordBadgeIssuance::class)->handle($admission, BadgeMedium::A6, BadgeRoute::Console, null, $hanna);
         }
     }
 

@@ -1,6 +1,15 @@
 declare namespace Konventix {
     namespace Extensibility {
         namespace Data {
+            export type ApiTokenMoneyMovementData = {
+                readonly id: string;
+                readonly action: string;
+                readonly subjectKind: string;
+                readonly subjectRef: string;
+                readonly amount: string;
+                readonly currency: string;
+                readonly createdAt: string;
+            };
             export type ApiTokenRoleOptionData = {
                 readonly id: string;
                 readonly name: string;
@@ -18,6 +27,7 @@ declare namespace Konventix {
                 readonly moneyUsed: string;
                 readonly moneyWindowHours: number;
                 readonly status: 'active' | 'expired' | 'revoked';
+                readonly unclearMovements: Konventix.Extensibility.Data.ApiTokenMoneyMovementData[];
             };
             export type ConnectedAppData = {
                 readonly id: string;

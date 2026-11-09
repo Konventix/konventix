@@ -8,10 +8,8 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Actions\CheckInFromConsole;
 use Konventix\Admission\Actions\ExportAttendees;
-use Konventix\Admission\Actions\IssueBadge;
 use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Queries\AttendeeEventQuery;
@@ -41,15 +39,6 @@ it('refuses CheckInFromConsole without check-in-attendees, audited, writing noth
     admissionAssertDenied(CheckInFromConsole::class, $ticket, $event['eventId'], (string) Str::ulid(), 'in', []);
 
     expect(CheckIn::withoutBrandScope()->count())->toBe(0);
-});
-
-it('refuses IssueBadge without print-badge, audited, printing nothing', function (): void {
-    $this->withBrand();
-    $ticket = Admission::factory()->create();
-
-    admissionAssertDenied(IssueBadge::class, $ticket);
-
-    expect(BadgeIssuance::withoutBrandScope()->count())->toBe(0);
 });
 
 it('refuses ExportAttendees without check-in-attendees, audited, recording no export', function (): void {
@@ -89,18 +78,6 @@ it('lets an attendee-desk console user check a ticket in and record an export th
         ->and($export->context['rows'])->toBe(1);
 });
 
-it('lets a print-badge console user print a badge through the dispatcher', function (): void {
-    $brand = $this->withBrand();
-    $ticket = Admission::factory()->create();
-    [$operator, $printer] = attendeeConsoleOperator($brand, ['platform.access-admin', 'admission.print-badge']);
-    admissionConsoleSignIn($operator, $printer);
-
-    $bytes = app(ActionDispatcher::class)->dispatch(IssueBadge::class, $ticket, (string) $printer->getKey(), 'Erika Musterfrau');
-
-    expect(str_starts_with((string) $bytes, '%PDF'))->toBeTrue()
-        ->and(BadgeIssuance::withoutBrandScope()->where('admission_id', $ticket->id)->value('issued_by_user_id'))->toBe((string) $printer->getKey());
-});
-
 it('refuses the attendee Queries without check-in-attendees and the badge Query without print-badge, logged', function (string $query): void {
     Log::spy();
     $brand = $this->withBrand();
@@ -138,18 +115,6 @@ it('narrows the attendee and ticket Queries to the console scope', function (): 
 });
 
 // Addendum §3.3: the badge's capability 403 still comes before the row 404.
-it('answers 403 to an account without print-badge before it looks at whose badge it asks for', function (): void {
-    $brand = $this->withBrand();
-    $ticket = Admission::factory()->create();
-    [, $nobody] = attendeeConsoleOperator($brand, ['platform.access-admin'], Operator::factory()->create(), 'admin.badge-order.test');
-
-    $this->actingAs($nobody)
-        ->get('http://admin.badge-order.test/admin/admissions/'.$ticket->id.'/badge')
-        ->assertForbidden();
-
-    expect(BadgeIssuance::withoutBrandScope()->count())->toBe(0);
-});
-
 // R3: the list has no single admission, so its flag is the Action's capability.
 it('offers badge printing on the attendee list to a holder of print-badge', function (): void {
     $brand = $this->withBrand();

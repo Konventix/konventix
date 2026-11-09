@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Konventix\Platform\Models\BrandStorageSetting;
+use Konventix\Platform\Storage\DiskResolver;
 use Konventix\Platform\Storage\InternalEndpointGuard;
 
 /**
@@ -64,4 +67,27 @@ it('lets a listed host through, and only that host', function (): void {
     expect($guard->refuses('http://garage:3900'))->toBeFalse()
         ->and($guard->refuses('http://MINIO.corp.example'))->toBeFalse()
         ->and($guard->refuses('http://valkey'))->toBeTrue();
+});
+
+it('checks a brand disk\'s endpoint again when the disk is built, only when switched on (#753)', function (): void {
+    $brandId = (string) $this->withBrand()->getKey();
+    BrandStorageSetting::factory()->create(['endpoint' => 'https://s3.rebound.example']);
+    app()->instance(InternalEndpointGuard::class, new InternalEndpointGuard(fn (string $host): array => ['10.0.0.9']));
+
+    // Off: as before, the saved endpoint is trusted.
+    config(['platform.storage.recheck_endpoint_on_build' => false]);
+    expect(app(DiskResolver::class)->filesystem("media:{$brandId}"))->toBeInstanceOf(Filesystem::class);
+
+    // On: the name now points inside, so the disk is refused.
+    config(['platform.storage.recheck_endpoint_on_build' => true]);
+    expect(fn () => (new DiskResolver)->filesystem("media:{$brandId}"))->toThrow(RuntimeException::class, 'internal address');
+
+    // On, and the name points outside again: built.
+    app()->instance(InternalEndpointGuard::class, new InternalEndpointGuard(fn (string $host): array => ['203.0.113.7']));
+    expect((new DiskResolver)->filesystem("media:{$brandId}"))->toBeInstanceOf(Filesystem::class);
+
+    // On, a listed host passes even though it resolves inside.
+    app()->instance(InternalEndpointGuard::class, new InternalEndpointGuard(fn (string $host): array => ['10.0.0.9']));
+    config(['platform.storage.allowed_endpoint_hosts' => ['s3.rebound.example']]);
+    expect((new DiskResolver)->filesystem("media:{$brandId}"))->toBeInstanceOf(Filesystem::class);
 });

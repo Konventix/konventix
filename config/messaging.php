@@ -6,6 +6,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Template override engine (#745)
+    |--------------------------------------------------------------------------
+    |
+    | `blade` renders a brand's template override through Blade behind
+    | `TemplateOverrideGuard`, as always. `interpreter` runs overrides through
+    | `TemplateInterpreter`, which never compiles anything to PHP. The default
+    | stays `blade` until the operator has compared the stored overrides with
+    | `php artisan messaging:compare-template-engines` and switches it on with
+    | MESSAGING_TEMPLATE_ENGINE=interpreter. The code's default templates are
+    | Blade in both modes.
+    */
+    'templates' => [
+        'engine' => env('MESSAGING_TEMPLATE_ENGINE', 'blade'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Mail Quota
     |--------------------------------------------------------------------------
     |

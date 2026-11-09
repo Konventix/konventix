@@ -430,12 +430,15 @@
       per document, which dominates a one-page render; both want a
       measurement first (`admission_tickets_rendered_total` has no
       duration, so time a render by hand) before either is worth doing.
-- [ ] Badge template admin UI: `BadgeTemplate` and the
+- [x] ~~Badge template admin UI: `BadgeTemplate` and the
       `admission.manage-badge-templates` capability exist, but there is no
       screen — designing a badge currently means tinker. The print endpoint
-      (`GET /admin/admissions/{admission}/badge`) does exist.
-- [ ] Batch badge printing: one admission per request today, which is wrong
-      for a check-in desk handing out a group booking's badges at once.
+      (`GET /admin/admissions/{admission}/badge`) does exist.~~ Replaced by the
+      uploaded A6 PDF (#759, D-BDG-27, ADR-0105); the template, its renderer and
+      the route are gone. Left: drop the unread `badge_templates` table in a later
+      release.
+- [x] Batch badge printing: `GET /admin/events/{event}/attendees/a6` (#759),
+      one PDF with a copy per ticket.
 - [x] Holder assignment and reassignment for group and B2B bookings —
       the buyer's side (#292); the desk's screen is the item above.
 - [ ] Holder read model from Identity events, and the GDPR handler in

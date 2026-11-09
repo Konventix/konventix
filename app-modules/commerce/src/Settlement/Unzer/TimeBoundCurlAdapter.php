@@ -34,6 +34,13 @@ final class TimeBoundCurlAdapter implements HttpAdapterInterface
 {
     private ?CurlHandle $request = null;
 
+    /**
+     * The HTTP status of the last answer (#749): the SDK throws away the status when it turns an error answer into
+     * `UnzerApiException`, so whoever has to tell "Unzer said no" from "Unzer failed" reads it here. Null until an
+     * answer came; reset on every `init()`.
+     */
+    public private(set) ?int $lastHttpStatus = null;
+
     public function __construct(
         public readonly int $connectSeconds,
         public readonly int $totalSeconds,
@@ -45,6 +52,7 @@ final class TimeBoundCurlAdapter implements HttpAdapterInterface
 
     public function init(string $url, ?string $payload = null, string $httpMethod = HttpAdapterInterface::REQUEST_GET): void
     {
+        $this->lastHttpStatus = null;
         $this->request = curl_init($url) ?: throw new RuntimeException('cURL could not be initialised for the Unzer API.');
         $this->setOption(CURLOPT_HEADER, 0);
         $this->setOption(CURLOPT_FAILONERROR, false);
@@ -86,7 +94,10 @@ final class TimeBoundCurlAdapter implements HttpAdapterInterface
 
     public function getResponseCode(): string
     {
-        return (string) curl_getinfo($this->handle(), CURLINFO_HTTP_CODE);
+        $status = (int) curl_getinfo($this->handle(), CURLINFO_HTTP_CODE);
+        $this->lastHttpStatus = $status > 0 ? $status : null;
+
+        return (string) $status;
     }
 
     /**

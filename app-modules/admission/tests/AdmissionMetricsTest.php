@@ -12,9 +12,12 @@ use Konventix\Admission\Actions\RevokeClaimLink;
 use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Actions\UnassignHolder;
 use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Http\Middleware\RecordTicketRenderMetrics;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceEventProfile;
+use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandSlugs;
@@ -162,4 +165,21 @@ it('counts ticket locks by outcome', function (): void {
         ->toContain('konventix_admission_ticket_locks_total{brand="'.$slug.'",outcome="locked"} 1')
         ->toContain('konventix_admission_ticket_locks_total{brand="'.$slug.'",outcome="refused"} 1')
         ->toContain('konventix_admission_ticket_locks_total{brand="'.$slug.'",outcome="released"} 1');
+});
+
+it('counts every badge ledger line by medium, route and whether it repeats one', function (): void {
+    $brand = $this->withBrand();
+    $admission = Admission::factory()->create();
+    $ledger = app(RecordBadgeIssuance::class);
+
+    $ledger->handle($admission, BadgeMedium::A6, BadgeRoute::Download);
+    $ledger->handle($admission, BadgeMedium::A6, BadgeRoute::Console);
+    $ledger->handle($admission, BadgeMedium::Label, BadgeRoute::Entrance);
+
+    $slug = BrandSlugs::of($brand->getKey());
+
+    expect(metricsRendered())
+        ->toContain('konventix_admission_badges_issued_total{brand="'.$slug.'",medium="a6",route="download",reprint="no"} 1')
+        ->toContain('konventix_admission_badges_issued_total{brand="'.$slug.'",medium="a6",route="console",reprint="yes"} 1')
+        ->toContain('konventix_admission_badges_issued_total{brand="'.$slug.'",medium="label",route="entrance",reprint="no"} 1');
 });

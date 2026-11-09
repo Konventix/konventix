@@ -145,6 +145,13 @@ onBeforeUnmount(() => {
             <p v-if="verdict.ticketType" class="ticket-type">
                 {{ verdict.ticketType }}
             </p>
+            <p
+                v-if="verdict.handout"
+                class="handout"
+                data-test="verdict-handout"
+            >
+                {{ verdict.handout }}
+            </p>
             <p v-if="verdict.reason" class="reason">{{ verdict.reason }}</p>
             <p v-if="verdict.kind === 'red'" class="hint">
                 {{ $t('Tap to close') }}
@@ -253,6 +260,11 @@ onBeforeUnmount(() => {
     font-weight: 800;
     letter-spacing: 0.04em;
     line-height: 1.05;
+}
+.handout {
+    font-size: 1.6rem;
+    font-weight: 700;
+    max-width: 40rem;
 }
 .reason {
     font-size: 1.6rem;

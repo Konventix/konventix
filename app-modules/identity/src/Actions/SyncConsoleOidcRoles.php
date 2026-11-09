@@ -6,6 +6,7 @@ namespace Konventix\Identity\Actions;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Konventix\Identity\Events\ConsoleRoleGrantedByOidc;
 use Konventix\Identity\Events\ConsoleRoleRevokedByOidc;
 use Konventix\Identity\Models\ConsoleOidcRoleGrant;
@@ -19,6 +20,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 use Konventix\Platform\Authorization\SystemOnly;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\MaterializeOperatorAdminRole;
 
 /**
  * The role half of a console OIDC sign-in (#534, spec §5): grant every
@@ -124,6 +126,14 @@ final class SyncConsoleOidcRoles implements AuthorizesRows, AuthorizingAction
                 $role = Role::query()->find($roleId);
 
                 if ($role instanceof Role && in_array($roleId, $held, true)) {
+                    if ($this->isLastOperatorAdmin($role)) {
+                        // #753 (keep_last_admin): the provider no longer maps the role, but
+                        // nobody else holds it. The record stays, so the next sign-in tries again.
+                        Log::warning('The console role sync kept the last holder of the operator admin role.', ['user_id' => $userId, 'role_id' => $roleId]);
+
+                        continue;
+                    }
+
                     $this->revoke->handle($role, $userId);
                     AfterCommit::dispatch(new ConsoleRoleRevokedByOidc($userId, $roleId, (string) $role->name, $this->brandOf($role)));
                     $revoked++;
@@ -134,6 +144,25 @@ final class SyncConsoleOidcRoles implements AuthorizesRows, AuthorizingAction
 
             return ['granted' => $granted, 'revoked' => $revoked];
         });
+    }
+
+    /** Only with `identity.console_oidc.keep_last_admin` on (#753, off by default). */
+    private function isLastOperatorAdmin(Role $role): bool
+    {
+        if (config('identity.console_oidc.keep_last_admin') !== true) {
+            return false;
+        }
+
+        $isAdminRole = $role->getAttribute('default_key') === MaterializeOperatorAdminRole::DEFAULT_KEY
+            || ($role->getAttribute('default_key') === null && $role->name === MaterializeOperatorAdminRole::NAME);
+
+        if (! $isAdminRole) {
+            return false;
+        }
+
+        $teamKey = (string) config('permission.column_names.team_foreign_key');
+
+        return $role->users()->wherePivot($teamKey, $role->getAttribute($teamKey))->count() <= 1;
     }
 
     /** The role's brand, or null for an operator role (its team is the operator, ADR-0029). */

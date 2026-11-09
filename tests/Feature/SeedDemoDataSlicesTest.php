@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Konventix\Admission\Models\Admission;
-use Konventix\Admission\Models\BadgeTemplate;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -332,13 +331,6 @@ it('seeds the media library with referenced and unreferenced files', function ()
         Storage::disk($item->disk)->assertExists($item->variants['thumb']);
     });
 
-    // The badge template references its assets by ULID, never a path.
-    $template = BadgeTemplate::withoutBrandScope()
-        ->where('brand_id', $brand->getKey())
-        ->firstOrFail();
-    expect($template->layout->logoMediaId)->toBe($media['sxlan-logo.png']->getKey())
-        ->and($template->layout->backgroundMediaId)->toBe($media['sxlan-badge-background.png']->getKey());
-
     // The home page hero references the seeded image by ULID (ADR-0043),
     // never by a resolved URL.
     $home = StaticPage::withoutBrandScope()->where('brand_id', $brand->getKey())->firstWhere('slug', 'home');
@@ -347,8 +339,7 @@ it('seeds the media library with referenced and unreferenced files', function ()
     // Library usages only; the demo gallery's three photos carry their own.
     $usages = MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('module', '!=', 'gallery')->get();
     expect(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->where('module', 'gallery')->count())->toBe(3)
-        ->and($usages)->toHaveCount(4)
-        ->and($usages->where('module', 'admission'))->toHaveCount(2)
+        ->and($usages)->toHaveCount(2)
         ->and($usages->firstWhere('module', 'platform')->entity_id)->toBe($home->getKey())
         // The LAN archetype runs Sponsoring, and its one seeded sponsor
         // wears the Hexatech logo, so the dry run has a referenced sponsor logo.
@@ -358,13 +349,12 @@ it('seeds the media library with referenced and unreferenced files', function ()
         ->and($usages->pluck('media_item_id'))->not->toContain($media['sponsor-northwind.png']->getKey());
 
     // Re-running tops up rather than duplicating: media is idempotent per
-    // filename, the badge template on the event's fallback row, the gallery
+    // filename, the gallery
     // per brand (five library items and three gallery photos).
     seedDemoDataForTest($this, registrations: 12);
 
     expect(MediaItem::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(8)
-        ->and(BadgeTemplate::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(1)
-        ->and(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(7);
+        ->and(MediaUsage::withoutBrandScope()->where('brand_id', $brand->getKey())->count())->toBe(5);
 });
 
 /**

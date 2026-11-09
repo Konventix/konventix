@@ -121,6 +121,16 @@ class DiskResolver
             throw new RuntimeException("No storage settings exist for disk [{$diskName}].");
         }
 
+        // #753: the endpoint was judged when it was saved; a name can point
+        // somewhere else by now. Off unless the operator switches it on.
+        $endpoint = $config['endpoint'] ?? null;
+
+        if (config('platform.storage.recheck_endpoint_on_build') === true
+            && is_string($endpoint) && $endpoint !== ''
+            && app(InternalEndpointGuard::class)->refuses($endpoint)) {
+            throw new RuntimeException("The storage endpoint of disk [{$diskName}] points at an internal address and is refused.");
+        }
+
         // Built, not registered: a named disk would be cached in the
         // FilesystemManager singleton and survive into the next request.
         $disk = Storage::build($config);

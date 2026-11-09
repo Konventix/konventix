@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace Konventix\Admission\Support;
 
 use Konventix\Admission\Data\TicketBadgeData;
+use Konventix\Admission\Data\TicketHandoutData;
 use Konventix\Admission\Data\TicketManagerData;
 use Konventix\Admission\Data\TicketPageData;
 use Konventix\Admission\Documents\TicketQr;
+use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Labels\BadgeFieldsResolver;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventSummary;
@@ -45,6 +49,7 @@ final class BuildTicketPage
         private readonly TicketSeats $seats,
         private readonly BuildTicketManager $manager,
         private readonly BadgeFieldsResolver $badgeFields,
+        private readonly BadgePolicy $badgePolicy,
     ) {}
 
     /**
@@ -93,7 +98,8 @@ final class BuildTicketPage
             // route `TicketDownloadController::buyer()` would refuse them.
             registrationId: $isManager ? $admission->registration_id : null,
             assign: $isManager ? $this->assignFor($admission, $viewerUserId) : null,
-            badge: $isHolder ? $this->badgeFor($admission, $holder?->username) : null,
+            badge: $isHolder && $this->badgePolicy->labelFor($admission) ? $this->badgeFor($admission, $holder?->username) : null,
+            handout: $this->handoutFor($admission),
         ))->toArray() + [
             // Resources decides who may pick the seat (§6.3) and contributes
             // the button through this slot — Admission never asks its
@@ -142,12 +148,35 @@ final class BuildTicketPage
         );
     }
 
+    /**
+     * What the visitor gets, shown to the holder and the buyer alike; null
+     * where nothing is handed out, so a brand that never set the rules shows
+     * nothing new (#759).
+     */
+    private function handoutFor(Admission $admission): ?TicketHandoutData
+    {
+        $handout = $this->badgePolicy->handoutFor($admission);
+
+        if ($admission->state === AdmissionState::Revoked || ! $handout['configured'] || (! $handout['label'] && $handout['a6'] === 'none')) {
+            return null;
+        }
+
+        $download = $handout['a6'] !== 'none' && $this->badgePolicy->a6Allows($admission, BadgeRoute::Download);
+
+        return new TicketHandoutData(
+            $handout['label'],
+            $handout['a6'],
+            $download ? route('admission.tickets.badge-pdf', ['admission' => $admission->id], absolute: false) : null,
+        );
+    }
+
     private function badgeFor(Admission $admission, ?string $username): TicketBadgeData
     {
         return TicketBadgeData::of(
             $this->badgeFields->selectionFor($admission),
             $username !== null && $username !== '',
             $this->badgeFields->isCrew($admission),
+            $this->badgeFields->modesFor($admission),
         );
     }
 

@@ -3,6 +3,7 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -23,6 +24,7 @@ import { index as attendeesIndex } from '@/routes/admin/events/attendees';
 import { labelReprint } from '@/routes/admin/tickets';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
+import TicketBadges from '../../../components/attendees/TicketBadges.vue';
 import TicketDoorChecks from '../../../components/attendees/TicketDoorChecks.vue';
 import TicketFacts from '../../../components/attendees/TicketFacts.vue';
 import TicketHistory from '../../../components/attendees/TicketHistory.vue';
@@ -34,7 +36,7 @@ type Ticket = Konventix.Admission.Data.TicketDetailData;
  * One ticket in the console (attendee-list design §4.4, D-ATT-05, #329):
  * reference, state, validity, holder and buyer (each linking to the user
  * page), type, the door checks with their answers, the full check-in
- * history, the registration as Admission knows it, the existing badge link,
+ * history, the registration as Admission knows it, the badge ledger,
  * and the same Check in / Check out actions as the attendee list.
  *
  * A ticket another module holds (ADR-0085: a competition entry, a pickup
@@ -82,15 +84,14 @@ function reprint(): void {
                 as-child
                 variant="outline"
                 size="sm"
+                data-test="print-a6"
             >
                 <a :href="ticket.badgeUrl" target="_blank" rel="noopener">
-                    {{ $t('Print badge') }}
+                    {{ $t('Print A6 badge') }}
                 </a>
             </Button>
             <Button
-                v-if="
-                    ticket.badgeUrl !== null && ticket.labelStations.length > 0
-                "
+                v-if="ticket.canPrintBadge && ticket.labelStations.length > 0"
                 variant="outline"
                 size="sm"
                 data-test="reprint-label"
@@ -115,6 +116,38 @@ function reprint(): void {
             </Button>
         </AdminPageHeader>
 
+        <Alert
+            v-if="
+                ticket.canPrintBadge &&
+                (!ticket.labelAllowed || !ticket.a6Allowed)
+            "
+            data-test="badge-rules-notice"
+        >
+            <AlertDescription>
+                <template v-if="!ticket.labelAllowed && !ticket.a6Allowed">
+                    {{
+                        $t(
+                            'The badge rules give this ticket neither a label nor an A6 badge. You may still print them; the print is logged.',
+                        )
+                    }}
+                </template>
+                <template v-else-if="!ticket.labelAllowed">
+                    {{
+                        $t(
+                            'The badge rules give this ticket no label. You may still print one; the print is logged.',
+                        )
+                    }}
+                </template>
+                <template v-else>
+                    {{
+                        $t(
+                            'The badge rules give this ticket no A6 badge. You may still print one; the print is logged.',
+                        )
+                    }}
+                </template>
+            </AlertDescription>
+        </Alert>
+
         <TicketFacts :ticket="ticket" />
 
         <TicketDoorChecks :checks="ticket.doorChecks" />
@@ -124,6 +157,13 @@ function reprint(): void {
                 {{ $t('Check-in history') }}
             </h2>
             <TicketHistory :history="ticket.history" />
+        </section>
+
+        <section class="flex flex-col gap-2" data-test="badge-ledger">
+            <h2 class="text-base font-semibold">
+                {{ $t('Badges and labels') }}
+            </h2>
+            <TicketBadges :issuances="ticket.issuances" />
         </section>
     </div>
 

@@ -3,12 +3,15 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Str;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Models\BadgeIssuance;
 use Konventix\Admission\Models\BadgeSetting;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
+use Konventix\Admission\Support\RecordBadgeIssuance;
 
 /**
  * The label station API (#655, D-BDG-02): token auth, station isolation, data
@@ -202,7 +205,8 @@ it('acknowledges idempotently and writes the ledger once, with the reprint flag 
     expect($first->fresh()->status)->toBe(LabelJobStatus::Printed)
         ->and($first->fresh()->printed_at)->not->toBeNull()
         ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->count())->toBe(1)
-        ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->first()->reprint)->toBeFalse();
+        ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->first()->reprint)->toBeFalse()
+        ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->first()->only(['medium', 'route']))->toBe(['medium' => 'label', 'route' => 'entrance']);
 
     $again = labelJobFor($scene, ['kind' => LabelJobKind::Reprint]);
     $this->postJson("/api/label-station/jobs/{$again->id}/ack", [], $headers)->assertNoContent();
@@ -242,4 +246,21 @@ it('keeps a station revoked mid-session out', function (): void {
     LabelStation::query()->whereKey($scene['station']->id)->update(['revoked_at' => now()]);
 
     $this->getJson('/api/label-station/ping', $headers)->assertStatus(401);
+});
+
+it('judges a reprint per medium: a label after an A6 is the first label, a second label is a reprint', function (): void {
+    $scene = labelStationScene($this->withBrand());
+    $admission = $scene['admission'];
+    $ledger = app(RecordBadgeIssuance::class);
+
+    $a6 = $ledger->handle($admission, BadgeMedium::A6, BadgeRoute::Console, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    $first = $ledger->handle($admission, BadgeMedium::Label, BadgeRoute::Entrance);
+    $second = $ledger->handle($admission, BadgeMedium::Label, BadgeRoute::Console);
+    $again = $ledger->handle($admission, BadgeMedium::A6, BadgeRoute::Batch);
+
+    expect($a6->reprint)->toBeFalse()
+        ->and($a6->document_media_id)->toBe('01ARZ3NDEKTSV4RRFFQ69G5FAV')
+        ->and($first->reprint)->toBeFalse()
+        ->and($second->reprint)->toBeTrue()
+        ->and($again->reprint)->toBeTrue();
 });

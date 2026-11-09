@@ -52,6 +52,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $document_disk
  * @property string|null $document_sha256
  * @property Carbon|null $document_generated_at
+ * @property Carbon|null $document_released_at the archived file was released after its retention ran out (#699); the row and the sha256 stay
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -140,6 +141,7 @@ class CreditNote extends Model
             'tax_treatment' => TaxTreatment::class,
             'issued_on' => 'datetime',
             'document_generated_at' => 'datetime',
+            'document_released_at' => 'datetime',
         ];
     }
 

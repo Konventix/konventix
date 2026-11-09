@@ -161,4 +161,61 @@ return [
         'retries' => (int) env('COMMERCE_PSP_RETRIES', 1),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Unzer: a server error on a cancellation is an unclear outcome (#749)
+    |--------------------------------------------------------------------------
+    |
+    | The Unzer SDK hides the HTTP status. An answer with an error body and a
+    | 5xx status used to count as "Unzer refused": the token's money limit came
+    | back and a retry was allowed, although the cancellation may have been
+    | carried out. On, such an answer (status 500 or above, or 408) is an
+    | unclear outcome: the room stays held and nothing is retried. Off (default)
+    | keeps the old reading. Switch it on once Unzer has said what its server
+    | errors mean (see the questions on #749).
+    |
+    */
+
+    'unzer' => [
+        'server_error_is_unclear' => (bool) env('COMMERCE_UNZER_SERVER_ERROR_IS_UNCLEAR', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Refunds: a reduction nobody's ledger covers waits for a person (#749)
+    |--------------------------------------------------------------------------
+    |
+    | A refund from a registration reduction made by a person or the system has
+    | no token ledger behind it. Off (default) is the behaviour of 0.42: after an
+    | unclear outcome, replaying the event by hand asks the provider again. On,
+    | the attempt is recorded before the provider is asked and a second attempt
+    | at the same reduction is refused as unclear until a person has looked at
+    | the provider's dashboard and settled it (`commerce:refund-attempts`).
+    |
+    */
+
+    'refunds' => [
+        'guard_unkeyed_reductions' => (bool) env('COMMERCE_GUARD_UNKEYED_REDUCTIONS', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Release of archived invoice documents (#699)
+    |--------------------------------------------------------------------------
+    |
+    | OFF by default, and a second gate beside the retention rule: the release
+    | deletes the archived PDF of an invoice or credit note once ten years
+    | have run from the end of the calendar year of issue (§147 AO, ADR-0031).
+    | It never runs earlier than that, whatever period a rule names. Switch it
+    | on only after the open questions in docs/data-retention.md are answered
+    | and `php artisan compliance:retention-report --category=commerce.invoice-documents`
+    | shows what you expect. The invoice row, its number, amounts and sha256
+    | stay.
+    |
+    */
+
+    'invoice_release' => [
+        'enabled' => (bool) env('COMMERCE_INVOICE_RELEASE_ENABLED', false),
+    ],
+
 ];

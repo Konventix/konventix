@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
+use Konventix\Admission\Models\BadgeRule;
 use Konventix\Admission\Models\Checkpoint;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
@@ -230,4 +231,20 @@ it('sends the operator back to the attendee list after a reprint from there', fu
 
     $this->actingAs($admin)->from($list)->post(attendeeTicketUrl($operator, $ticket->id, 'label-reprint'), ['stationId' => $station->id])->assertRedirect($list);
     expect(LabelJob::withoutBrandScope()->where('label_station_id', $station->id)->count())->toBe(1);
+});
+
+it('warns on the label stations tab only when the rules give no ticket of the event a label', function (): void {
+    $brand = $this->withBrand();
+    ['eventId' => $eventId] = attendeeFixture($brand);
+    [$operator, $admin] = entranceConsole($brand);
+    $url = entranceConsoleUrl($operator, $eventId, 'label-stations');
+
+    // Nothing set: as before the rules, every holder gets a label.
+    $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('tabs.notice', null));
+
+    $rule = new BadgeRule(['rule_key' => 'brand', 'scope' => 'brand', 'label_enabled' => false]);
+    $rule->forceFill(['brand_id' => $brand->getKey()])->save();
+
+    $this->actingAs($admin)->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('tabs.notice', fn (string $notice): bool => str_contains($notice, 'print nothing')));
 });

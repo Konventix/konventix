@@ -7,6 +7,7 @@ namespace Konventix\Extensibility\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Konventix\Compliance\Audit\AuditRecorder;
+use Konventix\Extensibility\Data\ApiTokenMoneyMovementData;
 use Konventix\Extensibility\Models\ApiToken;
 use Konventix\Extensibility\Models\ApiTokenMoneyMovement;
 use Konventix\Platform\Authorization\ActorType;
@@ -57,6 +58,13 @@ final class ApiTokenMoneyLimit implements MoneyLimit
 {
     public const int WINDOW_HOURS = 24;
 
+    /**
+     * How long a `reserved` row must have waited before a person may settle it (#749): a provider call still running
+     * is `reserved` too, and settling it "not paid" while it completes would free the room for a second payment.
+     * The PSP clients give up well inside this.
+     */
+    public const int SETTLE_AFTER_MINUTES = 5;
+
     public const string AUDIT_EXCEEDED = 'extensibility.api-token.money-limit-exceeded';
 
     public const string AUDIT_UNCLEAR = 'extensibility.api-token.money-movement-refused';
@@ -87,6 +95,27 @@ final class ApiTokenMoneyLimit implements MoneyLimit
             ->pluck('used', 'api_token_id');
 
         return array_map(intval(...), $rows->all());
+    }
+
+    /**
+     * The movements of a token a person has to settle (#749): `reserved` rows
+     * inside the window and waiting at least `SETTLE_AFTER_MINUTES`, oldest first. They hold room and block a repeat.
+     *
+     * @return list<ApiTokenMoneyMovementData>
+     */
+    public static function unclearInWindow(string $tokenId): array
+    {
+        $rows = ApiTokenMoneyMovement::query()
+            ->where('api_token_id', $tokenId)
+            ->where('status', ApiTokenMoneyMovement::RESERVED)
+            ->where('created_at', '>=', self::windowStart())
+            ->where('created_at', '<=', CarbonImmutable::now()->subMinutes(self::SETTLE_AFTER_MINUTES))
+            ->orderBy('created_at')
+            ->get()
+            ->map(ApiTokenMoneyMovementData::ofModel(...))
+            ->all();
+
+        return array_values($rows);
     }
 
     public function reserve(MoneyMovement $movement): MoneyReservation

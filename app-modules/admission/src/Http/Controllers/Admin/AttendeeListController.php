@@ -8,9 +8,9 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Admission\Actions\ExportAttendees;
-use Konventix\Admission\Actions\IssueBadge;
 use Konventix\Admission\Data\AttendeeRowData;
 use Konventix\Admission\Data\LabelStationOptionData;
+use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
 use Konventix\Admission\Lookups\AttendeeFilterOptions;
 use Konventix\Admission\Queries\AttendeeEventQuery;
@@ -61,7 +61,7 @@ final class AttendeeListController
         $day = LatestAcceptedCheckIn::day($summary->brand_id, $summary->event_id, now());
         $page = $build->page($dispatcher->query(AttendeeListQuery::class, $summary, $search, $filters, $sort, $day), $day, $perPage);
 
-        $canPrintBadge = Actor::fromPrincipal($request->user() ?? abort(401))->can(IssueBadge::capability());
+        $canPrintBadge = Actor::fromPrincipal($request->user() ?? abort(401))->can(Permission::PrintBadge);
 
         return Inertia::render('admin/attendees/Index', [
             'event' => ['id' => $summary->event_id, 'name' => $summary->name ?? $summary->event_id],
