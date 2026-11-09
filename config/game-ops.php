@@ -23,6 +23,12 @@ return [
         'relay_per_minute' => (int) env('GAME_OPS_CHAT_RELAY_PER_MINUTE', 20),
         'max_line' => 120,
     ],
+    // A fun CS2 server's own chat (D-GOP-27, #760): the address the server
+    // posts its HTTP log to, when it is not the app's public URL (inside the
+    // cluster the internal ingress); empty means `app.url`.
+    'cs2_chat' => [
+        'log_base_url' => (string) env('GAME_OPS_CS2_LOG_BASE_URL', ''),
+    ],
     // The Minecraft chat relay (#760, D-GOP-21): how long the console keeps
     // its copy of a server's chat.
     'minecraft_chat' => [

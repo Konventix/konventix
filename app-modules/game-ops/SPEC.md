@@ -189,7 +189,7 @@ Competition already owns an event of that name, a participant's claim.
 | `SocialIdentityLinked` / `Unlinked` / `Announced`, `AccountsMerged` | Identity | ungated — the events carry no brand | `game_ops_player_accounts` |
 | `UserAnonymized` | Identity | ungated | Delete the person's player accounts and strip the user ULID from every session's `sides.*.member_user_ids` |
 | `MatchRoomMessagePosted` | Community | `game-ops` for the brand | Say the line in the live session's server (sanitised, `[Web]`/`[Orga]`, 1 per 2 s and 20 per minute per session, one retry) through `Jobs\RelayChatLine` → `Actions\SayInMatch` as `game-ops:chat-relay` |
-| `CompetitionRoomMessagePosted` | Community | `game-ops` for the brand | Say the line, `[Konventix] handle: text` (`[Orga]` for the desk), in every enabled Minecraft server assigned to that competition (sanitised to 256, the per-server budget above) through `Jobs\RelayMinecraftChatLine` → `Actions\SayInMinecraft` as `game-ops:chat-relay` |
+| `CompetitionRoomMessagePosted` | Community | `game-ops` for the brand | Say the line, `[Konventix] handle: text` (`[Orga]` for the desk), in every enabled Minecraft server assigned to that competition (sanitised to 256, the per-server budget above), and as `say` in every enabled CS2 fun server assigned to it, through `Jobs\RelayServerChatLine` → `Actions\SayInMinecraft` / `Actions\SayInCs2` as `game-ops:chat-relay` |
 
 The GDPR export (`Gdpr\PlayerAccountsExporter`) lists a person's player
 accounts and the sessions they were a member of (match id, `scheduled_at`,
@@ -315,7 +315,7 @@ the reason, source address and a truncated event id, never the body.
   Idempotent per (server, line id), also within one batch, through
   `game_ops_webhook_receipts` (source `minecraft`, 7 days). Per line
   `ChatLineFilter::acceptText` (empty, `.`/`!` commands) and
-  `ChatLineSanitizer` (allowlist, 256) run, then `RecordMinecraftChatLines`
+  `ChatLineSanitizer` (allowlist, 256) run, then `RecordServerChatLines`
   keeps the line for the console in `game_ops_minecraft_chat_lines` (text
   encrypted, no user id, pruned after `game-ops.minecraft_chat.retention_days`
   = 30 by `game-ops:prune-minecraft-chat`, daily) and, when the server has a
@@ -324,10 +324,52 @@ the reason, source address and a truncated event id, never the body.
   replies in the console chat view go to the Minecraft servers over plain
   Source RCON as `tellraw @a {"text":"[Konventix] name: text"}`
   (`Servers\Rcon`, port and password from the server's settings) through
-  `Jobs\RelayMinecraftChatLine` (encrypted, unique, one retry after 3 s, then
+  `Jobs\RelayServerChatLine` (encrypted, unique, one retry after 3 s, then
   counted and dropped), at most 1 per 2 s and 20 per minute per server. The
   console copy never holds a user id and no line text is logged or put in a
   metric label.
+
+- `POST /api/game-ops/webhooks/cs2-log/{server}/{secret}` — a CS2 fun server's
+  HTTP log (D-GOP-27, ADR-0104 addendum, #760). CS2 sends no header, so the URL
+  holds a per-server secret (`Chat\Cs2LogSecret`, `kvxcs2_` prefix): its SHA-256
+  is in `chat_token_hash` and is what the webhook compares; the secret itself is
+  in `chat_log_secret` (encrypted), because Konventix registers the address on
+  the server itself and must do so again after a restart. It is shown to nobody.
+  The body is the server's whole log; `Chat\Cs2ChatLog` keeps `say` and
+  `say_team` of real players (SteamID, console, bots and every other line are
+  dropped; only the in-game name and the text are kept, SteamIDs never stored).
+  Answers: `404` unknown, non-CS2 or not-fun server, `401` wrong or missing
+  secret, `404` disabled server or GameOps off (after the secret), `413` over
+  64 KB, else `202 {"accepted": n}` (a log without chat is 202 with 0; at most
+  50 chat lines per body). Idempotent per line through `game_ops_webhook_receipts`
+  (source `cs2-log`, key = hash of the raw log line). Filter, sanitiser, storage
+  and the room announcement as for Minecraft, except that team chat is kept for
+  the console only (marked `is_team`) and never announced. Throttle 300/min per
+  server and IP.
+- **The switch** `static_servers.is_fun_server` ("Server chat (fun server)",
+  CS2 only, off by default; `StaticServerInput.isFunServer`, null keeps it). On:
+  needs an RCON password and a server no match holds, gets a log secret, the
+  server is excluded from `StaticServerOptionsQuery` and refused by
+  `AttachManualServer` (TMT2 never manages it), and `Jobs\SyncCs2LogAddress`
+  registers the address over RCON (`Servers\Rcon\Cs2Rcon`: `logaddress_list_http`
+  first, then `log on` and `logaddress_add_http "<url>"` only when missing; the
+  host goes through `Status\ProbeAddress`, `GAME_OPS_STATUS_ALLOW_CIDRS`). Off:
+  the secret is dropped and the job removes that exact address with
+  `logaddress_del_http` (never `delall`, which would take TMT2's away).
+  `game-ops:assert-cs2-log-addresses` (every five minutes) re-asserts it for
+  every enabled fun server, because a server restart drops it;
+  `chat_log_registered_at` is the last time it was seen on the server. The log
+  address's base URL is `GAME_OPS_CS2_LOG_BASE_URL` (`game-ops.cs2_chat.log_base_url`),
+  else `app.url`.
+- **Match chat on a catalogue server's page** (stage 1 of D-GOP-27, any CS2
+  catalogue server, fun or not): `Listeners\RecordMatchChatOnServer` copies each
+  `GameChatReceived` onto the chat page of the catalogue server the session's
+  current deployment holds (`static_server_id`), `source` = `match`. Nothing new
+  is asked of TMT2. Console replies on a CS2 server go out as
+  `say [Konventix] [Orga]: text` (`Actions\SayInCs2`, Source RCON on the game
+  port or `rcon_port`), also while a match runs: `say` changes no match state.
+- The chat table is shared: `game_ops_minecraft_chat_lines` (historical name)
+  gained `source` and `is_team`; model `ServerChatLine`.
 
 ## Running it
 

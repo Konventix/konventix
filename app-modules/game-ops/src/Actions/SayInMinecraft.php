@@ -16,7 +16,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 /**
  * Says one already-sanitised line in a Minecraft server over RCON (D-GOP-21,
  * #760), the counterpart of `SayInMatch`. Reached from
- * `RelayMinecraftChatLine` as `game-ops:chat-relay`. Changes nothing on the
+ * `RelayServerChatLine` as `game-ops:chat-relay`. Changes nothing on the
  * server's row: a relay that fails is a lost chat line, never a reason to
  * touch the catalogue. `Unsupported` is a server that cannot be reached by
  * RCON at all (disabled, not Minecraft, no port or password stored).

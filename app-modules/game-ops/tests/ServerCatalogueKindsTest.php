@@ -102,6 +102,56 @@ it('registers a Minecraft server without a TV port or join password and with an 
         ->and($moved->hasSecret('rcon_password'))->toBeFalse('the RCON port is part of the endpoint a stored password belongs to');
 });
 
+it('keeps a Minecraft RCON password when only the game port changes, and drops it for a new host or RCON port (#763)', function (): void {
+    $base = ['kind' => 'minecraft_java', 'host' => 'mc.sxlan.de', 'port' => 25565, 'rconPort' => 25575, 'gameId' => null];
+    $create = fn () => gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput([...$base, 'name' => 'MC '.Str::random(6)]));
+    $resave = fn (StaticServer $server, array $changes) => gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput([...$base, 'name' => $server->name, 'rconPassword' => null, ...$changes]), $server);
+
+    $kept = $resave($create(), ['port' => 27015]);
+    expect($kept->port)->toBe(27015)
+        ->and($kept->secret('rcon_password'))->toBe('rcon-secret-1')
+        ->and($kept->secretsDropped)->toBe([]);
+
+    $host = $resave($create(), ['host' => 'other.sxlan.de']);
+    expect($host->hasSecret('rcon_password'))->toBeFalse()
+        ->and($host->secretsDropped)->toBe(['rcon_password']);
+
+    $rconPort = $resave($create(), ['rconPort' => 25580]);
+    expect($rconPort->hasSecret('rcon_password'))->toBeFalse()
+        ->and($rconPort->secretsDropped)->toBe(['rcon_password']);
+});
+
+it('still drops the secrets of a CS2 server when its game port changes (#763)', function (): void {
+    $server = gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput());
+    $moved = gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput(['port' => 27016, 'rconPassword' => null, 'serverPassword' => null]), $server);
+
+    expect($moved->hasSecret('rcon_password'))->toBeFalse()
+        ->and($moved->hasSecret('server_password'))->toBeFalse()
+        ->and($moved->secretsDropped)->toBe(['rcon_password', 'server_password']);
+});
+
+it('does not report a secret the person cleared themselves as dropped by the move (#763)', function (): void {
+    $server = gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput());
+    $cleared = gameOpsDispatch(SaveStaticServer::class, $this->brandId, gameOpsStaticServerInput(['rconPassword' => null, 'serverPassword' => null, 'clearRconPassword' => true, 'clearServerPassword' => true]), $server);
+
+    expect($cleared->hasSecret('rcon_password'))->toBeFalse()->and($cleared->secretsDropped)->toBe([]);
+});
+
+it('tells the person in the console when saving dropped a secret, and says nothing of the kind otherwise (#763)', function (): void {
+    [$operator, $admin] = gameOpsConsole($this->brand);
+    $base = "http://{$operator->admin_host}/admin/game-ops/servers";
+    $fields = ['name' => 'Survival', 'kind' => 'minecraft_java', 'host' => 'mc.sxlan.de', 'port' => 25565, 'rconPort' => 25575, 'gameId' => null, 'tvPort' => null];
+
+    $this->actingAs($admin)->post($base, ['brand_id' => $this->brandId, ...$fields, 'rconPassword' => 'console-rcon'])->assertRedirect();
+    $server = StaticServer::withoutBrandScope()->where('name', 'Survival')->firstOrFail();
+
+    $this->actingAs($admin)->put("$base/{$server->getKey()}", [...$fields, 'port' => 27015])
+        ->assertSessionHas('inertia.flash_data.toast', fn (array $toast): bool => $toast['type'] === 'success');
+
+    $this->actingAs($admin)->put("$base/{$server->getKey()}", [...$fields, 'port' => 27015, 'host' => 'elsewhere.sxlan.de'])
+        ->assertSessionHas('inertia.flash_data.toast', fn (array $toast): bool => $toast['type'] === 'warning' && str_contains($toast['message'], 'RCON'));
+});
+
 it('assigns a server to events of its brand, replaces the list and keeps it when none is sent', function (): void {
     $a = gameOpsKindsEvent();
     $b = gameOpsKindsEvent();

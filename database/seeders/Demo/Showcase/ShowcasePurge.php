@@ -306,7 +306,7 @@ final class ShowcasePurge
     {
         $this->dropWorkTables();
 
-        DB::statement(sprintf('create temporary table %s (id text primary key) on commit drop', self::IDS));
+        DB::statement(sprintf('create temporary table %s (id char(26) primary key) on commit drop', self::IDS));
         DB::statement(sprintf('create temporary table %s (id text primary key, kind text not null, label text not null) on commit drop', self::OUTSIDE));
     }
 
@@ -715,14 +715,17 @@ final class ShowcasePurge
     }
 
     /**
-     * `t.<column>::text in (showcase ids) or …` over the reference columns.
+     * `t.<column> in (showcase ids) or …` over the reference columns. The
+     * reference columns are ULID (`char(26)`) or text, and the showcase ids
+     * are `char(26)` too, so the comparison needs no cast on the column and
+     * an index on it can be used (#752); a text column compares as text.
      *
      * @param  list<string>  $columns
      */
     private function referencesShowcase(array $columns): string
     {
         return '('.implode(' or ', array_map(
-            fn (string $column): string => sprintf('t.%s::text in (select id from %s)', $this->column($column), self::IDS),
+            fn (string $column): string => sprintf('t.%s in (select id from %s)', $this->column($column), self::IDS),
             $columns,
         )).')';
     }

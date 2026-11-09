@@ -201,14 +201,10 @@ const columns: ColumnDef<ServerRow>[] = [
                 inline: true,
                 onSelect: () => openEdit(row),
             },
-            ...(row.kind === 'minecraft_java'
-                ? [
-                      {
-                          label: trans('Chat'),
-                          onSelect: () => router.visit(chatServer(row.id).url),
-                      },
-                  ]
-                : []),
+            {
+                label: trans('Chat'),
+                onSelect: () => router.visit(chatServer(row.id).url),
+            },
             {
                 label: trans('History'),
                 onSelect: () => router.visit(serverHistory(row.id).url),

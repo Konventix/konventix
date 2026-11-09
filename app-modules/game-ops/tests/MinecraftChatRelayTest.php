@@ -11,9 +11,9 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Community\Events\CompetitionRoomMessagePosted;
 use Konventix\GameOps\Actions\PruneMinecraftChatLines;
-use Konventix\GameOps\Actions\ReplyInMinecraftChat;
-use Konventix\GameOps\Jobs\RelayMinecraftChatLine;
-use Konventix\GameOps\Models\MinecraftChatLine;
+use Konventix\GameOps\Actions\ReplyInServerChat;
+use Konventix\GameOps\Jobs\RelayServerChatLine;
+use Konventix\GameOps\Models\ServerChatLine;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Servers\Rcon\RconClient;
 use Konventix\GameOps\Servers\Rcon\RconFailed;
@@ -113,7 +113,7 @@ it('queues an encrypted, unique job that carries the line and nothing of the roo
 
     event(gameOpsMcRoomEvent($this->competition, $this->brand->getKey(), ['messageId' => '01JMSG']));
 
-    Queue::assertPushed(RelayMinecraftChatLine::class, fn (RelayMinecraftChatLine $job): bool => $job->serverId === $this->server->getKey()
+    Queue::assertPushed(RelayServerChatLine::class, fn (RelayServerChatLine $job): bool => $job->serverId === $this->server->getKey()
         && $job->line === '[Konventix] alpha1: gg'
         && $job->uniqueId() === $this->server->getKey().':01JMSG'
         && $job instanceof ShouldBeEncrypted
@@ -123,7 +123,7 @@ it('queues an encrypted, unique job that carries the line and nothing of the roo
 
 it('retries a failed call once, then drops and counts the line', function (): void {
     $this->rcon->fail = true;
-    $job = new RelayMinecraftChatLine($this->server->getKey(), 'k1', '[Konventix] a: b');
+    $job = new RelayServerChatLine($this->server->getKey(), 'k1', '[Konventix] a: b');
     $queueJob = Mockery::mock(Job::class);
     $queueJob->shouldReceive('attempts')->andReturn(1, 2);
     $queueJob->shouldReceive('release')->once()->with(3);
@@ -137,7 +137,7 @@ it('retries a failed call once, then drops and counts the line', function (): vo
 });
 
 it('skips a line for a server disabled or gated since it was queued', function (): void {
-    $job = new RelayMinecraftChatLine($this->server->getKey(), 'k1', '[Konventix] a: b');
+    $job = new RelayServerChatLine($this->server->getKey(), 'k1', '[Konventix] a: b');
     $this->server->forceFill(['is_enabled' => false])->save();
 
     $job->handle(app(ActionDispatcher::class));
@@ -152,7 +152,7 @@ it('skips a line for a server disabled or gated since it was queued', function (
 
 it('counts a server without RCON password as a lost line, not a failed job', function (): void {
     $this->server->forceFill(['secrets' => null])->save();
-    $job = new RelayMinecraftChatLine($this->server->getKey(), 'k1', '[Konventix] a: b');
+    $job = new RelayServerChatLine($this->server->getKey(), 'k1', '[Konventix] a: b');
 
     $job->handle(app(ActionDispatcher::class));
 
@@ -176,7 +176,7 @@ it('reports an exception by class only, never its message', function (): void {
         });
     });
 
-    (new RelayMinecraftChatLine($this->server->getKey(), 'k1', '[Konventix] secret words'))->handle(app(ActionDispatcher::class));
+    (new RelayServerChatLine($this->server->getKey(), 'k1', '[Konventix] secret words'))->handle(app(ActionDispatcher::class));
 
     expect($reported)->each->not->toContain('secret words');
 });
@@ -184,7 +184,7 @@ it('reports an exception by class only, never its message', function (): void {
 it('says the desk reply in that one server only, keeps it as an out line and never names the operator', function (): void {
     StaticServer::factory()->minecraft()->create(['competition_id' => $this->competition, 'host' => '10.99.1.9']);
 
-    $line = gameOpsDispatch(ReplyInMinecraftChat::class, $this->server, 'Start in 5 minutes');
+    $line = gameOpsDispatch(ReplyInServerChat::class, $this->server, 'Start in 5 minutes');
 
     expect($this->rcon->calls)->toHaveCount(1)
         ->and($this->rcon->calls[0]['host'])->toBe('10.99.1.5')
@@ -195,24 +195,24 @@ it('says the desk reply in that one server only, keeps it as an out line and nev
 });
 
 it('refuses a reply it cannot say', function (): void {
-    expect(fn () => gameOpsDispatch(ReplyInMinecraftChat::class, $this->server, ';"'))->toThrow(ValidationException::class);
+    expect(fn () => gameOpsDispatch(ReplyInServerChat::class, $this->server, ';"'))->toThrow(ValidationException::class);
 
     $this->server->forceFill(['secrets' => null])->save();
-    expect(fn () => gameOpsDispatch(ReplyInMinecraftChat::class, $this->server->refresh(), 'hi'))->toThrow(ValidationException::class);
+    expect(fn () => gameOpsDispatch(ReplyInServerChat::class, $this->server->refresh(), 'hi'))->toThrow(ValidationException::class);
 
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(0);
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(0);
 });
 
 it('refuses a second reply inside the budget', function (): void {
-    gameOpsDispatch(ReplyInMinecraftChat::class, $this->server, 'one');
+    gameOpsDispatch(ReplyInServerChat::class, $this->server, 'one');
 
-    expect(fn () => gameOpsDispatch(ReplyInMinecraftChat::class, $this->server, 'two'))->toThrow(ValidationException::class);
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(1);
+    expect(fn () => gameOpsDispatch(ReplyInServerChat::class, $this->server, 'two'))->toThrow(ValidationException::class);
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(1);
 });
 
 it('prunes lines past the retention and keeps the newer ones', function (): void {
     foreach ([40, 31, 29, 1] as $days) {
-        (new MinecraftChatLine)->forceFill([
+        (new ServerChatLine)->forceFill([
             'brand_id' => $this->brand->getKey(),
             'static_server_id' => $this->server->getKey(),
             'direction' => 'in',
@@ -225,7 +225,7 @@ it('prunes lines past the retention and keeps the newer ones', function (): void
     $deleted = app(ActionDispatcher::class)->as(Actor::system('test'))->dispatch(PruneMinecraftChatLines::class);
 
     expect($deleted)->toBe(2)
-        ->and(MinecraftChatLine::withoutBrandScope()->orderBy('player_name')->pluck('player_name')->all())->toBe(['p1', 'p29']);
+        ->and(ServerChatLine::withoutBrandScope()->orderBy('player_name')->pluck('player_name')->all())->toBe(['p1', 'p29']);
 
     $this->artisan('game-ops:prune-minecraft-chat')->assertSuccessful();
 });

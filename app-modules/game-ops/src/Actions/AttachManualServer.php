@@ -39,7 +39,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * The server is either typed (`$input`) or picked from the brand's catalogue
  * (`$staticServerId`, spec B12): the catalogue's host, port, TV port and
  * secrets are copied here, server-side — the browser sends only the id and
- * never holds a password. A catalogue server that is disabled, of another
+ * never holds a password. A catalogue server that is disabled, a fun server
+ * (D-GOP-27: its own chat is Konventix's and TMT2 never manages it), of another
  * brand or game, without an RCON password, or held by another match's
  * non-terminal deployment is refused before anything is released, so a
  * refusal leaves the session exactly as it was. The server row is locked
@@ -152,6 +153,7 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
             || $server->brand_id !== $session->brand_id
             || ! $server->is_enabled
             || $server->kind !== ServerKind::Cs2
+            || $server->is_fun_server
             || ($server->game_id !== null && $server->game_id !== $session->game_id)) {
             throw ValidationException::withMessages([
                 'staticServerId' => __('This server is not available for this match.'),

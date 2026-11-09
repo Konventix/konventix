@@ -8,7 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-use Konventix\GameOps\Actions\RecordMinecraftChatLines;
+use Konventix\GameOps\Actions\RecordServerChatLines;
 use Konventix\GameOps\Chat\MinecraftChatText;
 use Konventix\GameOps\Chat\MinecraftChatToken;
 use Konventix\GameOps\Enums\ServerKind;
@@ -80,7 +80,7 @@ final class MinecraftChatWebhookController
             return $this->answer('too_large', 413);
         }
 
-        $accepted = $system->dispatch(RecordMinecraftChatLines::class, $model, $lines);
+        $accepted = $system->dispatch(RecordServerChatLines::class, $model, $lines);
 
         return response()->json(['accepted' => $accepted], 202);
     }

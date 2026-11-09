@@ -20,7 +20,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * and the secrets onto the deployment, so the browser never holds them.
  * `game_id` null means any game. `kind` is CS2 or Minecraft Java (#760): a
  * Minecraft entry is only registered here, nothing starts or configures it.
- * It is assigned to events through `StaticServerEvent` and shown to players
+ * `is_fun_server` (D-GOP-27) marks a CS2 server whose own chat Konventix reads
+ * through an HTTP log address: it is never offered to the tournament desk. It is assigned to events through `StaticServerEvent` and shown to players
  * only while `is_visible`. `secrets` is the only place the RCON and
  * join passwords are stored, encrypted, and is hidden: a stray `toArray()`,
  * a JSON response or a log context never carries it.
@@ -39,12 +40,15 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property bool $has_server_password
  * @property bool $is_enabled
  * @property bool $is_visible
+ * @property bool $is_fun_server
  * @property string|null $competition_id
  * @property ClientVersionMode $client_version_mode
  * @property string|null $client_version
  * @property string|null $chat_token_hash
  * @property CarbonImmutable|null $chat_token_rotated_at
  * @property CarbonImmutable|null $chat_last_line_at
+ * @property string|null $chat_log_secret
+ * @property CarbonImmutable|null $chat_log_registered_at
  * @property string|null $notes
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -58,11 +62,19 @@ class StaticServer extends Model
 
     protected $table = 'game_ops_static_servers';
 
+    /**
+     * Not stored: the secrets (`rcon_password`, `server_password`) the last
+     * `SaveStaticServer` dropped because the address moved (#763).
+     *
+     * @var list<string>
+     */
+    public array $secretsDropped = [];
+
     /** @var list<string> */
     protected $guarded = ['*'];
 
     /** @var list<string> */
-    protected $hidden = ['secrets', 'chat_token_hash'];
+    protected $hidden = ['secrets', 'chat_token_hash', 'chat_log_secret'];
 
     /**
      * `has_rcon_password` and `has_server_password` are the presence of each
@@ -126,6 +138,9 @@ class StaticServer extends Model
             'has_server_password' => 'boolean',
             'is_enabled' => 'boolean',
             'is_visible' => 'boolean',
+            'is_fun_server' => 'boolean',
+            'chat_log_secret' => 'encrypted',
+            'chat_log_registered_at' => 'immutable_datetime',
             'chat_token_rotated_at' => 'immutable_datetime',
             'chat_last_line_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',

@@ -23,7 +23,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * are the server's own override (D-GOP-26), `effectiveClientVersion` what
  * players need after the game's setting is applied (null is latest) and
  * `versionMismatch` whether a Minecraft server reports another version than
- * a specific one; `status` is the last probe's
+ * a specific one; `isFunServer` is the CS2 "Server chat (fun server)" switch
+ * (D-GOP-27) and `chatLogRegisteredAt` when Konventix last saw its HTTP log
+ * address on the server (the log secret itself never leaves GameOps); `status` is the last probe's
  * answer and stays null until the status slice fills it.
  */
 #[TypeScript]
@@ -58,6 +60,8 @@ final class StaticServerRowData extends Data
         public readonly ?string $clientVersion = null,
         public readonly ?string $effectiveClientVersion = null,
         public readonly bool $versionMismatch = false,
+        public readonly bool $isFunServer = false,
+        public readonly ?string $chatLogRegisteredAt = null,
     ) {}
 
     /**
@@ -100,6 +104,8 @@ final class StaticServerRowData extends Data
             clientVersion: $server->client_version,
             effectiveClientVersion: $effective->specific(),
             versionMismatch: $effective->mismatches($server->kind, $status?->online === true ? $status->version : null),
+            isFunServer: $server->is_fun_server,
+            chatLogRegisteredAt: $server->chat_log_registered_at?->toIso8601String(),
         );
     }
 }

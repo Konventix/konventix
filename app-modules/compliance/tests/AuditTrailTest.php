@@ -298,8 +298,11 @@ it('brand user does not resolve a foreign brand\'s person', function (): void {
             ->where('entries.data.0.actorName', null)
             ->where('entries.data.0.actorUsername', null));
 
+    // "Lovelace", not "Ada": the search also matches ids with ilike, and a
+    // ULID can contain "ADA" by chance (it failed main pipeline 4536). L and
+    // O are not in the ULID alphabet, so only the name can match here.
     $this->actingAs($viewer)
-        ->get('http://admin.audit.test/admin/audit?search=Ada')
+        ->get('http://admin.audit.test/admin/audit?search=Lovelace')
         ->assertOk()
         ->assertInertia(fn ($page) => $page->has('entries.data', 0));
 });

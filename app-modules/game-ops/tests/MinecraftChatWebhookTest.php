@@ -10,7 +10,7 @@ use Illuminate\Testing\TestResponse;
 use Konventix\GameOps\Chat\MinecraftChatToken;
 use Konventix\GameOps\Events\MinecraftChatReceived;
 use Konventix\GameOps\Http\GameOpsWebhookThrottle;
-use Konventix\GameOps\Models\MinecraftChatLine;
+use Konventix\GameOps\Models\ServerChatLine;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
@@ -64,7 +64,7 @@ it('takes a batch, keeps the lines with the text encrypted and no account, and s
         ->assertStatus(202)
         ->assertExactJson(['accepted' => 2]);
 
-    $lines = MinecraftChatLine::withoutBrandScope()->orderBy('player_name')->get();
+    $lines = ServerChatLine::withoutBrandScope()->orderBy('player_name')->get();
 
     expect($lines)->toHaveCount(2)
         ->and($lines[0]->player_name)->toBe('Alex')
@@ -86,7 +86,7 @@ it('is idempotent on the line id, also inside one batch, and answers 202 with 0 
     gameOpsMcPost($this, $this->server, [$a, $b, $a])->assertStatus(202)->assertExactJson(['accepted' => 2]);
     gameOpsMcPost($this, $this->server, [$a, $b])->assertStatus(202)->assertExactJson(['accepted' => 0]);
 
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(2)
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(2)
         ->and(gameOpsMetricsRendered())->toContain('konventix_game_ops_chat_lines_total{direction="in",outcome="duplicate"} 3');
 });
 
@@ -106,7 +106,7 @@ it('refuses a missing or wrong token with 401 and stores nothing', function (): 
     // Another server's token is not this server's.
     gameOpsMcPost($this, $this->server, [gameOpsMcLine()], MinecraftChatToken::issue()[0])->assertUnauthorized();
 
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(0);
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(0);
     Log::shouldHaveReceived('warning')->atLeast()->once();
 });
 
@@ -129,7 +129,7 @@ it('answers 404 for an unknown, a CS2, a disabled server and a brand with GameOp
     Feature::for($this->brand)->deactivate(app(ModuleGate::class)->featureName('game-ops'));
     gameOpsMcPost($this, $this->server, [gameOpsMcLine()])->assertNotFound();
 
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(0);
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(0);
 });
 
 it('does not reveal a disabled server to somebody without its token', function (): void {
@@ -145,7 +145,7 @@ it('refuses more than 50 lines and more than 16 KB with 413', function (): void 
     gameOpsMcPost($this, $this->server, [gameOpsMcLine(['text' => str_repeat('a', 256)]), ...array_map(fn (): array => gameOpsMcLine(['text' => str_repeat('b', 256)]), range(1, 49))])
         ->assertStatus(413);
 
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(0);
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(0);
 
     // Fifty short lines are fine.
     gameOpsMcPost($this, $this->server, array_map(fn (): array => gameOpsMcLine(), range(1, 50)))->assertStatus(202)->assertExactJson(['accepted' => 50]);
@@ -158,7 +158,7 @@ it('refuses a malformed body with 422', function (array $body): void {
         ['Authorization' => 'Bearer '.$this->token],
     )->assertStatus(422);
 
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(0);
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(0);
 })->with([
     'no lines key' => [[]],
     'lines not a list' => [['lines' => 'gg']],
@@ -187,7 +187,7 @@ it('drops empty and command lines and strips what a command line could read', fu
         gameOpsMcLine(['player' => 'x";y', 'text' => 'ok']),
     ])->assertStatus(202)->assertExactJson(['accepted' => 2]);
 
-    $texts = MinecraftChatLine::withoutBrandScope()->orderBy('created_at')->get()->map(fn ($l) => [$l->player_name, $l->text])->all();
+    $texts = ServerChatLine::withoutBrandScope()->orderBy('created_at')->get()->map(fn ($l) => [$l->player_name, $l->text])->all();
 
     expect($texts)->toBe([['Steve', 'say stop'], ['xy', 'ok']])
         ->and(gameOpsMetricsRendered())->toContain('outcome="dropped_empty"')
@@ -225,7 +225,7 @@ it('throttles per server and counts the outcomes', function (): void {
 
     gameOpsMcPost($this, $this->server, [gameOpsMcLine()])->assertStatus(429)->assertHeader('Retry-After');
 
-    expect(MinecraftChatLine::withoutBrandScope()->count())->toBe(0)
+    expect(ServerChatLine::withoutBrandScope()->count())->toBe(0)
         ->and(gameOpsMetricsRendered())->toContain('konventix_game_ops_webhooks_total{source="minecraft",outcome="throttled"} 1')
         ->and(gameOpsMetricsRendered())->toContain('konventix_game_ops_webhooks_total{source="minecraft",outcome="accepted"} '.GameOpsWebhookThrottle::PER_MINUTE);
 });

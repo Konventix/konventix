@@ -7,7 +7,7 @@ namespace Konventix\GameOps\Queries;
 use BackedEnum;
 use Illuminate\Database\Eloquent\Builder;
 use Konventix\GameOps\Enums\Permission;
-use Konventix\GameOps\Models\MinecraftChatLine;
+use Konventix\GameOps\Models\ServerChatLine;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Query;
 
@@ -17,9 +17,9 @@ use Konventix\Platform\Authorization\Query;
  * "Reads"), second the server's ULID, optionally a line's ULID. Behind
  * `manage-servers`. Newest first here; the view reverses a page.
  *
- * @implements Query<MinecraftChatLine>
+ * @implements Query<ServerChatLine>
  */
-final class MinecraftChatLinesQuery implements Query
+final class ServerChatLinesQuery implements Query
 {
     public static function capability(): BackedEnum
     {
@@ -31,7 +31,7 @@ final class MinecraftChatLinesQuery implements Query
         /** @var list<string> $brandIds */
         $brandIds = $arguments[0] ?? [];
 
-        return MinecraftChatLine::withoutBrandScope()
+        return ServerChatLine::withoutBrandScope()
             ->whereIn('brand_id', $brandIds)
             ->where('static_server_id', (string) ($arguments[1] ?? ''))
             ->when(isset($arguments[2]), fn (Builder $query) => $query->whereKey((string) $arguments[2]))

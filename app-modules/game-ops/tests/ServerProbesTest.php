@@ -140,6 +140,12 @@ it('times a TCP server out that accepts and never answers', function (): void {
 });
 
 it('probes many servers at once: dead ones cost one timeout, not one each', function (): void {
+    // Six silent servers at a 1 s timeout: in parallel about 1 s, one after
+    // another about 6 s. The round budget is lifted out of the way so it
+    // can't cut a serial round short and hide it, and the bound leaves room
+    // for a loaded CI runner (a 2 s bound under the 3 s budget failed there
+    // at 3.4 s while still telling nothing apart).
+    config(['game-ops.status.round_budget' => 10.0]);
     $live = gameOpsFakeGameServer('udp', 'a2s');
     $targets = [new ProbeTarget(ServerKind::Cs2, '127.0.0.1', $live, 'static', '01TESTSERVER0000000000LIVE')];
 
@@ -154,7 +160,7 @@ it('probes many servers at once: dead ones cost one timeout, not one each', func
 
     expect($results)->toHaveCount(7)
         ->and($results['static:01TESTSERVER0000000000LIVE']->online)->toBeTrue()
-        ->and($elapsed)->toBeLessThan(2.0);
+        ->and($elapsed)->toBeLessThan(4.0);
 
     foreach (range(1, 6) as $i) {
         expect($results['deployment:01TESTSERVER000000000000D'.$i]->failure)->toBe(ProbeResult::FAILURE_TIMEOUT);

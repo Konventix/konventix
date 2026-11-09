@@ -55680,6 +55680,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "isFunServer": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -55823,6 +55829,15 @@
                     },
                     "versionMismatch": {
                         "type": "boolean"
+                    },
+                    "isFunServer": {
+                        "type": "boolean"
+                    },
+                    "chatLogRegisteredAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [

@@ -1,13 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, useForm, usePoll } from '@inertiajs/vue3';
-import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    ref,
-    watch,
-} from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import InputError from '@/components/InputError.vue';
 import { Badge } from '@/components/ui/badge';
@@ -19,44 +12,29 @@ import { index as serversIndex } from '@/routes/admin/game-ops/servers';
 import {
     hide as hideLine,
     reply as replyInChat,
-    token as rotateToken,
 } from '@/routes/admin/game-ops/servers/chat';
+import Cs2ChatSetup from '../../../../components/admin/Cs2ChatSetup.vue';
+import MinecraftChatSetup from '../../../../components/admin/MinecraftChatSetup.vue';
 
 /**
- * One Minecraft server's chat in the console (#760, D-GOP-21): what players
- * said (newest last), the desk's reply box, and the plugin's setup: the
- * webhook URL and the token. The token is generated or rotated here and is
- * shown once, right after: it arrives as flashed data and lives only in
- * this page's memory, so reloading or leaving the page forgets it. Lines
- * refresh every 5 seconds while the tab is visible.
+ * One catalogue server's chat in the console (#760, D-GOP-21, D-GOP-27), the
+ * same page for a Minecraft and a CS2 server: what players said (newest
+ * last), the desk's reply box, and the setup card of the kind. Minecraft: the
+ * plugin's webhook URL and token; the token is generated or rotated here and
+ * is shown once, right after: it arrives as flashed data and lives only in
+ * the setup card's memory, so reloading or leaving the page forgets it. CS2: the
+ * lines of matches played on the server, and for a "fun server" its own chat
+ * through the log address Konventix registered (no secret is ever shown).
+ * Lines refresh every 5 seconds while the tab is visible.
  */
-type Line = Konventix.GameOps.Data.MinecraftChatLineData;
+type Line = Konventix.GameOps.Data.ServerChatLineData;
 
 const props = defineProps<{
-    server: Konventix.GameOps.Data.MinecraftChatServerData;
+    server: Konventix.GameOps.Data.ServerChatServerData;
     lines: Line[];
 }>();
 
 usePoll(5_000, { only: ['lines', 'server'] }, { keepAlive: false });
-
-const token = ref<string | null>(null);
-let stopListening: (() => void) | undefined;
-
-onMounted(() => {
-    stopListening = router.on('flash', (event) => {
-        const flash = (event as CustomEvent).detail?.flash;
-
-        if (typeof flash?.chatToken === 'string') {
-            token.value = flash.chatToken;
-        }
-    });
-});
-
-onBeforeUnmount(() => stopListening?.());
-
-function rotate(): void {
-    router.post(rotateToken(props.server.id).url, {}, { preserveScroll: true });
-}
 
 const form = useForm({ text: '' });
 
@@ -104,6 +82,8 @@ onMounted(() => {
         scroller.value.scrollTop = scroller.value.scrollHeight;
     }
 });
+
+const isMinecraft = computed(() => props.server.kind === 'minecraft_java');
 
 const lastLine = computed(() =>
     props.server.lastLineAt === null
@@ -174,6 +154,18 @@ const lastLine = computed(() =>
                                 variant="outline"
                                 >{{ $t('Desk') }}</Badge
                             >
+                            <Badge
+                                v-if="line.isTeam"
+                                variant="outline"
+                                data-test="chat-team"
+                                >{{ $t('Team') }}</Badge
+                            >
+                            <Badge
+                                v-if="line.source === 'match'"
+                                variant="outline"
+                                data-test="chat-match"
+                                >{{ $t('Match') }}</Badge
+                            >
                             <Button
                                 v-if="!line.isHidden"
                                 type="button"
@@ -228,72 +220,8 @@ const lastLine = computed(() =>
                 </CardContent>
             </Card>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>{{ $t('Chat plugin') }}</CardTitle>
-                </CardHeader>
-                <CardContent class="grid gap-4 text-sm">
-                    <div class="grid gap-1">
-                        <span class="text-text-muted">{{
-                            $t('Webhook URL')
-                        }}</span>
-                        <code
-                            class="font-mono text-xs break-all"
-                            data-test="webhook-url"
-                            >{{ server.webhookUrl }}</code
-                        >
-                    </div>
-                    <div class="grid gap-1">
-                        <span class="text-text-muted">{{
-                            $t('Last line received')
-                        }}</span>
-                        <span data-test="last-line">{{ lastLine }}</span>
-                    </div>
-                    <div class="grid gap-2">
-                        <span class="text-text-muted">{{ $t('Token') }}</span>
-                        <div
-                            v-if="token !== null"
-                            role="status"
-                            class="grid gap-1 rounded-controls border border-border p-2"
-                            data-test="new-token"
-                        >
-                            <code class="font-mono text-xs break-all">{{
-                                token
-                            }}</code>
-                            <span class="text-warning">{{
-                                $t(
-                                    'Copy it now: it is shown once and cannot be shown again.',
-                                )
-                            }}</span>
-                        </div>
-                        <span v-else-if="server.tokenSet">{{
-                            $t('Set, rotated :time', {
-                                time: formatDateTime(server.tokenRotatedAt),
-                            })
-                        }}</span>
-                        <span v-else>{{ $t('Not generated yet.') }}</span>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            data-test="rotate-token"
-                            @click="rotate"
-                        >
-                            {{
-                                server.tokenSet
-                                    ? $t('Rotate token')
-                                    : $t('Generate token')
-                            }}
-                        </Button>
-                        <p v-if="server.tokenSet" class="text-text-muted">
-                            {{
-                                $t(
-                                    'Rotating stops the old token at once: put the new one into the plugin.',
-                                )
-                            }}
-                        </p>
-                    </div>
-                </CardContent>
-            </Card>
+            <MinecraftChatSetup v-if="isMinecraft" :server="server" />
+            <Cs2ChatSetup v-else :server="server" :last-line="lastLine" />
         </div>
     </div>
 </template>

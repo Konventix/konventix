@@ -117,6 +117,10 @@ it('leaves a brand alone that switched the module off', function (): void {
 });
 
 it('finishes a round with several dead targets within its time budget', function (): void {
+    // The budget is lifted so it can't cut a serial round short and hide it:
+    // eight silent targets cost about 0.6 s in parallel, about 4.8 s one
+    // after another. The bound leaves room for a loaded CI runner.
+    config(['game-ops.status.round_budget' => 10.0]);
     $this->targets = [gameOpsStaticTarget(StaticServer::factory()->create(), ServerKind::Cs2, gameOpsFakeGameServer('udp', 'a2s'))];
 
     foreach (range(1, 8) as $i) {
@@ -128,7 +132,7 @@ it('finishes a round with several dead targets within its time budget', function
     $elapsed = microtime(true) - $started;
 
     // Nine targets, eight dead: about one probe timeout (0.6 s), not eight.
-    expect($elapsed)->toBeLessThan(2.0)
+    expect($elapsed)->toBeLessThan(3.0)
         ->and(ServerSample::query()->where('online', true)->count())->toBe(1)
         ->and(ServerSample::query()->where('online', false)->count())->toBe(8);
 });

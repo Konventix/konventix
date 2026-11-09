@@ -141,9 +141,17 @@ final class StaticServerAdminController
     {
         $model = $this->findServer($dispatcher, $server);
 
-        $dispatcher->dispatch(SaveStaticServer::class, $model->brand_id, StaticServerInput::validateAndCreate($request->all()), $model);
+        $saved = $dispatcher->dispatch(SaveStaticServer::class, $model->brand_id, StaticServerInput::validateAndCreate($request->all()), $model);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Server saved.')]);
+        // A secret dropped because the address moved is said out loud (#763):
+        // otherwise the person finds a locked reply box and no reason.
+        $dropped = $saved instanceof StaticServer ? $saved->secretsDropped : [];
+
+        Inertia::flash('toast', match (true) {
+            in_array('rcon_password', $dropped, true) => ['type' => 'warning', 'message' => __('Server saved. The address moved, so the stored RCON password was dropped: enter it again.')],
+            in_array('server_password', $dropped, true) => ['type' => 'warning', 'message' => __('Server saved. The address moved, so the stored join password was dropped: enter it again.')],
+            default => ['type' => 'success', 'message' => __('Server saved.')],
+        });
 
         return to_route('admin.game-ops.servers.index');
     }
