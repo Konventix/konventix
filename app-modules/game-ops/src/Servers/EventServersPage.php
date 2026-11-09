@@ -15,6 +15,7 @@ use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Queries\EventMatchServersQuery;
 use Konventix\GameOps\Queries\EventServersQuery;
 use Konventix\GameOps\Queries\PlayableEventQuery;
+use Konventix\GameOps\Status\ServerStatusStore;
 use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -41,6 +42,7 @@ final class EventServersPage
     public function __construct(
         private readonly ActionDispatcher $dispatcher,
         private readonly TicketHolding $tickets,
+        private readonly ServerStatusStore $statuses,
     ) {}
 
     /**
@@ -61,20 +63,37 @@ final class EventServersPage
         if ($hasTicket) {
             $reader = $this->dispatcher;
 
-            foreach ($reader->query(EventServersQuery::class, $eventId)->get() as $server) {
+            $staticRows = $reader->query(EventServersQuery::class, $eventId)->get();
+            $deploymentRows = $reader->query(EventMatchServersQuery::class, $eventId)->get();
+
+            // One cache read for the whole page, only for a holder: the page
+            // never queries a server (#760).
+            $keys = [];
+
+            foreach ($staticRows as $row) {
+                $keys[] = 'static:'.$row->getKey();
+            }
+
+            foreach ($deploymentRows as $row) {
+                $keys[] = 'deployment:'.$row->getKey();
+            }
+
+            $statuses = $this->statuses->many($keys);
+
+            foreach ($staticRows as $server) {
                 /** @var StaticServer $server */
                 $servers[] = new PlayerServerData(
                     id: (string) $server->getKey(),
                     name: $server->name,
                     kind: $server->kind,
                     join: JoinLinks::forStatic($server, revealPassword: true),
-                    status: null,
+                    status: $statuses['static:'.$server->getKey()] ?? null,
                 );
             }
 
             $listed = array_map(static fn (PlayerServerData $server): string => $server->id, $servers);
 
-            foreach ($reader->query(EventMatchServersQuery::class, $eventId)->get() as $deployment) {
+            foreach ($deploymentRows as $deployment) {
                 /** @var Deployment $deployment */
                 // A catalogue server already listed keeps its own row.
                 if ($deployment->static_server_id !== null && in_array($deployment->static_server_id, $listed, true)) {
@@ -86,7 +105,7 @@ final class EventServersPage
                     label: StaticServerUsage::label($deployment->getAttributes()['session_sides'] ?? null) ?? '',
                     tvUrl: JoinLinks::steam((string) $deployment->host, (int) $deployment->tv_port),
                     address: JoinLinks::address((string) $deployment->host, (int) $deployment->port),
-                    status: null,
+                    status: $statuses['deployment:'.$deployment->getKey()] ?? null,
                 );
             }
         }

@@ -8,12 +8,14 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventPublished;
+use Konventix\GameOps\Data\ServerStatusData;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Queries\EventServersQuery;
 use Konventix\GameOps\Servers\JoinLinks;
+use Konventix\GameOps\Status\ServerStatusStore;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -161,4 +163,28 @@ it('takes the page to the hub as a link only while the event has a visible serve
 
     StaticServer::query()->update(['is_visible' => false]);
     expect($query->exists())->toBeFalse();
+});
+
+it('shows the cached status to a ticket holder, and nothing of it to anyone else (#760)', function (): void {
+    $store = app(ServerStatusStore::class);
+    $store->put('static:'.$this->cs->getKey(), new ServerStatusData(true, 12, 16, 'de_inferno', '1.40', 'Hall A', 9, now()->toIso8601String()));
+    $game = Game::factory()->create(['name' => 'Counter-Strike 2']);
+    $session = gameOpsNamedSession($game, 'Rocket', 'Aqua');
+    $session->forceFill(['event_id' => $this->eventId])->save();
+    $deployment = Deployment::factory()->ready()->create(['match_session_id' => $session->getKey(), 'host' => 'match.sxlan.de', 'port' => 27016, 'tv_port' => 27021, 'state' => DeploymentState::InUse]);
+    $store->put('deployment:'.$deployment->getKey(), new ServerStatusData(true, 4, 10, 'de_nuke', '1.40', null, 20, now()->toIso8601String()));
+
+    $this->actingAs($this->ticketHolder)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('page.servers.0.status.players', 12)
+        ->where('page.servers.0.status.map', 'de_inferno')
+        ->where('page.servers.1.status', null)
+        ->where('page.matchServers.0.status.players', 4));
+
+    $this->actingAs($this->ticketHolder)->get("{$this->url}/feed")->assertOk()->assertJsonPath('servers.0.status.players', 12);
+
+    $stranger = User::factory()->create();
+    $response = $this->actingAs($stranger)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page->where('page.servers', [])->where('page.matchServers', []));
+    expect($response->getContent())->not->toContain('de_inferno')->not->toContain('de_nuke');
+    auth()->logout();
+    $this->get("{$this->url}/feed")->assertOk()->assertJsonPath('servers', []);
 });

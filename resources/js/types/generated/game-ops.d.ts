@@ -50,6 +50,7 @@ declare namespace Konventix {
                 readonly expiresAt: string | null;
                 readonly releasedAt: string | null;
                 readonly failureDetail: string | null;
+                readonly status: Konventix.GameOps.Data.ServerStatusData | null;
             };
             export type EventServersPageData = {
                 readonly eventName: string;
@@ -128,11 +129,33 @@ declare namespace Konventix {
                 readonly brandId: string;
                 readonly name: string;
             };
+            export type ServerHistoryData = {
+                readonly from: string;
+                readonly to: string;
+                readonly samples: number;
+                readonly uptimePercent: number | null;
+                readonly peakPlayers: number | null;
+                readonly points: Konventix.GameOps.Data.ServerHistoryPointData[];
+                readonly outages: Konventix.GameOps.Data.ServerOutageData[];
+            };
+            export type ServerHistoryPointData = {
+                readonly at: string;
+                readonly online: boolean;
+                readonly players: number | null;
+                readonly maxPlayers: number | null;
+                readonly latencyMs: number | null;
+            };
             export type ServerJoinData = {
                 readonly address: string;
                 readonly connectUrl: string | null;
                 readonly tvUrl: string | null;
                 readonly password: string | null;
+            };
+            export type ServerOutageData = {
+                readonly from: string;
+                readonly to: string;
+                readonly minutes: number;
+                readonly ongoing: boolean;
             };
             export type ServerStatusData = {
                 readonly online: boolean;
@@ -140,6 +163,7 @@ declare namespace Konventix {
                 readonly maxPlayers: number | null;
                 readonly map: string | null;
                 readonly version: string | null;
+                readonly name: string | null;
                 readonly latencyMs: number | null;
                 readonly checkedAt: string;
             };
