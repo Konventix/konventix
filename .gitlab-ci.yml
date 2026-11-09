@@ -1006,6 +1006,11 @@ test:php:
       php artisan test --parallel --processes="$procs" --configuration=phpunit.selection.xml --log-junit=junit.xml || status=$?
       kill "$watchdog" 2>/dev/null || true
       exit "$status"
+  # A failed shard says what its worker databases hold (#752): live/dead rows
+  # of the 15 biggest tables of each `testing_test_*`. The services are still
+  # up in `after_script`. Never fails the job.
+  after_script:
+    - if [ "$CI_JOB_STATUS" = failed ]; then php contrib/ci-db-growth.php || true; fi
   artifacts:
     when: always
     expire_in: 1 week
