@@ -16,6 +16,8 @@ use Illuminate\Support\Str;
 use Konventix\Admission\Actions\CancelCheckIn;
 use Konventix\Admission\Actions\CheckInFromConsole;
 use Konventix\Admission\Actions\CheckInFromDevice;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Support\RecordBadgeIssuance;
 use Konventix\Admission\Actions\RecordScan;
 use Konventix\Admission\Enums\AdmissionState;
@@ -508,7 +510,7 @@ final class ShowcaseAttendance
         $printed = $crew->take(self::CREW_BADGES)->values();
 
         foreach ([...$printed->all(), $printed->first()] as $admission) {
-            app(RecordBadgeIssuance::class)->handle($admission, null, $hanna);
+            app(RecordBadgeIssuance::class)->handle($admission, BadgeMedium::A6, BadgeRoute::Console, null, $hanna);
         }
     }
 

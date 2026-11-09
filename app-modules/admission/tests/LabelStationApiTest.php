@@ -202,7 +202,8 @@ it('acknowledges idempotently and writes the ledger once, with the reprint flag 
     expect($first->fresh()->status)->toBe(LabelJobStatus::Printed)
         ->and($first->fresh()->printed_at)->not->toBeNull()
         ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->count())->toBe(1)
-        ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->first()->reprint)->toBeFalse();
+        ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->first()->reprint)->toBeFalse()
+        ->and(BadgeIssuance::query()->where('admission_id', $scene['admission']->id)->first()->only(['medium', 'route']))->toBe(['medium' => 'label', 'route' => 'entrance']);
 
     $again = labelJobFor($scene, ['kind' => LabelJobKind::Reprint]);
     $this->postJson("/api/label-station/jobs/{$again->id}/ack", [], $headers)->assertNoContent();
@@ -242,4 +243,21 @@ it('keeps a station revoked mid-session out', function (): void {
     LabelStation::query()->whereKey($scene['station']->id)->update(['revoked_at' => now()]);
 
     $this->getJson('/api/label-station/ping', $headers)->assertStatus(401);
+});
+
+it('judges a reprint per medium: a label after an A6 is the first label, a second label is a reprint', function (): void {
+    $scene = labelStationScene($this->withBrand());
+    $admission = $scene['admission'];
+    $ledger = app(\Konventix\Admission\Support\RecordBadgeIssuance::class);
+
+    $a6 = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::A6, \Konventix\Admission\Enums\BadgeRoute::Console, '01ARZ3NDEKTSV4RRFFQ69G5FAV');
+    $first = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::Label, \Konventix\Admission\Enums\BadgeRoute::Entrance);
+    $second = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::Label, \Konventix\Admission\Enums\BadgeRoute::Console);
+    $again = $ledger->handle($admission, \Konventix\Admission\Enums\BadgeMedium::A6, \Konventix\Admission\Enums\BadgeRoute::Batch);
+
+    expect($a6->reprint)->toBeFalse()
+        ->and($a6->document_media_id)->toBe('01ARZ3NDEKTSV4RRFFQ69G5FAV')
+        ->and($first->reprint)->toBeFalse()
+        ->and($second->reprint)->toBeTrue()
+        ->and($again->reprint)->toBeTrue();
 });

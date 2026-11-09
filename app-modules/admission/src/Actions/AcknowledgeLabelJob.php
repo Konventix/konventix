@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Actions;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Admission\Enums\BadgeMedium;
+use Konventix\Admission\Enums\BadgeRoute;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Models\Admission;
@@ -71,7 +73,14 @@ final class AcknowledgeLabelJob implements AuthorizesRows, AuthorizingAction
                 ->first();
 
             if ($admission !== null) {
-                $this->ledger->handle($admission, null, $locked->requested_by_user_id);
+                // A reprint is the console's doing, a first label the entrance's.
+                $this->ledger->handle(
+                    $admission,
+                    BadgeMedium::Label,
+                    $locked->kind === LabelJobKind::Reprint ? BadgeRoute::Console : BadgeRoute::Entrance,
+                    null,
+                    $locked->requested_by_user_id,
+                );
             }
         });
     }

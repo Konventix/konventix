@@ -37,6 +37,7 @@ final class TicketDetailData extends Data
      * @param  list<CheckInHistoryRowData>  $history
      * @param  list<DoorCheckData>  $owedDoorChecks
      * @param  list<AdmissionLockData>  $locks
+     * @param  list<BadgeIssuanceRowData>  $issuances
      * @param  list<LabelStationOptionData>  $labelStations
      */
     public function __construct(
@@ -72,6 +73,9 @@ final class TicketDetailData extends Data
         public readonly array $owedDoorChecks,
         #[DataCollectionOf(AdmissionLockData::class)]
         public readonly array $locks = [],
+        /** The ticket's badge ledger, oldest first (#759, D-BDG-25). */
+        #[DataCollectionOf(BadgeIssuanceRowData::class)]
+        public readonly array $issuances = [],
         /** Usable label stations of the event for the reprint button (#655); empty without `print-badge`. */
         #[DataCollectionOf(LabelStationOptionData::class)]
         public readonly array $labelStations = [],

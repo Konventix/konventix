@@ -513,7 +513,7 @@
     ":station prints a label on check-in.": ":station druckt beim Check-in ein Etikett.",
     ":station no longer prints on check-in.": ":station druckt beim Check-in nicht mehr.",
     ":device stops printing with its next request. Labels it has not fetched yet are not printed.": ":device druckt ab der nächsten Anfrage nicht mehr. Etiketten, die noch nicht abgeholt wurden, werden nicht gedruckt.",
-    "Badge label": "Badge-Etikett",
+    "Badge label": "Etikett",
     "Your badge label": "Dein Badge-Etikett",
     "At the entrance you get a printed label for your badge. Choose what it shows.": "Am Einlass bekommst du ein gedrucktes Etikett für dein Badge. Wähle, was darauf steht.",
     "Without a username there is no profile QR code on the label.": "Ohne Benutzernamen gibt es keinen Profil-QR-Code auf dem Etikett.",
@@ -612,5 +612,14 @@
     "The brand has no badge rules yet: every holder gets a label, as before.": "Die Brand hat noch keine Badge-Regeln: Jeder Inhaber bekommt ein Etikett, wie bisher.",
     "Same as the event": "Wie das Event",
     "Only ticket types that have been sold appear here.": "Hier erscheinen nur Ticketarten, die schon verkauft wurden.",
-    "Set the label fields for this event": "Etikettenfelder für dieses Event festlegen"
+    "Set the label fields for this event": "Etikettenfelder für dieses Event festlegen",
+    "A6 badge": "A6-Badge",
+    "At the entrance": "Am Einlass",
+    "From the console": "Aus der Konsole",
+    "Batch print": "Stapeldruck",
+    "Downloaded": "Heruntergeladen",
+    "Way": "Weg",
+    "Reprint": "Nachdruck",
+    "Yes": "Ja",
+    "No badge or label has been issued for this ticket yet.": "Für dieses Ticket wurde noch kein Badge und kein Etikett ausgegeben."
 }

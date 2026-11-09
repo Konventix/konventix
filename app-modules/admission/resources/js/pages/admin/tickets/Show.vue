@@ -23,6 +23,7 @@ import { index as attendeesIndex } from '@/routes/admin/events/attendees';
 import { labelReprint } from '@/routes/admin/tickets';
 import CheckInDialog from '../../../components/attendees/CheckInDialog.vue';
 import CheckOutDialog from '../../../components/attendees/CheckOutDialog.vue';
+import TicketBadges from '../../../components/attendees/TicketBadges.vue';
 import TicketDoorChecks from '../../../components/attendees/TicketDoorChecks.vue';
 import TicketFacts from '../../../components/attendees/TicketFacts.vue';
 import TicketHistory from '../../../components/attendees/TicketHistory.vue';
@@ -34,7 +35,7 @@ type Ticket = Konventix.Admission.Data.TicketDetailData;
  * One ticket in the console (attendee-list design §4.4, D-ATT-05, #329):
  * reference, state, validity, holder and buyer (each linking to the user
  * page), type, the door checks with their answers, the full check-in
- * history, the registration as Admission knows it, the existing badge link,
+ * history, the registration as Admission knows it, the badge ledger,
  * and the same Check in / Check out actions as the attendee list.
  *
  * A ticket another module holds (ADR-0085: a competition entry, a pickup
@@ -112,6 +113,13 @@ function reprint(): void {
                 {{ $t('Check-in history') }}
             </h2>
             <TicketHistory :history="ticket.history" />
+        </section>
+
+        <section class="flex flex-col gap-2" data-test="badge-ledger">
+            <h2 class="text-base font-semibold">
+                {{ $t('Badges and labels') }}
+            </h2>
+            <TicketBadges :issuances="ticket.issuances" />
         </section>
     </div>
 

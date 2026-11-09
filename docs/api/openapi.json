@@ -45902,6 +45902,35 @@
                     "owedDoorChecks"
                 ]
             },
+            "BadgeIssuanceRowData": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "medium": {
+                        "type": "string"
+                    },
+                    "route": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "reprint": {
+                        "type": "boolean"
+                    },
+                    "issuedAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "medium",
+                    "reprint",
+                    "issuedAt"
+                ]
+            },
             "BatchItemResult": {
                 "type": "object",
                 "required": [
@@ -56625,6 +56654,12 @@
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/AdmissionLockData"
+                        }
+                    },
+                    "issuances": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/BadgeIssuanceRowData"
                         }
                     },
                     "labelStations": {

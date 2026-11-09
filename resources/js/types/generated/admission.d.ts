@@ -51,6 +51,14 @@ declare namespace Konventix {
                 readonly canCheckOut: boolean;
                 readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
             };
+            export type BadgeIssuanceRowData = {
+                readonly id: string;
+                readonly medium: 'label' | 'a6';
+                readonly route:
+                    'entrance' | 'console' | 'batch' | 'download' | null;
+                readonly reprint: boolean;
+                readonly issuedAt: string;
+            };
             export type BrandBadgeRulesData = {
                 readonly labelEnabled: boolean;
                 readonly crewLabel: boolean | null;
@@ -387,6 +395,7 @@ declare namespace Konventix {
                 readonly canCheckOut: boolean;
                 readonly owedDoorChecks: Konventix.Admission.Data.DoorCheckData[];
                 readonly locks: Konventix.Admission.Data.AdmissionLockData[];
+                readonly issuances: Array<any>;
                 readonly labelStations: Konventix.Admission.Data.LabelStationOptionData[];
             };
             export type TicketDoorCheckData = {
@@ -455,6 +464,9 @@ declare namespace Konventix {
                 'issued' | 'assigned' | 'revoked' | 'expired';
             export type AdmissionUnlockReason =
                 'released' | 'revoked' | 'refused';
+            export type BadgeMedium = 'label' | 'a6';
+            export type BadgeRoute =
+                'entrance' | 'console' | 'batch' | 'download';
             export type CancelRefusalReason =
                 | 'not_found'
                 | 'other_device'

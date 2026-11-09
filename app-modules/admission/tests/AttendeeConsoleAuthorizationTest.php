@@ -116,18 +116,6 @@ it('narrows the attendee and ticket Queries to the console scope', function (): 
 });
 
 // Addendum §3.3: the badge's capability 403 still comes before the row 404.
-it('answers 403 to an account without print-badge before it looks at whose badge it asks for', function (): void {
-    $brand = $this->withBrand();
-    $ticket = Admission::factory()->create();
-    [, $nobody] = attendeeConsoleOperator($brand, ['platform.access-admin'], Operator::factory()->create(), 'admin.badge-order.test');
-
-    $this->actingAs($nobody)
-        ->get('http://admin.badge-order.test/admin/admissions/'.$ticket->id.'/badge')
-        ->assertForbidden();
-
-    expect(BadgeIssuance::withoutBrandScope()->count())->toBe(0);
-});
-
 // R3: the list has no single admission, so its flag is the Action's capability.
 it('offers badge printing on the attendee list to a holder of print-badge', function (): void {
     $brand = $this->withBrand();

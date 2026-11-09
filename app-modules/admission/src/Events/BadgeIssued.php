@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Konventix\Admission\Events;
 
 /**
- * A badge was printed for an admission. Emitted by
- * `Konventix\Admission\Actions\IssueBadge`.
+ * A badge was issued for an admission: a label printed, an A6 printed or
+ * downloaded (#759, D-BDG-25). Emitted by `Support\RecordBadgeIssuance`.
  *
  * `reprint` is derived from the issuance ledger rather than passed in by the
  * caller — SPEC.md makes Admission responsible for knowing "when it is
@@ -25,7 +25,9 @@ final readonly class BadgeIssued
         public string $admissionId,
         public string $eventId,
         public string $brandId,
-        public ?string $badgeTemplateId,
+        public string $medium,
+        public string $route,
+        public ?string $documentMediaId,
         public ?string $issuedByUserId,
         public bool $reprint,
         public string $issuedAt,

@@ -25,7 +25,9 @@ class BadgeIssuanceFactory extends Factory
     {
         return [
             'admission_id' => Admission::factory(),
-            'badge_template_id' => null,
+            'document_media_id' => null,
+            'medium' => 'label',
+            'route' => 'entrance',
             'issued_by_user_id' => null,
             'reprint' => false,
             'issued_at' => now(),
