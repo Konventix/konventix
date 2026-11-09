@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Http\Controllers\Admin\ConnectionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\GameAdminController;
+use Konventix\GameOps\Http\Controllers\Admin\MinecraftChatAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\SessionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\StaticServerAdminController;
 
@@ -52,6 +53,13 @@ Route::whereUlid('server')->group(function (): void {
     Route::get('/game-ops/servers/{server}/history', [StaticServerAdminController::class, 'history'])->name('admin.game-ops.servers.history');
     Route::post('/game-ops/servers/{server}/toggle', [StaticServerAdminController::class, 'toggle'])->name('admin.game-ops.servers.toggle');
     Route::delete('/game-ops/servers/{server}', [StaticServerAdminController::class, 'destroy'])->name('admin.game-ops.servers.destroy');
+
+    // A Minecraft server's chat (#760, D-GOP-21): the view (polled with a
+    // partial reload), the plugin's token, the desk's reply, a hidden line.
+    Route::get('/game-ops/servers/{server}/chat', [MinecraftChatAdminController::class, 'show'])->name('admin.game-ops.servers.chat');
+    Route::post('/game-ops/servers/{server}/chat/token', [MinecraftChatAdminController::class, 'rotate'])->name('admin.game-ops.servers.chat.token');
+    Route::post('/game-ops/servers/{server}/chat/reply', [MinecraftChatAdminController::class, 'reply'])->name('admin.game-ops.servers.chat.reply');
+    Route::post('/game-ops/servers/{server}/chat/{line}/hide', [MinecraftChatAdminController::class, 'hide'])->whereUlid('line')->name('admin.game-ops.servers.chat.hide');
 });
 
 // The desk's sessions (design §11 "Sessions"): the list, one session and the

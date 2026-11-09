@@ -24,6 +24,8 @@ use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\GameOps\Models\StaticServer;
+use Konventix\GameOps\Servers\Rcon\RconClient;
+use Konventix\GameOps\Servers\Rcon\RconFailed;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Identity\Models\User;
@@ -582,4 +584,31 @@ function gameOpsClosedPort(string $transport): int
     fclose($socket);
 
     return $port;
+}
+
+/** A recording `RconClient` bound for the test; `$fail` makes every call throw. */
+function gameOpsFakeRcon(): object
+{
+    $fake = new class implements RconClient
+    {
+        /** @var list<array{host: string, port: int, password: string, command: string}> */
+        public array $calls = [];
+
+        public bool $fail = false;
+
+        public function run(string $host, int $port, string $password, string $command): string
+        {
+            if ($this->fail) {
+                throw new RconFailed('down');
+            }
+
+            $this->calls[] = compact('host', 'port', 'password', 'command');
+
+            return '';
+        }
+    };
+
+    app()->instance(RconClient::class, $fake);
+
+    return $fake;
 }

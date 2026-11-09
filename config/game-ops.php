@@ -23,6 +23,13 @@ return [
         'relay_per_minute' => (int) env('GAME_OPS_CHAT_RELAY_PER_MINUTE', 20),
         'max_line' => 120,
     ],
+    // The Minecraft chat relay (#760, D-GOP-21): how long the console keeps
+    // its copy of a server's chat.
+    'minecraft_chat' => [
+        'retention_days' => (int) env('GAME_OPS_MINECRAFT_CHAT_RETENTION_DAYS', 30),
+        // Seconds the RCON call may wait for connect and for each answer.
+        'rcon_timeout' => (float) env('GAME_OPS_MINECRAFT_RCON_TIMEOUT', 3.0),
+    ],
     // A job lost with Valkey or a worker (#422) is pushed again by the
     // reconcile after this long: above the 30/120 s allocation retries and
     // the 5/20/60 s configure backoff, so a healthy retry is never doubled.

@@ -15,7 +15,9 @@ import type {
     Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
+import { formatDateTime } from '@/lib/datetime';
 import {
+    chat as chatServer,
     destroy as destroyServer,
     history as serverHistory,
     index as serversIndex,
@@ -179,6 +181,18 @@ const columns: ColumnDef<ServerRow>[] = [
                 : trans('Online');
         },
     }),
+    col.text<ServerRow>('chatLastLineAt', {
+        label: trans('Last chat line'),
+        muted: true,
+        text: (row) =>
+            row.kind !== 'minecraft_java'
+                ? '—'
+                : row.chatLastLineAt !== null
+                  ? formatDateTime(row.chatLastLineAt)
+                  : row.chatTokenSet
+                    ? trans('None yet')
+                    : trans('No token'),
+    }),
     col.link<ServerRow>('inUseBy', {
         label: trans('In use'),
         href: (row) =>
@@ -194,6 +208,14 @@ const columns: ColumnDef<ServerRow>[] = [
                 inline: true,
                 onSelect: () => openEdit(row),
             },
+            ...(row.kind === 'minecraft_java'
+                ? [
+                      {
+                          label: trans('Chat'),
+                          onSelect: () => router.visit(chatServer(row.id).url),
+                      },
+                  ]
+                : []),
             {
                 label: trans('History'),
                 onSelect: () => router.visit(serverHistory(row.id).url),

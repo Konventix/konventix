@@ -157,7 +157,8 @@ final class PostMessage implements AuthorizesRows, AuthorizingAction
         DB::afterCommit(static fn () => event($posted));
 
         // A web line of a match room also goes to the game server (spec
-        // A4.2) — only web lines: a game line must not go back.
+        // A4.2), one of a competition room to the Minecraft servers assigned
+        // to it (#760) — only web lines: a game line must not go back.
         $relay = app(MatchRoomRelay::class)->eventFor($room, $message, $authorUserId);
 
         if ($relay !== null) {

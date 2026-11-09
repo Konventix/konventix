@@ -55726,6 +55726,15 @@
                                 "type": "null"
                             }
                         ]
+                    },
+                    "chatTokenSet": {
+                        "type": "boolean"
+                    },
+                    "chatLastLineAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [

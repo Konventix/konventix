@@ -745,6 +745,14 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             $parameter === 'session' && str_starts_with($name, 'admin.game-ops.sessions.') => MatchSession::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->value('id'),
+            // A Minecraft server's chat view (`admin.game-ops.servers.chat`,
+            // #760), `{server}` a plain ULID of a Minecraft entry:
+            // `DemoGameOpsSeeder` gives the LAN archetype one. Before the
+            // generic servers arm below, which would hand it the CS2 entry.
+            $parameter === 'server' && $name === 'admin.game-ops.servers.chat' => StaticServer::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->where('kind', 'minecraft_java')
+                ->value('id'),
             // The GameOps catalogue server's history page
             // (`admin.game-ops.servers.history`), `{server}` a plain ULID.
             // `DemoGameOpsSeeder` gives the LAN archetype one server.

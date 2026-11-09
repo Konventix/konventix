@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,7 @@ import { useConsoleSelection } from '@/composables/useConsoleSelection';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
 import { preselectBrandId } from '@/lib/selectionFilters';
 import {
+    chat as chatServer,
     store as storeServer,
     update as updateServer,
 } from '@/routes/admin/game-ops/servers';
@@ -430,6 +431,22 @@ function submit(): void {
                         >{{ $t('Visible to players') }}</Label
                     >
                 </div>
+                <p
+                    v-if="isMinecraft && server !== null"
+                    class="text-sm text-text-muted"
+                    data-test="chat-setup"
+                >
+                    {{
+                        $t(
+                            "The chat plugin's token and the server's chat are on its chat page.",
+                        )
+                    }}
+                    <Link
+                        :href="chatServer(server.id).url"
+                        class="underline underline-offset-4"
+                        >{{ $t('Open the chat page') }}</Link
+                    >
+                </p>
                 <div class="grid gap-2">
                     <Label for="static-server-notes">{{ $t('Notes') }}</Label>
                     <Input

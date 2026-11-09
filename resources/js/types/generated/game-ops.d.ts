@@ -110,6 +110,26 @@ declare namespace Konventix {
                 readonly rconPassword: string;
                 readonly serverPassword: string | null;
             };
+            export type MinecraftChatLineData = {
+                readonly id: string;
+                readonly direction: string;
+                readonly saidAt: string;
+                readonly playerName: string;
+                readonly text: string | null;
+                readonly isHidden: boolean;
+            };
+            export type MinecraftChatServerData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandName: string;
+                readonly webhookUrl: string;
+                readonly tokenSet: boolean;
+                readonly tokenRotatedAt: string | null;
+                readonly lastLineAt: string | null;
+                readonly canReply: boolean;
+                readonly isEnabled: boolean;
+                readonly competitionId: string | null;
+            };
             export type PlayerMatchServerData = {
                 readonly id: string;
                 readonly label: string;
@@ -267,6 +287,8 @@ declare namespace Konventix {
                 readonly competitionId: string | null;
                 readonly eventIds: string[];
                 readonly status: Konventix.GameOps.Data.ServerStatusData | null;
+                readonly chatTokenSet: boolean;
+                readonly chatLastLineAt: string | null;
             };
             export type TemplateOptionData = {
                 readonly name: string;

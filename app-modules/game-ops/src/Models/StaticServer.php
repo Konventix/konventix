@@ -38,6 +38,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property bool $is_enabled
  * @property bool $is_visible
  * @property string|null $competition_id
+ * @property string|null $chat_token_hash
+ * @property CarbonImmutable|null $chat_token_rotated_at
+ * @property CarbonImmutable|null $chat_last_line_at
  * @property string|null $notes
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -55,7 +58,7 @@ class StaticServer extends Model
     protected $guarded = ['*'];
 
     /** @var list<string> */
-    protected $hidden = ['secrets'];
+    protected $hidden = ['secrets', 'chat_token_hash'];
 
     /**
      * `has_rcon_password` and `has_server_password` are the presence of each
@@ -108,6 +111,8 @@ class StaticServer extends Model
             'has_server_password' => 'boolean',
             'is_enabled' => 'boolean',
             'is_visible' => 'boolean',
+            'chat_token_rotated_at' => 'immutable_datetime',
+            'chat_last_line_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];

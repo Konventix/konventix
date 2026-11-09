@@ -173,11 +173,14 @@ return [
 
         Watchers\EventWatcher::class => [
             'enabled' => env('TELESCOPE_EVENT_WATCHER', true),
-            // The two domain events that carry chat text (0.21.0 spec A3.4):
-            // a chat line never reaches Telescope on dev or staging.
+            // The domain events that carry chat text (0.21.0 spec A3.4, and
+            // the Minecraft pair of #760): a chat line never reaches
+            // Telescope on dev or staging.
             'ignore' => [
                 'Konventix\\GameOps\\Events\\GameChatReceived',
+                'Konventix\\GameOps\\Events\\MinecraftChatReceived',
                 'Konventix\\Community\\Events\\MatchRoomMessagePosted',
+                'Konventix\\Community\\Events\\CompetitionRoomMessagePosted',
             ],
         ],
 

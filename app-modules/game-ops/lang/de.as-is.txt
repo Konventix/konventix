@@ -4,3 +4,4 @@ server
 minecraft
 java
 counter-strike
+token

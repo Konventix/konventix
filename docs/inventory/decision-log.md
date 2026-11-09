@@ -995,7 +995,7 @@ Source: GitLab #760. Minecraft servers are not managed by Konventix or Spawnpoin
 | D-GOP-18 | Which CS2 servers | **Both:** the catalogue's hand-run servers and Spawnpoint's match servers get join links and status. | #760 |
 | D-GOP-19 | Who sees join links | **Signed-in holders of a live ticket for the event the server is assigned to.** A match server's play link with password only for that match's players; its TV link for ticket holders. | #760 |
 | D-GOP-20 | How status is read | **Konventix queries the servers from the cluster:** A2S for CS2, Server List Ping for Minecraft Java. No agent for status. | #760 |
-| D-GOP-21 | Minecraft chat | **Open:** a Paper/Spigot plugin if the servers may take one, otherwise a log agent beside the server; back into the game over RCON. | #760 |
+| D-GOP-21 | Minecraft chat | **A plugin (operator, 2026-11-09):** a small Paper plugin of ours (own repo, `konventix/minecraft-chat`) posts chat lines in batches to a webhook with a token per server and no UUIDs; back into the game over RCON (`tellraw`). No log agent. ADR-0104. | #760 |
 | D-GOP-22 | Where server chat shows | **In the room of the competition the server is assigned to, and in the console.** Without a competition, console only. | #760 |
 | D-GOP-23 | CS2 chat outside matches | **No.** CS2 chat stays bound to matches (TMT2). | #760 |
 | D-GOP-24 | Monitoring | **Live status and a history** (players, outages), no alerting. | #760 |

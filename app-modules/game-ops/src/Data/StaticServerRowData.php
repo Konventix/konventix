@@ -16,7 +16,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * and join passwords never reach the browser. `inUseBy` is the holder's
  * "Team A vs Team B", `inUseSessionId` links to its page. `kind`, `rconPort`,
  * `isVisible`, `competitionId` and `eventIds` are the #760 additions (the
- * assignments are the pivot's event ULIDs); `status` is the last probe's
+ * assignments are the pivot's event ULIDs; `chatTokenSet` and `chatLastLineAt`
+ * are the Minecraft chat plugin's token (whether it exists, never the token)
+ * and the last line it delivered); `status` is the last probe's
  * answer and stays null until the status slice fills it.
  */
 #[TypeScript]
@@ -45,6 +47,8 @@ final class StaticServerRowData extends Data
         /** @var list<string> */
         public readonly array $eventIds = [],
         public readonly ?ServerStatusData $status = null,
+        public readonly bool $chatTokenSet = false,
+        public readonly ?string $chatLastLineAt = null,
     ) {}
 
     /**
@@ -79,6 +83,8 @@ final class StaticServerRowData extends Data
             competitionId: $server->competition_id,
             eventIds: StaticServerUsage::eventIds($attributes['event_ids'] ?? null),
             status: $status,
+            chatTokenSet: $server->chat_token_hash !== null,
+            chatLastLineAt: $server->chat_last_line_at?->toIso8601String(),
         );
     }
 }

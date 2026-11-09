@@ -24,10 +24,16 @@
       documented API only).
 
 - [ ] 0.43.0 (#760): a competition picker in the catalogue server form (the
-      assignment exists as `competition_id`, set through the API) for the
-      Minecraft chat of slice 4 (D-GOP-21 is open).
+      assignment exists as `competition_id`, set through the API; the Minecraft
+      chat of ADR-0104 uses it, the console cannot set it yet).
+- [ ] 0.43.0 (#760): try the Minecraft chat on staging with a real Paper server
+      and its plugin (`konventix/minecraft-chat`): token, webhook, a line into
+      the competition room, a room line back over RCON.
 - [x] 0.43.0 (#760): server kinds, event assignments, join links, the player's
       server page, the hub link and the probe list (ADR-0102).
+- [x] 0.43.0 (#760): the Minecraft chat relay: token per server, webhook,
+      encrypted console copy with prune, the competition room both ways, RCON
+      back into the game, the console chat view (ADR-0104).
 
 ## Backlog
 
@@ -35,6 +41,8 @@ Product follow-ups (design §15):
 
 - [ ] Public CSTV link for spectators on the match page (the event's server page lists the TV links of running match servers for ticket holders since 0.43.0).
 - [ ] A catalogue server's reachability check (RCON ping from the console)
+- [ ] Hiding a Minecraft chat line in the console does not hide its copy in the competition room (moderated there, `admin.rooms`); one action for both if it is wanted.
+- [ ] Chat for a Minecraft server assigned to several competitions, or a per-server reply into the room.
       and a gauge of free versus held catalogue servers.
 - [ ] Reverb push for the sessions console; polling is the contract today.
 - [ ] Restore TMT2 round backups onto the replacement server after

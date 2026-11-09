@@ -25,7 +25,9 @@ use Normalizer;
  *    however long), so a grapheme cap alone would let one "character"
  *    carry kilobytes into the server.
  *
- * Null when nothing is left: an empty line is never sent.
+ * Null when nothing is left: an empty line is never sent. `$max` replaces
+ * the configured length for a caller with another bound (Minecraft's 256,
+ * #760); the same value must be given on every pass to keep the fixed point.
  *
  * Two assumptions the guard rests on:
  *
@@ -55,7 +57,7 @@ final class ChatLineSanitizer
 
     private const string UNSAFE = '/[^\p{L}\p{M}\p{N} .,!?:()+\-_\/\'#@&%*=<>\[\]…]/u';
 
-    public static function forRcon(string $line): ?string
+    public static function forRcon(string $line, ?int $max = null): ?string
     {
         // Not valid UTF-8: nothing in it can be trusted to be safe to say.
         if (! mb_check_encoding($line, 'UTF-8')) {
@@ -75,7 +77,7 @@ final class ChatLineSanitizer
             return null;
         }
 
-        $max = max(2, (int) config('game-ops.chat.max_line', 120));
+        $max = max(2, $max ?? (int) config('game-ops.chat.max_line', 120));
 
         if ((int) grapheme_strlen($collapsed) > $max || mb_strlen($collapsed) > $max) {
             // Graphemes first, so ordinary text is never cut inside a

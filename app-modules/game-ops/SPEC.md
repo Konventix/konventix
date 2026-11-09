@@ -154,6 +154,7 @@ after commit, timestamps ISO-8601.
 | `MatchSessionClosed` | A session stopped being automated: the desk abandoned it, Competition retracted its match or it finished first, or a pool-failed session went back to `waiting` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`abandoned`, `cancelled`, `reset`), `at` |
 | `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
 | `GameChatReceived` | A kept all-chat line of a configuring or live session (team chat, console, commands and empty lines are dropped and counted) | `matchId`, `brandId`, `sessionId`, `userId` (linked Steam account or null), `playerName` (≤ 64), `message` (≤ 500), `saidAt` |
+| `MinecraftChatReceived` | A line of a Minecraft server's chat was kept and the server is assigned to a competition (D-GOP-22, #760); text, on Telescope's ignore list | `brandId`, `competitionId`, `serverId`, `lineId`, `playerName` (≤ 32), `message` (≤ 256), `saidAt` |
 | `DeploymentDestroyed` | A deployment reached `released` or `expired` | `deploymentId`, `competitionMatchId`, `brandId`, `destroyedAt` |
 
 `tvPort` and `serverPassword` are nullable (an empty server password is
@@ -176,6 +177,7 @@ Competition already owns an event of that name, a participant's claim.
 | `SocialIdentityLinked` / `Unlinked` / `Announced`, `AccountsMerged` | Identity | ungated — the events carry no brand | `game_ops_player_accounts` |
 | `UserAnonymized` | Identity | ungated | Delete the person's player accounts and strip the user ULID from every session's `sides.*.member_user_ids` |
 | `MatchRoomMessagePosted` | Community | `game-ops` for the brand | Say the line in the live session's server (sanitised, `[Web]`/`[Orga]`, 1 per 2 s and 20 per minute per session, one retry) through `Jobs\RelayChatLine` → `Actions\SayInMatch` as `game-ops:chat-relay` |
+| `CompetitionRoomMessagePosted` | Community | `game-ops` for the brand | Say the line, `[Konventix] handle: text` (`[Orga]` for the desk), in every enabled Minecraft server assigned to that competition (sanitised to 256, the per-server budget above) through `Jobs\RelayMinecraftChatLine` → `Actions\SayInMinecraft` as `game-ops:chat-relay` |
 
 The GDPR export (`Gdpr\PlayerAccountsExporter`) lists a person's player
 accounts and the sessions they were a member of (match id, `scheduled_at`,
@@ -249,7 +251,7 @@ session (`lease_expired`, `server_lost`); `MATCH_STOP` in TMT2 fails it
 
 ## Webhooks
 
-Both routes live in `routes/api/game-ops.php`: no session, no CSRF, no brand
+The three routes live in `routes/api/game-ops.php`: no session, no CSRF, no brand
 from the host, so the public brand host and the in-cluster Service
 (`<release>-web.<namespace>.svc.cluster.local:8000`) both work. A metrics
 middleware wraps a throttle (300/min per source and IP; for TMT2 per
@@ -285,6 +287,35 @@ the reason, source address and a truncated event id, never the body.
   as `Progress`, without their text. In-cluster delivery behind the chart's NetworkPolicy needs
   the senders' namespaces — Spawnpoint's `spawnpoint`/`spawnpoint-dev` and
   TMT2's `tmt2`/`tmt2-dev`, never `cs2` — in `networkPolicy.extraIngress`.
+
+- `POST /api/game-ops/webhooks/minecraft/{server}` — the Minecraft chat
+  plugin (D-GOP-21, ADR-0104, #760). `Authorization: Bearer <token>`, one token
+  per catalogue server, generated or rotated in the console and shown once,
+  stored as a SHA-256 (`Chat\MinecraftChatToken`, `kvxmc_` prefix; no endpoint
+  of the token API reveals it). Answers: `404` unknown or non-Minecraft server,
+  `401` token missing, wrong or never generated, `404` disabled server or
+  GameOps off for the brand (only after the token, so a stranger learns
+  nothing), `413` over 16 KB or 50 lines, `422` malformed (the whole batch),
+  `429` throttled (per server and IP, 300/min, `Retry-After`), else
+  `202 {"accepted": n}` where `n` counts the lines newly stored (a redelivered
+  batch is 202 with 0). Body `{"lines": [{"id": 32 hex, "at": ISO instant,
+  "player": ≤ 32, "text": ≤ 256}]}`; nothing else about the player, no UUID.
+  Idempotent per (server, line id), also within one batch, through
+  `game_ops_webhook_receipts` (source `minecraft`, 7 days). Per line
+  `ChatLineFilter::acceptText` (empty, `.`/`!` commands) and
+  `ChatLineSanitizer` (allowlist, 256) run, then `RecordMinecraftChatLines`
+  keeps the line for the console in `game_ops_minecraft_chat_lines` (text
+  encrypted, no user id, pruned after `game-ops.minecraft_chat.retention_days`
+  = 30 by `game-ops:prune-minecraft-chat`, daily) and, when the server has a
+  `competition_id`, announces `MinecraftChatReceived`. The other way: lines
+  of that competition's room (`CompetitionRoomMessagePosted`) and the desk's
+  replies in the console chat view go to the Minecraft servers over plain
+  Source RCON as `tellraw @a {"text":"[Konventix] name: text"}`
+  (`Servers\Rcon`, port and password from the server's settings) through
+  `Jobs\RelayMinecraftChatLine` (encrypted, unique, one retry after 3 s, then
+  counted and dropped), at most 1 per 2 s and 20 per minute per server. The
+  console copy never holds a user id and no line text is logged or put in a
+  metric label.
 
 ## Running it
 

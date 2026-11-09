@@ -14,6 +14,7 @@ use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Konventix\Community\Events\CompetitionRoomMessagePosted;
 use Konventix\Community\Events\MatchRoomMessagePosted;
 use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
@@ -33,6 +34,7 @@ use Konventix\Event\Events\EventUnpublished;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Console\LeadTickCommand;
 use Konventix\GameOps\Console\PollServerStatusCommand;
+use Konventix\GameOps\Console\PruneMinecraftChatCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
 use Konventix\GameOps\Console\ResyncCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
@@ -54,6 +56,7 @@ use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
 use Konventix\GameOps\Listeners\MoveGameOpsDataOnAccountsMerged;
 use Konventix\GameOps\Listeners\ProjectEventSummary;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
+use Konventix\GameOps\Listeners\RelayCompetitionRoomMessageToMinecraft;
 use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
@@ -68,6 +71,8 @@ use Konventix\GameOps\Queries\StaticServersQuery;
 use Konventix\GameOps\Search\GameSearchSource;
 use Konventix\GameOps\Search\ServerSearchSource;
 use Konventix\GameOps\Search\SessionSearchSource;
+use Konventix\GameOps\Servers\Rcon\RconClient;
+use Konventix\GameOps\Servers\Rcon\SourceRconClient;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 use Konventix\GameOps\Status\CurrentTargets;
@@ -133,6 +138,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             AnnounceCatalogueCommand::class,
             LeadTickCommand::class,
             PollServerStatusCommand::class,
+            PruneMinecraftChatCommand::class,
             ReconcileCommand::class,
             ResyncCommand::class,
         ]);
@@ -181,6 +187,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 60 => $poll->everyMinute(),
                 default => $poll->everyThirtySeconds(),
             };
+            $schedule->command(PruneMinecraftChatCommand::class)->dailyAt('03:40')->withoutOverlapping(60);
         });
     }
 
@@ -217,6 +224,9 @@ class GameOpsServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        // The Minecraft chat's way back into the game (#760); tests swap it.
+        $this->app->bind(RconClient::class, fn (): RconClient => new SourceRconClient((float) config('game-ops.minecraft_chat.rcon_timeout', 3.0)));
+
         $this->app->bind(ServerProviderResolver::class, fn (Application $app): ServerProviderResolver => new ServerProviderResolver($app, [
             ConnectionKind::Spawnpoint->value => SpawnpointDriver::class,
         ]));
@@ -339,6 +349,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
         Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);
         Event::listen(MatchRoomMessagePosted::class, [RelayRoomMessageToServer::class, 'handle']);
+        Event::listen(CompetitionRoomMessagePosted::class, [RelayCompetitionRoomMessageToMinecraft::class, 'handle']);
 
         // The event's slug, name, state and window for the players' server
         // page and the status probe (#760, ADR-0004), Competition's pattern:
