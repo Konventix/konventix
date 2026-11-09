@@ -29,9 +29,40 @@ class RetentionCategoryRegistry
     /** @var array<string, RetentionClockStart> category => the clock its listener acts on */
     private array $categories = [];
 
-    public function register(string $category, RetentionClockStart $clockStart): void
+    /** @var array<string, class-string<CountsRetention>> category => the class that counts what its listener would delete (#699) */
+    private array $counters = [];
+
+    /** @var array<string, int> category => the period the retention table proposes, in months (#699) */
+    private array $proposedMonths = [];
+
+    /**
+     * @param  class-string<CountsRetention>|null  $counter  answers the dry-run report; a category without one is listed there as "no counter"
+     * @param  int|null  $proposedMonths  the period `docs/data-retention.md` proposes; used by the report when no rule exists yet
+     */
+    public function register(string $category, RetentionClockStart $clockStart, ?string $counter = null, ?int $proposedMonths = null): void
     {
         $this->categories[$category] = $clockStart;
+
+        if ($counter !== null) {
+            $this->counters[$category] = $counter;
+        }
+
+        if ($proposedMonths !== null) {
+            $this->proposedMonths[$category] = $proposedMonths;
+        }
+    }
+
+    /**
+     * @return class-string<CountsRetention>|null
+     */
+    public function counterOf(string $category): ?string
+    {
+        return $this->counters[$category] ?? null;
+    }
+
+    public function proposedMonthsOf(string $category): ?int
+    {
+        return $this->proposedMonths[$category] ?? null;
     }
 
     public function has(string $category): bool

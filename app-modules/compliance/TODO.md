@@ -172,7 +172,12 @@ module built before it will otherwise be retrofitted.
       Per-brand or per-role routing (a data protection officer who is not the
       operator's general contact) needs a settings field; flagged rather than
       invented.
-- [ ] Only two data categories have a consumer: `compliance.audit-trail` and
+- [~] #699: `registration.billing-fields`, `admission.check-ins`,
+      `admission.presence` and `commerce.invoice-documents` now have a consumer
+      and a dry-run (`compliance:retention-report`), all off until a rule is
+      created; the table and the open questions are in
+      `docs/data-retention.md`. Dormant accounts are not built.
+- [ ] Earlier note: only two data categories had a consumer: `compliance.audit-trail` and
       `messaging.delivery-log`. Every other module's participant data has no
       retention rule and nothing listening — walk them once (Admission's
       check-ins and Registration's registrant read model first) and decide

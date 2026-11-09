@@ -56,7 +56,7 @@ final class GenerateCreditNoteDocument implements ShouldQueue
             ->whereKey($this->creditNoteId)
             ->first();
 
-        if ($creditNote === null || $creditNote->document_path !== null) {
+        if ($creditNote === null || $creditNote->document_path !== null || $creditNote->document_released_at !== null) {
             return;
         }
 

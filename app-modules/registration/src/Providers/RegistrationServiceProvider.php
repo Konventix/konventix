@@ -113,6 +113,7 @@ use Konventix\Registration\Listeners\ProjectEventSummary;
 use Konventix\Registration\Listeners\ProjectHeldTicket;
 use Konventix\Registration\Listeners\ProjectRegistrant;
 use Konventix\Registration\Listeners\PromoteOnQuotaReleased;
+use Konventix\Registration\Listeners\PruneBillingFields;
 use Konventix\Registration\Listeners\PruneEntryConditionAssertions;
 use Konventix\Registration\Listeners\RecordCartHoldOnLinePlaced;
 use Konventix\Registration\Listeners\RecordDeferredSettlementOnOrderLineSettlementDeferred;
@@ -346,6 +347,12 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // listener ignores every category but its own.
         Event::listen(RetentionPeriodElapsed::class, PruneEntryConditionAssertions::class);
         $this->app->make(RetentionCategoryRegistry::class)->register(PruneEntryConditionAssertions::CATEGORY, RetentionClockStart::EventConcluded);
+
+        // #699: the billing details typed onto a registration or a waiting-list
+        // entry age on the event's clock too. Off until an operator creates a
+        // rule for the category; `compliance:retention-report` counts first.
+        Event::listen(RetentionPeriodElapsed::class, PruneBillingFields::class);
+        $this->app->make(RetentionCategoryRegistry::class)->register(PruneBillingFields::CATEGORY, RetentionClockStart::EventConcluded, PruneBillingFields::class, 12);
 
         // ADR-0066 §6.4, D-ADM-06: the door's answer, written back onto the
         // declaration it was checking. Admission's own event, which is the

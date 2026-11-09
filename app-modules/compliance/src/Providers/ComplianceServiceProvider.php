@@ -14,6 +14,7 @@ use Konventix\Compliance\Bindings\PolicyResolver;
 use Konventix\Compliance\Console\ApplyRetentionRulesCommand;
 use Konventix\Compliance\Console\GrantImportedConsentsCommand;
 use Konventix\Compliance\Console\ReapplyDeletionsCommand;
+use Konventix\Compliance\Console\ReportRetentionCommand;
 use Konventix\Compliance\Console\SweepUnverifiedRequestsCommand;
 use Konventix\Compliance\Console\WatchSubjectRequestDeadlinesCommand;
 use Konventix\Compliance\Data\CheckoutLegalTextGapData;
@@ -538,7 +539,7 @@ class ComplianceServiceProvider extends ModuleServiceProvider
     protected function registerSchedule(): void
     {
         if ($this->app->runningInConsole()) {
-            $this->commands([ApplyRetentionRulesCommand::class, GrantImportedConsentsCommand::class, ReapplyDeletionsCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
+            $this->commands([ApplyRetentionRulesCommand::class, ReportRetentionCommand::class, GrantImportedConsentsCommand::class, ReapplyDeletionsCommand::class, SweepUnverifiedRequestsCommand::class, WatchSubjectRequestDeadlinesCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

@@ -429,8 +429,12 @@ it('offers exactly the categories modules register, with their clocks', function
         ->get('http://admin.retention.test/admin/retention')
         ->assertInertia(fn ($page) => $page
             ->where('categories', [
+                ['value' => 'admission.check-ins', 'clockStart' => 'event_concluded'],
+                ['value' => 'admission.presence', 'clockStart' => 'event_concluded'],
+                ['value' => 'commerce.invoice-documents', 'clockStart' => 'record_age'],
                 ['value' => 'compliance.audit-trail', 'clockStart' => 'record_age'],
                 ['value' => 'messaging.delivery-log', 'clockStart' => 'record_age'],
+                ['value' => 'registration.billing-fields', 'clockStart' => 'event_concluded'],
                 ['value' => 'registration.entry-condition-assertions', 'clockStart' => 'event_concluded'],
             ]));
 });

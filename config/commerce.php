@@ -198,4 +198,24 @@ return [
         'guard_unkeyed_reductions' => (bool) env('COMMERCE_GUARD_UNKEYED_REDUCTIONS', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Release of archived invoice documents (#699)
+    |--------------------------------------------------------------------------
+    |
+    | OFF by default, and a second gate beside the retention rule: the release
+    | deletes the archived PDF of an invoice or credit note once ten years
+    | have run from the end of the calendar year of issue (§147 AO, ADR-0031).
+    | It never runs earlier than that, whatever period a rule names. Switch it
+    | on only after the open questions in docs/data-retention.md are answered
+    | and `php artisan compliance:retention-report --category=commerce.invoice-documents`
+    | shows what you expect. The invoice row, its number, amounts and sha256
+    | stay.
+    |
+    */
+
+    'invoice_release' => [
+        'enabled' => (bool) env('COMMERCE_INVOICE_RELEASE_ENABLED', false),
+    ],
+
 ];

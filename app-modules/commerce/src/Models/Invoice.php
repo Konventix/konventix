@@ -59,6 +59,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $document_disk
  * @property string|null $document_sha256
  * @property Carbon|null $document_generated_at
+ * @property Carbon|null $document_released_at the archived file was released after its retention ran out (#699); the row and the sha256 stay
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -126,6 +127,7 @@ class Invoice extends Model
             'seller' => OperatorSellerData::class,
             'payee_account' => PayeeAccountData::class,
             'document_generated_at' => 'datetime',
+            'document_released_at' => 'datetime',
             // Dunning state is *about* the invoice, not part of what the
             // document says — ADR-0031's immutability covers the latter.
             'overdue_at' => 'datetime',

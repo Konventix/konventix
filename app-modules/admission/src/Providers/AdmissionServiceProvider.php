@@ -65,6 +65,8 @@ use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckedIn;
 use Konventix\Admission\Listeners\ProjectPresenceOnAdmissionCheckInCancelled;
 use Konventix\Admission\Listeners\ProjectReentryPolicyOnEventReentryPolicyChanged;
 use Konventix\Admission\Listeners\ProjectRegistrationSummary;
+use Konventix\Admission\Listeners\PruneCheckIns;
+use Konventix\Admission\Listeners\PruneEventPresence;
 use Konventix\Admission\Listeners\QueueLabelOnFirstCheckIn;
 use Konventix\Admission\Listeners\ReleaseAdmissionLocksOnLockReleased;
 use Konventix\Admission\Listeners\ReleaseLocksOnAdmissionRevoked;
@@ -81,7 +83,10 @@ use Konventix\Admission\Queries\TurnoutQuery;
 use Konventix\Admission\Reconciliation\AdmissionDriftSource;
 use Konventix\Admission\Search\TicketSearchSource;
 use Konventix\Admission\Support\BuildTicketManager;
+use Konventix\Compliance\Enums\RetentionClockStart;
+use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Compliance\Retention\RetentionCategoryRegistry;
 use Konventix\Event\Events\EventArchived;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventConcluded;
@@ -515,6 +520,15 @@ class AdmissionServiceProvider extends ModuleServiceProvider
             AccountsMerged::class,
             MoveAdmissionDataOnAccountsMerged::class,
         );
+
+        // #699: check-ins and presence rows age on the event's clock. Off
+        // until an operator creates a rule per category in the Compliance
+        // console; `compliance:retention-report` counts first.
+        Event::listen(RetentionPeriodElapsed::class, PruneCheckIns::class);
+        Event::listen(RetentionPeriodElapsed::class, PruneEventPresence::class);
+        $retention = $this->app->make(RetentionCategoryRegistry::class);
+        $retention->register(PruneCheckIns::CATEGORY, RetentionClockStart::EventConcluded, PruneCheckIns::class, 24);
+        $retention->register(PruneEventPresence::CATEGORY, RetentionClockStart::EventConcluded, PruneEventPresence::class, 3);
     }
 
     /**

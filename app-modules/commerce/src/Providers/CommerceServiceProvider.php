@@ -99,6 +99,7 @@ use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderCancelled;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnOrderRefunded;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnRegistrationEnded;
 use Konventix\Commerce\Listeners\ReleaseCouponRedemptionsOnWaitlistOfferExpired;
+use Konventix\Commerce\Listeners\ReleaseInvoiceDocuments;
 use Konventix\Commerce\Listeners\RemoveRegistrationEventOnRegistrationPurged;
 use Konventix\Commerce\Listeners\SendOrderConfirmationOnOrderPlaced;
 use Konventix\Commerce\Listeners\SendPaymentFailedMailOnPaymentFailed;
@@ -172,7 +173,10 @@ use Konventix\Commerce\WaitingRoom\ClientCookie;
 use Konventix\Commerce\WaitingRoom\CommerceWaitingRoomGate;
 use Konventix\Commerce\WaitingRoom\RedisWaitingRoomStore;
 use Konventix\Commerce\WaitingRoom\WaitingRoomStore;
+use Konventix\Compliance\Enums\RetentionClockStart;
+use Konventix\Compliance\Events\RetentionPeriodElapsed;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Compliance\Retention\RetentionCategoryRegistry;
 use Konventix\Event\Events\EventCancelled;
 use Konventix\Event\Events\EventCreated;
 use Konventix\Event\Events\EventDetailsUpdated;
@@ -692,6 +696,13 @@ class CommerceServiceProvider extends ModuleServiceProvider
         Event::listen([CartExpired::class, StockExhausted::class], RecordCartMetrics::class);
         Event::listen([OrderLinePrepared::class, OrderLineHandedOver::class], RecordPickupMetrics::class);
         Event::listen(PickupReminderSent::class, RecordPickupReminderMetrics::class);
+
+        // #699: the release of archived invoice documents after §147 AO's ten
+        // years. Registered so the console can offer the category and the dry-run
+        // report can count it; it acts only with a rule AND
+        // `commerce.invoice_release.enabled`, and never before the ten years.
+        Event::listen(RetentionPeriodElapsed::class, ReleaseInvoiceDocuments::class);
+        $this->app->make(RetentionCategoryRegistry::class)->register(ReleaseInvoiceDocuments::CATEGORY, RetentionClockStart::RecordAge, ReleaseInvoiceDocuments::class, 120);
     }
 
     /**
