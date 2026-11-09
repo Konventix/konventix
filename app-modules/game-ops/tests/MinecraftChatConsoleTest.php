@@ -76,6 +76,12 @@ it('generates the token once: flashed on the redirect, stored only as a hash, au
 
     // The redirect's own visit carries it; the visit after that does not.
     expect($this->actingAs($this->admin)->get($this->base)->getContent())->toContain($token);
+    // A real request starts with fresh scoped instances (Octane resets them);
+    // this test app serves several in a row. Inertia's SSR state is scoped and
+    // keeps the first page it rendered, so without the reset the next visit
+    // would carry the previous visit's server-rendered markup, token included,
+    // whenever an SSR process runs, as it does in CI.
+    $this->app->forgetScopedInstances();
     $next = $this->actingAs($this->admin)->get($this->base);
     expect($next->getContent())->not->toContain((string) $this->server->chat_token_hash)->not->toContain($token);
 
