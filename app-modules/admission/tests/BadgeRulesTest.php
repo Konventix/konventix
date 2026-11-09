@@ -10,6 +10,7 @@ use Konventix\Admission\Enums\CheckInResult;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Labels\BadgeFieldsResolver;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeRule;
 use Konventix\Admission\Models\BadgeSetting;
@@ -80,6 +81,20 @@ it('queues a label and shows the ticket page section when no rule is set, as bef
             ->where('badge.username', true)
             ->where('badge.qrOwn', false)
             ->where('badge.modes.name', 'choice'));
+});
+
+it('prints and shows nothing without rules when the operator switched the default to off, and follows saved rules again', function (): void {
+    config(['admission.badges.without_rules' => 'off']);
+    $brand = $this->withBrand();
+    $scene = rulesScene($brand);
+
+    expect(rulesFirstCheckIn($scene['admission']))->toBeNull();
+    $this->actingAs($scene['holder'])->get('/my/tickets/'.$scene['admission']->id)
+        ->assertInertia(fn (Assert $page) => $page->where('badge', null));
+
+    rulesRow($brand, BadgeRule::BRAND, 'brand', ['label_enabled' => true]);
+
+    expect(app(BadgePolicy::class)->labelFor($scene['admission']->fresh()))->toBeTrue();
 });
 
 it('queues no label where the brand says no, and the ticket page has no section', function (): void {

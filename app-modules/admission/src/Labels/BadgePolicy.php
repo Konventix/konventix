@@ -20,7 +20,8 @@ use Konventix\Admission\Models\RegistrationSummary;
  * registration (D-STF-01). **When no level says anything, the answer is yes**:
  * that is what happened before the rules existed, so an instance where nobody
  * configured them behaves as before (wave rule 2026-11-09; this deliberately
- * departs from D-BDG-17, "without settings everything is off"). Once the
+ * departs from D-BDG-17, "without settings everything is off", until the
+ * operator sets `admission.badges.without_rules` to `off`). Once the
  * operator saves the brand's rules, the brand level says yes or no.
  *
  * Fields: the event's table, else the brand's, else today's defaults
@@ -74,7 +75,9 @@ final class BadgePolicy
             }
         }
 
-        return ['enabled' => true, 'source' => 'default'];
+        // Nothing set at any level: `admission.badges.without_rules` decides
+        // (`today`, the default, as before the rules; `off`, D-BDG-17).
+        return ['enabled' => config('admission.badges.without_rules') !== 'off', 'source' => 'default'];
     }
 
     public function fieldConfig(string $brandId, string $eventId): BadgeFieldConfig
