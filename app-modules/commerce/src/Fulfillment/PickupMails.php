@@ -29,7 +29,7 @@ use Spatie\LaravelData\DataCollection;
  * collect what they paid for), both attach the code's QR as
  * `pickup-code.png` (embedded in the body, the typed code beside it) and
  * render the one passage every pickup mail shares
- * (`CommerceServiceProvider::FULFILLMENT_MAIL_*`: the point or address, the
+ * (`Mail\CommerceMessageTemplates::FULFILLMENT_MAIL_*`: the point or address, the
  * forfeit note, the code, the photo-ID line).
  *
  * The recipient is the order's payer (ADR-0044); an order without one, or
