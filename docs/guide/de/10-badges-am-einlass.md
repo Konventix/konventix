@@ -9,11 +9,16 @@ die Etiketten bei Konventix ab; Konventix verbindet sich nie mit ihm. Der Client
 für den Pi liegt in einem eigenen Repository, `konventix/label-station`. Warum es
 so gebaut ist: [ADR-0098](../../decisions/0098-badges-at-the-entrance.md).
 
-Print@home gibt es nicht. Das PDF-Badge, das du in der Konsole für ein einzelnes
-Ticket drucken kannst, ist eine andere Sache und bleibt bestehen.
+Seit 0.43 ist das A6 ein **PDF mit zwei Seiten, das du hochlädst** (Vorder- und
+Rückseite, für alle gleich, ohne Personendaten). Du entscheidest je Brand, Event
+und Ticketart, wer ein Etikett und wer ein A6 bekommt und wie das A6 ankommt:
+als Download, vom Drucker am Einlass oder als Stapeldruck in der Konsole. Warum:
+[ADR-0105](../../decisions/0105-badges-by-rule-and-an-uploaded-a6.md). Das alte
+Konsolen-Badge mit eigenem Layout gibt es nicht mehr.
 
 - [Für Besucher:innen](#für-besucherinnen): Etikett, Vorschau, Verbinden
-- [Für Organisator:innen](#für-organisatorinnen): Stationen, Spuren, welcher Drucker, Nachdrucke, das vorgedruckte A6
+- [Für Organisator:innen](#für-organisatorinnen): die Regeln, das A6-PDF, Stationen, Spuren, welcher Drucker, Nachdrucke
+- [Für den Betreiber](#für-den-betreiber): die Regeln der Brand und die ersten Schritte nach dem Update
 
 ## Für Besucher:innen
 
@@ -48,6 +53,19 @@ Gut zu wissen:
   wird nichts neu gedruckt. Verlierst du das Badge, kann das Einlass-Team das
   Etikett nachdrucken.
 
+### Das A6-Badge
+
+Bekommst du von deiner Orga ein A6, sagt deine Ticketseite es in einem Satz: ob
+du es am Einlass vom Drucker oder von einem vorbereiteten Stapel bekommst, oder
+ob du es herunterladen, ausdrucken und mitbringen sollst. Wo es einen Download
+gibt, steht **Badge herunterladen** auf der Ticketseite, für den Inhaber und für
+den, der das Ticket gekauft hat. Die Datei ist für alle gleich und enthält nichts
+Persönliches.
+
+Hat die Orga ein Feld auf **Immer** gestellt, siehst du es auf deiner Ticketseite
+eingeschaltet und gesperrt; ein Feld auf **Nie** wird nicht angezeigt. Bekommt
+dein Ticket nach den Regeln kein Etikett, gibt es keinen Etiketten-Abschnitt.
+
 ### Verbinden
 
 Scanne den QR-Code auf dem Badge einer anderen Person oder öffne ein Profil und
@@ -77,6 +95,48 @@ Anmeldung und danach zurück zum Profil.
 Für Stationen, Spuren und Geräte brauchst du das Recht, Kontrollpunkte zu
 verwalten (die Rolle **Einlass** hat es), für Nachdrucke das Recht, Badges zu
 drucken (auch bei **Entrance Staff**). Öffne die Veranstaltung, dann **Einlass**.
+
+### Wer was bekommt: die Badge-Regeln
+
+Tab **Badges und Etiketten** (Recht, Badge-Regeln zu verwalten; die Rolle
+Einlass-Desk hat es). Für das Event, für **Crew** und für **jede Ticketart des
+Events** (auch noch nicht verkaufte) wählst du, ob es ein **Etikett** gibt und ob
+es ein **A6-Badge** gibt, und beim A6 die Wege: **Download**, **Drucker am
+Einlass**, **Stapeldruck in der Konsole**. **Wie die Brand** oder **Wie das Event**
+erbt. Die Übersicht oben zeigt, was für jede Ticketart gilt und von welcher Ebene
+es kommt. Alles wird bei der Benutzung gelesen, eine Änderung wirkt also auch auf
+schon verkaufte Tickets und schon wartende Aufträge.
+
+**Etikettenfelder:** Mit **Etikettenfelder für dieses Event festlegen** bestimmst du
+je Feld, ob es **Immer** auf dem Etikett steht, **Wahl des Besuchers** ist (mit
+Voreinstellung) oder **Nie**. Der Profil-QR ist ein eigenes Feld und braucht
+weiter einen Benutzernamen. Crew zeigt immer die Rolle.
+
+**Das A6-PDF:** unter dem Formular **PDF hochladen**: zwei A6-Seiten (105 × 148 mm,
+hoch oder quer, beide gleich ausgerichtet), für alle gleich. Das PDF des Events
+geht vor dem der Brand; **PDF entfernen** fällt auf das der Brand zurück. Lass auf
+der Vorderseite etwa 103 × 56 mm für das Etikett frei. Ein PDF, das mit einem
+ganz aktuellen Design-Programm gespeichert wurde, kann abgelehnt werden („speichere
+es erneut als PDF 1.4“). Auf Nicht-Produktion trägt jede Kopie den Aufdruck
+**TESTSYSTEM**.
+
+**Aus der Konsole:** Am Ticket druckt **A6-Badge drucken** auch dort, wo die Regeln
+keines vorsehen (ein Hinweis sagt es vorher, und der Druck wird protokolliert). Die
+Teilnehmerliste hat **Fehlende A6-Badges drucken** (jedes Ticket, dessen Regeln den
+Weg Stapeldruck geben und das noch kein A6 hat) und **A6-Badges für diese Liste
+drucken** (was die Liste mit Suche und Filtern zeigt): ein PDF, eine Kopie je
+Ticket, Vorder- und Rückseite, fertig für Duplex, höchstens 300 auf einmal. Die
+Ticketseite führt die ausgegebenen **Badges und Etiketten** auf: was, auf welchem
+Weg, wann und ob es ein Nachdruck war.
+
+**Am Einlass:** Mit dem Weg **Drucker am Einlass** erzeugt der erste Check-in auch
+einen A6-Auftrag, aber nur für eine Station, deren Client meldet, dass er A6
+druckt (ein Client bis Version 1.2.0 tut das nie), und nur solange der Besucher
+noch kein A6 hat. Die Einlass-App zeigt nach dem Scan, was auszugeben ist („A6 vom
+Drucker + Etikett“, „Nur Etikett“, „Nichts auszugeben“). Ein Scan trägt keine
+Ticketart, deshalb zeigt die App für Crew die Crew-Antwort und für alle anderen die
+Antwort, wenn sie für alle Ticketarten gleich ist; ein Check-in per Namenssuche
+zeigt die der Ticketart.
 
 ### Eine Etikettenstation einrichten
 
@@ -186,10 +246,16 @@ Statusleuchte des Druckers prüfen“) oder die Station seit drei Minuten nicht
 gesehen wurde („Raspberry Pi und Netzwerk prüfen“). Die Überwachung des Betreibers
 schlägt bei derselben Lage Alarm.
 
+### Der Tab Etikettenstationen warnt
+
+Geben die Regeln keinem Ticket des Events ein Etikett, sagt der Tab
+**Etikettenstationen** es oben: Die Stationen drucken dann beim Check-in nichts.
+
 ### Das vorgedruckte A6 gestalten
 
-Konventix liefert **keine Vorlage** für das A6; du gestaltest und druckst es
-außerhalb von Konventix. Zwei Dinge zum Einplanen:
+Konventix liefert **keine Vorlage** für das A6; du gestaltest es außerhalb von
+Konventix und lädst es dann hoch (siehe die Badge-Regeln oben) oder druckst es
+selbst und gibst es aus. Zwei Dinge zum Einplanen:
 
 - **Eine freie Fläche von etwa 103 × 56 mm** auf der Vorderseite. Das Etikett
   (101 × 54 mm) klebt quer auf dem 105 mm breiten A6, mit je etwa 2 mm Rand.
@@ -201,6 +267,18 @@ Badge wird offen getragen.
 
 Der LabelWriter 550 nimmt nur Original-Dymo-Etiketten (er liest einen Chip in der
 Rolle).
+
+## Für den Betreiber
+
+- **Brand-Seite, Karte Badges und Etiketten:** die Regeln der Brand (nur der
+  Betreiber kann sie speichern), die eigene Antwort für Crew, die Etikettenfelder
+  und das A6 mit seinen Wegen, und das A6-PDF. Bis du sie speicherst, **ändert sich
+  nichts**: Jeder Inhaber bekommt wie bisher ein Etikett, ein A6 gibt es nicht.
+- Die Deployment-Einstellung `ADMISSION_BADGES_WITHOUT_RULES` (`today`, der
+  Standard, oder `off`) bestimmt, was eine Brand ohne gespeicherte Regeln tut. Mit
+  `off` bekommt niemand ein Etikett oder ein A6, bis die Regeln der Brand
+  gespeichert sind. Speichere die Regeln der Brand, **bevor** du auf `off` stellst;
+  siehe [`docs/operations.md`](../../operations.md) (Badges and labels).
 
 ## Weiterlesen
 

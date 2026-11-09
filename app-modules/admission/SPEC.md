@@ -59,15 +59,16 @@ reading either.
   production — which Admission is the first module to call.
 - **Badge** — the physical or printed identity of the holder at the venue:
   what is on it, when it is issued, and when it is reprinted.
-- **`BadgeTemplate`** — the per-event badge design (D-ADM-05): a typed
-  `BadgeLayoutData` behind a JSON cast, with assets referenced as media-library
-  ULIDs (ADR-0035), never URLs. `role` doubles as the match key — a template
-  with a role serves that role, and the single `role: null` row is the event's
-  fallback, enforced by a partial unique index since Postgres treats NULLs as
-  distinct. Deliberately a small fixed vocabulary, not a layout engine:
-  anything richer would be a second theming system competing with Platform's.
-- **`BadgeIssuance`** — when a badge was printed and by whom, so `reprint` is
-  a fact read from the ledger rather than a caller's claim. The rendered PDF
+- **The A6 badge** (#759, D-BDG-14, D-BDG-27) — an uploaded two-page PDF, the same
+  for everybody and without personal data, kept in the brand's media library and
+  referenced from a badge rule by its ULID. It replaces the retired per-event
+  `BadgeTemplate` (D-ADM-05); the `badge_templates` table is left in place unread
+  and goes in a later release. See "Badge rules" below.
+- **`BadgeIssuance`** — when a badge was handed out, by whom, which `medium`
+  (`label`, `a6`) and by which `route` (`entrance`, `console`, `batch`, `download`;
+  D-BDG-25), so `reprint` is a fact read from the ledger rather than a caller's
+  claim, and means an earlier entry of the same medium. `document_media_id` is the
+  A6 PDF used. The rendered PDF
   is **not** stored: a badge is reproducible on demand from the admission plus
   its template, so unlike a GoBD-archived invoice (ADR-0031) keeping
   attendee-bearing documents on disk would add GDPR surface for no gain.
@@ -801,7 +802,8 @@ entrance API, and the API lives inside the monolith like everything else.
    **Decision log Round 7 (D-ADM-05):** Admission owns per-event
    `BadgeTemplate` entities — a typed layout definition, assets referenced
    from Platform's media library by ULID (ADR-0035), server-rendered to PDF
-   via the same dompdf pipeline Commerce uses.
+   via the same dompdf pipeline Commerce uses. **Replaced (D-BDG-27, ADR-0105):**
+   the console badge is gone; the uploaded A6 PDF takes its place.
 7. ~~**Unassigned admissions.** Whether the placeholder for a not-yet-named
    group attendee is created here on confirmation or held in Registration
    until a person exists (paired with the same question in Registration's
@@ -809,10 +811,14 @@ entrance API, and the API lives inside the monolith like everything else.
    holds holder-less placeholders, issued on confirmation (blesses the Phase 1
    implementation); names attach later via claim links.
 
-## Badge rules (#759, D-BDG-14 to D-BDG-30, first slice)
+## Badge rules (#759, D-BDG-14 to D-BDG-31, ADR-0105)
 
-- Table `admission_badge_rules`: one row per overriding level (brand, crew of the brand, event, crew of the event, ticket type of an event); NULL inherits. `Labels\BadgePolicy` answers "does this ticket get a label?" at every use (ticket page, `QueueFirstLabel`, `FetchLabelJobs`), never stored per ticket (D-BDG-19). Order: ticket type, crew of the event, event, crew of the brand, brand.
-- **No rule at all means a label for every holder, as before the rules existed** (wave rule 2026-11-09; departs from D-BDG-17 "without settings everything is off"). Saving the brand's rules makes them decide.
+- Table `admission_badge_rules`: one row per overriding level (brand, crew of the brand, event, crew of the event, ticket type of an event); NULL inherits. `Labels\BadgePolicy` answers "does this ticket get a label?" and "does it get the A6, by which routes?" at every use (ticket page, `QueueFirstLabel`, `FetchLabelJobs`, download, console, door feed), never stored per ticket (D-BDG-19). Order: ticket type, crew of the event, event, crew of the brand, brand.
+- **Without a rule, as today, switchable:** `admission.badges.without_rules` (env `ADMISSION_BADGES_WITHOUT_RULES`): `today` (default) gives every holder a label at the first check-in and the ticket page its label section, as before the rules; `off` is D-BDG-17, nothing until the brand's rules are saved. **The A6 is off without a rule in both modes.**
 - Label fields per brand, overridable per event: `always`, `choice` (with a default) or `never` for username, name, seat, ticket type, social handles and the profile QR (`Labels\BadgeFieldConfig`). Until a table is saved the QR follows the Username switch; afterwards it is a field of its own and still needs a username. Crew always shows its role.
-- Brand rules: card on the brand page, `SaveBrandBadgeRules`, `platform.manage-brands`. Event overrides: Einlass tab "Badges and labels", `SaveEventBadgeRules`, capability `admission.manage-badge-rules` (given to the Entrance Desk role; run `permissions:sync`). Audit action `admission.badge-rules-saved`.
-- Not built yet: the A6 PDF (upload, download, batch print, entrance job with a medium), the ledger's medium and route, the entrance PWA's issue display, retiring the old console badge, metrics. Staff reprints from the console already ignore the rules.
+- **A6** (columns `a6_enabled`, `a6_routes`, `a6_media_id`): `enabled` and the routes `download`, `entrance`, `batch` inherit separately down the same chain; the PDF is the event's, else the brand's. The upload (`Actions\SetBrandBadgePdf`, `SetEventBadgePdf`) checks two A6 pages turned the same way (`Documents\A6BadgeDocument`, FPDI; a PDF with compressed cross-reference streams is refused with a hint to save it as PDF 1.4). Copies are made with FPDI, marked TESTSYSTEM off production, nothing is stored (`Documents\A6BadgeSource`).
+- Routes: **download** `GET /my/tickets/{admission}/badge.pdf` for holder and buyer, 404 unless the rule gives the route; the first download is the ledger line. **Console** `GET /admin/admissions/{admission}/a6` (`PrintA6Badge`, `print-badge`) always works for a valid ticket and audits `admission.a6-printed-against-rule` when the rules say no (D-BDG-26); the ticket page shows a notice first. **Batch** `GET /admin/events/{event}/attendees/a6?scope=pending|listed` (`PrintA6Batch`): one PDF, a copy per ticket, one ledger line each, at most 300; `pending` is the tickets whose rules give the batch route and that have no A6 yet. **Entrance**: the first check-in also queues a job with `medium = a6` (`QueueFirstLabel`), only for a station whose client reported `prints` containing `a6`, only while the visitor has no A6 (a download counts), and the job stops while waiting when the rule no longer gives the route. API: the job lists `medium`, `document_url`, `GET /api/label-station/jobs/{id}/document` serves the PDF; `POST /api/label-station/status` accepts `prints`. A station that never reported it (every client up to 1.2.0) prints labels only; `api_version` stays 1.
+- Brand rules: card on the brand page with the PDF upload, `SaveBrandBadgeRules`, `platform.manage-brands`. Event overrides: Einlass tab "Badges and labels" with every ticket type of the event (Platform's `Sales\EventTicketTypes`, which Registration binds), crew, the overview and the event's PDF, `SaveEventBadgeRules`, capability `admission.manage-badge-rules` (given to the Entrance Desk role; run `permissions:sync`). Audit actions `admission.badge-rules-saved`, `admission.badge-pdf-set`, `admission.badge-pdf-removed`, `admission.a6-batch-printed`.
+- **The door** (D-BDG-24): the entrance feed carries `badge_handouts` (`Doors\BadgeHandoutTable`): per ticket type, crew and a default, `label` and `a6` (`printer`, `batch`, `download`, `none`). It is `null` until the brand has a rule, and a door then shows nothing. A scan carries ids only, so the PWA shows the crew answer for crew, and for others the table's answer when every type agrees; a check-in by name knows the type's name. Where the types differ and the type is unknown the door shows nothing rather than a guess. Giving the door each ticket's type id needs a new delta kind that a cached bundle would store over a revoked row: do it client first, in a later release.
+- Metrics: `admission_badges_issued_total{brand,medium,route,reprint}`, on the sale dashboard's "Badges and labels" row. No alert: a rule set to "off" is a state the label stations tab warns about, not a fault.
+- `Support\RecordBadgeIssuance` is the one place the ledger is written.
