@@ -29,6 +29,7 @@ use Konventix\Commerce\Console\ProbeInvoiceNumbering;
 use Konventix\Commerce\Console\PurgeAbandonedCheckoutsCommand;
 use Konventix\Commerce\Console\ReclassifyAbandonedOrdersCommand;
 use Konventix\Commerce\Console\ReconcilePayments;
+use Konventix\Commerce\Console\RefundAttemptsCommand;
 use Konventix\Commerce\Console\RemindPickupOrdersCommand;
 use Konventix\Commerce\Console\ReportInvoiceRetention;
 use Konventix\Commerce\Console\RunDunningSweep;
@@ -908,7 +909,7 @@ class CommerceServiceProvider extends ModuleServiceProvider
         // sweep that silently fails to register would look like "no invoices
         // are overdue" rather than like a bug.
         if ($this->app->runningInConsole()) {
-            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class, RemindPickupOrdersCommand::class, PurgeAbandonedCheckoutsCommand::class, ReclassifyAbandonedOrdersCommand::class]);
+            $this->commands([RunDunningSweep::class, ReportInvoiceRetention::class, ExpireCartsCommand::class, ExpireRegistrationOrdersCommand::class, WaitingRoomTick::class, ProbeInvoiceNumbering::class, ReconcilePayments::class, CancelUnpaidReversals::class, VerifyInvoiceDocuments::class, BrandsWithoutPayment::class, BackfillOrderEvents::class, RemindPickupOrdersCommand::class, PurgeAbandonedCheckoutsCommand::class, ReclassifyAbandonedOrdersCommand::class, RefundAttemptsCommand::class]);
         }
 
         $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {

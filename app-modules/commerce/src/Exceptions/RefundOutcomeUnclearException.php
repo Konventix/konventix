@@ -41,6 +41,15 @@ final class RefundOutcomeUnclearException extends RuntimeException
         return new self($provider, false, "The {$provider} refund got no answer from the provider; it may have been carried out.", $previous);
     }
 
+    /**
+     * #749: an earlier attempt at this very refund has no recorded outcome, so the provider is not asked again
+     * (this call asked nothing). A person looks at the provider's dashboard and settles it first.
+     */
+    public static function heldForReview(): self
+    {
+        return new self(null, false, 'An earlier attempt at this refund has no recorded outcome; the provider was not asked again.', null);
+    }
+
     public static function notRecorded(Throwable $previous): self
     {
         return new self(null, true, 'The refund was sent to the provider but could not be recorded; the money may have moved.', $previous);

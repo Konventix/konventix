@@ -29,6 +29,7 @@ use Konventix\Commerce\Models\OrderLine;
 use Konventix\Commerce\Models\Payment;
 use Konventix\Commerce\Models\PaymentReversal;
 use Konventix\Commerce\Models\SettlementAccount;
+use Konventix\Commerce\Refunds\RefundAttempts;
 use Konventix\Commerce\Refunds\ReleaseOrderStock;
 use Konventix\Commerce\Refunds\ResolveCreditNoteLines;
 use Konventix\Commerce\Settlement\SettlementAdapterRegistry;
@@ -180,6 +181,7 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         private readonly MoneyLimit $moneyLimit,
         private readonly DryRunContext $dryRun,
         private readonly ActorContext $actorContext,
+        private readonly RefundAttempts $refundAttempts,
     ) {}
 
     /**
@@ -281,7 +283,8 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         // reach this same Action. A refusal throws `MoneyLimitExceeded` with
         // nothing moved, nothing written and (for a token) the denial audited.
         // A person and the system pass; a dry run only learns the verdict.
-        $reservation = $this->moneyLimit->reserve($this->movement($order, $amount, $reductionKey, $creditLines, $unapplied !== null, $chargeTo));
+        $movement = $this->movement($order, $amount, $reductionKey, $creditLines, $unapplied !== null, $chargeTo);
+        $reservation = $this->moneyLimit->reserve($movement);
 
         if ($this->dryRun->active()) {
             // Computed, not done: the provider is not asked, nothing is recorded.
@@ -343,11 +346,19 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
         // (the provider did not answer; the refund may have been carried out)
         // is deliberately not caught: the reservation stays, and a retry of the
         // same refund finds it and is refused as unclear instead of paying twice.
+        // **A reduction nobody's ledger covers (#749, off by default).** A token's reservation above is its
+        // ledger; a person or the system has none, so the attempt is written down before the provider is asked,
+        // and a second attempt at the same reduction waits for a person while the first has no outcome.
+        $attempt = $reductionKey !== null && $movement->actor->type !== ActorType::ApiToken
+            ? $this->refundAttempts->begin($order, $movement->key)
+            : null;
+
         try {
             [$payment, $providerReference] = $this->refundThroughProvider($order, $amount);
         } catch (ProviderRefusedRefundException|OrderRefusedException $e) {
             // A refusal, or a guard of the adapter before it asked (no refundable payment): nothing moved.
             $reservation->release();
+            $this->refundAttempts->refused($attempt);
 
             throw $e;
         }
@@ -399,12 +410,15 @@ final class RefundOrder implements AuthorizesRows, AuthorizingAction, ChecksMone
             $relayFailure = $e;
             $refunded = $order->refresh();
         } catch (Throwable $e) {
+            // (The attempt row stays: the provider was asked and nothing says how it ended, #749.)
             // The provider has been asked and the books failed (a database
             // error, a credit note that no longer fits). Whatever the cause,
             // the money may have moved and nothing says so: the caller must
             // not read this as "nothing happened" (#744).
             throw $this->moneyMayHaveMoved($e, $order);
         }
+
+        $this->refundAttempts->finished($attempt);
 
         // D-REG-15's unit refund is not an order refund and leaves the order
         // `paid`; `RefundUnitsOnRegistrationQuantityReduced` writes

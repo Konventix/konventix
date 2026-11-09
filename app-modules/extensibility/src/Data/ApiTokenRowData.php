@@ -22,6 +22,7 @@ final class ApiTokenRowData extends Data
     /**
      * @param  list<string>  $roles  role names
      * @param  list<string>  $roleIds
+     * @param  list<ApiTokenMoneyMovementData>  $unclearMovements  movements in the window whose outcome nobody knows (#749)
      * @param  'active'|'expired'|'revoked'  $status
      */
     public function __construct(
@@ -39,6 +40,7 @@ final class ApiTokenRowData extends Data
         public readonly int $moneyWindowHours,
         #[LiteralTypeScriptType("'active' | 'expired' | 'revoked'")]
         public readonly string $status,
+        public readonly array $unclearMovements = [],
     ) {}
 
     /**
@@ -90,6 +92,7 @@ final class ApiTokenRowData extends Data
                 ! $token->isUsableAt(now()) => 'expired',
                 default => 'active',
             },
+            unclearMovements: ApiTokenMoneyLimit::unclearInWindow((string) $token->getKey()),
         );
     }
 }

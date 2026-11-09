@@ -88,5 +88,9 @@
     "Money limit per 24 hours (EUR)": "Geldlimit pro 24 Stunden (EUR)",
     "How much money the token may send back (refunds) within any 24 hours. 0 means none: the token moves no money until you set a limit.": "Wie viel Geld das Token innerhalb von 24 Stunden zurückzahlen darf (Erstattungen). 0 bedeutet keines: Das Token bewegt kein Geld, bis du ein Limit setzt.",
     ":used of :limit used in 24 hours": ":used von :limit in 24 Stunden verbraucht",
-    "Used in the last 24 hours: :used. Only a person can change this; a token never can.": "In den letzten 24 Stunden verbraucht: :used. Das kann nur eine Person ändern, ein Token nie."
+    "Used in the last 24 hours: :used. Only a person can change this; a token never can.": "In den letzten 24 Stunden verbraucht: :used. Das kann nur eine Person ändern, ein Token nie.",
+    "Movements with an unknown outcome": "Bewegungen mit unbekanntem Ausgang",
+    "The provider did not answer, so nobody knows whether the money moved. Look at the provider's dashboard first, then say what you found. Until then this token cannot touch the order, and the amount counts against its limit.": "Der Anbieter hat nicht geantwortet, deshalb weiß niemand, ob das Geld geflossen ist. Sieh zuerst im Dashboard des Anbieters nach und gib dann an, was du gefunden hast. Bis dahin kann dieser Token die Bestellung nicht anfassen, und der Betrag zählt auf sein Limit.",
+    "Nothing was paid": "Nichts wurde bezahlt",
+    "It was paid": "Wurde bezahlt"
 }

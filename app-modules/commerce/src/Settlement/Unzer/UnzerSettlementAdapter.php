@@ -125,6 +125,9 @@ final class UnzerSettlementAdapter implements ProvidesHostedCheckout, Settlement
                 round((float) $amount, 2),
                 $this->privateKeyOf($account),
             );
+        } catch (UnzerServerFailure $e) {
+            // Unzer failed on its side (#749): it may or may not have cancelled.
+            throw RefundOutcomeUnclearException::providerSilent(SettlementAccount::PROVIDER_UNZER, $e);
         } catch (UnzerApiException $e) {
             // **Only an answer that rejects the cancellation is a refusal
             // (#744).** The SDK raises `UnzerApiException` both for an error

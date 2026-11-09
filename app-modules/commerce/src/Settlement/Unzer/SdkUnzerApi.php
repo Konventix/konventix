@@ -7,6 +7,7 @@ namespace Konventix\Commerce\Settlement\Unzer;
 use Konventix\Commerce\Settlement\PspTimeouts;
 use Konventix\Commerce\Settlement\Unzer\UnzerPaymentSnapshot as PaymentSnapshot;
 use RuntimeException;
+use Throwable;
 use UnzerSDK\Constants\ApiResponseCodes;
 use UnzerSDK\Constants\TransactionTypes;
 use UnzerSDK\Constants\WebhookEvents;
@@ -154,14 +155,19 @@ final class SdkUnzerApi implements UnzerApi
 
     public function refundPayment(string $paymentId, float $amount, string $privateKey): string
     {
-        $client = $this->client($privateKey);
+        $adapter = $this->adapter();
+        $client = $this->client($privateKey, $adapter);
 
         // One cancellation per charge the refund had to touch — a payment
         // charged in parts cancels in parts. The first is the one an
         // operator finds the money under, and the id is nullable on a
         // resource the SDK never sent; an empty string says "no reference"
         // rather than inventing one (#247).
-        $cancellations = $client->cancelPayment($client->fetchPayment($paymentId), $amount);
+        try {
+            $cancellations = $client->cancelPayment($client->fetchPayment($paymentId), $amount);
+        } catch (UnzerApiException $e) {
+            throw self::classifyRefundFailure($e, $adapter->lastHttpStatus, (bool) config('commerce.unzer.server_error_is_unclear', false));
+        }
 
         return ($cancellations[0] ?? null)?->getId() ?? '';
     }
@@ -175,14 +181,43 @@ final class SdkUnzerApi implements UnzerApi
      * One client per call (the key is per brand), every one on our
      * timeouts rather than the SDK's 60 s — see `TimeBoundCurlAdapter`.
      */
-    private function client(string $privateKey): Unzer
+    private function client(string $privateKey, ?TimeBoundCurlAdapter $adapter = null): Unzer
     {
         $client = new Unzer($privateKey);
-        $client->getHttpService()->setHttpAdapter(new TimeBoundCurlAdapter(
-            connectSeconds: $this->timeouts->connectSeconds,
-            totalSeconds: $this->timeouts->totalSeconds,
-        ));
+        $client->getHttpService()->setHttpAdapter($adapter ?? $this->adapter());
 
         return $client;
+    }
+
+    private function adapter(): TimeBoundCurlAdapter
+    {
+        return new TimeBoundCurlAdapter(
+            connectSeconds: $this->timeouts->connectSeconds,
+            totalSeconds: $this->timeouts->totalSeconds,
+        );
+    }
+
+    /**
+     * What a failed cancellation is (#749). The SDK raises `UnzerApiException`
+     * with Unzer's error code for any answer that carries an `errors` member,
+     * whatever the HTTP status, and the adapter above reads the code as "Unzer
+     * refused". A 5xx with such a body says the cancellation *failed on Unzer's
+     * side*, which does not say it was not carried out; counting it as a refusal
+     * gave a token's money limit back and allowed the retry.
+     *
+     * With `commerce.unzer.server_error_is_unclear` on, an answer with status
+     * 500 or above (and 408) becomes `UnzerServerFailure`, which the adapter
+     * treats as an unclear outcome. With it off (the default) nothing changes.
+     * Everything else (4xx, or an unknown status) stays as the SDK raised it.
+     * What Unzer really sends for a failed cancellation is not documented to us:
+     * see the questions in the report of #749.
+     */
+    public static function classifyRefundFailure(UnzerApiException $e, ?int $httpStatus, bool $serverErrorIsUnclear): Throwable
+    {
+        if ($serverErrorIsUnclear && $httpStatus !== null && ($httpStatus >= 500 || $httpStatus === 408)) {
+            return new UnzerServerFailure($httpStatus, $e);
+        }
+
+        return $e;
     }
 }

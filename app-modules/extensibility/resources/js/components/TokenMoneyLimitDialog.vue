@@ -13,7 +13,10 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatMoney } from '@/lib/money';
-import { moneyLimit as moneyLimitRoute } from '@/routes/admin/api-tokens';
+import {
+    moneyLimit as moneyLimitRoute,
+    resolveMovement,
+} from '@/routes/admin/api-tokens';
 
 type Row = Konventix.Extensibility.Data.ApiTokenRowData;
 
@@ -30,6 +33,23 @@ watch(
         limitForm.moneyLimit = row?.moneyLimit ?? '0';
     },
 );
+
+const resolveForm = useForm<{ outcome: 'paid' | 'not_paid' }>({
+    outcome: 'not_paid',
+});
+
+/** #749: after a look at the provider's dashboard, a person settles a movement nobody could. */
+function resolve(movementId: string, outcome: 'paid' | 'not_paid'): void {
+    if (props.row === null) {
+        return;
+    }
+
+    resolveForm.outcome = outcome;
+    resolveForm.post(
+        resolveMovement({ token: props.row.id, movement: movementId }).url,
+        { preserveScroll: true },
+    );
+}
 
 function saveLimit(): void {
     if (props.row === null) {
@@ -79,6 +99,54 @@ function saveLimit(): void {
                     class="w-44"
                 />
                 <InputError :message="limitForm.errors.moneyLimit" />
+            </div>
+            <div
+                v-if="row.unclearMovements.length > 0"
+                class="grid gap-2 rounded-surfaces-panel edge-surfaces border-border bg-subtle p-3"
+                data-test="unclear-movements"
+            >
+                <p class="text-sm font-medium">
+                    {{ $t('Movements with an unknown outcome') }}
+                </p>
+                <p class="text-sm text-text-muted">
+                    {{
+                        $t(
+                            "The provider did not answer, so nobody knows whether the money moved. Look at the provider's dashboard first, then say what you found. Until then this token cannot touch the order, and the amount counts against its limit.",
+                        )
+                    }}
+                </p>
+                <div
+                    v-for="movement in row.unclearMovements"
+                    :key="movement.id"
+                    class="flex flex-wrap items-center justify-between gap-2"
+                    data-test="unclear-movement"
+                >
+                    <span class="text-sm">
+                        {{ movement.action }} · {{ movement.subjectKind }}
+                        {{ movement.subjectRef }} ·
+                        {{ formatMoney(movement.amount, movement.currency) }}
+                    </span>
+                    <span class="flex gap-2">
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            :disabled="resolveForm.processing"
+                            @click="resolve(movement.id, 'not_paid')"
+                        >
+                            {{ $t('Nothing was paid') }}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            :disabled="resolveForm.processing"
+                            @click="resolve(movement.id, 'paid')"
+                        >
+                            {{ $t('It was paid') }}
+                        </Button>
+                    </span>
+                </div>
             </div>
             <div class="flex items-center gap-3">
                 <Button
