@@ -18,8 +18,9 @@ use Closure;
  * A name that does not resolve is refused too: it has no address to judge, and
  * its owner could give it an internal one right after saving.
  *
- * This is a check at save time. It does not protect against a name whose DNS
- * answer changes later (rebinding); the stored value is never re-validated.
+ * This is a check at save time. Against a name whose DNS answer changes later
+ * (rebinding) `DiskResolver` runs it again when a brand's disk is built, when
+ * `platform.storage.recheck_endpoint_on_build` is on (#753, off by default).
  *
  * An instance that really uses an internal S3 endpoint lists its host in
  * `platform.storage.allowed_endpoint_hosts` (empty by default). The console

@@ -96,9 +96,18 @@ return [
     | (`STORAGE_ALLOWED_ENDPOINT_HOSTS=garage,minio.corp.example`). Empty by
     | default. The console is not restricted.
     |
+    | #753: a name checked at save time can be pointed inside afterwards
+    | (DNS rebinding). `recheck_endpoint_on_build` runs the same check again
+    | whenever a brand's own disk is built and refuses the disk when the
+    | endpoint now fails it. Off by default: a brand's endpoint the console
+    | saved may be internal on purpose, and the check costs a DNS lookup per
+    | disk and request. Switch it on with `STORAGE_RECHECK_ENDPOINT_ON_BUILD=true`
+    | (list internal hosts in `allowed_endpoint_hosts` first).
+    |
     */
 
     'storage' => [
+        'recheck_endpoint_on_build' => (bool) env('STORAGE_RECHECK_ENDPOINT_ON_BUILD', false),
         'allowed_endpoint_hosts' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('STORAGE_ALLOWED_ENDPOINT_HOSTS', ''))))),
     ],
 

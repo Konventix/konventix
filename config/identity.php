@@ -92,6 +92,14 @@ return [
         'button_label' => env('CONSOLE_OIDC_BUTTON_LABEL', 'Single Sign-On'),
         'groups_claim' => env('CONSOLE_OIDC_GROUPS_CLAIM', 'groups'),
         'break_glass_emails' => env('CONSOLE_OIDC_BREAK_GLASS_EMAILS', ''),
+        // #753: when the identity provider stops sending the group that maps
+        // the operator's admin role, the role sync normally takes the role
+        // from the account at its next sign-in, even from the last holder
+        // (the "last admin" rule of RevokeRoleFromUser needs an actor and the
+        // sync has none). On, the sync leaves the role with its last holder
+        // and logs a warning; it is taken once somebody else holds it. Off by
+        // default: the provider stays the authority, as before.
+        'keep_last_admin' => (bool) env('CONSOLE_OIDC_KEEP_LAST_ADMIN', false),
     ],
 
 ];

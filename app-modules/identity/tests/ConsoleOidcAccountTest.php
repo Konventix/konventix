@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia;
 use Konventix\Compliance\Models\AuditLogEntry;
 use Konventix\Identity\Actions\SignInWithConsoleOidc;
@@ -33,6 +34,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Permissions\MaterializeOperatorAdminRole;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -520,4 +522,31 @@ it('answers a sign-in that loses the race for the address with a refusal, not a 
 
     expect($result->outcome)->toBe(ConsoleOidcOutcome::AddressConflict)
         ->and(SocialIdentity::query()->where('provider', 'oidc')->exists())->toBeFalse();
+});
+
+it('refuses the sign-in of the last operator admin whose group is gone, unless keep_last_admin is on (#753)', function (): void {
+    $this->adminRole->forceFill(['default_key' => MaterializeOperatorAdminRole::DEFAULT_KEY])->save();
+    $user = oidcAccountSignIn(oidcAccountIdentity())->user;
+
+    // Off, as before: the dispatcher's system actor puts the last-holder rule of
+    // `RevokeRoleFromUser` in force, so the revoke throws and the role stays.
+    expect(fn () => oidcAccountSignIn(oidcAccountIdentity(['groups' => []])))->toThrow(ValidationException::class);
+    expect(identityOidcRolesOf($user))->toBe([(string) $this->adminRole->getKey()]);
+
+    // On: the sign-in goes through, the role and its record stay.
+    config(['identity.console_oidc.keep_last_admin' => true]);
+    expect(oidcAccountSignIn(oidcAccountIdentity(['groups' => []]))->outcome)->toBe(ConsoleOidcOutcome::SignedIn)
+        ->and(identityOidcRolesOf($user))->toBe([(string) $this->adminRole->getKey()])
+        ->and(ConsoleOidcRoleGrant::query()->where('user_id', $user->getKey())->exists())->toBeTrue();
+});
+
+it('still revokes the operator admin role under keep_last_admin when somebody else holds it (#753)', function (): void {
+    config(['identity.console_oidc.keep_last_admin' => true]);
+    $this->adminRole->forceFill(['default_key' => MaterializeOperatorAdminRole::DEFAULT_KEY])->save();
+    $user = oidcAccountSignIn(oidcAccountIdentity())->user;
+    app(AssignRoleToUser::class)->handle($this->adminRole, (string) User::factory()->create()->getKey());
+
+    oidcAccountSignIn(oidcAccountIdentity(['groups' => []]));
+
+    expect(identityOidcRolesOf($user))->toBe([]);
 });
