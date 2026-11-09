@@ -100,6 +100,14 @@ final class TemplateOverrideGuard
 
     public function assertSafe(string $blade): void
     {
+        // With the interpreter engine (#745) nothing is compiled, so there is no
+        // Blade behaviour to predict: the interpreter's own parse is the check.
+        if (TemplateInterpreter::enabled()) {
+            app(TemplateInterpreter::class)->parse($blade);
+
+            return;
+        }
+
         // Refused outright, no allow-listed shape exists for any of these:
         // a raw PHP tag escapes Blade entirely, and unescaped output prints
         // whatever the expression returns without htmlspecialchars.
