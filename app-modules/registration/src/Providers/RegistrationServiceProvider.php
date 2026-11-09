@@ -67,6 +67,7 @@ use Konventix\Platform\Pages\RegistrantAudience;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Sales\EventCapacity;
+use Konventix\Platform\Sales\EventTicketTypes;
 use Konventix\Platform\Sales\PublicTicketOffers;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Seating\SeatUnitLedger;
@@ -145,6 +146,7 @@ use Konventix\Registration\Search\RegistrationSearchSource;
 use Konventix\Registration\Search\RegistrationTypeSearchSource;
 use Konventix\Registration\Seating\RegistrationSeatUnitLedger;
 use Konventix\Registration\Stats\RegistrationEventCapacity;
+use Konventix\Registration\Stats\RegistrationEventTicketTypes;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
 
@@ -223,6 +225,8 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // of an event, from the `ticket-stats` block's event-wide figures,
         // for the `event-hero` block's capacity bar.
         $this->app->bind(EventCapacity::class, RegistrationEventCapacity::class);
+        // Platform's `Sales\EventTicketTypes` (#759): every type of an event, sold or not, for Admission's badge rules.
+        $this->app->bind(EventTicketTypes::class, RegistrationEventTicketTypes::class);
 
         // Platform's `Sales\PublicTicketOffers` (D-PUB-01, #757): the ticket
         // types of the public event page, for Event's LAN Party Publishing

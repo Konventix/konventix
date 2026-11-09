@@ -226,6 +226,7 @@ declare namespace Konventix {
                 readonly eventName: string;
                 readonly tabs: string[];
                 readonly current: string;
+                readonly notice: string | null;
             };
             export type EntranceVerdictData = {
                 readonly clientScanId: string;

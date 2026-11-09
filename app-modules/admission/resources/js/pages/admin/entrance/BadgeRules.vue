@@ -235,9 +235,6 @@ function submit(): void {
                     :inherit-label="$t('Same as the event')"
                 />
             </div>
-            <p class="text-sm text-text-muted">
-                {{ $t('Only ticket types that have been sold appear here.') }}
-            </p>
 
             <label class="flex items-center gap-2 text-sm">
                 <Checkbox

@@ -9,14 +9,15 @@ use Konventix\Admission\Data\EventBadgeRulesData;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeRule;
 use Konventix\Admission\Models\RegistrationSummary;
+use Konventix\Platform\Sales\EventTicketTypes;
 
 /**
  * The rules as a console shows them (#759): what the brand says, what an event
  * overrides, and for each ticket type of the event, and for crew, what finally
- * applies and from which level. Admission knows an event's ticket types only
- * from the registrations it has been told about (ADR-0004), so a type nobody
- * has bought yet is not listed; a later Platform contract with Registration's
- * catalogue closes that.
+ * applies and from which level. The event's ticket types come from Registration
+ * through Platform's `Sales\EventTicketTypes` (ADR-0004), sold or not; the
+ * registrations Admission has been told about add any type the contract did
+ * not name.
  */
 final class BadgeRuleBook
 {
@@ -33,7 +34,10 @@ final class BadgeRuleBook
             ->whereNotNull('registration_id')
             ->select('registration_id');
 
-        $types = [];
+        // Every type of the event from Registration through Platform's contract
+        // (#759); what Admission has seen of tickets fills in where nothing is
+        // bound, and a type nobody bought yet is no longer missing.
+        $types = app(EventTicketTypes::class)->forEvent($brandId, $eventId);
 
         RegistrationSummary::withoutBrandScope()
             ->where('brand_id', $brandId)
@@ -65,6 +69,22 @@ final class BadgeRuleBook
         $rows[] = ['key' => 'crew', 'name' => null, 'crew' => true] + $this->policy->labelFrom($brandId, $eventId, true, null) + $this->a6Summary($brandId, $eventId, true, null);
 
         return $rows;
+    }
+
+    /**
+     * Whether the rules give no ticket of the event a label: every ticket type
+     * and crew resolve to "no label" (#759, D-BDG-17). The label stations page
+     * warns about it, because a station then prints nothing at check-in.
+     */
+    public function printsNoLabel(string $brandId, string $eventId): bool
+    {
+        foreach ($this->overview($brandId, $eventId) as $row) {
+            if ($row['enabled']) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

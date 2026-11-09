@@ -4,6 +4,7 @@ import { ArrowLeft } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { show as showEvent } from '@/routes/admin/events';
 import {
@@ -107,6 +108,10 @@ const items = computed(() =>
                 </li>
             </ul>
         </nav>
+
+        <Alert v-if="tabs.notice" data-test="entrance-tabs-notice">
+            <AlertDescription>{{ tabs.notice }}</AlertDescription>
+        </Alert>
 
         <slot />
     </div>

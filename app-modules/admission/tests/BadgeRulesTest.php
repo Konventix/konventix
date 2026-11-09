@@ -11,6 +11,7 @@ use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
 use Konventix\Admission\Labels\BadgeFieldsResolver;
 use Konventix\Admission\Labels\BadgePolicy;
+use Konventix\Admission\Labels\BadgeRuleBook;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\BadgeRule;
 use Konventix\Admission\Models\BadgeSetting;
@@ -23,6 +24,7 @@ use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Models\Brand;
+use Konventix\Registration\Models\RegistrationType;
 
 /**
  * The badge rules (#759, D-BDG-16, D-BDG-19, D-BDG-20, D-BDG-22): who gets a
@@ -245,4 +247,18 @@ it('lets the capability holder override the event and its ticket types, refusing
     // Everything back to "inherit" removes the rows.
     $this->actingAs($organiser)->put($url, ['labelEnabled' => null, 'crewLabel' => null, 'types' => [$typeId => null]])->assertSessionHasNoErrors();
     expect(BadgeRule::withoutBrandScope()->count())->toBe(0);
+});
+
+it('lists every ticket type of the event for the rules, sold or not, from Registration through the Platform contract', function (): void {
+    $brand = $this->withBrand();
+    $scene = rulesScene($brand, (string) Str::ulid());
+    $unsold = RegistrationType::factory()->create(['event_id' => $scene['eventId'], 'name' => 'Not sold yet']);
+    RegistrationType::factory()->create(['event_id' => (string) Str::ulid(), 'name' => 'Another event']);
+
+    $types = app(BadgeRuleBook::class)->typesOfEvent($brand->getKey(), $scene['eventId']);
+
+    expect($types)->toHaveKey($unsold->id)
+        ->and($types[$unsold->id])->toBe('Not sold yet')
+        ->and(array_values($types))->toContain('Weekend')
+        ->and(array_values($types))->not->toContain('Another event');
 });

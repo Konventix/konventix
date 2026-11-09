@@ -24,15 +24,18 @@ final class EntranceTabsData extends Data
         public readonly string $eventName,
         public readonly array $tabs,
         public readonly string $current,
+        /** A sentence shown under the tabs of this page, or null (#759: the label stations tab warns when the rules print nothing). */
+        public readonly ?string $notice = null,
     ) {}
 
-    public static function ofEvent(EventSummary $summary, string $current): self
+    public static function ofEvent(EventSummary $summary, string $current, ?string $notice = null): self
     {
         return new self(
             eventId: $summary->event_id,
             eventName: $summary->name ?? $summary->event_id,
             tabs: EntranceTabs::visible(),
             current: $current,
+            notice: $notice,
         );
     }
 }

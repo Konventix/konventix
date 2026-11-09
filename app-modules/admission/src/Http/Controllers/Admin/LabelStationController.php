@@ -22,6 +22,7 @@ use Konventix\Admission\Data\LabelStationRowData;
 use Konventix\Admission\Data\LaneOptionData;
 use Konventix\Admission\Data\PlaceLabelStationData;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
+use Konventix\Admission\Labels\BadgeRuleBook;
 use Konventix\Admission\Lookups\EntranceLookups;
 use Konventix\Admission\Lookups\LabelStationLookups;
 use Konventix\Admission\Models\EventSummary;
@@ -74,7 +75,13 @@ final class LabelStationController
         $brand = $scope->brand($summary->brand_id);
 
         return Inertia::render('admin/entrance/LabelStations', [
-            'tabs' => EntranceTabsData::ofEvent($summary, 'label-stations'),
+            'tabs' => EntranceTabsData::ofEvent(
+                $summary,
+                'label-stations',
+                app(BadgeRuleBook::class)->printsNoLabel($summary->brand_id, $summary->event_id)
+                    ? __('The badge rules give no ticket of this event a label, so these stations print nothing at check-in. Change it under Badges and labels.')
+                    : null,
+            ),
             'stations' => LabelStationRowData::ofStations($stations, $doorNames, $creators, $laneNames, $stats, $now),
             'lanes' => LaneOptionData::ofLanes($lanes),
             'checkpoints' => CheckpointOptionData::ofModels($doors),

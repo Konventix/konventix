@@ -163,7 +163,9 @@ use Konventix\Platform\Rooms\NoRoomActivity;
 use Konventix\Platform\Rooms\RoomActivity;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Sales\EventCapacity;
+use Konventix\Platform\Sales\EventTicketTypes;
 use Konventix\Platform\Sales\NoEventCapacity;
+use Konventix\Platform\Sales\NoEventTicketTypes;
 use Konventix\Platform\Sales\NoPublicTicketOffers;
 use Konventix\Platform\Sales\PublicTicketOffers;
 use Konventix\Platform\Search\MediaSearchSource;
@@ -589,6 +591,8 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // hero draws no capacity bar without it; `singletonIf` for the
         // reason above.
         $this->app->singletonIf(EventCapacity::class, NoEventCapacity::class);
+        // The ticket types of an event for Admission's badge rules (#759); Registration binds the real one.
+        $this->app->singletonIf(EventTicketTypes::class, NoEventTicketTypes::class);
 
         // "Which ticket types may a visitor be told about?" starts as "none"
         // (D-PUB-01, #757): Registration binds the real answer, the offers of

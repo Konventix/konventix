@@ -611,7 +611,6 @@
     "Who gets a label at the first check-in. What is not set here follows the brand.": "Wer beim ersten Check-in ein Etikett bekommt. Was hier nicht eingestellt ist, folgt der Brand.",
     "The brand has no badge rules yet: every holder gets a label, as before.": "Die Brand hat noch keine Badge-Regeln: Jeder Inhaber bekommt ein Etikett, wie bisher.",
     "Same as the event": "Wie das Event",
-    "Only ticket types that have been sold appear here.": "Hier erscheinen nur Ticketarten, die schon verkauft wurden.",
     "Set the label fields for this event": "Etikettenfelder für dieses Event festlegen",
     "A6 badge": "A6-Badge",
     "At the entrance": "Am Einlass",
@@ -658,5 +657,6 @@
     "The badge rules give this ticket no A6 badge. You may still print one; the print is logged.": "Nach den Badge-Regeln bekommt dieses Ticket kein A6-Badge. Du kannst trotzdem eines drucken; der Druck wird protokolliert.",
     "The brand has no badge rules yet: nobody gets a label or an A6 badge until the operator saves them.": "Die Brand hat noch keine Badge-Regeln: Niemand bekommt ein Etikett oder ein A6-Badge, bis der Betreiber sie speichert.",
     "no route": "kein Weg",
-    "A6 badge for this event": "A6-Badge für dieses Event"
+    "A6 badge for this event": "A6-Badge für dieses Event",
+    "The badge rules give no ticket of this event a label, so these stations print nothing at check-in. Change it under Badges and labels.": "Nach den Badge-Regeln bekommt kein Ticket dieses Events ein Etikett, deshalb drucken diese Stationen beim Check-in nichts. Ändere das unter Badges und Etiketten."
 }
