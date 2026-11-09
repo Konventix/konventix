@@ -29,6 +29,9 @@
 - [ ] 0.43.0 (#760): try the Minecraft chat on staging with a real Paper server
       and its plugin (`konventix/minecraft-chat`): token, webhook, a line into
       the competition room, a room line back over RCON.
+- [x] 0.43.0 (#760, D-GOP-26): the client version per game with a per-server
+      override, "latest" as default and choice, the player's chip and the
+      console's reported-version mismatch flag.
 - [x] 0.43.0 (#760): server kinds, event assignments, join links, the player's
       server page, the hub link and the probe list (ADR-0102).
 - [x] 0.43.0 (#760): the Minecraft chat relay: token per server, webhook,

@@ -6,6 +6,7 @@ namespace Konventix\GameOps\Database\Factories;
 
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
+use Konventix\GameOps\Enums\ClientVersionMode;
 use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\StaticServer;
@@ -37,6 +38,8 @@ class StaticServerFactory extends Factory
             'secrets' => ['rcon_password' => 'static-rcon-secret', 'server_password' => 'static-join-secret'],
             'is_enabled' => true,
             'is_visible' => false,
+            'client_version_mode' => ClientVersionMode::Game,
+            'client_version' => null,
             'notes' => null,
         ];
     }

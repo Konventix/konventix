@@ -22,6 +22,7 @@ import {
     store as storeServer,
     update as updateServer,
 } from '@/routes/admin/game-ops/servers';
+import ClientVersionField from './ClientVersionField.vue';
 import SecretField from './SecretField.vue';
 
 /**
@@ -65,6 +66,9 @@ function seed() {
         // Set through the API only (the chat's competition, D-GOP-22): the
         // dialog carries it back unchanged so a save here never drops it.
         competitionId: props.server?.competitionId ?? null,
+        clientVersionMode: (props.server?.clientVersionMode ?? 'game') as
+            'game' | 'latest' | 'specific',
+        clientVersion: props.server?.clientVersion ?? '',
         rconPassword: '',
         serverPassword: '',
         clearRconPassword: false,
@@ -104,6 +108,13 @@ watch(
             form.gameId = '';
         }
     },
+);
+
+// What "like the game" means for the chosen game, for the select's label.
+const gameVersion = computed(
+    () =>
+        brandGames.value.find((game) => game.id === form.gameId)
+            ?.clientVersion ?? null,
 );
 
 const isMinecraft = computed(() => form.kind === 'minecraft_java');
@@ -169,7 +180,11 @@ function submit(): void {
 
     form.transform((data) => ({
         ...data,
-        gameId: data.kind === 'minecraft_java' ? null : data.gameId || null,
+        gameId: data.gameId || null,
+        clientVersion:
+            data.clientVersionMode === 'specific'
+                ? data.clientVersion.trim() || null
+                : null,
         tvPort:
             data.kind === 'minecraft_java' || data.tvPort === ''
                 ? null
@@ -248,7 +263,7 @@ function submit(): void {
                     </NativeSelect>
                     <InputError :message="form.errors.kind" />
                 </div>
-                <div v-if="!isMinecraft" class="grid gap-2">
+                <div class="grid gap-2">
                     <Label for="static-server-game">{{ $t('Game') }}</Label>
                     <NativeSelect id="static-server-game" v-model="form.gameId">
                         <option value="">{{ $t('Any game') }}</option>
@@ -262,6 +277,14 @@ function submit(): void {
                     </NativeSelect>
                     <InputError :message="form.errors.gameId" />
                 </div>
+                <ClientVersionField
+                    id="static-server-client-version"
+                    v-model:mode="form.clientVersionMode"
+                    v-model:version="form.clientVersion"
+                    allow-game
+                    :game-version="gameVersion"
+                    :error="form.errors.clientVersion"
+                />
                 <div class="grid gap-2">
                     <Label for="static-server-host">{{ $t('Address') }}</Label>
                     <Input

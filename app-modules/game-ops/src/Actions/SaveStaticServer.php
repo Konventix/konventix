@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Data\StaticServerInput;
+use Konventix\GameOps\Enums\ClientVersionMode;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
@@ -39,6 +40,11 @@ use LogicException;
  * change kind. `eventIds` replaces the event assignments (D-GOP-19) and each
  * must be an event of the brand. The RCON port counts as part of the
  * endpoint a stored password belongs to.
+ *
+ * The client version players need (D-GOP-26): a new server is "like its
+ * game"; `specific` needs a version and any other mode drops the stored text.
+ * A mode left out on an update keeps the stored one. A Minecraft server may
+ * name a game too, which is where "like the game" reads from.
  *
  * Audited as `game-ops.server-created` / `game-ops.server-updated` (#751): name,
  * address and, per secret, only whether it is set afterwards, never its value.
@@ -80,6 +86,8 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
             $secrets = $stored;
             $kind = $input->kind ?? ($row->exists ? $row->kind : ServerKind::Cs2);
             $minecraft = $kind === ServerKind::MinecraftJava;
+            [$versionMode, $version] = $this->clientVersion($input, $row);
+            $versionBefore = $row->exists ? ['client_version_mode_before' => $row->client_version_mode->value, 'client_version_before' => $row->client_version] : [];
             $rconPort = $minecraft ? ($input->rconPort ?? $row->rcon_port ?? ServerKind::MINECRAFT_DEFAULT_RCON_PORT) : null;
 
             if ($row->exists && $row->kind !== $kind) {
@@ -105,7 +113,7 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
 
             $row->forceFill([
                 'brand_id' => $brandId,
-                'game_id' => $minecraft ? null : $input->gameId,
+                'game_id' => $input->gameId,
                 'name' => $input->name,
                 'kind' => $kind,
                 'host' => $input->host,
@@ -114,6 +122,8 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
                 'rcon_port' => $rconPort,
                 'is_visible' => $input->isVisible ?? ($row->exists ? $row->is_visible : false),
                 'competition_id' => $input->competitionId,
+                'client_version_mode' => $versionMode,
+                'client_version' => $version,
                 'secrets' => $secrets === [] ? null : $secrets,
                 'notes' => $input->notes !== null && trim($input->notes) !== '' ? $input->notes : null,
                 ...($row->exists ? [] : ['is_enabled' => true]),
@@ -136,6 +146,9 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
                 'name' => $row->name,
                 'kind' => $row->kind->value,
                 'visible' => $row->is_visible,
+                'client_version_mode' => $row->client_version_mode->value,
+                'client_version' => $row->client_version,
+                ...$versionBefore,
                 ...($eventIds === null ? [] : ['event_ids' => implode(',', $eventIds)]),
                 'host' => $row->host,
                 'port' => $row->port,
@@ -203,6 +216,33 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
         }
 
         return $eventIds;
+    }
+
+    /**
+     * The mode and text to store (D-GOP-26): `specific` keeps a typed version
+     * (or the stored one when none is sent), every other mode stores none.
+     *
+     * @return array{ClientVersionMode, string|null}
+     */
+    private function clientVersion(StaticServerInput $input, StaticServer $row): array
+    {
+        $mode = $input->clientVersionMode ?? ($row->exists ? $row->client_version_mode : ClientVersionMode::Game);
+
+        if ($mode !== ClientVersionMode::Specific) {
+            return [$mode, null];
+        }
+
+        $typed = $input->clientVersion === null ? '' : trim($input->clientVersion);
+        $kept = $row->exists && $row->client_version_mode === ClientVersionMode::Specific ? $row->client_version : null;
+        $version = $typed !== '' ? $typed : $kept;
+
+        if ($version === null) {
+            throw ValidationException::withMessages([
+                'clientVersion' => __('Enter the version players need.'),
+            ]);
+        }
+
+        return [$mode, $version];
     }
 
     /**

@@ -71,6 +71,7 @@ declare namespace Konventix {
                 readonly engine: Konventix.GameOps.Enums.GameEngine;
                 readonly iconMediaId: string | null;
                 readonly isActive: boolean;
+                readonly clientVersion: string | null;
                 readonly modes: Konventix.GameOps.Data.GameModeInput[];
             };
             export type GameInput = {
@@ -80,6 +81,7 @@ declare namespace Konventix {
                 readonly modes: Konventix.GameOps.Data.GameModeInput[];
                 readonly iconMediaId: string | null;
                 readonly isActive: boolean;
+                readonly clientVersion: string | null;
             };
             export type GameModeInput = {
                 readonly key: string;
@@ -94,6 +96,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly brandId: string;
                 readonly name: string;
+                readonly clientVersion: string | null;
             };
             export type GameRowData = {
                 readonly id: string;
@@ -102,6 +105,7 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly engine: Konventix.GameOps.Enums.GameEngine;
                 readonly isActive: boolean;
+                readonly clientVersion: string | null;
                 readonly modeCount: number;
             };
             export type ManualServerInput = {
@@ -136,6 +140,7 @@ declare namespace Konventix {
                 readonly tvUrl: string;
                 readonly address: string;
                 readonly status: Konventix.GameOps.Data.ServerStatusData | null;
+                readonly clientVersion: string | null;
             };
             export type PlayerServerData = {
                 readonly id: string;
@@ -143,6 +148,7 @@ declare namespace Konventix {
                 readonly kind: Konventix.GameOps.Enums.ServerKind;
                 readonly join: Konventix.GameOps.Data.ServerJoinData;
                 readonly status: Konventix.GameOps.Data.ServerStatusData | null;
+                readonly clientVersion: string | null;
             };
             export type ServerEventOptionData = {
                 readonly id: string;
@@ -252,6 +258,8 @@ declare namespace Konventix {
                 readonly isVisible: boolean | null;
                 readonly competitionId: string | null;
                 readonly eventIds: string[] | null;
+                readonly clientVersionMode: Konventix.GameOps.Enums.ClientVersionMode | null;
+                readonly clientVersion: string | null;
             };
             export type StaticServerOptionData = {
                 readonly id: string;
@@ -289,6 +297,10 @@ declare namespace Konventix {
                 readonly status: Konventix.GameOps.Data.ServerStatusData | null;
                 readonly chatTokenSet: boolean;
                 readonly chatLastLineAt: string | null;
+                readonly clientVersionMode: Konventix.GameOps.Enums.ClientVersionMode;
+                readonly clientVersion: string | null;
+                readonly effectiveClientVersion: string | null;
+                readonly versionMismatch: boolean;
             };
             export type TemplateOptionData = {
                 readonly name: string;
@@ -300,6 +312,7 @@ declare namespace Konventix {
             };
         }
         namespace Enums {
+            export type ClientVersionMode = 'game' | 'latest' | 'specific';
             export type ConnectionKind = 'spawnpoint' | 'tmt2';
             export type DeploymentProvider = 'spawnpoint' | 'manual';
             export type DeploymentState =

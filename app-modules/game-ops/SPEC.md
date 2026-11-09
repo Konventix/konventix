@@ -62,6 +62,18 @@ and it couples to the rest of the platform through nothing but events.
   `/events/{slug}/servers` shows servers only to a signed-in holder of a live
   ticket for the event (`TicketHolding`), with the TV links of its running
   match servers. `Servers\ServerTargets` lists what the status poller probes.
+  **Client version** (D-GOP-26): a game has `client_version` (null is "latest",
+  the default and a choice of its own); a server has `client_version_mode`
+  (`game` like its game, the default and what existing rows mean; `latest`;
+  `specific`) and `client_version`, and may name a game even when it is a
+  Minecraft server, which is where "like the game" reads from.
+  `Servers\ClientVersion` is the one place that resolves it (server override,
+  else game, else latest). Players see a "Version x" chip only for a specific
+  version, on catalogue and match servers alike (a match server uses its game's
+  setting); the console list shows the effective version beside the one the
+  status poll reports and flags a Minecraft mismatch (the dotted number of the
+  reported version against the specific one, a hotfix of the same line is no
+  mismatch; CS2 and latest are never compared).
 - **Event summary** (`game_ops_event_summaries`, brand-scoped): the slug, name,
   state and window of an event, projected from Event's contract events
   (`Listeners\ProjectEventSummary`).

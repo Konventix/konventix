@@ -66,6 +66,16 @@ register them.
    with no secret. A manual deployment copied from a catalogue server is probed once.
 9. **Token API and MCP.** The existing `/v1` server endpoints take and return the
    new fields; passwords stay write-only; MCP stays read-only (D-V1-19).
+10. **Client version (D-GOP-26).** A game stores the client version players need
+    (null is "latest", the default and an explicit choice). A catalogue server
+    overrides it: `client_version_mode` is `game` (the default, and what every
+    existing row means), `latest` or `specific`, with the text only for
+    `specific`. `Servers\ClientVersion` resolves the effective version for
+    every consumer. A Minecraft server may name a game for this. Players see
+    "Version x" only for a specific version (catalogue servers, and match servers
+    by their game); the console list shows it beside the version the status poll
+    reports and flags a Minecraft mismatch. The `/v1` game and server writes take
+    and return the fields, audited with the previous value.
 
 ## Consequences
 

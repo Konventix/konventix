@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Data;
 
+use Konventix\GameOps\Enums\ClientVersionMode;
 use Konventix\GameOps\Enums\ServerKind;
+use Konventix\GameOps\Servers\ClientVersion;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
 use Spatie\LaravelData\Attributes\Validation\Between;
 use Spatie\LaravelData\Attributes\Validation\BooleanType;
@@ -36,6 +38,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * console-only), `isVisible` is the "visible to players" switch and
  * `competitionId` the competition whose chat room the server will use
  * (D-GOP-22); the Action checks the events against the brand.
+ *
+ * The client version players need (D-GOP-26): `clientVersionMode` is `game`
+ * (like the server's game, the default for a new server), `latest` or
+ * `specific`; `clientVersion` is the text and counts only for `specific`,
+ * which needs it. A mode left out (null) on an update keeps what the server
+ * has, like `kind`.
  */
 #[TypeScript]
 final class StaticServerInput extends Data
@@ -72,6 +80,10 @@ final class StaticServerInput extends Data
         /** @var list<string>|null */
         #[Nullable, ArrayType, Max(50)]
         public readonly ?array $eventIds = null,
+        #[Nullable]
+        public readonly ?ClientVersionMode $clientVersionMode = null,
+        #[Nullable, StringType, Max(32), Regex(ClientVersion::PATTERN)]
+        public readonly ?string $clientVersion = null,
     ) {}
 
     /**

@@ -36,6 +36,10 @@ use LogicException;
  * (the announcement and the audit entry, `game-ops.game-created` or
  * `game-ops.game-updated`), so a rolled-back call tells and records nothing.
  *
+ * `clientVersion` (D-GOP-26) is the client version players need: blank is
+ * "latest", stored as null. The audit entry carries the new and, on an update,
+ * the previous value.
+ *
  * The brand comes from the caller, not from context: the admin host
  * resolves none (ADR-0029), so `brand_id` is force-filled before the save.
  */
@@ -69,6 +73,8 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
             $this->guardModes($input->modes, $existing->all());
 
             $previousIcon = $game?->icon_media_id;
+            $previousVersion = $game?->client_version;
+            $clientVersion = $input->clientVersion === null || trim($input->clientVersion) === '' ? null : trim($input->clientVersion);
 
             $created = $game === null;
             $game ??= new Game;
@@ -79,13 +85,19 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 'engine' => $input->engine,
                 'icon_media_id' => $input->iconMediaId,
                 'is_active' => $input->isActive,
+                'client_version' => $clientVersion,
             ])->save();
 
             $this->syncModes($game, $input->modes, $existing->all());
             $this->trackIconUsage($game, $previousIcon);
 
             AfterCommit::dispatch(CatalogueAnnouncement::of($game));
-            AfterCommit::dispatch(new GameOpsActionRecorded($created ? 'game-ops.game-created' : 'game-ops.game-updated', (string) $game->getKey(), $brandId, ['name' => $game->name, 'slug' => $game->slug]));
+            AfterCommit::dispatch(new GameOpsActionRecorded($created ? 'game-ops.game-created' : 'game-ops.game-updated', (string) $game->getKey(), $brandId, [
+                'name' => $game->name,
+                'slug' => $game->slug,
+                'client_version' => $game->client_version,
+                ...($created ? [] : ['client_version_before' => $previousVersion]),
+            ]));
 
             return $game;
         });

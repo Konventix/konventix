@@ -50284,6 +50284,12 @@
                     "isActive": {
                         "type": "boolean"
                     },
+                    "clientVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "modes": {
                         "type": "array",
                         "items": {
@@ -50331,6 +50337,12 @@
                     },
                     "isActive": {
                         "type": "boolean"
+                    },
+                    "clientVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -50399,6 +50411,12 @@
                     },
                     "isActive": {
                         "type": "boolean"
+                    },
+                    "clientVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "modeCount": {
                         "type": "integer"
@@ -55615,6 +55633,24 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "clientVersionMode": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "game",
+                            "latest",
+                            "specific",
+                            null
+                        ]
+                    },
+                    "clientVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -55735,6 +55771,29 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "clientVersionMode": {
+                        "type": "string",
+                        "enum": [
+                            "game",
+                            "latest",
+                            "specific"
+                        ]
+                    },
+                    "clientVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "effectiveClientVersion": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "versionMismatch": {
+                        "type": "boolean"
                     }
                 },
                 "required": [

@@ -33,7 +33,7 @@ final class StaticServerUsage
 
     /**
      * The servers query with the game's name and the holder joined on:
-     * `game_name`, `in_use_session_id` and `in_use_sides` (the holder's raw
+     * `game_name`, `game_client_version`, `in_use_session_id` and `in_use_sides` (the holder's raw
      * sides JSON, which `label()` reads) and `event_ids` (the assigned
      * events as a JSON list, which `eventIds()` reads) are raw attributes of
      * every row.
@@ -55,6 +55,7 @@ final class StaticServerUsage
                 'busy.match_session_id as in_use_session_id',
                 'busy_session.sides as in_use_sides',
                 'server_games.name as game_name',
+                'server_games.client_version as game_client_version',
             ])
             ->selectRaw('(select coalesce(json_agg(assigned.event_id order by assigned.event_id), \'[]\'::json) from game_ops_static_server_events as assigned where assigned.static_server_id = game_ops_static_servers.id) as event_ids');
     }

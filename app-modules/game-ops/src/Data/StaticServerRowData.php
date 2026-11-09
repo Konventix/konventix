@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Data;
 
+use Konventix\GameOps\Enums\ClientVersionMode;
 use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Servers\StaticServerUsage;
@@ -18,7 +19,11 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `isVisible`, `competitionId` and `eventIds` are the #760 additions (the
  * assignments are the pivot's event ULIDs; `chatTokenSet` and `chatLastLineAt`
  * are the Minecraft chat plugin's token (whether it exists, never the token)
- * and the last line it delivered); `status` is the last probe's
+ * and the last line it delivered); `clientVersionMode` and `clientVersion`
+ * are the server's own override (D-GOP-26), `effectiveClientVersion` what
+ * players need after the game's setting is applied (null is latest) and
+ * `versionMismatch` whether a Minecraft server reports another version than
+ * a specific one; `status` is the last probe's
  * answer and stays null until the status slice fills it.
  */
 #[TypeScript]
@@ -49,6 +54,10 @@ final class StaticServerRowData extends Data
         public readonly ?ServerStatusData $status = null,
         public readonly bool $chatTokenSet = false,
         public readonly ?string $chatLastLineAt = null,
+        public readonly ClientVersionMode $clientVersionMode = ClientVersionMode::Game,
+        public readonly ?string $clientVersion = null,
+        public readonly ?string $effectiveClientVersion = null,
+        public readonly bool $versionMismatch = false,
     ) {}
 
     /**
@@ -60,6 +69,8 @@ final class StaticServerRowData extends Data
     public static function ofModel(StaticServer $server, array $brandNames, ?ServerStatusData $status = null): self
     {
         $attributes = $server->getAttributes();
+        $gameVersion = isset($attributes['game_client_version']) ? (string) $attributes['game_client_version'] : null;
+        $effective = $server->clientVersion($gameVersion);
 
         return new self(
             id: (string) $server->getKey(),
@@ -85,6 +96,10 @@ final class StaticServerRowData extends Data
             status: $status,
             chatTokenSet: $server->chat_token_hash !== null,
             chatLastLineAt: $server->chat_last_line_at?->toIso8601String(),
+            clientVersionMode: $server->client_version_mode,
+            clientVersion: $server->client_version,
+            effectiveClientVersion: $effective->specific(),
+            versionMismatch: $effective->mismatches($server->kind, $status?->online === true ? $status->version : null),
         );
     }
 }

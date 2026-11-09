@@ -88,6 +88,7 @@ final class EventServersPage
                     kind: $server->kind,
                     join: JoinLinks::forStatic($server, revealPassword: true),
                     status: $statuses['static:'.$server->getKey()] ?? null,
+                    clientVersion: $server->clientVersion(self::gameVersion($server))->specific(),
                 );
             }
 
@@ -106,6 +107,7 @@ final class EventServersPage
                     tvUrl: JoinLinks::steam((string) $deployment->host, (int) $deployment->tv_port),
                     address: JoinLinks::address((string) $deployment->host, (int) $deployment->port),
                     status: $statuses['deployment:'.$deployment->getKey()] ?? null,
+                    clientVersion: ClientVersion::ofGame(self::gameVersion($deployment))->specific(),
                 );
             }
         }
@@ -120,5 +122,13 @@ final class EventServersPage
             feedUrl: $feedUrl,
             pollSeconds: $hasTicket ? self::POLL_SECONDS : null,
         );
+    }
+
+    /** The game's version setting the page's Queries joined onto a row. */
+    private static function gameVersion(StaticServer|Deployment $row): ?string
+    {
+        $raw = $row->getAttributes()['game_client_version'] ?? null;
+
+        return is_string($raw) ? $raw : null;
     }
 }

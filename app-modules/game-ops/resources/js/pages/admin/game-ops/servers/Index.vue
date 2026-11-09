@@ -15,7 +15,6 @@ import type {
     Paginated,
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
-import { formatDateTime } from '@/lib/datetime';
 import {
     chat as chatServer,
     destroy as destroyServer,
@@ -24,6 +23,10 @@ import {
     toggle as toggleServer,
 } from '@/routes/admin/game-ops/servers';
 import { show as showSession } from '@/routes/admin/game-ops/sessions';
+import {
+    chatLastLineColumn,
+    clientVersionColumn,
+} from '../../../../components/admin/serverColumns';
 import StaticServerDialog from '../../../../components/admin/StaticServerDialog.vue';
 
 /**
@@ -181,18 +184,8 @@ const columns: ColumnDef<ServerRow>[] = [
                 : trans('Online');
         },
     }),
-    col.text<ServerRow>('chatLastLineAt', {
-        label: trans('Last chat line'),
-        muted: true,
-        text: (row) =>
-            row.kind !== 'minecraft_java'
-                ? '—'
-                : row.chatLastLineAt !== null
-                  ? formatDateTime(row.chatLastLineAt)
-                  : row.chatTokenSet
-                    ? trans('None yet')
-                    : trans('No token'),
-    }),
+    clientVersionColumn(),
+    chatLastLineColumn(),
     col.link<ServerRow>('inUseBy', {
         label: trans('In use'),
         href: (row) =>

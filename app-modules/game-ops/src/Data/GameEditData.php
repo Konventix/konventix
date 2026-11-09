@@ -31,6 +31,7 @@ final class GameEditData extends Data
         public readonly GameEngine $engine,
         public readonly ?string $iconMediaId,
         public readonly bool $isActive,
+        public readonly ?string $clientVersion,
         #[DataCollectionOf(GameModeInput::class)]
         public readonly array $modes,
     ) {}
@@ -55,6 +56,7 @@ final class GameEditData extends Data
             engine: $game->engine,
             iconMediaId: $game->icon_media_id,
             isActive: $game->is_active,
+            clientVersion: $game->client_version,
             modes: $modes,
         );
     }

@@ -9,7 +9,9 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Konventix\GameOps\Database\Factories\StaticServerFactory;
+use Konventix\GameOps\Enums\ClientVersionMode;
 use Konventix\GameOps\Enums\ServerKind;
+use Konventix\GameOps\Servers\ClientVersion;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -38,6 +40,8 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property bool $is_enabled
  * @property bool $is_visible
  * @property string|null $competition_id
+ * @property ClientVersionMode $client_version_mode
+ * @property string|null $client_version
  * @property string|null $chat_token_hash
  * @property CarbonImmutable|null $chat_token_rotated_at
  * @property CarbonImmutable|null $chat_last_line_at
@@ -91,6 +95,16 @@ class StaticServer extends Model
         return $this->secret($key) !== null;
     }
 
+    /**
+     * The client version players need here (D-GOP-26): this server's own
+     * override, else the game's setting passed in (a Minecraft server may
+     * name a game just for this), else latest.
+     */
+    public function clientVersion(?string $gameVersion): ClientVersion
+    {
+        return ClientVersion::resolve($this->client_version_mode, $this->client_version, $gameVersion);
+    }
+
     protected static function newFactory(): StaticServerFactory
     {
         return StaticServerFactory::new();
@@ -104,6 +118,7 @@ class StaticServer extends Model
         return [
             'port' => 'integer',
             'kind' => ServerKind::class,
+            'client_version_mode' => ClientVersionMode::class,
             'tv_port' => 'integer',
             'rcon_port' => 'integer',
             'secrets' => 'encrypted:array',

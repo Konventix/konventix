@@ -1000,6 +1000,7 @@ Source: GitLab #760. Minecraft servers are not managed by Konventix or Spawnpoin
 | D-GOP-23 | CS2 chat outside matches | **No.** CS2 chat stays bound to matches (TMT2). | #760 |
 | D-GOP-24 | Monitoring | **Live status and a history** (players, outages), no alerting. | #760 |
 | D-GOP-25 | When | **All of it before SX31,** in 0.43.0, before the freeze on 2026-11-18. | #760 |
+| D-GOP-26 | Client version | **Per game, with an override per server; "latest" is the default and an explicit choice.** Players see a version only when a specific one is set; the console shows it beside the version the server reports and flags a mismatch for Minecraft. | #760 |
 
 ## Open
 

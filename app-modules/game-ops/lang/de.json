@@ -280,5 +280,15 @@
     "None yet": "Noch keine",
     "No token": "Kein Token",
     "The chat plugin's token and the server's chat are on its chat page.": "Token des Chat-Plugins und Chat des Servers findest du auf der Chat-Seite.",
-    "Open the chat page": "Chat-Seite öffnen"
+    "Open the chat page": "Chat-Seite öffnen",
+    "Client version": "Client-Version",
+    "Latest": "Neueste",
+    "Like the game": "Wie das Spiel",
+    "Like the game (:version)": "Wie das Spiel (:version)",
+    "A specific version": "Eine bestimmte Version",
+    "Players see this version next to the server.": "Spieler sehen diese Version neben dem Server.",
+    "Players are not shown a version while it is the latest.": "Solange es die neueste ist, wird Spielern keine Version angezeigt.",
+    "Reports :version": "Meldet :version",
+    "Reports :version, which differs": "Meldet :version, weicht ab",
+    "Enter the version players need.": "Gib die Version an, die Spieler brauchen."
 }

@@ -18,6 +18,7 @@ import {
     retire as retireGame,
     update as updateGame,
 } from '@/routes/admin/game-ops/games';
+import ClientVersionField from '../../../../components/admin/ClientVersionField.vue';
 import ModeEditor from '../../../../components/admin/ModeEditor.vue';
 
 /**
@@ -42,6 +43,11 @@ function seed() {
         engine: props.game.engine as string,
         iconMediaId: props.game.iconMediaId,
         isActive: props.game.isActive,
+        // "Latest" is a choice of its own, not an empty field (D-GOP-26).
+        clientVersionMode: (props.game.clientVersion === null
+            ? 'latest'
+            : 'specific') as 'game' | 'latest' | 'specific',
+        clientVersion: props.game.clientVersion ?? '',
         modes: props.game.modes.map((mode) => ({ ...mode })),
     };
 }
@@ -82,6 +88,14 @@ function reseedActive(): void {
 useUnsavedChanges(() => form.isDirty);
 
 function submit(): void {
+    form.transform((data) => ({
+        ...data,
+        clientVersion:
+            data.clientVersionMode === 'specific'
+                ? data.clientVersion.trim() || null
+                : null,
+    }));
+
     form.put(updateGame(props.game.id).url, {
         preserveScroll: true,
         onSuccess: reseed,
@@ -164,6 +178,14 @@ async function retire(): Promise<void> {
                         />
                         {{ $t('Offered to disciplines') }}
                     </label>
+                    <div class="sm:col-span-2">
+                        <ClientVersionField
+                            id="game-client-version"
+                            v-model:mode="form.clientVersionMode"
+                            v-model:version="form.clientVersion"
+                            :error="form.errors.clientVersion"
+                        />
+                    </div>
                     <div class="sm:col-span-2">
                         <MediaPicker
                             v-model="form.iconMediaId"

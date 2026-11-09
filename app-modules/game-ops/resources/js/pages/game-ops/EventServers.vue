@@ -3,6 +3,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { Copy } from '@lucide/vue';
 import { onMounted, onUnmounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { login } from '@/routes';
 import ServerStatusBadge from '../../components/public/ServerStatusBadge.vue';
@@ -151,6 +152,17 @@ const linkClass =
                             v-if="server.status?.online && server.status.map"
                             >· {{ server.status.map }}</template
                         >
+                        <Badge
+                            v-if="server.clientVersion"
+                            variant="outline"
+                            class="ml-1"
+                            data-test="client-version"
+                            >{{
+                                $t('Version :version', {
+                                    version: server.clientVersion,
+                                })
+                            }}</Badge
+                        >
                     </p>
                     <div class="flex flex-wrap items-center gap-3">
                         <code class="font-mono text-sm break-all text-text">{{
@@ -213,6 +225,16 @@ const linkClass =
                         data-test="match-server-row"
                     >
                         <span class="text-text">{{ match.label }}</span>
+                        <Badge
+                            v-if="match.clientVersion"
+                            variant="outline"
+                            data-test="client-version"
+                            >{{
+                                $t('Version :version', {
+                                    version: match.clientVersion,
+                                })
+                            }}</Badge
+                        >
                         <span class="flex items-center gap-3">
                             <ServerStatusBadge :status="match.status" />
                             <a
