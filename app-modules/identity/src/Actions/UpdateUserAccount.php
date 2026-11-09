@@ -31,7 +31,7 @@ use Throwable;
  * confirmed the way a self-service change is — a signed link goes to the new
  * address (built on the brand's host, `AuthMailer`), unless the operator marks
  * the address verified, in which case `email_verified_at` is set and nothing
- * is sent. An API token (#742) changes an address only on an account whose
+ * is sent. An API token (#742) or a console user (#747) changes an address only on an account whose
  * capabilities it holds itself (`ActsOnAccounts::tokenMayActOnAccount`).
  * The link goes out after the commit: the Messaging read model has
  * the new address by then. Any change of `email` also clears the

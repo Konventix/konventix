@@ -75,17 +75,21 @@ trait ActsOnAccounts
      * the token holds itself - the rule of `GuardsRoleWrites::guardRoleHeld`
      * (#734) turned around: a token that manages users but is weaker than an
      * administrator must not be able to become that administrator. A
-     * closed account (merged, anonymized) is refused too. A person in the
-     * console is not constrained (the console never was); the console's own
-     * check is the capability and the row rule.
+     * closed account (merged, anonymized) is refused to a token too.
+     * #747: a person in the console is held to the same rule (the capability
+     * and the row rule are not enough: someone with `ManageUsers` but fewer
+     * rights could otherwise point an administrator's address at a mailbox
+     * they read and reset the password). The system (the bounce listener)
+     * is not constrained. The old address hears about a change either way (#748).
      */
     private function tokenMayActOnAccount(Actor $actor, User $user): bool
     {
-        if ($actor->type !== ActorType::ApiToken) {
+        if ($actor->type === ActorType::System) {
             return true;
         }
 
-        if (in_array($user->state, [AccountState::Anonymized, AccountState::Merged], true)) {
+        if ($actor->type === ActorType::ApiToken
+            && in_array($user->state, [AccountState::Anonymized, AccountState::Merged], true)) {
             return false;
         }
 
