@@ -1,0 +1,6 @@
+# Findings of the layout walk (tests/Browser/LayoutWalkTest.php) a person has looked at and accepted: size, page name, kind, reason (tab separated). Sizes: phone, desktop-half, desktop-full.
+# Kinds: scrolls, clipped, obstructed, no-main, main-hidden, main-empty. A fixed page leaves this list (the walk fails on a stale line); a new finding goes on it only with a reason.
+phone	admin.events.attendees.print	no-main	A print view (the browser's print dialog opens on it): a landmark has no use on a sheet of paper.
+desktop-half	admin.events.attendees.print	no-main	A print view (the browser's print dialog opens on it): a landmark has no use on a sheet of paper.
+desktop-full	admin.events.attendees.print	no-main	A print view (the browser's print dialog opens on it): a landmark has no use on a sheet of paper.
+phone	sxlan gallery.show	obstructed	The image viewer is a full-screen overlay on a phone by design (it is the page): the footer links behind it are not meant to be reachable while it is open.

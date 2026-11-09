@@ -7,16 +7,20 @@ namespace Database\Seeders\Demo;
 use Illuminate\Support\Str;
 use Konventix\GameOps\Actions\SaveConnection;
 use Konventix\GameOps\Actions\SaveGame;
+use Konventix\GameOps\Actions\SaveStaticServer;
 use Konventix\GameOps\Data\ConnectionInput;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameModeInput;
+use Konventix\GameOps\Data\StaticServerInput;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\MatchSessionState;
+use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\StaticServer;
 use Konventix\Platform\Models\Brand;
 
 /**
@@ -41,6 +45,7 @@ final class DemoGameOpsSeeder
     public function __construct(
         private readonly SaveGame $saveGame,
         private readonly SaveConnection $saveConnection,
+        private readonly SaveStaticServer $saveStaticServer,
     ) {}
 
     public function handle(Brand $brand): void
@@ -79,6 +84,51 @@ final class DemoGameOpsSeeder
         ));
 
         $this->seedSession($brandId);
+        $this->seedServer($brandId);
+        $this->seedMinecraftServer($brandId);
+    }
+
+    /**
+     * One catalogue server so the servers console, and its history page, have
+     * a row. An obvious placeholder on a reserved `.example` host; nothing is
+     * ever leased from it or probed through it unless an event assigns it.
+     */
+    private function seedServer(string $brandId): void
+    {
+        if (StaticServer::withoutBrandScope()->forBrand($brandId)->exists()) {
+            return;
+        }
+
+        $server = new StaticServer;
+        $server->forceFill([
+            'brand_id' => $brandId,
+            'name' => 'Demo CS2 server',
+            'host' => 'cs2.demo.example',
+            'port' => 27015,
+            'tv_port' => 27020,
+            'is_enabled' => true,
+        ])->save();
+    }
+
+    /**
+     * One Minecraft entry for the servers console and its chat view (#760):
+     * a placeholder `.example` host, never probed, no token generated.
+     * Idempotent: a brand that has one keeps it.
+     */
+    private function seedMinecraftServer(string $brandId): void
+    {
+        if (StaticServer::withoutBrandScope()->forBrand($brandId)->where('kind', ServerKind::MinecraftJava)->exists()) {
+            return;
+        }
+
+        $this->saveStaticServer->handle($brandId, new StaticServerInput(
+            name: 'Minecraft Survival',
+            host: 'minecraft.demo.example',
+            port: ServerKind::MINECRAFT_DEFAULT_PORT,
+            rconPassword: 'demo-placeholder',
+            kind: ServerKind::MinecraftJava,
+            rconPort: ServerKind::MINECRAFT_DEFAULT_RCON_PORT,
+        ));
     }
 
     /**

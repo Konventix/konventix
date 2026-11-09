@@ -572,6 +572,7 @@ declare namespace Konventix {
                 readonly host: string;
                 readonly port: number;
                 readonly password: string | null;
+                readonly steamUrl: string;
             };
             export type MatchHistoryRowData = {
                 readonly kind: Konventix.Competition.Enums.MatchHistoryKind;

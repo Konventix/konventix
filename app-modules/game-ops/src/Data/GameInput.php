@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Data;
 
 use Konventix\GameOps\Enums\GameEngine;
+use Konventix\GameOps\Servers\ClientVersion;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\BooleanType;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -21,6 +22,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * dialog sends no modes, the editor sends them all. That the icon is this
  * brand's image and that mode keys are unique is `SaveGame`'s check, because
  * both need the database.
+ *
+ * `clientVersion` is the client version players need (D-GOP-26, #760): null
+ * is "latest", the default and a choice of its own; a text is a specific
+ * version (a short label such as `26.3`). A server may override it.
  */
 #[TypeScript]
 final class GameInput extends Data
@@ -41,5 +46,7 @@ final class GameInput extends Data
         public readonly ?string $iconMediaId = null,
         #[BooleanType]
         public readonly bool $isActive = true,
+        #[Nullable, StringType, Max(32), Regex(ClientVersion::PATTERN)]
+        public readonly ?string $clientVersion = null,
     ) {}
 }

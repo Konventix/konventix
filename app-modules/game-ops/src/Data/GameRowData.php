@@ -22,6 +22,7 @@ final class GameRowData extends Data
         public readonly string $slug,
         public readonly GameEngine $engine,
         public readonly bool $isActive,
+        public readonly ?string $clientVersion,
         public readonly int $modeCount,
     ) {}
 
@@ -37,6 +38,7 @@ final class GameRowData extends Data
             slug: $game->slug,
             engine: $game->engine,
             isActive: $game->is_active,
+            clientVersion: $game->client_version,
             modeCount: (int) ($game->getAttributes()['modes_count'] ?? 0),
         );
     }

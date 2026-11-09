@@ -24,6 +24,8 @@ use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\GameOps\Models\StaticServer;
+use Konventix\GameOps\Servers\Rcon\RconClient;
+use Konventix\GameOps\Servers\Rcon\RconFailed;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Identity\Models\User;
@@ -537,4 +539,76 @@ function gameOpsTmt2AssertContract(): int
     }
 
     return $checked;
+}
+
+/**
+ * Starts a fake game server (`Fixtures/fake-game-server.php`, a child process
+ * on 127.0.0.1) and returns its port. Stopped by `gameOpsStopFakeGameServers()`.
+ */
+function gameOpsFakeGameServer(string $transport, string $mode): int
+{
+    static $registered = false;
+
+    $process = proc_open([PHP_BINARY, __DIR__.'/Fixtures/fake-game-server.php', $transport, $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    expect(is_resource($process))->toBeTrue();
+    $GLOBALS['gameOpsFakeGameServers'][] = $process;
+
+    if (! $registered) {
+        $registered = true;
+        register_shutdown_function('gameOpsStopFakeGameServers');
+    }
+
+    $port = (int) trim((string) fgets($pipes[1]));
+    expect($port)->toBeGreaterThan(0);
+
+    return $port;
+}
+
+function gameOpsStopFakeGameServers(): void
+{
+    foreach ($GLOBALS['gameOpsFakeGameServers'] ?? [] as $process) {
+        if (is_resource($process)) {
+            proc_terminate($process);
+            proc_close($process);
+        }
+    }
+
+    $GLOBALS['gameOpsFakeGameServers'] = [];
+}
+
+/** A port nothing listens on. */
+function gameOpsClosedPort(string $transport): int
+{
+    $socket = stream_socket_server($transport.'://127.0.0.1:0', $errno, $error, $transport === 'udp' ? STREAM_SERVER_BIND : STREAM_SERVER_BIND | STREAM_SERVER_LISTEN);
+    $port = (int) substr(strrchr((string) stream_socket_get_name($socket, false), ':'), 1);
+    fclose($socket);
+
+    return $port;
+}
+
+/** A recording `RconClient` bound for the test; `$fail` makes every call throw. */
+function gameOpsFakeRcon(): object
+{
+    $fake = new class implements RconClient
+    {
+        /** @var list<array{host: string, port: int, password: string, command: string}> */
+        public array $calls = [];
+
+        public bool $fail = false;
+
+        public function run(string $host, int $port, string $password, string $command): string
+        {
+            if ($this->fail) {
+                throw new RconFailed('down');
+            }
+
+            $this->calls[] = compact('host', 'port', 'password', 'command');
+
+            return '';
+        }
+    };
+
+    app()->instance(RconClient::class, $fake);
+
+    return $fake;
 }

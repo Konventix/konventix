@@ -40,19 +40,27 @@ final class GameOpsWebhookThrottle
     {
         $source = self::sourceOf($request);
         $address = $request->ip() ?? 'unknown';
-        $key = $source === 'tmt2'
-            ? 'tmt2|'.self::sessionOf($request).'|'.$address
-            : $source.'|'.$address;
+        $key = match ($source) {
+            'tmt2' => 'tmt2|'.self::sessionOf($request).'|'.$address,
+            // One plugin per server: its own bucket, like a TMT2 session.
+            'minecraft' => 'minecraft|'.self::ulidOf($request, 'server').'|'.$address,
+            default => $source.'|'.$address,
+        };
 
         return Limit::perMinute(self::PER_MINUTE)->by($key);
     }
 
     private static function sessionOf(Request $request): string
     {
-        $session = $request->route('session');
+        return self::ulidOf($request, 'session');
+    }
 
-        return is_string($session) && preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $session) === 1
-            ? strtolower($session)
+    private static function ulidOf(Request $request, string $parameter): string
+    {
+        $value = $request->route($parameter);
+
+        return is_string($value) && preg_match('/^[0-9A-HJKMNP-TV-Z]{26}$/i', $value) === 1
+            ? strtolower($value)
             : 'invalid';
     }
 }

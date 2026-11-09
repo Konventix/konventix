@@ -8,6 +8,7 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\GameOps\Sessions\LeadFloor;
+use Konventix\GameOps\Status\ServerStatusStore;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -64,6 +65,9 @@ final class SessionDetailData extends Data
         $members = $session->memberUserIds();
         $linked = PlayerGameAccount::linkedUserIds($members);
         $result = $session->result ?? [];
+        // One cache read for every server the session used; only one holds a
+        // server at a time, and the others read unknown once their entry expires.
+        $statuses = app(ServerStatusStore::class)->many(array_values($session->deployments->map(static fn (Deployment $deployment): string => 'deployment:'.$deployment->getKey())->all()));
 
         return new self(
             id: (string) $session->getKey(),
@@ -101,7 +105,7 @@ final class SessionDetailData extends Data
             ),
             lateReports: count((array) ($result['late_reports'] ?? [])),
             deployments: array_values($session->deployments
-                ->map(static fn (Deployment $deployment): DeploymentRowData => DeploymentRowData::ofModel($deployment))
+                ->map(static fn (Deployment $deployment): DeploymentRowData => DeploymentRowData::ofModel($deployment, $statuses['deployment:'.$deployment->getKey()] ?? null))
                 ->all()),
             serverEndsAt: $current !== null && $current->state->holdsServer() ? $current->expires_at?->toIso8601String() : null,
             serverTimeCapped: $serverTimeCapped,

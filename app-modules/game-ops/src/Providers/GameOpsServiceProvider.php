@@ -6,6 +6,7 @@ namespace Konventix\GameOps\Providers;
 
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Client\Events\ConnectionFailed;
@@ -13,13 +14,27 @@ use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Konventix\Community\Events\CompetitionRoomMessagePosted;
 use Konventix\Community\Events\MatchRoomMessagePosted;
 use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Events\MatchScheduled;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
+use Konventix\Event\Events\EventAnnounced;
+use Konventix\Event\Events\EventArchived;
+use Konventix\Event\Events\EventCancelled;
+use Konventix\Event\Events\EventConcluded;
+use Konventix\Event\Events\EventCreated;
+use Konventix\Event\Events\EventDetailsUpdated;
+use Konventix\Event\Events\EventPublished;
+use Konventix\Event\Events\EventRescheduled;
+use Konventix\Event\Events\EventStarted;
+use Konventix\Event\Events\EventStartUndone;
+use Konventix\Event\Events\EventUnpublished;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
 use Konventix\GameOps\Console\LeadTickCommand;
+use Konventix\GameOps\Console\PollServerStatusCommand;
+use Konventix\GameOps\Console\PruneMinecraftChatCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
 use Konventix\GameOps\Console\ResyncCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
@@ -39,7 +54,9 @@ use Konventix\GameOps\Listeners\ForgetSessionMembers;
 use Konventix\GameOps\Listeners\Metrics\RecordGameOpsMetrics;
 use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
 use Konventix\GameOps\Listeners\MoveGameOpsDataOnAccountsMerged;
+use Konventix\GameOps\Listeners\ProjectEventSummary;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
+use Konventix\GameOps\Listeners\RelayCompetitionRoomMessageToMinecraft;
 use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
@@ -47,19 +64,30 @@ use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Metrics\GameOpsGauges;
 use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Queries\ConnectionsQuery;
+use Konventix\GameOps\Queries\EventServersQuery;
 use Konventix\GameOps\Queries\GamesQuery;
 use Konventix\GameOps\Queries\SessionsQuery;
 use Konventix\GameOps\Queries\StaticServersQuery;
 use Konventix\GameOps\Search\GameSearchSource;
 use Konventix\GameOps\Search\ServerSearchSource;
 use Konventix\GameOps\Search\SessionSearchSource;
+use Konventix\GameOps\Servers\Rcon\RconClient;
+use Konventix\GameOps\Servers\Rcon\SourceRconClient;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
+use Konventix\GameOps\Status\CurrentTargets;
+use Konventix\GameOps\Status\ProbeAddress;
+use Konventix\GameOps\Status\ProbeTargetSource;
 use Konventix\Identity\Events\AccountsMerged;
 use Konventix\Identity\Events\SocialIdentityAnnounced;
 use Konventix\Identity\Events\SocialIdentityLinked;
 use Konventix\Identity\Events\SocialIdentityUnlinked;
 use Konventix\Identity\Events\UserAnonymized;
+use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Hub\HubLink;
+use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -97,11 +125,20 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
         $this->registerMetrics();
 
+        ProbeAddress::warnAboutInvalid();
+
+        // The player server page's JSON refresh (#760): a tab polls every 15 s.
+        RateLimiter::for('game-ops-servers', fn (Request $request): Limit => Limit::perMinute(30)->by('game-ops-servers:'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
+
         RateLimiter::for(GameOpsWebhookThrottle::LIMITER, fn (Request $request): Limit => app(GameOpsWebhookThrottle::class)->limit($request));
+
+        $this->app->bind(ProbeTargetSource::class, CurrentTargets::class);
 
         $this->commands([
             AnnounceCatalogueCommand::class,
             LeadTickCommand::class,
+            PollServerStatusCommand::class,
+            PruneMinecraftChatCommand::class,
             ReconcileCommand::class,
             ResyncCommand::class,
         ]);
@@ -137,6 +174,20 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             $schedule->command(LeadTickCommand::class)->everyMinute()->withoutOverlapping(10);
             $schedule->command(ReconcileCommand::class)->everyMinute()->withoutOverlapping(10);
             $schedule->command(ResyncCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
+
+            // Server status (#760, D-GOP-20): a sub-minute task, every
+            // `status.poll_seconds`. The round is bounded by the probe
+            // timeouts, so the 2-minute mutex is only a net for a killed run.
+            $poll = $schedule->command(PollServerStatusCommand::class)->withoutOverlapping(2);
+
+            match ((int) config('game-ops.status.poll_seconds', 30)) {
+                10 => $poll->everyTenSeconds(),
+                15 => $poll->everyFifteenSeconds(),
+                20 => $poll->everyTwentySeconds(),
+                60 => $poll->everyMinute(),
+                default => $poll->everyThirtySeconds(),
+            };
+            $schedule->command(PruneMinecraftChatCommand::class)->dailyAt('03:40')->withoutOverlapping(60);
         });
     }
 
@@ -173,6 +224,9 @@ class GameOpsServiceProvider extends ModuleServiceProvider
      */
     protected function registerBindings(): void
     {
+        // The Minecraft chat's way back into the game (#760); tests swap it.
+        $this->app->bind(RconClient::class, fn (): RconClient => new SourceRconClient((float) config('game-ops.minecraft_chat.rcon_timeout', 3.0)));
+
         $this->app->bind(ServerProviderResolver::class, fn (Application $app): ServerProviderResolver => new ServerProviderResolver($app, [
             ConnectionKind::Spawnpoint->value => SpawnpointDriver::class,
         ]));
@@ -180,6 +234,27 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app, [
             GameEngine::Cs2->value => Tmt2MatchHandler::class,
         ]));
+    }
+
+    /**
+     * The live hub's "Servers" quick link (#760): the player's server page of
+     * the member's running event, shown only while the event has a server
+     * switched visible, so the menu never offers an empty page. Asked as the
+     * member through the same Query the page reads.
+     */
+    protected function registerHub(): void
+    {
+        $this->app->make(HubRegistry::class)->add(new HubLink(
+            module: 'game-ops',
+            key: 'game-ops.servers',
+            label: 'Game servers',
+            url: static fn (ActiveEventData $event, Authenticatable $user): ?string => $event->eventSlug !== null
+                && app(ActionDispatcher::class)->as(Actor::fromPrincipal($user))->query(EventServersQuery::class, $event->eventId)->exists()
+                    ? route('game-ops.event.servers', ['slug' => $event->eventSlug], absolute: false)
+                    : null,
+            icon: 'server',
+            order: 30,
+        ));
     }
 
     /**
@@ -274,6 +349,17 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
         Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);
         Event::listen(MatchRoomMessagePosted::class, [RelayRoomMessageToServer::class, 'handle']);
+        Event::listen(CompetitionRoomMessagePosted::class, [RelayCompetitionRoomMessageToMinecraft::class, 'handle']);
+
+        // The event's slug, name, state and window for the players' server
+        // page and the status probe (#760, ADR-0004), Competition's pattern:
+        // ungated, backfilled by `event:replay-details --with-state`.
+        Event::listen(EventCreated::class, [ProjectEventSummary::class, 'handleCreated']);
+        Event::listen(EventDetailsUpdated::class, [ProjectEventSummary::class, 'handleDetailsUpdated']);
+        Event::listen(EventRescheduled::class, [ProjectEventSummary::class, 'handleRescheduled']);
+        foreach ([EventAnnounced::class, EventPublished::class, EventUnpublished::class, EventStarted::class, EventStartUndone::class, EventConcluded::class, EventCancelled::class, EventArchived::class] as $lifecycle) {
+            Event::listen($lifecycle, [ProjectEventSummary::class, 'handleLifecycle']);
+        }
 
         // Metrics (ADR-0059): ungated, like every recorder on a module's own events.
         Event::listen(MatchSessionLive::class, [RecordGameOpsMetrics::class, 'handleLive']);
@@ -305,6 +391,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             new McpToolSpec('get_game_session', 'game-ops', 'api.v1.game-ops.sessions.show', 'Read a match session with its servers and the desk actions open to you'),
             new McpToolSpec('list_game_servers', 'game-ops', 'api.v1.game-ops.servers.index', 'List the brand\'s static game servers'),
             new McpToolSpec('get_game_server', 'game-ops', 'api.v1.game-ops.servers.show', 'Read a static game server; passwords are never returned'),
+            new McpToolSpec('get_game_server_history', 'game-ops', 'api.v1.game-ops.servers.history', 'Read a static game server\'s status history: player curve, outages and uptime'),
         );
 
         foreach (['start', 'retry', 'manual-server', 'configure-anyway', 'release', 'abandon'] as $button) {

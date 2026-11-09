@@ -5033,7 +5033,117 @@
       "id": 97
     },
     {
-      "id": 98,
+      "type": "timeseries",
+      "title": "Status probes per minute",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 219
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (kind, outcome) (rate(konventix_game_ops_probes_total{job=\"$release\", namespace=\"$namespace\"}[5m])) * 60",
+          "legendFormat": "{{kind}} {{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "Status probes of CS2 and Minecraft servers (#760). timeout: no answer in time; refused: nothing listens; invalid: not the protocol; blocked: the host does not resolve or is outside GAME_OPS_STATUS_ALLOW_CIDRS. A server that is down shows here without anyone opening its page.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 98
+    },
+    {
+      "type": "timeseries",
+      "title": "Status poll round p95",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 219
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(konventix_game_ops_probe_round_seconds_bucket{job=\"$release\", namespace=\"$namespace\"}[5m])))",
+          "legendFormat": "p95",
+          "range": true
+        }
+      ],
+      "description": "How long one poll round took, all probes together. It should stay near the probe timeout (2 s) however many servers are dead; the round budget is 6 s.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 99
+    },
+    {
+      "id": 100,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
@@ -5097,7 +5207,7 @@
           "sort": "desc"
         }
       },
-      "id": 99
+      "id": 101
     },
     {
       "type": "timeseries",
@@ -5151,7 +5261,7 @@
           "sort": "desc"
         }
       },
-      "id": 100
+      "id": 102
     },
     {
       "type": "timeseries",
@@ -5205,7 +5315,7 @@
           "sort": "desc"
         }
       },
-      "id": 101
+      "id": 103
     },
     {
       "type": "timeseries",
@@ -5259,10 +5369,10 @@
           "sort": "desc"
         }
       },
-      "id": 102
+      "id": 104
     },
     {
-      "id": 103,
+      "id": 105,
       "type": "row",
       "title": "Database",
       "collapsed": false,
@@ -5335,7 +5445,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 104
+      "id": 106
     },
     {
       "type": "stat",
@@ -5394,7 +5504,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 105
+      "id": 107
     },
     {
       "type": "timeseries",
@@ -5448,7 +5558,7 @@
           "sort": "desc"
         }
       },
-      "id": 106
+      "id": 108
     }
   ]
 }

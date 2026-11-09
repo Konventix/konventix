@@ -52,9 +52,42 @@ and it couples to the rest of the platform through nothing but events.
   flag and notes. The desk picks one when it attaches a manual server; nothing
   is leased from the catalogue, Spawnpoint stays the only automatic provider.
   A server holding a non-terminal deployment is "in use"
-  (`Servers\StaticServerUsage`) and cannot be deleted.
+  (`Servers\StaticServerUsage`) and cannot be deleted. Since 0.43.0 (#760,
+  ADR-0102) it has a `kind` (`ServerKind`: CS2 or Minecraft Java; a Minecraft
+  entry has an RCON port and no TV port or join password and is only
+  registered, never started or configured), is assigned to events through
+  `game_ops_static_server_events` and shown to players while `is_visible`.
+  `Servers\JoinLinks` builds the join data on the server and
+  `Servers\EventServersPage` decides who sees it: the player's page
+  `/events/{slug}/servers` shows servers only to a signed-in holder of a live
+  ticket for the event (`TicketHolding`), with the TV links of its running
+  match servers. `Servers\ServerTargets` lists what the status poller probes.
+  **Client version** (D-GOP-26): a game has `client_version` (null is "latest",
+  the default and a choice of its own); a server has `client_version_mode`
+  (`game` like its game, the default and what existing rows mean; `latest`;
+  `specific`) and `client_version`, and may name a game even when it is a
+  Minecraft server, which is where "like the game" reads from.
+  `Servers\ClientVersion` is the one place that resolves it (server override,
+  else game, else latest). Players see a "Version x" chip only for a specific
+  version, on catalogue and match servers alike (a match server uses its game's
+  setting); the console list shows the effective version beside the one the
+  status poll reports and flags a Minecraft mismatch (the dotted number of the
+  reported version against the specific one, a hotfix of the same line is no
+  mismatch; CS2 and latest are never compared).
+- **Event summary** (`game_ops_event_summaries`, brand-scoped): the slug, name,
+  state and window of an event, projected from Event's contract events
+  (`Listeners\ProjectEventSummary`).
 - **Webhook receipts** (`game_ops_webhook_receipts`): the dedupe of
   Spawnpoint's at-least-once deliveries.
+- **Server status and history** (#760, ADR-0103, D-GOP-20, D-GOP-24): the
+  current status of every probed server in the cache (`Data\ServerStatusData`,
+  `game-ops:status:<type>:<id>`, 120 s) and `game_ops_server_samples`
+  (`ServerSample`): one row per target (`static` or `deployment` plus its ULID,
+  no foreign key) and minute with online, players, max players and latency,
+  pruned after 30 days. Counts only, never a player name. The probes are
+  `Status\Probes\A2sInfoSession` (CS2, UDP) and `SlpSession` (Minecraft Java,
+  TCP), run all at once by `Status\ProbeRound`; `Status\ServerStatusPoll` ties
+  the targets, the brand gate, the cache, the samples and the metrics together.
 - **The contracts and their drivers** (D-GOP-06):
   - `Servers\ServerProvider` — `acquire`, `status`, `credentials`,
     `release`, `leasesLabelled`, `templates`; optional `RenewsLeases`.
@@ -133,6 +166,7 @@ after commit, timestamps ISO-8601.
 | `MatchSessionClosed` | A session stopped being automated: the desk abandoned it, Competition retracted its match or it finished first, or a pool-failed session went back to `waiting` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`abandoned`, `cancelled`, `reset`), `at` |
 | `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
 | `GameChatReceived` | A kept all-chat line of a configuring or live session (team chat, console, commands and empty lines are dropped and counted) | `matchId`, `brandId`, `sessionId`, `userId` (linked Steam account or null), `playerName` (≤ 64), `message` (≤ 500), `saidAt` |
+| `MinecraftChatReceived` | A line of a Minecraft server's chat was kept and the server is assigned to a competition (D-GOP-22, #760); text, on Telescope's ignore list | `brandId`, `competitionId`, `serverId`, `lineId`, `playerName` (≤ 32), `message` (≤ 256), `saidAt` |
 | `DeploymentDestroyed` | A deployment reached `released` or `expired` | `deploymentId`, `competitionMatchId`, `brandId`, `destroyedAt` |
 
 `tvPort` and `serverPassword` are nullable (an empty server password is
@@ -155,6 +189,7 @@ Competition already owns an event of that name, a participant's claim.
 | `SocialIdentityLinked` / `Unlinked` / `Announced`, `AccountsMerged` | Identity | ungated — the events carry no brand | `game_ops_player_accounts` |
 | `UserAnonymized` | Identity | ungated | Delete the person's player accounts and strip the user ULID from every session's `sides.*.member_user_ids` |
 | `MatchRoomMessagePosted` | Community | `game-ops` for the brand | Say the line in the live session's server (sanitised, `[Web]`/`[Orga]`, 1 per 2 s and 20 per minute per session, one retry) through `Jobs\RelayChatLine` → `Actions\SayInMatch` as `game-ops:chat-relay` |
+| `CompetitionRoomMessagePosted` | Community | `game-ops` for the brand | Say the line, `[Konventix] handle: text` (`[Orga]` for the desk), in every enabled Minecraft server assigned to that competition (sanitised to 256, the per-server budget above) through `Jobs\RelayMinecraftChatLine` → `Actions\SayInMinecraft` as `game-ops:chat-relay` |
 
 The GDPR export (`Gdpr\PlayerAccountsExporter`) lists a person's player
 accounts and the sessions they were a member of (match id, `scheduled_at`,
@@ -228,7 +263,7 @@ session (`lease_expired`, `server_lost`); `MATCH_STOP` in TMT2 fails it
 
 ## Webhooks
 
-Both routes live in `routes/api/game-ops.php`: no session, no CSRF, no brand
+The three routes live in `routes/api/game-ops.php`: no session, no CSRF, no brand
 from the host, so the public brand host and the in-cluster Service
 (`<release>-web.<namespace>.svc.cluster.local:8000`) both work. A metrics
 middleware wraps a throttle (300/min per source and IP; for TMT2 per
@@ -265,10 +300,51 @@ the reason, source address and a truncated event id, never the body.
   the senders' namespaces — Spawnpoint's `spawnpoint`/`spawnpoint-dev` and
   TMT2's `tmt2`/`tmt2-dev`, never `cs2` — in `networkPolicy.extraIngress`.
 
+- `POST /api/game-ops/webhooks/minecraft/{server}` — the Minecraft chat
+  plugin (D-GOP-21, ADR-0104, #760). `Authorization: Bearer <token>`, one token
+  per catalogue server, generated or rotated in the console and shown once,
+  stored as a SHA-256 (`Chat\MinecraftChatToken`, `kvxmc_` prefix; no endpoint
+  of the token API reveals it). Answers: `404` unknown or non-Minecraft server,
+  `401` token missing, wrong or never generated, `404` disabled server or
+  GameOps off for the brand (only after the token, so a stranger learns
+  nothing), `413` over 16 KB or 50 lines, `422` malformed (the whole batch),
+  `429` throttled (per server and IP, 300/min, `Retry-After`), else
+  `202 {"accepted": n}` where `n` counts the lines newly stored (a redelivered
+  batch is 202 with 0). Body `{"lines": [{"id": 32 hex, "at": ISO instant,
+  "player": ≤ 32, "text": ≤ 256}]}`; nothing else about the player, no UUID.
+  Idempotent per (server, line id), also within one batch, through
+  `game_ops_webhook_receipts` (source `minecraft`, 7 days). Per line
+  `ChatLineFilter::acceptText` (empty, `.`/`!` commands) and
+  `ChatLineSanitizer` (allowlist, 256) run, then `RecordMinecraftChatLines`
+  keeps the line for the console in `game_ops_minecraft_chat_lines` (text
+  encrypted, no user id, pruned after `game-ops.minecraft_chat.retention_days`
+  = 30 by `game-ops:prune-minecraft-chat`, daily) and, when the server has a
+  `competition_id`, announces `MinecraftChatReceived`. The other way: lines
+  of that competition's room (`CompetitionRoomMessagePosted`) and the desk's
+  replies in the console chat view go to the Minecraft servers over plain
+  Source RCON as `tellraw @a {"text":"[Konventix] name: text"}`
+  (`Servers\Rcon`, port and password from the server's settings) through
+  `Jobs\RelayMinecraftChatLine` (encrypted, unique, one retry after 3 s, then
+  counted and dropped), at most 1 per 2 s and 20 per minute per server. The
+  console copy never holds a user id and no line text is logged or put in a
+  metric label.
+
 ## Running it
 
 Scheduled by the module, every run gated per brand inside the command (the
 scheduler has no brand) and `withoutOverlapping(10)`:
+
+- `game-ops:poll-status` (every `status.poll_seconds`, 30 by default, a
+  sub-minute task; `withoutOverlapping(2)`): probes the servers `ServerTargets`
+  names, all at once on non-blocking sockets (`probe_timeout` 2 s per probe,
+  `round_budget` 6 s per round), caches each answer and upserts the minute's
+  sample. It takes no queue slot. A brand with GameOps off is skipped, and a
+  host that does not resolve, or resolves to a loopback, link-local,
+  unspecified, or private or reserved address outside `status.allow_cidrs`
+  (`GAME_OPS_STATUS_ALLOW_CIDRS`, e.g. `10.99.142.96/27,10.99.142.128/27`), is `blocked`. Counted as
+  `game_ops_probes_total{kind,brand,outcome}` and timed as
+  `game_ops_probe_round_seconds`. The cluster must reach UDP on a CS2 server's
+  game port and TCP on a Minecraft server's port.
 
 - `game-ops:tick` (every minute): a `waiting` session whose
   `scheduled_at` is within the mode's lead minutes starts provisioning.

@@ -986,6 +986,22 @@ Source: GitLab #90 and #757. Both ship with the mobile fixes (#756) in 0.42.3.
 | D-PUB-02 | Which events are listed | **Off per brand until switched on; then every published event unless marked "not listed".** Listing stays separate from publishing. | #757 |
 | D-PUB-03 | Release | **Together with the mobile fixes in 0.42.3.** | #756, #90, #757 |
 
+## Round 32 — 0.43.0: game servers, join links and Minecraft (2026-11-08, operator)
+
+Source: GitLab #760. Minecraft servers are not managed by Konventix or Spawnpoint: ops only register them.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-GOP-18 | Which CS2 servers | **Both:** the catalogue's hand-run servers and Spawnpoint's match servers get join links and status. | #760 |
+| D-GOP-19 | Who sees join links | **Signed-in holders of a live ticket for the event the server is assigned to.** A match server's play link with password only for that match's players; its TV link for ticket holders. | #760 |
+| D-GOP-20 | How status is read | **Konventix queries the servers from the cluster:** A2S for CS2, Server List Ping for Minecraft Java. No agent for status. | #760 |
+| D-GOP-21 | Minecraft chat | **A plugin (operator, 2026-11-09):** a small Paper plugin of ours (own repo, `konventix/minecraft-chat`) posts chat lines in batches to a webhook with a token per server and no UUIDs; back into the game over RCON (`tellraw`). No log agent. ADR-0104. | #760 |
+| D-GOP-22 | Where server chat shows | **In the room of the competition the server is assigned to, and in the console.** Without a competition, console only. | #760 |
+| D-GOP-23 | CS2 chat outside matches | **No.** CS2 chat stays bound to matches (TMT2). | #760 |
+| D-GOP-24 | Monitoring | **Live status and a history** (players, outages), no alerting. | #760 |
+| D-GOP-25 | When | **All of it before SX31,** in 0.43.0, before the freeze on 2026-11-18. | #760 |
+| D-GOP-26 | Client version | **Per game, with an override per server; "latest" is the default and an explicit choice.** Players see a version only when a specific one is set; the console shows it beside the version the server reports and flags a mismatch for Minecraft. | #760 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

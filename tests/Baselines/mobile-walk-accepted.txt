@@ -1,3 +1,0 @@
-# Findings of the phone walk (tests/Browser/MobileWalkTest.php) a person has looked at and accepted: page name, kind, reason (tab separated).
-# Kinds: scrolls, clipped, no-main, main-hidden, main-empty. A fixed page leaves this list (the walk fails on a stale line); a new finding goes on it only with a reason.
-admin.events.attendees.print	no-main	A print view (the browser's print dialog opens on it): a landmark has no use on a sheet of paper.

@@ -28,6 +28,18 @@ export const FEEDBACK_BUTTON_CLEARANCE_PX =
     FEEDBACK_BUTTON_GAP_PX;
 
 /**
+ * The room the feedback button needs at the very end of a page (#761): the
+ * last control at the bottom edge of the content must not lie under it, and
+ * nothing can scroll it out from under a fixed corner. The two shells add this
+ * to the bottom of what they show while the button is mounted (the console's
+ * content area, the brand footer), the one place they share, rather than each
+ * page keeping clear of the corner. It is the same distance the toaster is
+ * lifted by: `pb-17` is 17 steps of 4 px, which `toasterOffset.test.ts` checks
+ * against the clearance above.
+ */
+export const FEEDBACK_CLEARANCE_CLASS = 'pb-17 lg:pb-17';
+
+/**
  * The `offset`/`mobileOffset` props for the shell's `<Toaster>`: the
  * clearance above the button when it is mounted, nothing (vue-sonner's
  * defaults) when the brand or console carries no feedback button.

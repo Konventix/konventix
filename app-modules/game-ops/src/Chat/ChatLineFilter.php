@@ -39,7 +39,17 @@ final class ChatLineFilter
             return 'dropped_team';
         }
 
-        $message = trim($report->chat['message']);
+        return self::acceptText($report->chat['message']);
+    }
+
+    /**
+     * The empty and command rules alone, for a source that has already
+     * decided who said it and where (the Minecraft plugin, #760: it sends
+     * public chat only, no console and no team chat).
+     */
+    public static function acceptText(string $text): ?string
+    {
+        $message = trim($text);
 
         if ($message === '') {
             return 'dropped_empty';

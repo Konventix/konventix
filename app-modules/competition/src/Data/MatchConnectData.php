@@ -14,6 +14,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * of the match — the hub card's rows are the viewer's own matches, the
  * match page asks `viewer.position` — so a spectator's payload never
  * carries it.
+ *
+ * `steamUrl` is the same address as a Steam deep link
+ * (`steam://connect/host:port/password`, #760, D-GOP-19), built here on the
+ * server so the password only ever travels to the people who already see it.
  */
 #[TypeScript]
 final class MatchConnectData extends Data
@@ -22,6 +26,7 @@ final class MatchConnectData extends Data
         public readonly string $host,
         public readonly int $port,
         public readonly ?string $password,
+        public readonly string $steamUrl,
     ) {}
 
     /**
@@ -35,10 +40,14 @@ final class MatchConnectData extends Data
 
         $password = $server->server_password;
 
+        $password = is_string($password) && $password !== '' ? $password : null;
+        $link = 'steam://connect/'.$server->connect_host.':'.$server->connect_port;
+
         return new self(
             host: (string) $server->connect_host,
             port: (int) $server->connect_port,
-            password: is_string($password) && $password !== '' ? $password : null,
+            password: $password,
+            steamUrl: $password === null ? $link : $link.'/'.rawurlencode($password),
         );
     }
 }

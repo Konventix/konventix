@@ -2,12 +2,14 @@
 import { Head, Link, usePoll } from '@inertiajs/vue3';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
+import { h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime, formatTime } from '@/lib/datetime';
 import { index as sessionsIndex } from '@/routes/admin/game-ops/sessions';
+import ServerStatusBadge from '../../../../components/admin/ServerStatusBadge.vue';
 import SessionActions from '../../../../components/admin/SessionActions.vue';
 import {
     deploymentStateLabel,
@@ -68,6 +70,10 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
         label: trans('Address'),
         mono: true,
         text: (row) => row.endpoint ?? '—',
+    }),
+    col.custom<DeploymentRow>('status', {
+        label: trans('Status'),
+        cell: (row) => h(ServerStatusBadge, { status: row.status }),
     }),
     col.date<DeploymentRow>('expiresAt', { label: trans('Server until') }),
     col.date<DeploymentRow>('releasedAt', { label: trans('Released') }),

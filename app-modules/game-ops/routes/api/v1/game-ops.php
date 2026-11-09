@@ -47,6 +47,7 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::get('servers', [StaticServerApiController::class, 'index'])->name('api.v1.game-ops.servers.index');
     Route::post('servers', [StaticServerApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.game-ops.servers.store');
     Route::get('servers/{server}', [StaticServerApiController::class, 'show'])->where('server', '[^/:]+')->name('api.v1.game-ops.servers.show');
+    Route::get('servers/{server}/history', [StaticServerApiController::class, 'history'])->where('server', '[^/:]+')->name('api.v1.game-ops.servers.history');
     Route::put('servers/{server}', [StaticServerApiController::class, 'update'])->where('server', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.game-ops.servers.update');
     Route::post('servers/{server}:toggle', [StaticServerApiController::class, 'toggle'])->where('server', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.game-ops.servers.toggle');
     Route::delete('servers/{server}', [StaticServerApiController::class, 'destroy'])->where('server', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.game-ops.servers.destroy');

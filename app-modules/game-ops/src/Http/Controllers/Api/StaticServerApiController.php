@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Http\Controllers\Api;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -11,12 +12,15 @@ use Illuminate\Support\Str;
 use Konventix\GameOps\Actions\DeleteStaticServer;
 use Konventix\GameOps\Actions\SaveStaticServer;
 use Konventix\GameOps\Actions\ToggleStaticServer;
+use Konventix\GameOps\Data\ServerHistoryData;
 use Konventix\GameOps\Data\StaticServerInput;
 use Konventix\GameOps\Data\StaticServerRowData;
 use Konventix\GameOps\Data\StaticServerToggleData;
 use Konventix\GameOps\Http\Controllers\Api\Concerns\ResolvesBrand;
 use Konventix\GameOps\Models\StaticServer;
+use Konventix\GameOps\Queries\ServerHistoryQuery;
 use Konventix\GameOps\Queries\StaticServersQuery;
+use Konventix\GameOps\Status\ServerStatusStore;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
@@ -53,7 +57,7 @@ final class StaticServerApiController
             ->orderBy('game_ops_static_servers.id')
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, fn (StaticServer $server): array => StaticServerRowData::ofModel($server, [(string) $brand->getKey() => $brand->name])->toArray());
+        return ListEnvelope::from($page, fn (StaticServer $server): array => StaticServerRowData::ofModel($server, [(string) $brand->getKey() => $brand->name], app(ServerStatusStore::class)->get('static:'.$server->getKey()))->toArray());
     }
 
     #[Endpoint(summary: 'Read a static server; its passwords are never returned, only whether each is set')]
@@ -61,6 +65,18 @@ final class StaticServerApiController
     public function show(Request $request, string $server, ActionDispatcher $dispatcher): JsonResponse
     {
         return $this->answer($this->brand($request), $dispatcher, (string) $this->server($request, $dispatcher, $server)->getKey());
+    }
+
+    #[Endpoint(summary: 'Read a static server\'s status history: the player curve, the outages and the share of minutes it answered, over `hours` (1 to 720, default 24)', query: ['hours' => 'int'])]
+    #[Returns(data: ServerHistoryData::class)]
+    public function history(Request $request, string $server, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->server($request, $dispatcher, $server);
+        $to = CarbonImmutable::now();
+        $from = $to->subHours(max(1, min((int) $request->query('hours', 24), 720)));
+        $samples = $dispatcher->query(ServerHistoryQuery::class, [(string) $model->brand_id], 'static', (string) $model->getKey(), $from, $to)->get();
+
+        return response()->json(['data' => ServerHistoryData::ofSamples($samples, $from, $to)->toArray()]);
     }
 
     #[Endpoint(summary: 'Add a static server', errors: ['validation_failed'], request: StaticServerInput::class)]
@@ -133,6 +149,6 @@ final class StaticServerApiController
         /** @var StaticServer $row */
         $row = $dispatcher->query(StaticServersQuery::class, [(string) $brand->getKey()])->whereKey($id)->firstOrFail();
 
-        return response()->json(['data' => StaticServerRowData::ofModel($row, [(string) $brand->getKey() => $brand->name])->toArray()], $status);
+        return response()->json(['data' => StaticServerRowData::ofModel($row, [(string) $brand->getKey() => $brand->name], app(ServerStatusStore::class)->get('static:'.$row->getKey()))->toArray()], $status);
     }
 }

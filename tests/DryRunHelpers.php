@@ -37,8 +37,10 @@ use Konventix\Faq\Models\FaqEntry;
 use Konventix\Gallery\Enums\ImageProcessingState;
 use Konventix\Gallery\Models\Gallery;
 use Konventix\Gallery\Models\GalleryImage;
+use Konventix\GameOps\Models\EventSummary as GameOpsEventSummary;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Models\StaticServer;
 use Konventix\Identity\Models\User;
 use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Brands\BrandContext;
@@ -527,6 +529,12 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
                 ->where('brand_id', $brand->getKey())
                 ->whereIn('state', ['published', 'running', 'concluded'])
                 ->value('slug'),
+            // The player's server page resolves its slug against GameOps' own
+            // event summary and 404s unless the event is published or running.
+            $parameter === 'slug' && $name === 'game-ops.event.servers' => GameOpsEventSummary::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->whereIn('state', GameOpsEventSummary::PLAYABLE_STATES)
+                ->value('slug'),
             // `venue.show` 404s unless the venue belongs to a publicly
             // visible event; the seed assigns each brand's first venue to
             // its public events, and the console's edit screen takes any.
@@ -735,6 +743,20 @@ function dryRunParameters(RoutingRoute $route, Brand $brand, ?User $member = nul
             // `{session}` a plain ULID. `DemoGameOpsSeeder` gives the LAN
             // archetype one session that needs the desk.
             $parameter === 'session' && str_starts_with($name, 'admin.game-ops.sessions.') => MatchSession::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->value('id'),
+            // A Minecraft server's chat view (`admin.game-ops.servers.chat`,
+            // #760), `{server}` a plain ULID of a Minecraft entry:
+            // `DemoGameOpsSeeder` gives the LAN archetype one. Before the
+            // generic servers arm below, which would hand it the CS2 entry.
+            $parameter === 'server' && $name === 'admin.game-ops.servers.chat' => StaticServer::withoutBrandScope()
+                ->where('brand_id', $brand->getKey())
+                ->where('kind', 'minecraft_java')
+                ->value('id'),
+            // The GameOps catalogue server's history page
+            // (`admin.game-ops.servers.history`), `{server}` a plain ULID.
+            // `DemoGameOpsSeeder` gives the LAN archetype one server.
+            $parameter === 'server' && str_starts_with($name, 'admin.game-ops.servers.') => StaticServer::withoutBrandScope()
                 ->where('brand_id', $brand->getKey())
                 ->value('id'),
             // The board's block modal (`admin.competition-stages.board`).

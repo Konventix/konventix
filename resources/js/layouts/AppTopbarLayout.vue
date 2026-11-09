@@ -8,7 +8,7 @@ import RouteAnnouncer from '@/components/RouteAnnouncer.vue';
 import SkipToContent from '@/components/SkipToContent.vue';
 import { Toaster } from '@/components/ui/sonner';
 import { resolveRegisteredComponent } from '@/lib/moduleComponents';
-import { toasterOffsets } from '@/lib/toasterOffset';
+import { FEEDBACK_CLEARANCE_CLASS, toasterOffsets } from '@/lib/toasterOffset';
 
 // Support's floating report button (ADR-0063, #88), contributed by the
 // module and resolved by name — the shell learns nothing about it and
@@ -55,7 +55,8 @@ const consentNotice = resolveRegisteredComponent('compliance/ConsentNotice');
         <main id="main-content" tabindex="-1" class="flex-1">
             <slot />
         </main>
-        <AppFooter />
+        <!-- Room at the end for the feedback button, which floats over it (#761). -->
+        <AppFooter :class="supportLauncher ? FEEDBACK_CLEARANCE_CLASS : ''" />
         <!-- Clears the feedback button while it is mounted (#319). -->
         <Toaster v-bind="toasterOffsets(supportLauncher !== null)" />
         <ConfirmHost />

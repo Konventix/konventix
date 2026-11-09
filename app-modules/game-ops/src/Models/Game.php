@@ -23,6 +23,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $slug
  * @property string|null $icon_media_id
  * @property GameEngine $engine
+ * @property string|null $client_version the client version players need; null is "latest" (D-GOP-26)
  * @property bool $is_active
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at

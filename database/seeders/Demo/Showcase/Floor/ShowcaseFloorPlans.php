@@ -7,6 +7,7 @@ namespace Database\Seeders\Demo\Showcase\Floor;
 use Database\Seeders\Demo\Showcase\ShowcaseContext;
 use Database\Seeders\Demo\Showcase\ShowcaseEvent;
 use Database\Seeders\Demo\Showcase\ShowcaseStage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\Resources\Actions\CreatePlanViewPreset;
 use Konventix\Resources\Actions\CreateResourceType;
@@ -60,6 +61,14 @@ final class ShowcaseFloorPlans
     /**
      * The category and the plan of an event, published where the event is
      * public, with the saved views where people practise.
+     *
+     * Ends with an `ANALYZE` of the seat tables (#752): the seat rows, places
+     * and bookings were just bulk-written and, in the same transaction or a
+     * test's fresh database, carry no statistics. Without them the planner
+     * runs `FittingSeatRows`' count (the next phase buys rows) as a nested
+     * loop that rescans all occupying bookings per candidate row, quadratic in
+     * the table (about 0.7 s at 3,400 rows, 9.5 s at 11,000); with them it
+     * uses the per-row indexes. Statistics only, no row changes.
      */
     public function floor(ShowcaseEvent $event, ShowcaseContext $context): Plan
     {
@@ -73,6 +82,8 @@ final class ShowcaseFloorPlans
         if (in_array($event->stage, [ShowcaseStage::Presale, ShowcaseStage::Live], true)) {
             $this->views($plan, $context);
         }
+
+        DB::statement('ANALYZE resource_seat_rows, resources, resource_bookings, resource_plans');
 
         $context->note(sprintf(
             '  Floor %s: %s with %d places of %s%s.',

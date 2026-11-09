@@ -18,6 +18,7 @@ final class GameOptionData extends Data
         public readonly string $id,
         public readonly string $brandId,
         public readonly string $name,
+        public readonly ?string $clientVersion = null,
     ) {}
 
     /**
@@ -29,7 +30,7 @@ final class GameOptionData extends Data
         $options = [];
 
         foreach ($games as $game) {
-            $options[] = new self((string) $game->getKey(), $game->brand_id, $game->name);
+            $options[] = new self((string) $game->getKey(), $game->brand_id, $game->name, $game->client_version);
         }
 
         return $options;

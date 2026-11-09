@@ -9,13 +9,19 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Konventix\GameOps\Database\Factories\StaticServerFactory;
+use Konventix\GameOps\Enums\ClientVersionMode;
+use Konventix\GameOps\Enums\ServerKind;
+use Konventix\GameOps\Servers\ClientVersion;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
  * One hand-run server in a brand's catalogue (spec B12). The desk picks it
  * when it attaches a manual server; `AttachManualServer` copies the address
  * and the secrets onto the deployment, so the browser never holds them.
- * `game_id` null means any game. `secrets` is the only place the RCON and
+ * `game_id` null means any game. `kind` is CS2 or Minecraft Java (#760): a
+ * Minecraft entry is only registered here, nothing starts or configures it.
+ * It is assigned to events through `StaticServerEvent` and shown to players
+ * only while `is_visible`. `secrets` is the only place the RCON and
  * join passwords are stored, encrypted, and is hidden: a stray `toArray()`,
  * a JSON response or a log context never carries it.
  *
@@ -23,13 +29,22 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $brand_id
  * @property string|null $game_id
  * @property string $name
+ * @property ServerKind $kind
  * @property string $host
  * @property int $port
  * @property int|null $tv_port
+ * @property int|null $rcon_port
  * @property array{rcon_password?: string, server_password?: string}|null $secrets
  * @property bool $has_rcon_password
  * @property bool $has_server_password
  * @property bool $is_enabled
+ * @property bool $is_visible
+ * @property string|null $competition_id
+ * @property ClientVersionMode $client_version_mode
+ * @property string|null $client_version
+ * @property string|null $chat_token_hash
+ * @property CarbonImmutable|null $chat_token_rotated_at
+ * @property CarbonImmutable|null $chat_last_line_at
  * @property string|null $notes
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -47,7 +62,7 @@ class StaticServer extends Model
     protected $guarded = ['*'];
 
     /** @var list<string> */
-    protected $hidden = ['secrets'];
+    protected $hidden = ['secrets', 'chat_token_hash'];
 
     /**
      * `has_rcon_password` and `has_server_password` are the presence of each
@@ -80,6 +95,16 @@ class StaticServer extends Model
         return $this->secret($key) !== null;
     }
 
+    /**
+     * The client version players need here (D-GOP-26): this server's own
+     * override, else the game's setting passed in (a Minecraft server may
+     * name a game just for this), else latest.
+     */
+    public function clientVersion(?string $gameVersion): ClientVersion
+    {
+        return ClientVersion::resolve($this->client_version_mode, $this->client_version, $gameVersion);
+    }
+
     protected static function newFactory(): StaticServerFactory
     {
         return StaticServerFactory::new();
@@ -92,11 +117,17 @@ class StaticServer extends Model
     {
         return [
             'port' => 'integer',
+            'kind' => ServerKind::class,
+            'client_version_mode' => ClientVersionMode::class,
             'tv_port' => 'integer',
+            'rcon_port' => 'integer',
             'secrets' => 'encrypted:array',
             'has_rcon_password' => 'boolean',
             'has_server_password' => 'boolean',
             'is_enabled' => 'boolean',
+            'is_visible' => 'boolean',
+            'chat_token_rotated_at' => 'immutable_datetime',
+            'chat_last_line_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Event;
+use Konventix\Community\Events\CompetitionRoomMessagePosted;
 use Konventix\Community\Events\MatchRoomMessagePosted;
 
 /**
@@ -13,7 +14,7 @@ use Konventix\Community\Events\MatchRoomMessagePosted;
 beforeEach(function (): void {
     $this->brand = $this->withBrand();
     ['match' => $this->match, 'sides' => $this->sides, 'competition' => $this->competition] = chatBridgeMatch($this->brand);
-    Event::fake([MatchRoomMessagePosted::class]);
+    Event::fake([MatchRoomMessagePosted::class, CompetitionRoomMessagePosted::class]);
 });
 
 it('announces a side member\'s line with their handle', function (): void {
@@ -44,4 +45,23 @@ it('announces nothing for a competition room', function (): void {
         ->assertSuccessful();
 
     Event::assertNotDispatched(MatchRoomMessagePosted::class);
+});
+
+it('announces a competition room line, with handle and staff flag, as the sibling event (#760)', function (): void {
+    $this->actingAs($this->sides[1])
+        ->postJson("/live/rooms/competition/{$this->competition->id}/messages", ['body' => 'hello all'])
+        ->assertSuccessful();
+
+    Event::assertDispatched(CompetitionRoomMessagePosted::class, fn (CompetitionRoomMessagePosted $event): bool => $event->competitionId === $this->competition->id
+        && $event->brandId === $this->competition->brand_id
+        && $event->authorHandle === $this->sides[1]->username
+        && $event->isStaff === false
+        && $event->body === 'hello all');
+});
+
+it('announces nothing for an event room', function (): void {
+    $this->actingAs($this->sides[1])
+        ->postJson('/live/rooms/event/'.$this->competition->event_id.'/messages', ['body' => 'hello event']);
+
+    Event::assertNotDispatched(CompetitionRoomMessagePosted::class);
 });

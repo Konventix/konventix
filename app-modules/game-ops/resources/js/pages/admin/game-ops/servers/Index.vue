@@ -16,11 +16,17 @@ import type {
 } from '@/composables/useDataTable';
 import { useDataTable } from '@/composables/useDataTable';
 import {
+    chat as chatServer,
     destroy as destroyServer,
+    history as serverHistory,
     index as serversIndex,
     toggle as toggleServer,
 } from '@/routes/admin/game-ops/servers';
 import { show as showSession } from '@/routes/admin/game-ops/sessions';
+import {
+    chatLastLineColumn,
+    clientVersionColumn,
+} from '../../../../components/admin/serverColumns';
 import StaticServerDialog from '../../../../components/admin/StaticServerDialog.vue';
 
 /**
@@ -34,6 +40,7 @@ const props = defineProps<{
     servers: Paginated<ServerRow>;
     brands: { id: string; name: string }[];
     games: Konventix.GameOps.Data.GameOptionData[];
+    events: Konventix.GameOps.Data.ServerEventOptionData[];
     filters: DataTableFilters & { brand: string | null };
 }>();
 
@@ -133,6 +140,14 @@ const columns: ColumnDef<ServerRow>[] = [
             ),
     }),
     col.text<ServerRow>('brandName', { label: trans('Brand'), muted: true }),
+    col.text<ServerRow>('kind', {
+        label: trans('Type'),
+        muted: true,
+        text: (row) =>
+            row.kind === 'minecraft_java'
+                ? trans('Minecraft Java')
+                : trans('Counter-Strike 2'),
+    }),
     col.text<ServerRow>('gameName', {
         label: trans('Game'),
         muted: true,
@@ -149,6 +164,28 @@ const columns: ColumnDef<ServerRow>[] = [
         variant: (row) => (row.isEnabled ? 'default' : 'outline'),
         text: (row) => (row.isEnabled ? trans('Enabled') : trans('Disabled')),
     }),
+    col.badge<ServerRow>('status', {
+        label: trans('Live status'),
+        variant: (row) => (row.status?.online === true ? 'default' : 'outline'),
+        text: (row) => {
+            if (row.status === null) {
+                return trans('Unknown');
+            }
+
+            if (!row.status.online) {
+                return trans('Offline');
+            }
+
+            return row.status.players !== null && row.status.maxPlayers !== null
+                ? trans('Online, :players of :max players', {
+                      players: String(row.status.players),
+                      max: String(row.status.maxPlayers),
+                  })
+                : trans('Online');
+        },
+    }),
+    clientVersionColumn(),
+    chatLastLineColumn(),
     col.link<ServerRow>('inUseBy', {
         label: trans('In use'),
         href: (row) =>
@@ -163,6 +200,18 @@ const columns: ColumnDef<ServerRow>[] = [
                 label: trans('Edit'),
                 inline: true,
                 onSelect: () => openEdit(row),
+            },
+            ...(row.kind === 'minecraft_java'
+                ? [
+                      {
+                          label: trans('Chat'),
+                          onSelect: () => router.visit(chatServer(row.id).url),
+                      },
+                  ]
+                : []),
+            {
+                label: trans('History'),
+                onSelect: () => router.visit(serverHistory(row.id).url),
             },
             {
                 label: row.isEnabled ? trans('Disable') : trans('Enable'),
@@ -236,6 +285,7 @@ const columns: ColumnDef<ServerRow>[] = [
             :server="editing"
             :brands="props.brands"
             :games="props.games"
+            :events="props.events"
         />
     </div>
 </template>
