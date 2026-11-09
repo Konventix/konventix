@@ -28,6 +28,7 @@ use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Media\StoreMediaUpload;
 use Konventix\Platform\Models\Brand;
+use Konventix\Registration\Models\RegistrationType;
 use setasign\Fpdi\Fpdi;
 use setasign\Fpdi\PdfParser\StreamReader;
 
@@ -334,4 +335,27 @@ it('stops a waiting A6 job when the rules no longer give the entrance route', fu
 
     expect($this->getJson('/api/label-station/jobs', labelStationHeaders($scene['token']))->json('jobs'))->toBe([])
         ->and($job->fresh()->status)->toBe(LabelJobStatus::Expired);
+});
+
+it('serves the resolved handout table in the entrance feed only once the brand has rules, without personal data', function (): void {
+    $brand = $this->withBrand();
+    $lane = entranceTestLane();
+    $typeId = (string) Str::ulid();
+    $headers = entranceTestHeaders($lane['token']);
+
+    // No rule at all: the door shows nothing, as before.
+    $this->getJson('/api/entrance/delta', $headers)->assertOk()->assertJsonPath('badge_handouts', null);
+
+    $item = app(StoreMediaUpload::class)->handle($brand->getKey(), UploadedFile::fake()->createWithContent('badge.pdf', a6Pdf()), null, null);
+    a6Row($brand, BadgeRule::BRAND, 'brand', ['label_enabled' => true, 'a6_enabled' => true, 'a6_routes' => ['entrance'], 'a6_media_id' => $item->getKey()]);
+    a6Row($brand, BadgeRule::TYPE, "type:{$lane['eventId']}:{$typeId}", ['event_id' => $lane['eventId'], 'registration_type_id' => $typeId, 'label_enabled' => false, 'a6_enabled' => false]);
+    a6Row($brand, BadgeRule::CREW, 'crew', ['a6_enabled' => false]);
+    RegistrationType::factory()->create(['id' => $typeId, 'event_id' => $lane['eventId'], 'name' => 'Day pass']);
+
+    $table = $this->getJson('/api/entrance/delta', $headers)->assertOk()->json('badge_handouts');
+
+    expect($table['default'])->toBe(['label' => true, 'a6' => 'printer'])
+        ->and($table['crew'])->toBe(['label' => true, 'a6' => 'none'])
+        ->and($table['types'])->toBe([['id' => $typeId, 'name' => 'Day pass', 'label' => false, 'a6' => 'none']])
+        ->and(json_encode($table))->not->toContain('Mustermann');
 });

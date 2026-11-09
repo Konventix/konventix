@@ -1,6 +1,7 @@
 import type { EventDoorCheck } from './checks';
 import type { LockConfig } from './doorLock';
 import type { EventDay, ReentryPolicy } from './evaluate';
+import type { BadgeHandouts } from './handout';
 import type { CrewMember } from './nameTag';
 import type { CancelSubmission } from './queue';
 import type { DeviceStation } from './station';
@@ -65,6 +66,13 @@ export type DeltaResponse = DeviceContext & {
      * the day calendar. Absent from a server older than #661.
      */
     crew_admissions?: string[];
+    /**
+     * What the guest gets after the scan (#759, D-BDG-24), resolved per ticket
+     * type and for crew. Absent while the brand has set no badge rules and from
+     * a server older than #759: the door then shows nothing, as before. `null`
+     * clears a table the door holds.
+     */
+    badge_handouts?: BadgeHandouts | null;
     /**
      * The door's PIN lock (#657): `null` = none, absent from a server older
      * than the lock, which then leaves the stored lock as it is.

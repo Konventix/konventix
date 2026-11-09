@@ -73,6 +73,10 @@ final class EntranceDeltaPayload
             // The door's own PIN lock (#657): null removes it. A door older
             // than the lock ignores the key.
             'lock' => $device->lockPayload(),
+            // What the guest gets after the scan, per ticket type and for crew
+            // (#759, D-BDG-24); null until the brand sets badge rules, and a
+            // door older than the display ignores the key.
+            'badge_handouts' => app(BadgeHandoutTable::class)->for($device->brand_id, $checkpoint->event_id),
         ];
     }
 

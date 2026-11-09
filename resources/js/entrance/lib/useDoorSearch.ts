@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import { checkedInKey, dayIdAt } from './evaluate';
 import { playFeedback } from './feedback';
+import { handoutWords, resolveHandout } from './handout';
 import { operatorFields } from './nameTag';
 import { verdictInput } from './search';
 import { allHistory, getHistory, putHistory } from './store';
@@ -92,7 +93,20 @@ export function useDoorSearch(
         // The instant the check-in was sent (and the server stored), not the answer's.
         const at = scannedAt;
 
-        pipeline.verdict.value = buildVerdict(input);
+        // A check-in by name knows the ticket type's name; the crew list covers crew (#759).
+        pipeline.verdict.value = buildVerdict({
+            ...input,
+            handout: handoutWords(
+                resolveHandout(session.badgeHandouts.value, {
+                    crew:
+                        input.decision.admissionId !== null &&
+                        session.crewAdmissions.value.has(
+                            input.decision.admissionId,
+                        ),
+                    typeName: input.ticketType,
+                }),
+            ),
+        });
         playFeedback(
             input.decision.accepted ? 'accept' : 'refuse',
             pipeline.soundOn.value,

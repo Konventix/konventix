@@ -16,6 +16,8 @@ export type Verdict = {
     reason: string | null;
     reference: string | null;
     ticketType: string | null;
+    /** What to hand the guest after an accepted check-in (#759, D-BDG-24); absent when the door has no table. */
+    handout?: string | null;
     checks: OwedCheck[];
     clientScanId: string;
 };
@@ -86,6 +88,7 @@ export function buildVerdict(input: {
     direction: 'in' | 'out';
     checks: OwedCheck[];
     ticketType: string | null;
+    handout?: string | null;
     clientScanId: string;
 }): Verdict {
     const { decision, direction } = input;
@@ -97,6 +100,11 @@ export function buildVerdict(input: {
         direction,
         reference,
         ticketType: input.ticketType,
+        // Only a way in that was accepted hands anything out.
+        handout:
+            decision.accepted && direction === 'in'
+                ? (input.handout ?? null)
+                : null,
         clientScanId: input.clientScanId,
     };
 

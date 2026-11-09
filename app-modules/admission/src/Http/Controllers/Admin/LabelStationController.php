@@ -79,7 +79,7 @@ final class LabelStationController
                 $summary,
                 'label-stations',
                 app(BadgeRuleBook::class)->printsNoLabel($summary->brand_id, $summary->event_id)
-                    ? __('The badge rules give no ticket of this event a label, so these stations print nothing at check-in. Change it under Badges and labels.')
+                    ? (string) __('The badge rules give no ticket of this event a label, so these stations print nothing at check-in. Change it under Badges and labels.')
                     : null,
             ),
             'stations' => LabelStationRowData::ofStations($stations, $doorNames, $creators, $laneNames, $stats, $now),

@@ -658,5 +658,13 @@
     "The brand has no badge rules yet: nobody gets a label or an A6 badge until the operator saves them.": "Die Brand hat noch keine Badge-Regeln: Niemand bekommt ein Etikett oder ein A6-Badge, bis der Betreiber sie speichert.",
     "no route": "kein Weg",
     "A6 badge for this event": "A6-Badge für dieses Event",
-    "The badge rules give no ticket of this event a label, so these stations print nothing at check-in. Change it under Badges and labels.": "Nach den Badge-Regeln bekommt kein Ticket dieses Events ein Etikett, deshalb drucken diese Stationen beim Check-in nichts. Ändere das unter Badges und Etiketten."
+    "The badge rules give no ticket of this event a label, so these stations print nothing at check-in. Change it under Badges and labels.": "Nach den Badge-Regeln bekommt kein Ticket dieses Events ein Etikett, deshalb drucken diese Stationen beim Check-in nichts. Ändere das unter Badges und Etiketten.",
+    "A6 from the printer + label": "A6 vom Drucker + Etikett",
+    "A6 from the stack + label": "A6 vom Stapel + Etikett",
+    "A6 printed by the guest + label": "A6 selbst gedruckt + Etikett",
+    "Label only": "Nur Etikett",
+    "A6 from the printer": "A6 vom Drucker",
+    "A6 from the stack": "A6 vom Stapel",
+    "A6 printed by the guest": "A6 selbst gedruckt",
+    "Nothing to hand out": "Nichts auszugeben"
 }
