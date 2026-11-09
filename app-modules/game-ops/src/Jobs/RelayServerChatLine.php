@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Konventix\GameOps\Actions\SayInCs2;
 use Konventix\GameOps\Actions\SayInMinecraft;
 use Konventix\GameOps\Chat\ChatLineMetrics;
 use Konventix\GameOps\Enums\ServerKind;
@@ -21,8 +22,9 @@ use RuntimeException;
 use Throwable;
 
 /**
- * One line to say in one Minecraft server over RCON (D-GOP-21, #760), the
- * counterpart of `RelayChatLine`. Carries the server id, a key for the line
+ * One line to say in one catalogue server over RCON (D-GOP-21, D-GOP-27,
+ * #760), `tellraw` on Minecraft and `say` on CS2, the counterpart of
+ * `RelayChatLine`. Carries the server id, a key for the line
  * and the sanitised line, nothing else. Encrypted, because the line is
  * somebody's words. Unique per server and key, so a line announced twice is
  * said once (a room line fans out to every server of its competition, one job
@@ -35,7 +37,7 @@ use Throwable;
  * counted `failed` and reported by class only (an exception message can quote
  * the line).
  */
-final class RelayMinecraftChatLine implements ShouldBeEncrypted, ShouldBeUniqueUntilProcessing, ShouldQueue
+final class RelayServerChatLine implements ShouldBeEncrypted, ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
@@ -62,7 +64,6 @@ final class RelayMinecraftChatLine implements ShouldBeEncrypted, ShouldBeUniqueU
             $server = StaticServer::withoutBrandScope()->find($this->serverId);
 
             if ($server === null
-                || $server->kind !== ServerKind::MinecraftJava
                 || ! $server->is_enabled
                 || ! app(ModuleGate::class)->isActiveForBrand(GameOpsServiceProvider::moduleName(), (string) $server->brand_id)) {
                 ChatLineMetrics::count('out', 'skipped_not_live');
@@ -71,10 +72,14 @@ final class RelayMinecraftChatLine implements ShouldBeEncrypted, ShouldBeUniqueU
             }
 
             /** @var SayOutcome $outcome */
-            $outcome = $dispatcher->as(Actor::system('game-ops:chat-relay'))->dispatch(SayInMinecraft::class, $server, $this->line);
+            $outcome = $dispatcher->as(Actor::system('game-ops:chat-relay'))->dispatch(
+                $server->kind === ServerKind::Cs2 ? SayInCs2::class : SayInMinecraft::class,
+                $server,
+                $this->line,
+            );
         } catch (Throwable $exception) {
             // Never the exception itself: its message can carry the line.
-            report(new RuntimeException('Minecraft chat relay failed: '.$exception::class));
+            report(new RuntimeException('Server chat relay failed: '.$exception::class));
             ChatLineMetrics::count('out', 'failed');
 
             return;

@@ -43,7 +43,7 @@ final class GameOpsWebhookThrottle
         $key = match ($source) {
             'tmt2' => 'tmt2|'.self::sessionOf($request).'|'.$address,
             // One plugin per server: its own bucket, like a TMT2 session.
-            'minecraft' => 'minecraft|'.self::ulidOf($request, 'server').'|'.$address,
+            'minecraft', 'cs2-log' => $source.'|'.self::ulidOf($request, 'server').'|'.$address,
             default => $source.'|'.$address,
         };
 

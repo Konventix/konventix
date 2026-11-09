@@ -7,7 +7,7 @@ namespace Konventix\GameOps\Actions;
 use BackedEnum;
 use Carbon\CarbonImmutable;
 use Konventix\GameOps\Enums\Permission;
-use Konventix\GameOps\Models\MinecraftChatLine;
+use Konventix\GameOps\Models\ServerChatLine;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
 /**
@@ -28,6 +28,6 @@ final class PruneMinecraftChatLines implements AuthorizingAction
     {
         $cutoff = CarbonImmutable::now()->subDays((int) config('game-ops.minecraft_chat.retention_days', 30));
 
-        return MinecraftChatLine::withoutBrandScope()->where('said_at', '<', $cutoff)->delete();
+        return ServerChatLine::withoutBrandScope()->where('said_at', '<', $cutoff)->delete();
     }
 }

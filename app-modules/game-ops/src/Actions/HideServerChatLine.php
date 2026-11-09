@@ -8,7 +8,7 @@ use BackedEnum;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
-use Konventix\GameOps\Models\MinecraftChatLine;
+use Konventix\GameOps\Models\ServerChatLine;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -22,7 +22,7 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * Idempotent. Audited as `game-ops.server-chat-line-hidden` with the line's
  * id, never its text.
  */
-final class HideMinecraftChatLine implements AuthorizesRows, AuthorizingAction, DryRunSafe
+final class HideServerChatLine implements AuthorizesRows, AuthorizingAction, DryRunSafe
 {
     use AuthorizesBrandRows;
 
@@ -31,7 +31,7 @@ final class HideMinecraftChatLine implements AuthorizesRows, AuthorizingAction, 
         return Permission::ManageServers;
     }
 
-    public function handle(MinecraftChatLine $line): MinecraftChatLine
+    public function handle(ServerChatLine $line): ServerChatLine
     {
         if ($line->hidden_at !== null) {
             return $line;

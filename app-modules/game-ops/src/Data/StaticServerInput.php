@@ -39,6 +39,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `competitionId` the competition whose chat room the server will use
  * (D-GOP-22); the Action checks the events against the brand.
  *
+ * `isFunServer` (D-GOP-27) is the "Server chat (fun server)" switch of a CS2
+ * server, off for a new server and left as it is when null: while it is on,
+ * Konventix reads the server's own chat through an HTTP log address it
+ * registers over RCON and the server is never offered to the tournament desk.
+ * It needs an RCON password and a server no match holds; only CS2 has it.
+ *
  * The client version players need (D-GOP-26): `clientVersionMode` is `game`
  * (like the server's game, the default for a new server), `latest` or
  * `specific`; `clientVersion` is the text and counts only for `specific`,
@@ -84,6 +90,8 @@ final class StaticServerInput extends Data
         public readonly ?ClientVersionMode $clientVersionMode = null,
         #[Nullable, StringType, Max(32), Regex(ClientVersion::PATTERN)]
         public readonly ?string $clientVersion = null,
+        #[Nullable, BooleanType]
+        public readonly ?bool $isFunServer = null,
     ) {}
 
     /**

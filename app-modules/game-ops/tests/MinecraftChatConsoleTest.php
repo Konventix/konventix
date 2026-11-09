@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia;
 use Konventix\GameOps\Chat\MinecraftChatToken;
-use Konventix\GameOps\Models\MinecraftChatLine;
+use Konventix\GameOps\Models\ServerChatLine;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleGate;
@@ -26,9 +26,9 @@ beforeEach(function (): void {
 });
 
 /** @param array<string, mixed> $attributes */
-function gameOpsMcKeptLine(StaticServer $server, array $attributes = []): MinecraftChatLine
+function gameOpsMcKeptLine(StaticServer $server, array $attributes = []): ServerChatLine
 {
-    $line = new MinecraftChatLine;
+    $line = new ServerChatLine;
     $line->forceFill([
         'brand_id' => $server->brand_id,
         'static_server_id' => $server->getKey(),
@@ -114,7 +114,7 @@ it('lists the last line received in the server list rows, and never the token', 
 it('replies in the game and keeps the answer as a desk line', function (): void {
     $this->actingAs($this->admin)->from($this->base)->post("{$this->base}/reply", ['text' => 'Start in 5'])->assertRedirect($this->base);
 
-    $line = MinecraftChatLine::withoutBrandScope()->sole();
+    $line = ServerChatLine::withoutBrandScope()->sole();
     expect($line->direction)->toBe('out')->and($line->text)->toBe('Start in 5');
 
     $this->actingAs($this->admin)->from($this->base)->post("{$this->base}/reply", ['text' => ''])->assertSessionHasErrors('text');
@@ -149,12 +149,8 @@ it('answers 403 without manage-servers on every route', function (): void {
         ->and($line->refresh()->hidden_at)->toBeNull();
 });
 
-it('answers 404 for a CS2 server, an unknown line, and while GameOps is off', function (): void {
-    $cs2 = StaticServer::factory()->create();
-    $cs2Base = "http://{$this->operator->admin_host}/admin/game-ops/servers/{$cs2->getKey()}/chat";
-
-    $this->actingAs($this->admin)->get($cs2Base)->assertNotFound();
-    $this->actingAs($this->admin)->post("{$cs2Base}/token")->assertNotFound();
+it('answers 404 for an unknown server and line, and while GameOps is off', function (): void {
+    $this->actingAs($this->admin)->get("http://{$this->operator->admin_host}/admin/game-ops/servers/01JUNKNOWN0000000000000000/chat")->assertNotFound();
     $this->actingAs($this->admin)->post("{$this->base}/01JUNKNOWN0000000000000000/hide")->assertNotFound();
 
     $this->app->forgetScopedInstances();

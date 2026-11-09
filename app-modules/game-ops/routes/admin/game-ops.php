@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Route;
 use Konventix\GameOps\Actions\TestConnection;
 use Konventix\GameOps\Http\Controllers\Admin\ConnectionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\GameAdminController;
-use Konventix\GameOps\Http\Controllers\Admin\MinecraftChatAdminController;
+use Konventix\GameOps\Http\Controllers\Admin\ServerChatAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\SessionAdminController;
 use Konventix\GameOps\Http\Controllers\Admin\StaticServerAdminController;
 
@@ -56,10 +56,10 @@ Route::whereUlid('server')->group(function (): void {
 
     // A Minecraft server's chat (#760, D-GOP-21): the view (polled with a
     // partial reload), the plugin's token, the desk's reply, a hidden line.
-    Route::get('/game-ops/servers/{server}/chat', [MinecraftChatAdminController::class, 'show'])->name('admin.game-ops.servers.chat');
-    Route::post('/game-ops/servers/{server}/chat/token', [MinecraftChatAdminController::class, 'rotate'])->name('admin.game-ops.servers.chat.token');
-    Route::post('/game-ops/servers/{server}/chat/reply', [MinecraftChatAdminController::class, 'reply'])->name('admin.game-ops.servers.chat.reply');
-    Route::post('/game-ops/servers/{server}/chat/{line}/hide', [MinecraftChatAdminController::class, 'hide'])->whereUlid('line')->name('admin.game-ops.servers.chat.hide');
+    Route::get('/game-ops/servers/{server}/chat', [ServerChatAdminController::class, 'show'])->name('admin.game-ops.servers.chat');
+    Route::post('/game-ops/servers/{server}/chat/token', [ServerChatAdminController::class, 'rotate'])->name('admin.game-ops.servers.chat.token');
+    Route::post('/game-ops/servers/{server}/chat/reply', [ServerChatAdminController::class, 'reply'])->name('admin.game-ops.servers.chat.reply');
+    Route::post('/game-ops/servers/{server}/chat/{line}/hide', [ServerChatAdminController::class, 'hide'])->whereUlid('line')->name('admin.game-ops.servers.chat.hide');
 });
 
 // The desk's sessions (design §11 "Sessions"): the list, one session and the

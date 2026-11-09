@@ -9,11 +9,13 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
+use Konventix\GameOps\Chat\Cs2LogSecret;
 use Konventix\GameOps\Data\StaticServerInput;
 use Konventix\GameOps\Enums\ClientVersionMode;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
+use Konventix\GameOps\Jobs\SyncCs2LogAddress;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\StaticServer;
 use Konventix\GameOps\Models\StaticServerEvent;
@@ -40,6 +42,14 @@ use LogicException;
  * change kind. `eventIds` replaces the event assignments (D-GOP-19) and each
  * must be an event of the brand. The RCON port counts as part of the
  * endpoint a stored password belongs to.
+ *
+ * The fun-server switch (D-GOP-27, #760) is CS2's: on, the server needs an
+ * RCON password (Konventix registers its log address over it) and must not be
+ * held by a match, gets a log secret (kept encrypted, its hash is what the
+ * webhook compares) and `SyncCs2LogAddress` registers the address after the
+ * commit; off (or another kind, or the endpoint moved), the secret is dropped
+ * and the job removes the address that was registered, and only it. A save
+ * that leaves the switch out keeps it.
  *
  * The client version players need (D-GOP-26): a new server is "like its
  * game"; `specific` needs a version and any other mode drops the stored text.
@@ -94,6 +104,14 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
                 $this->guardKindChange($row);
             }
 
+            if ($input->isFunServer === true && $kind !== ServerKind::Cs2) {
+                throw ValidationException::withMessages(['isFunServer' => __('Only a CS2 server can be a fun server.')]);
+            }
+
+            $funBefore = $row->exists && $row->is_fun_server;
+            $fun = $kind === ServerKind::Cs2 && ($input->isFunServer ?? $funBefore);
+            $oldLogUrl = $funBefore && $row->chat_log_secret !== null ? Cs2LogSecret::url((string) $row->getKey(), $row->chat_log_secret) : null;
+
             $endpointMoved = $row->exists && (
                 mb_strtolower($row->host) !== mb_strtolower($input->host)
                 || $row->port !== $input->port
@@ -111,7 +129,13 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
                 }
             }
 
+            $funChange = $fun !== $funBefore;
+            $funMoved = $fun && $funBefore && $endpointMoved;
+            $log = $this->logFields($row, $fun, $funBefore, $funMoved, $secrets);
+
             $row->forceFill([
+                ...$log,
+                'is_fun_server' => $fun,
                 'brand_id' => $brandId,
                 'game_id' => $input->gameId,
                 'name' => $input->name,
@@ -142,9 +166,16 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
                 $this->syncEvents($row, $brandId, $eventIds);
             }
 
+            // The address is registered (or taken off) after the commit, over
+            // RCON: never inside this transaction, never in a dry run.
+            if ($funChange || $funMoved) {
+                SyncCs2LogAddress::dispatch((string) $row->getKey(), $fun ? null : $oldLogUrl)->afterCommit();
+            }
+
             AfterCommit::dispatch(new GameOpsActionRecorded($created ? 'game-ops.server-created' : 'game-ops.server-updated', (string) $row->getKey(), $brandId, [
                 'name' => $row->name,
                 'kind' => $row->kind->value,
+                'fun_server' => $row->is_fun_server,
                 'visible' => $row->is_visible,
                 'client_version_mode' => $row->client_version_mode->value,
                 'client_version' => $row->client_version,
@@ -158,6 +189,44 @@ final class SaveStaticServer implements AuthorizesRows, AuthorizingAction, DryRu
 
             return $row;
         });
+    }
+
+    /**
+     * The log secret's columns for the switch (D-GOP-27): a new secret when
+     * the switch goes on (after the checks that make it possible), none when
+     * it goes off, and "not confirmed yet" when a fun server's address moved.
+     * The checks run on every save of a fun server, because a cleared RCON
+     * password would silently end the registration.
+     *
+     * @param  array<string, string>  $secrets  the secrets about to be stored
+     * @return array<string, mixed>
+     */
+    private function logFields(StaticServer $row, bool $fun, bool $funBefore, bool $funMoved, array $secrets): array
+    {
+        if ($fun && ! isset($secrets['rcon_password'])) {
+            throw ValidationException::withMessages([
+                'isFunServer' => __('A fun server needs an RCON password: Konventix registers its chat log over it.'),
+            ]);
+        }
+
+        if ($fun && ! $funBefore) {
+            // A match holds the server: TMT2 manages it, Konventix must not.
+            if ($row->exists && StaticServerUsage::busyDeployment((string) $row->getKey()) !== null) {
+                throw ValidationException::withMessages([
+                    'isFunServer' => __('A server that a match holds cannot become a fun server.'),
+                ]);
+            }
+
+            [$secret, $hash] = Cs2LogSecret::issue();
+
+            return ['chat_log_secret' => $secret, 'chat_token_hash' => $hash, 'chat_token_rotated_at' => now(), 'chat_log_registered_at' => null];
+        }
+
+        if (! $fun && $funBefore) {
+            return ['chat_log_secret' => null, 'chat_token_hash' => null, 'chat_token_rotated_at' => null, 'chat_log_registered_at' => null];
+        }
+
+        return $funMoved ? ['chat_log_registered_at' => null] : [];
     }
 
     /**

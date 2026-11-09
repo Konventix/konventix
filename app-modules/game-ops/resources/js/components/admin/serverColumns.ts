@@ -53,13 +53,17 @@ export function clientVersionColumn(): ColumnDef<ServerRow> {
     });
 }
 
-/** When a Minecraft server's chat plugin last delivered a line. */
+/**
+ * When a server's chat last delivered a line: a Minecraft server's plugin, or
+ * a CS2 fun server's log. A CS2 server that is no fun server has none (its
+ * match chat is on its chat page).
+ */
 export function chatLastLineColumn(): ColumnDef<ServerRow> {
     return col.text<ServerRow>('chatLastLineAt', {
         label: trans('Last chat line'),
         muted: true,
         text: (row) =>
-            row.kind !== 'minecraft_java'
+            row.kind !== 'minecraft_java' && !row.isFunServer
                 ? '—'
                 : row.chatLastLineAt !== null
                   ? formatDateTime(row.chatLastLineAt)

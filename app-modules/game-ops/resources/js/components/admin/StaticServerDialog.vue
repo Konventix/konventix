@@ -63,6 +63,8 @@ function seed() {
         rconPort: (props.server?.rconPort ?? 25575) as number | '',
         eventIds: [...(props.server?.eventIds ?? [])] as string[],
         isVisible: props.server?.isVisible ?? false,
+        // "Server chat (fun server)" (D-GOP-27): CS2 only, off by default.
+        isFunServer: props.server?.isFunServer ?? false,
         // Set through the API only (the chat's competition, D-GOP-22): the
         // dialog carries it back unchanged so a save here never drops it.
         competitionId: props.server?.competitionId ?? null,
@@ -193,6 +195,7 @@ function submit(): void {
             data.kind !== 'minecraft_java' || data.rconPort === ''
                 ? null
                 : data.rconPort,
+        isFunServer: data.kind === 'cs2' && data.isFunServer,
         rconPassword: data.rconPassword || null,
         serverPassword: data.serverPassword || null,
         notes: data.notes || null,
@@ -454,15 +457,46 @@ function submit(): void {
                         >{{ $t('Visible to players') }}</Label
                     >
                 </div>
+                <div v-if="!isMinecraft" class="grid gap-1">
+                    <div class="flex items-start gap-2">
+                        <Checkbox
+                            id="static-server-fun"
+                            class="mt-0.5"
+                            :model-value="form.isFunServer"
+                            data-test="fun-server"
+                            @update:model-value="
+                                (value: boolean | 'indeterminate') =>
+                                    (form.isFunServer = value === true)
+                            "
+                        />
+                        <Label
+                            for="static-server-fun"
+                            class="text-sm font-normal"
+                            >{{ $t('Server chat (fun server)') }}</Label
+                        >
+                    </div>
+                    <p class="pl-6 text-sm text-text-muted">
+                        {{
+                            $t(
+                                "Konventix reads the server's own chat outside matches. A fun server is never offered to the tournament desk, so TMT2 never manages it. It needs an RCON password.",
+                            )
+                        }}
+                    </p>
+                    <InputError :message="form.errors.isFunServer" />
+                </div>
                 <p
-                    v-if="isMinecraft && server !== null"
+                    v-if="server !== null"
                     class="text-sm text-text-muted"
                     data-test="chat-setup"
                 >
                     {{
-                        $t(
-                            "The chat plugin's token and the server's chat are on its chat page.",
-                        )
+                        isMinecraft
+                            ? $t(
+                                  "The chat plugin's token and the server's chat are on its chat page.",
+                              )
+                            : $t(
+                                  'The chat of matches played on this server and, for a fun server, its own chat are on its chat page.',
+                              )
                     }}
                     <Link
                         :href="chatServer(server.id).url"

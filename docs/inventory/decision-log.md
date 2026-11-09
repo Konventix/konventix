@@ -1001,6 +1001,7 @@ Source: GitLab #760. Minecraft servers are not managed by Konventix or Spawnpoin
 | D-GOP-24 | Monitoring | **Live status and a history** (players, outages), no alerting. | #760 |
 | D-GOP-25 | When | **All of it before SX31,** in 0.43.0, before the freeze on 2026-11-18. | #760 |
 | D-GOP-26 | Client version | **Per game, with an override per server; "latest" is the default and an explicit choice.** Players see a version only when a specific one is set; the console shows it beside the version the server reports and flags a mismatch for Minecraft. | #760 |
+| D-GOP-27 | CS2 server chat | **The same chat page as Minecraft:** match chat of matches that ran on a catalogue server, console replies as `say` over RCON; for servers switched to "fun server", chat outside matches through Konventix's own HTTP log address, and such servers are never offered to the tournament desk, so TMT2 never manages them. Changes D-GOP-23. | #760 |
 
 ## Round 33 — badges and labels by rule, an uploaded A6 (2026-11-08, operator; 2026-11-09)
 

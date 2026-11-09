@@ -22,6 +22,8 @@ class StaticServerFactory extends Factory
     /** @var class-string<StaticServer> */
     protected $model = StaticServer::class;
 
+    public const string FUN_SECRET = 'kvxcs2_factory-fun-secret-0123456789abcdef';
+
     /**
      * @return array<string, mixed>
      */
@@ -57,6 +59,20 @@ class StaticServerFactory extends Factory
             'tv_port' => null,
             'rcon_port' => ServerKind::MINECRAFT_DEFAULT_RCON_PORT,
             'secrets' => ['rcon_password' => 'mc-rcon-secret'],
+        ]);
+    }
+
+    /**
+     * A CS2 server switched to "fun server" (D-GOP-27): the log secret is
+     * `FUN_SECRET`, its hash is what the webhook compares.
+     */
+    public function fun(): static
+    {
+        return $this->state(fn (): array => [
+            'is_fun_server' => true,
+            'chat_log_secret' => self::FUN_SECRET,
+            'chat_token_hash' => hash('sha256', self::FUN_SECRET),
+            'chat_token_rotated_at' => now(),
         ]);
     }
 

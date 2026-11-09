@@ -38,4 +38,15 @@ final class MinecraftChatText
     {
         return ChatLineSanitizer::forRcon('[Konventix] '.$name.': '.$text, self::MAX_TEXT);
     }
+
+    /**
+     * What is said in a CS2 server with `say` (D-GOP-27): `[Konventix] Name:
+     * text`, through the sanitiser as a whole at CS2's own line length
+     * (`game-ops.chat.max_line`). The quote and `;` that would end `say`'s
+     * argument are not in the allowlist.
+     */
+    public static function say(string $name, string $text): ?string
+    {
+        return ChatLineSanitizer::forRcon('[Konventix] '.$name.': '.$text);
+    }
 }

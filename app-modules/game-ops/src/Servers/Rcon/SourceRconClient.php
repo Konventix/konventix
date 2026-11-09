@@ -35,7 +35,7 @@ final class SourceRconClient implements RconClient
 
         $errno = 0;
         $error = '';
-        $socket = @stream_socket_client('tcp://'.$host.':'.$port, $errno, $error, $this->timeout);
+        $socket = @stream_socket_client('tcp://'.(str_contains($host, ':') && ! str_starts_with($host, '[') ? '['.$host.']' : $host).':'.$port, $errno, $error, $this->timeout);
 
         if ($socket === false) {
             throw new RconFailed('RCON connection failed.');

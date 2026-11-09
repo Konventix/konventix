@@ -114,26 +114,6 @@ declare namespace Konventix {
                 readonly rconPassword: string;
                 readonly serverPassword: string | null;
             };
-            export type MinecraftChatLineData = {
-                readonly id: string;
-                readonly direction: string;
-                readonly saidAt: string;
-                readonly playerName: string;
-                readonly text: string | null;
-                readonly isHidden: boolean;
-            };
-            export type MinecraftChatServerData = {
-                readonly id: string;
-                readonly name: string;
-                readonly brandName: string;
-                readonly webhookUrl: string;
-                readonly tokenSet: boolean;
-                readonly tokenRotatedAt: string | null;
-                readonly lastLineAt: string | null;
-                readonly canReply: boolean;
-                readonly isEnabled: boolean;
-                readonly competitionId: string | null;
-            };
             export type PlayerMatchServerData = {
                 readonly id: string;
                 readonly label: string;
@@ -149,6 +129,31 @@ declare namespace Konventix {
                 readonly join: Konventix.GameOps.Data.ServerJoinData;
                 readonly status: Konventix.GameOps.Data.ServerStatusData | null;
                 readonly clientVersion: string | null;
+            };
+            export type ServerChatLineData = {
+                readonly id: string;
+                readonly direction: string;
+                readonly saidAt: string;
+                readonly playerName: string;
+                readonly text: string | null;
+                readonly isHidden: boolean;
+                readonly source: string;
+                readonly isTeam: boolean;
+            };
+            export type ServerChatServerData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brandName: string;
+                readonly kind: Konventix.GameOps.Enums.ServerKind;
+                readonly webhookUrl: string | null;
+                readonly tokenSet: boolean;
+                readonly tokenRotatedAt: string | null;
+                readonly lastLineAt: string | null;
+                readonly canReply: boolean;
+                readonly isEnabled: boolean;
+                readonly competitionId: string | null;
+                readonly isFunServer: boolean;
+                readonly logRegisteredAt: string | null;
             };
             export type ServerEventOptionData = {
                 readonly id: string;
@@ -260,6 +265,7 @@ declare namespace Konventix {
                 readonly eventIds: string[] | null;
                 readonly clientVersionMode: Konventix.GameOps.Enums.ClientVersionMode | null;
                 readonly clientVersion: string | null;
+                readonly isFunServer: boolean | null;
             };
             export type StaticServerOptionData = {
                 readonly id: string;
@@ -301,6 +307,8 @@ declare namespace Konventix {
                 readonly clientVersion: string | null;
                 readonly effectiveClientVersion: string | null;
                 readonly versionMismatch: boolean;
+                readonly isFunServer: boolean;
+                readonly chatLogRegisteredAt: string | null;
             };
             export type TemplateOptionData = {
                 readonly name: string;

@@ -32,6 +32,7 @@ use Konventix\Event\Events\EventStarted;
 use Konventix\Event\Events\EventStartUndone;
 use Konventix\Event\Events\EventUnpublished;
 use Konventix\GameOps\Console\AnnounceCatalogueCommand;
+use Konventix\GameOps\Console\AssertCs2LogAddressesCommand;
 use Konventix\GameOps\Console\LeadTickCommand;
 use Konventix\GameOps\Console\PollServerStatusCommand;
 use Konventix\GameOps\Console\PruneMinecraftChatCommand;
@@ -41,6 +42,7 @@ use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\GameChatReceived;
 use Konventix\GameOps\Events\MatchSessionFailed;
 use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\GameOps\Events\MatchSessionResultReported;
@@ -56,6 +58,7 @@ use Konventix\GameOps\Listeners\Metrics\RecordProviderCalls;
 use Konventix\GameOps\Listeners\MoveGameOpsDataOnAccountsMerged;
 use Konventix\GameOps\Listeners\ProjectEventSummary;
 use Konventix\GameOps\Listeners\ProjectPlayerAccount;
+use Konventix\GameOps\Listeners\RecordMatchChatOnServer;
 use Konventix\GameOps\Listeners\RelayCompetitionRoomMessageToMinecraft;
 use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
@@ -136,6 +139,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
 
         $this->commands([
             AnnounceCatalogueCommand::class,
+            AssertCs2LogAddressesCommand::class,
             LeadTickCommand::class,
             PollServerStatusCommand::class,
             PruneMinecraftChatCommand::class,
@@ -188,6 +192,9 @@ class GameOpsServiceProvider extends ModuleServiceProvider
                 default => $poll->everyThirtySeconds(),
             };
             $schedule->command(PruneMinecraftChatCommand::class)->dailyAt('03:40')->withoutOverlapping(60);
+
+            // A fun CS2 server's log address (#760, D-GOP-27): a restart drops it.
+            $schedule->command(AssertCs2LogAddressesCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
         });
     }
 
@@ -349,6 +356,7 @@ class GameOpsServiceProvider extends ModuleServiceProvider
         Event::listen(MatchFinished::class, [EndSessionOnMatchFinished::class, 'handle']);
         Event::listen(MatchCancelled::class, [CancelSessionOnMatchCancelled::class, 'handle']);
         Event::listen(MatchRoomMessagePosted::class, [RelayRoomMessageToServer::class, 'handle']);
+        Event::listen(GameChatReceived::class, [RecordMatchChatOnServer::class, 'handle']);
         Event::listen(CompetitionRoomMessagePosted::class, [RelayCompetitionRoomMessageToMinecraft::class, 'handle']);
 
         // The event's slug, name, state and window for the players' server
