@@ -6,7 +6,8 @@ namespace Konventix\Admission\Labels;
 
 /**
  * Which fields the holder lets onto the printed label (#655, D-BDG-03). The
- * QR needs no switch: it shows whenever a username exists.
+ * QR follows the Username switch unless the organiser made it a field of its
+ * own (`qrOwn`, #759, D-BDG-21); either way it needs a username.
  *
  * Defaults while the visitor never chose: username, seat and ticket type on;
  * name and social handles off (opt-in). A crew admission always shows its
@@ -22,6 +23,8 @@ final readonly class BadgeFieldSelection
         public bool $seat = true,
         public bool $ticketType = true,
         public bool $socialHandles = false,
+        public bool $qr = true,
+        public bool $qrOwn = false,
     ) {}
 
     public static function defaults(): self
@@ -42,12 +45,16 @@ final readonly class BadgeFieldSelection
             seat: (bool) ($fields['seat'] ?? $defaults->seat),
             ticketType: (bool) ($fields['ticket_type'] ?? $defaults->ticketType),
             socialHandles: (bool) ($fields['social_handles'] ?? $defaults->socialHandles),
+            // Absent for a holder who chose before the QR became a field of
+            // its own (#759): it then follows the Username switch.
+            qr: (bool) ($fields['qr'] ?? $fields['username'] ?? $defaults->qr),
+            qrOwn: array_key_exists('qr', $fields),
         );
     }
 
     public function withTicketTypeForced(): self
     {
-        return new self($this->username, $this->name, $this->seat, true, $this->socialHandles);
+        return new self($this->username, $this->name, $this->seat, true, $this->socialHandles, $this->qr, $this->qrOwn);
     }
 
     /**
@@ -61,6 +68,6 @@ final readonly class BadgeFieldSelection
             'seat' => $this->seat,
             'ticket_type' => $this->ticketType,
             'social_handles' => $this->socialHandles,
-        ];
+        ] + ($this->qrOwn ? ['qr' => $this->qr] : []);
     }
 }

@@ -24,6 +24,9 @@ const badge = {
     socialHandles: false,
     hasUsername: true,
     ticketTypeLocked: false,
+    modes: {} as Record<string, string>,
+    qrOwn: false,
+    qr: true,
 };
 
 const stubs = {
@@ -108,5 +111,26 @@ describe('TicketBadgeSettings', () => {
         expect(
             wrapper.get('input[id="badge-ticket_type"]').attributes('disabled'),
         ).toBeDefined();
+    });
+
+    it('hides a field the organiser set to never and locks one set to always (#759)', () => {
+        const wrapper = mountIt({
+            modes: { seat: 'never', username: 'always' },
+        });
+
+        expect(wrapper.find('[data-test="badge-seat"]').exists()).toBe(false);
+        expect(
+            wrapper.get('[data-test="badge-username"]').attributes('disabled'),
+        ).toBeDefined();
+        expect(
+            wrapper.get('[data-test="badge-name"]').attributes('disabled'),
+        ).toBeUndefined();
+    });
+
+    it('offers the QR as a switch of its own only where the organiser made it a field (#759)', () => {
+        expect(mountIt().find('[data-test="badge-qr"]').exists()).toBe(false);
+        expect(
+            mountIt({ qrOwn: true }).find('[data-test="badge-qr"]').exists(),
+        ).toBe(true);
     });
 });

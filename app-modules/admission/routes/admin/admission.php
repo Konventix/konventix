@@ -12,6 +12,8 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Konventix\Admission\Http\Controllers\Admin\AdmissionStatsController;
 use Konventix\Admission\Http\Controllers\Admin\AttendeeListController;
+use Konventix\Admission\Http\Controllers\Admin\BadgeRulesController;
+use Konventix\Admission\Http\Controllers\Admin\BrandBadgeRulesController;
 use Konventix\Admission\Http\Controllers\Admin\CheckInLogController;
 use Konventix\Admission\Http\Controllers\Admin\CheckpointController;
 use Konventix\Admission\Http\Controllers\Admin\CheckpointLaneController;
@@ -124,6 +126,16 @@ Route::get('/events/{event}/entrance/door-checks', [DoorCheckController::class, 
     ->name('admin.events.entrance.door-checks');
 Route::put('/events/{event}/entrance/door-checks', [DoorCheckController::class, 'update'])
     ->name('admin.events.entrance.door-checks.update');
+
+// Einlass → Badges and labels (#759): the event's overrides of the badge rules,
+// behind `admission.manage-badge-rules`; and the brand's rules, saved from the
+// brand page by the operator (`platform.manage-brands`).
+Route::get('/events/{event}/entrance/badge-rules', [BadgeRulesController::class, 'edit'])
+    ->name('admin.events.entrance.badge-rules');
+Route::put('/events/{event}/entrance/badge-rules', [BadgeRulesController::class, 'update'])
+    ->name('admin.events.entrance.badge-rules.update');
+Route::put('/brands/{brand}/badge-rules', [BrandBadgeRulesController::class, 'update'])
+    ->name('admin.brands.badge-rules.update');
 
 // Einlass → Log (entrance PWA design §4.5): gated by
 // `admission.view-check-in-log`, then scoped to the host's operator.

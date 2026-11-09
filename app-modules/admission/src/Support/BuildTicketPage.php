@@ -9,6 +9,7 @@ use Konventix\Admission\Data\TicketManagerData;
 use Konventix\Admission\Data\TicketPageData;
 use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Labels\BadgeFieldsResolver;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\EventSummary;
@@ -45,6 +46,7 @@ final class BuildTicketPage
         private readonly TicketSeats $seats,
         private readonly BuildTicketManager $manager,
         private readonly BadgeFieldsResolver $badgeFields,
+        private readonly BadgePolicy $badgePolicy,
     ) {}
 
     /**
@@ -93,7 +95,7 @@ final class BuildTicketPage
             // route `TicketDownloadController::buyer()` would refuse them.
             registrationId: $isManager ? $admission->registration_id : null,
             assign: $isManager ? $this->assignFor($admission, $viewerUserId) : null,
-            badge: $isHolder ? $this->badgeFor($admission, $holder?->username) : null,
+            badge: $isHolder && $this->badgePolicy->labelFor($admission) ? $this->badgeFor($admission, $holder?->username) : null,
         ))->toArray() + [
             // Resources decides who may pick the seat (§6.3) and contributes
             // the button through this slot — Admission never asks its
@@ -148,6 +150,7 @@ final class BuildTicketPage
             $this->badgeFields->selectionFor($admission),
             $username !== null && $username !== '',
             $this->badgeFields->isCrew($admission),
+            $this->badgeFields->modesFor($admission),
         );
     }
 

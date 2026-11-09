@@ -7,6 +7,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { show as showEvent } from '@/routes/admin/events';
 import {
+    badgeRules,
     checkIn,
     checkpoints,
     devices,
@@ -51,6 +52,10 @@ const definitions: Record<
     'label-stations': {
         label: () => trans('Label stations'),
         href: (eventId) => labelStations(eventId).url,
+    },
+    'badge-rules': {
+        label: () => trans('Badges and labels'),
+        href: (eventId) => badgeRules(eventId).url,
     },
     log: {
         label: () => trans('Log'),

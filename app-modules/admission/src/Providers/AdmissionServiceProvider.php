@@ -10,6 +10,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Konventix\Admission\Actions\SaveBrandBadgeRules;
 use Konventix\Admission\Actions\SendClaimLink;
 use Konventix\Admission\Audience\AdmissionEventAttendance;
 use Konventix\Admission\Audience\AdmissionEventAudience;
@@ -22,6 +23,7 @@ use Konventix\Admission\Console\NormalizeCrewTicketsCommand;
 use Konventix\Admission\Console\ReleaseAdmissionLocksCommand;
 use Konventix\Admission\Console\ReplayPresenceCommand;
 use Konventix\Admission\Console\RotateEntranceSigningKeyCommand;
+use Konventix\Admission\Data\BrandBadgeRulesData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Events\AdmissionCheckedIn;
 use Konventix\Admission\Events\AdmissionCheckInCancelled;
@@ -40,6 +42,7 @@ use Konventix\Admission\Events\ParticipantHubAccessEnded;
 use Konventix\Admission\Gdpr\AdmissionGdprHandler;
 use Konventix\Admission\Hub\MyTicketLink;
 use Konventix\Admission\Imports\AdmissionImportSummary;
+use Konventix\Admission\Labels\BadgeRuleBook;
 use Konventix\Admission\Listeners\EndHubAccessOnAdmissionRevoked;
 use Konventix\Admission\Listeners\EndHubAccessOnEventClosed;
 use Konventix\Admission\Listeners\ExpireFirstLabelOnCheckInCancelled;
@@ -76,6 +79,7 @@ use Konventix\Admission\Listeners\RevokeCrewAdmissionOnCrewMemberRemoved;
 use Konventix\Admission\Listeners\RevokeUnitsOnRegistrationQuantityReduced;
 use Konventix\Admission\Metrics\AdmissionGauges;
 use Konventix\Admission\Metrics\AdmissionMetrics;
+use Konventix\Admission\Models\BadgeRule;
 use Konventix\Admission\Models\EntranceDevice;
 use Konventix\Admission\Queries\EventAdmissionStatsQuery;
 use Konventix\Admission\Queries\HeldAdmissionsQuery;
@@ -107,16 +111,20 @@ use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Audience\EventAttendance;
 use Konventix\Platform\Audience\EventAudience;
 use Konventix\Platform\Audience\TicketHolding;
+use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Events\AdmissionLockReleased;
 use Konventix\Platform\Events\AdmissionLockRequested;
 use Konventix\Platform\Events\BrandCreated;
+use Konventix\Platform\Features\BrandSettingsCard;
+use Konventix\Platform\Features\BrandSettingsCardRegistry;
 use Konventix\Platform\Hub\HubLink;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
+use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Modules\ModuleServiceProvider;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
@@ -278,6 +286,36 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     }
 
     /**
+     * The brand's badge rules (#759, D-BDG-18): a card on the brand edit page
+     * for a viewer who may save it (`platform.manage-brands`, inside the
+     * console scope), like the LPPS card.
+     */
+    protected function registerBrandSettingsCards(): void
+    {
+        $this->app->make(BrandSettingsCardRegistry::class)->register(
+            new BrandSettingsCard(
+                component: 'admission/admin/BadgeRulesBrandCard',
+                props: static function (Brand $brand): ?array {
+                    if (! app(ActionDispatcher::class)->can(SaveBrandBadgeRules::class, $brand)) {
+                        return null;
+                    }
+
+                    $book = app(BadgeRuleBook::class);
+                    $brandId = (string) $brand->getKey();
+
+                    return [
+                        'brandId' => $brandId,
+                        'rules' => BrandBadgeRulesData::ofRules(
+                            $book->rule($brandId, BadgeRule::keyFor(BadgeRule::BRAND)),
+                            $book->rule($brandId, BadgeRule::keyFor(BadgeRule::CREW)),
+                        )->toArray(),
+                    ];
+                },
+            ),
+        );
+    }
+
+    /**
      * Admission's metrics (ADR-0059): catalogue entry here, recorder in
      * registerListeners() below.
      */
@@ -307,6 +345,7 @@ class AdmissionServiceProvider extends ModuleServiceProvider
                 'Entrance Desk',
                 Permission::CheckInAttendees,
                 Permission::ManageCheckpoints,
+                Permission::ManageBadgeRules,
                 Permission::ViewCheckInLog,
             ),
         ];

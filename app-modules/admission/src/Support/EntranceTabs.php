@@ -7,6 +7,7 @@ namespace Konventix\Admission\Support;
 use InvalidArgumentException;
 use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Queries\AttendeeEventQuery;
+use Konventix\Admission\Queries\BadgeRulesEventQuery;
 use Konventix\Admission\Queries\CheckInLogEventQuery;
 use Konventix\Admission\Queries\EntranceSetupEventQuery;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -31,6 +32,7 @@ final class EntranceTabs
         'label-stations' => EntranceSetupEventQuery::class,
         'checkpoints' => EntranceSetupEventQuery::class,
         'door-checks' => EntranceSetupEventQuery::class,
+        'badge-rules' => BadgeRulesEventQuery::class,
         'log' => CheckInLogEventQuery::class,
     ];
 

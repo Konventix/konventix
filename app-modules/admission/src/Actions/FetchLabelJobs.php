@@ -7,7 +7,9 @@ namespace Konventix\Admission\Actions;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Konventix\Admission\Enums\AdmissionState;
+use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\LabelJob;
 use Konventix\Admission\Models\LabelStation;
@@ -66,11 +68,32 @@ final class FetchLabelJobs implements AuthorizesRows, AuthorizingAction
                 ->lockForUpdate()
                 ->get();
 
-            foreach ($jobs as $job) {
+            $policy = app(BadgePolicy::class);
+            $handOut = $jobs->reject(function (LabelJob $job) use ($policy): bool {
+                // A rule that now says "no label" stops a first-check-in job
+                // that is still waiting (#759, D-BDG-19). A reprint or a test
+                // label is the staff's own request and always prints
+                // (D-BDG-26).
+                if ($job->kind !== LabelJobKind::First || $job->admission_id === null) {
+                    return false;
+                }
+
+                $admission = Admission::withoutBrandScope()->whereKey($job->admission_id)->first();
+
+                if ($admission === null || $policy->labelFor($admission)) {
+                    return false;
+                }
+
+                $job->forceFill(['status' => LabelJobStatus::Expired, 'expired_at' => now()])->save();
+
+                return true;
+            });
+
+            foreach ($handOut as $job) {
                 $job->forceFill(['status' => LabelJobStatus::Fetched, 'fetched_at' => now()])->save();
             }
 
-            return $jobs;
+            return $handOut->values();
         });
     }
 }

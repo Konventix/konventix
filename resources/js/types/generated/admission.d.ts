@@ -61,6 +61,18 @@ declare namespace Konventix {
                 readonly showQrCode: boolean;
                 readonly footerText: string | null;
             };
+            export type BrandBadgeRulesData = {
+                readonly labelEnabled: boolean;
+                readonly crewLabel: boolean | null;
+                readonly fields: Record<
+                    string,
+                    {
+                        mode: string;
+                        default: boolean;
+                    }
+                >;
+                readonly configured: boolean;
+            };
             export type CheckInHistoryRowData = {
                 readonly id: string;
                 readonly scannedAt: string;
@@ -221,6 +233,18 @@ declare namespace Konventix {
                 readonly dayId: string | null;
                 readonly duplicate: boolean;
             };
+            export type EventBadgeRulesData = {
+                readonly labelEnabled: boolean | null;
+                readonly crewLabel: boolean | null;
+                readonly types: Record<string, boolean | null>;
+                readonly fields: Record<
+                    string,
+                    {
+                        mode: string;
+                        default: boolean;
+                    }
+                > | null;
+            };
             export type EventDoorCheckData = {
                 readonly key: string;
                 readonly label: string;
@@ -341,6 +365,9 @@ declare namespace Konventix {
                 readonly socialHandles: boolean;
                 readonly hasUsername: boolean;
                 readonly ticketTypeLocked: boolean;
+                readonly modes: Record<string, string>;
+                readonly qrOwn: boolean;
+                readonly qr: boolean;
             };
             export type TicketDetailData = {
                 readonly admissionId: string;
@@ -469,6 +496,7 @@ declare namespace Konventix {
                 | 'admission.manage-checkpoints'
                 | 'admission.view-check-in-log'
                 | 'admission.print-badge'
+                | 'admission.manage-badge-rules'
                 | 'admission.check-in-attendees';
             export type PrinterState =
                 'idle' | 'printing' | 'stopped' | 'unknown';

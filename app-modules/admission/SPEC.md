@@ -808,3 +808,11 @@ entrance API, and the API lives inside the monolith like everything else.
    SPEC).~~ **Settled by ADR-0032 (decision log Round 6, D-COM-09):** Admission
    holds holder-less placeholders, issued on confirmation (blesses the Phase 1
    implementation); names attach later via claim links.
+
+## Badge rules (#759, D-BDG-14 to D-BDG-30, first slice)
+
+- Table `admission_badge_rules`: one row per overriding level (brand, crew of the brand, event, crew of the event, ticket type of an event); NULL inherits. `Labels\BadgePolicy` answers "does this ticket get a label?" at every use (ticket page, `QueueFirstLabel`, `FetchLabelJobs`), never stored per ticket (D-BDG-19). Order: ticket type, crew of the event, event, crew of the brand, brand.
+- **No rule at all means a label for every holder, as before the rules existed** (wave rule 2026-11-09; departs from D-BDG-17 "without settings everything is off"). Saving the brand's rules makes them decide.
+- Label fields per brand, overridable per event: `always`, `choice` (with a default) or `never` for username, name, seat, ticket type, social handles and the profile QR (`Labels\BadgeFieldConfig`). Until a table is saved the QR follows the Username switch; afterwards it is a field of its own and still needs a username. Crew always shows its role.
+- Brand rules: card on the brand page, `SaveBrandBadgeRules`, `platform.manage-brands`. Event overrides: Einlass tab "Badges and labels", `SaveEventBadgeRules`, capability `admission.manage-badge-rules` (given to the Entrance Desk role; run `permissions:sync`). Audit action `admission.badge-rules-saved`.
+- Not built yet: the A6 PDF (upload, download, batch print, entrance job with a medium), the ledger's medium and route, the entrance PWA's issue display, retiring the old console badge, metrics. Staff reprints from the console already ignore the rules.

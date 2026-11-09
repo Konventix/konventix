@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Konventix\Admission\Enums\CheckpointKind;
 use Konventix\Admission\Enums\LabelJobKind;
 use Konventix\Admission\Enums\LabelJobStatus;
+use Konventix\Admission\Labels\BadgePolicy;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\CheckIn;
 use Konventix\Admission\Models\Checkpoint;
@@ -84,6 +85,12 @@ final class QueueFirstLabel implements AuthorizesRows, AuthorizingAction
             ->first();
 
         if ($admission === null) {
+            return null;
+        }
+
+        // The brand's, event's or ticket type's rule (#759, D-BDG-16): no
+        // label for this ticket, no job. Unconfigured rules say yes.
+        if (! app(BadgePolicy::class)->labelFor($admission)) {
             return null;
         }
 
