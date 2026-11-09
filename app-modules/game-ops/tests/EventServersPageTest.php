@@ -182,6 +182,12 @@ it('shows the cached status to a ticket holder, and nothing of it to anyone else
 
     $this->actingAs($this->ticketHolder)->get("{$this->url}/feed")->assertOk()->assertJsonPath('servers.0.status.players', 12);
 
+    // A real request starts with fresh scoped instances (Octane resets them);
+    // this test app serves several in a row. Inertia's SSR state is scoped
+    // and remembers the first page it rendered, so without the reset the
+    // next page carries the holder's server-rendered markup, and CI, which
+    // runs an SSR process, saw the holder's map in the stranger's HTML.
+    $this->app->forgetScopedInstances();
     $stranger = User::factory()->create();
     $response = $this->actingAs($stranger)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page->where('page.servers', [])->where('page.matchServers', []));
     expect($response->getContent())->not->toContain('de_inferno')->not->toContain('de_nuke');
