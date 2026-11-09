@@ -13,8 +13,8 @@ import {
     hide as hideLine,
     reply as replyInChat,
 } from '@/routes/admin/game-ops/servers/chat';
-import Cs2ChatSetup from '@/components/admin/Cs2ChatSetup.vue';
-import MinecraftChatSetup from '@/components/admin/MinecraftChatSetup.vue';
+import Cs2ChatSetup from '../../../../components/admin/Cs2ChatSetup.vue';
+import MinecraftChatSetup from '../../../../components/admin/MinecraftChatSetup.vue';
 
 /**
  * One catalogue server's chat in the console (#760, D-GOP-21, D-GOP-27), the
