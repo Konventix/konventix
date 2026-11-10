@@ -8,7 +8,9 @@ use Illuminate\Routing\Router;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Konventix\Content\Models\ContentEntry;
@@ -796,4 +798,91 @@ it('opts in the public pages and the shop, and none of the forms, the cart or th
     expect(Route::getRoutes()->getByName('content.index')->gatherMiddleware())->toContain('guest-page-cache:page')
         ->and(Route::getRoutes()->getByName('gallery.index')->gatherMiddleware())->toContain('guest-page-cache:page')
         ->and(Route::getRoutes()->getByName('event.index')->gatherMiddleware())->toContain('guest-page-cache');
+});
+
+/**
+ * #764: under Octane the session Store is built at worker boot with the
+ * default cookie name, so the browser never carries the brand-scoped name
+ * ResolveBrand writes into `session.cookie`. Built here before the brand
+ * resolves, in the same order.
+ */
+function pageCacheBuildStoreBeforeBrand(): void
+{
+    config(['session.cookie' => 'konventix-session']);
+    app('session')->forgetDrivers();
+    app('session')->driver();
+}
+
+it('never shows a signed-in visitor\'s page to the next guest when the session Store carries the default cookie name', function (): void {
+    pageCacheBuildStoreBeforeBrand();
+    $brand = $this->withBrand();
+    ContentEntry::factory()->published()->create();
+    $owner = User::factory()->create(['name' => 'Owner Orson']);
+
+    // Signed in through a real session, as in production: the guard has no
+    // user before StartSession, and the cookie has the Store's name.
+    $store = app('session')->driver();
+    $store->setId(str_repeat('a', 40));
+    $store->put(auth()->guard()->getName(), $owner->getKey());
+    $store->save();
+
+    $signedIn = $this->withUnencryptedCookie($store->getName(), $store->getId())->get('/news')->assertOk();
+    $signedIn->assertInertia(fn ($page) => $page->where('auth.user.name', 'Owner Orson'))->assertHeaderMissing('X-Page-Cache');
+    $this->unencryptedCookies = [];
+
+    pageCacheNextRequest();
+    $this->flushSession();
+    auth()->forgetGuards();
+    $this->withBrand($brand);
+
+    $guest = $this->get('/news')->assertOk()->assertHeader('X-Page-Cache', 'miss');
+    $guest->assertInertia(fn ($page) => $page->where('auth.user', null));
+    expect($guest->getContent())->not->toContain('Owner Orson');
+});
+
+it('bypasses the cache for a request carrying the session Store\'s real cookie name, the base name or the brand name', function (): void {
+    pageCacheBuildStoreBeforeBrand();
+    $brand = $this->withBrand();
+    ContentEntry::factory()->published()->create();
+
+    // Warm the cache, so a read would show as a hit.
+    $this->get('/news')->assertHeader('X-Page-Cache', 'miss');
+
+    foreach (['konventix-session', Str::slug((string) config('app.name')).'-session', pageCacheSessionCookie($brand)] as $name) {
+        pageCacheNextRequest();
+        $this->unencryptedCookies = [];
+        $this->withUnencryptedCookie($name, 'x')->get('/news')->assertOk()->assertHeaderMissing('X-Page-Cache');
+    }
+
+    // And none of them wrote: the guest after them still hits the warm page.
+    pageCacheNextRequest();
+    $this->unencryptedCookies = [];
+    $this->get('/news')->assertHeader('X-Page-Cache', 'hit');
+});
+
+it('refuses to store a page that carries a user even when the request was let in', function (): void {
+    $this->withBrand();
+    $middleware = app(ServeGuestPageCache::class);
+    $request = Request::create('/news');
+    $request->headers->set('X-Request-ID', 'refused-0001');
+    Vite::useCspNonce('refused-nonce');
+    $page = fn (string $user): string => '<div data-page=\'{"props":{"auth":{"user":'.$user.'}}}\'></div>';
+    $logged = [];
+    Log::shouldReceive('warning')->andReturnUsing(function (string $message, array $context = []) use (&$logged): void {
+        $logged[] = [$message, $context];
+    });
+
+    $answer = fn (string $body) => $middleware->handle($request, fn () => response($body), '120');
+
+    $answer($page('{"id":"01abc","name":"Owner Orson"}'));
+    $guest = $answer($page('null'));
+
+    expect($logged)->toHaveCount(1)
+        ->and($logged[0][0])->toBe('page_cache.refused_authenticated')
+        ->and(json_encode($logged[0][1]))->not->toContain('Orson')
+        ->and($guest->headers->get('X-Page-Cache'))->toBe('miss');
+
+    // The refused page was never stored: the next guest answer is the first.
+    pageCacheNextRequest();
+    expect($middleware->handle($request, fn () => response($page('null')), '120')->headers->get('X-Page-Cache'))->toBe('hit');
 });
