@@ -7,7 +7,9 @@ namespace Konventix\Platform\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Vite;
+use Illuminate\Support\Str;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\GuestPageCache;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
@@ -40,8 +42,11 @@ use Symfony\Component\HttpFoundation\ResponseHeaderBag;
  * nobody, shares no Inertia props and runs no controller; a miss sees every
  * cookie the stack below adds, so it can take them all off again.
  *
- * It never reads or writes for a request that carries this brand's session
- * cookie or a `remember_*` cookie: a signed-in member, or a guest with a
+ * It never reads or writes for a request that carries a session cookie by
+ * any name it can have (#764: under Octane the session Store is built at
+ * worker boot with the default name, so the browser never carries the
+ * brand-scoped one, {@see sessionCookieNames()}) or a `remember_*` cookie: a
+ * signed-in member, or a guest with a
  * session (a cart, a flash message, a half-filled form), always gets their
  * own page. A stored page has no cookies, and a guest served one gets none
  * either — the client's session primer (`resources/js/lib/sessionPrimer.ts`)
@@ -151,7 +156,7 @@ final class ServeGuestPageCache
 
         // HEAD may read a stored GET, never fill one: the router has already
         // emptied a HEAD response's body by the time it gets back here.
-        if ($request->isMethod('GET') && $this->isStorable($request, $response) && $nonce !== '' && $correlationId !== '') {
+        if ($request->isMethod('GET') && $this->isStorable($request, $response) && ! $this->refusesAsAuthenticated($request, $response) && $nonce !== '' && $correlationId !== '') {
             foreach ($response->headers->getCookies() as $cookie) {
                 $response->headers->removeCookie($cookie->getName(), $cookie->getPath(), $cookie->getDomain());
             }
@@ -191,10 +196,11 @@ final class ServeGuestPageCache
             return null;
         }
 
-        // ResolveBrand has already set this request's cookie name
-        // (`<app>_<brand slug>_session`).
-        if ($request->cookies->has((string) config('session.cookie'))) {
-            return null;
+        // Every name the session cookie can carry (#764).
+        foreach ($this->sessionCookieNames() as $name) {
+            if ($request->cookies->has($name)) {
+                return null;
+            }
         }
 
         foreach (array_keys($request->cookies->all()) as $name) {
@@ -211,6 +217,47 @@ final class ServeGuestPageCache
         }
 
         return $this->pages->key($request, (string) $brand->getKey(), $allowedQuery, $scope);
+    }
+
+    /**
+     * The names a session cookie can arrive under: the one the Store was
+     * built with (under Octane the default name, fixed at worker boot, and the
+     * only one a browser ever holds), the configured name (the brand-scoped
+     * one once ResolveBrand ran) and the app's default name.
+     *
+     * @return list<string>
+     */
+    private function sessionCookieNames(): array
+    {
+        return array_values(array_unique(array_filter([
+            app('session')->driver()->getName(),
+            (string) config('session.cookie'),
+            Str::slug((string) config('app.name', 'konventix')).'-session',
+        ], fn (string $name): bool => $name !== '')));
+    }
+
+    /**
+     * Defence in depth on write (#764): a page rendered for somebody signed
+     * in is never stored, whatever let the request in. Checked after `$next`,
+     * when StartSession and the guard have run, and on the page itself: the
+     * shared `auth.user` prop of an Inertia page (a full load embeds it in the
+     * HTML, a visit answers it as JSON; both write `"auth":{"user":` in front
+     * of the value, the HTML with its quotes escaped).
+     */
+    private function refusesAsAuthenticated(Request $request, Response $response): bool
+    {
+        $authenticated = Auth::guard()->hasUser()
+            || preg_match('/(?:"|&quot;)auth(?:"|&quot;):\{(?:"|&quot;)user(?:"|&quot;):(?!null)/', (string) $response->getContent()) === 1;
+
+        if ($authenticated) {
+            // No user data: the path and the brand are enough to find the page.
+            Log::warning('page_cache.refused_authenticated', [
+                'path' => $request->path(),
+                'brand_id' => $this->brands->current()?->getKey(),
+            ]);
+        }
+
+        return $authenticated;
     }
 
     /**
