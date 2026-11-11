@@ -60,6 +60,7 @@
         "@noble/curves": "^2.3.0",
         "@tanstack/vue-table": "^8.21.3",
         "@vueuse/core": "^12.8.2",
+        "altcha": "3.5.0",
         "barcode-detector": "^3.2.2",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",

@@ -1028,6 +1028,19 @@ Source: GitLab #759, ADR-0105. Amends ADR-0098; D-BDG-14 changes D-BDG-10, D-BDG
 | D-BDG-30 | When | **Before SX31, together,** in 0.43.x. | #759 |
 | D-BDG-31 | Without settings, for now (operator, 2026-11-09) | **As today** (a label for every holder, the ticket page section as before), behind the switch `admission.badges.without_rules` (env `ADMISSION_BADGES_WITHOUT_RULES`: `today`, the default, or `off`, which is D-BDG-17). The operator flips it right after the production deployment. The A6 is off without rules in both modes. | #759 |
 
+## Round 34 — 0.44.0: bot protection (2026-11-11, operator)
+
+Source: GitLab #767, #768, #769, #770, #771. Since 2026-11-09 bots sign up every hour or two (mostly from Tor exit nodes, 33 of 34 accounts never confirmed) and a distributed run guesses passwords at the login; the per-IP limits see neither.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-BOT-01 | Tor and registration | Registration from a Tor exit node is refused with a friendly message; sign-in over Tor stays possible. The exit list is loaded hourly from the Tor Project; a failed load keeps the last list. Switch, on by default. | #768 |
+| D-BOT-02 | Honeypot and fill time | The sign-up form carries a hidden field and a signed time stamp; a filled field or a submission faster than a few seconds is refused, no account, no mail. Switch, on by default. | #767 |
+| D-BOT-03 | Login limit per account | Besides 5 a minute per address and IP, failed sign-ins are counted per address across all IPs (about 20 an hour, metrics and an alert); beyond that a wrong password is refused at once, the right one always signs in, so nobody can lock an account out. Guessing stays expensive through ALTCHA from the fourth failure (D-BOT-04). | #769 |
+| D-BOT-04 | ALTCHA | A self-hosted proof-of-work challenge (ALTCHA, no external service, no cookies), always on sign-up, on sign-in only after 3 failed attempts for the address or the IP; the key is derived from APP_KEY. | #770 |
+| D-BOT-05 | Unconfirmed accounts | Accounts not confirmed 7 days after sign-up that hold nothing are deleted through the subject-deletion path; off by default, dry run first, the operator switches it on. | #771 |
+| D-BOT-06 | Anubis | No proof-of-work proxy in front of /login and /register for now (in-app Inertia navigation would break on its challenge page); revisit after SX31. | #770 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

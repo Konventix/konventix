@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Form, Head, router, usePage } from '@inertiajs/vue3';
 import { computed, onMounted, ref } from 'vue';
+import AltchaChallenge from '@/components/auth/AltchaChallenge.vue';
 import ConsoleSsoEmergencyAccess from '@/components/auth/ConsoleSsoEmergencyAccess.vue';
 import ConsoleSsoSignIn from '@/components/auth/ConsoleSsoSignIn.vue';
 import InputError from '@/components/InputError.vue';
@@ -33,6 +34,7 @@ const props = defineProps<{
     canResetPassword: boolean;
     canRegister: boolean;
     canRequestData?: boolean;
+    altchaRequired?: boolean; // #770, read by AltchaChallenge
     /** #533: the providers this brand offers for log-in, already filtered. */
     socialProviders: Konventix.Identity.Data.ProviderOfferData[];
     /** #534: the console's single sign-on; absent off the console host. */
@@ -200,6 +202,8 @@ async function signInWithPasskey(): Promise<void> {
                         <span>{{ $t('Remember me') }}</span>
                     </Label>
                 </div>
+
+                <AltchaChallenge purpose="login" />
 
                 <Button
                     type="submit"

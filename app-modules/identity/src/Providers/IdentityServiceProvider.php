@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Konventix\Identity\Providers;
 
 use Closure;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RedisStore;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
@@ -24,11 +26,16 @@ use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Accounts\EloquentOpenAccountLookup;
+use Konventix\Identity\Accounts\UnconfirmedAccounts;
 use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
+use Konventix\Identity\BotGuard\SignupFormStamp;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
+use Konventix\Identity\Captcha\SignInFailures;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\DisableConsoleSsoCommand;
+use Konventix\Identity\Console\PurgeUnconfirmedAccountsCommand;
+use Konventix\Identity\Console\RefreshTorExitListCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
 use Konventix\Identity\ConsoleSso\ConsoleOidcLoginOffer;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
@@ -49,7 +56,10 @@ use Konventix\Identity\Http\Middleware\EnforceConsoleSsoOnly;
 use Konventix\Identity\Http\Middleware\EnsureCredentialsAreStrings;
 use Konventix\Identity\Http\Middleware\EnsureRecoveryCodesGrant;
 use Konventix\Identity\Http\Middleware\EnsureSignupsOpen;
+use Konventix\Identity\Http\Middleware\GuardSignupForm;
+use Konventix\Identity\Http\Middleware\LimitFailedLoginsPerAccount;
 use Konventix\Identity\Http\Middleware\RefuseResetForUnvouchedOidcAccount;
+use Konventix\Identity\Http\Middleware\RequireAltchaChallenge;
 use Konventix\Identity\Http\Responses\ConsentAwareLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwarePasskeyLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
@@ -57,12 +67,15 @@ use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
 use Konventix\Identity\Imports\IdentityImportSummary;
 use Konventix\Identity\Listeners\ApplyProfileFieldsReset;
 use Konventix\Identity\Listeners\ClearUndeliverableOnSuppressionLifted;
+use Konventix\Identity\Listeners\CountFailedLogin;
+use Konventix\Identity\Listeners\CountSignInFailures;
 use Konventix\Identity\Listeners\MarkUndeliverableOnSuppression;
 use Konventix\Identity\Listeners\MintRecoveryCodesGrant;
 use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
 use Konventix\Identity\Listeners\RecordBrandMembership;
 use Konventix\Identity\Listeners\SendWelcomeOnVerified;
 use Konventix\Identity\Locales\UsersTableLocaleLookup;
+use Konventix\Identity\Metrics\IdentityGauges;
 use Konventix\Identity\Metrics\IdentityMetrics;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\Passkey;
@@ -136,6 +149,7 @@ use Laravel\Socialite\Contracts\Factory as SocialiteFactory;
 use SocialiteProviders\Discord\DiscordExtendSocialite;
 use SocialiteProviders\Manager\SocialiteWasCalled;
 use SocialiteProviders\Steam\SteamExtendSocialite;
+use Spatie\Prometheus\Facades\Prometheus;
 
 /**
  * Kernel module. Owns authentication, the slim User, 2FA and sessions.
@@ -174,11 +188,23 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // completion routes (routes/web/identity.php); Fortify's register
         // routes get the class wrapped on above.
         Route::aliasMiddleware('signups-open', EnsureSignupsOpen::class);
+        // #767, #768: the invisible guard, `signup-guard:social` on the module's
+        // own completion route; `register.store` gets it wrapped on below.
+        Route::aliasMiddleware('signup-guard', GuardSignupForm::class);
 
-        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class, DisableConsoleSsoCommand::class]);
+        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class, DisableConsoleSsoCommand::class, PurgeUnconfirmedAccountsCommand::class, RefreshTorExitListCommand::class]);
 
-        // #534: the console sign-in counter (ADR-0059).
+        // #771: the daily cleanup of never-confirmed accounts. Registered
+        // always, runs only while the switch is on (off by default).
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(PurgeUnconfirmedAccountsCommand::class)
+                ->dailyAt('04:10')
+                ->when(fn (): bool => UnconfirmedAccounts::enabled());
+        });
+
+        // #534: the console sign-in counter (ADR-0059); #767-#769: the bot guard's.
         $this->app->make(MetricCatalog::class)->register(...IdentityMetrics::definitions());
+        Prometheus::registerCollectorClasses([IdentityGauges::class]);
     }
 
     /**
@@ -205,7 +231,14 @@ class IdentityServiceProvider extends ModuleServiceProvider
     protected function registerListeners(): void
     {
         Event::listen(Login::class, RecordBrandMembership::class);
+
+        // #770: the failed sign-in count behind the login form's ALTCHA challenge.
+        Event::listen(Failed::class, CountSignInFailures::class);
+        Event::listen(Login::class, CountSignInFailures::class);
         Event::listen(Registered::class, RecordBrandMembership::class);
+
+        // #769: a failed password sign-in counts against the address's hourly budget.
+        Event::listen(Failed::class, CountFailedLogin::class);
 
         // ADR-0048 point 5: the welcome that follows the first verification.
         Event::listen(Verified::class, SendWelcomeOnVerified::class);
@@ -228,6 +261,18 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // that suppression clears a hard-bounce mark. Events only (ADR-0004).
         Event::listen(RecipientSuppressionAdded::class, MarkUndeliverableOnSuppression::class);
         Event::listen(RecipientSuppressionLifted::class, ClearUndeliverableOnSuppressionLifted::class);
+    }
+
+    /**
+     * #768: the Tor exit list, hourly. Fetching is bounded by its own timeouts;
+     * `withoutOverlapping(10)` is only a net for a killed run, and a failed
+     * fetch keeps the last list (`TorExitList`).
+     */
+    protected function registerSchedule(): void
+    {
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(RefreshTorExitListCommand::class)->hourlyAt(7)->withoutOverlapping(10);
+        });
     }
 
     /**
@@ -607,6 +652,12 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // with an error is worse than no link.
             'canRegister' => Features::enabled(Features::registration()) && app(OperatorSettings::class)->signupsOpen(),
             'status' => $request->session()->get('status'),
+            // #770: the widget appears once three sign-ins failed for this IP,
+            // or for the address the last attempt carried (flashed back by the
+            // refusal — the page cannot know an address nobody typed yet).
+            // The server enforces the same rule on the submission either way.
+            'altchaRequired' => (bool) config('altcha.login')
+                && app(SignInFailures::class)->due($request->old(Fortify::username()), $request->ip()),
             // #534: the console's single sign-on — on the operator host while
             // it is switched on, null everywhere else.
             'consoleSso' => app(ConsoleOidcLoginOffer::class)->forLoginPage(),
@@ -624,8 +675,12 @@ class IdentityServiceProvider extends ModuleServiceProvider
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/Register', [
+            // #770: sign-up always carries the ALTCHA widget while it is on.
+            'altchaRequired' => (bool) config('altcha.signup'),
             // #350: one checkbox per policy version the brand requires.
             'legalTexts' => app(SignupLegalTexts::class)->required(),
+            // #767: the hidden field and the signed time stamp, null while switched off.
+            'botGuard' => app(SignupFormStamp::class)->props('register'),
             ...app(OperatorPresence::class)->props(),
         ]));
 
@@ -844,9 +899,11 @@ class IdentityServiceProvider extends ModuleServiceProvider
     {
         $credentials = EnsureCredentialsAreStrings::class;
         $signupsOpen = EnsureSignupsOpen::class;
+        $signupGuard = GuardSignupForm::class;
         $relyingParty = BindPasskeyRelyingParty::class;
         $ssoOnly = EnforceConsoleSsoOnly::class;
         $unvouched = RefuseResetForUnvouchedOidcAccount::class;
+        $altcha = RequireAltchaChallenge::class;
 
         $additions = [
             // The signup gate on both halves of the form (hotfix
@@ -854,7 +911,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // form it would refuse, and the submission, so the page being
             // hidden is not the only thing in the way.
             'register' => [$signupsOpen],
-            'register.store' => [$signupsOpen, 'throttle:registration', $credentials],
+            // #770: the proof of work, and #767, #768: the invisible guard, both after
+            // the throttle so a stream of refused posts is still counted against the IP's budget.
+            'register.store' => [$signupsOpen, 'throttle:registration', $credentials, $altcha.':signup', $signupGuard.':register'],
             'password.email' => ['throttle:password-reset', $credentials, $ssoOnly.':reset-link', $unvouched.':link'],
             'password.update' => ['throttle:password-reset', $credentials, $ssoOnly.':reset', $unvouched.':submit'],
             // Review finding 5: Fortify offers no limiter hook for this one
@@ -862,7 +921,11 @@ class IdentityServiceProvider extends ModuleServiceProvider
             'password.confirm.store' => ['throttle:password-confirmation'],
             // Already throttled through `fortify.limiters.login`; it joins the
             // list for the credential guard alone (review finding 6).
-            'login.store' => [$credentials, $ssoOnly.':password'],
+            // #770: after three failed sign-ins for this address or IP the challenge is
+            // asked for (`RequireAltchaChallenge`); #769: then the ceiling per submitted
+            // address across all IPs. A refused challenge never reaches authentication,
+            // so it does not count as a failed login.
+            'login.store' => [$credentials, $ssoOnly.':password', $altcha.':login', LimitFailedLoginsPerAccount::class],
             // D-IDP-18: the reveal needs a grant minted moments earlier by
             // `MintRecoveryCodesGrant`, and spends it. Only the GET — the
             // POST that regenerates is how a person who lost the codes gets

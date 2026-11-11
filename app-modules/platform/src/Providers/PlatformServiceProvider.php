@@ -344,6 +344,12 @@ class PlatformServiceProvider extends ModuleServiceProvider
         RateLimiter::for('platform-session-start', fn (Request $request): Limit => Limit::perMinute(60)
             ->by('platform-session-start:'.($request->ip() ?? 'unknown')));
 
+        // The ALTCHA challenge endpoint (#770): no session, so per address of
+        // origin. A solve takes seconds and a form asks for one challenge, so a
+        // generous number still stops a script from farming signed nonces.
+        RateLimiter::for('altcha-challenge', fn (Request $request): Limit => Limit::perMinute((int) config('altcha.challenges_per_minute'))
+            ->by('altcha-challenge:'.($request->ip() ?? 'unknown')));
+
         // The Plausible event relay (#90): per address, and sized for a LAN
         // party behind one NAT, where every page view and every goal is an
         // event from the same address.

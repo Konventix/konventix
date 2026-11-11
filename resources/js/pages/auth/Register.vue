@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import AltchaChallenge from '@/components/auth/AltchaChallenge.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
@@ -11,6 +12,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { login } from '@/routes';
 import register from '@/routes/register';
+import BotGuardFields from '../../../../app-modules/identity/resources/js/components/BotGuardFields.vue';
 
 /**
  * `legalTexts` is every policy version the brand requires agreement to (#350).
@@ -34,6 +36,9 @@ import register from '@/routes/register';
  */
 const props = defineProps<{
     legalTexts: Konventix.Platform.Data.SignupLegalTextData[];
+    /** #770: read by `AltchaChallenge`, which shows itself while it is true. */
+    altchaRequired?: boolean;
+    botGuard: Konventix.Identity.Data.BotGuardData | null;
 }>();
 
 defineOptions({
@@ -198,6 +203,12 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     </div>
                 </div>
             </fieldset>
+
+            <AltchaChallenge purpose="signup" />
+            <BotGuardFields
+                :guard="props.botGuard"
+                :error="errors.signup_guard"
+            />
 
             <Button
                 type="submit"

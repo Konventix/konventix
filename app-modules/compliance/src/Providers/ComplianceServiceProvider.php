@@ -40,6 +40,7 @@ use Konventix\Compliance\Listeners\FlagOutstandingContractConsent;
 use Konventix\Compliance\Listeners\Metrics\RecordConsentMetrics;
 use Konventix\Compliance\Listeners\MoveComplianceDataOnAccountsMerged;
 use Konventix\Compliance\Listeners\NotifySubjectOfRequestOutcome;
+use Konventix\Compliance\Listeners\OpenDeletionForExpiredAccount;
 use Konventix\Compliance\Listeners\PruneAuditTrail;
 use Konventix\Compliance\Listeners\RecordAuditableEvents;
 use Konventix\Compliance\Listeners\RecordAuthorizationDenied;
@@ -68,6 +69,7 @@ use Konventix\Compliance\Support\OutstandingConsents;
 use Konventix\Compliance\Support\PolicyMarkdown;
 use Konventix\Event\Events\EventConcluded;
 use Konventix\Identity\Events\AccountsMerged;
+use Konventix\Identity\Events\UnconfirmedAccountExpired;
 use Konventix\Messaging\Templates\MessageTemplate;
 use Konventix\Messaging\Templates\TemplateRegistry;
 use Konventix\Platform\Brands\BrandContext;
@@ -264,6 +266,9 @@ class ComplianceServiceProvider extends ModuleServiceProvider
         // #285: consent records move with the person on an account merge,
         // inside the merge transaction. Ungated.
         Event::listen(AccountsMerged::class, MoveComplianceDataOnAccountsMerged::class);
+
+        // #771: the cleanup of never-confirmed accounts opens its deletions here.
+        Event::listen(UnconfirmedAccountExpired::class, OpenDeletionForExpiredAccount::class);
     }
 
     /**

@@ -36,6 +36,9 @@
         <!-- Production leaves the console to the browser. Here DryRunTest renders every console screen through SSR, so a screen that breaks on the server fails the build. -->
         <env name="INERTIA_SSR_CONSOLE" value="true"/>
         <env name="APP_ENV" value="testing"/>
+        <!-- #770: the proof-of-work checks are on in every deployment; tests that are about them switch them on. -->
+        <env name="ALTCHA_SIGNUP_ENABLED" value="false"/>
+        <env name="ALTCHA_LOGIN_ENABLED" value="false"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
@@ -45,6 +48,7 @@
              counter or marker on the one server. A test that needs the real
              store points cache.persistent_store at `persistent` itself. -->
         <env name="CACHE_PERSISTENT_STORE" value="array"/>
+        <env name="BOT_GUARD_SIGNUP_FORM" value="false"/>
         <env name="DB_DATABASE" value="testing"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>

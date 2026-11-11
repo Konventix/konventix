@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Identity\Actions\CompleteSocialSignup;
 use Konventix\Identity\Actions\LinkSocialIdentity;
+use Konventix\Identity\BotGuard\SignupFormStamp;
 use Konventix\Identity\Concerns\RedirectsMandatoryEmailChange;
 use Konventix\Identity\Concerns\RedirectsOutstandingContractConsent;
 use Konventix\Identity\Data\CompleteSocialSignupData;
@@ -169,6 +170,7 @@ final class SocialAuthController
         SocialProviderSettings $settings,
         OperatorPresence $operatorPresence,
         SignupLegalTexts $legalTexts,
+        SignupFormStamp $stamps,
     ): Response|RedirectResponse {
         $driver = $this->provider($provider, $registry);
         $pending = $this->pendingIdentity($request, $driver->key());
@@ -198,6 +200,8 @@ final class SocialAuthController
             // #350: one checkbox per policy version the brand requires, the
             // same list the email form shows.
             'legalTexts' => $legalTexts->required(),
+            // #767: the hidden field and the signed time stamp, null while switched off.
+            'botGuard' => $stamps->props('social'),
             // This page creates an account, so it says whose (#184) — the
             // same prop every Fortify auth view carries.
             ...$operatorPresence->props(),

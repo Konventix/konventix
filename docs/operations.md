@@ -603,6 +603,58 @@ link. Existing accounts log in as before. `SIGNUPS_ENABLED=false` in the environ
 switch says — the console then shows why beside the switch — which is what a
 test system on a public host wants.
 
+## Bot protection on sign-up and sign-in (0.44.0)
+
+Since 2026-11-09 bots created accounts every hour or two (mostly from Tor exit
+nodes, 33 of 34 never confirmed) and a distributed run guessed passwords at
+the login, at most ten attempts from each of about four hundred IPs. Three
+protections answer that (#767, #768, #769; D-BOT-01 to D-BOT-03). Each is
+**on by default** and has its own environment variable, so one can be
+switched off without the others. None needs a chart value; set the variable
+on the app, scheduler and worker roles alike.
+
+| Variable | Default | Turning it off |
+| --- | --- | --- |
+| `BOT_GUARD_SIGNUP_FORM` | `true` | The sign-up form and the social completion step stop carrying the hidden field and the signed time stamp, and the server stops asking for them. |
+| `BOT_GUARD_SIGNUP_MIN_FILL_SECONDS` | `3` | Not a switch: the shortest time between the form being delivered and being sent. `0` keeps the honeypot and the signed stamp but allows an instant submit. |
+| `BOT_GUARD_TOR_BLOCK` | `true` | Registration from a Tor exit node is allowed again, and the hourly fetch of the exit list stops. Sign-in over Tor is never blocked. |
+| `BOT_GUARD_TOR_LIST_URL` | the Tor Project's bulk exit list | The source of the list. |
+| `BOT_GUARD_TOR_LIST_MAX_AGE_HOURS` | `24` | A list older than this blocks nothing. |
+| `BOT_GUARD_LOGIN_ACCOUNT_LIMIT` | `true` | Failed sign-ins are no longer counted per address and wrong passwords are no longer refused beyond the ceiling; the five a minute per address and IP stay. |
+| `BOT_GUARD_LOGIN_ACCOUNT_LIMIT_ATTEMPTS` / `_MINUTES` | `20` / `60` | Not switches: failed attempts per submitted address, across all IPs, per window. |
+
+**What a refusal looks like.** A refused sign-up creates no account and sends
+no mail; the form shows one neutral message ("We could not complete your
+sign-up. Please reload the page and try again."), or for Tor a friendly one
+that points to support. A person who is refused by mistake (a form sent in
+under three seconds by a password manager, a tab left open for more than a day)
+reloads the page and tries again. The reason is only ever in the counter
+`identity_signups_refused_total{reason}` (`tor`, `honeypot`, `too_fast`,
+`stamp_invalid`) and in a log record `identity.signup_refused` that carries the
+reason and nothing else: no address, no name, no IP.
+
+**The Tor list.** The scheduler runs `identity:refresh-tor-exit-list` hourly
+(minute 7) and keeps the list in the persistent cache with its fetch time. A
+failed fetch (the Tor Project down, no route out of the cluster, a truncated
+answer under 20 addresses) keeps the last list and logs
+`identity.tor_exit_list.fetch_failed`; registration never waits for it.
+`identity_tor_exit_list_age_seconds` on the platform dashboard (row **Sign-up
+and sign-in abuse**) is the number to watch: past 24 hours the list blocks
+nothing, which is the safe failure. Fetch it by hand with
+`php artisan identity:refresh-tor-exit-list`. The client address is the one
+`TRUSTED_PROXIES` resolves; if the ingress does not preserve it, every sign-up
+looks like it comes from the proxy and the Tor check never matches.
+
+**The account limit.** Failed sign-ins are counted per submitted address,
+from any number of IPs, over an hour. Beyond 20 a wrong password is refused at
+once with "Too many failed sign-in attempts for this account" (and keeps
+counting); **the right password always signs in and clears the counter**, so
+nobody can lock an account out by guessing at it (operator decision
+2026-11-11). The counter is keyed on a hash of the address and the window runs
+out by itself. Guessing stays expensive through ALTCHA from the fourth failure
+(D-BOT-04). `identity_login_account_limited_total` counts the wrong attempts
+refused beyond the ceiling.
+
 ## Sign-in providers (Steam, Discord)
 
 Whether people may sign up, log in and link an account with Steam and Discord
@@ -3991,6 +4043,23 @@ The panel beside it is "Grants against prompts per hour". The refusal rate
 is derived from those two series and is not a counter: the interstitial's
 "Not now" increments nothing, on purpose, so a high gap is this alert's
 evidence and not a separate number to chase.
+
+### KonventixLoginFailureBurst
+
+More than a hundred failed password sign-ins in ten minutes, held for ten
+minutes (`identity_login_failures_total`, #769). People mistype, but not this
+often at once: it is a guessing run, usually spread over many IPs so that the
+per-IP limits see nothing. Look at the **Sign-up and sign-in abuse** row of the
+platform dashboard: "Failed sign-ins per hour by network" tells whether the run
+comes through Tor (`tor`) or not, and "Held back by the account limit" whether
+single addresses are being hammered. The account limit (20 failed attempts per
+address and hour, all IPs, then wrong passwords are refused at once) makes
+a run pointless; this alert is the notice that it is happening. Nothing needs to be done unless an
+account is reported as taken over: then lock it in the console and check its
+sessions. On a sale day with thousands of sign-ins at once a short burst of
+honest typos can raise it; if it fires with no matching run in the access log
+(`http.request` records on `login.store`), note it and raise the threshold in
+`contrib/observability/alerts/konventix.rules.yaml`.
 
 ### KonventixEntryConditionRefusalsAtDoor
 

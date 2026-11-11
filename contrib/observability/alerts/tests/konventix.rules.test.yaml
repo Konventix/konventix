@@ -505,6 +505,37 @@ tests:
               summary: "Everybody at sxlan is being asked to agree and nobody is agreeing"
               runbook: "docs/operations.md#konventixconsentgateblocking"
 
+  # #769 (D-BOT-03): a steady spray of failed sign-ins, 15 a minute from many
+  # IPs, fires after the ten-minute hold; the first minutes and a trickle of
+  # typos (one a minute) stay quiet.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_identity_login_failures_total{job="konventix", namespace="konventix", network="other"}'
+        values: '0+15x40'
+    alert_rule_test:
+      - eval_time: 12m
+        groupname: konventix.app
+        alertname: KonventixLoginFailureBurst
+        exp_alerts: []
+      - eval_time: 30m
+        groupname: konventix.app
+        alertname: KonventixLoginFailureBurst
+        exp_alerts:
+          - exp_labels: {severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "More than 100 failed sign-ins in 10 minutes, for 10 minutes"
+              runbook: "docs/operations.md#konventixloginfailureburst"
+
+  - interval: 1m
+    input_series:
+      - series: 'konventix_identity_login_failures_total{job="konventix", namespace="konventix", network="other"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 30m
+        groupname: konventix.app
+        alertname: KonventixLoginFailureBurst
+        exp_alerts: []
+
   # ADR-0066 spec §10: more than three door refusals in ten minutes —
   # either a reduced-fare type is being abused or the door is misreading
   # the hint. A console refusal is deliberately not counted here.
