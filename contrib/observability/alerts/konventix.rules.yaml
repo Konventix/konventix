@@ -218,6 +218,20 @@ groups:
           summary: "Everybody at {{ $labels.brand }} is being asked to agree and nobody is agreeing"
           runbook: "docs/operations.md#konventixconsentgateblocking"
 
+      # #769 (D-BOT-03): the distributed credential-stuffing run of 2026-11 was
+      # about a thousand attempts from four hundred IPs, never more than ten
+      # from one, which no per-IP limit sees. A hundred failed sign-ins in ten
+      # minutes, held for ten, is far above people mistyping and far below what
+      # a sale-day login rush of typos adds up to only briefly.
+      - alert: KonventixLoginFailureBurst
+        expr: |
+          sum(increase(konventix_identity_login_failures_total{job="__RELEASE__", namespace="__NAMESPACE__"}[10m])) > 100
+        for: 10m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "More than 100 failed sign-ins in 10 minutes, for 10 minutes"
+          runbook: "docs/operations.md#konventixloginfailureburst"
+
       - alert: KonventixEntryConditionRefusalsAtDoor
         expr: |
           sum by (brand) (increase(konventix_entry_condition_decisions_total{job="__RELEASE__", namespace="__NAMESPACE__", state="refused", source="door"}[10m])) > 3

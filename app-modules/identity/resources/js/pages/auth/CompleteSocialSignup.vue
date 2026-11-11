@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { focusFirstInvalid, useFormField } from '@/composables/useFormField';
 import { login } from '@/routes';
 import { store } from '@/routes/social/complete';
+import BotGuardFields from '../../components/BotGuardFields.vue';
 
 /**
  * What the provider could not tell us. Steam asserts no email address at all
@@ -34,6 +35,7 @@ const props = defineProps<{
     suggestedName: string | null;
     suggestedEmail: string | null;
     legalTexts: Konventix.Platform.Data.SignupLegalTextData[];
+    botGuard: Konventix.Identity.Data.BotGuardData | null;
 }>();
 
 // Layout props, the way every other auth page declares itself — the shell is
@@ -187,6 +189,11 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                         </div>
                     </div>
                 </fieldset>
+
+                <BotGuardFields
+                    :guard="props.botGuard"
+                    :error="errors.signup_guard"
+                />
 
                 <Button type="submit" class="w-full" :disabled="processing">
                     {{ $t('Create account') }}

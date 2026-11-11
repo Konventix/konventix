@@ -3442,11 +3442,425 @@
     {
       "id": 67,
       "type": "row",
-      "title": "MCP server",
+      "title": "Sign-up and sign-in abuse",
       "collapsed": false,
       "gridPos": {
         "x": 0,
         "y": 152,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Sign-ups refused (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 0,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_identity_signups_refused_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Sign-ups the bot guard turned away (#767, #768): a Tor exit node, a filled hidden field, a form sent faster than a few seconds or with a missing or replayed time stamp. No account was created and nothing was sent.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 68
+    },
+    {
+      "type": "stat",
+      "title": "Failed sign-ins (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 4,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_identity_login_failures_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Wrong passwords on the sign-in form. KonventixLoginFailureBurst fires at more than 100 in ten minutes for ten minutes (D-BOT-03).",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 100
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 69
+    },
+    {
+      "type": "stat",
+      "title": "Held back by the account limit (range)",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 8,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum(increase(konventix_identity_login_account_limited_total{job=\"$release\", namespace=\"$namespace\"}[$__range]))",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Sign-in attempts refused because the address used up its failed attempts across all IPs (about 20 an hour), the right password included. Someone is guessing at an address, or a person is locked out for the rest of the hour.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 70
+    },
+    {
+      "type": "stat",
+      "title": "Tor list age",
+      "gridPos": {
+        "w": 4,
+        "h": 4,
+        "x": 12,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "konventix_identity_tor_exit_list_age_seconds{job=\"$release\", namespace=\"$namespace\"}",
+          "legendFormat": "",
+          "range": true
+        }
+      ],
+      "description": "Seconds since the Tor exit list was fetched. It is fetched hourly; past 24 hours the list blocks nothing. No value: never fetched, or Tor blocking is off.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 7200
+              },
+              {
+                "color": "red",
+                "value": 86400
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "orientation": "auto"
+      },
+      "id": 71
+    },
+    {
+      "type": "timeseries",
+      "title": "Sign-ups refused per hour by reason",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 16,
+        "y": 153
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (reason) (increase(konventix_identity_signups_refused_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{reason}}",
+          "range": true
+        }
+      ],
+      "description": "tor, honeypot, too_fast, stamp_invalid.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 72
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed sign-ins per hour by network",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 0,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (network) (increase(konventix_identity_login_failures_total{job=\"$release\", namespace=\"$namespace\"}[1h]))",
+          "legendFormat": "{{network}}",
+          "range": true
+        }
+      ],
+      "description": "tor is an exit node of the Tor list, other is everything else. Never an address or an IP.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 73
+    },
+    {
+      "type": "timeseries",
+      "title": "Tor list fetches per day by outcome",
+      "gridPos": {
+        "w": 8,
+        "h": 8,
+        "x": 8,
+        "y": 161
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "VictoriaMetrics"
+          },
+          "expr": "sum by (outcome) (increase(konventix_identity_tor_exit_list_refreshes_total{job=\"$release\", namespace=\"$namespace\"}[1d]))",
+          "legendFormat": "{{outcome}}",
+          "range": true
+        }
+      ],
+      "description": "ok or failed; a failed fetch keeps the last list.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 74
+    },
+    {
+      "id": 75,
+      "type": "row",
+      "title": "MCP server",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 169,
         "w": 24,
         "h": 1
       },
@@ -3459,7 +3873,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 153
+        "y": 170
       },
       "targets": [
         {
@@ -3505,7 +3919,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 68
+      "id": 76
     },
     {
       "type": "stat",
@@ -3514,7 +3928,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 153
+        "y": 170
       },
       "targets": [
         {
@@ -3564,7 +3978,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 69
+      "id": 77
     },
     {
       "type": "timeseries",
@@ -3573,7 +3987,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 153
+        "y": 170
       },
       "targets": [
         {
@@ -3618,7 +4032,7 @@
           "sort": "desc"
         }
       },
-      "id": 70
+      "id": 78
     },
     {
       "type": "timeseries",
@@ -3627,7 +4041,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 153
+        "y": 170
       },
       "targets": [
         {
@@ -3673,16 +4087,16 @@
           "sort": "desc"
         }
       },
-      "id": 71
+      "id": 79
     },
     {
-      "id": 72,
+      "id": 80,
       "type": "row",
       "title": "Tournaments",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 161,
+        "y": 178,
         "w": 24,
         "h": 1
       },
@@ -3695,7 +4109,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 162
+        "y": 179
       },
       "targets": [
         {
@@ -3745,7 +4159,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 73
+      "id": 81
     },
     {
       "type": "stat",
@@ -3754,7 +4168,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 162
+        "y": 179
       },
       "targets": [
         {
@@ -3800,7 +4214,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 74
+      "id": 82
     },
     {
       "type": "stat",
@@ -3809,7 +4223,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 162
+        "y": 179
       },
       "targets": [
         {
@@ -3855,7 +4269,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 75
+      "id": 83
     },
     {
       "type": "stat",
@@ -3864,7 +4278,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 162
+        "y": 179
       },
       "targets": [
         {
@@ -3910,7 +4324,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 76
+      "id": 84
     },
     {
       "type": "timeseries",
@@ -3919,7 +4333,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 162
+        "y": 179
       },
       "targets": [
         {
@@ -3964,7 +4378,7 @@
           "sort": "desc"
         }
       },
-      "id": 77
+      "id": 85
     },
     {
       "type": "timeseries",
@@ -3973,7 +4387,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 170
+        "y": 187
       },
       "targets": [
         {
@@ -4019,7 +4433,7 @@
           "sort": "desc"
         }
       },
-      "id": 78
+      "id": 86
     },
     {
       "type": "timeseries",
@@ -4028,7 +4442,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 170
+        "y": 187
       },
       "targets": [
         {
@@ -4074,7 +4488,7 @@
           "sort": "desc"
         }
       },
-      "id": 79
+      "id": 87
     },
     {
       "type": "timeseries",
@@ -4083,7 +4497,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 170
+        "y": 187
       },
       "targets": [
         {
@@ -4129,7 +4543,7 @@
           "sort": "desc"
         }
       },
-      "id": 80
+      "id": 88
     },
     {
       "type": "timeseries",
@@ -4138,7 +4552,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 178
+        "y": 195
       },
       "targets": [
         {
@@ -4183,7 +4597,7 @@
           "sort": "desc"
         }
       },
-      "id": 81
+      "id": 89
     },
     {
       "type": "timeseries",
@@ -4192,7 +4606,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 178
+        "y": 195
       },
       "targets": [
         {
@@ -4237,7 +4651,7 @@
           "sort": "desc"
         }
       },
-      "id": 82
+      "id": 90
     },
     {
       "type": "stat",
@@ -4246,7 +4660,7 @@
         "w": 4,
         "h": 4,
         "x": 16,
-        "y": 178
+        "y": 195
       },
       "targets": [
         {
@@ -4296,7 +4710,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 83
+      "id": 91
     },
     {
       "type": "timeseries",
@@ -4305,7 +4719,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 186
+        "y": 203
       },
       "targets": [
         {
@@ -4351,16 +4765,16 @@
           "sort": "desc"
         }
       },
-      "id": 84
+      "id": 92
     },
     {
-      "id": 85,
+      "id": 93,
       "type": "row",
       "title": "GameOps",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 194,
+        "y": 211,
         "w": 24,
         "h": 1
       },
@@ -4373,7 +4787,7 @@
         "w": 4,
         "h": 4,
         "x": 0,
-        "y": 195
+        "y": 212
       },
       "targets": [
         {
@@ -4419,7 +4833,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 86
+      "id": 94
     },
     {
       "type": "stat",
@@ -4428,7 +4842,7 @@
         "w": 4,
         "h": 4,
         "x": 4,
-        "y": 195
+        "y": 212
       },
       "targets": [
         {
@@ -4478,7 +4892,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 87
+      "id": 95
     },
     {
       "type": "stat",
@@ -4487,7 +4901,7 @@
         "w": 4,
         "h": 4,
         "x": 8,
-        "y": 195
+        "y": 212
       },
       "targets": [
         {
@@ -4537,7 +4951,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 88
+      "id": 96
     },
     {
       "type": "stat",
@@ -4546,7 +4960,7 @@
         "w": 4,
         "h": 4,
         "x": 12,
-        "y": 195
+        "y": 212
       },
       "targets": [
         {
@@ -4592,7 +5006,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 89
+      "id": 97
     },
     {
       "type": "timeseries",
@@ -4601,7 +5015,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 195
+        "y": 212
       },
       "targets": [
         {
@@ -4646,7 +5060,7 @@
           "sort": "desc"
         }
       },
-      "id": 90
+      "id": 98
     },
     {
       "type": "timeseries",
@@ -4655,7 +5069,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 203
+        "y": 220
       },
       "targets": [
         {
@@ -4701,7 +5115,7 @@
           "sort": "desc"
         }
       },
-      "id": 91
+      "id": 99
     },
     {
       "type": "timeseries",
@@ -4710,7 +5124,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 203
+        "y": 220
       },
       "targets": [
         {
@@ -4755,7 +5169,7 @@
           "sort": "desc"
         }
       },
-      "id": 92
+      "id": 100
     },
     {
       "type": "timeseries",
@@ -4764,7 +5178,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 203
+        "y": 220
       },
       "targets": [
         {
@@ -4810,7 +5224,7 @@
           "sort": "desc"
         }
       },
-      "id": 93
+      "id": 101
     },
     {
       "type": "timeseries",
@@ -4819,7 +5233,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 211
+        "y": 228
       },
       "targets": [
         {
@@ -4865,7 +5279,7 @@
           "sort": "desc"
         }
       },
-      "id": 94
+      "id": 102
     },
     {
       "type": "timeseries",
@@ -4874,7 +5288,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 211
+        "y": 228
       },
       "targets": [
         {
@@ -4920,7 +5334,7 @@
           "sort": "desc"
         }
       },
-      "id": 95
+      "id": 103
     },
     {
       "type": "timeseries",
@@ -4929,7 +5343,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 211
+        "y": 228
       },
       "targets": [
         {
@@ -4975,7 +5389,7 @@
           "sort": "desc"
         }
       },
-      "id": 96
+      "id": 104
     },
     {
       "type": "timeseries",
@@ -4984,7 +5398,7 @@
         "w": 8,
         "h": 8,
         "x": 0,
-        "y": 219
+        "y": 236
       },
       "targets": [
         {
@@ -5030,7 +5444,7 @@
           "sort": "desc"
         }
       },
-      "id": 97
+      "id": 105
     },
     {
       "type": "timeseries",
@@ -5039,7 +5453,7 @@
         "w": 8,
         "h": 8,
         "x": 8,
-        "y": 219
+        "y": 236
       },
       "targets": [
         {
@@ -5085,7 +5499,7 @@
           "sort": "desc"
         }
       },
-      "id": 98
+      "id": 106
     },
     {
       "type": "timeseries",
@@ -5094,7 +5508,7 @@
         "w": 8,
         "h": 8,
         "x": 16,
-        "y": 219
+        "y": 236
       },
       "targets": [
         {
@@ -5140,16 +5554,16 @@
           "sort": "desc"
         }
       },
-      "id": 99
+      "id": 107
     },
     {
-      "id": 100,
+      "id": 108,
       "type": "row",
       "title": "Runtime",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 227,
+        "y": 244,
         "w": 24,
         "h": 1
       },
@@ -5162,7 +5576,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 228
+        "y": 245
       },
       "targets": [
         {
@@ -5207,7 +5621,7 @@
           "sort": "desc"
         }
       },
-      "id": 101
+      "id": 109
     },
     {
       "type": "timeseries",
@@ -5216,7 +5630,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 228
+        "y": 245
       },
       "targets": [
         {
@@ -5261,7 +5675,7 @@
           "sort": "desc"
         }
       },
-      "id": 102
+      "id": 110
     },
     {
       "type": "timeseries",
@@ -5270,7 +5684,7 @@
         "w": 12,
         "h": 8,
         "x": 0,
-        "y": 236
+        "y": 253
       },
       "targets": [
         {
@@ -5315,7 +5729,7 @@
           "sort": "desc"
         }
       },
-      "id": 103
+      "id": 111
     },
     {
       "type": "timeseries",
@@ -5324,7 +5738,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 236
+        "y": 253
       },
       "targets": [
         {
@@ -5369,16 +5783,16 @@
           "sort": "desc"
         }
       },
-      "id": 104
+      "id": 112
     },
     {
-      "id": 105,
+      "id": 113,
       "type": "row",
       "title": "Database",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 244,
+        "y": 261,
         "w": 24,
         "h": 1
       },
@@ -5391,7 +5805,7 @@
         "w": 6,
         "h": 4,
         "x": 0,
-        "y": 245
+        "y": 262
       },
       "targets": [
         {
@@ -5445,7 +5859,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 106
+      "id": 114
     },
     {
       "type": "stat",
@@ -5454,7 +5868,7 @@
         "w": 6,
         "h": 4,
         "x": 6,
-        "y": 245
+        "y": 262
       },
       "targets": [
         {
@@ -5504,7 +5918,7 @@
         "textMode": "value",
         "orientation": "auto"
       },
-      "id": 107
+      "id": 115
     },
     {
       "type": "timeseries",
@@ -5513,7 +5927,7 @@
         "w": 12,
         "h": 8,
         "x": 12,
-        "y": 245
+        "y": 262
       },
       "targets": [
         {
@@ -5558,7 +5972,7 @@
           "sort": "desc"
         }
       },
-      "id": 108
+      "id": 116
     }
   ]
 }

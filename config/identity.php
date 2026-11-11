@@ -124,4 +124,51 @@ return [
         'max_per_run' => max(1, (int) env('IDENTITY_UNCONFIRMED_CLEANUP_MAX_PER_RUN', 200)),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Bot protection (#767, #768, #769; D-BOT-01 to D-BOT-03)
+    |--------------------------------------------------------------------------
+    |
+    | Three switches, each on by default, each its own env. Turning one off
+    | removes exactly that protection and nothing else.
+    |
+    | `signup_form`: the hidden field and the signed time stamp on `POST
+    | /register` and the social sign-up completion; a filled field, a missing
+    | or replayed stamp, or a submission faster than `min_fill_seconds`
+    | answers a neutral refusal and creates nothing.
+    |
+    | `tor.block`: registration (not sign-in) from a Tor exit node is refused
+    | with a friendly message. The exit list is fetched hourly from the Tor
+    | Project; a failed fetch keeps the last list, and a list that is empty or
+    | older than `tor.max_age_hours` blocks nothing. `tor.min_entries` is the
+    | smallest answer taken for a real list, so a truncated download cannot
+    | replace a good one. Config only, no env.
+    |
+    | `login_account_limit`: failed sign-ins per submitted address across all
+    | IPs, next to the per-minute limit per address and IP; the right password
+    | is held back too while the limit is reached.
+    |
+    */
+
+    'bot_guard' => [
+        'signup_form' => [
+            'enabled' => filter_var(env('BOT_GUARD_SIGNUP_FORM', true), FILTER_VALIDATE_BOOL),
+            'min_fill_seconds' => (int) env('BOT_GUARD_SIGNUP_MIN_FILL_SECONDS', 3),
+            // A form older than this is refused (reload the page); it also
+            // bounds how long a stamp's single-use mark has to be kept.
+            'max_age_seconds' => 86400,
+        ],
+        'tor' => [
+            'block' => filter_var(env('BOT_GUARD_TOR_BLOCK', true), FILTER_VALIDATE_BOOL),
+            'list_url' => env('BOT_GUARD_TOR_LIST_URL', 'https://check.torproject.org/torbulkexitlist'),
+            'max_age_hours' => (int) env('BOT_GUARD_TOR_LIST_MAX_AGE_HOURS', 24),
+            'min_entries' => 20,
+        ],
+        'login_account_limit' => [
+            'enabled' => filter_var(env('BOT_GUARD_LOGIN_ACCOUNT_LIMIT', true), FILTER_VALIDATE_BOOL),
+            'attempts' => (int) env('BOT_GUARD_LOGIN_ACCOUNT_LIMIT_ATTEMPTS', 20),
+            'minutes' => (int) env('BOT_GUARD_LOGIN_ACCOUNT_LIMIT_MINUTES', 60),
+        ],
+    ],
+
 ];

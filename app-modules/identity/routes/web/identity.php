@@ -38,7 +38,7 @@ Route::middleware(['guest', 'signups-open', 'require-consent'])->group(function 
         ->name('social.complete');
 
     Route::post('auth/{provider}/complete', [SocialAuthController::class, 'store'])
-        ->middleware('throttle:10,1')
+        ->middleware(['throttle:10,1', 'signup-guard:social'])
         ->name('social.complete.store');
 });
 

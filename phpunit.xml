@@ -48,6 +48,7 @@
              counter or marker on the one server. A test that needs the real
              store points cache.persistent_store at `persistent` itself. -->
         <env name="CACHE_PERSISTENT_STORE" value="array"/>
+        <env name="BOT_GUARD_SIGNUP_FORM" value="false"/>
         <env name="DB_DATABASE" value="testing"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>

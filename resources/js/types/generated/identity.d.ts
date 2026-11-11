@@ -35,6 +35,11 @@ declare namespace Konventix {
                 timezone: string | null;
                 markVerified: boolean;
             };
+            export type BotGuardData = {
+                readonly stamp: string;
+                readonly honeypot: string;
+                readonly stampField: string;
+            };
             export type BrandSocialProviderCardData = {
                 readonly provider: string;
                 readonly label: string;
