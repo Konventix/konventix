@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Form, Head } from '@inertiajs/vue3';
+import AltchaChallenge from '@/components/auth/AltchaChallenge.vue';
 import InputError from '@/components/InputError.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
@@ -34,6 +35,8 @@ import register from '@/routes/register';
  */
 const props = defineProps<{
     legalTexts: Konventix.Platform.Data.SignupLegalTextData[];
+    /** #770: read by `AltchaChallenge`, which shows itself while it is true. */
+    altchaRequired?: boolean;
 }>();
 
 defineOptions({
@@ -198,6 +201,8 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     </div>
                 </div>
             </fieldset>
+
+            <AltchaChallenge purpose="signup" />
 
             <Button
                 type="submit"
