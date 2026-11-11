@@ -145,8 +145,9 @@ return [
     | replace a good one. Config only, no env.
     |
     | `login_account_limit`: failed sign-ins per submitted address across all
-    | IPs, next to the per-minute limit per address and IP; the right password
-    | is held back too while the limit is reached.
+    | IPs, next to the per-minute limit per address and IP; beyond the ceiling a
+    | wrong password is refused at once, the right one always signs in and
+    | clears the counter (no lockout).
     |
     */
 

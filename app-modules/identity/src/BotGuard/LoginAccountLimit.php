@@ -19,6 +19,9 @@ use Laravel\Fortify\Fortify;
  */
 final class LoginAccountLimit
 {
+    /** Set on the request by `LimitFailedLoginsPerAccount` when the address is beyond its ceiling. */
+    public const string OVER_ATTRIBUTE = 'bot-guard.login-over-ceiling';
+
     public function enabled(): bool
     {
         return (bool) config('identity.bot_guard.login_account_limit.enabled');
@@ -41,5 +44,11 @@ final class LoginAccountLimit
     public function hit(Request $request): void
     {
         RateLimiter::hit($this->key($request), max(1, (int) config('identity.bot_guard.login_account_limit.minutes')) * 60);
+    }
+
+    /** The right password was given: the address starts over. */
+    public function clear(Request $request): void
+    {
+        RateLimiter::clear($this->key($request));
     }
 }

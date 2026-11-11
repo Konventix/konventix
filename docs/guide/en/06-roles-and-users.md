@@ -91,8 +91,8 @@ sent in under three seconds, or with the hidden field filled, is refused
 without creating an account or sending a mail. Sign-up from a Tor exit node
 is refused with a note to contact support; signing in over Tor still works.
 And after 20 failed sign-ins for one address within an hour, from any number
-of devices, that address cannot sign in until the hour has passed (reset the
-password or use a passkey meanwhile). If a person is refused by mistake, they
+of devices, further wrong passwords for that address are refused at once; the
+right password always signs in, so nobody can lock an account out. If a person is refused by mistake, they
 reload the page and try again. The platform dashboard shows the refusals; the
 three protections are switched with environment variables, see
 `docs/operations.md`, section "Bot protection on sign-up and sign-in".

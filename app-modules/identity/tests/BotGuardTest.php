@@ -334,7 +334,7 @@ describe('the login limit per account (#769)', function (): void {
         return test()->withServerVariables(['REMOTE_ADDR' => $ip])->post(route('login'), ['email' => $email, 'password' => $password]);
     }
 
-    it('caps failed attempts on one address across many IPs and holds the right password back', function (): void {
+    it('refuses wrong passwords beyond the ceiling across many IPs, while the right one always signs in and clears the counter', function (): void {
         $user = User::factory()->create();
 
         for ($i = 1; $i <= 20; $i++) {
@@ -342,26 +342,25 @@ describe('the login limit per account (#769)', function (): void {
             $this->assertGuest();
         }
 
-        // The 21st, from a fresh IP and with the right password, is held back.
-        $response = botGuardLogin($user->email, '203.0.113.99', 'password');
-        $response->assertSessionHasErrors('email');
+        // The 21st wrong password, from a fresh IP, is refused with the limit message and still counted.
+        botGuardLogin($user->email, '203.0.113.99')->assertSessionHasErrors('email');
         expect(session('errors')->first('email'))->toContain('Too many failed sign-in attempts')
             ->and(botGuardMetrics())->toContain('identity_login_account_limited_total 1');
         $this->assertGuest();
 
-        // Another address is not affected, the case of the address does not matter.
+        // Another address is not affected.
         $other = User::factory()->create();
-        botGuardLogin($other->email, '203.0.113.99', 'password');
+        botGuardLogin($other->email, '203.0.113.98', 'password');
         $this->assertAuthenticatedAs($other);
         auth()->logout();
 
-        botGuardLogin(strtoupper($user->email), '203.0.113.150', 'password')->assertSessionHasErrors('email');
-        $this->assertGuest();
-
-        // The hour passes.
-        $this->travel(61)->minutes();
-        botGuardLogin($user->email, '203.0.113.99', 'password');
+        // The right password signs in while limited, and clears the counter.
+        botGuardLogin($user->email, '203.0.113.150', 'password');
         $this->assertAuthenticatedAs($user);
+        auth()->logout();
+
+        botGuardLogin($user->email, '203.0.113.151')->assertSessionHasErrors('email');
+        expect(session('errors')->first('email'))->not->toContain('Too many failed sign-in attempts');
     });
 
     it('leaves a normal sign-in alone, a few typos included', function (): void {
@@ -380,6 +379,7 @@ describe('the login limit per account (#769)', function (): void {
         }
 
         botGuardLogin('nobody@example.test', '203.0.113.99')->assertSessionHasErrors('email');
+        expect(session('errors')->first('email'))->toContain('Too many failed sign-in attempts');
         expect(botGuardMetrics())->toContain('identity_login_account_limited_total 1');
     });
 
@@ -402,12 +402,12 @@ describe('the login limit per account (#769)', function (): void {
             botGuardLogin($user->email, '203.0.113.'.$i);
         }
 
-        botGuardLogin($user->email, '203.0.113.99', 'password')->assertSessionHasErrors('email');
-        $this->assertGuest();
+        botGuardLogin($user->email, '203.0.113.99')->assertSessionHasErrors('email');
+        expect(session('errors')->first('email'))->toContain('Too many failed sign-in attempts');
 
         config(['identity.bot_guard.login_account_limit.enabled' => false]);
-        botGuardLogin($user->email, '203.0.113.99', 'password');
-        $this->assertAuthenticatedAs($user);
+        botGuardLogin($user->email, '203.0.113.98')->assertSessionHasErrors('email');
+        expect(session('errors')->first('email'))->not->toContain('Too many failed sign-in attempts');
     });
 
     it('counts failures by coarse network', function (): void {

@@ -620,7 +620,7 @@ on the app, scheduler and worker roles alike.
 | `BOT_GUARD_TOR_BLOCK` | `true` | Registration from a Tor exit node is allowed again, and the hourly fetch of the exit list stops. Sign-in over Tor is never blocked. |
 | `BOT_GUARD_TOR_LIST_URL` | the Tor Project's bulk exit list | The source of the list. |
 | `BOT_GUARD_TOR_LIST_MAX_AGE_HOURS` | `24` | A list older than this blocks nothing. |
-| `BOT_GUARD_LOGIN_ACCOUNT_LIMIT` | `true` | The per-address ceiling on failed sign-ins is gone; the five a minute per address and IP stay. |
+| `BOT_GUARD_LOGIN_ACCOUNT_LIMIT` | `true` | Failed sign-ins are no longer counted per address and wrong passwords are no longer refused beyond the ceiling; the five a minute per address and IP stay. |
 | `BOT_GUARD_LOGIN_ACCOUNT_LIMIT_ATTEMPTS` / `_MINUTES` | `20` / `60` | Not switches: failed attempts per submitted address, across all IPs, per window. |
 
 **What a refusal looks like.** A refused sign-up creates no account and sends
@@ -645,15 +645,15 @@ nothing, which is the safe failure. Fetch it by hand with
 `TRUSTED_PROXIES` resolves; if the ingress does not preserve it, every sign-up
 looks like it comes from the proxy and the Tor check never matches.
 
-**The account limit.** Twenty failed sign-ins per submitted address within an
-hour, from any number of IPs, then the sign-in answers "Too many failed
-sign-in attempts for this account" for the rest of the window, the right
-password included. The counter is keyed on a hash of the address; successful
-sign-ins do not count. Anyone can therefore hold one address's sign-in back for
-an hour with twenty wrong passwords (accepted with D-BOT-03); that person can
-still reset the password or use a passkey, and the window runs out by itself.
-To lift it at once for one person, wait out the hour or clear the cache key
-`login|account|<sha256 of the lower-case address>`.
+**The account limit.** Failed sign-ins are counted per submitted address,
+from any number of IPs, over an hour. Beyond 20 a wrong password is refused at
+once with "Too many failed sign-in attempts for this account" (and keeps
+counting); **the right password always signs in and clears the counter**, so
+nobody can lock an account out by guessing at it (operator decision
+2026-11-11). The counter is keyed on a hash of the address and the window runs
+out by itself. Guessing stays expensive through ALTCHA from the fourth failure
+(D-BOT-04). `identity_login_account_limited_total` counts the wrong attempts
+refused beyond the ceiling.
 
 ## Sign-in providers (Steam, Discord)
 
@@ -4053,8 +4053,8 @@ per-IP limits see nothing. Look at the **Sign-up and sign-in abuse** row of the
 platform dashboard: "Failed sign-ins per hour by network" tells whether the run
 comes through Tor (`tor`) or not, and "Held back by the account limit" whether
 single addresses are being hammered. The account limit (20 failed attempts per
-address and hour, all IPs) already stops a run from getting anywhere; this
-alert is the notice that it is happening. Nothing needs to be done unless an
+address and hour, all IPs, then wrong passwords are refused at once) makes
+a run pointless; this alert is the notice that it is happening. Nothing needs to be done unless an
 account is reported as taken over: then lock it in the console and check its
 sessions. On a sale day with thousands of sign-ins at once a short burst of
 honest typos can raise it; if it fires with no matching run in the access log

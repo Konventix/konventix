@@ -97,9 +97,9 @@ Konto anzulegen oder eine Mail zu senden. Eine Registrierung von einem
 Tor-Ausgangsknoten wird mit dem Hinweis abgewiesen, sich an den Support zu
 wenden; die Anmeldung über Tor funktioniert weiterhin. Und nach 20
 fehlgeschlagenen Anmeldungen für eine Adresse innerhalb einer Stunde, von
-beliebig vielen Geräten aus, ist für diese Adresse bis zum Ende der Stunde
-keine Anmeldung möglich (zwischendurch Passwort zurücksetzen oder Passkey
-nutzen). Wird jemand versehentlich abgewiesen, lädt er die Seite neu und
+beliebig vielen Geräten aus, werden weitere falsche Passwörter für diese
+Adresse sofort abgewiesen; das richtige Passwort funktioniert immer, niemand
+kann ein Konto durch Raten aussperren. Wird jemand versehentlich abgewiesen, lädt er die Seite neu und
 versucht es noch einmal. Das Plattform-Dashboard zeigt die Abweisungen; die
 drei Schutzmaßnahmen werden über Umgebungsvariablen geschaltet, siehe
 `docs/operations.md`, Abschnitt "Bot protection on sign-up and sign-in".

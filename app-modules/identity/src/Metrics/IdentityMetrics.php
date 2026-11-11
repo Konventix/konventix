@@ -44,7 +44,7 @@ final class IdentityMetrics
             new MetricDefinition(
                 'identity_login_account_limited_total',
                 MetricKind::Counter,
-                'Sign-in attempts held back because the address had used up its failed attempts across all IPs (D-BOT-03), the correct password included.',
+                'Wrong passwords refused at once because the address had used up its failed attempts across all IPs (D-BOT-03). The right password is never refused.',
             ),
             new MetricDefinition(
                 'identity_tor_exit_list_refreshes_total',

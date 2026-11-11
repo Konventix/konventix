@@ -3587,7 +3587,7 @@
           "range": true
         }
       ],
-      "description": "Sign-in attempts refused because the address used up its failed attempts across all IPs (about 20 an hour), the right password included. Someone is guessing at an address, or a person is locked out for the rest of the hour.",
+      "description": "Wrong passwords refused because the address used up its failed attempts across all IPs (about 20 an hour). The right password always signs in. Someone is guessing at an address.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
