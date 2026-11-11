@@ -410,6 +410,22 @@ describe('the login limit per account (#769)', function (): void {
         expect(session('errors')->first('email'))->not->toContain('Too many failed sign-in attempts');
     });
 
+    it('does not count a sign-in the ALTCHA gate refused before authentication', function (): void {
+        config(['altcha.login' => true, 'altcha.login_failures' => 1]);
+        $user = User::factory()->create();
+        $key = 'login|account|'.hash('sha256', strtolower($user->email));
+
+        botGuardLogin($user->email, OTHER_IP)->assertSessionHasErrors('email');
+        expect(RateLimiter::attempts($key))->toBe(1);
+
+        // The challenge is due now; without a solution the gate refuses, authentication never runs.
+        botGuardLogin($user->email, '203.0.113.77')->assertSessionHasErrors();
+        botGuardLogin($user->email, '203.0.113.78', 'password')->assertSessionHasErrors();
+        $this->assertGuest();
+
+        expect(RateLimiter::attempts($key))->toBe(1);
+    });
+
     it('counts failures by coarse network', function (): void {
         botGuardTorList();
         $user = User::factory()->create();
