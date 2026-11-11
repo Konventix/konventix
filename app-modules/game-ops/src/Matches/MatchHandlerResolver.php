@@ -30,8 +30,16 @@ final class MatchHandlerResolver
         return new self(app(), [], $handler);
     }
 
-    public function for(GameEngine $engine): MatchHandler
+    /**
+     * Null for an engine without server control (`manual`, D-GOP-28): there is
+     * no automatic match, never an exception and never a fallback to TMT2.
+     */
+    public function for(GameEngine $engine): ?MatchHandler
     {
+        if (! $engine->controlsServers()) {
+            return null;
+        }
+
         if ($this->override !== null) {
             return $this->override;
         }
@@ -46,7 +54,7 @@ final class MatchHandlerResolver
     /**
      * The handler for the session's game, read without the brand scope.
      */
-    public function forSession(MatchSession $session): MatchHandler
+    public function forSession(MatchSession $session): ?MatchHandler
     {
         /** @var Game $game */
         $game = Game::withoutBrandScope()->findOrFail($session->game_id);

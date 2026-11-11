@@ -339,7 +339,7 @@ declare namespace Konventix {
                 | 'lease_expired'
                 | 'handler_lost'
                 | 'server_lost';
-            export type GameEngine = 'cs2';
+            export type GameEngine = 'cs2' | 'manual';
             export type MatchSessionState =
                 | 'waiting'
                 | 'provisioning'

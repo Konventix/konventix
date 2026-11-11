@@ -9,6 +9,8 @@
     "New game": "Neues Spiel",
     "Create game": "Spiel anlegen",
     "Engine": "Engine",
+    "No server control": "Ohne Server-Steuerung",
+    "This game still has open match sessions. Finish or abandon them before switching to an engine without server control.": "Dieses Spiel hat noch offene Match-Sessions. Beende oder verwirf sie, bevor du auf eine Engine ohne Server-Steuerung wechselst.",
     "Modes": "Modi",
     "Retired": "Zurückgezogen",
     "Search games…": "Spiele suchen…",

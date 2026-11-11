@@ -51,12 +51,14 @@ final class AbortHandlerMatch implements ShouldBeUniqueUntilProcessing, ShouldQu
         $session = MatchSession::withoutBrandScope()->find($this->sessionId);
         $connection = $session === null ? null : BrandConnections::tmt2($session->brand_id);
 
-        if ($session === null || $connection === null) {
+        $handler = $session === null ? null : $handlers->forSession($session);
+
+        if ($session === null || $connection === null || $handler === null) {
             return;
         }
 
         try {
-            $handlers->forSession($session)->abort($connection, $this->handlerMatchId);
+            $handler->abort($connection, $this->handlerMatchId);
         } catch (HandlerRejected $exception) {
             Log::warning('GameOps could not stop a TMT2 match.', ['match_session_id' => $session->id, 'problem' => $exception->getMessage()]);
         }

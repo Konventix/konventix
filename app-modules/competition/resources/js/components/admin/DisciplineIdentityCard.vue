@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { InertiaForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -24,6 +25,12 @@ const props = defineProps<{
 }>();
 // The form is the page's to mutate; this card only binds its own fields.
 const form = props.disciplineForm;
+// A game on the `manual` engine has no game server to report (D-GOP-28).
+const reportsFromServer = computed(
+    () =>
+        props.catalogue.find((game) => game.id === form.gameId)?.engine !==
+        'manual',
+);
 </script>
 
 <template>
@@ -69,7 +76,10 @@ const form = props.disciplineForm;
                     "
                 />
 
-                <div v-if="form.gameId" class="mt-4 grid gap-2">
+                <div
+                    v-if="form.gameId && reportsFromServer"
+                    class="mt-4 grid gap-2"
+                >
                     <Label for="discipline-game-server-results">{{
                         $t('Results from the game server')
                     }}</Label>

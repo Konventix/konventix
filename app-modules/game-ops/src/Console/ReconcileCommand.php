@@ -104,10 +104,11 @@ final class ReconcileCommand extends Command
     private function probe(ActionDispatcher $system, MatchHandlerResolver $handlers, MatchSession $session, CarbonImmutable $now): void
     {
         $tmt2 = BrandConnections::tmt2($session->brand_id);
+        $handler = $handlers->forSession($session);
 
-        if ($tmt2 !== null && $session->handler_match_id !== null) {
+        if ($tmt2 !== null && $handler !== null && $session->handler_match_id !== null) {
             try {
-                $state = $handlers->forSession($session)->state($tmt2, $session->handler_match_id);
+                $state = $handler->state($tmt2, $session->handler_match_id);
 
                 if ($state->isSignOfLife()) {
                     $system->dispatch(MarkHandlerSeen::class, $session, $now);
