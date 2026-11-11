@@ -83,6 +83,20 @@ next screen. Keep roles narrow: the entrance crew needs no access to orders.
 **Identity › Users** (`/admin/users`) lists every account. There you can lock
 and unlock an account, or merge two accounts of the same person.
 
+## Protection against bots
+
+Sign-up and sign-in are protected without anything for a visitor to do (#767,
+#768, #769). The sign-up form carries a hidden field and a time stamp: a form
+sent in under three seconds, or with the hidden field filled, is refused
+without creating an account or sending a mail. Sign-up from a Tor exit node
+is refused with a note to contact support; signing in over Tor still works.
+And after 20 failed sign-ins for one address within an hour, from any number
+of devices, that address cannot sign in until the hour has passed (reset the
+password or use a passkey meanwhile). If a person is refused by mistake, they
+reload the page and try again. The platform dashboard shows the refusals; the
+three protections are switched with environment variables, see
+`docs/operations.md`, section "Bot protection on sign-up and sign-in".
+
 ## Sign-in with Steam and Discord
 
 Under **Identity › Sign-in providers** (`/admin/settings/sign-in`) you decide,

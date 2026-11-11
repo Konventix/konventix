@@ -87,6 +87,23 @@ Unter **Identität › Benutzer:innen** (`/admin/users`) findest du alle Konten.
 Dort kannst du ein Konto sperren und wieder entsperren oder zwei Konten
 derselben Person zusammenführen.
 
+## Schutz vor Bots
+
+Registrierung und Anmeldung sind geschützt, ohne dass Besucher etwas tun müssen
+(#767, #768, #769). Das Registrierungsformular trägt ein verstecktes Feld und
+einen Zeitstempel: Ein Formular, das in unter drei Sekunden abgeschickt wird
+oder bei dem das versteckte Feld ausgefüllt ist, wird abgewiesen, ohne ein
+Konto anzulegen oder eine Mail zu senden. Eine Registrierung von einem
+Tor-Ausgangsknoten wird mit dem Hinweis abgewiesen, sich an den Support zu
+wenden; die Anmeldung über Tor funktioniert weiterhin. Und nach 20
+fehlgeschlagenen Anmeldungen für eine Adresse innerhalb einer Stunde, von
+beliebig vielen Geräten aus, ist für diese Adresse bis zum Ende der Stunde
+keine Anmeldung möglich (zwischendurch Passwort zurücksetzen oder Passkey
+nutzen). Wird jemand versehentlich abgewiesen, lädt er die Seite neu und
+versucht es noch einmal. Das Plattform-Dashboard zeigt die Abweisungen; die
+drei Schutzmaßnahmen werden über Umgebungsvariablen geschaltet, siehe
+`docs/operations.md`, Abschnitt "Bot protection on sign-up and sign-in".
+
 ## Einloggen mit Steam und Discord
 
 Unter **Identität › Login-Anbieter** (`/admin/settings/sign-in`) legst du je
