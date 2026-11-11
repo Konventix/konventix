@@ -237,6 +237,10 @@ function dryRunSkippedRoutes(): array
         'health.json' => 'monitoring endpoint behind a shared secret',
         'prometheus.default' => 'monitoring endpoint behind a shared secret',
 
+        // #770: JSON for the sign-up and sign-in widget, outside the `web`
+        // group and answering 404 without the `purpose` it is asked for.
+        'captcha.challenge' => 'JSON endpoint for the ALTCHA widget, needs a purpose',
+
         // Reached from an emailed link and nowhere else: both carry a
         // one-time credential in the URL that seeded data cannot produce.
         // Their own tests mint one.

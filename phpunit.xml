@@ -36,6 +36,9 @@
         <!-- Production leaves the console to the browser. Here DryRunTest renders every console screen through SSR, so a screen that breaks on the server fails the build. -->
         <env name="INERTIA_SSR_CONSOLE" value="true"/>
         <env name="APP_ENV" value="testing"/>
+        <!-- #770: the proof-of-work checks are on in every deployment; tests that are about them switch them on. -->
+        <env name="ALTCHA_SIGNUP_ENABLED" value="false"/>
+        <env name="ALTCHA_LOGIN_ENABLED" value="false"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

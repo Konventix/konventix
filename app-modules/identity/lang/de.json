@@ -316,5 +316,11 @@
     "Keyboard shortcuts are on.": "Tastenkürzel sind eingeschaltet.",
     "Keyboard shortcuts are off.": "Tastenkürzel sind ausgeschaltet.",
     "You can only map a role whose capabilities you hold yourself: :capabilities": "Sie können nur eine Rolle zuordnen, deren Rechte Sie selbst haben: :capabilities",
-    "You can only remove a mapping for a role whose capabilities you hold yourself: :capabilities": "Sie können nur die Zuordnung einer Rolle entfernen, deren Rechte Sie selbst haben: :capabilities"
+    "You can only remove a mapping for a role whose capabilities you hold yourself: :capabilities": "Sie können nur die Zuordnung einer Rolle entfernen, deren Rechte Sie selbst haben: :capabilities",
+    "Please wait for the security check to finish, then try again.": "Bitte warte, bis die Sicherheitsprüfung abgeschlossen ist, und versuche es dann erneut.",
+    "Preparing the security check…": "Die Sicherheitsprüfung wird vorbereitet …",
+    "Running the security check…": "Die Sicherheitsprüfung läuft …",
+    "Security check complete.": "Sicherheitsprüfung abgeschlossen.",
+    "The security check failed. Reload the page and try again.": "Die Sicherheitsprüfung ist fehlgeschlagen. Lade die Seite neu und versuche es erneut.",
+    "The security check expired. Reload the page and try again.": "Die Sicherheitsprüfung ist abgelaufen. Lade die Seite neu und versuche es erneut."
 }

@@ -30,6 +30,7 @@ use Konventix\Identity\Http\Middleware\EnsureAccountIsActive;
 use Konventix\Identity\Http\Middleware\RedirectMandatoryEmailChange;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Brands\BrandHostResolver;
+use Konventix\Platform\Http\Controllers\AltchaChallengeController;
 use Konventix\Platform\Http\Middleware\EnsureOperatorHost;
 use Konventix\Platform\Http\Middleware\NoStoreResponses;
 use Konventix\Platform\Http\Middleware\ResolveBrand;
@@ -69,6 +70,13 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::post('csp-report', CspReportController::class)
                 ->middleware('throttle:csp-report')
                 ->name('csp.report');
+
+            // The ALTCHA proof-of-work challenge (#770). Outside the `web`
+            // group for the same reason: no session or cookie may be minted
+            // for a stranger who has only opened the sign-up page.
+            Route::get('captcha/challenge', AltchaChallengeController::class)
+                ->middleware('throttle:altcha-challenge')
+                ->name('captcha.challenge');
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

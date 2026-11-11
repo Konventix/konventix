@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Identity\Providers;
 
 use Closure;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
@@ -29,6 +30,7 @@ use Konventix\Identity\Accounts\UnconfirmedAccounts;
 use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
+use Konventix\Identity\Captcha\SignInFailures;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\DisableConsoleSsoCommand;
 use Konventix\Identity\Console\PurgeUnconfirmedAccountsCommand;
@@ -53,6 +55,7 @@ use Konventix\Identity\Http\Middleware\EnsureCredentialsAreStrings;
 use Konventix\Identity\Http\Middleware\EnsureRecoveryCodesGrant;
 use Konventix\Identity\Http\Middleware\EnsureSignupsOpen;
 use Konventix\Identity\Http\Middleware\RefuseResetForUnvouchedOidcAccount;
+use Konventix\Identity\Http\Middleware\RequireAltchaChallenge;
 use Konventix\Identity\Http\Responses\ConsentAwareLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwarePasskeyLoginResponse;
 use Konventix\Identity\Http\Responses\ConsentAwareTwoFactorLoginResponse;
@@ -60,6 +63,7 @@ use Konventix\Identity\Http\Responses\GenericPasswordResetLinkResponse;
 use Konventix\Identity\Imports\IdentityImportSummary;
 use Konventix\Identity\Listeners\ApplyProfileFieldsReset;
 use Konventix\Identity\Listeners\ClearUndeliverableOnSuppressionLifted;
+use Konventix\Identity\Listeners\CountSignInFailures;
 use Konventix\Identity\Listeners\MarkUndeliverableOnSuppression;
 use Konventix\Identity\Listeners\MintRecoveryCodesGrant;
 use Konventix\Identity\Listeners\MoveIdentityDataOnAccountsMerged;
@@ -216,6 +220,10 @@ class IdentityServiceProvider extends ModuleServiceProvider
     protected function registerListeners(): void
     {
         Event::listen(Login::class, RecordBrandMembership::class);
+
+        // #770: the failed sign-in count behind the login form's ALTCHA challenge.
+        Event::listen(Failed::class, CountSignInFailures::class);
+        Event::listen(Login::class, CountSignInFailures::class);
         Event::listen(Registered::class, RecordBrandMembership::class);
 
         // ADR-0048 point 5: the welcome that follows the first verification.
@@ -618,6 +626,12 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // with an error is worse than no link.
             'canRegister' => Features::enabled(Features::registration()) && app(OperatorSettings::class)->signupsOpen(),
             'status' => $request->session()->get('status'),
+            // #770: the widget appears once three sign-ins failed for this IP,
+            // or for the address the last attempt carried (flashed back by the
+            // refusal — the page cannot know an address nobody typed yet).
+            // The server enforces the same rule on the submission either way.
+            'altchaRequired' => (bool) config('altcha.login')
+                && app(SignInFailures::class)->due($request->old(Fortify::username()), $request->ip()),
             // #534: the console's single sign-on — on the operator host while
             // it is switched on, null everywhere else.
             'consoleSso' => app(ConsoleOidcLoginOffer::class)->forLoginPage(),
@@ -635,6 +649,8 @@ class IdentityServiceProvider extends ModuleServiceProvider
         ]));
 
         Fortify::registerView(fn () => Inertia::render('auth/Register', [
+            // #770: sign-up always carries the ALTCHA widget while it is on.
+            'altchaRequired' => (bool) config('altcha.signup'),
             // #350: one checkbox per policy version the brand requires.
             'legalTexts' => app(SignupLegalTexts::class)->required(),
             ...app(OperatorPresence::class)->props(),
@@ -858,6 +874,7 @@ class IdentityServiceProvider extends ModuleServiceProvider
         $relyingParty = BindPasskeyRelyingParty::class;
         $ssoOnly = EnforceConsoleSsoOnly::class;
         $unvouched = RefuseResetForUnvouchedOidcAccount::class;
+        $altcha = RequireAltchaChallenge::class;
 
         $additions = [
             // The signup gate on both halves of the form (hotfix
@@ -865,7 +882,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // form it would refuse, and the submission, so the page being
             // hidden is not the only thing in the way.
             'register' => [$signupsOpen],
-            'register.store' => [$signupsOpen, 'throttle:registration', $credentials],
+            // #770: and the proof of work after the throttle, so a stream of
+            // wrong solutions is still counted against the IP's budget.
+            'register.store' => [$signupsOpen, 'throttle:registration', $credentials, $altcha.':signup'],
             'password.email' => ['throttle:password-reset', $credentials, $ssoOnly.':reset-link', $unvouched.':link'],
             'password.update' => ['throttle:password-reset', $credentials, $ssoOnly.':reset', $unvouched.':submit'],
             // Review finding 5: Fortify offers no limiter hook for this one
@@ -873,7 +892,9 @@ class IdentityServiceProvider extends ModuleServiceProvider
             'password.confirm.store' => ['throttle:password-confirmation'],
             // Already throttled through `fortify.limiters.login`; it joins the
             // list for the credential guard alone (review finding 6).
-            'login.store' => [$credentials, $ssoOnly.':password'],
+            // #770: after three failed sign-ins for this address or IP the
+            // challenge is asked for (`RequireAltchaChallenge`).
+            'login.store' => [$credentials, $ssoOnly.':password', $altcha.':login'],
             // D-IDP-18: the reveal needs a grant minted moments earlier by
             // `MintRecoveryCodesGrant`, and spends it. Only the GET — the
             // POST that regenerates is how a person who lost the codes gets

@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+use AltchaOrg\Altcha\Algorithm\Pbkdf2;
+use AltchaOrg\Altcha\Altcha;
+use AltchaOrg\Altcha\Challenge;
+use AltchaOrg\Altcha\Payload;
+use AltchaOrg\Altcha\SolveChallengeOptions;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -15,6 +20,7 @@ use Konventix\Platform\Blocks\BlockRegistry;
 use Konventix\Platform\Blocks\LimitsCacheTtl;
 use Konventix\Platform\Blocks\ViewerIndependent;
 use Konventix\Platform\Brands\BrandContext;
+use Konventix\Platform\Captcha\AltchaChallenges;
 use Konventix\Platform\Data\ActiveEventData;
 use Konventix\Platform\Enums\CommentMode;
 use Konventix\Platform\Enums\InteractionKind;
@@ -769,4 +775,33 @@ function searchRequestBody(string $query): array
     parse_str($query, $body);
 
     return $body;
+}
+
+/**
+ * A solved ALTCHA payload as the widget would post it (#770): issues a
+ * challenge for `$purpose` through the real endpoint logic and solves it with
+ * the library's own solver, at the cost the test config sets. `$tamper` may
+ * rewrite the decoded payload before it is encoded again.
+ */
+function altchaPayload(string $purpose = 'signup', ?Closure $tamper = null): string
+{
+    config(['altcha.cost' => 10, 'altcha.max_number' => 40]);
+
+    $challenge = Challenge::fromArray(
+        app(AltchaChallenges::class)->issue($purpose),
+    );
+    $solution = (new Altcha)->solveChallenge(new SolveChallengeOptions(
+        algorithm: new Pbkdf2,
+        challenge: $challenge,
+    ));
+
+    expect($solution)->not->toBeNull();
+
+    $payload = (new Payload($challenge, $solution))->toArray();
+
+    if ($tamper !== null) {
+        $payload = $tamper($payload);
+    }
+
+    return base64_encode((string) json_encode($payload, JSON_UNESCAPED_SLASHES));
 }
