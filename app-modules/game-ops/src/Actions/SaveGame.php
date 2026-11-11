@@ -11,6 +11,8 @@ use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Catalogue\CatalogueAnnouncement;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameModeInput;
+use Konventix\GameOps\Enums\GameEngine;
+use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Models\Game;
@@ -65,6 +67,7 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
         return DB::transaction(function () use ($brandId, $input, $game): Game {
             $this->guardSlug($brandId, $input->slug, $game?->getKey());
             $this->guardIcon($brandId, $input->iconMediaId, $game?->icon_media_id);
+            $this->guardEngine($input->engine, $game);
 
             $existing = $game === null
                 ? collect()
@@ -114,6 +117,29 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
         if ($taken) {
             throw ValidationException::withMessages([
                 'slug' => __('This brand already has a game with that slug.'),
+            ]);
+        }
+    }
+
+    /**
+     * A game cannot move to an engine without server control (D-GOP-28) while
+     * a session still runs on it: that session would be left with a server
+     * and no handler. Finished sessions do not count.
+     */
+    private function guardEngine(GameEngine $engine, ?Game $game): void
+    {
+        if ($game === null || $engine->controlsServers() || $game->engine === $engine) {
+            return;
+        }
+
+        $open = MatchSession::withoutBrandScope()
+            ->where('game_id', $game->getKey())
+            ->whereNotIn('state', array_map(static fn (MatchSessionState $state): string => $state->value, array_filter(MatchSessionState::cases(), static fn (MatchSessionState $state): bool => $state->isTerminal())))
+            ->exists();
+
+        if ($open) {
+            throw ValidationException::withMessages([
+                'engine' => __('This game still has open match sessions. Finish or abandon them before switching to an engine without server control.'),
             ]);
         }
     }

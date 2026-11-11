@@ -125,6 +125,17 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         $system = $dispatcher->as(Actor::system('game-ops:jobs'));
+        $handler = $handlers->forSession($session);
+
+        // A game switched to the `manual` engine (D-GOP-28) has no handler to
+        // configure; SaveGame keeps that from happening to an open session, so
+        // this is the safety net, not a path.
+        if ($handler === null) {
+            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, 'This game has no server control, its matches are played by hand.');
+
+            return;
+        }
+
         $tmt2 = BrandConnections::tmt2($session->brand_id);
 
         if ($tmt2 === null) {
@@ -160,7 +171,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         try {
             [$endpoint, $credentials] = $this->server($providers, $deployment);
             [$token, $hash] = SessionWebhookToken::issue();
-            $handlerMatchId = $handlers->forSession($session)->configure(
+            $handlerMatchId = $handler->configure(
                 $tmt2,
                 $spec,
                 $endpoint,

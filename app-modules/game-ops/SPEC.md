@@ -24,7 +24,7 @@ and it couples to the rest of the platform through nothing but events.
 ## Owns
 
 - **Game** (`game_ops_games`, brand-owned): a title — name, slug, icon, and
-  a typed `engine` (`cs2`) that selects the match handler (D-GOP-06).
+  a typed `engine` (`cs2`, or `manual` for a game without server control, D-GOP-28) that selects the match handler (D-GOP-06).
 - **GameMode** (`game_ops_game_modes`): a playable variant of a game. Its
   `key` is the `game_mode` string Competition stores on a discipline. Its
   provisioning settings are the Spawnpoint template, the lease TTL and the

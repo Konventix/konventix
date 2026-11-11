@@ -165,7 +165,11 @@ async function retire(): Promise<void> {
                                 :key="engine"
                                 :value="engine"
                             >
-                                {{ engine }}
+                                {{
+                                    engine === 'manual'
+                                        ? $t('No server control')
+                                        : engine
+                                }}
                             </option>
                         </NativeSelect>
                         <InputError :message="form.errors.engine" />

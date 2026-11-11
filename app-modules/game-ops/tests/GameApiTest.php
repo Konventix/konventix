@@ -89,6 +89,19 @@ it('creates a game with its modes, announces it to Competition and audits the to
     expect($entry->subject_id)->toBe($id)->and($entry->actor_type)->toBe('api_token');
 });
 
+it('creates a game on the manual engine, announced with that engine (D-GOP-28)', function (): void {
+    ['secret' => $secret] = gameApiWorld();
+    Event::fake([GameCatalogued::class]);
+
+    $id = $this->postJson(apiUrl('brands/sxlan/games'), gameApiBody(['name' => 'Minecraft Varo', 'slug' => 'varo', 'engine' => 'manual']), apiHeaders($secret))
+        ->assertCreated()
+        ->assertJsonPath('data.engine', 'manual')
+        ->json('data.id');
+
+    Event::assertDispatched(GameCatalogued::class, fn (GameCatalogued $event): bool => $event->gameId === $id && $event->engine === 'manual');
+    $this->getJson(apiUrl("brands/sxlan/games/{$id}"), apiHeaders($secret))->assertOk()->assertJsonPath('data.engine', 'manual');
+});
+
 it('replaces a game: a mode left out is deleted, a saved mode keeps its key, and the update is audited', function (): void {
     ['secret' => $secret] = gameApiWorld();
     $headers = apiHeaders($secret);

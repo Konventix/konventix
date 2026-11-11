@@ -75,6 +75,32 @@ it('creates a game under the chosen brand and opens its editor', function (): vo
     Event::assertDispatched(GameCatalogued::class, fn (GameCatalogued $event): bool => $event->modes === []);
 });
 
+it('offers the manual engine and creates a game on it (D-GOP-28)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('game-ops', $brand);
+    [$operator, $admin] = gameOpsConsoleOperator($brand);
+    Event::fake([GameCatalogued::class]);
+
+    $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/game-ops/games")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('engines', ['cs2', 'manual']));
+
+    $this->actingAs($admin)->post("http://{$operator->admin_host}/admin/game-ops/games", [
+        'brand_id' => $brand->getKey(),
+        'name' => 'Minecraft Varo',
+        'slug' => 'varo',
+        'engine' => 'manual',
+    ])->assertSessionHasNoErrors();
+
+    $game = Game::withoutBrandScope()->where('slug', 'varo')->sole();
+    expect($game->engine->value)->toBe('manual');
+    Event::assertDispatched(GameCatalogued::class, fn (GameCatalogued $event): bool => $event->engine === 'manual');
+
+    $this->actingAs($admin)->post("http://{$operator->admin_host}/admin/game-ops/games", [
+        'brand_id' => $brand->getKey(), 'name' => 'Nope', 'slug' => 'nope', 'engine' => 'tmt3',
+    ])->assertSessionHasErrors('engine');
+});
+
 it('edits a game\'s modes and announces the result', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('game-ops', $brand);

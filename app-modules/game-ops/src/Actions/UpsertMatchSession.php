@@ -28,6 +28,7 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * re-emits the event on a reschedule, on the last slot filling and after a
  * void, and consumers upsert on `match_id`; so must this.
  *
+ * - A game on the `manual` engine (D-GOP-28): no session, silently.
  * - Unknown or retired game or mode for the event's brand (a game id of
  *   another brand counts as unknown): ignored with a warning (the "no
  *   automation" state; the desk sees no session).
@@ -70,6 +71,12 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 'game_mode' => $snapshot->gameMode,
             ]);
 
+            return null;
+        }
+
+        // A game without server control (D-GOP-28) gets no session at all: its
+        // matches are played by hand, the desk sees nothing to start or attach.
+        if (! $game->engine->controlsServers()) {
             return null;
         }
 

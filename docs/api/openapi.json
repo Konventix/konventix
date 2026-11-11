@@ -50301,7 +50301,8 @@
                     "engine": {
                         "type": "string",
                         "enum": [
-                            "cs2"
+                            "cs2",
+                            "manual"
                         ]
                     },
                     "iconMediaId": {
@@ -50349,7 +50350,8 @@
                     "engine": {
                         "type": "string",
                         "enum": [
-                            "cs2"
+                            "cs2",
+                            "manual"
                         ]
                     },
                     "modes": {
@@ -50435,7 +50437,8 @@
                     "engine": {
                         "type": "string",
                         "enum": [
-                            "cs2"
+                            "cs2",
+                            "manual"
                         ]
                     },
                     "isActive": {

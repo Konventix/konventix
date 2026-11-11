@@ -30,6 +30,8 @@ final class SayInMatch implements AuthorizesRows, AuthorizingAction
 
     public function handle(MatchSession $session, string $line): SayOutcome
     {
-        return app(MatchHandlerResolver::class)->forSession($session)->say($session, $line);
+        $handler = app(MatchHandlerResolver::class)->forSession($session);
+
+        return $handler === null ? SayOutcome::Unsupported : $handler->say($session, $line);
     }
 }

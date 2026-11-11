@@ -71,9 +71,14 @@ final class Tmt2WebhookController
             return $this->answer('passthrough', 422);
         }
 
-        $report = app(MatchHandlerResolver::class)
-            ->forSession($model)
-            ->parseWebhook($payload, array_column($model->sides, 'entrant_id'));
+        $handler = app(MatchHandlerResolver::class)->forSession($model);
+
+        // A game on the `manual` engine has no TMT2 match to report (D-GOP-28).
+        if ($handler === null) {
+            return $this->answer('unknown', 404);
+        }
+
+        $report = $handler->parseWebhook($payload, array_column($model->sides, 'entrant_id'));
 
         $report ??= new HandlerReport(
             kind: HandlerReportKind::Progress,

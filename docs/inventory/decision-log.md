@@ -1041,6 +1041,14 @@ Source: GitLab #767, #768, #769, #770, #771. Since 2026-11-09 bots sign up every
 | D-BOT-05 | Unconfirmed accounts | Accounts not confirmed 7 days after sign-up that hold nothing are deleted through the subject-deletion path; off by default, dry run first, the operator switches it on. | #771 |
 | D-BOT-06 | Anubis | No proof-of-work proxy in front of /login and /register for now (in-app Inertia navigation would break on its challenge page); revisit after SX31. | #770 |
 
+## Round 35 — 0.44.1: a game without server control (2026-11-11, operator)
+
+Source: GitLab #772. Some games have no server Konventix can run, start or watch (Minecraft Varo); their matches are played and the result is entered by hand.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-GOP-28 | Manual engine | **A game engine without server control:** games with engine `manual` (e.g. Minecraft Varo) have no match handler; their matches are played without TMT2 and results are entered by hand; the tournament desk offers no server start for them. `cs2` unchanged. | #772 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the
