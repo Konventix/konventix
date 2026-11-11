@@ -97,7 +97,7 @@ function gameOpsCs2Post(object $test, StaticServer|string $server, string $body,
 }
 
 const GAME_OPS_CS2_LOG = <<<'LOG'
-L 11/09/2026 - 10:00:00: "Name<2><[U:1:12345]><CT>" say "gg"
+L 11/09/2026 - 10:00:00: "Name<2><[U:1:12345]><CT>" say "gg wp"
 L 11/09/2026 - 10:00:01: "Other<3><[U:1:67890]><TERRORIST>" say_team "rush b"
 L 11/09/2026 - 10:00:02: Server cvar "mp_maxrounds" "24"
 L 11/09/2026 - 10:00:03: "Name<2><[U:1:12345]><CT>" killed "Other<3><[U:1:67890]><TERRORIST>" with "ak47"
@@ -109,7 +109,7 @@ it('reads only the chat of real players out of a log, and never returns a SteamI
     $lines = Cs2ChatLog::parse(GAME_OPS_CS2_LOG);
 
     expect($lines)->toHaveCount(2)
-        ->and([$lines[0]['player'], $lines[0]['text'], $lines[0]['team']])->toBe(['Name', 'gg', false])
+        ->and([$lines[0]['player'], $lines[0]['text'], $lines[0]['team']])->toBe(['Name', 'gg wp', false])
         ->and([$lines[1]['player'], $lines[1]['text'], $lines[1]['team']])->toBe(['Other', 'rush b', true])
         ->and(json_encode($lines))->not->toContain('12345')->not->toContain('67890')->not->toContain('U:1');
 });
@@ -156,15 +156,16 @@ describe('the fun server webhook', function (): void {
 
         expect($lines)->toHaveCount(2)
             ->and($lines[0]->player_name)->toBe('Name')
-            ->and($lines[0]->text)->toBe('gg')
+            ->and($lines[0]->text)->toBe('gg wp')
             ->and($lines[0]->is_team)->toBeFalse()
             ->and($lines[0]->source)->toBe('server')
             ->and($lines[1]->is_team)->toBeTrue()
             ->and($this->server->refresh()->chat_last_line_at)->not->toBeNull();
 
-        // The text is encrypted at rest; no table holds a SteamID.
+        // The text is encrypted at rest; no table holds a SteamID. The probe has a space:
+        // a ULID or the base64 of the ciphertext can contain "gg" by chance (pipeline 4570).
         $raw = DB::table('game_ops_minecraft_chat_lines')->get()->toJson().DB::table('game_ops_webhook_receipts')->get()->toJson();
-        expect($raw)->not->toContain('gg')->not->toContain('12345')->not->toContain('U:1');
+        expect($raw)->not->toContain('gg wp')->not->toContain('12345')->not->toContain('U:1');
     });
 
     it('takes a redelivered log once', function (): void {
@@ -234,7 +235,7 @@ describe('the fun server webhook', function (): void {
         gameOpsCs2Post($this, $this->server, GAME_OPS_CS2_LOG)->assertExactJson(['accepted' => 2]);
 
         Event::assertDispatchedTimes(MinecraftChatReceived::class, 1);
-        Event::assertDispatched(MinecraftChatReceived::class, fn (MinecraftChatReceived $event): bool => $event->competitionId === $competition && $event->message === 'gg');
+        Event::assertDispatched(MinecraftChatReceived::class, fn (MinecraftChatReceived $event): bool => $event->competitionId === $competition && $event->message === 'gg wp');
     });
 
     it('keeps the webhook secret out of the log when it refuses', function (): void {
