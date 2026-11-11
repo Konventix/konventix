@@ -102,4 +102,26 @@ return [
         'keep_last_admin' => (bool) env('CONSOLE_OIDC_KEEP_LAST_ADMIN', false),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Accounts that never confirmed their address (#771, D-BOT-05)
+    |--------------------------------------------------------------------------
+    |
+    | Bots sign up with random names and never confirm. When this is on, a
+    | daily run (`identity:purge-unconfirmed-accounts`) removes accounts whose
+    | address was never confirmed `days` days after sign-up and that hold
+    | nothing, through the normal subject deletion. OFF by default: nothing is
+    | ever deleted until an operator sets IDENTITY_UNCONFIRMED_CLEANUP_ENABLED
+    | to true, and while it is off the command only reports (a dry run).
+    | `max_per_run` caps one run, so a wrong setting cannot empty the table in
+    | a night. See docs/data-retention.md.
+    |
+    */
+
+    'unconfirmed_cleanup' => [
+        'enabled' => (bool) env('IDENTITY_UNCONFIRMED_CLEANUP_ENABLED', false),
+        'days' => max(1, (int) env('IDENTITY_UNCONFIRMED_CLEANUP_DAYS', 7)),
+        'max_per_run' => max(1, (int) env('IDENTITY_UNCONFIRMED_CLEANUP_MAX_PER_RUN', 200)),
+    ],
+
 ];

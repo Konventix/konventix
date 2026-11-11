@@ -10,6 +10,7 @@ use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Cache\RedisStore;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
@@ -24,11 +25,13 @@ use Konventix\Community\Events\ProfileFieldsResetRequested;
 use Konventix\Compliance\Gdpr\GdprHandlerRegistry;
 use Konventix\Compliance\Gdpr\SubjectResolver;
 use Konventix\Identity\Accounts\EloquentOpenAccountLookup;
+use Konventix\Identity\Accounts\UnconfirmedAccounts;
 use Konventix\Identity\Actions\SaveBrandSocialProviderOverrides;
 use Konventix\Identity\Audience\MembershipBrandAudience;
 use Konventix\Identity\Brands\BrandMembershipsMemberLookup;
 use Konventix\Identity\Console\AnnounceSocialIdentitiesCommand;
 use Konventix\Identity\Console\DisableConsoleSsoCommand;
+use Konventix\Identity\Console\PurgeUnconfirmedAccountsCommand;
 use Konventix\Identity\Console\ReplayProfilesCommand;
 use Konventix\Identity\ConsoleSso\ConsoleOidcLoginOffer;
 use Konventix\Identity\ConsoleSso\ConsoleOidcSettings;
@@ -175,7 +178,15 @@ class IdentityServiceProvider extends ModuleServiceProvider
         // routes get the class wrapped on above.
         Route::aliasMiddleware('signups-open', EnsureSignupsOpen::class);
 
-        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class, DisableConsoleSsoCommand::class]);
+        $this->commands([ReplayProfilesCommand::class, AnnounceSocialIdentitiesCommand::class, DisableConsoleSsoCommand::class, PurgeUnconfirmedAccountsCommand::class]);
+
+        // #771: the daily cleanup of never-confirmed accounts. Registered
+        // always, runs only while the switch is on (off by default).
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule): void {
+            $schedule->command(PurgeUnconfirmedAccountsCommand::class)
+                ->dailyAt('04:10')
+                ->when(fn (): bool => UnconfirmedAccounts::enabled());
+        });
 
         // #534: the console sign-in counter (ADR-0059).
         $this->app->make(MetricCatalog::class)->register(...IdentityMetrics::definitions());

@@ -49,6 +49,7 @@ use Konventix\Compliance\Gdpr\SubjectRef;
  * @property string|null $archive_token_hash
  * @property Carbon|null $closed_at
  * @property string|null $reason_code
+ * @property string|null $opened_by_rule
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -71,6 +72,7 @@ class DataSubjectRequest extends Model
         'archive_expires_at',
         'closed_at',
         'reason_code',
+        'opened_by_rule',
         'escalation_level',
     ];
 

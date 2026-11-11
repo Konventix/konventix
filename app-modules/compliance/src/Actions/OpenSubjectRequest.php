@@ -63,18 +63,19 @@ final class OpenSubjectRequest implements AuthorizesRows, AuthorizingAction
 
     public function __construct(private readonly GdprHandlerRegistry $registry) {}
 
-    public function __invoke(SubjectRef $subject, DataSubjectRequestType $type, ?DeletionMode $mode = null, ?string $filedOnBrandId = null, ?string $consentId = null): DataSubjectRequest
+    public function __invoke(SubjectRef $subject, DataSubjectRequestType $type, ?DeletionMode $mode = null, ?string $filedOnBrandId = null, ?string $consentId = null, ?string $openedByRule = null): DataSubjectRequest
     {
         if ($type === DataSubjectRequestType::Deletion && $mode === null) {
             throw new InvalidArgumentException('Opening a deletion request requires a DeletionMode.');
         }
 
-        return DB::transaction(function () use ($subject, $type, $mode, $filedOnBrandId, $consentId): DataSubjectRequest {
+        return DB::transaction(function () use ($subject, $type, $mode, $filedOnBrandId, $consentId, $openedByRule): DataSubjectRequest {
             $request = DataSubjectRequest::create([
                 'subject_id' => $subject->userId,
                 'subject_email' => $subject->email,
                 'filed_on_brand_id' => $filedOnBrandId,
                 'consent_id' => $consentId,
+                'opened_by_rule' => $openedByRule,
                 'type' => $type,
                 'state' => DataSubjectRequestState::Received,
                 'mode' => $mode,

@@ -98,7 +98,9 @@ final class NotifySubjectOfRequestOutcome
     {
         $request = $this->find($event->requestId);
 
-        if ($request === null) {
+        // A request a cleanup rule opened (#771) has no person behind it who
+        // asked: the address was never confirmed and may be a stranger's.
+        if ($request === null || $request->opened_by_rule !== null) {
             return;
         }
 
