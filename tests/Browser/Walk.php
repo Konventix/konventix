@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Auth;
+use Konventix\Commerce\Models\Order;
 use Konventix\Identity\Models\BrandMembership;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Brands\BrandContext;
@@ -119,11 +120,19 @@ function walkConsoleTargets(TestCase $test): array
  */
 function walkMember(Brand $brand): User
 {
-    return User::query()
+    $members = User::query()
         ->whereIn('id', BrandMembership::withoutBrandScope()->where('brand_id', $brand->getKey())->select('user_id'))
-        ->whereIn('id', Registration::withoutBrandScope()->where('brand_id', $brand->getKey())->select('registrant_user_id'))
+        ->whereIn('id', Registration::withoutBrandScope()->where('brand_id', $brand->getKey())->select('registrant_user_id'));
+
+    // A member who also paid an order first, so the account's order page is
+    // always part of the walk: ULIDs are random, and "the first member by id"
+    // was sometimes one without an order, which left `commerce/my/Show`
+    // unwalked and failed BrowserCoverageTest by chance (pipeline 4608).
+    return (clone $members)
+        ->whereIn('id', Order::withoutBrandScope()->where('brand_id', $brand->getKey())->select('payer_user_id'))
         ->orderBy('id')
-        ->firstOrFail();
+        ->first()
+        ?? $members->orderBy('id')->firstOrFail();
 }
 
 /**
