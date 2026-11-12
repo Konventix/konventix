@@ -5,8 +5,10 @@ declare(strict_types=1);
 use Illuminate\Console\Scheduling\Event as ScheduledEvent;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Konventix\Compliance\Enums\DataSubjectRequestState;
 use Konventix\Compliance\Enums\DataSubjectRequestType;
 use Konventix\Compliance\Enums\DeletionMode;
@@ -27,6 +29,7 @@ use Konventix\Messaging\Models\MessageRecord;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\Exceptions\AuthorizationDenied;
+use Konventix\Platform\Brands\BrandContext;
 
 /*
 | #771 (D-BOT-05): accounts whose address was never confirmed seven days
@@ -257,6 +260,10 @@ it('schedules the run daily and does nothing unless the switch is on', function 
 
 it('counts a real, untouched sign-up as holding nothing, so a module that starts to hold something by itself fails here', function (): void {
     Queue::fake();
+    // Community is on for the production brand, and its membership projection
+    // is the one thing every sign-up gets there; with the module off (the test
+    // default) this test missed it and the cleanup kept every bot (2026-11-11).
+    $this->activateModule('community');
 
     $this->post(route('register.store'), [
         'name' => 'Test User',
@@ -276,7 +283,46 @@ it('counts a real, untouched sign-up as holding nothing, so a module that starts
     // Leave the browser session behind, as a bot that never came back does.
     $this->app['auth']->guard('web')->logout();
 
-    expect(app(UnconfirmedAccounts::class)->keepReasons($user))->toBe([]);
+    expect(DB::table('community_members')->where('user_id', $user->getKey())->exists())->toBeTrue()
+        ->and(app(UnconfirmedAccounts::class)->keepReasons($user))->toBe([]);
+});
+
+it('keeps an account whose community membership holds an avatar, a banner or a hidden profile', function (string $field, string $value): void {
+    $plain = purgeCandidate();
+    $marked = purgeCandidate();
+    $brandId = (string) app(BrandContext::class)->current()?->getKey();
+
+    foreach ([$plain, $marked] as $user) {
+        DB::table('community_members')->insert([
+            'id' => (string) Str::ulid(),
+            'brand_id' => $brandId,
+            'user_id' => (string) $user->getKey(),
+            'member_since' => now()->subDays(10),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    DB::table('community_members')->where('user_id', $marked->getKey())->update([$field => $value]);
+
+    $accounts = app(UnconfirmedAccounts::class);
+
+    expect($accounts->keepReasons($plain))->not->toContain('community.memberships')
+        ->and($accounts->keepReasons($marked))->toContain('community.memberships');
+})->with([
+    'avatar' => ['avatar_url', 'https://example.test/a.png'],
+    'banner' => ['banner_url', 'https://example.test/b.png'],
+    'hidden' => ['hidden_at', '2026-11-10 10:00:00'],
+]);
+
+it('names the reasons of every account that stays with --ids --why, codes only', function (): void {
+    $kept = purgeCandidate();
+    SocialIdentity::factory()->create(['user_id' => $kept->getKey()]);
+
+    $output = purgeRun(['--dry-run' => true, '--ids' => true, '--why' => true])['output'];
+
+    expect($output)->toContain($kept->getKey().': identity.social-identity')
+        ->and($output)->not->toContain((string) $kept->email);
 });
 
 it('does not mail the deletion acknowledgement to an address nobody confirmed', function (): void {

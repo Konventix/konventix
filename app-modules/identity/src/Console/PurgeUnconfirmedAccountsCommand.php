@@ -31,7 +31,8 @@ final class PurgeUnconfirmedAccountsCommand extends Command
         {--dry-run : Only count and explain, delete nothing}
         {--days= : Minimum age in days (default: IDENTITY_UNCONFIRMED_CLEANUP_DAYS, 7)}
         {--limit= : Most accounts to remove in one run (default: IDENTITY_UNCONFIRMED_CLEANUP_MAX_PER_RUN, 200)}
-        {--ids : List account ids per outcome}';
+        {--ids : List account ids per outcome}
+        {--why : With --ids, the reason codes of every account that stays}';
 
     protected $description = 'Delete accounts that never confirmed their address and hold nothing (off until switched on; dry run first)';
 
@@ -59,8 +60,10 @@ final class PurgeUnconfirmedAccountsCommand extends Command
         $removable = [];
         $removed = [];
         $skipped = 0;
+        /** @var array<string, list<string>> $whyStays */
+        $whyStays = [];
 
-        $accounts->candidates($days)->orderBy('id')->chunkById(200, function ($users) use ($accounts, $dispatcher, $days, $limit, $dryRun, &$candidates, &$reasons, &$stays, &$removable, &$removed, &$skipped): void {
+        $accounts->candidates($days)->orderBy('id')->chunkById(200, function ($users) use ($accounts, $dispatcher, $days, $limit, $dryRun, &$candidates, &$reasons, &$stays, &$removable, &$removed, &$skipped, &$whyStays): void {
             /** @var User $user */
             foreach ($users as $user) {
                 $candidates++;
@@ -68,6 +71,7 @@ final class PurgeUnconfirmedAccountsCommand extends Command
 
                 if ($keep !== []) {
                     $stays[] = (string) $user->getKey();
+                    $whyStays[(string) $user->getKey()] = $keep;
 
                     foreach ($keep as $reason) {
                         $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
@@ -132,6 +136,12 @@ final class PurgeUnconfirmedAccountsCommand extends Command
         if ($this->option('ids') === true) {
             $this->line('Ids '.($dryRun ? 'that would be deleted' : 'deleted').': '.implode(' ', $dryRun ? $removable : $removed));
             $this->line('Ids that stay: '.implode(' ', $stays));
+
+            if ($this->option('why') === true) {
+                foreach ($whyStays as $id => $codes) {
+                    $this->line($id.': '.implode(', ', $codes));
+                }
+            }
         }
 
         return self::SUCCESS;
