@@ -48,8 +48,13 @@ final class UnconfirmedAccounts
     /**
      * What a fresh, untouched sign-up holds in other modules, by module and
      * export key. Anything else in an export, in any module, keeps the
-     * account. `messaging.messages` is handled apart: only the mails the
-     * sign-up itself causes (`identity.*` templates) are baseline.
+     * account. Two keys are handled apart: in `messaging.messages` only the
+     * mails the sign-up itself causes (`identity.*` templates) are baseline,
+     * and in `community.memberships` only the plain projection Community
+     * writes for every account on a brand with Community on (no avatar, no
+     * banner, never hidden). The production dry run of 2026-11-11 kept every
+     * bot account because of that projection: the test had faked the queue
+     * the projection runs on.
      *
      * @var array<string, list<string>>
      */
@@ -137,6 +142,13 @@ final class UnconfirmedAccounts
                     );
                 }
 
+                if ($module === 'community' && $key === 'memberships') {
+                    $value = array_filter(
+                        is_array($value) ? $value : [],
+                        static fn (mixed $membership): bool => ! is_array($membership) || self::membershipHoldsSomething($membership),
+                    );
+                }
+
                 if (self::holdsSomething($value)) {
                     $reasons[] = $module.'.'.$key;
                 }
@@ -144,6 +156,24 @@ final class UnconfirmedAccounts
         }
 
         return array_values(array_unique($reasons));
+    }
+
+    /**
+     * A community membership beyond the plain projection: an avatar or banner
+     * carried over, or a hidden profile (by the person or by a moderator;
+     * doubt keeps the account).
+     *
+     * @param  array<array-key, mixed>  $membership
+     */
+    private static function membershipHoldsSomething(array $membership): bool
+    {
+        foreach (['avatar_url', 'banner_url', 'hidden_at', 'hidden_reason'] as $field) {
+            if (self::holdsSomething($membership[$field] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

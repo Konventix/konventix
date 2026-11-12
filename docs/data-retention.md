@@ -49,6 +49,7 @@ Operations:
 ```
 php artisan identity:purge-unconfirmed-accounts --dry-run          # counts and reasons; deletes nothing, with the switch on or off
 php artisan identity:purge-unconfirmed-accounts --dry-run --ids    # plus the account ids (no names, no addresses)
+php artisan identity:purge-unconfirmed-accounts --dry-run --ids --why   # plus the reason codes of every account that stays
 php artisan identity:purge-unconfirmed-accounts --days=14 --limit=20   # a deliberate run (needs the switch on)
 ```
 
@@ -60,7 +61,7 @@ A candidate is an active account that was never merged, never had an address con
 
 - **Identity:** a second brand membership or a profile or banner image; a linked sign-in (Steam, Discord, console OIDC); a passkey; two-factor; a role, permission or console role grant; a live session or a "remember me" token; anything chosen on the profile (tagline, status, links, language, time zone, visibility, attendee-list or seat-name opt-in, notification or shortcut preference).
 - **Every other module**, read through its data-export handler (so no foreign table is read, ADR-0004): orders, carts, coupons and redemptions (Commerce); registrations, waiting-list entries, entry-condition declarations (Registration); admissions, claim links, presence and check-ins (Admission); competition teams, entries, results, linked game accounts (Competition); resource claims, bookings, plans, seat opt-ins (Resources); crew assignments and the crew list (Staffing); support requests and replies (Support); community messages, mutes, connections, event participations (Community); comments, reactions and reports (Platform); API tokens and MCP grants (Extensibility); player accounts and match sessions (Game Ops); subject requests (Compliance); notification preferences, notice groups and acknowledgements, and any mail that is not one of the account's own `identity.*` mails (Messaging); hub access and theme choices (Platform).
-- What a fresh sign-up holds by itself does not count: the profile projections in Community, Content, Staffing and Messaging, the verification mail and its bounces, the signed agreement to the brand's required policies.
+- What a fresh sign-up holds by itself does not count: the profile projections in Community, Content, Staffing and Messaging, the plain Community membership every account gets on a brand with Community on (one with an avatar, a banner or a hidden profile still counts), the verification mail and its bounces, the signed agreement to the brand's required policies. The test registers the real account with Community on, as production runs it (the first production dry run, 2026-11-11, kept every bot because of the membership).
 - A module that cannot answer keeps the account too. A module that starts to hold something new keeps its accounts out of the cleanup automatically (a test registers a real account and fails if the baseline grows).
 
 Not covered: rows keyed only by an e-mail address and not by the account (a bounce, a suppression). They are not a reason to keep a never-confirmed account, and the normal deletion handles them as it does for anyone.
