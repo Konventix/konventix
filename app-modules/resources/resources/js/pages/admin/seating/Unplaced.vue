@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
-import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
-import { DataTable, col } from '@/components/admin/data-table';
+import { DataTable } from '@/components/admin/data-table';
 import EventPlanEmbed from '../../../components/plan/EventPlanEmbed.vue';
+import { claimColumns } from '../../../components/seating/claimColumns';
 import PendingRowTicketsPanel from '../../../components/seating/PendingRowTicketsPanel.vue';
 import PlaceAssignControl from '../../../components/seating/PlaceAssignControl.vue';
 import PlaceClaimDialog from '../../../components/seating/PlaceClaimDialog.vue';
@@ -137,58 +137,11 @@ watch(dialogOpen, (isOpen) => {
     }
 });
 
-const columns: ColumnDef<ClaimRow>[] = [
-    col.primary<ClaimRow>('registrantName', {
-        label: trans('Person'),
-        href: (claim) => claim.registrationUrl,
-        text: (claim) => claim.registrantName ?? '—',
-        sub: (claim) => (claim.partial ? trans('partial') : null),
-    }),
-    col.text<ClaimRow>('categoryNames', {
-        label: trans('Categories'),
-        muted: true,
-        text: (claim) => claim.categoryNames.join(', '),
-    }),
-    col.number<ClaimRow>('quantity', { label: trans('Seats') }),
-    col.badge<ClaimRow>('seatingMode', {
-        label: trans('Mode'),
-        variant: () => 'outline',
-        text: (claim) =>
-            claim.seatingMode === 'pick'
-                ? trans('Picks their own')
-                : trans('Organiser assigns'),
-    }),
-    col.date<ClaimRow>('createdAt', { label: trans('Since'), style: 'date' }),
-    col.actions<ClaimRow>(
-        (claim) =>
-            props.canPlace && claim.isRowTicket
-                ? [
-                      {
-                          label: trans('Move row'),
-                          ariaLabel: trans('Move :row to another row', {
-                              row: claim.registrantName ?? claim.registrationId,
-                          }),
-                          inline: true,
-                          onSelect: () => openMove(claim),
-                      },
-                  ]
-                : props.canPlace
-                  ? [
-                        {
-                            label: trans('Assign seat'),
-                            ariaLabel: trans('Assign seats for :name', {
-                                name:
-                                    claim.registrantName ??
-                                    claim.registrationId,
-                            }),
-                            inline: true,
-                            onSelect: () => openDialog(claim),
-                        },
-                    ]
-                  : [],
-        { label: (claim) => claim.registrantName ?? claim.registrationId },
-    ),
-];
+const columns = claimColumns({
+    canPlace: props.canPlace,
+    openMove,
+    openDialog,
+});
 </script>
 
 <template>

@@ -35,6 +35,7 @@ final class OrderRowData extends Data
         public readonly string $reference,
         /** Who owes the order; the billing party's name when no account is known. */
         public readonly ?string $payerName,
+        public readonly ?string $payerUsername,
         /** The pending deferred payment's provider (awaiting-settlement view only). */
         public readonly ?string $pendingProvider,
         public readonly ?string $pendingProviderLabel,
@@ -81,6 +82,7 @@ final class OrderRowData extends Data
         string $today,
         ?string $pendingProvider,
         ?string $payerName,
+        ?string $payerUsername = null,
     ): self {
         $dueOn = $order->settlement_due_on?->toDateString();
 
@@ -88,6 +90,7 @@ final class OrderRowData extends Data
             id: (string) $order->getKey(),
             reference: SettlementInstructions::orderReference($order),
             payerName: $payerName,
+            payerUsername: $payerUsername,
             pendingProvider: $pendingProvider,
             pendingProviderLabel: $pendingProvider === null ? null : ProviderLabels::labelFor($pendingProvider),
             settlementDueOn: $dueOn,

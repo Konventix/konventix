@@ -103,6 +103,7 @@ final class BuildRegistrationSeatCard
                         zone: $place?->zone_id === null ? null : ($zones[$place->plan_id][$place->zone_id] ?? null),
                         admissionId: $booking->admission_id,
                         holderName: $holderId === null ? null : ($names[$holderId]['name'] ?? substr($holderId, -8)),
+                        holderUsername: $holderId === null ? null : ($names[$holderId]['username'] ?? null),
                     );
                 })
                 ->sortBy('ref', SORT_NATURAL)
@@ -121,6 +122,7 @@ final class BuildRegistrationSeatCard
                     holderName: $ticket->holder_user_id === null
                         ? null
                         : ($names[$ticket->holder_user_id]['name'] ?? substr($ticket->holder_user_id, -8)),
+                    holderUsername: $ticket->holder_user_id === null ? null : ($names[$ticket->holder_user_id]['username'] ?? null),
                 ))->values()->all()),
             );
         });
@@ -136,6 +138,7 @@ final class BuildRegistrationSeatCard
             registrantName: $registrantId === null
                 ? null
                 : ($names[$registrantId]['name'] ?? substr($registrantId, -8)),
+            registrantUsername: $registrantId === null ? null : ($names[$registrantId]['username'] ?? null),
             canMove: $mayFind && $this->dispatcher->can(TransferResourceBooking::class, $subject),
             canRelease: $mayFind && $this->dispatcher->can(ReleaseSeatForOperator::class, $subject),
             canPlace: $mayFind && $this->dispatcher->can(PlaceClaimForOperator::class, $subject),

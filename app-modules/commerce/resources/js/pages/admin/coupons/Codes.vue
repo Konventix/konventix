@@ -5,6 +5,7 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useDataTable } from '@/composables/useDataTable';
@@ -44,7 +45,11 @@ const columns: ColumnDef<CodeRow>[] = [
         cell: (row) =>
             row.personal
                 ? h('span', { class: 'flex flex-col' }, [
-                      h('span', {}, row.ownerName ?? trans('Unknown account')),
+                      h(PersonName, {
+                          name: row.ownerName,
+                          username: row.ownerUsername,
+                          fallback: trans('Unknown account'),
+                      }),
                       row.ownerEmail
                           ? h(
                                 'span',

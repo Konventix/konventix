@@ -25,6 +25,7 @@ final class SubjectRequestDetailData extends Data
         public readonly ?string $subjectId,
         public readonly ?string $subjectName,
         public readonly ?string $subjectEmail,
+        public readonly ?string $subjectUsername,
         public readonly string $brandName,
         public readonly DataSubjectRequestType $type,
         public readonly DataSubjectRequestState $state,
@@ -38,7 +39,7 @@ final class SubjectRequestDetailData extends Data
     ) {}
 
     /**
-     * @param  array{name?: string, email?: string}|null  $person  the directory's answer for the subject
+     * @param  array{name?: string, email?: string, username?: string}|null  $person  the directory's answer for the subject
      * @param  array<string, string>  $brandNames  brand names by id
      */
     public static function ofRequest(DataSubjectRequest $request, ?array $person, array $brandNames): self
@@ -48,6 +49,7 @@ final class SubjectRequestDetailData extends Data
             $request->subject_id ?? $request->subject_email,
             $person['name'] ?? null,
             $request->subject_email ?? ($person['email'] ?? null),
+            $person['username'] ?? null,
             $brandNames[$request->filed_on_brand_id] ?? '—',
             $request->type,
             $request->state,

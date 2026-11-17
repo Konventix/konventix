@@ -95,10 +95,17 @@ class MessageLogAdminController
             ->paginate($perPage)
             ->withQueryString();
 
+        // #788: the recipients' handles, within the reader's reach.
+        $handles = $users->namesFor(
+            array_values(array_unique(array_filter($messages->getCollection()->pluck('recipient_id')->all()))),
+            $scope->allBrandsAllowed() ? null : $scope->brandIds(),
+        );
+
         return Inertia::render('admin/messages/Index', [
             'messages' => $messages->through(fn (MessageRecord $record): array => MessageLogRowData::ofModel(
                 $record,
                 $brandNames[$record->brand_id] ?? '—',
+                $handles[$record->recipient_id ?? '']['username'] ?? null,
             )->toArray()),
             'brands' => $this->brandOptions(),
             'statuses' => $this->statusValues(),

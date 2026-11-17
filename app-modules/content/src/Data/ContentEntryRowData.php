@@ -28,6 +28,7 @@ final class ContentEntryRowData extends Data
         public readonly string $slug,
         /** Null where the entry is credited to nobody. */
         public readonly ?string $authorName,
+        public readonly ?string $authorUsername,
         public readonly ContentType $type,
         public readonly PublicationState $state,
         public readonly ?string $publishedAt,
@@ -36,7 +37,7 @@ final class ContentEntryRowData extends Data
         public readonly ?string $publicUrl,
     ) {}
 
-    public static function ofModel(ContentEntry $entry, string $brandName, ?string $authorName, ?string $publicUrl): self
+    public static function ofModel(ContentEntry $entry, string $brandName, ?string $authorName, ?string $publicUrl, ?string $authorUsername = null): self
     {
         return new self(
             id: $entry->getKey(),
@@ -44,6 +45,7 @@ final class ContentEntryRowData extends Data
             title: $entry->title,
             slug: $entry->slug,
             authorName: $authorName,
+            authorUsername: $authorUsername,
             type: $entry->type,
             state: $entry->state,
             publishedAt: $entry->published_at?->toIso8601String(),

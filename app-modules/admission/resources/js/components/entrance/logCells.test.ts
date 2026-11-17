@@ -13,8 +13,10 @@ function row(overrides: Partial<LogRow>): LogRow {
         checkpointName: 'Haupteingang',
         deviceLabel: 'Gate A tablet',
         consoleUserName: null,
+        consoleUserUsername: null,
         nameTag: 'Kim',
         holderName: 'Erika',
+        holderUsername: null,
         ticketReference: 'AB12-CD34',
         answers: [],
         cancelledAt: null,
@@ -38,6 +40,7 @@ describe('log cells', () => {
                     deviceLabel: null,
                     nameTag: null,
                     consoleUserName: 'Admin Alex',
+                    consoleUserUsername: null,
                 }),
             ),
         ).toBe('Admin Alex');

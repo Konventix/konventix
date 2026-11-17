@@ -1,12 +1,13 @@
 import { trans } from 'laravel-vue-i18n';
 import { formatDateTime } from '@/lib/datetime';
+import { personLabel } from '@/lib/personLabel';
 
 export type LogRow = Konventix.Admission.Data.CheckInLogRowData;
 
 /** Who did it: the door's device with its name tag, or the console user. */
 export function logActor(row: LogRow): string {
     if (row.source === 'console') {
-        return row.consoleUserName ?? '—';
+        return personLabel(row.consoleUserName, row.consoleUserUsername) || '—';
     }
 
     return (

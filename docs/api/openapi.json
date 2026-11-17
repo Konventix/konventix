@@ -46526,6 +46526,12 @@
                             "null"
                         ]
                     },
+                    "actorUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "cancelledAt": {
                         "type": [
                             "string",
@@ -46614,6 +46620,12 @@
                             "null"
                         ]
                     },
+                    "consoleUserUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "nameTag": {
                         "type": [
                             "string",
@@ -46621,6 +46633,12 @@
                         ]
                     },
                     "holderName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "holderUsername": {
                         "type": [
                             "string",
                             "null"
@@ -51414,6 +51432,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "recipientUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -51524,6 +51548,12 @@
                         "items": {
                             "$ref": "#/components/schemas/MessageResendRowData"
                         }
+                    },
+                    "recipientUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -52102,6 +52132,12 @@
                         ]
                     },
                     "holderName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "holderUsername": {
                         "type": [
                             "string",
                             "null"
@@ -53667,6 +53703,12 @@
                             "null"
                         ]
                     },
+                    "registrantUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "organizationName": {
                         "type": [
                             "string",
@@ -53764,6 +53806,12 @@
                         ]
                     },
                     "registrantEmail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "registrantUsername": {
                         "type": [
                             "string",
                             "null"
@@ -56363,6 +56411,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "username": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -56980,6 +57034,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "holderUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -56996,6 +57056,12 @@
                         "type": "string"
                     },
                     "registrantName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "registrantUsername": {
                         "type": [
                             "string",
                             "null"

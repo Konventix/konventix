@@ -236,6 +236,7 @@ declare namespace Konventix {
             export type UserEditData = {
                 readonly id: string;
                 readonly name: string;
+                readonly username: string | null;
                 readonly email: string;
                 readonly locale: string | null;
                 readonly timezone: string | null;
@@ -267,6 +268,7 @@ declare namespace Konventix {
             export type UserRowData = {
                 readonly id: string;
                 readonly name: string;
+                readonly username: string | null;
                 readonly email: string;
                 readonly state: string;
                 readonly verified: boolean;

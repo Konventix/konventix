@@ -20,6 +20,7 @@ use Konventix\Platform\Http\Api\Attributes\Endpoint;
 use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Platform\Http\Api\ListEnvelope;
 use Konventix\Platform\Models\Brand;
+use Konventix\Platform\Users\UserDirectory;
 
 /**
  * The delivery log of one brand through the token API (#665): the console's
@@ -41,7 +42,7 @@ final class MessageLogApiController
         query: ['limit' => 'int', 'status' => 'string', 'channel' => 'string', 'template' => 'string'],
     )]
     #[Returns(list: true, data: MessageLogRowData::class)]
-    public function index(Request $request, ActionDispatcher $dispatcher): JsonResponse
+    public function index(Request $request, ActionDispatcher $dispatcher, UserDirectory $users): JsonResponse
     {
         $brand = $this->brand($request);
         $filters = $request->validate([
@@ -59,12 +60,22 @@ final class MessageLogApiController
             ->orderByDesc('id')
             ->cursorPaginate(max(1, min((int) $request->query('limit', 50), 200)));
 
-        return ListEnvelope::from($page, fn (MessageRecord $record): array => MessageLogRowData::ofModel($record, $brand->name)->toArray());
+        // #788: the recipients' handles, within the brand's own people.
+        $handles = $users->namesFor(
+            array_values(array_unique(array_filter(collect($page->items())->pluck('recipient_id')->all()))),
+            [(string) $brand->getKey()],
+        );
+
+        return ListEnvelope::from($page, fn (MessageRecord $record): array => MessageLogRowData::ofModel(
+            $record,
+            $brand->name,
+            $handles[$record->recipient_id ?? '']['username'] ?? null,
+        )->toArray());
     }
 
     #[Endpoint(summary: 'Show one delivery of a brand: its metadata and later resends, never the mail text')]
     #[Returns(data: MessageMetadataData::class)]
-    public function show(Request $request, string $message, ActionDispatcher $dispatcher): JsonResponse
+    public function show(Request $request, string $message, ActionDispatcher $dispatcher, UserDirectory $users): JsonResponse
     {
         $brand = $this->brand($request);
 
@@ -77,7 +88,11 @@ final class MessageLogApiController
             ->limit(50)
             ->get());
 
-        return response()->json(['data' => MessageMetadataData::ofModel($record, $brand->name, $resends)->toArray()]);
+        $handle = $record->recipient_id === null
+            ? null
+            : ($users->namesFor([$record->recipient_id], [(string) $brand->getKey()])[$record->recipient_id]['username'] ?? null);
+
+        return response()->json(['data' => MessageMetadataData::ofModel($record, $brand->name, $resends, $handle)->toArray()]);
     }
 
     private function brand(Request $request): Brand

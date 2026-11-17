@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PersonName from '@/components/PersonName.vue';
 import {
     Table,
     TableBody,
@@ -85,7 +86,11 @@ defineProps<{ history: HistoryRow[] }>();
                 </TableCell>
                 <TableCell>
                     <template v-if="row.source === 'console'">
-                        {{ row.actorName ?? $t('An admin') }}
+                        <PersonName
+                            :name="row.actorName"
+                            :username="row.actorUsername"
+                            :fallback="$t('An admin')"
+                        />
                     </template>
                     <template v-else>
                         {{ row.deviceLabel ?? $t('Door device') }}

@@ -47,14 +47,15 @@ final class MessageMetadataData extends Data
         public readonly ?string $topicKey,
         public readonly bool $urgent,
         public readonly array $resends,
+        public readonly ?string $recipientUsername = null,
     ) {}
 
     /**
      * @param  list<MessageResendRowData>  $resends
      */
-    public static function ofModel(MessageRecord $record, string $brandName, array $resends): self
+    public static function ofModel(MessageRecord $record, string $brandName, array $resends, ?string $recipientUsername = null): self
     {
-        $row = MessageLogRowData::ofModel($record, $brandName);
+        $row = MessageLogRowData::ofModel($record, $brandName, $recipientUsername);
 
         return new self(
             id: $row->id,
@@ -76,6 +77,7 @@ final class MessageMetadataData extends Data
             topicKey: $record->topic_key,
             urgent: $record->urgent,
             resends: $resends,
+            recipientUsername: $row->recipientUsername,
         );
     }
 }

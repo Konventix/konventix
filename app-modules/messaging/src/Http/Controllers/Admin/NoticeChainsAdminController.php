@@ -306,7 +306,7 @@ final class NoticeChainsAdminController
     }
 
     /**
-     * @param  array<string, array{name: string, email: string}>  $names
+     * @param  array<string, array{name: string, email: string, username?: string}>  $names
      * @param  list<array{brandId: string|null, label: string, viewers: list<string>}>  $places
      */
     private function member(string $id, array $names, array $places): ChainMemberData
@@ -315,6 +315,7 @@ final class NoticeChainsAdminController
             id: $id,
             name: $names[$id]['name'] ?? null,
             email: $names[$id]['email'] ?? null,
+            username: $names[$id]['username'] ?? null,
             lacksAccess: $this->lacksAccess($id, $places),
         );
     }

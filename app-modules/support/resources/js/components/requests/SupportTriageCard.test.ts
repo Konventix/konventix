@@ -43,8 +43,13 @@ function mountCard(extra: Record<string, unknown> = {}) {
             allowedNext: [],
             assignedToUserId: null,
             assignees: [
-                { id: ada, name: 'Ada Lovelace', email: 'ada@example.test' },
-                { id: gone, name: null, email: null },
+                {
+                    id: ada,
+                    name: 'Ada Lovelace',
+                    email: 'ada@example.test',
+                    username: 'countess',
+                },
+                { id: gone, name: null, email: null, username: null },
             ],
             currentUserId: ada,
             isKnownIssue: false,
@@ -62,7 +67,9 @@ describe('the assignee picker', () => {
             .findAll('#support-assignee option')
             .map((option) => option.text());
 
-        expect(texts).toContain('Ada Lovelace (ada@example.test) (you)');
+        expect(texts).toContain(
+            'Ada Lovelace @countess (ada@example.test) (you)',
+        );
         expect(texts).toContain('Deleted account');
         expect(texts).not.toContain(ada);
         expect(texts).not.toContain(gone);

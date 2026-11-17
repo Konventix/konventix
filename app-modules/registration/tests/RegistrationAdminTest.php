@@ -95,6 +95,8 @@ it('lists registrations with registrant read-model names and bulk-approves', fun
             ->component('admin/registrations/Index')
             ->has('registrations.data', 1)
             ->where('registrations.data.0.registrant', 'Ada Lovelace')
+            // #788: the list shows the username beside the name.
+            ->where('registrations.data.0.registrantUsername', 'ada-lovelace')
             ->where('registrations.data.0.approvable', true));
 
     $this->actingAs($admin)

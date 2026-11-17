@@ -73,6 +73,7 @@ final class CouponCodeAdminController
                 code: $code->code,
                 personal: $code->owner_user_id !== null,
                 ownerName: $owners[(string) $code->owner_user_id]['name'] ?? null,
+                ownerUsername: $owners[(string) $code->owner_user_id]['username'] ?? null,
                 ownerEmail: $owners[(string) $code->owner_user_id]['email'] ?? null,
                 maxUses: $code->max_uses,
                 uses: (int) $code->getAttribute('uses_count'),

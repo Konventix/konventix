@@ -82,7 +82,9 @@ final class RowTicketListsReader
                 rowLabel: (string) $ticket->getAttribute('row_label'),
                 groupName: $ticket->getAttribute('group_name'),
                 holderName: $ticket->holder_user_id === null ? null : $this->nameOf($names, $ticket->holder_user_id),
+                holderUsername: $ticket->holder_user_id === null ? null : ($names[$ticket->holder_user_id]['username'] ?? null),
                 buyerName: $ticket->buyer_user_id === null ? null : $this->nameOf($names, $ticket->buyer_user_id),
+                buyerUsername: $ticket->buyer_user_id === null ? null : ($names[$ticket->buyer_user_id]['username'] ?? null),
                 registrationUrl: $registrationUrl !== null && $ticket->registration_id !== null ? $registrationUrl($ticket->registration_id) : null,
                 lastReminderAt: $last === null ? null : CarbonImmutable::parse($last, 'UTC')->toIso8601String(),
             );
@@ -127,6 +129,7 @@ final class RowTicketListsReader
                 seats: $claim->quantity,
                 groupName: $claim->group_name,
                 buyerName: $claim->registrant_user_id === null ? null : $this->nameOf($names, $claim->registrant_user_id),
+                buyerUsername: $claim->registrant_user_id === null ? null : ($names[$claim->registrant_user_id]['username'] ?? null),
                 awaiting: $awaiting,
                 dueOn: $dueOn,
                 overdue: $dueOn !== null && $dueOn < $today[$claim->brand_id],

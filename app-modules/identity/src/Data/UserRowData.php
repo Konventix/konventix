@@ -18,6 +18,7 @@ final class UserRowData extends Data
     public function __construct(
         public readonly string $id,
         public readonly string $name,
+        public readonly ?string $username,
         public readonly string $email,
         public readonly string $state,
         public readonly bool $verified,
@@ -30,6 +31,7 @@ final class UserRowData extends Data
         return new self(
             (string) $user->getKey(),
             $user->name,
+            $user->username,
             $user->email,
             $user->state->value,
             $user->hasVerifiedEmail(),

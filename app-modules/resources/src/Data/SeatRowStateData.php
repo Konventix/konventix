@@ -25,6 +25,7 @@ final class SeatRowStateData extends Data
         public readonly ?string $claimId = null,
         public readonly ?string $registrationId = null,
         public readonly ?string $holderName = null,
+        public readonly ?string $holderUsername = null,
         public readonly ?string $registrationUrl = null,
         public readonly ?string $groupName = null,
     ) {}

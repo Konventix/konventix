@@ -26,7 +26,9 @@ const anna: Holder = {
     rowLabel: 'Reihe 3',
     groupName: 'Die Kellerkinder',
     holderName: 'Anna Beispiel',
+    holderUsername: null,
     buyerName: 'Käthe Käuferin',
+    buyerUsername: null,
     registrationUrl: '/admin/registrations/reg1',
     lastReminderAt: '2027-06-08T07:00:00+00:00',
 };
@@ -34,6 +36,7 @@ const unhanded: Holder = {
     ...anna,
     admissionId: 't2',
     holderName: null,
+    holderUsername: null,
     lastReminderAt: null,
 };
 const otherRow: Holder = {

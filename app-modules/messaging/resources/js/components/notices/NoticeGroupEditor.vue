@@ -5,6 +5,7 @@ import { trans } from 'laravel-vue-i18n';
 import { reactive } from 'vue';
 import UserSearchCombobox from '@/components/admin/UserSearchCombobox.vue';
 import InputError from '@/components/InputError.vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -42,6 +43,7 @@ for (const member of props.group.members) {
     info[member.id] = {
         name: member.name,
         email: member.email,
+        username: member.username,
         lacksAccess: member.lacksAccess,
     };
 }
@@ -54,6 +56,7 @@ function addMember(hit: {
     id: string;
     name: string;
     email: string;
+    username?: string;
     lacksAccess?: string[];
 }): void {
     Object.assign(info, rememberMember(info, hit));
@@ -123,9 +126,13 @@ async function remove(): Promise<void> {
                 class="flex items-start justify-between gap-2"
             >
                 <div class="flex min-w-0 flex-col">
-                    <span class="truncate">{{
-                        info[userId]?.name ?? $t('Deleted account')
-                    }}</span>
+                    <span class="truncate">
+                        <PersonName
+                            :name="info[userId]?.name"
+                            :username="info[userId]?.username"
+                            :fallback="$t('Deleted account')"
+                        />
+                    </span>
                     <span
                         v-if="info[userId]?.email"
                         class="truncate text-xs text-text-muted"

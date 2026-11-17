@@ -6,6 +6,7 @@ import { computed, h, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import InputError from '@/components/InputError.vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -69,7 +70,12 @@ const columns: ColumnDef<Row>[] = [
     col.text<Row>('code', { label: trans('Code'), mono: true }),
     col.custom<Row>('payer', {
         label: trans('Person'),
-        cell: (row) => row.payerName ?? trans('Unknown account'),
+        cell: (row) =>
+            h(PersonName, {
+                name: row.payerName,
+                username: row.payerUsername,
+                fallback: trans('Unknown account'),
+            }),
     }),
     col.custom<Row>('order', {
         label: trans('Order'),

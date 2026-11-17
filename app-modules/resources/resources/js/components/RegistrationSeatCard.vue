@@ -3,6 +3,7 @@ import { router, useHttp } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { ref } from 'vue';
 import InputError from '@/components/InputError.vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -164,11 +165,12 @@ function onPlacedChange(open: boolean): void {
                             <span v-if="seat.zone" class="text-text-muted">{{
                                 seat.zone
                             }}</span>
-                            <span
+                            <PersonName
                                 v-if="seat.holderName"
                                 class="text-text-muted"
-                                >{{ seat.holderName }}</span
-                            >
+                                :name="seat.holderName"
+                                :username="seat.holderUsername"
+                            />
                             <span class="ms-auto flex gap-2">
                                 <Button
                                     v-if="props.card.canMove"

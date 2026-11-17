@@ -34,6 +34,7 @@ final class CheckInHistoryRowData extends Data
         public readonly ?string $deviceLabel,
         public readonly ?string $actorUserId,
         public readonly ?string $actorName,
+        public readonly ?string $actorUsername,
         public readonly ?string $cancelledAt,
         public readonly ?string $cancelledByDeviceLabel,
     ) {}

@@ -108,6 +108,7 @@ it('shows the history in scanned_at order, door and console apart, and the door 
             ->where('ticket.history.2.deviceLabel', null)
             ->where('ticket.history.2.actorUserId', $admin->id)
             ->where('ticket.history.2.actorName', 'Desk Dora')
+            ->where('ticket.history.2.actorUsername', 'desk-dora')
             // Derivation: `student` was confirmed on the 15:00 scan; `press`
             // is never asked at the door, so it has no outcome.
             ->where('ticket.doorChecks', [

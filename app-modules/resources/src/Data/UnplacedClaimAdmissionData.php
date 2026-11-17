@@ -16,5 +16,6 @@ final class UnplacedClaimAdmissionData extends Data
     public function __construct(
         public readonly string $id,
         public readonly ?string $holderName,
+        public readonly ?string $holderUsername,
     ) {}
 }

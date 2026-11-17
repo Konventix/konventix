@@ -29,6 +29,7 @@ final class RowTicketData extends Data
         public readonly string $registrationId,
         public readonly ?string $registrationUrl,
         public readonly ?string $buyerName,
+        public readonly ?string $buyerUsername,
         public readonly ?string $seatRowId,
         public readonly ?string $rowLabel,
         public readonly ?string $groupName,

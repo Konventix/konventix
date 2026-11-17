@@ -103,6 +103,11 @@ it('finds an order by the username of its payer account', function (): void {
 
     expect($ids('kassenkind'))->toBe([$kid->id])
         ->and($ids('@kassenkind'))->toBe([$kid->id]);
+
+    // #788: the desk shows what it matched on.
+    $rows = collect($this->actingAs($cashier)->get(posUrl('?search=kassenkind'))->viewData('page')['props']['orders']);
+
+    expect($rows->first()['buyerUsername'])->toBe('kassenkind');
 });
 
 it('finds an order by buyer name, email, order reference and registration number', function (): void {

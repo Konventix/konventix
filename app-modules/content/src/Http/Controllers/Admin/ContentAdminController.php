@@ -108,6 +108,10 @@ class ContentAdminController
             ->whereIn('id', $entries->getCollection()->pluck('author_user_id')->filter()->unique())
             ->pluck('display_name', 'id')
             ->all();
+        $authorHandles = $dispatcher->query(AuthorsQuery::class)
+            ->whereIn('id', $entries->getCollection()->pluck('author_user_id')->filter()->unique())
+            ->pluck('username', 'id')
+            ->all();
 
         return Inertia::render('admin/content/Index', [
             'entries' => $entries->through(fn (ContentEntry $entry): ContentEntryRowData => ContentEntryRowData::ofModel(
@@ -117,6 +121,7 @@ class ContentAdminController
                     ? null
                     : ($authorNames[$entry->author_user_id] ?? __('Participant')),
                 $this->publicUrl($entry, $brandBases[$entry->brand_id] ?? null),
+                $authorHandles[$entry->author_user_id] ?? null,
             )),
             'brands' => $scope->brandOptions(),
             'types' => $this->typeValues(),

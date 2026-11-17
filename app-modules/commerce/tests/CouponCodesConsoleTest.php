@@ -45,9 +45,9 @@ function couponCodesSetup(array $permissions = ['platform.access-admin', 'commer
     return [$admin, $brand, $coupon];
 }
 
-function couponCodesMember(Brand $brand, string $email): User
+function couponCodesMember(Brand $brand, string $email, ?string $username = null): User
 {
-    $user = User::factory()->create(['email' => $email]);
+    $user = User::factory()->create(['email' => $email, ...($username === null ? [] : ['username' => $username])]);
     BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $user->getKey()]);
 
     return $user;
@@ -151,7 +151,7 @@ it('refuses an issue request that names nobody', function (): void {
 
 it('lists the codes with owner and uses, and switches one off', function (): void {
     [$admin, $brand, $coupon] = couponCodesSetup();
-    $owner = couponCodesMember($brand, 'owner@example.test');
+    $owner = couponCodesMember($brand, 'owner@example.test', 'code-owner');
     $code = CouponCode::factory()->create(['brand_id' => $brand->getKey(), 'coupon_id' => $coupon->getKey(), 'code' => 'OWNER001', 'owner_user_id' => (string) $owner->getKey(), 'max_uses' => null]);
     CouponRedemption::factory()->create([
         'brand_id' => $brand->getKey(),
@@ -171,6 +171,7 @@ it('lists the codes with owner and uses, and switches one off', function (): voi
             ->component('admin/coupons/Codes')
             ->where('codes.data.0.code', 'OWNER001')
             ->where('codes.data.0.ownerName', $owner->name)
+            ->where('codes.data.0.ownerUsername', 'code-owner')
             ->where('codes.data.0.uses', 1));
 
     $this->actingAs($admin)

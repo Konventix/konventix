@@ -214,6 +214,7 @@ final class BuildTicketDetail
             deviceLabel: $device?->label,
             actorUserId: $row->actor_user_id,
             actorName: $actor?->display_name,
+            actorUsername: $actor?->username,
             cancelledAt: $row->cancelled_at?->toIso8601String(),
             cancelledByDeviceLabel: $cancelledBy?->label,
         );

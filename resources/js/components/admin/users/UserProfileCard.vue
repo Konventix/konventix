@@ -49,6 +49,15 @@ function submit(): void {
                     <Input id="user-name" v-model="form.name" />
                     <InputError :message="form.errors.name" />
                 </div>
+                <div v-if="user.username" class="grid gap-2">
+                    <Label for="user-username">{{ $t('Username') }}</Label>
+                    <!-- Read-only: the account owner picks it (ADR-0065). -->
+                    <Input
+                        id="user-username"
+                        :model-value="`@${user.username}`"
+                        readonly
+                    />
+                </div>
                 <div class="grid gap-2">
                     <Label for="user-email">{{ $t('Email') }}</Label>
                     <Input id="user-email" v-model="form.email" type="email" />

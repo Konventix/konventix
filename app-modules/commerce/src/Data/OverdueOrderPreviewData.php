@@ -20,6 +20,7 @@ final class OverdueOrderPreviewData extends Data
         public readonly string $id,
         public readonly string $reference,
         public readonly ?string $payerName,
+        public readonly ?string $payerUsername,
         public readonly string $currency,
         public readonly string $totalGross,
         /** Calendar day (Y-m-d). */
@@ -39,6 +40,7 @@ final class OverdueOrderPreviewData extends Data
             id: (string) $order->getKey(),
             reference: SettlementInstructions::orderReference($order),
             payerName: $accounts[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+            payerUsername: $accounts[$order->payer_user_id]['username'] ?? null,
             currency: $order->currency,
             totalGross: $order->total_gross,
             settlementDueOn: $order->settlement_due_on?->toDateString(),

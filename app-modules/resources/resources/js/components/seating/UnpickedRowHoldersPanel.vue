@@ -5,6 +5,7 @@ import { computed, ref, useId } from 'vue';
 import { DataTable, col } from '@/components/admin/data-table';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
+import { personLabel } from '@/lib/personLabel';
 
 /**
  * The organiser's list of row tickets without a seat (#614, D-RES-13): one
@@ -53,9 +54,18 @@ const columns: ColumnDef<Holder>[] = [
     col.text<Holder>('groupName', { label: trans('Group'), muted: true }),
     col.text<Holder>('holderName', {
         label: trans('Holder'),
-        text: (holder) => holder.holderName ?? trans('Not handed out'),
+        text: (holder) =>
+            personLabel(
+                holder.holderName ?? trans('Not handed out'),
+                holder.holderUsername,
+            ),
     }),
-    col.text<Holder>('buyerName', { label: trans('Buyer'), muted: true }),
+    col.text<Holder>('buyerName', {
+        label: trans('Buyer'),
+        muted: true,
+        text: (holder) =>
+            personLabel(holder.buyerName, holder.buyerUsername) || '—',
+    }),
     col.date<Holder>('lastReminderAt', {
         label: trans('Last reminder'),
         style: 'datetime',

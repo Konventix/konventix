@@ -78,8 +78,28 @@ it('finds a user by username, with or without the leading @', function (): void 
             ->assertOk()
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->count('users.data', 1)
-                ->where('users.data.0.email', 'x@example.test'));
+                ->where('users.data.0.email', 'x@example.test')
+                // #788: the hit shows what it matched on.
+                ->where('users.data.0.username', 'countess'));
     }
+});
+
+it('sorts users by username', function (): void {
+    [, $admin] = usersAdminOperator();
+
+    User::factory()->create(['name' => 'Zed First', 'username' => 'aaa-sort']);
+    User::factory()->create(['name' => 'Aaron Last', 'username' => 'zzz-sort']);
+
+    $this->actingAs($admin)
+        ->get('http://admin.usersidx.test/admin/users?sort=username&dir=desc&per_page=100')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filters.sort', 'username')
+            ->where('users.data', function (Collection $users): bool {
+                $handles = $users->pluck('username')->values()->all();
+
+                return array_search('zzz-sort', $handles, true) < array_search('aaa-sort', $handles, true);
+            }));
 });
 
 it('sorts users by the requested column and direction', function (): void {

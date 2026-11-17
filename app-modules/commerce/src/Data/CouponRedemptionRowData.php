@@ -15,6 +15,7 @@ final class CouponRedemptionRowData extends Data
         public readonly string $id,
         public readonly string $code,
         public readonly ?string $payerName,
+        public readonly ?string $payerUsername,
         public readonly ?string $orderId,
         public readonly ?string $orderUrl,
         public readonly string $discountGross,

@@ -4,6 +4,7 @@ import { h } from 'vue';
 import { col } from '@/components/admin/data-table';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTime } from '@/lib/datetime';
+import { personLabel } from '@/lib/personLabel';
 import { cancelledFormat, logActor, logAnswers } from './logCells';
 import type { LogRow } from './logCells';
 
@@ -16,7 +17,10 @@ export function logColumns(timezone: string): ColumnDef<LogRow>[] {
         col.primary<LogRow>('holderName', {
             label: trans('Holder'),
             href: () => null,
-            sub: (row) => row.ticketReference,
+            sub: (row) =>
+                [personLabel(null, row.holderUsername), row.ticketReference]
+                    .filter(Boolean)
+                    .join(' · ') || null,
         }),
         col.custom<LogRow>('when', {
             label: trans('Time'),

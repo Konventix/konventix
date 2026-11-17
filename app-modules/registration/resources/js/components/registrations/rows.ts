@@ -2,6 +2,7 @@ import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
 import { col } from '@/components/admin/data-table';
 import type { BadgeVariants } from '@/components/ui/badge';
+import { personLabel } from '@/lib/personLabel';
 import { show as showRegistration } from '@/routes/admin/registrations';
 import { paymentStatusLabel, registrationStatusLabel } from '../../lib/labels';
 
@@ -55,7 +56,10 @@ export function registrationColumns(options: {
         col.primary<RegistrationRow>('registrant', {
             label: trans('Registrant'),
             href: (row) => showRegistration(row.id),
-            sub: (row) => row.registrantEmail,
+            sub: (row) =>
+                [personLabel(null, row.registrantUsername), row.registrantEmail]
+                    .filter(Boolean)
+                    .join(' · ') || null,
         }),
         col.text<RegistrationRow>('organization', {
             label: trans('Organization'),

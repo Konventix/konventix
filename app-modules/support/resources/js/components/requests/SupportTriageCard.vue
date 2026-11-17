@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
+import { personLabel } from '@/lib/personLabel';
 import {
     assignee as assigneeRoute,
     knownIssue as knownIssueRoute,
@@ -83,7 +84,7 @@ function optionLabel(
     const label =
         candidate.name === null
             ? trans('Deleted account')
-            : `${candidate.name} (${candidate.email})`;
+            : `${personLabel(candidate.name, candidate.username)} (${candidate.email})`;
 
     return candidate.id === props.currentUserId
         ? `${label} ${trans('(you)')}`

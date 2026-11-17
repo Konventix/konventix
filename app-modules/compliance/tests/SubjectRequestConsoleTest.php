@@ -375,7 +375,9 @@ it('shows and finds a request by the person it concerns (#486)', function (): vo
 
     expect($all[$byAda->id]['subjectName'])->toBe('Ada Lovelace')
         ->and($all[$byAda->id]['subjectEmail'])->toBe('ada@example.test')
+        ->and($all[$byAda->id]['subjectUsername'])->toBe('countess')
         ->and($all[$byMail->id]['subjectName'])->toBeNull()
+        ->and($all[$byMail->id]['subjectUsername'])->toBeNull()
         ->and($all[$byMail->id]['subjectEmail'])->toBe('only@example.de')
         ->and(collect($rows('?search=countess'))->pluck('id')->all())->toBe([$byAda->id])
         ->and(collect($rows('?search=Lovelace'))->pluck('id')->all())->toBe([$byAda->id])

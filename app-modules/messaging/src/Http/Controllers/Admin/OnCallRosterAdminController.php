@@ -64,7 +64,7 @@ final class OnCallRosterAdminController
             ...$overrides->pluck('user_id')->all(),
             ...$onCall,
         ]))));
-        $member = fn (string $id): ChainMemberData => new ChainMemberData(id: $id, name: $names[$id]['name'] ?? null, email: $names[$id]['email'] ?? null, lacksAccess: []);
+        $member = fn (string $id): ChainMemberData => new ChainMemberData(id: $id, name: $names[$id]['name'] ?? null, email: $names[$id]['email'] ?? null, username: $names[$id]['username'] ?? null, lacksAccess: []);
 
         $grouped = [];
 

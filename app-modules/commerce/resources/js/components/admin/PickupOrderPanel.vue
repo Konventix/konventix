@@ -10,6 +10,7 @@ import {
 } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, nextTick, ref, watch } from 'vue';
+import PersonName from '@/components/PersonName.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -219,7 +220,11 @@ const progressClass: Record<string, string> = {
                     :id="`pickup-${order.orderId}`"
                     class="text-xl font-semibold break-words text-text"
                 >
-                    {{ order.buyerName ?? order.orderReference }}
+                    <PersonName
+                        :name="order.buyerName"
+                        :username="order.buyerUsername"
+                        :fallback="order.orderReference"
+                    />
                 </h2>
                 <p class="text-sm break-words text-text-muted">
                     <span class="font-mono" data-test="panel-reference">{{

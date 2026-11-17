@@ -147,6 +147,7 @@ class RegistrationAdminController
                 'id' => (string) $model->getKey(),
                 'registrant' => $registrant->display_name ?? $model->registrant_user_id,
                 'registrantEmail' => $registrant->email ?? null,
+                'registrantUsername' => $registrant->username ?? null,
                 'organization' => $model->organization_name,
                 'typeName' => $type instanceof RegistrationType ? $type->name : $model->registration_type_id,
                 'eventName' => $events->nameOf($model->event_id) ?? $model->event_id,

@@ -268,5 +268,6 @@ it('names the triage holders in the assignee picker', function (): void {
         ->assertInertia(fn ($page) => $page
             ->where('assignees.0.id', $this->admin->id)
             ->where('assignees.0.name', $this->admin->name)
-            ->where('assignees.0.email', $this->admin->email));
+            ->where('assignees.0.email', $this->admin->email)
+            ->where('assignees.0.username', $this->admin->username));
 });

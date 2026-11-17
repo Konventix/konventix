@@ -81,6 +81,7 @@ declare namespace Konventix {
                 readonly seats: number;
                 readonly groupName: string | null;
                 readonly buyerName: string | null;
+                readonly buyerUsername: string | null;
                 readonly awaiting: Konventix.Resources.Enums.RowAwaiting;
                 readonly dueOn: string | null;
                 readonly overdue: boolean;
@@ -194,6 +195,7 @@ declare namespace Konventix {
                 readonly registrationId: string | null;
                 readonly bookingId: string | null;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
                 readonly registrationUrl: string | null;
                 readonly competitionEntries: Konventix.Resources.Data.SeatCompetitionEntryData[];
                 readonly seatRow: Konventix.Resources.Data.PlanOccupancySeatRowData | null;
@@ -362,6 +364,7 @@ declare namespace Konventix {
             };
             export type RegistrationSeatCardData = {
                 readonly registrantName: string | null;
+                readonly registrantUsername: string | null;
                 readonly canMove: boolean;
                 readonly canRelease: boolean;
                 readonly canPlace: boolean;
@@ -383,10 +386,12 @@ declare namespace Konventix {
                 readonly zone: string | null;
                 readonly admissionId: string | null;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
             };
             export type RegistrationSeatTicketData = {
                 readonly id: string;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
             };
             export type ResourceTypeData = {
                 readonly eventId: string;
@@ -468,6 +473,7 @@ declare namespace Konventix {
                 readonly registrationId: string;
                 readonly registrationUrl: string | null;
                 readonly buyerName: string | null;
+                readonly buyerUsername: string | null;
                 readonly seatRowId: string | null;
                 readonly rowLabel: string | null;
                 readonly groupName: string | null;
@@ -485,6 +491,7 @@ declare namespace Konventix {
                 readonly admissionId: string;
                 readonly number: number;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
                 readonly placeId: string | null;
                 readonly placeRef: string | null;
                 readonly bookingId: string | null;
@@ -533,6 +540,7 @@ declare namespace Konventix {
                 readonly claimId: string | null;
                 readonly registrationId: string | null;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
                 readonly registrationUrl: string | null;
                 readonly groupName: string | null;
             };
@@ -623,19 +631,23 @@ declare namespace Konventix {
                 readonly rowLabel: string;
                 readonly groupName: string | null;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
                 readonly buyerName: string | null;
+                readonly buyerUsername: string | null;
                 readonly registrationUrl: string | null;
                 readonly lastReminderAt: string | null;
             };
             export type UnplacedClaimAdmissionData = {
                 readonly id: string;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
             };
             export type UnplacedClaimRowData = {
                 readonly id: string;
                 readonly registrationId: string;
                 readonly registrationUrl: string | null;
                 readonly registrantName: string | null;
+                readonly registrantUsername: string | null;
                 readonly quantity: number;
                 readonly seatingMode: 'pick' | 'assign';
                 readonly categoryNames: string[];

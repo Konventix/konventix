@@ -27,6 +27,7 @@ final class UnplacedClaimData extends Data
         public readonly string $id,
         public readonly string $registrationId,
         public readonly ?string $registrantName,
+        public readonly ?string $registrantUsername,
         public readonly int $quantity,
         public readonly string $seatingMode,
         public readonly array $categoryNames,
@@ -51,6 +52,7 @@ final class UnplacedClaimData extends Data
             registrantName: $claim->registrant_user_id === null
                 ? null
                 : ($names[$claim->registrant_user_id]['name'] ?? substr($claim->registrant_user_id, -8)),
+            registrantUsername: $claim->registrant_user_id === null ? null : ($names[$claim->registrant_user_id]['username'] ?? null),
             quantity: $claim->quantity,
             seatingMode: $claim->seating_mode->value,
             categoryNames: array_map(
@@ -65,6 +67,7 @@ final class UnplacedClaimData extends Data
                 holderName: $admission->holder_user_id === null
                     ? null
                     : ($names[$admission->holder_user_id]['name'] ?? substr($admission->holder_user_id, -8)),
+                holderUsername: $admission->holder_user_id === null ? null : ($names[$admission->holder_user_id]['username'] ?? null),
             ))->all()),
         );
     }

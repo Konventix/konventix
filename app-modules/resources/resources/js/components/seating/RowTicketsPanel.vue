@@ -2,6 +2,7 @@
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref, watch } from 'vue';
 import RowGroupNameAdminController from '@/actions/Konventix/Resources/Http/Controllers/Admin/RowGroupNameAdminController';
+import PersonName from '@/components/PersonName.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import EventPlanEmbed from '../plan/EventPlanEmbed.vue';
@@ -99,6 +100,7 @@ const dialogClaim = computed(() =>
               admissions: selected.value.tickets.map((seat) => ({
                   id: seat.admissionId,
                   holderName: seat.holderName,
+                  holderUsername: seat.holderUsername,
               })),
           },
 );
@@ -203,6 +205,10 @@ function openSwap(ticket: RowTicket): void {
                             <template v-else>{{
                                 ticket.buyerName ?? '—'
                             }}</template>
+                            <PersonName
+                                class="text-text-muted"
+                                :username="ticket.buyerUsername"
+                            />
                         </p>
                         <p class="text-sm text-text">
                             {{
@@ -314,9 +320,13 @@ function openSwap(ticket: RowTicket): void {
                                 number: String(seat.number),
                             })
                         }}</span>
-                        <span class="min-w-40 flex-1 text-text">{{
-                            seat.holderName ?? $t('Not handed out')
-                        }}</span>
+                        <span class="min-w-40 flex-1 text-text">
+                            <PersonName
+                                :name="seat.holderName"
+                                :username="seat.holderUsername"
+                                :fallback="$t('Not handed out')"
+                            />
+                        </span>
                         <span
                             :class="
                                 seat.placeRef ? 'text-text' : 'text-text-muted'

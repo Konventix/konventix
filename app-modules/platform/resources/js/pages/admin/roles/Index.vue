@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import UserSearchCombobox from '@/components/admin/UserSearchCombobox.vue';
 import InputError from '@/components/InputError.vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
@@ -193,9 +194,11 @@ function submitRevoke(roleId: string, userId: string): void {
                     >
                         <div class="flex min-w-0 flex-col">
                             <template v-if="member.name">
-                                <span class="truncate text-sm">{{
-                                    member.name
-                                }}</span>
+                                <PersonName
+                                    class="truncate text-sm"
+                                    :name="member.name"
+                                    :username="member.username"
+                                />
                                 <span
                                     class="truncate text-xs text-text-muted"
                                     >{{ member.email }}</span

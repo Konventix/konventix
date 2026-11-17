@@ -88,10 +88,11 @@ final class RowTicketsReader
             $brandIds,
         );
         $nameOf = static fn (?string $userId): ?string => $userId === null ? null : ($names[$userId]['name'] ?? substr($userId, -8));
+        $usernameOf = static fn (?string $userId): ?string => $userId === null ? null : ($names[$userId]['username'] ?? null);
 
         $today = [];
 
-        return array_values($claims->map(function (ResourceClaim $claim) use ($seatRows, $bookings, $refs, $tickets, $nameOf, $mayOpenRegistrations, &$today): RowTicketData {
+        return array_values($claims->map(function (ResourceClaim $claim) use ($seatRows, $bookings, $refs, $tickets, $nameOf, $usernameOf, $mayOpenRegistrations, &$today): RowTicketData {
             /** @var Collection<int, ResourceBooking> $own */
             $own = $bookings->get($claim->id, collect());
             $seatOf = $own->whereNotNull('admission_id')->keyBy('admission_id');
@@ -109,6 +110,7 @@ final class RowTicketsReader
                 registrationId: $claim->registration_id,
                 registrationUrl: $mayOpenRegistrations ? route('admin.registrations.show', $claim->registration_id) : null,
                 buyerName: $nameOf($claim->registrant_user_id),
+                buyerUsername: $usernameOf($claim->registrant_user_id),
                 seatRowId: $own->isEmpty() ? null : $claim->seat_row_id,
                 rowLabel: $own->isEmpty() ? null : $row?->label,
                 groupName: $claim->group_name,
@@ -120,13 +122,14 @@ final class RowTicketsReader
                 holdExpiresAt: $holdClock?->toIso8601String(),
                 dueOn: $dueOn,
                 overdue: $dueOn !== null && $dueOn < $today[$claim->brand_id],
-                tickets: array_values($admissions->values()->map(static function (ResourceAdmission $admission, int $index) use ($seatOf, $refs, $nameOf): RowTicketSeatData {
+                tickets: array_values($admissions->values()->map(static function (ResourceAdmission $admission, int $index) use ($seatOf, $refs, $nameOf, $usernameOf): RowTicketSeatData {
                     $booking = $seatOf->get($admission->id);
 
                     return new RowTicketSeatData(
                         admissionId: $admission->id,
                         number: $index + 1,
                         holderName: $nameOf($admission->holder_user_id),
+                        holderUsername: $usernameOf($admission->holder_user_id),
                         placeId: $booking?->resource_id,
                         placeRef: $booking === null ? null : ($refs->get($booking->resource_id) ?? null),
                         bookingId: $booking?->id,

@@ -210,12 +210,19 @@ describe('chainStages', () => {
     it('remembers a picked hit with its access warning without overwriting', () => {
         const info = rememberMember(
             {},
-            { id: 'x', name: 'Xe', email: 'x@y', lacksAccess: ['Console'] },
+            {
+                id: 'x',
+                name: 'Xe',
+                email: 'x@y',
+                username: 'xe',
+                lacksAccess: ['Console'],
+            },
         );
 
         expect(info.x).toEqual({
             name: 'Xe',
             email: 'x@y',
+            username: 'xe',
             lacksAccess: ['Console'],
         });
         expect(

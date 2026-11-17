@@ -23,6 +23,7 @@ import {
     useSelectionListFilters,
 } from '@/composables/useSelectionListFilters';
 import { formatCalendarDate } from '@/lib/datetime';
+import { personLabel } from '@/lib/personLabel';
 import {
     index as requestsIndex,
     show as showRequest,
@@ -118,7 +119,7 @@ const columns = computed<ColumnDef<RequestRow>[]>(() => [
         sortable: true,
         sub: (request) =>
             request.subjectName
-                ? `${request.subjectName} · ${request.subjectEmail}`
+                ? `${personLabel(request.subjectName, request.subjectUsername)} · ${request.subjectEmail}`
                 : (request.subjectEmail ?? request.subjectId),
     }),
     col.badge<RequestRow>('state', {

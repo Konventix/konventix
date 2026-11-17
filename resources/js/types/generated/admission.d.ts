@@ -89,6 +89,7 @@ declare namespace Konventix {
                 readonly deviceLabel: string | null;
                 readonly actorUserId: string | null;
                 readonly actorName: string | null;
+                readonly actorUsername: string | null;
                 readonly cancelledAt: string | null;
                 readonly cancelledByDeviceLabel: string | null;
             };
@@ -112,8 +113,10 @@ declare namespace Konventix {
                 readonly checkpointName: string | null;
                 readonly deviceLabel: string | null;
                 readonly consoleUserName: string | null;
+                readonly consoleUserUsername: string | null;
                 readonly nameTag: string | null;
                 readonly holderName: string | null;
+                readonly holderUsername: string | null;
                 readonly ticketReference: string | null;
                 readonly answers: Konventix.Admission.Data.CheckInLogAnswerData[];
                 readonly cancelledAt: string | null;

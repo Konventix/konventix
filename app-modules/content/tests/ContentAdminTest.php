@@ -15,6 +15,7 @@ use Konventix\Content\Enums\Urgency;
 use Konventix\Content\Events\AnnouncementPublished;
 use Konventix\Content\Events\ContentEntryPublished;
 use Konventix\Content\Models\ContentEntry;
+use Konventix\Identity\Events\UserRegistered;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Models\Operator;
@@ -92,6 +93,30 @@ it('lists entries across brands and filters by state', function (): void {
             ->where('entries.data.0.id', $draft->id)
             ->where('entries.data.0.brandName', $brand->name)
             ->where('filters.state', 'draft'));
+});
+
+it('names the author of an entry with the username beside it (#788)', function (): void {
+    [$operator, $admin] = contentOperator();
+    $brand = $this->withBrand(Brand::factory()->for($operator)->create());
+    $author = User::factory()->create();
+
+    event(new UserRegistered(
+        userId: $author->id,
+        brandId: (string) $brand->getKey(),
+        email: $author->email,
+        displayName: 'Ada Editor',
+        username: 'ada-editor',
+        locale: 'de',
+        registeredAt: now()->toIso8601String(),
+    ));
+    ContentEntry::factory()->create(['title' => 'Bylined', 'author_user_id' => $author->id]);
+
+    $this->actingAs($admin)
+        ->get('http://admin.content.test/admin/content')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('entries.data.0.authorName', 'Ada Editor')
+            ->where('entries.data.0.authorUsername', 'ada-editor'));
 });
 
 it('lists nothing of another operator\'s entries, however the brand filter is set', function (): void {

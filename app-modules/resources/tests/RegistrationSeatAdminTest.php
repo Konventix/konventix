@@ -65,7 +65,7 @@ it('shows the seat on A-01 with its zone and ticket holder in the card props', f
     $brand = $this->withBrand();
     $this->activateModule('resources');
     [$eventId, , $plan, $claim, $booking] = registrationSeatScene($brand);
-    $holder = User::factory()->create(['name' => 'Hans Halter']);
+    $holder = User::factory()->create(['name' => 'Hans Halter', 'username' => 'hans-h']);
     BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $holder->getKey()]);
     $admission = seatingAdmission($claim->registration_id, $eventId, $holder->id);
     $booking->forceFill(['admission_id' => $admission->id])->save();
@@ -87,7 +87,9 @@ it('shows the seat on A-01 with its zone and ticket holder in the card props', f
         ->and($card['claims'][0]['seats'][0]['zone'])->toBe('Hall')
         ->and($card['claims'][0]['seats'][0]['admissionId'])->toBe($admission->id)
         ->and($card['claims'][0]['seats'][0]['holderName'])->toBe('Hans Halter')
-        ->and($card['claims'][0]['admissions'])->toBe([['id' => $admission->id, 'holderName' => 'Hans Halter']])
+        // #788: the handle rides along with every name on the card.
+        ->and($card['claims'][0]['seats'][0]['holderUsername'])->toBe('hans-h')
+        ->and($card['claims'][0]['admissions'])->toBe([['id' => $admission->id, 'holderName' => 'Hans Halter', 'holderUsername' => 'hans-h']])
         ->and($card['canMove'])->toBeTrue()
         ->and($card['canRelease'])->toBeTrue()
         ->and($card['canPlace'])->toBeTrue();

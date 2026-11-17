@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Trash2, X } from '@lucide/vue';
 import { computed } from 'vue';
 import UserSearchCombobox from '@/components/admin/UserSearchCombobox.vue';
 import InputError from '@/components/InputError.vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,7 +23,7 @@ import type { StageDraft } from './chainStages';
 export type MemberInfo = Pick<
     Konventix.Messaging.Data.ChainMemberData,
     'name' | 'email' | 'lacksAccess'
->;
+> & { username?: string | null };
 
 const props = defineProps<{
     stage: StageDraft;
@@ -250,9 +251,13 @@ const brandsWithoutRole = (key: string): string =>
                     class="flex items-start justify-between gap-2"
                 >
                     <div class="flex min-w-0 flex-col">
-                        <span class="truncate">{{
-                            info[userId]?.name ?? $t('Deleted account')
-                        }}</span>
+                        <span class="truncate">
+                            <PersonName
+                                :name="info[userId]?.name"
+                                :username="info[userId]?.username"
+                                :fallback="$t('Deleted account')"
+                            />
+                        </span>
                         <span
                             v-if="info[userId]?.email"
                             class="truncate text-xs text-text-muted"

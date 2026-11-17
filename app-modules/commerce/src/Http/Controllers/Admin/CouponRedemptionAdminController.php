@@ -52,6 +52,7 @@ final class CouponRedemptionAdminController
                 id: (string) $row->getKey(),
                 code: (string) $row->getAttribute('code'),
                 payerName: $payers[(string) $row->payer_user_id]['name'] ?? null,
+                payerUsername: $payers[(string) $row->payer_user_id]['username'] ?? null,
                 orderId: $row->order_id === null ? null : (string) $row->order_id,
                 orderUrl: $row->order_id === null ? null : route('admin.orders.show', $row->order_id, false),
                 discountGross: (string) $row->discount_gross,
