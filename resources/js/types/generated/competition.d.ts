@@ -153,6 +153,8 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly disciplineName: string;
                 readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly signupOpensAt: string | null;
+                readonly signupClosesAt: string | null;
                 readonly startsAt: string | null;
                 readonly mustFinishBy: string | null;
                 readonly deadline: string | null;

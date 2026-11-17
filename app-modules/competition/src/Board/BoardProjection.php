@@ -316,6 +316,8 @@ final class BoardProjection
             slug: $competition->slug,
             disciplineName: $disciplineName,
             status: $competition->status,
+            signupOpensAt: $competition->signup_opens_at?->toIso8601String(),
+            signupClosesAt: $competition->signup_closes_at?->toIso8601String(),
             startsAt: $competition->starts_at?->toIso8601String(),
             mustFinishBy: $competition->must_finish_by?->toIso8601String(),
             deadline: $deadline?->toIso8601String(),

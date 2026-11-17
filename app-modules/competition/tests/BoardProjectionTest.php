@@ -95,6 +95,25 @@ it('projects an event\'s competitions into typed rows and blocks', function (): 
         ->and(count($block->rounds))->toBe(3);
 });
 
+it('carries each competition\'s signup window, start and deadline on its row (#789)', function (): void {
+    $brand = $this->withBrand();
+    [$competition] = competitionFieldWithRosters(4, [
+        'status' => CompetitionStatus::Published,
+        'signup_opens_at' => '2026-11-18 10:00:00',
+        'signup_closes_at' => '2026-11-20 08:00:00',
+        'starts_at' => '2026-11-20 17:00:00',
+        'must_finish_by' => null,
+    ]);
+    Stage::factory()->create(['competition_id' => $competition->id]);
+
+    $row = app(BoardProjection::class)->for($brand->getKey(), $competition->event_id)->rows[0];
+
+    expect(CarbonImmutable::parse($row->signupOpensAt)->toDateTimeString())->toBe('2026-11-18 10:00:00')
+        ->and(CarbonImmutable::parse($row->signupClosesAt)->toDateTimeString())->toBe('2026-11-20 08:00:00')
+        ->and($row->startsAt)->not->toBeNull()
+        ->and($row->mustFinishBy)->toBeNull();
+});
+
 it('renders the rows of an event nobody has told it the times of, without slack', function (): void {
     $brand = $this->withBrand();
     [$competition] = competitionFieldWithRosters(4, ['starts_at' => null, 'status' => CompetitionStatus::Published]);
