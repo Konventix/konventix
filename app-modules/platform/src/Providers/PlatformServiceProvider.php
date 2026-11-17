@@ -126,6 +126,7 @@ use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Operators\BrandOperatorPreferences;
+use Konventix\Platform\Operators\ConsoleEntryLink;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleModuleActivation;
 use Konventix\Platform\Operators\ConsoleScope;
@@ -479,6 +480,8 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->scoped(BrandContext::class);
         $this->app->scoped(OperatorContext::class);
         $this->app->scoped(ConsoleScope::class);
+        // #791: the brand site's "Konsole" menu entry, memoised per request.
+        $this->app->scoped(ConsoleEntryLink::class);
         $this->app->scoped(ConsoleModuleActivation::class);
 
         // Scoped for the same reason: it memoises which running event the

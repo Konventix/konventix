@@ -36,6 +36,7 @@ use Konventix\Platform\Models\FooterLink;
 use Konventix\Platform\Navigation\BrandMenu;
 use Konventix\Platform\Navigation\NavigationItem;
 use Konventix\Platform\Navigation\NavigationRegistry;
+use Konventix\Platform\Operators\ConsoleEntryLink;
 use Konventix\Platform\Operators\ConsoleEventSources;
 use Konventix\Platform\Operators\ConsoleScope;
 use Konventix\Platform\Operators\ConsoleSelection;
@@ -177,6 +178,16 @@ class HandleInertiaRequests extends Middleware
                     ->map(fn (NavigationItem $item): array => $item->toArray())
                     ->all()
                 : [],
+            // #791: where the account menu's "Konsole" entry leads, the
+            // console origin for this brand, or null when the signed-in
+            // person may not enter it (and for a guest, and off a brand
+            // host). `ConsoleScope` decides who may; a closure, so a
+            // redirect or a partial reload that does not ask for it costs
+            // nothing, and the answer is cached for a minute behind that.
+            'consoleUrl' => fn (): ?string => app(ConsoleEntryLink::class)->for(
+                $request->user(),
+                app(BrandContext::class)->current(),
+            ),
             // The event this member is admitted to right now (D-HUB-01, design
             // §5.1): one cache read for a signed-in user, nothing for a guest.
             'activeEvent' => $request->user() !== null && app(BrandContext::class)->current() !== null
