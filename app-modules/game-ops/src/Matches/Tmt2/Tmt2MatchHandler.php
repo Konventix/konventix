@@ -302,6 +302,67 @@ final class Tmt2MatchHandler implements MatchHandler
         );
     }
 
+    /**
+     * `GET /api/matches/{id}` of a match TMT2 lists as `FINISHED` (D-GOP-34),
+     * built the way TMT2 builds `MATCH_END`: a side's maps won are its
+     * finished maps with the higher score plus its `advantage`, the winner
+     * is the side with more maps (none on a draw), and `maps` lists the
+     * finished maps with their round scores. Sides are keyed by the team
+     * `passthrough` (the entrant ULID `configure()` set), so the report needs
+     * no slot order; two passthroughs that are missing or equal give null.
+     * A match still running, stopped without finishing, or unknown is null.
+     */
+    public function result(GameOpsConnection $connection, string $handlerMatchId): ?HandlerReport
+    {
+        $response = $this->send($connection, 'GET', '/api/matches/'.rawurlencode($handlerMatchId), notFoundIsAnAnswer: true);
+        $match = $response->json();
+
+        if ($response->status() === 404 || ! is_array($match) || ($match['state'] ?? null) !== 'FINISHED') {
+            return null;
+        }
+
+        $teamA = is_array($match['teamA'] ?? null) ? $match['teamA'] : [];
+        $teamB = is_array($match['teamB'] ?? null) ? $match['teamB'] : [];
+        $a = $teamA['passthrough'] ?? null;
+        $b = $teamB['passthrough'] ?? null;
+
+        if (! is_string($a) || ! is_string($b) || $a === '' || $b === '' || $a === $b) {
+            return null;
+        }
+
+        $won = [
+            $a => (int) round((float) ($teamA['advantage'] ?? 0)),
+            $b => (int) round((float) ($teamB['advantage'] ?? 0)),
+        ];
+        $maps = [];
+
+        foreach (is_array($match['matchMaps'] ?? null) ? $match['matchMaps'] : [] as $map) {
+            if (! is_array($map) || ($map['state'] ?? null) !== 'FINISHED') {
+                continue;
+            }
+
+            $score = is_array($map['score'] ?? null) ? $map['score'] : [];
+            $scoreA = (int) ($score['teamA'] ?? 0);
+            $scoreB = (int) ($score['teamB'] ?? 0);
+            $maps[] = [
+                'name' => is_string($map['name'] ?? null) ? $map['name'] : '',
+                'scores' => [$a => $scoreA, $b => $scoreB],
+            ];
+
+            if ($scoreA !== $scoreB) {
+                $won[$scoreA > $scoreB ? $a : $b]++;
+            }
+        }
+
+        return new HandlerReport(
+            kind: HandlerReportKind::MatchEnd,
+            scores: $won,
+            winnerEntrantId: $this->winner(null, $a, $b, $won),
+            maps: $maps,
+            occurredAt: CarbonImmutable::now()->utc(),
+        );
+    }
+
     public function abort(GameOpsConnection $connection, string $handlerMatchId): void
     {
         $this->send($connection, 'DELETE', '/api/matches/'.rawurlencode($handlerMatchId), notFoundIsAnAnswer: true);

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -11,12 +12,15 @@ use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Events\DeploymentDestroyed;
+use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\GameOps\Events\SessionRecovered;
 use Konventix\GameOps\Events\SessionUnhealthy;
 use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Jobs\ReleaseLease;
 use Konventix\GameOps\Jobs\RequestLease;
 use Konventix\GameOps\Matches\HandlerRejected;
+use Konventix\GameOps\Matches\HandlerReport;
+use Konventix\GameOps\Matches\HandlerReportKind;
 use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Models\Deployment;
@@ -422,4 +426,37 @@ it('calls a vanished lease expired only once its stored expiry has passed (C2)',
 
     expect($this->inUse->refresh()->state)->toBe(DeploymentState::Expired)
         ->and($this->live->refresh()->failure_reason)->toBe(FailureReason::LeaseExpired);
+});
+
+it('reads the result of a match TMT2 lists as finished when its webhook was lost, and records it once (D-GOP-34)', function (): void {
+    Event::fake([MatchSessionResultReported::class, SessionUnhealthy::class, SessionRecovered::class]);
+    [$a, $b] = array_column($this->live->sides, 'entrant_id');
+    $this->handler->setState((string) $this->live->handler_match_id, new HandlerState(true, 'FINISHED', finished: true));
+    $this->handler->setResult((string) $this->live->handler_match_id, new HandlerReport(HandlerReportKind::MatchEnd, [$a => 2, $b => 0], $a, [], CarbonImmutable::now()));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    $this->live->refresh();
+    expect($this->live->state)->toBe(MatchSessionState::Ended)
+        ->and($this->live->result['scores'])->toBe([$a => 2, $b => 0])
+        ->and($this->live->result['winner_entrant_id'])->toBe($a)
+        ->and($this->handler->resultCalls)->toBe([$this->live->handler_match_id])
+        ->and($this->provider->released)->toBe([$this->inUse->lease_id]);
+    Event::assertDispatchedTimes(MatchSessionResultReported::class, 1);
+    Event::assertNotDispatched(SessionUnhealthy::class);
+});
+
+it('records no result whose sides are not the session\'s, and leaves the session to the unhealthy threshold', function (): void {
+    Event::fake([MatchSessionResultReported::class, SessionUnhealthy::class, SessionRecovered::class]);
+    [$a] = array_column($this->live->sides, 'entrant_id');
+    $this->live->forceFill(['last_handler_seen_at' => now()->subMinutes(11)])->save();
+    $this->handler->setState((string) $this->live->handler_match_id, new HandlerState(true, 'FINISHED', finished: true));
+    $this->handler->setResult((string) $this->live->handler_match_id, new HandlerReport(HandlerReportKind::MatchEnd, [$a => 2, '01JSTRANGER000000000000000' => 0], $a, [], CarbonImmutable::now()));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->live->refresh()->state)->toBe(MatchSessionState::Live)
+        ->and($this->live->unhealthy_since)->not->toBeNull();
+    Event::assertNotDispatched(MatchSessionResultReported::class);
 });

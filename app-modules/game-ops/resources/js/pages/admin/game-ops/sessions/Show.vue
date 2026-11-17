@@ -253,6 +253,23 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
                         </span>
                     </li>
                 </ul>
+                <p
+                    v-for="(late, index) in session.lateResults"
+                    :key="`late-${index}`"
+                    data-test="late-result"
+                >
+                    {{
+                        $t('Result reported late (:at), not recorded: :score', {
+                            at: formatTime(late.occurredAt),
+                            score: session.sides
+                                .map(
+                                    (side) =>
+                                        `${side.name} ${late.scores[side.entrantId] ?? 0}`,
+                                )
+                                .join(' : '),
+                        })
+                    }}
+                </p>
                 <p v-if="session.lateReports > 0" class="text-text-muted">
                     {{
                         $t(

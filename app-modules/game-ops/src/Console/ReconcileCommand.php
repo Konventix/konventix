@@ -11,6 +11,7 @@ use Konventix\GameOps\Actions\ApplyLeasePhase;
 use Konventix\GameOps\Actions\FlagUnhealthy;
 use Konventix\GameOps\Actions\MarkHandlerSeen;
 use Konventix\GameOps\Actions\RecordHandlerMiss;
+use Konventix\GameOps\Actions\RecordHandlerReport;
 use Konventix\GameOps\Actions\RecordLeaseMiss;
 use Konventix\GameOps\Actions\ReleaseDeployment;
 use Konventix\GameOps\Actions\RenewDeployment;
@@ -21,6 +22,7 @@ use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Jobs\RequestLease;
 use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerUnavailable;
+use Konventix\GameOps\Matches\MatchHandler;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameMode;
@@ -65,8 +67,9 @@ use Throwable;
  * 5. **Liveness**, last so that a slow TMT2 cannot delay the passes above
  *    (#424). Probe TMT2 for every live session. A known match that is
  *    still running is a sign of life; one TMT2 lists as `FINISHED` or
- *    stopped is not (its MATCH_END/MATCH_STOP was lost); an unknown one is a
- *    miss (two in a row: `handler_lost`).
+ *    stopped is not (its MATCH_END/MATCH_STOP was lost), and a finished
+ *    one's result is read and recorded like the lost webhook (D-GOP-34); an
+ *    unknown one is a miss (two in a row: `handler_lost`).
  *    No sign for `unhealthy_after_minutes` gives `SessionUnhealthy`. Never a
  *    teardown (D-GOP-03).
  *
@@ -118,10 +121,14 @@ final class ReconcileCommand extends Command
                     $system->dispatch(MarkHandlerSeen::class, $session, $now);
                 } elseif (! $state->known) {
                     $system->dispatch(RecordHandlerMiss::class, $session);
+                } elseif ($state->finished) {
+                    $this->readResult($system, $handler, $tmt2, $session);
                 }
-                // A finished or stopped match TMT2 still lists is neither: the
-                // MATCH_END or MATCH_STOP that should have moved the session
-                // on was lost, and the threshold below hands it to the desk.
+                // A finished or stopped match TMT2 still lists is no sign of
+                // life: the MATCH_END or MATCH_STOP that should have moved the
+                // session on was lost. A finished one's result is read above
+                // (D-GOP-34); whatever stays live, the threshold below hands
+                // to the desk.
             } catch (HandlerUnavailable) {
                 // No answer is no sign; the threshold below decides.
             } catch (HandlerRejected $exception) {
@@ -137,6 +144,39 @@ final class ReconcileCommand extends Command
         if ($session->state === MatchSessionState::Live && $session->unhealthy_since === null && $lastSeen !== null && $lastSeen->lessThan($threshold)) {
             $system->dispatch(FlagUnhealthy::class, $session);
         }
+    }
+
+    /**
+     * The match is over in the handler, but its MATCH_END never arrived
+     * (D-GOP-34, RUN-05): read the result and record it on the webhook's own
+     * path, `RecordHandlerReport`, which ends the session once however often
+     * the result arrives (a late webhook re-reports it, nothing more). A
+     * result whose sides are not the session's is not recorded.
+     */
+    private function readResult(ActionDispatcher $system, MatchHandler $handler, GameOpsConnection $connection, MatchSession $session): void
+    {
+        if (is_array($session->result) && isset($session->result['scores'])) {
+            return;
+        }
+
+        $report = $handler->result($connection, (string) $session->handler_match_id);
+
+        if ($report === null) {
+            return;
+        }
+
+        $sides = array_map(strval(...), array_column($session->sides, 'entrant_id'));
+        $reported = array_map(strval(...), array_keys($report->scores));
+        sort($sides);
+        sort($reported);
+
+        if ($sides !== $reported || ($report->winnerEntrantId !== null && ! in_array($report->winnerEntrantId, $sides, true))) {
+            Log::warning('GameOps read a finished match whose sides are not the session\'s, and did not record it.', ['session_id' => $session->id]);
+
+            return;
+        }
+
+        $system->dispatch(RecordHandlerReport::class, $session, $report);
     }
 
     private function readLease(ActionDispatcher $system, ServerProviderResolver $providers, Deployment $deployment): void

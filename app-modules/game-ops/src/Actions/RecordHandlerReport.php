@@ -34,8 +34,13 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `match_end` stores `scores`, `winner_entrant_id`, `maps` and
  * `reported_at`, ends the session, reports the result to Competition and
  * returns the server at once (Spawnpoint guide §4.5). A report for a session
- * that is not live is kept under `late_reports` (progress reports are dropped) and changes nothing else;
- * replaying a `MATCH_END` therefore does nothing a second time.
+ * that is not live is kept under `late_reports` (progress reports are dropped) and changes nothing else.
+ * A replayed `MATCH_END` for an ended session whose stored result it repeats
+ * (the same scores and winner: a webhook retried after Competition's listener
+ * threw, or the webhook arriving after the reconcile read the result,
+ * D-GOP-34) changes nothing either, but reports the stored result to
+ * Competition again, which recognises a redelivery (RUN-06): one result,
+ * however often it arrives.
  * `chat_line` (spec A4.1) is announced as `GameChatReceived` while the session
  * is configuring or live and dropped otherwise; it is never kept under
  * `late_reports`.
@@ -73,6 +78,12 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
                 if ($current !== null) {
                     app(ReleaseDeployment::class)->handle($current);
                 }
+
+                return;
+            }
+
+            if ($session->state === MatchSessionState::Ended && $this->repeatsStoredResult($result, $report)) {
+                $this->announceResult($session, $result['scores'], $result['winner_entrant_id'] ?? null, $result['maps'] ?? [], (string) ($result['reported_at'] ?? $report->occurredAt->toIso8601String()));
 
                 return;
             }
@@ -122,15 +133,7 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
             SessionTransitions::move($session, MatchSessionState::Ended);
             $session->forceFill(['result' => $result, 'ended_at' => CarbonImmutable::now(), 'unhealthy_since' => null])->save();
 
-            AfterCommit::dispatch(new MatchSessionResultReported(
-                matchSessionId: $session->id,
-                competitionMatchId: $session->competition_match_id,
-                brandId: $session->brand_id,
-                scores: $report->scores,
-                winnerEntrantId: $report->winnerEntrantId,
-                maps: $maps,
-                reportedAt: $report->occurredAt->toIso8601String(),
-            ));
+            $this->announceResult($session, $report->scores, $report->winnerEntrantId, $maps, $report->occurredAt->toIso8601String());
 
             $current = $session->currentDeployment();
 
@@ -138,6 +141,48 @@ final class RecordHandlerReport implements AuthorizesRows, AuthorizingAction
                 app(ReleaseDeployment::class)->handle($current);
             }
         });
+    }
+
+    /**
+     * The result goes to Competition after the commit (D-GOP-12).
+     *
+     * @param  array<string, int>  $scores
+     * @param  list<array{name: string, scores: array<string, int>}>  $maps
+     */
+    private function announceResult(MatchSession $session, array $scores, ?string $winnerEntrantId, array $maps, string $reportedAt): void
+    {
+        AfterCommit::dispatch(new MatchSessionResultReported(
+            matchSessionId: $session->id,
+            competitionMatchId: $session->competition_match_id,
+            brandId: $session->brand_id,
+            scores: $scores,
+            winnerEntrantId: $winnerEntrantId,
+            maps: $maps,
+            reportedAt: $reportedAt,
+        ));
+    }
+
+    /**
+     * Whether a `match_end` says what the session already stored as its
+     * result: the same maps won per entrant and the same winner. A desk end
+     * (`EndSession`) stores no scores and is never repeated.
+     *
+     * @param  array<string, mixed>  $result
+     *
+     * @phpstan-assert-if-true array{scores: array<string, int>, winner_entrant_id?: string|null, maps?: list<array{name: string, scores: array<string, int>}>, reported_at?: string} $result
+     */
+    private function repeatsStoredResult(array $result, HandlerReport $report): bool
+    {
+        if ($report->kind !== HandlerReportKind::MatchEnd || ! is_array($result['scores'] ?? null)) {
+            return false;
+        }
+
+        $stored = array_map(intval(...), $result['scores']);
+        $reported = $report->scores;
+        ksort($stored);
+        ksort($reported);
+
+        return $stored === $reported && ($result['winner_entrant_id'] ?? null) === $report->winnerEntrantId;
     }
 
     /**

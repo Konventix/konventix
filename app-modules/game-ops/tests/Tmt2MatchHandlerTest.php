@@ -219,6 +219,53 @@ it('reads a finished or stopped match as known but no sign of life', function (a
     'running' => [['state' => 'MATCH_MAP', 'isStopped' => false], false],
 ]);
 
+it('reads a finished match\'s result the way TMT2 builds MATCH_END, keyed by the team passthroughs (D-GOP-34)', function (): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(gameOpsTmt2Fixture('match-finished', ['__ENTRANT_A__' => '01JENTRANTA000000000000000', '__ENTRANT_B__' => '01JENTRANTB000000000000000', '__NAME_A__' => 'Alpha', '__NAME_B__' => 'Bravo', '__SESSION__' => '01JSESSION0000000000000000']), 200),
+    ]);
+
+    $report = app(Tmt2MatchHandler::class)->result(gameOpsTmt2Connection(), 'tmt-7f3a9c');
+
+    expect($report?->kind)->toBe(HandlerReportKind::MatchEnd)
+        ->and($report?->scores)->toBe(['01JENTRANTA000000000000000' => 2, '01JENTRANTB000000000000000' => 1])
+        ->and($report?->winnerEntrantId)->toBe('01JENTRANTA000000000000000')
+        ->and($report?->maps)->toBe([
+            ['name' => 'de_mirage', 'scores' => ['01JENTRANTA000000000000000' => 13, '01JENTRANTB000000000000000' => 9]],
+            ['name' => 'de_nuke', 'scores' => ['01JENTRANTA000000000000000' => 7, '01JENTRANTB000000000000000' => 13]],
+            ['name' => 'de_inferno', 'scores' => ['01JENTRANTA000000000000000' => 13, '01JENTRANTB000000000000000' => 11]],
+        ]);
+});
+
+it('counts a team\'s advantage and only finished maps, and names no winner on a draw', function (): void {
+    $match = gameOpsTmt2Fixture('match-finished', ['__ENTRANT_A__' => 'A', '__ENTRANT_B__' => 'B']);
+    $match['teamB']['advantage'] = 1;
+    $match['matchMaps'][2]['state'] = 'PENDING';
+    $draw = $match;
+    $draw['teamB']['advantage'] = 0;
+    Http::fake([TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::sequence()->push($match)->push($draw)]);
+    $connection = gameOpsTmt2Connection();
+
+    $report = app(Tmt2MatchHandler::class)->result($connection, 'tmt-7f3a9c');
+
+    expect($report?->scores)->toBe(['A' => 1, 'B' => 2])
+        ->and($report?->winnerEntrantId)->toBe('B')
+        ->and($report?->maps)->toHaveCount(2)
+        ->and(app(Tmt2MatchHandler::class)->result($connection, 'tmt-7f3a9c')?->winnerEntrantId)->toBeNull();
+});
+
+it('reads no result for a match that is running, stopped, unknown or cannot be oriented', function (int $status, array $overrides): void {
+    $match = [...gameOpsTmt2Fixture('match-finished', ['__ENTRANT_A__' => 'A', '__ENTRANT_B__' => 'B']), ...$overrides];
+    Http::fake([TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response($status === 404 ? ['message' => 'not found'] : $match, $status)]);
+
+    expect(app(Tmt2MatchHandler::class)->result(gameOpsTmt2Connection(), 'tmt-7f3a9c'))->toBeNull();
+})->with([
+    'running' => [200, ['state' => 'MATCH_MAP', 'isStopped' => false]],
+    'stopped mid-map' => [200, ['state' => 'MATCH_MAP', 'isStopped' => true]],
+    'unknown' => [404, []],
+    'one passthrough missing' => [200, ['teamB' => ['name' => 'Bravo', 'advantage' => 0]]],
+    'the same passthrough twice' => [200, ['teamB' => ['name' => 'Bravo', 'passthrough' => 'A', 'advantage' => 0]]],
+]);
+
 it('aborts with a DELETE, treats an unknown match as aborted, and surfaces a 5xx', function (): void {
     Http::fake([
         TMT2_BASE.'/api/matches/tmt-7f3a9c' => Http::response(null, 204),

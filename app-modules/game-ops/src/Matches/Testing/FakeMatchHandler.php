@@ -24,7 +24,8 @@ use Throwable;
  * per match, and a closure that runs in the middle of `configure()` to stage
  * a desk action while the job is in flight. `parseWebhook()` takes the
  * already-normalised `HandlerReport::toArray()` shape. It also records every
- * line it was asked to `say()` (scripted outcomes in `$sayOutcomes`).
+ * line it was asked to `say()` (scripted outcomes in `$sayOutcomes`), and
+ * every `result()` read (scripted per match with `setResult()`).
  */
 final class FakeMatchHandler implements MatchHandler
 {
@@ -43,8 +44,14 @@ final class FakeMatchHandler implements MatchHandler
     /** @var list<SayOutcome> scripted answers, one per `say()`; `Sent` once empty */
     public array $sayOutcomes = [];
 
+    /** @var list<string> */
+    public array $resultCalls = [];
+
     /** @var array<string, HandlerState> */
     private array $states = [];
+
+    /** @var array<string, HandlerReport> */
+    private array $results = [];
 
     private ?Throwable $nextFailure = null;
 
@@ -60,6 +67,12 @@ final class FakeMatchHandler implements MatchHandler
     public function setState(string $handlerMatchId, HandlerState $state): void
     {
         $this->states[$handlerMatchId] = $state;
+    }
+
+    /** The finished match's result `result()` answers (D-GOP-34); null without one. */
+    public function setResult(string $handlerMatchId, HandlerReport $report): void
+    {
+        $this->results[$handlerMatchId] = $report;
     }
 
     /**
@@ -114,6 +127,14 @@ final class FakeMatchHandler implements MatchHandler
         $this->throwIfScripted();
 
         return $this->states[$handlerMatchId] ?? new HandlerState(true, 'MATCH_MAP');
+    }
+
+    public function result(GameOpsConnection $connection, string $handlerMatchId): ?HandlerReport
+    {
+        $this->resultCalls[] = $handlerMatchId;
+        $this->throwIfScripted();
+
+        return $this->results[$handlerMatchId] ?? null;
     }
 
     public function abort(GameOpsConnection $connection, string $handlerMatchId): void

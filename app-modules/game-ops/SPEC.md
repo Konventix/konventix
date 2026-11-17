@@ -167,7 +167,7 @@ after commit, timestamps ISO-8601.
 | `SessionUnhealthy` | No handler sign for longer than the threshold while `live` | `matchSessionId`, `competitionMatchId`, `brandId`, `lastSeenAt`, `detectedAt` |
 | `SessionRecovered` | The next handler sign after `SessionUnhealthy` | `matchSessionId`, `competitionMatchId`, `brandId`, `recoveredAt` |
 | `MatchSessionClosed` | A session stopped being automated: the desk abandoned it, Competition retracted its match or it finished first, or a pool-failed session went back to `waiting` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`abandoned`, `cancelled`, `reset`), `at` |
-| `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
+| `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session, or the reconcile read the result of a match TMT2 lists as `FINISHED` (D-GOP-34); re-emitted with the stored result when a `MATCH_END` repeating it arrives for the ended session (Competition recognises the redelivery) | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
 | `GameChatReceived` | A kept all-chat line of a configuring or live session (team chat, console, commands and empty lines are dropped and counted) | `matchId`, `brandId`, `sessionId`, `userId` (linked Steam account or null), `playerName` (≤ 64), `message` (≤ 500), `saidAt` |
 | `MinecraftChatReceived` | A line of a Minecraft server's chat was kept and the server is assigned to a competition (D-GOP-22, #760); text, on Telescope's ignore list | `brandId`, `competitionId`, `serverId`, `lineId`, `playerName` (≤ 32), `message` (≤ 256), `saidAt` |
 | `DeploymentDestroyed` | A deployment reached `released` or `expired` | `deploymentId`, `competitionMatchId`, `brandId`, `destroyedAt` |
@@ -399,7 +399,9 @@ scheduler has no brand) and `withoutOverlapping(10)`:
 - `game-ops:reconcile` (every minute): liveness probe of every `live`
   session (a known match that is still running is a sign of life — one TMT2
   lists as `FINISHED` or `isStopped` is not, because its `MATCH_END` or
-  `MATCH_STOP` was lost; two consecutive "unknown match"
+  `MATCH_STOP` was lost, and a `FINISHED` one's result is read through
+  `MatchHandler::result()` and recorded by `RecordHandlerReport` like the
+  lost webhook, D-GOP-34; two consecutive "unknown match"
   answers fail it `handler_lost`; no sign for `unhealthy_after_minutes`
   flags `SessionUnhealthy`, never a teardown); lease status for every
   deployment that holds, awaits or is returning a server (including

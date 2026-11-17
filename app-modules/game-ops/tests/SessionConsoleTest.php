@@ -332,3 +332,18 @@ it('tells the desk that a waiting session is too late for the automatic start, a
     $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$live->getKey()}")
         ->assertInertia(fn ($page) => $page->where('session.tooLateForAutomaticStart', false));
 });
+
+it('shows the score of a result that arrived after the session had failed, so the desk can enter it (RUN-05)', function (): void {
+    $session = gameOpsConsoleSession($this, ['state' => MatchSessionState::Failed, 'failure_reason' => FailureReason::HandlerLost]);
+    [$a, $b] = array_column($session->sides, 'entrant_id');
+    $session->forceFill(['result' => ['late_reports' => [
+        ['kind' => 'map_end', 'scores' => [], 'winnerEntrantId' => null, 'maps' => [], 'occurredAt' => '2026-11-20T19:30:00.000000+00:00', 'chat' => null],
+        ['kind' => 'match_end', 'scores' => [$a => 2, $b => 1], 'winnerEntrantId' => $a, 'maps' => [], 'occurredAt' => '2026-11-20T19:42:10.000000+00:00', 'chat' => null],
+    ]]])->save();
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$session->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('session.lateReports', 2)
+            ->where('session.lateResults', [['scores' => [$a => 2, $b => 1], 'winnerEntrantId' => $a, 'occurredAt' => '2026-11-20T19:42:10+00:00']]));
+});

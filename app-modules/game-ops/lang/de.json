@@ -74,6 +74,7 @@
     "TMT2 did not answer at this address.": "TMT2 hat unter dieser Adresse nicht geantwortet.",
     "TMT2 answered with an error.": "TMT2 hat mit einem Fehler geantwortet.",
     ":count reports arrived after the session had ended and changed nothing.": ":count Meldungen kamen nach dem Ende der Session und haben nichts geändert.",
+    "Result reported late (:at), not recorded: :score": "Ergebnis verspätet gemeldet (:at), nicht übernommen: :score",
     ":linked/:members with Steam linked": ":linked/:members mit verknüpftem Steam",
     ":name (not offered by Spawnpoint)": ":name (von Spawnpoint nicht angeboten)",
     "Abandon session": "Session aufgeben",

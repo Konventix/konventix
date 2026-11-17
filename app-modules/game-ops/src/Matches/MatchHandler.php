@@ -11,8 +11,9 @@ use Konventix\GameOps\Servers\ServerEndpoint;
 
 /**
  * What runs a match on a server (spec §5.2, D-GOP-06). TMT2 starts a match
- * when it is created, so there is no separate start; results arrive by
- * webhook, so there is no getResult. Errors: `HandlerUnavailable` (retry),
+ * when it is created, so there is no separate start. Results arrive by
+ * webhook; `result()` reads a finished match when that webhook was lost
+ * (D-GOP-34, amending D-GOP-06). Errors: `HandlerUnavailable` (retry),
  * `HandlerRejected` (no retry).
  */
 interface MatchHandler
@@ -22,6 +23,16 @@ interface MatchHandler
 
     /** A cheap liveness probe; a successful answer counts as a handler sign. */
     public function state(GameOpsConnection $connection, string $handlerMatchId): HandlerState;
+
+    /**
+     * The result of a match the handler lists as finished, as the
+     * `match_end` report its webhook would have carried: scores (maps won)
+     * keyed by the entrant ids the match was configured with. Null while the
+     * match is not finished (still running, stopped, unknown) or when its
+     * answer cannot be oriented onto two sides. Read by the reconcile when the
+     * probe sees a finished match whose session is still live (D-GOP-34).
+     */
+    public function result(GameOpsConnection $connection, string $handlerMatchId): ?HandlerReport;
 
     /** Stops the match; an unknown id is success. */
     public function abort(GameOpsConnection $connection, string $handlerMatchId): void;

@@ -226,6 +226,11 @@ declare namespace Konventix {
                     scores: Record<string, number>;
                 }[];
                 readonly lateReports: number;
+                readonly lateResults: {
+                    scores: Record<string, number>;
+                    winnerEntrantId: string | null;
+                    occurredAt: string;
+                }[];
                 readonly deployments: Konventix.GameOps.Data.DeploymentRowData[];
                 readonly serverEndsAt: string | null;
                 readonly serverTimeCapped: boolean;
