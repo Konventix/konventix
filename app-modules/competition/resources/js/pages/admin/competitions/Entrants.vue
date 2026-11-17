@@ -47,6 +47,8 @@ const props = defineProps<{
         status: string;
         teamSize: number;
         maxEntrants: number | null;
+        /** A running Swiss stage still takes a late entry (#793). */
+        lateEntryOpen?: boolean;
     };
     entrants: Konventix.Competition.Data.EntrantRosterRowData[];
     interested: Konventix.Competition.Data.EntrantInterestedData[];
@@ -117,7 +119,13 @@ const gone = computed(() =>
         </p>
 
         <AddEntryPanel
-            v-if="props.canManage && mayAddEntry(props.competition.status)"
+            v-if="
+                props.canManage &&
+                mayAddEntry(
+                    props.competition.status,
+                    props.competition.lateEntryOpen,
+                )
+            "
             :competition-id="props.competition.id"
             :team-size="props.competition.teamSize"
             :people="props.people ?? []"

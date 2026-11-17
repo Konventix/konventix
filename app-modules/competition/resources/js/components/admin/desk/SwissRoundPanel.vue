@@ -38,6 +38,25 @@ const reason = computed(() => {
     }
 });
 
+/** Where late entry stands: off, open (with the round a newcomer joins), or over. */
+const lateEntry = computed(() => {
+    if (props.swiss.lateEntryUntil === null) {
+        return null;
+    }
+
+    return props.swiss.lateEntryOpen
+        ? trans(
+              'Late entry is open until round :until: somebody added now plays from round :next.',
+              {
+                  until: String(props.swiss.lateEntryUntil),
+                  next: String(props.swiss.lateEntryNextRound ?? ''),
+              },
+          )
+        : trans('Late entry ended with round :until.', {
+              until: String(props.swiss.lateEntryUntil),
+          });
+});
+
 async function pair(): Promise<void> {
     const next = props.swiss.round + 1;
 
@@ -85,6 +104,9 @@ async function pair(): Promise<void> {
         </Button>
         <p v-if="reason !== null" class="text-sm text-text-muted" role="status">
             {{ reason }}
+        </p>
+        <p v-if="lateEntry !== null" class="w-full text-sm text-text-muted">
+            {{ lateEntry }}
         </p>
     </section>
 </template>

@@ -9,12 +9,14 @@ use Konventix\Competition\Data\EntrantInterestedData;
 use Konventix\Competition\Data\EntrantRosterMemberData;
 use Konventix\Competition\Data\EntrantRosterRowData;
 use Konventix\Competition\Data\PersonOptionData;
+use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionInterest;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
+use Konventix\Competition\Seeding\SwissLateEntry;
 use Konventix\Platform\Users\UserDirectory;
 
 /**
@@ -26,7 +28,10 @@ use Konventix\Platform\Users\UserDirectory;
  */
 final class EntrantsPageReader
 {
-    public function __construct(private readonly UserDirectory $users) {}
+    public function __construct(
+        private readonly UserDirectory $users,
+        private readonly SwissLateEntry $lateEntry,
+    ) {}
 
     /**
      * @return array{competition: array<string, mixed>, entrants: list<array<string, mixed>>, interested: list<array<string, mixed>>, teams: list<array{id: string, name: string}>}
@@ -64,6 +69,8 @@ final class EntrantsPageReader
                 'status' => $competition->status->value,
                 'teamSize' => $teamSize,
                 'maxEntrants' => $competition->max_entrants,
+                // #793: a running Swiss stage that still takes a late entry offers "Add an entry".
+                'lateEntryOpen' => $teamSize === 1 && $this->lateEntryIsOpen($competition),
             ],
             'entrants' => array_values($entrants->map(function (Entrant $entrant) use ($teams, $names, $teamSize): array {
                 $team = $teams->get($entrant->competition_team_id);
@@ -95,6 +102,17 @@ final class EntrantsPageReader
                 'name' => $team->name,
             ])->all()),
         ];
+    }
+
+    private function lateEntryIsOpen(Competition $competition): bool
+    {
+        if ($competition->status !== CompetitionStatus::Running) {
+            return false;
+        }
+
+        $stage = $this->lateEntry->stageOf($competition);
+
+        return $stage !== null && $this->lateEntry->refusal($stage) === null;
     }
 
     /**

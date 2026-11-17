@@ -40,6 +40,23 @@ use Konventix\Competition\Standings\StandingsEntrant;
  * is the standard approximation. The absorbed engine had no such handling —
  * it summed real opponents only — so a bye there quietly cost a place. See
  * `SPEC.md`.
+ *
+ * ## Missed rounds of a late entrant (#793, D-CMP-64, D-CMP-68)
+ *
+ * An entrant who joined from round `e` (`_entry_rounds`) did not play rounds
+ * `1 .. e-1`. Each of those scores the stage's `missed_round_points` (0, or
+ * half a point as chess clubs do for a first-round absence) and is **not** a
+ * win, so `wins` stays what was played and won. For Buchholz a missed round
+ * is an unplayed round exactly like a bye: it contributes the entrant's own
+ * score as the virtual opponent, so arriving late costs nobody a place in the
+ * tiebreak on top of the points.
+ *
+ * ## Retired entrants (#793)
+ *
+ * A withdrawn or disqualified entrant is not ranked, but the games they
+ * played, and the ones forfeited against them, still count for the entrants
+ * who remain: the opponent's win stays a win, and the retired entrant's
+ * final score is what their opponents' Buchholz sums.
  */
 final class SwissStandingsCalculator implements StandingsCalculator
 {
@@ -62,21 +79,32 @@ final class SwissStandingsCalculator implements StandingsCalculator
         $byes = [];
         $opponents = [];
         $seeds = [];
+        $missed = [];
+
+        $entryRounds = (array) ($settings['_entry_rounds'] ?? []);
+        $missedPoints = (float) ($settings['missed_round_points'] ?? 0.0);
+
+        $track = static function (string $id) use (&$wins, &$losses, &$draws, &$byes, &$opponents, &$missed, $entryRounds): void {
+            $wins[$id] ??= 0;
+            $losses[$id] ??= 0;
+            $draws[$id] ??= 0;
+            $byes[$id] ??= 0;
+            $opponents[$id] ??= [];
+            $missed[$id] ??= max(0, (int) ($entryRounds[$id] ?? 1) - 1);
+        };
 
         foreach ($entrants as $entrant) {
-            $wins[$entrant->id] = 0;
-            $losses[$entrant->id] = 0;
-            $draws[$entrant->id] = 0;
-            $byes[$entrant->id] = 0;
-            $opponents[$entrant->id] = [];
+            $track($entrant->id);
             $seeds[$entrant->id] = $entrant->seedOrLast();
         }
+
+        $ranked = array_fill_keys(array_map(static fn (StandingsEntrant $e): string => $e->id, $entrants), true);
 
         foreach ($outcomes as $outcome) {
             if (! $outcome->isHeadToHead()) {
                 // A one-sided match is a bye: a win, but no opponent to count.
                 foreach ($outcome->entrantIds() as $id) {
-                    if (isset($wins[$id])) {
+                    if (isset($ranked[$id])) {
                         $wins[$id]++;
                         $byes[$id]++;
                     }
@@ -87,9 +115,10 @@ final class SwissStandingsCalculator implements StandingsCalculator
 
             [$home, $away] = $outcome->sides;
 
-            if (! isset($wins[$home->entrantId], $wins[$away->entrantId])) {
-                continue;
-            }
+            // Either side may have retired since: the game still stands for
+            // the one who remains.
+            $track($home->entrantId);
+            $track($away->entrantId);
 
             $opponents[$home->entrantId][] = $away->entrantId;
             $opponents[$away->entrantId][] = $home->entrantId;
@@ -114,7 +143,7 @@ final class SwissStandingsCalculator implements StandingsCalculator
         $score = [];
 
         foreach ($wins as $id => $count) {
-            $score[$id] = (float) $count + ((float) $draws[$id] * 0.5);
+            $score[$id] = (float) $count + ((float) $draws[$id] * 0.5) + ($missed[$id] * $missedPoints);
         }
 
         $rows = [];
@@ -128,7 +157,7 @@ final class SwissStandingsCalculator implements StandingsCalculator
 
             // The virtual opponent: a bye contributes the entrant's own score
             // rather than nothing. See the class docblock.
-            $buchholz += $byes[$entrant->id] * $score[$entrant->id];
+            $buchholz += ($byes[$entrant->id] + $missed[$entrant->id]) * $score[$entrant->id];
 
             $rows[] = [
                 'entrant_id' => $entrant->id,
@@ -164,6 +193,7 @@ final class SwissStandingsCalculator implements StandingsCalculator
                 // an integer column. `tiebreaker` carries the exact score.
                 points: (int) $row['score'],
                 tiebreaker: $row['buchholz'],
+                score: $row['score'],
             );
         }
 

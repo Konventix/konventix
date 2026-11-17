@@ -976,5 +976,21 @@
     "Round :round is drawn from the current standings and cannot be drawn again.": "Runde :round wird aus der aktuellen Tabelle ausgelost und lässt sich nicht neu auslosen.",
     "Round :round is not finished: :count open.": "Runde :round ist nicht beendet: :count Partie(n) offen.",
     "All :total rounds are played.": "Alle :total Runden sind gespielt.",
-    "Draw the stage first.": "Lose zuerst die Stage aus."
+    "Draw the stage first.": "Lose zuerst die Stage aus.",
+    "Late entry is not switched on for this stage. Set \"Late entry until round\" on the stage first.": "Für diese Stage ist keine Nachmeldung eingeschaltet. Stelle zuerst „Nachmeldung bis Runde“ an der Stage ein.",
+    "All rounds are paired; nobody can join any more.": "Alle Runden sind ausgelost; es kann niemand mehr einsteigen.",
+    "Late entry ended with round :limit; round :next is the next to pair.": "Die Nachmeldung endete mit Runde :limit; als Nächstes wird Runde :next ausgelost.",
+    "Late entry into a running stage is for single players; a team has to be entered before the draw.": "Eine Nachmeldung in eine laufende Stage gilt für Einzelspieler; ein Team muss vor der Auslosung angemeldet werden.",
+    "Late entry until round": "Nachmeldung bis Runde",
+    "Off": "Aus",
+    "Somebody added at the desk after the draw joins from the next round that is not paired yet, up to this round. Empty means nobody joins late.": "Wer nach der Auslosung am Desk hinzugefügt wird, spielt ab der nächsten noch nicht ausgelosten Runde mit, bis zu dieser Runde. Leer heißt: keine Nachmeldung.",
+    "Points for a missed round": "Punkte für eine verpasste Runde",
+    "0 points": "0 Punkte",
+    "Half a point": "Ein halber Punkt",
+    "What a late entrant scores for each round they missed. For the tiebreak a missed round counts like an unplayed bye.": "Was eine nachgemeldete Person für jede verpasste Runde bekommt. In der Feinwertung zählt eine verpasste Runde wie ein nicht gespieltes Freilos.",
+    "A game may end in a draw": "Eine Partie darf unentschieden enden",
+    "A draw is half a point. It also needs the discipline to allow draws.": "Ein Unentschieden ist ein halber Punkt. Die Disziplin muss Unentschieden ebenfalls erlauben.",
+    "Late entry is open until round :until: somebody added now plays from round :next.": "Nachmeldung ist bis Runde :until offen: Wer jetzt hinzugefügt wird, spielt ab Runde :next.",
+    "Late entry ended with round :until.": "Die Nachmeldung endete mit Runde :until.",
+    "Late entry, from round :round": "Nachgemeldet, ab Runde :round"
 }

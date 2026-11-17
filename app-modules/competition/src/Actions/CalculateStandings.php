@@ -15,6 +15,7 @@ use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Seeding\SignupField;
+use Konventix\Competition\Seeding\SwissLateEntry;
 use Konventix\Competition\Standings\LeaderboardStandingsCalculator;
 use Konventix\Competition\Standings\MatchOutcome;
 use Konventix\Competition\Standings\MatchSide;
@@ -82,7 +83,11 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
                     // cannot reveal: a half-played bracket and a finished one
                     // look the same to a calculator that only sees results.
                     'final_round' => $this->finalRound($stage),
-                ], $stage->isGrandPrix() ? ['_lobbies' => $this->lobbies($stage)] : []),
+                ], $stage->isGrandPrix() ? ['_lobbies' => $this->lobbies($stage)] : [], $this->isSwiss($stage) ? [
+                    // Late entrants and what a missed round scores (#793).
+                    '_entry_rounds' => $stage->entry_rounds ?? [],
+                    'missed_round_points' => SwissLateEntry::missedRoundPoints($stage),
+                ] : []),
             );
 
         $this->persist($stage, $entries);
@@ -183,15 +188,21 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
      * this the entrant who sat out scored nothing and, ranked last, sat out
      * again.
      *
+     * Only the entrants still in the field get one: a withdrawn or
+     * disqualified entrant stays in `drawn_entrant_ids` and would otherwise be
+     * credited a bye in every later round (#793).
+     *
      * @return list<MatchOutcome>
      */
     private function swissByes(Stage $stage): array
     {
-        $field = array_map(strval(...), $stage->drawn_entrant_ids ?? []);
+        $field = $this->swissField($stage);
 
         if ($field === []) {
             return [];
         }
+
+        $entryRounds = $stage->entry_rounds ?? [];
 
         $matches = CompetitionMatch::withoutBrandScope()
             ->where('brand_id', $stage->brand_id)
@@ -213,6 +224,12 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
 
         foreach ($matches->unique()->sort() as $round) {
             foreach ($field as $entrantId) {
+                // A round before a late entrant joined was missed, not a bye
+                // (#793): the calculator scores it by the stage's setting.
+                if ((int) $round < (int) ($entryRounds[$entrantId] ?? 1)) {
+                    continue;
+                }
+
                 if (! isset($playing[(int) $round][$entrantId])) {
                     $byes[] = new MatchOutcome(
                         round: (int) $round,
@@ -224,6 +241,35 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
         }
 
         return $byes;
+    }
+
+    private function isSwiss(Stage $stage): bool
+    {
+        return $stage->format === StageFormat::Swiss->value;
+    }
+
+    /**
+     * The drawn field of a Swiss stage that is still playing: withdrawn and
+     * disqualified entrants are out of it (#793).
+     *
+     * @return list<string>
+     */
+    private function swissField(Stage $stage): array
+    {
+        $drawn = array_map(strval(...), $stage->drawn_entrant_ids ?? []);
+
+        if ($drawn === []) {
+            return [];
+        }
+
+        return array_values(array_map(strval(...), Entrant::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
+            ->where('competition_id', $stage->competition_id)
+            ->whereIn('id', $drawn)
+            ->whereIn('state', [EntrantState::Registered->value, EntrantState::CheckedIn->value])
+            ->orderBy('id')
+            ->pluck('id')
+            ->all()));
     }
 
     /**
@@ -288,7 +334,16 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
         // A Grand Prix table ranks the stage's own field: the drivers it was
         // drawn from, not everybody who is entered in the competition — the
         // second stage of a tournament holds twelve of twenty-four.
-        $field = $stage->isGrandPrix() ? array_map(strval(...), $stage->drawn_entrant_ids ?? []) : null;
+        //
+        // So does a Swiss table (#793): the field it was drawn from plus its
+        // late entrants. Every registered entrant of the competition would put
+        // a check-in no-show, who was never drawn, into round two's pairing.
+        $field = match (true) {
+            $stage->isGrandPrix() => array_map(strval(...), $stage->drawn_entrant_ids ?? []),
+            // A Swiss stage drawn by a path that kept no field has nothing to narrow to.
+            $this->isSwiss($stage) && $stage->drawn_entrant_ids !== null => array_map(strval(...), $stage->drawn_entrant_ids),
+            default => null,
+        };
 
         return array_values(Entrant::withoutBrandScope()
             ->where('brand_id', $stage->brand_id)
@@ -327,6 +382,7 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
                     'losses' => $entry->losses,
                     'draws' => $entry->draws,
                     'points' => $entry->points,
+                    'score' => $entry->score,
                     'tiebreaker' => $entry->tiebreaker,
                     'computed_at' => $now,
                 ]);

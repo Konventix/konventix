@@ -29,5 +29,9 @@ final class DeskStandingData extends Data
         public readonly ?float $tiebreaker,
         /** Grand Prix only (D-CMP-55): `advances`, `filler` (a fill-up) or `tie` (level across the cut), else null. */
         public readonly ?string $advance = null,
+        /** A Swiss table's exact score, half points included (#793); null elsewhere, where `points` is the whole story. */
+        public readonly ?float $score = null,
+        /** A Swiss late entrant: the round they first played in (#793); null for everybody drawn with the stage. */
+        public readonly ?int $joinedRound = null,
     ) {}
 }

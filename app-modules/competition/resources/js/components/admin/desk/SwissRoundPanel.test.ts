@@ -49,6 +49,9 @@ function panel(
                 canPair: true,
                 reason: null,
                 openMatches: 0,
+                lateEntryUntil: null,
+                lateEntryOpen: false,
+                lateEntryNextRound: null,
                 ...swiss,
             },
         },
@@ -109,6 +112,31 @@ describe('SwissRoundPanel', () => {
 
         expect(wrapper.find('button').attributes('disabled')).toBeDefined();
         expect(wrapper.text()).toContain('All 3 rounds are played.');
+    });
+
+    it('says nothing about late entry while it is off', () => {
+        expect(panel({}).text()).not.toContain('Late entry');
+    });
+
+    it('says where a late entry would join while it is open, and when it ended (#793)', () => {
+        expect(
+            panel({
+                lateEntryUntil: 2,
+                lateEntryOpen: true,
+                lateEntryNextRound: 2,
+            }).text(),
+        ).toContain(
+            'Late entry is open until round 2: somebody added now plays from round 2.',
+        );
+
+        expect(
+            panel({
+                round: 2,
+                lateEntryUntil: 2,
+                lateEntryOpen: false,
+                lateEntryNextRound: 3,
+            }).text(),
+        ).toContain('Late entry ended with round 2.');
     });
 
     it('offers no button without the schedule power', () => {

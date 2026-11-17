@@ -57,6 +57,11 @@ final class StageData extends Data
             $prefix.'.total_rounds' => ['nullable', 'integer', 'min:1', 'max:20'],
             $prefix.'.group_size' => ['nullable', 'integer', 'min:2', 'max:64'],
             $prefix.'.group_count' => ['nullable', 'integer', 'min:1', 'max:64'],
+            // Swiss (#793, D-CMP-64): late entry up to a round, what a missed round scores.
+            $prefix.'.late_entry_until_round' => ['nullable', 'integer', 'min:2', 'max:20'],
+            $prefix.'.missed_round_points' => ['nullable', 'numeric', 'in:0,0.5'],
+            // Whether a game may end level (the discipline has to allow it as well).
+            $prefix.'.allow_draws' => ['nullable', 'boolean'],
         ];
     }
 }

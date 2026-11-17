@@ -12,6 +12,10 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * next round" button (#792): the round on the table, how many there are, and
  * when the button is off why. `reason` is a code the page words:
  * `not_drawn`, `round_open` or `last_round_played`.
+ *
+ * Late entry (#793): `lateEntryUntil` is the stage's limit (null when off),
+ * `lateEntryOpen` whether somebody added now would still join, and
+ * `lateEntryNextRound` the round they would first play in.
  */
 #[TypeScript]
 final class DeskSwissData extends Data
@@ -22,5 +26,8 @@ final class DeskSwissData extends Data
         public readonly bool $canPair,
         public readonly ?string $reason,
         public readonly int $openMatches = 0,
+        public readonly ?int $lateEntryUntil = null,
+        public readonly bool $lateEntryOpen = false,
+        public readonly ?int $lateEntryNextRound = null,
     ) {}
 }

@@ -237,6 +237,14 @@ tournament outcomes relative to the predecessor.
 - **Swiss plans one round at a time.** Only round one is generated up front;
   later rounds depend on results that do not exist yet. `pairNextRound()` is
   called per round, so a Swiss stage has matches but no progression graph.
+- **Late entry into a Swiss stage (#793, D-CMP-68..70).** Off by default.
+  `late_entry_until_round` N lets the desk add a single player while the next
+  unpaired round is at most N; they join the stage's field from that round
+  (`entry_rounds`). Each round they missed scores `missed_round_points` (0 or
+  0.5) and counts for Buchholz like a bye (the entrant's own score as the
+  virtual opponent). Withdrawn and disqualified entrants are not ranked, not
+  paired and never given a bye, but their games stand for their opponents
+  (D-CMP-71). A drawn game needs the discipline and the stage's `allow_draws`.
 
 ### Standings
 

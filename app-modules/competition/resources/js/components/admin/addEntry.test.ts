@@ -25,3 +25,15 @@ describe('entryIsComplete', () => {
         expect(entryIsComplete(5, 'Die Kellerkinder')).toBe(true);
     });
 });
+
+describe('mayAddEntry for a running Swiss stage (#793)', () => {
+    it('is offered while a late entry is still open', () => {
+        expect(mayAddEntry('running', true)).toBe(true);
+    });
+
+    it('is not offered while running when the limit is reached or late entry is off', () => {
+        expect(mayAddEntry('running')).toBe(false);
+        expect(mayAddEntry('running', false)).toBe(false);
+        expect(mayAddEntry('finished', true)).toBe(false);
+    });
+});

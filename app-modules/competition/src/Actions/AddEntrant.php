@@ -12,6 +12,8 @@ use Konventix\Competition\Actions\Concerns\MaintainsTeamRoster;
 use Konventix\Competition\Actions\Concerns\NotifiesRosterMembers;
 use Konventix\Competition\Actions\Concerns\RecordsPlanning;
 use Konventix\Competition\Actions\Concerns\RegistersEntrants;
+use Konventix\Competition\Board\AnnounceProjectedEnd;
+use Konventix\Competition\Board\Events\BoardInputChanged;
 use Konventix\Competition\Data\EntrantNoticeData;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\EntrantState;
@@ -21,6 +23,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
+use Konventix\Competition\Seeding\SwissLateEntry;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -46,6 +49,12 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * and so does a drawn bracket. A full field refuses exactly as self-service
  * does (D-CMP-38: no waiting list); an organizer who wants one more raises
  * the limit first.
+ *
+ * **One more door: a running Swiss stage** (#793, D-CMP-64). While the
+ * stage's "late entry until round N" allows it, the desk may add a single
+ * player to the running competition: they join the stage's field from the next
+ * unpaired round (`SwissLateEntry`) and the rounds before are missed rounds.
+ * Past N, with late entry off, or for a team, it refuses with the reason.
  *
  * **Shape of the entry.** A solo tournament gets a team of one with the
  * person as captain, as self-service creates it (D-CMP-13); the entry stands
@@ -105,21 +114,34 @@ final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
             /** @var Competition $locked */
             $locked = Competition::withoutBrandScope()->whereKey($competition->getKey())->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, [CompetitionStatus::Published, CompetitionStatus::SignupClosed], true)) {
-                throw CompetitionEntryException::entryNotOpenToTheDesk((string) $locked->getKey(), $locked->status->value);
-            }
+            $lateStage = $this->lateEntryStage($locked);
 
-            $drawn = Stage::withoutBrandScope()
-                ->where('brand_id', $locked->brand_id)
-                ->where('competition_id', $locked->getKey())
-                ->whereNotNull('generated_at')
-                ->exists();
+            if ($lateStage === null) {
+                if (! in_array($locked->status, [CompetitionStatus::Published, CompetitionStatus::SignupClosed], true)) {
+                    throw CompetitionEntryException::entryNotOpenToTheDesk((string) $locked->getKey(), $locked->status->value);
+                }
 
-            if ($drawn) {
-                throw CompetitionEntryException::bracketAlreadyDrawn((string) $locked->getKey());
+                $drawn = Stage::withoutBrandScope()
+                    ->where('brand_id', $locked->brand_id)
+                    ->where('competition_id', $locked->getKey())
+                    ->whereNotNull('generated_at')
+                    ->exists();
+
+                if ($drawn) {
+                    throw CompetitionEntryException::bracketAlreadyDrawn((string) $locked->getKey());
+                }
             }
 
             $teamSize = $this->teamSizeFor($locked);
+
+            if ($lateStage !== null && $teamSize > 1) {
+                // A team enters `incomplete` and fills up later; the field of
+                // a running stage cannot hold a roster that may never play.
+                throw CompetitionEntryException::lateEntryRefused(
+                    (string) $locked->getKey(),
+                    __('Late entry into a running stage is for single players; a team has to be entered before the draw.'),
+                );
+            }
 
             // The same founding as the player's own "Start team": the ticket
             // gate, the invite code, the captain, the name clash as a field
@@ -133,12 +155,28 @@ final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
 
             $entrant = $this->registerEntrant($locked, $team, [$userId]);
 
+            $joinsFromRound = $lateStage === null ? null : app(SwissLateEntry::class)->admit($lateStage, $entrant);
+
+            if ($lateStage !== null) {
+                // The table carries the latecomer from this moment, with the missed rounds scored.
+                app(CalculateStandings::class)->handle($lateStage->refresh());
+            }
+
             $this->recordPlanning('competition.entry-created', (string) $entrant->getKey(), $locked->brand_id, [
                 'competition_id' => (string) $locked->getKey(),
                 'competition_team_id' => (string) $team->getKey(),
                 'user_id' => $userId,
                 'state' => $entrant->state->value,
+                ...($joinsFromRound === null ? [] : ['late_entry_from_round' => $joinsFromRound]),
             ]);
+
+            if ($joinsFromRound !== null) {
+                // The field changed under a running board: the end is projected again.
+                DB::afterCommit(static function () use ($locked): void {
+                    event(new BoardInputChanged($locked->brand_id, $locked->event_id));
+                    app(AnnounceProjectedEnd::class)->handle($locked);
+                });
+            }
 
             $this->notifyRosterAfterCommit(
                 [$userId],
@@ -156,6 +194,33 @@ final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
 
             return $entrant;
         });
+    }
+
+    /**
+     * The Swiss stage this entry joins late, or null for an entry before the
+     * draw. A running competition is only ever open to a late entry: the
+     * refusal names the rule that stops it (#793, D-CMP-64).
+     */
+    private function lateEntryStage(Competition $competition): ?Stage
+    {
+        if ($competition->status !== CompetitionStatus::Running) {
+            return null;
+        }
+
+        $late = app(SwissLateEntry::class);
+        $stage = $late->stageOf($competition);
+
+        if ($stage === null) {
+            throw CompetitionEntryException::entryNotOpenToTheDesk((string) $competition->getKey(), $competition->status->value);
+        }
+
+        $refusal = $late->refusal($stage);
+
+        if ($refusal !== null) {
+            throw CompetitionEntryException::lateEntryRefused((string) $competition->getKey(), $refusal);
+        }
+
+        return $stage;
     }
 
     /**

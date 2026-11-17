@@ -51,7 +51,7 @@ final class EntrantApiController
         return response()->json(['data' => CompetitionEntrantsApiData::ofRows($reader->props($model)['entrants'])->toArray()]);
     }
 
-    #[Endpoint(summary: 'Enter a person who holds a ticket in their own name, solo or as captain of a new team; the person is told', errors: ['validation_failed'], request: CompetitionEntrantInput::class)]
+    #[Endpoint(summary: 'Enter a person who holds a ticket in their own name, solo or as captain of a new team; the person is told. Also on a running Swiss stage, as a single player, while its late_entry_until_round allows it (they play from the next unpaired round)', errors: ['validation_failed'], request: CompetitionEntrantInput::class)]
     #[Returns(data: CompetitionEntrantApiData::class, status: 201)]
     public function store(Request $request, string $competition, ActionDispatcher $dispatcher, EntrantsPageReader $reader): JsonResponse
     {

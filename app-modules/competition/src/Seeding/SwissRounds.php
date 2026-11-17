@@ -29,9 +29,11 @@ final class SwissRounds
     {
         $configured = (int) (($stage->settings ?? [])['total_rounds'] ?? 0);
 
+        // The field it was *drawn* from: a late entrant (#793, D-CMP-69) does
+        // not add a round in the middle of the event.
         return $configured > 0
             ? $configured
-            : SwissGenerator::roundsFor(count($stage->drawn_entrant_ids ?? []));
+            : SwissGenerator::roundsFor(count($stage->drawn_entrant_ids ?? []) - count($stage->entry_rounds ?? []));
     }
 
     public function progress(Stage $stage): DeskSwissData
@@ -60,6 +62,19 @@ final class SwissRounds
             default => null,
         };
 
-        return new DeskSwissData(round: $round, totalRounds: $total, canPair: $reason === null, reason: $reason, openMatches: $open);
+        // The same two limits `SwissLateEntry::refusal()` words (#793).
+        $limit = SwissLateEntry::untilRound($stage);
+        $lateOpen = $limit !== null && $round + 1 <= $limit && $round + 1 <= $total;
+
+        return new DeskSwissData(
+            round: $round,
+            totalRounds: $total,
+            canPair: $reason === null,
+            reason: $reason,
+            openMatches: $open,
+            lateEntryUntil: $limit,
+            lateEntryOpen: $lateOpen,
+            lateEntryNextRound: $round + 1,
+        );
     }
 }
