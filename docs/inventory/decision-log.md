@@ -1049,6 +1049,35 @@ Source: GitLab #772. Some games have no server Konventix can run, start or watch
 |---|---|---|---|
 | D-GOP-28 | Manual engine | **A game engine without server control:** games with engine `manual` (e.g. Minecraft Varo) have no match handler; their matches are played without TMT2 and results are entered by hand; the tournament desk offers no server start for them. `cs2` unchanged. | #772 |
 
+## Round 36 — 0.45.0: teams across competitions (2026-11-17, operator)
+
+Source: GitLab #775–#778, from the organizers' run-through of the tournament section on staging (2026-11-13 to 11-15).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CMP-59 | Entries that no longer bind a roster | **An entry counts for every roster check only while its competition is not `finished` or `cancelled`.** One shared query for the roster bound, one-team-per-person (D-CMP-48), the join's signup guard, the linked-account rule, interest and the ticket locks; it holds for the code join, the desk's add, fill from the interested list, move and leave. | #775 |
+| D-CMP-60 | What the join form says | **Once the code matches a team, the form names the real reason** with the competition's name where there is one (team full, already playing for another team in X, no ticket in your own name, signup of X closed, already on the team); an unknown code gets one short sentence with no details. Supersedes the one-sentence part of design §5.2. The join is throttled per account and a code has 40 bits. | #776 |
+| D-CMP-61 | Entering with a team of another team size | **Refused with a hint** when the team holds a live slot (D-CMP-59) in a competition of a different team size: "Dein Team spielt schon in <Turnier> mit Teamgröße 1. Lege für dieses Turnier ein neues Team an." The player page offers a new team beside it; the desk and the token API give the same refusal in their own sentence. The same team size stays allowed. | #777 |
+| D-CMP-62 | Incomplete teams at signup close | **No "start anyway" with incomplete teams:** the organizer fills them up or declines them. | #778 |
+
+## Round 37 — 0.45.0: GameOps engine definition and provisioning (2026-11-17, operator)
+
+Source: the read-only GameOps architecture review of v0.44.2 ([review](../reviews/2026-11-17-gameops-architecture/README.md), decisions D1–D8 in its §5) and GitLab #779–#787. Only game modes were real game data: the engine was a two-case label, the match handler's wiring TMT2 and Steam literals in generic code, and every automatic server a Spawnpoint lease. A1–A5 and C1–C4 ship in 0.45.0, before SX31 (2026-11-20).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-GOP-29 | Server provider (D1) | **SX31 runs CS2 on Spawnpoint.** Afterwards provisioning becomes a setting of the game mode (`none`, `spawnpoint`, `catalogue`), with a provider that claims a free catalogue server. Revisits D-GOP-05. | #783, review §5 D1 |
+| D-GOP-30 | Automation gate (D2) | **The engine's capability is the only automation gate;** `DisciplineKind` becomes a label for filters (the gate in `ScheduleMatch` goes). Amends ADR-0024 and ADR-0062. | #780, review §5 D2 |
+| D-GOP-31 | Who owns "needs Steam" (D3) | **The engine definition owns it** and the catalogue publishes it; the discipline keeps its own signup rule, prefilled from the engine, with a warning when it is weaker. Not enforced: walk-ins have "Configure anyway". | #780, review §5 D3 |
+| D-GOP-32 | Engine per game or per mode (D4) | **One engine per game; provisioning per mode.** A second flavour is a second game or a mode without provisioning. | #779, #783, review §5 D4 |
+| D-GOP-33 | Minecraft (D5) | **Stays on `manual` through SX31.** Later an engine without a handler (a server and join address per match) only if a server per match is wanted; a Minecraft match handler only with a concrete tournament format. | #779, review §5 D5 |
+| D-GOP-34 | Results by polling (D6) | **Yes:** when the handler reports a finished match, GameOps reads the result through `MatchHandler::result()` and records it like a webhook report, so one lost webhook costs no hand entry. Amends D-GOP-06 ("no getResult"). | #786, review §5 D6 |
+| D-GOP-35 | Lead floor at SX31 (D7) | **`GAME_OPS_LEAD_FLOOR_MINUTES=720` on production for SX31,** after the stale `waiting` sessions are abandoned; never 0. An ops step under the freeze, not code. | #787, review §5 D7 |
+| D-GOP-36 | Name of the `manual` engine (D8) | **The console names it "Ohne Server, von Hand gespielt" / "Played by hand, no server";** the stored value stays `manual`. Labels come from the server. | #779, review §5 D8 |
+| D-GOP-37 | Catalogue provisioning (A5) | **A `catalogue` mode claims a free server of the brand's catalogue inside `AcquireServer`'s transaction,** not through a queued job: the servers the desk picker offers (enabled, the engine's server kind, no fun server, game empty or the match's, RCON password stored), of those only servers assigned to the match's event or to no event, the event's own first, then by name. With none free nothing changes (`ServerPoolBusy`, a 422 for the token API): the session stays `waiting` and the lead tick asks again every minute, oldest match first, which is the queue; the lead floor still ends the wait. A claim is a `catalogue` deployment holding the server (busy tracking and unique index as for a desk pick); the server's secrets are copied onto it and wiped on release. | #783 |
+| D-GOP-38 | Retry and a server held as a row (A5) | **Retry keeps a server GameOps holds as a row** (desk-attached or claimed from the catalogue) and sets the match up on it again; only a lease goes back and is asked for again. Review §4.1's rule "Retry is the wrong button on catalogue servers" no longer holds. Without a held server Retry asks the mode's provisioning. | #783, review §4.1 |
+| D-GOP-39 | A mode without provisioning (A5) | **`provisioning = none` means no session:** the mode is published as not `automated` and not `reportsResults`, `UpsertMatchSession` retracts or never opens a session, the lead tick skips it, and a mode with open sessions cannot be switched to `none`. Template, TTL and lead are required only for `spawnpoint`; a `catalogue` mode may name its own lead (else `GAME_OPS_DEFAULT_LEAD_MINUTES`, 10); a mode saved with another setting stores no template or TTL. A form or integration that sends no `provisioning` means `spawnpoint` when it names a template, `none` when it does not. Backfill: every mode with a template is `spawnpoint`. | #783 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

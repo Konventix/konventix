@@ -386,10 +386,10 @@ it('answers a withdrawal the competition has outrun on `entrant`, where Meine Tu
     expect($entrant->refresh()->state)->toBe(EntrantState::Registered);
 });
 
-it('refuses every bad invite code with one sentence, whatever was wrong', function (): void {
-    // A distinct "that code exists but you are not registered for this event"
-    // would turn the form into an oracle for guessing codes. Three different
-    // refusals, one message.
+it('answers a code nobody holds with one sentence that names nothing, whatever was typed', function (): void {
+    // D-CMP-60 (#776): once a code matches a team the form names the reason
+    // (`TeamJoinReasonsTest`); a code that matches none says only that, so a
+    // guess learns nothing about any team.
     $brand = $this->withBrand();
     $this->activateModule('competition', $brand);
 
@@ -407,25 +407,16 @@ it('refuses every bad invite code with one sentence, whatever was wrong', functi
 
     $messages = [];
 
-    // 1. A code nobody holds.
-    $this->actingAs($eligible)
-        ->post('/my/tournaments/join', ['code' => 'ZZZZZZZZ'])
-        ->assertSessionHasErrors('code');
-    $messages[] = session('errors')->first('code');
+    foreach ([$eligible, $unregistered] as $user) {
+        foreach (['ZZZZZZZZ', 'ABCDEFGH'] as $guess) {
+            $this->actingAs($user)
+                ->post('/my/tournaments/join', ['code' => $guess])
+                ->assertSessionHasErrors('code');
+            $messages[] = session('errors')->first('code');
+        }
+    }
 
-    // 2. A real code, but the roster is already at the team size.
-    $this->actingAs($eligible)
-        ->post('/my/tournaments/join', ['code' => $team->refresh()->invite_code])
-        ->assertSessionHasErrors('code');
-    $messages[] = session('errors')->first('code');
-
-    // 3. A real code, but no confirmed registration for the event.
-    $this->actingAs($unregistered)
-        ->post('/my/tournaments/join', ['code' => $team->refresh()->invite_code])
-        ->assertSessionHasErrors('code');
-    $messages[] = session('errors')->first('code');
-
-    expect(array_unique($messages))->toHaveCount(1);
+    expect(array_unique($messages))->toBe(['This code does not exist. Check the spelling.']);
 });
 
 it('joins a team through the form, spaces and lower case and all', function (): void {

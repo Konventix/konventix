@@ -29,6 +29,8 @@ beforeEach(function (): void {
     $this->activateModule('game-ops', $this->brand);
     $this->handler = gameOpsFakeHandler();
     $this->session = MatchSession::factory()->live()->create();
+    // The action hands the handler the brand's connection of its kind (A4, #782); no connection, nothing is said.
+    gameOpsTmt2Connection();
 });
 
 /**

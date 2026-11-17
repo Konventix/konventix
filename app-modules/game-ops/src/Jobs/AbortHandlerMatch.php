@@ -49,11 +49,10 @@ final class AbortHandlerMatch implements ShouldBeUniqueUntilProcessing, ShouldQu
     public function handle(MatchHandlerResolver $handlers): void
     {
         $session = MatchSession::withoutBrandScope()->find($this->sessionId);
-        $connection = $session === null ? null : BrandConnections::tmt2($session->brand_id);
-
         $handler = $session === null ? null : $handlers->forSession($session);
+        $connection = $session === null || $handler === null ? null : BrandConnections::of($session->brand_id, $handler->connectionKind());
 
-        if ($session === null || $connection === null || $handler === null) {
+        if ($session === null || $connection === null) {
             return;
         }
 

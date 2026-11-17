@@ -27,8 +27,11 @@ and it couples to the rest of the platform through nothing but events.
   a typed `engine` (`cs2`, or `manual` for a game without server control, D-GOP-28) that selects the match handler (D-GOP-06).
 - **GameMode** (`game_ops_game_modes`): a playable variant of a game. Its
   `key` is the `game_mode` string Competition stores on a discipline. Its
-  provisioning settings are the Spawnpoint template, the lease TTL and the
-  lead time (minutes before `scheduled_at` a server is leased; D-GOP-09).
+  `provisioning` says where its servers come from (`none`, `spawnpoint`,
+  `catalogue`; A5, D-GOP-29, D-GOP-32, D-GOP-37..39). A `spawnpoint` mode names
+  the Spawnpoint template, the lease TTL and the lead time (minutes before
+  `scheduled_at` a server is taken; D-GOP-09); a `catalogue` mode claims a free
+  catalogue server and may name a lead; a `none` mode gets no session.
   `team_size` is a suggestion Competition's form may prefill (ADR-0062).
 - **GameOpsConnection** (`game_ops_connections`, brand-owned, one per kind):
   the base URL and the encrypted secrets of the brand's Spawnpoint and TMT2
@@ -95,7 +98,10 @@ and it couples to the rest of the platform through nothing but events.
     `ServerProviderResolver` picks the driver by connection kind.
   - `Matches\MatchHandler` — `configure`, `state`, `abort`, `parseWebhook`.
     Driver: `Tmt2MatchHandler`; `Testing\FakeMatchHandler` for tests.
-  - `MatchHandlerResolver` picks the handler by `GameEngine`.
+  - `MatchHandlerResolver` takes the handler from the engine's definition
+    (`GameEngine::definition()`, A1 #779): handler, server kind, account
+    provider, sides, map rule and result unit in one exhaustive `match`; the
+    announce-time rules are the definition's `problemsWith()`.
   - There is no `DeploymentStrategyResolver`: CS2/TMT2 is always one
     server per match, and Spawnpoint gives a fresh server per lease, so
     there is no reuse and no reset hook.
@@ -157,14 +163,14 @@ after commit, timestamps ISO-8601.
 
 | Event | Emitted when | Payload |
 |---|---|---|
-| `GameCatalogued` | A game or one of its modes is saved; re-emitted by `game-ops:announce-catalogue` | `gameId`, `brandId`, `name`, `slug`, `iconMediaId`, `engine`, `modes` (list of `key`, `name`, `teamSize`) |
+| `GameCatalogued` | A game or one of its modes is saved; re-emitted by `game-ops:announce-catalogue` | `gameId`, `brandId`, `name`, `slug`, `iconMediaId`, `engine`, `modes` (list of `key`, `name`, `teamSize`, `capabilities`: `automated`, `reportsResults`, `maps`, `sides`, `requiredAccount`, `joinScheme` from `EngineDefinition::capabilities()`, #780) |
 | `GameRetired` | A game is deactivated (`RetireGame`; games are never deleted) | `gameId`, `brandId` |
 | `MatchSessionLive` | TMT2 accepted the match on a ready server | `matchSessionId`, `competitionMatchId`, `brandId`, `deploymentId`, `connectHost`, `connectPort`, `tvPort`, `serverPassword`, `startedAt` |
 | `MatchSessionFailed` | The session entered `failed` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`provisioning_failed`, `configure_failed`, `missing_game_accounts`, `lease_expired`, `server_lost`, `handler_lost`), `failedAt` |
 | `SessionUnhealthy` | No handler sign for longer than the threshold while `live` | `matchSessionId`, `competitionMatchId`, `brandId`, `lastSeenAt`, `detectedAt` |
 | `SessionRecovered` | The next handler sign after `SessionUnhealthy` | `matchSessionId`, `competitionMatchId`, `brandId`, `recoveredAt` |
 | `MatchSessionClosed` | A session stopped being automated: the desk abandoned it, Competition retracted its match or it finished first, or a pool-failed session went back to `waiting` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`abandoned`, `cancelled`, `reset`), `at` |
-| `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
+| `MatchSessionResultReported` | TMT2 reported `MATCH_END` for a `live` session, or the reconcile read the result of a match TMT2 lists as `FINISHED` (D-GOP-34); re-emitted with the stored result when a `MATCH_END` repeating it arrives for the ended session (Competition recognises the redelivery) | `matchSessionId`, `competitionMatchId`, `brandId`, `scores` (entrant ULID ⇒ maps won), `winnerEntrantId`, `maps`, `reportedAt` |
 | `GameChatReceived` | A kept all-chat line of a configuring or live session (team chat, console, commands and empty lines are dropped and counted) | `matchId`, `brandId`, `sessionId`, `userId` (linked Steam account or null), `playerName` (≤ 64), `message` (≤ 500), `saidAt` |
 | `MinecraftChatReceived` | A line of a Minecraft server's chat was kept and the server is assigned to a competition (D-GOP-22, #760); text, on Telescope's ignore list | `brandId`, `competitionId`, `serverId`, `lineId`, `playerName` (≤ 32), `message` (≤ 256), `saidAt` |
 | `DeploymentDestroyed` | A deployment reached `released` or `expired` | `deploymentId`, `competitionMatchId`, `brandId`, `destroyedAt` |
@@ -396,11 +402,16 @@ scheduler has no brand) and `withoutOverlapping(10)`:
 - `game-ops:reconcile` (every minute): liveness probe of every `live`
   session (a known match that is still running is a sign of life — one TMT2
   lists as `FINISHED` or `isStopped` is not, because its `MATCH_END` or
-  `MATCH_STOP` was lost; two consecutive "unknown match"
+  `MATCH_STOP` was lost, and a `FINISHED` one's result is read through
+  `MatchHandler::result()` and recorded by `RecordHandlerReport` like the
+  lost webhook, D-GOP-34; two consecutive "unknown match"
   answers fail it `handler_lost`; no sign for `unhealthy_after_minutes`
   flags `SessionUnhealthy`, never a teardown); lease status for every
   deployment that holds, awaits or is returning a server (including
-  `releasing`), fed through the same `ApplyLeasePhase` as a webhook;
+  `releasing`), fed through the same `ApplyLeasePhase` as a webhook (a
+  lease is gone only on Spawnpoint's own "lease not found" or on two other
+  404s on two ticks in a row, and a server in use counts as expired only
+  once its stored `expires_at` has passed, a lost server before; C2, #785);
   renewal of a lease in use with under `renew_below_minutes` left, to the
   time used plus the mode's TTL **capped at the template's `maxTTLSeconds`**
   (a lease at the cap is not asked again, and the session page warns that
@@ -409,7 +420,7 @@ scheduler has no brand) and `withoutOverlapping(10)`:
 - `game-ops:resync` (every five minutes): lists every lease labelled with
   the brand, reconciles both ways (a live lease no open deployment owns is
   released; a deployment whose lease is missing is confirmed by a status
-  read, only a `404` meaning gone; a brand whose list could not be read to
+  read, only Spawnpoint's own `404` meaning gone; a brand whose list could not be read to
   the end is skipped whole) and prunes old webhook receipts.
 - `game-ops:announce-catalogue`: the catalogue backfill.
 

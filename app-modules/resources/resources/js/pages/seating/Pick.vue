@@ -338,7 +338,7 @@ watch(availability, (places) => {
                 <div
                     v-if="soldOut"
                     role="status"
-                    class="rounded-surfaces-inset edge-surfaces border-warning/40 bg-warning/15 p-4 text-sm text-warning-contrast"
+                    class="rounded-surfaces-inset edge-surfaces border-warning/40 bg-warning/15 p-4 text-sm text-warning"
                 >
                     <p class="font-medium">{{ categoryFullTitle() }}</p>
                     <p>{{ noFreePlacesMessage(props.claim.categoryNames) }}</p>

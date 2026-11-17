@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Desk;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Route;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
 use Konventix\Competition\Data\DeskDisputeData;
 use Konventix\Competition\Data\DeskEntrantData;
@@ -27,7 +29,9 @@ use Konventix\Competition\Enums\StageEntrySource;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
+use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\GameCatalogueEntry;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
@@ -40,6 +44,7 @@ use Konventix\Competition\Seeding\PreviousStageField;
 use Konventix\Competition\Seeding\SignupField;
 use Konventix\Competition\Seeding\StageCompletion;
 use Konventix\Competition\Standings\GrandPrixAdvancement;
+use Konventix\Platform\Modules\ModuleGate;
 
 /**
  * The tournament desk's read side (design §9, D-CMP-21): one competition as
@@ -62,6 +67,20 @@ use Konventix\Competition\Standings\GrandPrixAdvancement;
 final class TournamentDesk
 {
     use RefusesOnceAResultIsRecorded;
+
+    /**
+     * The desk badge for a match GameOps should be running but has reported
+     * nothing on (C4, #787): see `awaitsServer()`. Computed for the desk,
+     * never stored in `competition_match_servers.session_state`.
+     */
+    public const string NO_SERVER = 'no_server';
+
+    /**
+     * Minutes past a match's time before the desk says "No server yet": a
+     * healthy server is live by then (the lead time is ten minutes). GameOps'
+     * own overdue gauge waits as long (`game-ops.overdue_grace_minutes`).
+     */
+    public const int NO_SERVER_GRACE_MINUTES = 5;
 
     public function __construct(
         private readonly SignupField $signupField,
@@ -130,6 +149,16 @@ final class TournamentDesk
         // A typed lookup, not `$servers->get()?->…`: Larastan types
         // `Collection::get()` as never-null and reports the nullsafe.
         $serverOf = static fn (string $matchId): ?MatchServer => $servers->get($matchId);
+        // "No server yet" (C4, RUN-04, RUN-08) and the badge's way to the
+        // GameOps session (RUN-17): GameOps' session list, which opens the
+        // match's session itself. By route name behind `Route::has()`, so
+        // this module imports nothing of GameOps.
+        $runsServers = $this->runsGameServers($competition);
+        $noServerBy = now()->subMinutes(self::NO_SERVER_GRACE_MINUTES);
+        $hasSessionList = Route::has('admin.game-ops.sessions.index');
+        $sessionLink = static fn (string $matchId): ?string => $hasSessionList
+            ? route('admin.game-ops.sessions.index', ['match' => $matchId], absolute: false)
+            : null;
         // Asked once per desk build, not per row: the join password is the
         // desk's to see, not every console reader's.
         $mayRecordResults = $powers->recordResults;
@@ -161,8 +190,13 @@ final class TournamentDesk
                 },
                 $this->fieldOf($stage),
             ),
-            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited): DeskMatchData {
+            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited, $runsServers, $noServerBy, $sessionLink): DeskMatchData {
                 $server = $serverOf($match->id);
+                $sessionState = $server?->session_state;
+
+                if ($sessionState === null && $runsServers && self::awaitsServer($match, $noServerBy)) {
+                    $sessionState = self::NO_SERVER;
+                }
 
                 return new DeskMatchData(
                     id: $match->id,
@@ -173,7 +207,8 @@ final class TournamentDesk
                     scheduledAt: $match->scheduled_at?->toIso8601String(),
                     disputed: $match->isDisputed(),
                     startedAt: $match->started_at?->toIso8601String(),
-                    sessionState: $server?->session_state,
+                    sessionState: $sessionState,
+                    sessionUrl: $sessionState !== null && $sessionState !== 'live' ? $sessionLink($match->id) : null,
                     serverPassword: $mayRecordResults ? $server?->server_password : null,
                     sides: array_values(($slots->get($match->id) ?? new Collection)->map(
                         fn (MatchSlot $slot): DeskSideData => new DeskSideData(
@@ -206,6 +241,53 @@ final class TournamentDesk
                 ->all(),
             serverResults: $this->serverResults($competition, $nameOf),
         );
+    }
+
+    /**
+     * Whether GameOps runs servers for this competition's matches: the module
+     * is on for the brand, and the discipline is announced to GameOps with a
+     * game and mode (`ScheduleMatch`) whose capabilities in Competition's
+     * catalogue say `automated` (D-GOP-28: `manual` gets no session; D-GOP-30:
+     * the capability is the only gate, the discipline's kind is a label). A
+     * match has no mode of its own, so the discipline's mode is the one asked.
+     */
+    private function runsGameServers(Competition $competition): bool
+    {
+        if (! app(ModuleGate::class)->isActiveForBrand('game-ops', (string) $competition->brand_id)) {
+            return false;
+        }
+
+        $discipline = Discipline::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->whereKey($competition->discipline_id)
+            ->first();
+
+        if (! $discipline instanceof Discipline || $discipline->game_id === null || $discipline->game_mode === null) {
+            return false;
+        }
+
+        $entry = GameCatalogueEntry::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->where('game_id', $discipline->game_id)
+            ->whereNull('retired_at')
+            ->first();
+
+        return $entry instanceof GameCatalogueEntry && $entry->capabilities($discipline->game_mode)->automated;
+    }
+
+    /**
+     * A match GameOps was told about (`announced_at`, both sides known) that
+     * is still only scheduled, `NO_SERVER_GRACE_MINUTES` past its time, and
+     * on which GameOps has reported nothing yet (the caller checks the
+     * session state is empty): its session is waiting, provisioning or
+     * configuring, or the desk abandoned it. Never a failure, never live.
+     */
+    private static function awaitsServer(CompetitionMatch $match, CarbonInterface $noServerBy): bool
+    {
+        return $match->state === MatchState::Scheduled
+            && $match->announced_at !== null
+            && $match->scheduled_at !== null
+            && $match->scheduled_at->lessThanOrEqualTo($noServerBy);
     }
 
     /**

@@ -5,13 +5,13 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\GameEngine;
-use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
 use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\Testing\FakeMatchHandler;
+use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Matches\WebhookTarget;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
@@ -23,6 +23,7 @@ use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
+use Konventix\GameOps\Sessions\BrandConnections;
 
 beforeEach(function (): void {
     $this->brand = $this->withBrand();
@@ -118,7 +119,7 @@ it('records what the fake provider was asked and replays an acquire for the same
     expect($fake->status($connection, $first->id)?->id)->toBe($first->id);
 });
 
-it('answers the installed fakes through the resolvers and refuses an engine or kind with no driver', function (): void {
+it('answers the installed fakes through the resolvers, refuses a kind with no driver and takes the handler from the engine definition', function (): void {
     $connection = GameOpsConnection::factory()->create(['kind' => ConnectionKind::Spawnpoint]);
     $provider = gameOpsFakeProvider();
     $handler = gameOpsFakeHandler();
@@ -129,8 +130,8 @@ it('answers the installed fakes through the resolvers and refuses an engine or k
     $bare = new ServerProviderResolver(app());
     expect(fn () => $bare->for($connection))->toThrow(ProviderMisconfigured::class);
 
-    $bareHandlers = new MatchHandlerResolver(app());
-    expect(fn () => $bareHandlers->for(GameEngine::Cs2))->toThrow(HandlerRejected::class);
+    // No driver map to forget (A1, #779): a bare resolver knows every engine's handler.
+    expect((new MatchHandlerResolver(app()))->for(GameEngine::Cs2))->toBeInstanceOf(Tmt2MatchHandler::class);
 });
 
 it('lets a test run code in the middle of a fake configure, to stage a desk action in flight', function (): void {
@@ -161,11 +162,8 @@ it('derives the idempotency key of a session attempt and resolves its handler th
     expect(LeaseKeys::idempotencyKey($session, 3))->toBe('konventix-'.$session->id.'-3')
         ->and(app(MatchHandlerResolver::class)->forSession($session))->toBe($handler);
 
-    $bare = new MatchHandlerResolver(app(), ['cs2' => FakeMatchHandler::class]);
-    expect($bare->forSession($session))->toBeInstanceOf(FakeMatchHandler::class);
-
-    $unknown = new MatchHandlerResolver(app());
-    expect(fn () => $unknown->forSession($session))->toThrow(HandlerRejected::class);
+    expect((new MatchHandlerResolver(app()))->forSession($session))->toBeInstanceOf(Tmt2MatchHandler::class)
+        ->and((new MatchHandlerResolver(app()))->engineOf($session))->toBe(GameEngine::Cs2);
 });
 
 it('records a configure attempt even when the scripted failure throws', function (): void {
@@ -181,4 +179,32 @@ it('records a configure attempt even when the scripted failure throws', function
         ->and($handler->configured)->toHaveCount(1);
 
     expect($handler->configure($connection, $spec, $server, new ServerCredentials('r', ''), $webhook))->toBe('tmt-2');
+});
+
+it('lets a handler name its connection kind, and finds the handler from a kind (A4, #782)', function (): void {
+    $resolver = new MatchHandlerResolver(app());
+
+    expect($resolver->for(GameEngine::Cs2)?->connectionKind())->toBe(ConnectionKind::Tmt2)
+        ->and($resolver->forConnection(ConnectionKind::Tmt2))->toBeInstanceOf(Tmt2MatchHandler::class)
+        ->and($resolver->forConnection(ConnectionKind::Spawnpoint))->toBeNull()
+        ->and($resolver->connectionKinds())->toBe([ConnectionKind::Tmt2])
+        ->and((new FakeMatchHandler)->connectionKind())->toBe(ConnectionKind::Tmt2);
+});
+
+it('keeps TMT2 and Steam out of the generic code: the handler owns its connection and the engine its account (A4, #782)', function (): void {
+    // The connection lookup by name is gone; every caller asks the handler.
+    expect(method_exists(BrandConnections::class, 'tmt2'))->toBeFalse();
+
+    $generic = [
+        'Actions/TestConnection.php', 'Actions/SayInMatch.php', 'Jobs/AbortHandlerMatch.php',
+        'Jobs/ConfigureMatch.php', 'Console/ReconcileCommand.php', 'Matches/MatchHandlerResolver.php',
+    ];
+
+    foreach ($generic as $file) {
+        $source = (string) file_get_contents(dirname(__DIR__).'/src/'.$file);
+
+        expect($source)->not->toContain('ConnectionKind::Tmt2')
+            ->and($source)->not->toContain('Tmt2MatchHandler')
+            ->and($source)->not->toContain("'steam'");
+    }
 });

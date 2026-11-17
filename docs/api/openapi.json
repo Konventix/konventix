@@ -2705,7 +2705,7 @@
             },
             "post": {
                 "operationId": "competition.competitions.store",
-                "summary": "Create a draft competition with its first stage",
+                "summary": "Create a draft competition with its first stage; stageSettings.best_of (1 to 99) sets the first stage's best-of, and total_rounds, group_size and group_count its Swiss and group shape",
                 "tags": [
                     "Competition"
                 ],
@@ -2930,7 +2930,7 @@
             },
             "put": {
                 "operationId": "competition.competitions.update",
-                "summary": "Replace a competition's settings and first stage",
+                "summary": "Replace a competition's settings and first stage (stageSettings.best_of as on create; frozen once the bracket is drawn)",
                 "tags": [
                     "Competition"
                 ],
@@ -35761,7 +35761,7 @@
         "/brands/{brand}/sessions/{session}:retry": {
             "post": {
                 "operationId": "game-ops.sessions.retry",
-                "summary": "Retry a failed session with a new server; whatever server it still holds goes back",
+                "summary": "Retry a failed session: a lease it holds goes back and a new server is asked for; a catalogue or hand-run server it holds is kept and the match is set up on it again",
                 "tags": [
                     "GameOps"
                 ],
@@ -35860,6 +35860,16 @@
                     },
                     "409": {
                         "description": "Problem: `http_409`, `idempotency_key_in_flight`, `idempotency_key_reused`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Problem: `validation_failed`.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -35884,7 +35894,7 @@
         "/brands/{brand}/sessions/{session}:start": {
             "post": {
                 "operationId": "game-ops.sessions.start",
-                "summary": "Ask for a server for a waiting session",
+                "summary": "Ask for a server for a waiting session, from its mode's provisioning: a Spawnpoint lease, or a free catalogue server (422 when none is free)",
                 "tags": [
                     "GameOps"
                 ],
@@ -35983,6 +35993,16 @@
                     },
                     "409": {
                         "description": "Problem: `http_409`, `idempotency_key_in_flight`, `idempotency_key_reused`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Problem: `validation_failed`.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -49001,6 +49021,12 @@
                             "desk_confirm",
                             "off"
                         ]
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -50394,14 +50420,35 @@
                     "teamSize": {
                         "type": "integer"
                     },
+                    "provisioning": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "enum": [
+                            "none",
+                            "spawnpoint",
+                            "catalogue",
+                            null
+                        ]
+                    },
                     "spawnpointTemplate": {
-                        "type": "string"
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     },
                     "ttlSeconds": {
-                        "type": "integer"
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     },
                     "leadMinutes": {
-                        "type": "integer"
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     },
                     "id": {
                         "type": [
@@ -50413,10 +50460,7 @@
                 "required": [
                     "key",
                     "name",
-                    "teamSize",
-                    "spawnpointTemplate",
-                    "ttlSeconds",
-                    "leadMinutes"
+                    "teamSize"
                 ]
             },
             "GameRowData": {

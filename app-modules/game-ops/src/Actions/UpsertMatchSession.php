@@ -32,6 +32,9 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * - Unknown or retired game or mode for the event's brand (a game id of
  *   another brand counts as unknown): ignored with a warning (the "no
  *   automation" state; the desk sees no session).
+ * - In both cases an open session of an earlier announcement is retracted
+ *   (C1, #784, `RetractMatchSession`): it would otherwise lease and start the
+ *   match on data that is gone.
  * - New: inserted `ON CONFLICT DO NOTHING` on the unique match id, then read
  *   under lock: a duplicate or concurrent delivery can never make a second
  *   row or a unique-violation 500 (Review Focus 1).
@@ -42,7 +45,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *   side).
  * - Terminal: reopened for the next attempt (void-and-replay).
  * - A map pool that cannot carry the best-of, or a match without exactly two
- *   sides (#424), fails a waiting session at once. A session that failed
+ *   sides (#424), the engine's rules (`EngineDefinition::problemsWith()`,
+ *   A1), fails a waiting session at once. A session that failed
  *   that way at announce time, before ever holding a server, returns to
  *   waiting when the match is announced again with a snapshot that carries
  *   the match; announced again with a different problem it stays failed and
@@ -71,12 +75,17 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 'game_mode' => $snapshot->gameMode,
             ]);
 
+            $this->retract($snapshot, $game === null ? RetractMatchSession::GAME_UNUSABLE : RetractMatchSession::MODE_GONE);
+
             return null;
         }
 
-        // A game without server control (D-GOP-28) gets no session at all: its
-        // matches are played by hand, the desk sees nothing to start or attach.
-        if (! $game->engine->controlsServers()) {
+        // A game without server control (D-GOP-28), or a mode without
+        // provisioning (A5, D-GOP-32), gets no session at all: its matches are
+        // played by hand, the desk sees nothing to start or attach.
+        if (! $game->engine->controlsServers() || ! $mode->provisioning->provisions()) {
+            $this->retract($snapshot, RetractMatchSession::PLAYED_BY_HAND);
+
             return null;
         }
 
@@ -89,11 +98,15 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($session->state->isTerminal()) {
+            $reopened = $session->state->isTerminal();
+
+            if ($reopened) {
                 SessionTransitions::reopen($session);
             }
 
-            $problem = $snapshot->sidesProblem() ?? $snapshot->mapPoolProblem();
+            $this->refresh($session, $snapshot, $game, $mode, $reopened);
+
+            $problem = $session->engine->definition()->problemsWith($snapshot);
 
             if ($problem === null && $this->failedAtAnnounce($session)) {
                 SessionTransitions::move($session, MatchSessionState::Waiting);
@@ -113,8 +126,6 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 $session->forceFill(['failure_detail' => $problem]);
             }
 
-            $this->refresh($session, $snapshot, $game, $mode);
-
             $session->save();
 
             if ($problem !== null && $session->state === MatchSessionState::Waiting) {
@@ -129,10 +140,19 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
      * The whole snapshot while no TMT2 match exists (waiting, provisioning,
      * failed); only the sides once one may (configuring, live), because the
      * running match was built from the rest (spec §6.1).
+     *
+     * The engine stays the one the session was set up for (A3, #781). It is
+     * taken from the game again only where nothing runs on the old one yet
+     * and the session starts over: a reopened attempt, or a match moved to
+     * another game.
      */
-    private function refresh(MatchSession $session, SessionSnapshot $snapshot, Game $game, GameMode $mode): void
+    private function refresh(MatchSession $session, SessionSnapshot $snapshot, Game $game, GameMode $mode, bool $reopened): void
     {
         if (in_array($session->state, [MatchSessionState::Waiting, MatchSessionState::Provisioning, MatchSessionState::Failed], true)) {
+            if ($reopened || $session->game_id !== $game->id) {
+                $session->forceFill(['engine' => $game->engine]);
+            }
+
             $session->forceFill([
                 'game_id' => $game->id,
                 'game_mode_id' => $mode->id,
@@ -143,6 +163,15 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
         }
 
         $session->forceFill(['sides' => $snapshot->sides]);
+    }
+
+    /**
+     * The match was announced again without a game GameOps can run: an open
+     * session of an earlier announcement gives up (C1, #784).
+     */
+    private function retract(SessionSnapshot $snapshot, string $reason): void
+    {
+        app(RetractMatchSession::class)->handle($snapshot->brandId, $snapshot->competitionMatchId, $reason);
     }
 
     private function insertIfMissing(SessionSnapshot $snapshot, Game $game, GameMode $mode): void
@@ -157,6 +186,7 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
             'event_id' => $snapshot->eventId,
             'game_id' => $game->id,
             'game_mode_id' => $mode->id,
+            'engine' => $game->engine->value,
             'state' => MatchSessionState::Waiting->value,
             'scheduled_at' => $snapshot->scheduledAt,
             'best_of' => $snapshot->bestOf,

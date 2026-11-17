@@ -151,7 +151,6 @@ async function signInWithPasskey(): Promise<void> {
                         name="email"
                         required
                         autofocus
-                        :tabindex="1"
                         autocomplete="email"
                         :placeholder="'email@example.com'"
                     />
@@ -172,7 +171,6 @@ async function signInWithPasskey(): Promise<void> {
                             v-if="canResetPassword"
                             :href="request()"
                             class="text-sm"
-                            :tabindex="5"
                         >
                             {{ $t('Forgot your password?') }}
                         </TextLink>
@@ -181,7 +179,6 @@ async function signInWithPasskey(): Promise<void> {
                         v-bind="fields.password.inputAttrs(errors.password)"
                         name="password"
                         required
-                        :tabindex="2"
                         autocomplete="current-password"
                         :placeholder="$t('Password')"
                     />
@@ -197,7 +194,6 @@ async function signInWithPasskey(): Promise<void> {
                             id="remember"
                             v-model="remember"
                             name="remember"
-                            :tabindex="3"
                         />
                         <span>{{ $t('Remember me') }}</span>
                     </Label>
@@ -208,7 +204,6 @@ async function signInWithPasskey(): Promise<void> {
                 <Button
                     type="submit"
                     class="mt-4 w-full"
-                    :tabindex="4"
                     :disabled="processing"
                     data-test="login-button"
                 >
@@ -222,7 +217,7 @@ async function signInWithPasskey(): Promise<void> {
                 class="space-x-1 text-center text-sm text-muted-foreground"
             >
                 <span>{{ $t("Don't have an account?") }}</span>
-                <TextLink :href="register()" :tabindex="6">{{
+                <TextLink :href="register()">{{
                     $t('Create an account')
                 }}</TextLink>
             </div>
@@ -252,12 +247,11 @@ async function signInWithPasskey(): Promise<void> {
         <div v-if="alternativesVisible" class="flex flex-col gap-3">
             <template v-if="!consoleSso?.ssoOnly">
                 <Button
-                    v-for="(provider, index) in socialProviders"
+                    v-for="provider in socialProviders"
                     :key="provider.provider"
                     as-child
                     variant="outline"
                     class="w-full"
-                    :tabindex="7 + index"
                 >
                     <!--
                         A plain navigation, not a Form: the provider round trip starts
@@ -277,7 +271,6 @@ async function signInWithPasskey(): Promise<void> {
                 type="button"
                 variant="outline"
                 class="w-full"
-                :tabindex="7 + (providersVisible ? socialProviders.length : 0)"
                 :disabled="passkeyBusy"
                 data-test="passkey-login-button"
                 @click="signInWithPasskey"

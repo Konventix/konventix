@@ -26,6 +26,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property DeploymentProvider $provider
  * @property int $attempt
  * @property string|null $lease_id
+ * @property int $lease_misses
  * @property DeploymentState $state
  * @property string|null $host
  * @property int|null $port
@@ -68,6 +69,7 @@ class Deployment extends Model
             'provider' => DeploymentProvider::class,
             'state' => DeploymentState::class,
             'attempt' => 'integer',
+            'lease_misses' => 'integer',
             'port' => 'integer',
             'tv_port' => 'integer',
             'manual_secrets' => 'encrypted:array',

@@ -54,7 +54,7 @@ const environment = computed(() => page.props.environment ?? null);
             <!-- Operator chrome, not brand content: its look stays (plan "Resolved" 25). -->
             <!-- eslint-disable konventix/no-raw-shape-utilities -->
             <span
-                class="absolute inset-0 opacity-75 shadow-md"
+                class="absolute inset-0 shadow-md"
                 :style="{ backgroundColor: environment.color }"
                 aria-hidden="true"
             />
@@ -64,7 +64,7 @@ const environment = computed(() => page.props.environment ?? null);
             >
                 {{ environment.label }}
             </span>
-            <span class="relative block text-[10px] leading-tight opacity-90">
+            <span class="relative block text-[10px] leading-tight">
                 {{ environment.release }}
             </span>
         </div>

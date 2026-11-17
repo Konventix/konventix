@@ -11,7 +11,6 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Konventix\GameOps\Actions\FailSession;
 use Konventix\GameOps\Actions\MarkSessionLive;
 use Konventix\GameOps\Actions\ReleaseDeployment;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
@@ -28,13 +27,10 @@ use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerCredentials;
-use Konventix\GameOps\Servers\ServerEndpoint;
-use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\GameOps\Sessions\HandlerWebhookUrl;
 use Konventix\GameOps\Sessions\SessionMovedOn;
-use Konventix\GameOps\Sessions\SessionSnapshot;
 use Konventix\GameOps\Sessions\SessionWebhookToken;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -44,18 +40,19 @@ use Throwable;
  * Configures the match on the session's ready server and goes live (spec
  * §6.3). Outside every transaction:
  *
- * 0. The map pool must still carry the best-of (a re-announced pool can
- *    have shrunk while the server was provisioning); otherwise the session
- *    fails `configure_failed` with the announce-time detail, the handler is
- *    never called and the server waits for the desk or the reclaim rule.
- * 0b. The session must still have exactly two sides (#424); otherwise it
- *    fails the same way.
+ * 0. The session must still meet its engine's rules (A1, #779): for CS2
+ *    exactly two sides (#424), and a map pool that carries the best-of (a
+ *    re-announced pool can have shrunk while the server was provisioning);
+ *    otherwise the session fails `configure_failed` with the announce-time
+ *    detail, the handler is never called and the server waits for the desk
+ *    or the reclaim rule.
  * 1. Rosters → SteamID64s from `game_ops_player_accounts`; members without
  *    one fail the session (`missing_game_accounts`) unless the desk chose
  *    "configure anyway".
- * 2. The server: a manual deployment's endpoint and encrypted passwords, or
- *    the lease's endpoint and `GET …/credentials` (only now, only in
- *    memory; the job carries the session id and nothing else).
+ * 2. The server, from the deployment's provider (`ServerProvider::server()`,
+ *    A5 #783): a held server's endpoint and encrypted passwords, or the
+ *    lease's endpoint and `GET …/credentials` (only now, only in memory; the
+ *    job carries the session id and nothing else).
  * 3. A new webhook token; TMT2 creates and starts the match.
  * 4. `MarkSessionLive` re-checks under lock. If the session moved on in the
  *    meantime, the new TMT2 match is stopped and a server the session no
@@ -110,7 +107,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return [(new WithoutOverlapping($this->sessionId))->dontRelease()->expireAfter(300)];
     }
 
-    public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers, MatchHandlerResolver $handlers): void
+    public function handle(ActionDispatcher $dispatcher, ServerProviders $providers, MatchHandlerResolver $handlers): void
     {
         $session = MatchSession::withoutBrandScope()->find($this->sessionId);
 
@@ -136,31 +133,26 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $tmt2 = BrandConnections::tmt2($session->brand_id);
+        // The connection the handler names (A4, #782), not a literal TMT2.
+        $kind = $handler->connectionKind();
+        $tmt2 = BrandConnections::of($session->brand_id, $kind);
 
         if ($tmt2 === null) {
-            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, 'No TMT2 connection is configured for this brand.');
+            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, 'No '.$kind->label().' connection is configured for this brand.');
 
             return;
         }
 
-        $sidesProblem = SessionSnapshot::sidesProblemFor($session->sides);
+        // The engine's rules again, on what the session holds now (A1, #779).
+        $problem = $handlers->engineOf($session)->definition()->problemsWithSession($session);
 
-        if ($sidesProblem !== null) {
-            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $sidesProblem);
-
-            return;
-        }
-
-        $poolProblem = SessionSnapshot::mapPoolProblemFor($session->map_pool, $session->best_of);
-
-        if ($poolProblem !== null) {
-            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $poolProblem);
+        if ($problem !== null) {
+            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $problem);
 
             return;
         }
 
-        $spec = $this->spec($session);
+        $spec = $this->spec($session, $handlers->engineOf($session)->definition()->accountProvider);
 
         if (is_string($spec)) {
             $system->dispatch(FailSession::class, $session, FailureReason::MissingGameAccounts, $spec);
@@ -169,7 +161,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         try {
-            [$endpoint, $credentials] = $this->server($providers, $deployment);
+            [$endpoint, $credentials] = $providers->forDeployment($deployment)->server($deployment);
             [$token, $hash] = SessionWebhookToken::issue();
             $handlerMatchId = $handler->configure(
                 $tmt2,
@@ -242,13 +234,15 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /**
      * The match spec, or why it cannot be built yet (players without a
-     * linked Steam account, counted per side, no names).
+     * linked account of the engine's provider, counted per side, no names).
      */
-    private function spec(MatchSession $session): MatchSpec|string
+    private function spec(MatchSession $session, ?string $accountProvider): MatchSpec|string
     {
+        // The engine names the account its handler places players by (A4,
+        // #782); an engine that names none needs no accounts.
         /** @var array<string, string> $steam */
-        $steam = PlayerGameAccount::query()
-            ->where('provider', 'steam')
+        $steam = $accountProvider === null ? [] : PlayerGameAccount::query()
+            ->where('provider', $accountProvider)
             ->whereIn('user_id', $session->memberUserIds())
             ->pluck('provider_user_id', 'user_id')
             ->all();
@@ -272,7 +266,8 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $sides[] = new MatchSide($side['entrant_id'], $side['name'], $steamIds);
         }
 
-        $total = array_sum($missing);
+        // No account provider, no account to be missing.
+        $total = $accountProvider === null ? 0 : array_sum($missing);
 
         if ($total > 0 && ! $session->allow_missing_accounts) {
             $perSide = implode(', ', array_map(
@@ -281,40 +276,10 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 array_keys($missing),
             ));
 
-            return "{$total} players have no linked Steam account ({$perSide}).";
+            return "{$total} players have no linked ".ucfirst((string) $accountProvider)." account ({$perSide}).";
         }
 
         return new MatchSpec($session->id, $sides, $session->best_of, $session->map_pool);
-    }
-
-    /**
-     * @return array{0: ServerEndpoint, 1: ServerCredentials}
-     */
-    private function server(ServerProviderResolver $providers, Deployment $deployment): array
-    {
-        if ($deployment->provider === DeploymentProvider::Manual) {
-            $secrets = $deployment->manual_secrets ?? [];
-
-            if (($secrets['rcon_password'] ?? '') === '') {
-                throw new ProviderMisconfigured('The manual server has no RCON password.');
-            }
-
-            return [
-                new ServerEndpoint((string) $deployment->host, (int) $deployment->port, $deployment->tv_port),
-                new ServerCredentials($secrets['rcon_password'], (string) ($secrets['server_password'] ?? '')),
-            ];
-        }
-
-        $spawnpoint = BrandConnections::spawnpoint($deployment->brand_id)
-            ?? throw new ProviderMisconfigured('No Spawnpoint connection is configured for this brand.');
-        $provider = $providers->for($spawnpoint);
-        $leaseId = (string) $deployment->lease_id;
-
-        $endpoint = $deployment->host !== null && $deployment->port !== null
-            ? new ServerEndpoint($deployment->host, $deployment->port, $deployment->tv_port)
-            : ($provider->status($spawnpoint, $leaseId)->endpoint ?? throw new ProviderRejected('The ready lease has no endpoint.'));
-
-        return [$endpoint, $provider->credentials($spawnpoint, $leaseId)];
     }
 
     private function wentLiveWith(string $handlerMatchId): bool

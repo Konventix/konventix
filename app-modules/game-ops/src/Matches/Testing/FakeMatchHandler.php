@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Matches\Testing;
 
 use Closure;
+use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Matches\MatchHandler;
@@ -24,7 +25,8 @@ use Throwable;
  * per match, and a closure that runs in the middle of `configure()` to stage
  * a desk action while the job is in flight. `parseWebhook()` takes the
  * already-normalised `HandlerReport::toArray()` shape. It also records every
- * line it was asked to `say()` (scripted outcomes in `$sayOutcomes`).
+ * line it was asked to `say()` (scripted outcomes in `$sayOutcomes`), and
+ * every `result()` read (scripted per match with `setResult()`).
  */
 final class FakeMatchHandler implements MatchHandler
 {
@@ -37,14 +39,26 @@ final class FakeMatchHandler implements MatchHandler
     /** @var list<string> */
     public array $stateCalls = [];
 
-    /** @var list<array{sessionId: string, line: string}> */
+    /** @var list<array{sessionId: string, line: string, connectionId: string}> */
     public array $said = [];
 
     /** @var list<SayOutcome> scripted answers, one per `say()`; `Sent` once empty */
     public array $sayOutcomes = [];
 
+    /** @var list<string> */
+    public array $resultCalls = [];
+
+    /** @var list<string> connection ids `probe()` was asked about */
+    public array $probed = [];
+
+    /** @var 'ok'|'unauthorized'|'unreachable'|'failed' what `probe()` answers */
+    public string $probeOutcome = 'ok';
+
     /** @var array<string, HandlerState> */
     private array $states = [];
+
+    /** @var array<string, HandlerReport> */
+    private array $results = [];
 
     private ?Throwable $nextFailure = null;
 
@@ -62,6 +76,12 @@ final class FakeMatchHandler implements MatchHandler
         $this->states[$handlerMatchId] = $state;
     }
 
+    /** The finished match's result `result()` answers (D-GOP-34); null without one. */
+    public function setResult(string $handlerMatchId, HandlerReport $report): void
+    {
+        $this->results[$handlerMatchId] = $report;
+    }
+
     /**
      * A closure that runs on every `state()` probe, so a test can see what
      * the reconcile had already done when the liveness pass reached TMT2.
@@ -74,6 +94,19 @@ final class FakeMatchHandler implements MatchHandler
     public function onConfigure(Closure $callback): void
     {
         $this->onConfigure = $callback;
+    }
+
+    public function connectionKind(): ConnectionKind
+    {
+        return ConnectionKind::Tmt2;
+    }
+
+    public function probe(GameOpsConnection $connection): string
+    {
+        $this->probed[] = (string) $connection->getKey();
+        $this->throwIfScripted();
+
+        return $this->probeOutcome;
     }
 
     public function configure(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, ServerCredentials $credentials, WebhookTarget $webhook): string
@@ -116,6 +149,14 @@ final class FakeMatchHandler implements MatchHandler
         return $this->states[$handlerMatchId] ?? new HandlerState(true, 'MATCH_MAP');
     }
 
+    public function result(GameOpsConnection $connection, string $handlerMatchId): ?HandlerReport
+    {
+        $this->resultCalls[] = $handlerMatchId;
+        $this->throwIfScripted();
+
+        return $this->results[$handlerMatchId] ?? null;
+    }
+
     public function abort(GameOpsConnection $connection, string $handlerMatchId): void
     {
         $this->aborted[] = $handlerMatchId;
@@ -127,9 +168,9 @@ final class FakeMatchHandler implements MatchHandler
         return isset($payload['kind'], $payload['occurredAt']) ? HandlerReport::ofArray($payload) : null;
     }
 
-    public function say(MatchSession $session, string $line): SayOutcome
+    public function say(GameOpsConnection $connection, MatchSession $session, string $line): SayOutcome
     {
-        $this->said[] = ['sessionId' => (string) $session->getKey(), 'line' => $line];
+        $this->said[] = ['sessionId' => (string) $session->getKey(), 'line' => $line, 'connectionId' => (string) $connection->getKey()];
 
         // After recording, like every other fake method.
         $this->throwIfScripted();

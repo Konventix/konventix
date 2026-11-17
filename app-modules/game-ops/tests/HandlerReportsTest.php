@@ -18,8 +18,10 @@ use Konventix\GameOps\Events\SessionUnhealthy;
 use Konventix\GameOps\Jobs\HandleHandlerWebhook;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
+use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
 
@@ -247,18 +249,66 @@ it('does not announce a recovery right before the match ends', function (): void
     Event::assertNotDispatched(SessionRecovered::class);
 });
 
-it('reports the result once when a match end is replayed', function (): void {
-    $report = gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a, [['name' => 'de_mirage', 'scores' => [$this->a => 13, $this->b => 9]]], CarbonImmutable::parse('2026-10-05T20:00:00Z'));
+it('records a replayed match end once and reports the stored result to Competition again (RUN-06)', function (): void {
+    $maps = [['name' => 'de_mirage', 'scores' => [$this->a => 13, $this->b => 9]]];
+    $report = gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a, $maps, CarbonImmutable::parse('2026-10-05T20:00:00Z'));
 
     HandleHandlerWebhook::dispatch($this->session->id, $report);
     $result = $this->session->refresh()->result;
-    HandleHandlerWebhook::dispatch($this->session->id, $report);
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MatchEnd, [$this->b => 0, $this->a => 1], $this->a, [], CarbonImmutable::parse('2026-10-05T20:00:07Z')));
 
     $this->session->refresh();
     expect($this->session->state)->toBe(MatchSessionState::Ended)
-        ->and(array_diff_key($this->session->result, ['late_reports' => 1]))->toBe($result)
-        ->and($this->provider->released)->toBe([$this->deployment->lease_id])
+        ->and($this->session->result)->toBe($result)
+        ->and($this->provider->released)->toBe([$this->deployment->lease_id]);
+    // Both times the stored result, word for word: Competition recognises the second.
+    Event::assertDispatchedTimes(MatchSessionResultReported::class, 2);
+    Event::assertDispatched(MatchSessionResultReported::class, fn (MatchSessionResultReported $e): bool => $e->scores === [$this->a => 1, $this->b => 0]
+        && $e->winnerEntrantId === $this->a
+        && $e->maps === $maps
+        && $e->reportedAt === '2026-10-05T20:00:00+00:00');
+    Event::assertDispatchedTimes(DeploymentDestroyed::class, 1);
+});
+
+it('parks a replayed match end with another score instead of reporting it', function (): void {
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a));
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 0, $this->b => 1], $this->b));
+
+    $this->session->refresh();
+    expect($this->session->result['scores'])->toBe([$this->a => 1, $this->b => 0])
         ->and($this->session->result['late_reports'])->toHaveCount(1);
     Event::assertDispatchedTimes(MatchSessionResultReported::class, 1);
+});
+
+it('records one result when the reconcile reads it first and the webhook arrives after (D-GOP-34)', function (): void {
+    $maps = [['name' => 'de_mirage', 'scores' => [$this->a => 13, $this->b => 9]]];
+    // The reconcile reads the lease first: Spawnpoint still holds it.
+    $this->provider->setStatus((string) $this->deployment->lease_id, FakeServerProvider::readyLease((string) $this->deployment->lease_id));
+    $this->handler->setState((string) $this->session->handler_match_id, new HandlerState(true, 'FINISHED', finished: true));
+    $this->handler->setResult((string) $this->session->handler_match_id, new HandlerReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a, $maps, CarbonImmutable::now()));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    $result = $this->session->refresh()->result;
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a, $maps));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    $this->session->refresh();
+    expect($this->session->state)->toBe(MatchSessionState::Ended)
+        ->and($this->session->result)->toBe($result)
+        ->and($this->handler->resultCalls)->toBe([$this->session->handler_match_id])
+        ->and($this->provider->released)->toBe([$this->deployment->lease_id]);
     Event::assertDispatchedTimes(DeploymentDestroyed::class, 1);
+    Event::assertNotDispatched(MatchSessionResultReported::class, fn (MatchSessionResultReported $e): bool => $e->scores !== [$this->a => 1, $this->b => 0] || $e->winnerEntrantId !== $this->a);
+});
+
+it('records one result when the webhook arrives first and never reads it from TMT2 (D-GOP-34)', function (): void {
+    $this->handler->setState((string) $this->session->handler_match_id, new HandlerState(true, 'FINISHED', finished: true));
+    $this->handler->setResult((string) $this->session->handler_match_id, new HandlerReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a, [], CarbonImmutable::now()));
+
+    HandleHandlerWebhook::dispatch($this->session->id, gameOpsReport(HandlerReportKind::MatchEnd, [$this->a => 1, $this->b => 0], $this->a));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->session->refresh()->state)->toBe(MatchSessionState::Ended)
+        ->and($this->handler->resultCalls)->toBe([]);
+    Event::assertDispatchedTimes(MatchSessionResultReported::class, 1);
 });

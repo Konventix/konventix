@@ -7,6 +7,7 @@ namespace Konventix\Competition\Models;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
+use Konventix\Competition\Data\ModeCapabilities;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
@@ -15,6 +16,9 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * `Listeners\ProjectGameCatalogue`; `game-ops:announce-catalogue` is the
  * backfill.
  *
+ * `engine` is kept for display only. What a mode offers is read through
+ * `capabilities()` (A2, #780), never from the engine string.
+ *
  * @property string $id
  * @property string $brand_id
  * @property string $game_id
@@ -22,7 +26,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $slug
  * @property string|null $icon_media_id
  * @property string $engine
- * @property list<array{key: string, name: string, teamSize: int}> $modes
+ * @property list<array{key: string, name: string, teamSize: int, capabilities?: array<string, mixed>}> $modes
  * @property CarbonInterface|null $retired_at
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
@@ -42,5 +46,42 @@ class GameCatalogueEntry extends Model
             'modes' => 'array',
             'retired_at' => 'datetime',
         ];
+    }
+
+    /**
+     * What the given mode of this game offers, as GameOps published it
+     * (A2, #780). A mode the game does not have, no mode at all, and a mode
+     * projected before capabilities existed offer nothing: no automation,
+     * no map rule, no account (fail closed, review §6).
+     */
+    public function capabilities(?string $modeKey): ModeCapabilities
+    {
+        if ($modeKey === null) {
+            return ModeCapabilities::none();
+        }
+
+        foreach ($this->modes as $mode) {
+            if ($mode['key'] === $modeKey) {
+                return ModeCapabilities::ofProjected($mode['capabilities'] ?? null);
+            }
+        }
+
+        return ModeCapabilities::none();
+    }
+
+    /**
+     * The capabilities of a brand's game and mode as Competition knows them;
+     * an unknown game offers nothing. Outside the brand scope: a schedule
+     * may be written from a queue worker or the admin host (ADR-0029).
+     */
+    public static function capabilitiesFor(string $brandId, ?string $gameId, ?string $modeKey): ModeCapabilities
+    {
+        if ($gameId === null || $modeKey === null) {
+            return ModeCapabilities::none();
+        }
+
+        $entry = self::withoutBrandScope()->forBrand($brandId)->where('game_id', $gameId)->first();
+
+        return $entry instanceof self ? $entry->capabilities($modeKey) : ModeCapabilities::none();
     }
 }

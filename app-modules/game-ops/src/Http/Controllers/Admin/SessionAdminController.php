@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Http\Controllers\Admin;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\GameOps\Actions\AbandonSession;
@@ -26,6 +27,7 @@ use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Queries\SessionDetailQuery;
 use Konventix\GameOps\Queries\SessionsQuery;
 use Konventix\GameOps\Queries\StaticServerOptionsQuery;
+use Konventix\GameOps\Servers\ServerPoolBusy;
 use Konventix\GameOps\Sessions\DeskActions;
 use Konventix\GameOps\Sessions\ServerTimeLimit;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -53,7 +55,12 @@ final class SessionAdminController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, ConsoleEventSources $events): Response
+    /**
+     * The list. `?match=<competition match ULID>` is the tournament desk's
+     * badge link (C4, RUN-17): the match's session opens directly when the
+     * viewer may see it, the empty list otherwise.
+     */
+    public function index(Request $request, ActionDispatcher $dispatcher, ConsoleScope $scope, ConsoleEventSources $events): Response|RedirectResponse
     {
         $brandIds = $this->operatorBrandIds();
         $filters = $this->filtersOf($request);
@@ -61,6 +68,14 @@ final class SessionAdminController
 
         // After the capability: a person without it is told 403, not 404.
         abort_if($brandIds === [], 404);
+
+        if ($filters['match'] !== null) {
+            $matched = (clone $sessions)->limit(2)->pluck('game_ops_match_sessions.id');
+
+            if ($matched->count() === 1) {
+                return redirect()->route('admin.game-ops.sessions.show', ['session' => (string) $matched->first()]);
+            }
+        }
 
         $perPage = $this->resolvePerPage($request);
         $sort = $this->resolveSort($request, allowedSorts: ['scheduled_at', 'state'], default: 'scheduled_at');
@@ -166,12 +181,20 @@ final class SessionAdminController
     /**
      * The list's resolved filters: brand and event default from the console
      * selection (`all` clears one), state is one of the session states, and
-     * the search term is trimmed.
+     * the search term is trimmed. A `match` ULID replaces all of them.
      *
-     * @return array{brand: string|null, event: string|null, state: string|null, search: string|null}
+     * @return array{brand: string|null, event: string|null, state: string|null, search: string|null, match: string|null}
      */
     private function filtersOf(Request $request): array
     {
+        // The desk badge's link names one match exactly: the console's
+        // brand and event selection must not hide its session (C4).
+        $match = $request->string('match')->trim()->toString();
+
+        if (Str::isUlid($match)) {
+            return ['brand' => null, 'event' => null, 'state' => null, 'search' => null, 'match' => $match];
+        }
+
         $brand = $this->resolveBrandFilter($request);
         $state = $this->resolveFilters($request, [
             // map-ok: the state values the filter accepts, handed to `resolveFilters`; nothing is serialized here.
@@ -183,6 +206,7 @@ final class SessionAdminController
             'event' => $this->resolveEventFilter($request, $brand),
             'state' => $state['state'],
             'search' => $request->filled('search') ? $request->string('search')->trim()->toString() : null,
+            'match' => null,
         ];
     }
 
@@ -200,7 +224,17 @@ final class SessionAdminController
         $model = $this->findSession($dispatcher, $session);
         $back = to_route('admin.game-ops.sessions.show', $model->getKey());
 
-        if (! DeskActions::run($model, $affordance, $run)) {
+        try {
+            $ran = DeskActions::run($model, $affordance, $run);
+        } catch (ServerPoolBusy $busy) {
+            // A catalogue mode with every server taken (A5, #783): nothing
+            // changed, so say what to wait for instead of a form error.
+            Inertia::flash('toast', ['type' => 'error', 'message' => (string) collect($busy->errors())->flatten()->first()]);
+
+            return $back;
+        }
+
+        if (! $ran) {
             Inertia::flash('toast', ['type' => 'error', 'message' => __('This session has moved on. Reload and try again.')]);
 
             return $back;

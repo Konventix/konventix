@@ -216,6 +216,7 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction, DryR
         }
 
         $this->guardGrandPrixShape($stage, $data);
+        $this->guardDrawnSettings($stage, $data);
 
         $formatChanged = $stage->format !== $data->stageFormat;
         $plan = $this->plans->handle($stage);
@@ -255,6 +256,29 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction, DryR
             if ($before[$key] !== $after[$key]) {
                 throw ValidationException::withMessages([
                     'stageSettings.'.$key => __('The lobbies are drawn; this setting is frozen.'),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * Once the first stage is drawn, its best-of, Swiss rounds and group
+     * shape are frozen, as a later stage's are once it has started
+     * (`UpdateStage`, #774): the bracket and its matches were made under them.
+     */
+    private function guardDrawnSettings(Stage $stage, CompetitionData $data): void
+    {
+        if (! $stage->isGenerated() || $data->stageFormat !== $stage->format) {
+            return;
+        }
+
+        foreach (['best_of', 'total_rounds', 'group_size', 'group_count'] as $key) {
+            $before = $stage->settings[$key] ?? null;
+            $after = $data->stageSettings[$key] ?? null;
+
+            if (($before === null ? null : (int) $before) !== ($after === null ? null : (int) $after)) {
+                throw ValidationException::withMessages([
+                    'stageSettings.'.$key => __('The bracket is drawn; this setting is frozen.'),
                 ]);
             }
         }

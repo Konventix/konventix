@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions\Concerns;
 
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Data\CompetitionData;
 use Konventix\Competition\Data\GrandPrixSettings;
+use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Discipline;
@@ -84,6 +86,17 @@ trait GuardsCompetitionIdentity
             throw ValidationException::withMessages([
                 'stageFormat' => __('No stage format is known under that name.'),
             ]);
+        }
+
+        // The first stage's typed settings (best-of, Swiss rounds, group
+        // shape) follow the rules a later stage's do, `StageData` (#774).
+        $validator = Validator::make(
+            ['stageSettings' => $data->stageSettings],
+            ['stageSettings' => ['nullable', 'array'], ...StageData::settingsRules('stageSettings')],
+        );
+
+        if ($validator->fails()) {
+            throw new ValidationException($validator);
         }
 
         $this->guardGrandPrixSettings($data->stageFormat, $data->stageSettings, 'stageSettings');

@@ -135,13 +135,29 @@ it('treats a lease missing from the list as gone', function (): void {
     Http::fake([
         SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik(),
         SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => Http::response(['items' => []]),
-        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => spawnpointProblemResponse(404, 'about:blank', 'Not Found'),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => spawnpointProblemResponse(404, 'about:blank', 'Not Found', ['detail' => 'lease lease-000000000000000d not found']),
     ]);
     Queue::fake();
 
     $this->artisan('game-ops:resync')->assertSuccessful();
 
     expect($deployment->refresh()->state->holdsServer())->toBeFalse();
+});
+
+it('leaves a deployment alone whose lease is missing from the list when the 404 is not Spawnpoint\'s own (C2)', function (): void {
+    $deployment = spawnpointResyncTestDeployment($this->brand->getKey(), MatchSessionState::Live, DeploymentState::InUse, 'lease-000000000000000d');
+    Http::fake([
+        SPAWNPOINT_TEST_TOKEN_URL => spawnpointFakeAuthentik(),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => Http::response(['items' => []]),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => Http::response('404 page not found', 404, ['Content-Type' => 'text/plain']),
+    ]);
+    Queue::fake();
+
+    $this->artisan('game-ops:resync')->assertSuccessful();
+
+    expect($deployment->refresh()->state)->toBe(DeploymentState::InUse)
+        ->and($deployment->lease_misses)->toBe(0)
+        ->and($deployment->session->refresh()->state)->toBe(MatchSessionState::Live);
 });
 
 it('leaves a deployment alone whose lease is missing from the list but still answers', function (): void {
@@ -219,7 +235,7 @@ it('skips a brand with the module off and survives one brand failing', function 
         SPAWNPOINT_TEST_BASE_URL.'/v1/leases?*' => fn (Request $sent) => str_contains(urldecode($sent->url()), $failing->getKey())
             ? spawnpointProblemResponse(503, 'about:blank', 'Service Unavailable')
             : Http::response(['items' => []]),
-        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => spawnpointProblemResponse(404, 'about:blank', 'Not Found'),
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/lease-000000000000000d' => spawnpointProblemResponse(404, 'about:blank', 'Not Found', ['detail' => 'lease lease-000000000000000d not found']),
     ]);
 
     $this->artisan('game-ops:resync')->assertSuccessful();

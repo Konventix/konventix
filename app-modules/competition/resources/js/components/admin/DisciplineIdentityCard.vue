@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { InertiaForm } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -25,11 +25,38 @@ const props = defineProps<{
 }>();
 // The form is the page's to mutate; this card only binds its own fields.
 const form = props.disciplineForm;
-// A game on the `manual` engine has no game server to report (D-GOP-28).
-const reportsFromServer = computed(
-    () =>
-        props.catalogue.find((game) => game.id === form.gameId)?.engine !==
-        'manual',
+// Whether a server reports results is the mode's published capability
+// (A2, #780), never the engine string. Before a mode is picked, any mode of
+// the game that reports counts; an unknown game reports nothing.
+const reportsFromServer = computed(() => {
+    const game = props.catalogue.find((entry) => entry.id === form.gameId);
+    const mode = game?.modes.find((entry) => entry.key === form.gameMode);
+
+    if (mode) {
+        return mode.capabilities.reportsResults;
+    }
+
+    return (
+        game?.modes.some((entry) => entry.capabilities.reportsResults) ?? false
+    );
+});
+
+// D-GOP-31: the engine owns "needs Steam". Picking a mode prefills the
+// discipline's signup rule from it while none is set; an organizer's own
+// rule is never overwritten, and a weaker one is warned about, not refused.
+watch(
+    () => form.gameMode,
+    (key) => {
+        const account =
+            props.catalogue
+                .find((game) => game.id === form.gameId)
+                ?.modes.find((mode) => mode.key === key)?.capabilities
+                .requiredAccount ?? null;
+
+        if (account !== null && form.requiresLinkedProvider === null) {
+            form.requiresLinkedProvider = account;
+        }
+    },
 );
 </script>
 

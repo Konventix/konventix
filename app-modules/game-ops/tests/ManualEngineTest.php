@@ -20,7 +20,7 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
-use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
@@ -41,9 +41,9 @@ it('answers "no automatic match" for the manual engine, never an exception or a 
     expect(GameEngine::Manual->controlsServers())->toBeFalse()
         ->and(GameEngine::Cs2->controlsServers())->toBeTrue();
 
-    // A bare resolver has no driver for it and still does not throw.
+    // The definition names no handler for it, so no resolver can find one.
     expect((new MatchHandlerResolver(app()))->for(GameEngine::Manual))->toBeNull()
-        // The provider's map has TMT2 for cs2 only.
+        // TMT2 is cs2's handler only.
         ->and(app(MatchHandlerResolver::class)->for(GameEngine::Manual))->toBeNull()
         ->and(app(MatchHandlerResolver::class)->for(GameEngine::Cs2))->not->toBeNull();
 
@@ -104,7 +104,7 @@ it('fails a session that somehow holds a manual game instead of configuring it',
     $session = MatchSession::factory()->create(['game_id' => $manual->id, 'state' => MatchSessionState::Configuring]);
     Deployment::factory()->create(['match_session_id' => $session->id, 'state' => 'ready']);
 
-    (new ConfigureMatch($session->id))->handle(app(ActionDispatcher::class), app(ServerProviderResolver::class), app(MatchHandlerResolver::class));
+    (new ConfigureMatch($session->id))->handle(app(ActionDispatcher::class), app(ServerProviders::class), app(MatchHandlerResolver::class));
 
     expect($session->fresh()->state)->toBe(MatchSessionState::Failed)
         ->and($session->fresh()->failure_detail)->toContain('no server control');

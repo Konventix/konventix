@@ -27,14 +27,15 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\Lease;
+use Konventix\GameOps\Servers\LeaseApi;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\ServerCredentials;
-use Konventix\GameOps\Servers\ServerProvider;
 use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
@@ -217,17 +218,26 @@ it('returns a deployment once and announces its end once', function (): void {
         && $e->competitionMatchId === $this->session->competition_match_id);
 });
 
-it('treats a vanished lease as released while releasing and as expired while in use', function (): void {
+it('treats a vanished lease as released while releasing and as expired while in use past its expiry', function (): void {
     $releasing = Deployment::factory()->create(['match_session_id' => $this->session->id, 'state' => DeploymentState::Releasing]);
     gameOpsDispatch(ApplyLeasePhase::class, $releasing, null);
     expect($releasing->refresh()->state)->toBe(DeploymentState::Released);
 
     $this->session->forceFill(['state' => MatchSessionState::Live])->save();
-    $inUse = Deployment::factory()->inUse()->create(['match_session_id' => $this->session->id]);
+    $inUse = Deployment::factory()->inUse()->create(['match_session_id' => $this->session->id, 'expires_at' => now()->subMinute()]);
     gameOpsDispatch(ApplyLeasePhase::class, $inUse, null);
 
     expect($inUse->refresh()->state)->toBe(DeploymentState::Expired)
         ->and($this->session->refresh()->failure_reason)->toBe(FailureReason::LeaseExpired);
+});
+
+it('never calls a lease that vanished before its stored expiry expired: the server was lost (C2)', function (): void {
+    $this->session->forceFill(['state' => MatchSessionState::Live])->save();
+    $inUse = Deployment::factory()->inUse()->create(['match_session_id' => $this->session->id, 'expires_at' => now()->addHour()]);
+    gameOpsDispatch(ApplyLeasePhase::class, $inUse, null);
+
+    expect($inUse->refresh()->state)->toBe(DeploymentState::Failed)
+        ->and($this->session->refresh()->failure_reason)->toBe(FailureReason::ServerLost);
 });
 
 it('hands a live match to the desk when its lease expires, and stops its TMT2 match', function (): void {
@@ -299,9 +309,9 @@ function gameOpsUnavailableAfter(int $seconds): ProviderUnavailable
  *
  * @param  list<int>  $levels
  */
-function gameOpsLevelSpy(FakeServerProvider $inner, array &$levels): ServerProvider
+function gameOpsLevelSpy(FakeServerProvider $inner, array &$levels): LeaseApi
 {
-    return new class($inner, $levels) implements ServerProvider
+    return new class($inner, $levels) implements LeaseApi
     {
         /** @param list<int> $levels */
         public function __construct(private readonly FakeServerProvider $inner, private array &$levels) {}
@@ -362,7 +372,7 @@ it('gives a retried request the same key and body, and the lease is requested on
     $this->session->forceFill(['state' => MatchSessionState::Provisioning])->save();
 
     $job = new RequestLease($deployment->id);
-    $arguments = [app(ActionDispatcher::class), app(ServerProviderResolver::class)];
+    $arguments = [app(ActionDispatcher::class), app(ServerProviders::class)];
 
     expect(fn () => $job->handle(...$arguments))->toThrow(ProviderUnavailable::class);
     $job->handle(...$arguments);
@@ -379,7 +389,7 @@ it('releases a job for the delay Spawnpoint asked for instead of its own backoff
     $releasing = Deployment::factory()->create(['match_session_id' => $this->session->id, 'state' => DeploymentState::Releasing]);
     $allocating = Deployment::factory()->create(['match_session_id' => $this->session->id]);
     $dispatcher = app(ActionDispatcher::class);
-    $resolver = app(ServerProviderResolver::class);
+    $providers = app(ServerProviders::class);
 
     foreach ([new RequestLease($requested->id), new ReleaseLease($releasing->id), new HandleLeaseChanged($allocating->id)] as $job) {
         $queued = Mockery::mock(QueueJob::class);
@@ -387,7 +397,7 @@ it('releases a job for the delay Spawnpoint asked for instead of its own backoff
         $job->setJob($queued);
         $this->provider->failNext(gameOpsUnavailableAfter(7));
 
-        $job->handle($dispatcher, $resolver);
+        $job->handle($dispatcher, $providers);
     }
 
     expect($requested->refresh()->state)->toBe(DeploymentState::Requested)
@@ -403,7 +413,7 @@ it('lets an unavailable provider without a delay fall back to the job backoff', 
     $queued->shouldNotReceive('release');
     $job->setJob($queued);
 
-    expect(fn () => $job->handle(app(ActionDispatcher::class), app(ServerProviderResolver::class)))->toThrow(ProviderUnavailable::class)
+    expect(fn () => $job->handle(app(ActionDispatcher::class), app(ServerProviders::class)))->toThrow(ProviderUnavailable::class)
         ->and($job->backoff())->toBe([5, 20, 60]);
 });
 

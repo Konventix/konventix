@@ -39,7 +39,6 @@ use Konventix\GameOps\Console\PruneMinecraftChatCommand;
 use Konventix\GameOps\Console\ReconcileCommand;
 use Konventix\GameOps\Console\ResyncCommand;
 use Konventix\GameOps\Enums\ConnectionKind;
-use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Events\DeploymentDestroyed;
 use Konventix\GameOps\Events\GameChatReceived;
@@ -63,7 +62,6 @@ use Konventix\GameOps\Listeners\RelayCompetitionRoomMessageToMinecraft;
 use Konventix\GameOps\Listeners\RelayRoomMessageToServer;
 use Konventix\GameOps\Listeners\UpsertSessionOnMatchScheduled;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
-use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Metrics\GameOpsGauges;
 use Konventix\GameOps\Metrics\GameOpsMetrics;
 use Konventix\GameOps\Queries\ConnectionsQuery;
@@ -223,9 +221,9 @@ class GameOpsServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The driver maps of spec §5 (D-GOP-06): Spawnpoint connections get the
-     * `SpawnpointDriver`, and CS2 games get the
-     * `Tmt2MatchHandler`. `bind`, not
+     * The driver map of spec §5 (D-GOP-06): Spawnpoint connections get the
+     * `SpawnpointDriver`. The match handler comes from the game's engine
+     * definition (A1, #779), so the handler resolver has no map. `bind`, not
      * `singleton`: the resolvers hold nothing, and tests swap them with
      * `app()->instance()`.
      */
@@ -238,9 +236,8 @@ class GameOpsServiceProvider extends ModuleServiceProvider
             ConnectionKind::Spawnpoint->value => SpawnpointDriver::class,
         ]));
 
-        $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app, [
-            GameEngine::Cs2->value => Tmt2MatchHandler::class,
-        ]));
+        // The handler per engine is the engine's definition (A1, #779), not a map here.
+        $this->app->bind(MatchHandlerResolver::class, fn (Application $app): MatchHandlerResolver => new MatchHandlerResolver($app));
     }
 
     /**

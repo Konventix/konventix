@@ -29,7 +29,7 @@ type GameRow = Konventix.GameOps.Data.GameRowData;
 const props = defineProps<{
     games: Paginated<GameRow>;
     brands: { id: string; name: string }[];
-    engines: string[];
+    engines: Konventix.GameOps.Data.GameEngineOptionData[];
     filters: DataTableFilters & { brand: string | null };
 }>();
 

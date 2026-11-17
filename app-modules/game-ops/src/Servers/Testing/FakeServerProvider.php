@@ -7,13 +7,13 @@ namespace Konventix\GameOps\Servers\Testing;
 use Carbon\CarbonImmutable;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\Lease;
+use Konventix\GameOps\Servers\LeaseApi;
 use Konventix\GameOps\Servers\LeaseKeys;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
 use Konventix\GameOps\Servers\RenewsLeases;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
-use Konventix\GameOps\Servers\ServerProvider;
 use Konventix\GameOps\Servers\TemplateInfo;
 use Throwable;
 
@@ -24,7 +24,7 @@ use Throwable;
  * and can be scripted: the next acquire's answer, a status per lease, the
  * next call's exception.
  */
-final class FakeServerProvider implements RenewsLeases, ServerProvider
+final class FakeServerProvider implements LeaseApi, RenewsLeases
 {
     /** @var list<LeaseRequest> */
     public array $acquired = [];

@@ -17,7 +17,7 @@ Spielbetrieb kümmert sich um die Technik hinter einem Match. Für Counter-Strik
 
 ## Wichtige Begriffe
 
-- **Spiel** und **Modus**: ein Eintrag im Spielkatalog mit Varianten (z. B. 5v5), je mit **Teamgröße**, **Spawnpoint-Vorlage**, **Server-Laufzeit (Sekunden)** und **Vorlauf (Minuten)**.
+- **Spiel** und **Modus**: ein Eintrag im Spielkatalog mit Varianten (z. B. 5v5), je mit **Teamgröße** und **Server** (woher die Server kommen: ein Spawnpoint-Server, ein freier Server aus dem Katalog oder keiner). Ein Spawnpoint-Modus hat zusätzlich **Spawnpoint-Vorlage** und **Server-Laufzeit (Sekunden)**; ein Spawnpoint- oder Katalog-Modus hat einen **Vorlauf (Minuten)**.
 - **Verbindung**: wo die Brand Server mietet (Spawnpoint) und Matches einrichtet (TMT2).
 - **Session**: der Server-Lauf zu genau einem Match. Stationen: **Wartend**, **Server wird geholt**, **Wird eingerichtet**, **Live**, **Beendet**; dazu **Storniert** und **Braucht die Turnierleitung**.
 - **Game-Server**: ein eigener Server, den du mit Adresse und Passwörtern bereithältst; der Desk hängt ihn bei Bedarf an ein Match.
@@ -28,11 +28,13 @@ Spielbetrieb kümmert sich um die Technik hinter einem Match. Für Counter-Strik
 1. **Spiel anlegen:** Klicke im **Spielkatalog** auf **Neues Spiel** (Name, Slug, **Engine**) und trage beim Spiel mit **Modus hinzufügen** die Varianten ein. Danach wählst du Spiel und Modus in der Disziplin.
 2. **Eigenen Server hinterlegen:** Klicke unter **Game-Server** auf **Neuer Server** (Name, **Spiel**, **Adresse**, **Port**, **Zuschauer-Port (TV)**, Passwörter). Mit **Deaktivieren** nimmst du ihn aus der Auswahl, ohne ihn zu löschen.
 3. **Eine Session betreuen:** Öffne unter **Game-Sessions** das Spiel. Je nach Lage bietet die Seite **Server jetzt starten**, **Erneut versuchen**, **Manuellen Server anhängen** (aus dem Katalog oder getippt), **Trotzdem einrichten**, **Server freigeben** und **Session aufgeben**. Das Freigeben oder Aufgeben eines laufenden Matches fragt vorher nach.
+4. **Den Ablauf ohne gemieteten Server proben:** Lege auf Staging oder der Demo-Brand einen Wettbewerb mit einem CS2-Spiel an und setze ein Match an. Öffne es unter **Game-Sessions** und klicke **Manuellen Server anhängen**; wähle einen Server aus dem Katalog (auf der Demo-Brand **Demo-CS2 Server 1**) oder tippe die Daten. Der Server braucht ein RCON-Passwort. Das Modul richtet das Match darauf ein, und sobald die Session **Live** ist, sehen die Spielenden den Abschnitt **Gameserver** mit dem Join-Link ([Wettbewerb](competition.md#ein-match-spielen)). Das klappt nur, wenn die Brand eine **TMT2-Verbindung** hat. Ohne sie scheitert die Session mit „No TMT2 connection is configured for this brand“ und steht auf **Braucht die Turnierleitung**. Die Demo-Brand hat bewusst keine; ob Staging eine hat, weiß, wer die Betreiber-Verbindungen pflegt. Ohne TMT2 probst du alles außer dem Server-Teil: Wähle für den Wettbewerb ein Spiel mit der Engine **Ohne Server-Steuerung**, dann gibt es keine Session, und Melden, Bestätigen, Streitfall und Chat laufen wie am Turniertag.
 
 ## Gut zu wissen
 
-- Automatische Server brauchen beide Verbindungen und eine **Spawnpoint-Vorlage** je Modus. Ohne sie hängst du Server von Hand an (**Manuellen Server anhängen**).
-- Zurzeit gibt es nur die **Engine** `cs2`; andere Spiele laufen als Turnier ohne automatische Server.
+- Ein Modus mit **Spawnpoint-Server (Lease)** braucht beide Verbindungen und eine **Spawnpoint-Vorlage**. Ein Modus mit **Freier Server aus dem Katalog** nimmt einen freien, aktiven CS2-Server aus dem Katalog der Brand (einen dem Event zugewiesenen zuerst) und braucht nur die TMT2-Verbindung; sind alle belegt, wartet das Match und wird jede Minute neu versucht. Ein Modus mit **Ohne Server, von Hand gespielt** bekommt keine Session. Sonst hängst du Server von Hand an (**Manuellen Server anhängen**).
+- **Erneut versuchen** behält einen von Hand angehängten oder vom Katalog gegebenen Server und richtet das Match darauf neu ein; nur ein Spawnpoint-Server wird zurückgegeben und neu angefragt.
+- Es gibt zwei **Engines**: `cs2` mit automatischen Servern und **Ohne Server-Steuerung**. Spiele der zweiten Art haben keine Session und keinen Server pro Match; Ergebnisse werden von Hand gemeldet oder eingetragen.
 - Alle im Team brauchen ein verknüpftes Steam-Konto. Fehlt eines, wartet die Session mit „Spieler ohne verknüpftes Steam“ auf die Turnierleitung; **Trotzdem einrichten** schickt sie weiter.
 - Ein Match, dessen Termin mehr als eine Stunde zurückliegt, startet nicht mehr von selbst („Zu spät für den automatischen Start“); der Desk kann es noch starten.
 - Was der Server meldet, entscheidet nicht allein: Am Wettbewerb oder an der Disziplin stellst du unter **Ergebnisse vom Gameserver** ein, ob es **Automatisch übernehmen** soll, **Beide Teams bestätigen es**, **Die Turnierleitung bestätigt es** oder nur vermerkt wird.

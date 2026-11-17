@@ -4,6 +4,7 @@ import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
     Select,
     SelectContent,
@@ -17,6 +18,11 @@ import {
  * read-only: disciplines store it, and `SaveGame` keeps the stored key
  * whatever is sent. Errors arrive under laravel-data's nested keys
  * (`modes.0.spawnpointTemplate`).
+ *
+ * Where the mode's servers come from is its own setting (A5, #783):
+ * the Spawnpoint template and lifetime only mean something for a lease, the
+ * lead for a lease and for a catalogue server, and a mode played by hand
+ * needs none of them.
  */
 type Mode = Konventix.GameOps.Data.GameModeInput;
 
@@ -24,6 +30,8 @@ const modes = defineModel<Mode[]>({ required: true });
 
 const props = defineProps<{
     errors: Partial<Record<string, string>>;
+    /** Every provisioning with the name the console shows for it. */
+    provisionings: Konventix.GameOps.Data.ProvisioningOptionData[];
     /** Spawnpoint's live templates; `undefined` while loading, `null` when not reachable. */
     templates?: Konventix.GameOps.Data.TemplateOptionData[] | null;
 }>();
@@ -36,11 +44,28 @@ function add(): void {
             key: '',
             name: '',
             teamSize: 5,
+            provisioning: 'spawnpoint',
             spawnpointTemplate: 'cs2-competitive',
             ttlSeconds: 7200,
             leadMinutes: 10,
         },
     ];
+}
+
+/** A mode saved before the setting existed is a lease. */
+function provisioningOf(mode: Mode): string {
+    return mode.provisioning ?? 'spawnpoint';
+}
+
+function numberOrNull(value: string | number | null): number | null {
+    return value === '' || value === null ? null : Number(value);
+}
+
+/** The generated mode type is read-only: replace the mode with the change. */
+function patch(index: number, change: Partial<Mode>): void {
+    modes.value = modes.value.map((mode, position) =>
+        position === index ? { ...mode, ...change } : mode,
+    );
 }
 
 function remove(index: number): void {
@@ -54,7 +79,7 @@ function remove(index: number): void {
  */
 function isUnlisted(mode: Mode): boolean {
     return (
-        mode.spawnpointTemplate !== '' &&
+        (mode.spawnpointTemplate ?? '') !== '' &&
         !(props.templates ?? []).some(
             (template) => template.name === mode.spawnpointTemplate,
         )
@@ -100,13 +125,39 @@ function error(index: number, field: string): string | undefined {
                 />
                 <InputError :message="error(index, 'teamSize')" />
             </div>
-            <div class="grid gap-1">
+            <div class="grid gap-1 sm:col-span-3">
+                <Label :for="`mode-${index}-provisioning`">{{
+                    $t('Servers')
+                }}</Label>
+                <NativeSelect
+                    :id="`mode-${index}-provisioning`"
+                    v-model="mode.provisioning"
+                >
+                    <option
+                        v-for="option in props.provisionings"
+                        :key="option.value"
+                        :value="option.value"
+                    >
+                        {{ option.label }}
+                    </option>
+                </NativeSelect>
+                <InputError :message="error(index, 'provisioning')" />
+            </div>
+            <div
+                v-if="provisioningOf(mode) === 'spawnpoint'"
+                class="grid gap-1"
+            >
                 <Label :for="`mode-${index}-template`">{{
                     $t('Spawnpoint template')
                 }}</Label>
                 <Select
                     v-if="props.templates && props.templates.length > 0"
-                    v-model="mode.spawnpointTemplate"
+                    :model-value="mode.spawnpointTemplate ?? ''"
+                    @update:model-value="
+                        patch(index, {
+                            spawnpointTemplate: String($event ?? ''),
+                        })
+                    "
                 >
                     <SelectTrigger :id="`mode-${index}-template`">
                         <SelectValue :placeholder="$t('Choose a template')" />
@@ -131,11 +182,11 @@ function error(index: number, field: string): string | undefined {
                         </SelectItem>
                         <SelectItem
                             v-if="isUnlisted(mode)"
-                            :value="mode.spawnpointTemplate"
+                            :value="mode.spawnpointTemplate ?? ''"
                         >
                             {{
                                 $t(':name (not offered by Spawnpoint)', {
-                                    name: mode.spawnpointTemplate,
+                                    name: mode.spawnpointTemplate ?? '',
                                 })
                             }}
                         </SelectItem>
@@ -144,7 +195,12 @@ function error(index: number, field: string): string | undefined {
                 <Input
                     v-else
                     :id="`mode-${index}-template`"
-                    v-model="mode.spawnpointTemplate"
+                    :model-value="mode.spawnpointTemplate ?? ''"
+                    @update:model-value="
+                        patch(index, {
+                            spawnpointTemplate: String($event ?? ''),
+                        })
+                    "
                 />
                 <p
                     v-if="props.templates === null"
@@ -158,28 +214,47 @@ function error(index: number, field: string): string | undefined {
                 </p>
                 <InputError :message="error(index, 'spawnpointTemplate')" />
             </div>
-            <div class="grid gap-1">
+            <div
+                v-if="provisioningOf(mode) === 'spawnpoint'"
+                class="grid gap-1"
+            >
                 <Label :for="`mode-${index}-ttl`">{{
                     $t('Server lifetime (seconds)')
                 }}</Label>
                 <Input
                     :id="`mode-${index}-ttl`"
-                    v-model.number="mode.ttlSeconds"
+                    :model-value="mode.ttlSeconds ?? ''"
                     type="number"
                     min="60"
+                    @update:model-value="
+                        patch(index, { ttlSeconds: numberOrNull($event) })
+                    "
                 />
                 <InputError :message="error(index, 'ttlSeconds')" />
             </div>
-            <div class="grid gap-1">
+            <div v-if="provisioningOf(mode) !== 'none'" class="grid gap-1">
                 <Label :for="`mode-${index}-lead`">{{
                     $t('Lead time (minutes)')
                 }}</Label>
                 <Input
                     :id="`mode-${index}-lead`"
-                    v-model.number="mode.leadMinutes"
+                    :model-value="mode.leadMinutes ?? ''"
                     type="number"
                     min="0"
+                    @update:model-value="
+                        patch(index, { leadMinutes: numberOrNull($event) })
+                    "
                 />
+                <p
+                    v-if="provisioningOf(mode) === 'catalogue'"
+                    class="text-sm text-text-muted"
+                >
+                    {{
+                        $t(
+                            'Empty uses the default. A free server of the catalogue is taken this long before the match.',
+                        )
+                    }}
+                </p>
                 <InputError :message="error(index, 'leadMinutes')" />
             </div>
             <div class="sm:col-span-3">

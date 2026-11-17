@@ -15,13 +15,13 @@ use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
-use Konventix\GameOps\Enums\ServerKind;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Jobs\AbortHandlerMatch;
 use Konventix\GameOps\Jobs\ConfigureMatch;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\StaticServer;
+use Konventix\GameOps\Servers\CatalogueServers;
 use Konventix\GameOps\Servers\StaticServerUsage;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
 use Konventix\GameOps\Sessions\SessionTransitions;
@@ -149,12 +149,7 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
         /** @var StaticServer|null $server */
         $server = StaticServer::withoutBrandScope()->lockForUpdate()->find($staticServerId);
 
-        if ($server === null
-            || $server->brand_id !== $session->brand_id
-            || ! $server->is_enabled
-            || $server->kind !== ServerKind::Cs2
-            || $server->is_fun_server
-            || ($server->game_id !== null && $server->game_id !== $session->game_id)) {
+        if ($server === null || ! CatalogueServers::isOffered($server, $session)) {
             throw ValidationException::withMessages([
                 'staticServerId' => __('This server is not available for this match.'),
             ]);
@@ -178,15 +173,6 @@ final class AttachManualServer implements AuthorizesRows, AuthorizingAction
             ]);
         }
 
-        return [
-            'host' => $server->host,
-            'port' => $server->port,
-            'tv_port' => $server->tv_port,
-            'manual_secrets' => [
-                'rcon_password' => $server->secret('rcon_password'),
-                'server_password' => $server->secret('server_password'),
-            ],
-            'static_server_id' => (string) $server->getKey(),
-        ];
+        return CatalogueServers::endpoint($server);
     }
 }

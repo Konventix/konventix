@@ -26,6 +26,7 @@ class GameModeFactory extends Factory
             'key' => 'competitive-'.Str::lower(Str::random(5)),
             'name' => 'Competitive 5v5',
             'team_size' => 5,
+            'provisioning' => 'spawnpoint',
             'spawnpoint_template' => 'cs2-competitive',
             'ttl_seconds' => 7200,
             'lead_minutes' => 10,

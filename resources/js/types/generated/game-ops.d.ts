@@ -74,6 +74,10 @@ declare namespace Konventix {
                 readonly clientVersion: string | null;
                 readonly modes: Konventix.GameOps.Data.GameModeInput[];
             };
+            export type GameEngineOptionData = {
+                readonly value: Konventix.GameOps.Enums.GameEngine;
+                readonly label: string;
+            };
             export type GameInput = {
                 readonly name: string;
                 readonly slug: string;
@@ -87,9 +91,10 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly name: string;
                 readonly teamSize: number;
-                readonly spawnpointTemplate: string;
-                readonly ttlSeconds: number;
-                readonly leadMinutes: number;
+                readonly provisioning: Konventix.GameOps.Enums.Provisioning | null;
+                readonly spawnpointTemplate: string | null;
+                readonly ttlSeconds: number | null;
+                readonly leadMinutes: number | null;
                 readonly id: string | null;
             };
             export type GameOptionData = {
@@ -129,6 +134,10 @@ declare namespace Konventix {
                 readonly join: Konventix.GameOps.Data.ServerJoinData;
                 readonly status: Konventix.GameOps.Data.ServerStatusData | null;
                 readonly clientVersion: string | null;
+            };
+            export type ProvisioningOptionData = {
+                readonly value: Konventix.GameOps.Enums.Provisioning;
+                readonly label: string;
             };
             export type ServerChatLineData = {
                 readonly id: string;
@@ -222,6 +231,11 @@ declare namespace Konventix {
                     scores: Record<string, number>;
                 }[];
                 readonly lateReports: number;
+                readonly lateResults: {
+                    scores: Record<string, number>;
+                    winnerEntrantId: string | null;
+                    occurredAt: string;
+                }[];
                 readonly deployments: Konventix.GameOps.Data.DeploymentRowData[];
                 readonly serverEndsAt: string | null;
                 readonly serverTimeCapped: boolean;
@@ -322,7 +336,8 @@ declare namespace Konventix {
         namespace Enums {
             export type ClientVersionMode = 'game' | 'latest' | 'specific';
             export type ConnectionKind = 'spawnpoint' | 'tmt2';
-            export type DeploymentProvider = 'spawnpoint' | 'manual';
+            export type DeploymentProvider =
+                'spawnpoint' | 'manual' | 'catalogue';
             export type DeploymentState =
                 | 'requested'
                 | 'allocating'
@@ -340,6 +355,7 @@ declare namespace Konventix {
                 | 'handler_lost'
                 | 'server_lost';
             export type GameEngine = 'cs2' | 'manual';
+            export type MapRule = 'none' | 'pool_at_least_best_of';
             export type MatchSessionState =
                 | 'waiting'
                 | 'provisioning'
@@ -354,6 +370,7 @@ declare namespace Konventix {
                 | 'game-ops.manage-servers'
                 | 'game-ops.view-sessions'
                 | 'game-ops.operate-sessions';
+            export type Provisioning = 'none' | 'spawnpoint' | 'catalogue';
             export type ServerKind = 'cs2' | 'minecraft_java';
         }
     }

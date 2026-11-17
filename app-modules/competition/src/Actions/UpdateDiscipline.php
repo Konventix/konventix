@@ -58,7 +58,7 @@ final class UpdateDiscipline implements AuthorizesRows, AuthorizingAction, DryRu
         return DB::transaction(function () use ($discipline, $data): Discipline {
             $this->guardSlug($discipline->brand_id, $data->slug, (string) $discipline->getKey());
             $this->guardTeamSize($discipline, $data);
-            $mapPool = $this->normalisedMapPool($data);
+            $mapPool = $this->normalisedMapPool($discipline->brand_id, $data);
             $this->guardGame($discipline->brand_id, $data, $mapPool);
 
             $discipline->forceFill([

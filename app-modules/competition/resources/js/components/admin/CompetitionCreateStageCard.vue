@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { formatLabel } from '../public/labels';
 import type { CompetitionCreateFields } from './competitionForms';
-import GrandPrixSettingsFields from './GrandPrixSettingsFields.vue';
+import StageSettingsFields from './StageSettingsFields.vue';
 
 /** The "First stage" card of the new-competition form. */
 const props = defineProps<{
@@ -49,8 +49,8 @@ const form = props.competitionForm;
                 </p>
                 <InputError :message="form.errors.stageFormat" />
             </div>
-            <GrandPrixSettingsFields
-                v-if="form.stageFormat === 'grand_prix'"
+            <StageSettingsFields
+                :format="form.stageFormat"
                 v-model="form.stageSettings"
                 :errors="form.errors"
                 error-prefix="stageSettings"

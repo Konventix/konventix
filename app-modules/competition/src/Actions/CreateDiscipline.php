@@ -54,7 +54,7 @@ final class CreateDiscipline implements AuthorizesRows, AuthorizingAction, DryRu
     {
         return DB::transaction(function () use ($brandId, $data): Discipline {
             $this->guardSlug($brandId, $data->slug);
-            $mapPool = $this->normalisedMapPool($data);
+            $mapPool = $this->normalisedMapPool($brandId, $data);
             $this->guardGame($brandId, $data, $mapPool);
 
             $discipline = new Discipline;

@@ -201,7 +201,7 @@ it('refuses the organizer adding, moving or filling in a player who plays elsewh
         ->and($spare->refresh()->memberUserIds())->toContain($player);
 });
 
-it('names the player to the desk and the join form says nothing of the cause', function (): void {
+it('names the player to the desk and the join form names the competition, not the other team', function (): void {
     $brand = $this->withBrand();
     $eventId = competitionPublicEvent($brand->id);
     $competition = oneEntryCompetition($eventId, teamSize: 3);
@@ -218,10 +218,10 @@ it('names the player to the desk and the join form says nothing of the cause', f
     app(EnterCompetition::class)->handle($competition, $teamA);
     app(EnterCompetition::class)->handle($competition, $teamB);
 
-    // The player tries Alpha's code: the join form's one sentence, which names no cause.
+    // The player tries Alpha's code: the form names the reason (D-CMP-60), the competition but not Bravo.
     $this->actingAs($player)
         ->post('/my/tournaments/join', ['code' => (string) $teamA->invite_code])
-        ->assertSessionHasErrors(['code' => 'This code does not work — it is unknown, the team is full, you already play in this tournament, you have no ticket in your own name for this event, or signup has closed.']);
+        ->assertSessionHasErrors(['code' => 'You already play for another team in '.$competition->name.'.']);
 
     [, $admin] = competitionOperator(['platform.access-admin', 'competition.view-competitions', 'competition.manage-entrants']);
 

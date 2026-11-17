@@ -108,3 +108,14 @@ it('reports a refused TMT2 token on the console as an error toast', function ():
 
     expect($this->connection->refresh()->last_test_outcome)->toBe('misconfigured');
 });
+
+it('tests the connection through the handler that names its kind, not through TMT2 by name (A4)', function (): void {
+    $fake = gameOpsFakeHandler();
+    $fake->probeOutcome = 'unauthorized';
+
+    $result = gameOpsDispatch(TestConnection::class, $this->connection);
+
+    expect($fake->probed)->toBe([(string) $this->connection->getKey()])
+        ->and($result->outcome)->toBe('misconfigured')
+        ->and(TestConnection::testableKinds())->toBe(['spawnpoint', 'tmt2']);
+});

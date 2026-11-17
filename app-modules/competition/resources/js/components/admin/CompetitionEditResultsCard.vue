@@ -75,7 +75,7 @@ const gameServerModeInEffect = computed(
                 </NativeSelect>
                 <InputError :message="form.errors.proofPolicy" />
             </div>
-            <template v-if="selectedDiscipline?.hasGame">
+            <template v-if="selectedDiscipline?.reportsResults">
                 <div class="grid gap-2">
                     <Label for="game-server-results">{{
                         $t('Results from the game server')

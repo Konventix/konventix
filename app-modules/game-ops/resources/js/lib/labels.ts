@@ -70,5 +70,9 @@ export function providerLabel(provider: string | null): string {
         return '—';
     }
 
-    return provider === 'manual' ? trans('Manual server') : 'Spawnpoint';
+    if (provider === 'manual') {
+        return trans('Manual server');
+    }
+
+    return provider === 'catalogue' ? trans('Catalogue server') : 'Spawnpoint';
 }

@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Actions\Concerns\LocksSessions;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
@@ -68,7 +67,9 @@ final class RecordAllocationFailed implements AuthorizesRows, AuthorizingAction
 
             $retries = (int) config('game-ops.acquire_retries', 2);
 
-            if ($retryable && $session->allocation_failures < $retries) {
+            // Only a lease can fail to arrive and be asked for again; a server
+            // GameOps holds as a row is never requested asynchronously.
+            if ($retryable && $deployment->provider->holdsLeases() && $session->allocation_failures < $retries) {
                 $session->forceFill([
                     'allocation_failures' => $session->allocation_failures + 1,
                     'attempt' => $session->attempt + 1,
@@ -78,7 +79,7 @@ final class RecordAllocationFailed implements AuthorizesRows, AuthorizingAction
                 $next->forceFill([
                     'brand_id' => $session->brand_id,
                     'match_session_id' => $session->id,
-                    'provider' => DeploymentProvider::Spawnpoint,
+                    'provider' => $deployment->provider,
                     'attempt' => $session->attempt,
                     'state' => DeploymentState::Requested,
                 ])->save();

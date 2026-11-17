@@ -15,6 +15,18 @@ Amends ADR-0012's D-GOP-04 a second time; ADR-0024 stands.
 > prefills from, as it suggests `team_size`, and never sets it. Everything
 > else in this ADR stands unchanged.
 
+> **Amended 2026-11-17 (D-GOP-30, D-GOP-31; #780).** The catalogue event
+> carries each mode's `capabilities` from GameOps' engine definition
+> (`automated`, `reportsResults`, `maps`, `sides`, `requiredAccount`,
+> `joinScheme`); Competition reads them through
+> `GameCatalogueEntry::capabilities()` and never the engine string. Whether
+> a match is announced with its game is the mode's `automated` capability,
+> not the discipline's kind (D-GOP-30). The engine owns "needs Steam"
+> (`requiredAccount`, D-GOP-31): picking a mode prefills the discipline's
+> signup rule while none is set, and a weaker rule is warned about, never
+> refused (walk-ins, "Set up anyway"). An unknown game or mode offers
+> nothing.
+
 ## Context
 
 D-GOP-04 (ADR-0012, Round 6) put the game catalogue in GameOps and told

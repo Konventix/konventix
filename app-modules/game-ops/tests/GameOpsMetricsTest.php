@@ -139,6 +139,30 @@ it('reports sessions by state and unhealthy sessions for every brand, zero inclu
         ->not->toContain('state="ended"');
 });
 
+it('reports sessions past their time without a server, by state, every brand, leaving out stale waiting ones (C4)', function (): void {
+    $brand = $this->withBrand();
+    Brand::factory()->create(['slug' => 'no-gameops']);
+
+    MatchSession::factory()->create(['state' => MatchSessionState::Waiting, 'scheduled_at' => now()->subMinutes(20)]);
+    MatchSession::factory()->create(['state' => MatchSessionState::Provisioning, 'scheduled_at' => now()->subMinutes(6)]);
+    MatchSession::factory()->create(['state' => MatchSessionState::Configuring, 'scheduled_at' => now()->subMinutes(8)]);
+    // Inside the grace, not yet due, live, failed: none of them is overdue.
+    MatchSession::factory()->create(['state' => MatchSessionState::Configuring, 'scheduled_at' => now()->subMinutes(2)]);
+    MatchSession::factory()->create(['state' => MatchSessionState::Waiting, 'scheduled_at' => now()->addMinutes(30)]);
+    MatchSession::factory()->create(['state' => MatchSessionState::Live, 'scheduled_at' => now()->subMinutes(30)]);
+    MatchSession::factory()->create(['state' => MatchSessionState::Failed, 'scheduled_at' => now()->subMinutes(30)]);
+    // Past the lead floor and not announced since: the tick will never lease it.
+    MatchSession::factory()->create(['state' => MatchSessionState::Waiting, 'scheduled_at' => now()->subHours(3), 'updated_at' => now()->subHours(3)]);
+
+    $slug = BrandSlugs::of($brand->getKey());
+
+    expect(gameOpsMetricsScrape($this))
+        ->toContain('konventix_game_ops_sessions_overdue{brand="'.$slug.'",state="waiting"} 1')
+        ->toContain('konventix_game_ops_sessions_overdue{brand="'.$slug.'",state="provisioning"} 1')
+        ->toContain('konventix_game_ops_sessions_overdue{brand="'.$slug.'",state="configuring"} 1')
+        ->toContain('konventix_game_ops_sessions_overdue{brand="no-gameops",state="waiting"} 0');
+});
+
 it('reports the Spawnpoint webhook timestamp only where a webhook secret is configured', function (): void {
     $this->withBrand();
 

@@ -79,7 +79,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     name="name"
                     required
                     autofocus
-                    :tabindex="1"
                     autocomplete="name"
                     :placeholder="$t('Full name')"
                 />
@@ -93,7 +92,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     type="text"
                     name="username"
                     required
-                    :tabindex="2"
                     autocomplete="username"
                     :placeholder="'ada-lovelace'"
                 />
@@ -117,7 +115,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     type="email"
                     name="email"
                     required
-                    :tabindex="3"
                     autocomplete="email"
                     :placeholder="'email@example.com'"
                 />
@@ -133,7 +130,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     v-bind="fields.password.inputAttrs(errors.password)"
                     name="password"
                     required
-                    :tabindex="4"
                     autocomplete="new-password"
                     :placeholder="$t('Password')"
                 />
@@ -155,7 +151,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                     "
                     name="password_confirmation"
                     required
-                    :tabindex="5"
                     autocomplete="new-password"
                     :placeholder="$t('Confirm password')"
                 />
@@ -180,7 +175,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                         "
                         :name="`consents[${text.id}]`"
                         aria-required="true"
-                        :tabindex="6"
                         class="mt-0.5"
                     />
                     <div class="grid gap-1">
@@ -191,7 +185,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
                             :href="text.url"
                             target="_blank"
                             class="text-sm"
-                            :tabindex="6"
                             >{{
                                 $t('Read :name', { name: text.name })
                             }}</TextLink
@@ -213,7 +206,6 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
             <Button
                 type="submit"
                 class="mt-2 w-full"
-                :tabindex="7"
                 :disabled="processing"
                 data-test="register-user-button"
             >
@@ -224,9 +216,7 @@ const consentField = (id: string) => useFormField(`consents.${id}`);
 
         <div class="space-x-1 text-center text-sm text-muted-foreground">
             <span>{{ $t('Already have an account?') }}</span>
-            <TextLink :href="login()" :tabindex="8">{{
-                $t('Log in')
-            }}</TextLink>
+            <TextLink :href="login()">{{ $t('Log in') }}</TextLink>
         </div>
     </Form>
 </template>

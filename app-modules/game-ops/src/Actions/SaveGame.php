@@ -12,8 +12,8 @@ use Konventix\GameOps\Catalogue\CatalogueAnnouncement;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameModeInput;
 use Konventix\GameOps\Enums\GameEngine;
-use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Enums\Provisioning;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
@@ -77,6 +77,7 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
 
             $previousIcon = $game?->icon_media_id;
             $previousVersion = $game?->client_version;
+            $previousEngine = $game?->engine->value;
             $clientVersion = $input->clientVersion === null || trim($input->clientVersion) === '' ? null : trim($input->clientVersion);
 
             $created = $game === null;
@@ -99,7 +100,8 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 'name' => $game->name,
                 'slug' => $game->slug,
                 'client_version' => $game->client_version,
-                ...($created ? [] : ['client_version_before' => $previousVersion]),
+                'engine' => $game->engine->value,
+                ...($created ? [] : ['client_version_before' => $previousVersion, 'engine_before' => $previousEngine]),
             ]));
 
             return $game;
@@ -122,24 +124,20 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
     }
 
     /**
-     * A game cannot move to an engine without server control (D-GOP-28) while
-     * a session still runs on it: that session would be left with a server
-     * and no handler. Finished sessions do not count.
+     * A game's engine cannot change in either direction while a session still
+     * runs on it (D-GOP-28, C1 #784): to `manual` the session would be left
+     * with a server and no handler; to a controlling engine its matches would
+     * start leasing mid-event. Finished sessions do not count.
      */
     private function guardEngine(GameEngine $engine, ?Game $game): void
     {
-        if ($game === null || $engine->controlsServers() || $game->engine === $engine) {
+        if ($game === null || $game->engine === $engine) {
             return;
         }
 
-        $open = MatchSession::withoutBrandScope()
-            ->where('game_id', $game->getKey())
-            ->whereNotIn('state', array_map(static fn (MatchSessionState $state): string => $state->value, array_filter(MatchSessionState::cases(), static fn (MatchSessionState $state): bool => $state->isTerminal())))
-            ->exists();
-
-        if ($open) {
+        if (MatchSession::withoutBrandScope()->where('game_id', $game->getKey())->open()->exists()) {
             throw ValidationException::withMessages([
-                'engine' => __('This game still has open match sessions. Finish or abandon them before switching to an engine without server control.'),
+                'engine' => __('This game still has open match sessions. Finish or abandon them before changing its engine.'),
             ]);
         }
     }
@@ -220,18 +218,43 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
 
         foreach (array_values($modes) as $position => $input) {
             $mode = $input->id !== null ? $existing[$input->id] : new GameMode;
+            $provisioning = $input->effectiveProvisioning();
 
+            $this->guardProvisioning($mode, $provisioning, $position);
+
+            // Only a lease has a template and a TTL; a catalogue mode may name
+            // its own lead, a mode played by hand has nothing to lead (A5).
             $mode->forceFill([
                 'brand_id' => $game->brand_id,
                 'game_id' => $game->getKey(),
                 'key' => $mode->exists ? $mode->key : $input->key,
                 'name' => $input->name,
                 'team_size' => $input->teamSize,
-                'spawnpoint_template' => $input->spawnpointTemplate,
-                'ttl_seconds' => $input->ttlSeconds,
-                'lead_minutes' => $input->leadMinutes,
+                'provisioning' => $provisioning,
+                'spawnpoint_template' => $provisioning->needsLease() ? $input->spawnpointTemplate : null,
+                'ttl_seconds' => $provisioning->needsLease() ? $input->ttlSeconds : null,
+                'lead_minutes' => $provisioning->provisions() ? $input->leadMinutes : null,
                 'sort_order' => $position,
             ])->save();
+        }
+    }
+
+    /**
+     * A mode cannot be switched to `none` while an open session of it still
+     * waits for, holds or runs on a server: the session would be left with a
+     * server nobody provisions or watches the way the desk expects. The same
+     * rule as the engine's (C1): finish or abandon them first.
+     */
+    private function guardProvisioning(GameMode $mode, Provisioning $next, int $position): void
+    {
+        if (! $mode->exists || $next->provisions() || ! $mode->provisioning->provisions()) {
+            return;
+        }
+
+        if (MatchSession::withoutBrandScope()->where('game_mode_id', $mode->getKey())->open()->exists()) {
+            throw ValidationException::withMessages([
+                "modes.{$position}.provisioning" => __('This mode still has open match sessions. Finish or abandon them before switching it to no server.'),
+            ]);
         }
     }
 

@@ -6,14 +6,16 @@ namespace Konventix\GameOps\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\GameOps\Actions\RetireGame;
 use Konventix\GameOps\Actions\SaveGame;
 use Konventix\GameOps\Data\GameEditData;
+use Konventix\GameOps\Data\GameEngineOptionData;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameRowData;
-use Konventix\GameOps\Enums\GameEngine;
+use Konventix\GameOps\Data\ProvisioningOptionData;
 use Konventix\GameOps\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Queries\GamesQuery;
@@ -69,8 +71,7 @@ final class GameAdminController
         return Inertia::render('admin/game-ops/games/Index', [
             'games' => $page->through(fn (Game $game): array => GameRowData::ofModel($game, $brandNames)->toArray()),
             'brands' => $this->operatorBrandOptions(),
-            // map-ok: a flat list of engine values for the filter dropdown; no keyed shape (the guard's window reads the neighbouring `=> [`).
-            'engines' => array_map(static fn (GameEngine $engine): string => $engine->value, GameEngine::cases()),
+            'engines' => GameEngineOptionData::ofCases(),
             'filters' => $this->currentFilters($request, $sort, $perPage, ['brand' => $brand]),
         ]);
     }
@@ -94,8 +95,8 @@ final class GameAdminController
 
         return Inertia::render('admin/game-ops/games/Edit', [
             'game' => GameEditData::ofModel($model, $scope->brandNames()[$model->brand_id] ?? '—')->toArray(),
-            // map-ok: a flat list of engine values for the filter dropdown; no keyed shape (the guard's window reads the neighbouring `=> [`).
-            'engines' => array_map(static fn (GameEngine $engine): string => $engine->value, GameEngine::cases()),
+            'engines' => GameEngineOptionData::ofCases(),
+            'provisionings' => ProvisioningOptionData::ofCases(),
             'media' => $library->pickableImages($model->brand_id),
             // The brand's live Spawnpoint templates for the mode picker, asked
             // after the page is up; null when Spawnpoint is not there.
@@ -121,7 +122,15 @@ final class GameAdminController
     {
         $model = $this->findGame($dispatcher, $game);
 
-        $dispatcher->dispatch(RetireGame::class, $model);
+        try {
+            $dispatcher->dispatch(RetireGame::class, $model);
+        } catch (ValidationException $exception) {
+            // The page retires with a plain visit, not a form, so the refusal
+            // (open match sessions, C1) is a toast.
+            Inertia::flash('toast', ['type' => 'error', 'message' => (string) collect($exception->errors())->flatten()->first()]);
+
+            return to_route('admin.game-ops.games.edit', $model->getKey());
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Game retired.')]);
 

@@ -28,7 +28,8 @@ import ModeEditor from '../../../../components/admin/ModeEditor.vue';
  */
 const props = defineProps<{
     game: Konventix.GameOps.Data.GameEditData;
-    engines: string[];
+    engines: Konventix.GameOps.Data.GameEngineOptionData[];
+    provisionings: Konventix.GameOps.Data.ProvisioningOptionData[];
     media: Konventix.Platform.Data.MediaItemData[];
     /** The brand's live Spawnpoint templates; `null` when Spawnpoint is not there. */
     templates?: Konventix.GameOps.Data.TemplateOptionData[] | null;
@@ -162,14 +163,10 @@ async function retire(): Promise<void> {
                         <NativeSelect id="game-engine" v-model="form.engine">
                             <option
                                 v-for="engine in props.engines"
-                                :key="engine"
-                                :value="engine"
+                                :key="engine.value"
+                                :value="engine.value"
                             >
-                                {{
-                                    engine === 'manual'
-                                        ? $t('No server control')
-                                        : engine
-                                }}
+                                {{ engine.label }}
                             </option>
                         </NativeSelect>
                         <InputError :message="form.errors.engine" />
@@ -209,6 +206,7 @@ async function retire(): Promise<void> {
                 <CardContent>
                     <ModeEditor
                         v-model="form.modes"
+                        :provisionings="props.provisionings"
                         :templates="props.templates"
                         :errors="form.errors as Record<string, string>"
                     />

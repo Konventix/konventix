@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
-import { nextTick } from 'vue';
+import { computed, nextTick } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
@@ -64,6 +64,15 @@ function seed(): DisciplineFormFields {
 }
 
 const form = useForm(seed());
+
+// The account the selected mode places players by (D-GOP-31, A2 #780).
+const engineAccount = computed<string | null>(
+    () =>
+        props.catalogue
+            .find((game) => game.id === form.gameId)
+            ?.modes.find((mode) => mode.key === form.gameMode)?.capabilities
+            .requiredAccount ?? null,
+);
 
 // A save redirects back to this page, which keeps the component (and its
 // form) alive: the server may have trimmed or de-duplicated the map pool or
@@ -138,6 +147,7 @@ function submit(): void {
                     :discipline-form="form"
                     :frozen="frozen"
                     :linked-providers="props.options.linkedProvider"
+                    :engine-account="engineAccount"
                 />
 
                 <div class="flex items-center gap-3">

@@ -32,6 +32,26 @@ Competition is the tournament module. You decide what is played, open signup, dr
 
 **Editing a later stage.** As long as a later stage has not started, its row under **Stages** has an **Edit stage** button. It opens the same fields as adding, in that row and filled with the stage's values: name, format, field, **How many advance** and the format's settings. **Save** keeps the change, **Cancel** discards it. The checks are the same as when adding. How many advance is stored on the stage before and applied when this stage is drawn, so it can change even when the stage before is already drawn or finished. A stage has started once it is drawn or has matches, results or times; then there is no button, and the change is refused by any other route as well. You still change the first stage in the **First stage** card. When the format changes, the stage's plan takes the new format's default durations unless you adjusted them yourself, and the projected end in the public programme follows. The change is recorded in the audit log.
 
+## Teams before the start
+
+- **Incomplete teams** are listed on the desk in the **Incomplete rosters** section (under the entrants page). Each one holds a slot. You fill it from the interested list with **Fill up**, or free the slot with **Decline**. The competition does not start while one is left, and there is deliberately no "start anyway" option (D-CMP-62).
+- **One team per team size (from 0.45.0, D-CMP-61).** A team that still plays in a competition of another team size (for example a running 1v1) cannot enter a 2v2. The entry is refused and names that competition; the link **Start a new team for this tournament** leads to the **Start a new team** form. When you add someone in the console, it always creates a new team, so the case does not arise there.
+- **Finished competitions no longer bind a team (from 0.45.0, D-CMP-59).** A competition that is **finished** or **cancelled** no longer holds a team. A team from a completed 1v1 can grow into a 2v2, by invite code and through you in the console alike. While the 1v1 still runs, the refusal stands.
+
+## Playing a match
+
+The player's view. The example is a CS2 match; where another game differs, it says so.
+
+1. **Link Steam before you sign up.** Without a linked Steam account there is no CS2 match: the server needs your Steam ID. The competition page says so in the **Play** box ("This tournament needs a linked Steam account for everyone on the team") and offers **Link your Steam account**, which leads to **Linked accounts** in your settings. It applies to everyone on the team; if one person is missing it, the match waits for the tournament desk ([Game Ops](game-ops.md)).
+2. **Find your next match.** In the live hub the **Next games** card lists your matches with time, opponent and chat. All your teams are under **My tournaments**. Click the match to open its page.
+3. **Connect to the server.** Once the server is ready, the card and the match page show a **Game server** section, only for the players of that match. It holds the command `connect address:port; password …`. Two ways in: **Join in Steam** starts CS2 directly, or copy the command with the copy button (**Copy the connect command**) and paste it into the CS2 console. Until a server runs, the section is missing. The server is fetched shortly before the match, so do not expect it hours ahead.
+4. **Games without server control.** A game on the **No server control** engine (a Minecraft tournament, say) has no server per match and no **Game server** section. You play where the organizers told you to, and the result is reported by hand (step 6).
+5. **Chat.** The match page has a chat for the match. For CS2 the general in-game chat is mirrored with the match chat; the page then says **Also shown in the game server**. Team chat and commands stay out.
+6. **Report the result.** Under **Your result** you enter the scores of both sides and click **Report result**. The organizers set per competition who may report; if it says "In this tournament, the organizers enter the results", see the tournament desk after the match. When one team reports, the other side sees "Your opponent reports: …" and clicks **Confirm result**; only then it counts. If the game server reports, the page says so, with **Confirm the game server result**; how much of it counts without you is set by the organizers.
+7. **Dispute.** If a result is wrong, click **Dispute result** and say briefly what is wrong. The match shows as **Dispute open**. The organizers see both reports and decide with a reason, which appears in the match history. If you agree with the opponent after all, **Confirm result** settles it.
+
+**The organizers settle a dispute** on the desk under **Open disputes**: both reports side by side (with the proof image, if one was uploaded). **Resolve dispute** opens the dialog; you enter the result and a **Note** that both sides can read.
+
 ## Grand Prix: races with several drivers
 
 For racing and party games such as Mario Kart, go-karting or F1, choose **Grand Prix** as the stage's **Format**. All drivers of a stage run several races in lobbies of n drivers; the finishing places are scored with a points table and added into one standings table. The field shrinks from stage to stage (for example 24 → 12 → 4) until the final decides the winner.

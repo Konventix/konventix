@@ -315,7 +315,7 @@ it('asks a failing Spawnpoint for its templates once, not on every poll of the s
 });
 
 it('tells the desk that a waiting session is too late for the automatic start, and still offers the start button (#424)', function (): void {
-    $late = gameOpsConsoleSession($this, ['scheduled_at' => now()->subMinutes(90)]);
+    $late = gameOpsConsoleSession($this, ['scheduled_at' => now()->subMinutes(90), 'updated_at' => now()->subMinutes(90)]);
     $recent = gameOpsConsoleSession($this, ['scheduled_at' => now()->subMinutes(20)]);
     $live = gameOpsConsoleSession($this, ['state' => MatchSessionState::Live, 'live_at' => now(), 'scheduled_at' => now()->subMinutes(90)]);
 
@@ -331,4 +331,31 @@ it('tells the desk that a waiting session is too late for the automatic start, a
 
     $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$live->getKey()}")
         ->assertInertia(fn ($page) => $page->where('session.tooLateForAutomaticStart', false));
+});
+
+it('shows the score of a result that arrived after the session had failed, so the desk can enter it (RUN-05)', function (): void {
+    $session = gameOpsConsoleSession($this, ['state' => MatchSessionState::Failed, 'failure_reason' => FailureReason::HandlerLost]);
+    [$a, $b] = array_column($session->sides, 'entrant_id');
+    $session->forceFill(['result' => ['late_reports' => [
+        ['kind' => 'map_end', 'scores' => [], 'winnerEntrantId' => null, 'maps' => [], 'occurredAt' => '2026-11-20T19:30:00.000000+00:00', 'chat' => null],
+        ['kind' => 'match_end', 'scores' => [$a => 2, $b => 1], 'winnerEntrantId' => $a, 'maps' => [], 'occurredAt' => '2026-11-20T19:42:10.000000+00:00', 'chat' => null],
+    ]]])->save();
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$session->id}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('session.lateReports', 2)
+            ->where('session.lateResults', [['scores' => [$a => 2, $b => 1], 'winnerEntrantId' => $a, 'occurredAt' => '2026-11-20T19:42:10+00:00']]));
+});
+
+it('opens the session of a Competition match the desk badge links to, and lists nothing for an unknown match (C4)', function (): void {
+    $session = gameOpsConsoleSession($this);
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions?match={$session->competition_match_id}")
+        ->assertRedirect(route('admin.game-ops.sessions.show', ['session' => $session->getKey()]));
+    $this->app->forgetScopedInstances();
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions?match=".Str::ulid())
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('sessions.data', 0));
 });

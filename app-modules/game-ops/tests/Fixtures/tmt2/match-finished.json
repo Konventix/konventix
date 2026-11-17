@@ -1,0 +1,38 @@
+{
+    "id": "tmt-7f3a9c",
+    "state": "FINISHED",
+    "passthrough": "__SESSION__",
+    "isStopped": true,
+    "isLive": false,
+    "mode": "SINGLE",
+    "teamA": {
+        "name": "__NAME_A__",
+        "passthrough": "__ENTRANT_A__",
+        "advantage": 0,
+        "playerSteamIds64": ["76561198000000001"]
+    },
+    "teamB": {
+        "name": "__NAME_B__",
+        "passthrough": "__ENTRANT_B__",
+        "advantage": 0,
+        "playerSteamIds64": ["76561198000000002"]
+    },
+    "matchMaps": [
+        {
+            "name": "de_mirage",
+            "state": "FINISHED",
+            "score": { "teamA": 13, "teamB": 9 }
+        },
+        {
+            "name": "de_nuke",
+            "state": "FINISHED",
+            "score": { "teamA": 7, "teamB": 13 }
+        },
+        {
+            "name": "de_inferno",
+            "state": "FINISHED",
+            "score": { "teamA": 13, "teamB": 11 }
+        }
+    ],
+    "currentMap": 2
+}

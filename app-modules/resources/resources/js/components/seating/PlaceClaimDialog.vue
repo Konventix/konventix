@@ -255,7 +255,7 @@ function submit(): void {
                 <p
                     v-if="prefillNotice !== null"
                     role="status"
-                    class="text-sm text-warning-contrast"
+                    class="text-sm text-warning"
                     data-test="prefill-notice"
                 >
                     {{ prefillNotice }}

@@ -49,6 +49,9 @@ trait AnswersTheParticipant
                 $field => $provider === null
                     ? $e->participantMessage()
                     : $this->linkedAccountRefusal($provider, $e->usersMissingTheLink(), $viewerId),
+                // D-CMP-61: the page offers "start a new team" beside the
+                // sentence, which already says why.
+                ...($e->isTeamSizeMismatch() ? ['newTeam' => '1'] : []),
             ]);
         } catch (ResultSubmissionException $e) {
             throw ValidationException::withMessages([$field => $e->participantMessage()]);

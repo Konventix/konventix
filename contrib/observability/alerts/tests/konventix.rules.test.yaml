@@ -861,6 +861,121 @@ tests:
         alertname: KonventixGameOpsChatRelayFailing
         exp_alerts: []
 
+  # C4: sxlan has a match past its time without a server throughout (fires
+  # after five minutes); xpertise got its server after two and stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_sessions_overdue{job="konventix", namespace="konventix", brand="sxlan", state="provisioning"}'
+        values: '1x20'
+      - series: 'konventix_game_ops_sessions_overdue{job="konventix", namespace="konventix", brand="sxlan", state="waiting"}'
+        values: '0x20'
+      - series: 'konventix_game_ops_sessions_overdue{job="konventix", namespace="konventix", brand="xpertise", state="configuring"}'
+        values: '1x2 0x18'
+    alert_rule_test:
+      - eval_time: 4m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSessionsOverdue
+        exp_alerts: []
+      - eval_time: 8m
+        groupname: konventix.app
+        alertname: KonventixGameOpsSessionsOverdue
+        exp_alerts:
+          - exp_labels: {brand: sxlan, severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "A sxlan match is past its start time and still has no game server"
+              runbook: "docs/operations.md#konventixgameopssessionsoverdue"
+
+  # RUN-01: a match is live and TMT2 never delivered a webhook (the counter
+  # has no series at all): fires after five minutes.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="spawnpoint"}'
+        values: '1x30'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixGameOpsTmt2Silent
+        exp_alerts: []
+      - eval_time: 8m
+        groupname: konventix.app
+        alertname: KonventixGameOpsTmt2Silent
+        exp_alerts:
+          - exp_labels: {severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "No TMT2 webhook for 15 minutes while matches are live"
+              runbook: "docs/operations.md#konventixgameopstmt2silent"
+
+  # TMT2 delivers while the match is live: quiet. Deliveries stop at 5m:
+  # silent from 20m (the 15-minute window), fires five minutes later.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="static"}'
+        values: '1x40'
+      - series: 'konventix_game_ops_webhooks_total{job="konventix", namespace="konventix", source="tmt2", outcome="accepted"}'
+        values: '0+1x5 5x35'
+    alert_rule_test:
+      - eval_time: 18m
+        groupname: konventix.app
+        alertname: KonventixGameOpsTmt2Silent
+        exp_alerts: []
+      - eval_time: 30m
+        groupname: konventix.app
+        alertname: KonventixGameOpsTmt2Silent
+        exp_alerts:
+          - exp_labels: {severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "No TMT2 webhook for 15 minutes while matches are live"
+              runbook: "docs/operations.md#konventixgameopstmt2silent"
+
+  # No match live: TMT2 has nothing to say, nothing fires.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_sessions{job="konventix", namespace="konventix", brand="sxlan", state="live", provisioner="spawnpoint"}'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixGameOpsTmt2Silent
+        exp_alerts: []
+
+  # RUN-08: every TMT2 call goes unanswered, two a minute: fires for tmt2.
+  # Spawnpoint fails one call in eleven (under half) and stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_provider_calls_total{job="konventix", namespace="konventix", provider="tmt2", outcome="unreachable"}'
+        values: '0+2x20'
+      - series: 'konventix_game_ops_provider_calls_total{job="konventix", namespace="konventix", provider="tmt2", outcome="ok"}'
+        values: '0x20'
+      - series: 'konventix_game_ops_provider_calls_total{job="konventix", namespace="konventix", provider="spawnpoint", outcome="server_error"}'
+        values: '0+1x20'
+      - series: 'konventix_game_ops_provider_calls_total{job="konventix", namespace="konventix", provider="spawnpoint", outcome="ok"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 3m
+        groupname: konventix.app
+        alertname: KonventixGameOpsProviderUnreachable
+        exp_alerts: []
+      - eval_time: 12m
+        groupname: konventix.app
+        alertname: KonventixGameOpsProviderUnreachable
+        exp_alerts:
+          - exp_labels: {provider: tmt2, severity: warning, team: konventix, konventix_namespace: konventix}
+            exp_annotations:
+              summary: "Most GameOps calls to tmt2 failed for 5 minutes"
+              runbook: "docs/operations.md#konventixgameopsproviderunreachable"
+
+  # Under the three-failure floor: one failure every five minutes, nothing
+  # else, a ratio of 100 % that stays quiet.
+  - interval: 1m
+    input_series:
+      - series: 'konventix_game_ops_provider_calls_total{job="konventix", namespace="konventix", provider="authentik", outcome="unreachable"}'
+        values: '0 0 0 0 1 1 1 1 1 2 2 2 2 2 3 3 3 3 3 3 3'
+    alert_rule_test:
+      - eval_time: 20m
+        groupname: konventix.app
+        alertname: KonventixGameOpsProviderUnreachable
+        exp_alerts: []
+
   # Two instances share the release name (dev `konventix` in namespace
   # konventix, staging `konventix` in its own namespace) and therefore the
   # job label; only the namespace tells them apart. Another instance's

@@ -18,7 +18,8 @@ use Illuminate\Console\Command;
  * default roles (ADR-0013, ADR-0045), every brand's entrance signing
  * key (ADR-0033, #287), and every brand's theme files (ADR-0074,
  * `themes:backfill`) and the proof images competitions reference (#322,
- * `competition:protect-proofs`). A new deploy step was deliberately not
+ * `competition:protect-proofs`), and the capabilities of Competition's game
+ * catalogue (`game-ops:announce-catalogue`, #780). A new deploy step was deliberately not
  * added for the latter — it belongs behind the same gate, in the same Job, as the
  * thing it is a sibling of.
  */
@@ -80,6 +81,14 @@ class MigrateOnStartCommand extends Command
         // fails to move is reported and retried on the next deploy, never a
         // failed deploy.
         $this->call('competition:protect-proofs');
+
+        // A2 (#780): Competition reads what a game mode offers from the
+        // capabilities `GameCatalogued` carries since 0.45.0, and a mode
+        // projected without them offers nothing, so a CS2 match would not
+        // be announced with its game. Restating the catalogue fills them in
+        // before the web role serves; idempotent (consumers upsert on the
+        // game id), and a failure never fails the deploy.
+        $this->call('game-ops:announce-catalogue');
 
         return self::SUCCESS;
     }

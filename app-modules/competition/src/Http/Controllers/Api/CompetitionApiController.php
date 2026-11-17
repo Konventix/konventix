@@ -92,7 +92,7 @@ final class CompetitionApiController
         return response()->json(['data' => $assembler->one($this->competition($request, $dispatcher, $competition))->toArray()]);
     }
 
-    #[Endpoint(summary: 'Create a draft competition with its first stage', errors: ['validation_failed'], request: CompetitionData::class)]
+    #[Endpoint(summary: 'Create a draft competition with its first stage; stageSettings.best_of (1 to 99) sets the first stage\'s best-of, and total_rounds, group_size and group_count its Swiss and group shape', errors: ['validation_failed'], request: CompetitionData::class)]
     #[Returns(data: CompetitionApiData::class, status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher, CompetitionAssembler $assembler, BrandEvents $events): JsonResponse
     {
@@ -106,7 +106,7 @@ final class CompetitionApiController
         return response()->json(['data' => $assembler->one($competition)->toArray()], 201);
     }
 
-    #[Endpoint(summary: 'Replace a competition\'s settings and first stage', errors: ['validation_failed'], request: CompetitionData::class)]
+    #[Endpoint(summary: 'Replace a competition\'s settings and first stage (stageSettings.best_of as on create; frozen once the bracket is drawn)', errors: ['validation_failed'], request: CompetitionData::class)]
     #[Returns(data: CompetitionApiData::class)]
     public function update(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler, BrandEvents $events): JsonResponse
     {

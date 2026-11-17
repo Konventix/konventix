@@ -29,8 +29,8 @@ it('projects a catalogued game once however often it is announced, and keeps the
     expect($entry->brand_id)->toBe($brand->getKey())
         ->and($entry->name)->toBe('Counter-Strike 2 (LAN)')
         ->and($entry->modes)->toBe([
-            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
-            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
+            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5, 'capabilities' => pickerTestCapabilities()],
+            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'capabilities' => pickerTestCapabilities()],
         ])
         ->and($entry->retired_at)->toBeNull();
 });
@@ -74,6 +74,9 @@ it('offers the brand\'s live games and the discipline\'s own retired one, never 
             ->where('catalogue.0.id', $live)
             ->where('catalogue.0.retired', false)
             ->where('catalogue.0.modes.1.key', 'wingman')
+            // A2 (#780): the editor reads what a mode offers, not the engine.
+            ->where('catalogue.0.modes.1.capabilities.maps', 'pool_at_least_best_of')
+            ->where('catalogue.0.modes.1.capabilities.requiredAccount', 'steam')
             ->where('catalogue.1.id', $retired)
             ->where('catalogue.1.retired', true));
 });
@@ -261,4 +264,38 @@ it('stores no map pool without a game mode, and a retired game keeps its mode on
 
     expect($discipline->refresh()->game_mode)->toBeNull()
         ->and($discipline->map_pool)->toBeNull();
+});
+
+it('needs no map pool for a game on the manual engine, over the console and the token API (#773)', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = competitionApiWorld();
+    $manual = pickerTestAnnounce((string) $brand->getKey(), null, 'Table Tennis', 'manual');
+    $cs2 = pickerTestAnnounce((string) $brand->getKey());
+    [, $admin] = competitionOperator();
+
+    $body = fn (string $slug, string $gameId, array $extra = []): array => [
+        'kind' => 'video_game', 'name' => $slug, 'slug' => $slug, 'teamSize' => 2, 'avgMatchMinutes' => 20,
+        'allowDraws' => false, 'gameId' => $gameId, 'gameMode' => 'wingman', 'brand_id' => (string) $brand->getKey(), ...$extra,
+    ];
+
+    // Console: no pool is accepted, and a pool sent anyway is not stored.
+    $this->actingAs($admin)->post('http://admin.tournaments.test/admin/disciplines', $body('pong', $manual))
+        ->assertSessionHasNoErrors();
+    $this->actingAs($admin)->post('http://admin.tournaments.test/admin/disciplines', $body('pong-2', $manual, ['mapPool' => ['de_mirage']]))
+        ->assertSessionHasNoErrors();
+
+    expect(Discipline::withoutBrandScope()->where('slug', 'pong')->sole()->map_pool)->toBeNull()
+        ->and(Discipline::withoutBrandScope()->where('slug', 'pong')->sole()->game_mode)->toBe('wingman')
+        ->and(Discipline::withoutBrandScope()->where('slug', 'pong-2')->sole()->map_pool)->toBeNull();
+
+    // Token API: the same Action.
+    $this->postJson(competitionApiPath('disciplines'), $body('pong-api', $manual), apiHeaders($secret))
+        ->assertCreated()
+        ->assertJsonPath('data.mapPool', null);
+
+    // A game that controls servers still needs its maps.
+    $this->postJson(competitionApiPath('disciplines'), $body('cs-api', $cs2), apiHeaders($secret))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['mapPool']);
+    $this->actingAs($admin)->post('http://admin.tournaments.test/admin/disciplines', $body('cs-console', $cs2))
+        ->assertSessionHasErrors('mapPool');
 });

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Sessions;
 
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\TemplateCatalog;
@@ -28,7 +27,7 @@ final class ServerTimeLimit
         if (
             $current === null
             || ! is_string($template)
-            || $current->provider !== DeploymentProvider::Spawnpoint
+            || ! $current->provider->holdsLeases()
             || ! $current->state->holdsServer()
             || $current->allocated_at === null
             || $current->expires_at === null

@@ -264,7 +264,7 @@ it('fails a session at once when the match does not have exactly two sides, and 
         'entrantNames' => [$solo => 'Team Alpha'],
     ]);
 
-    expect(SessionSnapshot::ofMatchScheduled($event)?->sidesProblem())->toBe('A match needs exactly two sides; this one has 1.');
+    expect(GameEngine::Cs2->definition()->problemsWith(SessionSnapshot::ofMatchScheduled($event)))->toBe('A match needs exactly two sides; this one has 1.');
 
     event($event);
 
@@ -281,7 +281,7 @@ it('fails a session at once when the match does not have exactly two sides, and 
     $session->refresh();
     expect($session->state)->toBe(MatchSessionState::Waiting)
         ->and($session->failure_reason)->toBeNull()
-        ->and(SessionSnapshot::ofMatchScheduled(gameOpsScheduled($this->brand->id, $this->game, $this->mode))?->sidesProblem())->toBeNull();
+        ->and(GameEngine::Cs2->definition()->problemsWith(SessionSnapshot::ofMatchScheduled(gameOpsScheduled($this->brand->id, $this->game, $this->mode))))->toBeNull();
 });
 
 it('refreshes the failure detail when a session that failed at announce time is announced again with a different problem (#424)', function (): void {

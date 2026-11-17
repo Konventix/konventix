@@ -42,10 +42,20 @@ return [
     'resume_after_minutes' => (int) env('GAME_OPS_RESUME_AFTER_MINUTES', 10),
     // The lead tick leases no server for a session scheduled longer ago than
     // this (#424): switching the module on late must not lease servers for
-    // matches that were due hours ago. The desk can still start them. 0 means
-    // no floor.
+    // matches that were due hours ago. The desk can still start them. Only a
+    // session not announced since the cutoff is stopped: a late round
+    // announced now with its old time is leased (C4). 0 means no floor.
     'lead_floor_minutes' => (int) env('GAME_OPS_LEAD_FLOOR_MINUTES', 60),
+    // A session this long past its scheduled time that is still waiting,
+    // provisioning or configuring counts as overdue (C4, #787): the gauge
+    // `game_ops_sessions_overdue` and KonventixGameOpsSessionsOverdue. A
+    // healthy server is live by the match time (the lead is ten minutes).
+    'overdue_grace_minutes' => (int) env('GAME_OPS_OVERDUE_GRACE_MINUTES', 5),
     'renew_below_minutes' => (int) env('GAME_OPS_RENEW_BELOW_MINUTES', 30),
+    // The lead of a mode that names none (provisioning `none` or `catalogue`,
+    // A5 #783): minutes before the match its server is taken. A Spawnpoint
+    // mode always names its own.
+    'default_lead_minutes' => (int) env('GAME_OPS_DEFAULT_LEAD_MINUTES', 10),
     'acquire_retries' => (int) env('GAME_OPS_ACQUIRE_RETRIES', 2),
     'acquire_retry_delays' => [30, 120],
     'http_timeout' => (int) env('GAME_OPS_HTTP_TIMEOUT', 10),

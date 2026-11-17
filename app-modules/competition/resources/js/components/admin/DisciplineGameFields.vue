@@ -35,6 +35,18 @@ const newMap = ref('');
 const selectedGame = computed<Option | null>(
     () => props.catalogue.find((game) => game.id === gameId.value) ?? null,
 );
+// A mode whose capabilities ask for no maps runs no veto, so it has no map
+// pool (#773; the capability, not the engine string, A2 #780).
+function needsMapPool(key: string | null): boolean {
+    return (
+        selectedGame.value?.modes.find((mode) => mode.key === key)?.capabilities
+            .maps === 'pool_at_least_best_of'
+    );
+}
+
+const showMapPool = computed(
+    () => gameMode.value !== null && needsMapPool(gameMode.value),
+);
 const unknownGame = computed(
     () => gameId.value !== '' && selectedGame.value === null,
 );
@@ -54,6 +66,10 @@ const modeKey = computed<string | null>({
         gameMode.value = key;
 
         if (key === null) {
+            mapPool.value = [];
+        }
+
+        if (!needsMapPool(key)) {
             mapPool.value = [];
         }
 
@@ -136,7 +152,7 @@ const mapErrors = computed(() =>
             <InputError :message="props.errors.gameMode" />
         </div>
 
-        <div v-if="gameMode !== null" class="grid gap-2">
+        <div v-if="showMapPool" class="grid gap-2">
             <Label for="discipline-new-map">{{ $t('Map pool') }}</Label>
             <ul class="flex flex-wrap gap-2" data-test="map-pool">
                 <li

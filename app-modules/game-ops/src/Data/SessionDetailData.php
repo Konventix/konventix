@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Data;
 
+use Carbon\CarbonImmutable;
+use Konventix\GameOps\Matches\HandlerReportKind;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
@@ -21,7 +23,9 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * `serverTimeCapped` says its lease already is as long as the template
  * allows, so no renewal can add more (spec §6.6). `tooLateForAutomaticStart`:
  * a waiting session past the lead floor, which the tick no longer leases
- * (#424).
+ * (#424). `lateResults` are the scores of the `match_end` reports that came
+ * after the session had stopped being live (a failed session's lost match,
+ * RUN-05): parked, never recorded, shown so the desk can enter them by hand.
  */
 #[TypeScript]
 final class SessionDetailData extends Data
@@ -31,6 +35,7 @@ final class SessionDetailData extends Data
      * @param  list<SessionSideData>  $sides
      * @param  array<string, int>  $scores
      * @param  list<array{name: string, scores: array<string, int>}>  $maps
+     * @param  list<array{scores: array<string, int>, winnerEntrantId: string|null, occurredAt: string}>  $lateResults
      * @param  list<DeploymentRowData>  $deployments
      */
     public function __construct(
@@ -54,6 +59,7 @@ final class SessionDetailData extends Data
         public readonly array $scores,
         public readonly array $maps,
         public readonly int $lateReports,
+        public readonly array $lateResults,
         public readonly array $deployments,
         public readonly ?string $serverEndsAt,
         public readonly bool $serverTimeCapped,
@@ -104,6 +110,7 @@ final class SessionDetailData extends Data
                 $result['maps'] ?? [],
             ),
             lateReports: count((array) ($result['late_reports'] ?? [])),
+            lateResults: self::lateResultsOf((array) ($result['late_reports'] ?? [])),
             deployments: array_values($session->deployments
                 ->map(static fn (Deployment $deployment): DeploymentRowData => DeploymentRowData::ofModel($deployment, $statuses['deployment:'.$deployment->getKey()] ?? null))
                 ->all()),
@@ -111,5 +118,32 @@ final class SessionDetailData extends Data
             serverTimeCapped: $serverTimeCapped,
             tooLateForAutomaticStart: LeadFloor::passed($session),
         );
+    }
+
+    /**
+     * The parked `match_end` reports (`HandlerReport::toArray()` shape), in
+     * the order they arrived.
+     *
+     * @param  array<array-key, mixed>  $reports
+     * @return list<array{scores: array<string, int>, winnerEntrantId: string|null, occurredAt: string}>
+     */
+    private static function lateResultsOf(array $reports): array
+    {
+        $results = [];
+
+        foreach ($reports as $report) {
+            if (! is_array($report) || ($report['kind'] ?? null) !== HandlerReportKind::MatchEnd->value) {
+                continue;
+            }
+
+            $winner = $report['winnerEntrantId'] ?? null;
+            $results[] = [
+                'scores' => array_map(intval(...), (array) ($report['scores'] ?? [])),
+                'winnerEntrantId' => is_string($winner) ? $winner : null,
+                'occurredAt' => CarbonImmutable::parse((string) ($report['occurredAt'] ?? 'now'))->toIso8601String(),
+            ];
+        }
+
+        return $results;
     }
 }

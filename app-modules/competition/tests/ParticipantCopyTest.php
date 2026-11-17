@@ -52,6 +52,8 @@ function participantCopyReachable(): array
         'wrongEvent' => CompetitionEntryException::wrongEvent($id, $id),
         'emptyRoster' => CompetitionEntryException::emptyRoster($id),
         'rosterFull' => CompetitionEntryException::rosterFull($id, $id, 2, 3),
+        // D-CMP-61: a team that still plays a competition of another team size.
+        'teamSizeMismatch' => CompetitionEntryException::teamSizeMismatch($id, $id, 'Solo Cup', 1, 2),
         // Enter, create a team, register interest.
         'noTicketInOwnName' => CompetitionEntryException::noTicketInOwnName($id, $id),
         // Enter, join by code, add a member: one person, one team per contest (D-CMP-48).
@@ -145,7 +147,7 @@ it('answers an unknown invite code with the join form\'s one sentence, and names
     expect(CompetitionEntryException::unknownInviteCode('ZZZZZZZZ')->participantMessage())
         ->toBe(CompetitionEntryException::joinRefusal())
         ->and(CompetitionEntryException::joinRefusal())
-        ->toBe('This code does not work — it is unknown, the team is full, you already play in this tournament, you have no ticket in your own name for this event, or signup has closed.');
+        ->toBe('This code does not exist. Check the spelling.');
 });
 
 it('refuses interest from somebody without a ticket in German', function (): void {

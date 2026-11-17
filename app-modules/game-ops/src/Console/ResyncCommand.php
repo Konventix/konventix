@@ -16,10 +16,10 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Providers\GameOpsServiceProvider;
 use Konventix\GameOps\Servers\Lease;
+use Konventix\GameOps\Servers\LeaseApi;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerProvider;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointWebhookInbox;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -43,8 +43,9 @@ use Throwable;
  * - A lease that does not carry this brand's label is never touched.
  * - A deployment that held a server before the listing began, but whose
  *   lease is not in the list, is confirmed with a status read of the lease
- *   itself: only a 404 makes it gone (`ApplyLeasePhase` with null), a lease
- *   that still answers goes through its phase.
+ *   itself: only Spawnpoint's own "lease not found" makes it gone
+ *   (`ApplyLeasePhase` with null), a lease that still answers goes through
+ *   its phase. Any other 404 is left to the reconcile's two-tick count (C2).
  *
  * The listing is complete or it throws (`leasesLabelled()` pages to the end
  * or fails), so a brand whose list could not be read is skipped whole and
@@ -117,11 +118,13 @@ final class ResyncCommand extends Command
     }
 
     /**
-     * One list that lacks a lease is one observation. Only a 404 on the
-     * lease itself (`status()` null) proves it gone; a lease that still
-     * answers goes through the phase it reports, like any other read.
+     * One list that lacks a lease is one observation. Only Spawnpoint's own
+     * 404 on the lease itself (`status()` null) proves it gone; a lease that
+     * still answers goes through the phase it reports, like any other read.
+     * An unconfirmed 404 (`LeaseUnconfirmed`, a `ProviderUnavailable`) is
+     * logged and skipped: the same read is no second witness (C2).
      */
-    private function confirmMissing(GameOpsConnection $connection, ServerProvider $provider, ActionDispatcher $system, Deployment $deployment): void
+    private function confirmMissing(GameOpsConnection $connection, LeaseApi $provider, ActionDispatcher $system, Deployment $deployment): void
     {
         try {
             $lease = $provider->status($connection, (string) $deployment->lease_id);
@@ -134,7 +137,7 @@ final class ResyncCommand extends Command
         $system->dispatch(ApplyLeasePhase::class, $deployment, $lease);
     }
 
-    private function reconcileLease(GameOpsConnection $connection, ServerProvider $provider, SpawnpointWebhookInbox $inbox, ActionDispatcher $system, string $brandId, Lease $lease): void
+    private function reconcileLease(GameOpsConnection $connection, LeaseApi $provider, SpawnpointWebhookInbox $inbox, ActionDispatcher $system, string $brandId, Lease $lease): void
     {
         // The server-side label filter is not trusted with a destructive call:
         // a lease of another brand (or without the label) is never touched.

@@ -393,6 +393,7 @@ declare namespace Konventix {
                 readonly sides: Konventix.Competition.Data.DeskSideData[];
                 readonly startedAt: string | null;
                 readonly sessionState: string | null;
+                readonly sessionUrl: string | null;
                 readonly serverPassword: string | null;
             };
             export type DeskPowersData = {
@@ -491,7 +492,7 @@ declare namespace Konventix {
                 readonly name: string;
                 readonly brandId: string;
                 readonly teamSize: number;
-                readonly hasGame: boolean;
+                readonly reportsResults: boolean;
                 readonly gameServerResults: string;
             };
             export type DisciplineRowData = {
@@ -546,6 +547,7 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly name: string;
                 readonly teamSize: number;
+                readonly capabilities: Konventix.Competition.Data.ModeCapabilities;
             };
             export type GameCatalogueOptionData = {
                 readonly id: string;
@@ -606,6 +608,14 @@ declare namespace Konventix {
                 readonly canConfirmServer: boolean;
                 readonly serverReportWithDesk: boolean;
                 readonly serverReportWinnerName: string | null;
+            };
+            export type ModeCapabilities = {
+                readonly automated: boolean;
+                readonly reportsResults: boolean;
+                readonly maps: string;
+                readonly sides: number | null;
+                readonly requiredAccount: string | null;
+                readonly joinScheme: string | null;
             };
             export type MyCompetitionEntryData = {
                 readonly competitionName: string;

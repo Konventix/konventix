@@ -6,16 +6,17 @@ namespace Konventix\GameOps\Actions;
 
 use BackedEnum;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Actions\Concerns\LocksSessions;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
-use Konventix\GameOps\Jobs\RequestLease;
 use Konventix\GameOps\Models\Deployment;
+use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\GameOps\Sessions\SessionTransitions;
 use Konventix\Platform\Authorization\AfterCommit;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -26,8 +27,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * `scheduled_at − lead_minutes`, or the desk's "Start server now". A
  * session that already holds or awaits a server answers that deployment, so
  * the tick and a click in the same minute ask Spawnpoint once (Review Focus
- * 1). From `waiting` or `failed` only; the request itself goes out after
- * commit, from `RequestLease`, never inside this transaction.
+ * 1). From `waiting` or `failed` only. The mode's provisioning picks the
+ * provider (A5, #783): a Spawnpoint lease goes out after commit, from
+ * `RequestLease`, never inside this transaction; a catalogue server is
+ * claimed in this transaction (`ServerPoolBusy` and nothing changed when none
+ * is free), and the session is on its way to configuring at once.
  *
  * A request that asks for a server is audited (`game-ops.session-server-requested`,
  * #751): the tick's system actor, the desk, or a token. `$record` is false for
@@ -39,6 +43,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
 final class AcquireServer implements AuthorizesRows, AuthorizingAction
 {
     use AuthorizesBrandRows, LocksSessions;
+
+    public function __construct(private readonly ServerProviders $providers) {}
 
     public static function capability(): BackedEnum
     {
@@ -54,6 +60,11 @@ final class AcquireServer implements AuthorizesRows, AuthorizingAction
             if ($current !== null) {
                 return $current;
             }
+
+            // The mode says where the server comes from (A5, #783, D-GOP-32).
+            $mode = GameMode::withoutBrandScope()->findOrFail($session->game_mode_id);
+            $origin = $mode->provisioning->deploymentProvider()
+                ?? throw ValidationException::withMessages(['server' => __('This mode has no server provisioning. Its matches are played by hand.')]);
 
             SessionTransitions::move($session, MatchSessionState::Provisioning);
 
@@ -74,12 +85,14 @@ final class AcquireServer implements AuthorizesRows, AuthorizingAction
             $deployment->forceFill([
                 'brand_id' => $session->brand_id,
                 'match_session_id' => $session->id,
-                'provider' => DeploymentProvider::Spawnpoint,
+                'provider' => $origin,
                 'attempt' => $session->attempt,
                 'state' => DeploymentState::Requested,
             ])->save();
 
-            RequestLease::dispatch($deployment->id)->afterCommit();
+            // A lease is requested after commit; a catalogue server is claimed
+            // here, and a pool with none free rolls the whole start back.
+            $this->providers->for($origin, (string) $session->brand_id)->request($session, $deployment);
 
             if ($record) {
                 AfterCommit::dispatch(new GameOpsActionRecorded('game-ops.session-server-requested', (string) $session->getKey(), (string) $session->brand_id, ['attempt' => (int) $session->attempt]));

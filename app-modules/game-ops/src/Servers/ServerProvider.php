@@ -4,36 +4,70 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Servers;
 
-use Konventix\GameOps\Models\GameOpsConnection;
+use Konventix\GameOps\Enums\DeploymentProvider;
+use Konventix\GameOps\Models\Deployment;
+use Konventix\GameOps\Models\MatchSession;
 
 /**
- * Where game servers come from (spec §5.1, D-GOP-06). Shaped after
- * Spawnpoint's lease API: asynchronous allocation, idempotent per request
- * key, release that is always safe to repeat. Every method takes the
- * brand's connection row, so a driver holds no per-brand state (Octane).
+ * Where a deployment's server comes from, bound to its brand (A5, #783,
+ * review §3): generic code asks `ServerProviders::for()` and never spells out
+ * Spawnpoint or the catalogue. One implementation per `DeploymentProvider`:
  *
- * Errors are typed: `ProviderUnavailable` (retry), `ProviderMisconfigured`
- * (the connection is wrong, no retry), `ProviderRejected` (the request is
- * wrong, a bug, no retry). Messages carry the problem type and title only,
- * never a request or response body.
+ * - `SpawnpointProvider`: a lease, taken asynchronously by `RequestLease`,
+ *   read by status, given back by `ReleaseLease`.
+ * - `CatalogueServerProvider`: a free server of the brand's catalogue,
+ *   claimed in the same transaction that starts the provisioning cycle.
+ * - `ManualServerProvider`: a server the desk attached; nothing to request.
+ *
+ * A server that is a lease (`holdsLeases()`) has a phase somebody must read
+ * and a call that returns it. One that is not is a row GameOps holds, and
+ * releasing it is ending that row: no lease phase, no webhook, no provider
+ * call. Errors are the typed `Provider*` exceptions; messages never carry a
+ * request or response body.
  */
 interface ServerProvider
 {
-    /** Idempotent per request key; returns the lease in its current phase. */
-    public function acquire(GameOpsConnection $connection, LeaseRequest $request): Lease;
+    public function kind(): DeploymentProvider;
 
-    /** Null when the lease no longer exists (404), treated as released. */
-    public function status(GameOpsConnection $connection, string $leaseId): ?Lease;
+    /** Whether the server is a lease at a provider (read by status, returned by a call). */
+    public function holdsLeases(): bool;
 
-    /** Only for a Ready lease. Never logged, persisted or put in a job payload. */
-    public function credentials(GameOpsConnection $connection, string $leaseId): ServerCredentials;
+    /**
+     * Starts a provisioning cycle's server for a deployment in `requested`,
+     * inside `AcquireServer`'s transaction with the session locked and in
+     * `provisioning`. A lease provider queues its request after commit; a
+     * provider with a pool takes a server there and then and sends the
+     * session on to configuring, or refuses with `ServerPoolBusy` and the
+     * whole transaction rolls back.
+     */
+    public function request(MatchSession $session, Deployment $deployment): void;
 
-    /** 202, 204 and 404 all mean done. */
-    public function release(GameOpsConnection $connection, string $leaseId): void;
+    /**
+     * The provider call for a `requested` deployment (lease providers only,
+     * from `RequestLease`, outside every transaction). Idempotent per request
+     * key; returns the lease in its current phase.
+     */
+    public function acquire(MatchSession $session, Deployment $deployment): Lease;
 
-    /** @return list<Lease> every lease carrying the label, all phases */
-    public function leasesLabelled(GameOpsConnection $connection, string $key, string $value): array;
+    /**
+     * The lease as it is now (lease providers only). Null when the provider
+     * itself says it no longer exists; a "not found" it did not answer itself
+     * throws `LeaseUnconfirmed` (C2).
+     */
+    public function status(Deployment $deployment): ?Lease;
 
-    /** @return list<TemplateInfo> */
-    public function templates(GameOpsConnection $connection): array;
+    /**
+     * The address and secrets a ready server is configured with, read only
+     * now and kept in memory (never logged, persisted or put in a job
+     * payload).
+     *
+     * @return array{0: ServerEndpoint, 1: ServerCredentials}
+     */
+    public function server(Deployment $deployment): array;
+
+    /**
+     * Gives the server back at the provider (lease providers only); always
+     * safe to repeat. A provider that holds no lease has nothing to call.
+     */
+    public function release(Deployment $deployment): void;
 }

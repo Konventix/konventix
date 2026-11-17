@@ -105,13 +105,13 @@ it('runs a 2v2 cup from signup to final standings, through a fill-up, a dispute 
     $brand = $this->withBrand();
     $brandId = (string) $brand->getKey();
     $eventId = (string) Str::ulid();
-    $gameId = (string) Str::ulid();
+    $gameId = pickerTestAnnounce($brandId);
 
     $competition = Competition::factory()->create([
         'event_id' => $eventId,
         'name' => 'CS2 Wingman Cup',
         'slug' => 'cs2-wingman-cup',
-        'discipline_id' => Discipline::factory()->videoGame($gameId)->teamSize(2)->create(['name' => 'Counter-Strike 2'])->getKey(),
+        'discipline_id' => Discipline::factory()->videoGame($gameId)->teamSize(2)->create(['name' => 'Counter-Strike 2', 'game_mode' => 'wingman', 'map_pool' => ['de_mirage', 'de_inferno', 'de_nuke']])->getKey(),
         'result_submission_mode' => ResultSubmissionMode::Participants,
     ]);
 

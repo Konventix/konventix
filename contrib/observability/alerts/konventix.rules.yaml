@@ -339,6 +339,46 @@ groups:
           summary: "Most match-room lines did not reach the game servers in 10 minutes"
           runbook: "docs/operations.md#konventixgameopschatrelayfailing"
 
+      # C4 (#787): a match past its time whose session is still waiting,
+      # provisioning or configuring. The gauge already waits the grace
+      # (GAME_OPS_OVERDUE_GRACE_MINUTES, 5); `for` adds five more.
+      - alert: KonventixGameOpsSessionsOverdue
+        expr: |
+          sum by (brand) (konventix_game_ops_sessions_overdue{job="__RELEASE__", namespace="__NAMESPACE__"}) > 0
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "A {{ $labels.brand }} match is past its start time and still has no game server"
+          runbook: "docs/operations.md#konventixgameopssessionsoverdue"
+
+      # RUN-01: matches are live and no TMT2 webhook was accepted for 15
+      # minutes. `or vector(0)`: a counter TMT2 never moved has no series.
+      - alert: KonventixGameOpsTmt2Silent
+        expr: |
+          (sum(increase(konventix_game_ops_webhooks_total{job="__RELEASE__", namespace="__NAMESPACE__", source="tmt2", outcome="accepted"}[15m])) or vector(0)) == 0
+          and on ()
+          (sum(konventix_game_ops_sessions{job="__RELEASE__", namespace="__NAMESPACE__", state="live"}) > 0)
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "No TMT2 webhook for 15 minutes while matches are live"
+          runbook: "docs/operations.md#konventixgameopstmt2silent"
+
+      # RUN-08: most calls to one provider fail without an answer or with a
+      # 5xx, at least three in five minutes.
+      - alert: KonventixGameOpsProviderUnreachable
+        expr: |
+          sum by (provider) (increase(konventix_game_ops_provider_calls_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"unreachable|server_error"}[5m]))
+          /
+          sum by (provider) (increase(konventix_game_ops_provider_calls_total{job="__RELEASE__", namespace="__NAMESPACE__"}[5m]))
+          > 0.5
+          and sum by (provider) (increase(konventix_game_ops_provider_calls_total{job="__RELEASE__", namespace="__NAMESPACE__", outcome=~"unreachable|server_error"}[5m])) >= 3
+        for: 5m
+        labels: {severity: warning, team: konventix, konventix_namespace: __NAMESPACE__}
+        annotations:
+          summary: "Most GameOps calls to {{ $labels.provider }} failed for 5 minutes"
+          runbook: "docs/operations.md#konventixgameopsproviderunreachable"
+
   - name: konventix.platform
     rules:
       - alert: KonventixDatabaseBackupMissing

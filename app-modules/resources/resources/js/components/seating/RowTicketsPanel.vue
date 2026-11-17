@@ -221,7 +221,7 @@ function openSwap(ticket: RowTicket): void {
                         </p>
                         <p
                             v-if="rowTicketStatusText(ticket)"
-                            class="text-sm text-warning-contrast"
+                            class="text-sm text-warning"
                             data-test="row-ticket-status"
                         >
                             {{ rowTicketStatusText(ticket) }}

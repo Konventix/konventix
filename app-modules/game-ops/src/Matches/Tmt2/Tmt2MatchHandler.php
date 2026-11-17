@@ -11,6 +11,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Konventix\GameOps\Chat\ChatLineSanitizer;
+use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
@@ -26,7 +27,6 @@ use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
-use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\Platform\Observability\UnrecordedBodies;
 use Throwable;
 
@@ -77,6 +77,11 @@ final class Tmt2MatchHandler implements MatchHandler
      * state we do not know, counts as running: such a match is never PATCHed.
      */
     private const array PRE_ELECTION_STATES = ['ELECTION'];
+
+    public function connectionKind(): ConnectionKind
+    {
+        return ConnectionKind::Tmt2;
+    }
 
     public function configure(
         GameOpsConnection $connection,
@@ -302,6 +307,67 @@ final class Tmt2MatchHandler implements MatchHandler
         );
     }
 
+    /**
+     * `GET /api/matches/{id}` of a match TMT2 lists as `FINISHED` (D-GOP-34),
+     * built the way TMT2 builds `MATCH_END`: a side's maps won are its
+     * finished maps with the higher score plus its `advantage`, the winner
+     * is the side with more maps (none on a draw), and `maps` lists the
+     * finished maps with their round scores. Sides are keyed by the team
+     * `passthrough` (the entrant ULID `configure()` set), so the report needs
+     * no slot order; two passthroughs that are missing or equal give null.
+     * A match still running, stopped without finishing, or unknown is null.
+     */
+    public function result(GameOpsConnection $connection, string $handlerMatchId): ?HandlerReport
+    {
+        $response = $this->send($connection, 'GET', '/api/matches/'.rawurlencode($handlerMatchId), notFoundIsAnAnswer: true);
+        $match = $response->json();
+
+        if ($response->status() === 404 || ! is_array($match) || ($match['state'] ?? null) !== 'FINISHED') {
+            return null;
+        }
+
+        $teamA = is_array($match['teamA'] ?? null) ? $match['teamA'] : [];
+        $teamB = is_array($match['teamB'] ?? null) ? $match['teamB'] : [];
+        $a = $teamA['passthrough'] ?? null;
+        $b = $teamB['passthrough'] ?? null;
+
+        if (! is_string($a) || ! is_string($b) || $a === '' || $b === '' || $a === $b) {
+            return null;
+        }
+
+        $won = [
+            $a => (int) round((float) ($teamA['advantage'] ?? 0)),
+            $b => (int) round((float) ($teamB['advantage'] ?? 0)),
+        ];
+        $maps = [];
+
+        foreach (is_array($match['matchMaps'] ?? null) ? $match['matchMaps'] : [] as $map) {
+            if (! is_array($map) || ($map['state'] ?? null) !== 'FINISHED') {
+                continue;
+            }
+
+            $score = is_array($map['score'] ?? null) ? $map['score'] : [];
+            $scoreA = (int) ($score['teamA'] ?? 0);
+            $scoreB = (int) ($score['teamB'] ?? 0);
+            $maps[] = [
+                'name' => is_string($map['name'] ?? null) ? $map['name'] : '',
+                'scores' => [$a => $scoreA, $b => $scoreB],
+            ];
+
+            if ($scoreA !== $scoreB) {
+                $won[$scoreA > $scoreB ? $a : $b]++;
+            }
+        }
+
+        return new HandlerReport(
+            kind: HandlerReportKind::MatchEnd,
+            scores: $won,
+            winnerEntrantId: $this->winner(null, $a, $b, $won),
+            maps: $maps,
+            occurredAt: CarbonImmutable::now()->utc(),
+        );
+    }
+
     public function abort(GameOpsConnection $connection, string $handlerMatchId): void
     {
         $this->send($connection, 'DELETE', '/api/matches/'.rawurlencode($handlerMatchId), notFoundIsAnAnswer: true);
@@ -310,7 +376,7 @@ final class Tmt2MatchHandler implements MatchHandler
     /**
      * `POST /api/matches/{id}/server/rcon` with exactly one command,
      * `say <line>` (TMT2 OpenAPI 2.0.0, operation `Rcon`), on the brand's
-     * TMT2 connection — same client, timeouts and no redirects as every
+     * TMT2 connection the caller hands over — same client, timeouts and no redirects as every
      * other call. The line is sanitised here too, whatever the caller did:
      * this is the last place before rcon. Neither the line nor TMT2's answer
      * reaches a log or an exception: `send()` names method, path and status
@@ -322,17 +388,11 @@ final class Tmt2MatchHandler implements MatchHandler
      * every caller prefixes `[Web]`/`[Orga] <handle>: ` (see
      * `ChatLineSanitizer` for why `#` and `%` are harmless only then).
      */
-    public function say(MatchSession $session, string $line): SayOutcome
+    public function say(GameOpsConnection $connection, MatchSession $session, string $line): SayOutcome
     {
         $safe = ChatLineSanitizer::forRcon($line);
 
         if ($safe === null || $session->handler_match_id === null) {
-            return SayOutcome::Unsupported;
-        }
-
-        $connection = BrandConnections::tmt2($session->brand_id);
-
-        if ($connection === null) {
             return SayOutcome::Unsupported;
         }
 

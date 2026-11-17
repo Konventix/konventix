@@ -10,6 +10,7 @@ use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\SayOutcome;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
 
@@ -32,6 +33,10 @@ final class SayInMatch implements AuthorizesRows, AuthorizingAction
     {
         $handler = app(MatchHandlerResolver::class)->forSession($session);
 
-        return $handler === null ? SayOutcome::Unsupported : $handler->say($session, $line);
+        // The brand's connection of the kind the handler names; nothing to
+        // say it through is `Unsupported` (A4, #782).
+        $connection = $handler === null ? null : BrandConnections::of($session->brand_id, $handler->connectionKind());
+
+        return $handler === null || $connection === null ? SayOutcome::Unsupported : $handler->say($connection, $session, $line);
     }
 }

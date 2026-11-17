@@ -27,7 +27,7 @@ const label = computed(() =>
 <template>
     <span
         v-if="restricted"
-        class="inline-flex shrink-0 items-center rounded-controls-pill edge-controls-flat bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning-contrast shadow-controls-flat"
+        class="inline-flex shrink-0 items-center rounded-controls-pill edge-controls-flat bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning shadow-controls-flat"
         :title="label"
         data-test="age-restriction"
     >

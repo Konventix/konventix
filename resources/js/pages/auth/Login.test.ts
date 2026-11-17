@@ -10,7 +10,7 @@ import page from './Login.vue?raw';
  */
 describe('Login page social buttons', () => {
     it('renders the offered providers and hard-codes none', () => {
-        expect(page).toContain('v-for="(provider, index) in socialProviders"');
+        expect(page).toContain('v-for="provider in socialProviders"');
         expect(page).toMatch(
             /\$t\('Sign in with :provider', \{\s*provider: provider\.label,?\s*\}\)/,
         );

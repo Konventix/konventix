@@ -22,10 +22,13 @@ use RuntimeException;
  * and falls back to a generic one, so a participant never reads English even
  * if one of them turns up on their side later.
  *
- * The join form stays opaque: `unknownInviteCode()` answers with
- * `joinRefusal()`, the same sentence `TeamJoinController` gives for every
- * other refusal of a join, so the form cannot tell a guesser whether a code
- * exists.
+ * **The join form names the reason once the code matches a team** (D-CMP-60,
+ * #776, superseding the one-sentence rule of design §5.2). An unknown code
+ * gets one short sentence that says nothing about any team
+ * (`unknownInviteCode()`, `joinRefusal()`); a code that matches a team is
+ * answered by `joinMessage()`, which names the competition where there is
+ * one. A code has 40 bits and the join is throttled per account, so guessing
+ * one is not a realistic way to learn who plays where.
  */
 final class CompetitionEntryException extends RuntimeException
 {
@@ -60,6 +63,21 @@ final class CompetitionEntryException extends RuntimeException
     private ?string $playingElsewhereUserId = null;
 
     private ?string $playingElsewhereTeamId = null;
+
+    /**
+     * What the join form says about this cause (D-CMP-60): the kind of
+     * refusal, the competition it concerns and the numbers in the sentence.
+     * Set only on the causes a join can meet.
+     */
+    private ?string $joinKind = null;
+
+    private ?string $joinCompetitionId = null;
+
+    private ?string $joinCompetitionName = null;
+
+    private ?int $joinTeamSize = null;
+
+    private bool $teamSizeMismatch = false;
 
     /**
      * The people who have not linked the provider a competition's discipline
@@ -126,14 +144,54 @@ final class CompetitionEntryException extends RuntimeException
     }
 
     /**
-     * The one answer the join form gives to every refusal but the
-     * linked-account rule (design §5.2, §5.6). It says what the possible
-     * reasons are without saying which one applies, so a guessed code tells
-     * the guesser nothing.
+     * What the join form answers to a code that matches no team (D-CMP-60):
+     * one short sentence that lists no reasons and names no team.
      */
     public static function joinRefusal(): string
     {
-        return __('This code does not work — it is unknown, the team is full, you already play in this tournament, you have no ticket in your own name for this event, or signup has closed.');
+        return __('This code does not exist. Check the spelling.');
+    }
+
+    /**
+     * The competition a join refusal is about, so the join form can name it;
+     * null where the cause has none (a missing ticket, an unknown code).
+     */
+    public function joinCompetitionId(): ?string
+    {
+        return $this->joinCompetitionId;
+    }
+
+    /**
+     * Lets the Action that knows the competition (`JoinTeamByCode`) put its
+     * name on the refusal, so the controller never reads a model.
+     */
+    public function namingCompetition(?string $name): self
+    {
+        $this->joinCompetitionName = $name;
+
+        return $this;
+    }
+
+    /**
+     * The sentence for the join form once the code matched a team (D-CMP-60,
+     * #776): the real reason, with the competition's name where there is one
+     * (`namingCompetition()`), or `participantMessage()` for any other cause.
+     */
+    public function joinMessage(): string
+    {
+        $competition = $this->joinCompetitionName ?? __('this tournament');
+
+        return match ($this->joinKind) {
+            'roster_full' => __('This team is full: the team size in :competition is :size.', [
+                'competition' => $competition,
+                'size' => (string) $this->joinTeamSize,
+            ]),
+            'playing_elsewhere' => __('You already play for another team in :competition.', ['competition' => $competition]),
+            'signup_closed' => __('Signup for :competition is closed.', ['competition' => $competition]),
+            'no_ticket' => __('You need a ticket in your own name for this event.'),
+            'already_on_team' => __('You are already on this team.'),
+            default => $this->participantMessage(),
+        };
     }
 
     /**
@@ -150,10 +208,14 @@ final class CompetitionEntryException extends RuntimeException
 
     public static function signupClosed(string $competitionId): self
     {
-        return self::refusal(
+        $exception = self::refusal(
             sprintf('Signup for competition [%s] is not open.', $competitionId),
             __('Signup for this tournament is not open.'),
         );
+        $exception->joinKind = 'signup_closed';
+        $exception->joinCompetitionId = $competitionId;
+
+        return $exception;
     }
 
     /**
@@ -195,6 +257,7 @@ final class CompetitionEntryException extends RuntimeException
             __('This needs a ticket in your own name for the event – for you and for everyone on the team.'),
         );
         $exception->deskMessage = __('This person holds no ticket in their own name for the event.');
+        $exception->joinKind = 'no_ticket';
 
         return $exception;
     }
@@ -221,6 +284,8 @@ final class CompetitionEntryException extends RuntimeException
 
         $exception->playingElsewhereUserId = $userId;
         $exception->playingElsewhereTeamId = $teamId;
+        $exception->joinKind = 'playing_elsewhere';
+        $exception->joinCompetitionId = $competitionId;
 
         return $exception;
     }
@@ -313,10 +378,13 @@ final class CompetitionEntryException extends RuntimeException
 
     public static function alreadyOnTeam(string $userId, string $teamId): self
     {
-        return self::refusal(
+        $exception = self::refusal(
             sprintf('User [%s] is already on team [%s].', $userId, $teamId),
             __('You are already playing on a team in this tournament.'),
         );
+        $exception->joinKind = 'already_on_team';
+
+        return $exception;
     }
 
     public static function rosterFull(
@@ -325,7 +393,7 @@ final class CompetitionEntryException extends RuntimeException
         int $teamSize,
         int $rosterSize,
     ): self {
-        return self::refusal(
+        $exception = self::refusal(
             sprintf(
                 'Team [%s] would field %d player(s), and competition [%s] allows %d — there are no substitutes '
                 .'in this slice (design §5.2). The bound is per competition: a roster is refused when any '
@@ -340,6 +408,57 @@ final class CompetitionEntryException extends RuntimeException
                 'size' => (string) $teamSize,
             ]),
         );
+        $exception->joinKind = 'roster_full';
+        $exception->joinCompetitionId = $competitionId;
+        $exception->joinTeamSize = $teamSize;
+
+        return $exception;
+    }
+
+    /**
+     * D-CMP-61 (#777): a team that holds a live slot in a competition of
+     * another team size cannot enter this one. Its roster is bounded by the
+     * smaller contest, so the entry would leave the captain unable to fill
+     * the team, and nobody would say why until a teammate's join failed.
+     * Both audiences are told which competition holds the team and to start a
+     * new team instead. Names are the competitions' own, no ULIDs.
+     */
+    public static function teamSizeMismatch(
+        string $teamId,
+        string $competitionId,
+        string $otherCompetitionName,
+        int $otherTeamSize,
+        int $teamSize,
+    ): self {
+        $exception = self::refusal(
+            sprintf(
+                'Team [%s] holds a slot in [%s] with team size %d, and competition [%s] has team size %d '
+                .'(D-CMP-61); a team is entered only where the team size is the same.',
+                $teamId,
+                $otherCompetitionName,
+                $otherTeamSize,
+                $competitionId,
+                $teamSize,
+            ),
+            __('Your team already plays in :competition with team size :size. Create a new team for this tournament.', [
+                'competition' => $otherCompetitionName,
+                'size' => (string) $otherTeamSize,
+            ]),
+        );
+        $exception->deskMessage = __('This team already plays in :competition with team size :size, and this competition has team size :wanted. Create a new team for it.', [
+            'competition' => $otherCompetitionName,
+            'size' => (string) $otherTeamSize,
+            'wanted' => (string) $teamSize,
+        ]);
+        $exception->teamSizeMismatch = true;
+
+        return $exception;
+    }
+
+    /** True for the D-CMP-61 refusal, which the player page answers with a way to start a new team. */
+    public function isTeamSizeMismatch(): bool
+    {
+        return $this->teamSizeMismatch;
     }
 
     public static function notOnTeam(string $userId, string $teamId): self

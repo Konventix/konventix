@@ -8,7 +8,6 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Actions\Concerns\LocksSessions;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
@@ -31,8 +30,11 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * at least once, unordered (its guide §6), so every branch is idempotent and
  * judged against the rows as they are now.
  *
- * - `null` (404): `releasing` → released; a server in use → expired, live
- *   match to the desk; still allocating → a failed allocation.
+ * - `null` (Spawnpoint's own "lease not found", or two unconfirmed 404s in
+ *   a row, `RecordLeaseMiss`): `releasing` → released; a server in use →
+ *   live match to the desk, as `expired` only once the stored `expires_at`
+ *   has passed and as a lost server before it (C2, RUN-02); still
+ *   allocating → a failed allocation.
  * - `Pending`/`Allocating`: `requested` → `allocating`.
  * - `Ready`: the endpoint and expiry are kept. The session's current
  *   deployment of a provisioning session moves it to `configuring`. A lease
@@ -64,7 +66,8 @@ final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
         DB::transaction(function () use ($deployment, $lease): void {
             [$session, $deployment] = $this->lockDeployment($deployment);
 
-            if ($deployment->provider === DeploymentProvider::Manual) {
+            // A server GameOps holds as a row has no lease phase (A5, #783).
+            if (! $deployment->provider->holdsLeases()) {
                 return;
             }
 
@@ -105,6 +108,8 @@ final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
     private function record(Deployment $deployment, Lease $lease): void
     {
         $deployment->lease_id ??= $lease->id;
+        // The lease answered: an unconfirmed 404 before it was no sign (C2).
+        $deployment->lease_misses = 0;
 
         if ($lease->endpoint !== null) {
             $deployment->forceFill([
@@ -197,11 +202,20 @@ final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
         app(FailSession::class)->handle($session, $reason, $detail);
     }
 
+    /**
+     * The lease no longer exists. A server that was handed out is `expired`
+     * only once its stored `expires_at` has passed; before that, the lease
+     * went for another reason and the server counts as lost (`failed`,
+     * `server_lost`, C2). Without a stored expiry it stays `expired`, as
+     * before.
+     */
     private function vanished(MatchSession $session, Deployment $deployment): void
     {
+        $beforeExpiry = $deployment->expires_at?->isFuture() ?? false;
+
         match ($deployment->state) {
             DeploymentState::Releasing => app(RecordDeploymentReleased::class)->handle($deployment, DeploymentState::Released),
-            DeploymentState::Ready, DeploymentState::InUse => $this->ended($session, $deployment, DeploymentState::Expired),
+            DeploymentState::Ready, DeploymentState::InUse => $this->ended($session, $deployment, $beforeExpiry ? DeploymentState::Failed : DeploymentState::Expired),
             default => app(RecordAllocationFailed::class)->handle($deployment, 'The lease no longer exists.'),
         };
     }
