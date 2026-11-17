@@ -35,7 +35,7 @@ Competition is the tournament module. You decide what is played, open signup, dr
 ## Teams before the start
 
 - **Incomplete teams** are listed on the desk in the **Incomplete rosters** section (under the entrants page). Each one holds a slot. You fill it from the interested list with **Fill up**, or free the slot with **Decline**. The competition does not start while one is left, and there is deliberately no "start anyway" option (D-CMP-62).
-- **One team per team size (from 0.45.0, D-CMP-61).** A team that still plays in a competition of another team size (for example a running 1v1) cannot enter a 2v2. The entry is refused and names that competition; the players create a new team for the 2v2 with **Start a new team**. This also applies when you enter a team by hand.
+- **One team per team size (from 0.45.0, D-CMP-61).** A team that still plays in a competition of another team size (for example a running 1v1) cannot enter a 2v2. The entry is refused and names that competition; the link **Start a new team for this tournament** leads to the **Start a new team** form. When you add someone in the console, it always creates a new team, so the case does not arise there.
 - **Finished competitions no longer bind a team (from 0.45.0, D-CMP-59).** A competition that is **finished** or **cancelled** no longer holds a team. A team from a completed 1v1 can grow into a 2v2, by invite code and through you in the console alike. While the 1v1 still runs, the refusal stands.
 
 ## Playing a match

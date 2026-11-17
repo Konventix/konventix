@@ -35,7 +35,7 @@ Wettbewerb ist das Turniermodul. Du legst fest, worin gespielt wird, öffnest di
 ## Teams vor dem Start
 
 - **Unvollständige Teams** stehen im Desk im Abschnitt **Unvollständige Teams** (unter **Teilnehmende und Teams**). Jedes hält einen Platz. Du füllst es mit **Auffüllen** aus der Interessentenliste oder lehnst es mit **Ablehnen** ab, dann wird der Platz frei. Solange eines übrig ist, startet der Wettbewerb nicht. Es gibt dafür bewusst keine Option „trotzdem starten“.
-- **Ein Team je Teamgröße (ab 0.45.0).** Ein Team, das noch in einem Wettbewerb mit anderer Teamgröße spielt (zum Beispiel ein laufendes 1v1), kann sich nicht für ein 2v2 anmelden. Die Anmeldung wird abgelehnt und nennt den Wettbewerb; spielende legen für das 2v2 mit **Neues Team gründen** ein neues Team an. Das gilt auch, wenn du ein Team von Hand anmeldest.
+- **Ein Team je Teamgröße (ab 0.45.0).** Ein Team, das noch in einem Wettbewerb mit anderer Teamgröße spielt (zum Beispiel ein laufendes 1v1), kann sich nicht für ein 2v2 anmelden. Die Anmeldung wird abgelehnt und nennt den Wettbewerb; der Link **Neues Team für dieses Turnier anlegen** führt zum Formular **Neues Team gründen**. Meldest du in der Konsole jemanden an, entsteht immer ein neues Team; dort kommt der Fall nicht vor.
 - **Beendete Turniere binden nicht mehr (ab 0.45.0).** Ein Wettbewerb, der **beendet** oder **abgesagt** ist, hält ein Team nicht mehr fest. Ein Team aus einem abgeschlossenen 1v1 kann also in ein 2v2 wachsen, per Einladungscode ebenso wie durch dich in der Konsole. Läuft das 1v1 noch, bleibt es bei der Ablehnung.
 
 ## Ein Match spielen
