@@ -29,6 +29,10 @@ import { edit as editLinkedAccounts } from '@/routes/linked-accounts';
  * such form on purpose — and then entered with the select beside it: a team
  * the viewer captains shows up there as soon as it exists.
  *
+ * A team that still plays a competition of another team size cannot enter
+ * this one (D-CMP-61); the refusal names that competition, and a link beside
+ * it jumps to the "start a new team" form below.
+ *
  * A discipline may require a linked account of everyone who plays it
  * (design §5.6). The panel says so to every reader, and a signed-in viewer
  * who has not linked it gets the link to their account settings, the same
@@ -63,6 +67,15 @@ function startTeam(): void {
             entry.teamId = props.viewer.enterableTeams[0]?.id ?? '';
         },
     });
+}
+
+/** D-CMP-61: the refusal's way out is the form right below, so take them to it. */
+function focusNewTeam(event: Event): void {
+    event.preventDefault();
+    const field = document.getElementById('team-name');
+
+    field?.scrollIntoView({ block: 'center' });
+    field?.focus();
 }
 
 function registerInterest(): void {
@@ -249,6 +262,14 @@ function withdrawInterest(): void {
                         id="entry-error"
                         :message="entry.errors.teamId"
                     />
+                    <p v-if="page.props.errors?.newTeam" class="text-sm">
+                        <a
+                            href="#team-name"
+                            class="underline underline-offset-4"
+                            @click="focusNewTeam"
+                            >{{ $t('Start a new team for this tournament') }}</a
+                        >
+                    </p>
                 </form>
 
                 <form class="flex flex-col gap-2" @submit.prevent="startTeam">

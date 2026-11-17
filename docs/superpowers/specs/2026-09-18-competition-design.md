@@ -295,7 +295,14 @@ and left for the desk, never removed.
   code — the only self-service way into a team. Sharing it on Discord is the
   expected use.
 - Roster size is bounded above by `disciplines.team_size`: a join beyond it
-  is refused. No substitutes in this slice.
+  is refused. No substitutes in this slice. Only entries in competitions that
+  are not `finished` or `cancelled` count (D-CMP-59), and a team is entered
+  only where its live competitions share the team size (D-CMP-61).
+- The join form tells an unknown code "this code does not exist" and nothing
+  more; once the code matches a team it names the real reason (D-CMP-60,
+  #776). Joining is throttled per account and a code has 40 bits, so the form
+  is not an oracle in practice. (§5.2 first said every refusal reads the same;
+  that part is superseded.)
 - Organizer powers (`ManageEntrants`): rename a team, remove a member, move
   a member between teams, add a person by user search, regenerate a code.
 - A team is per event (D-CMP-14) and may enter several competitions at the
@@ -1515,9 +1522,12 @@ Each cause a participant can reach also carries a German sentence
 sentence names no ULID, no design section and no code value. A cause only the
 console reaches has no German sentence and answers a participant with a
 generic German one, so a participant never reads English even if such a
-cause reaches them later. The join form stays opaque: an unknown invite code
-answers with `joinRefusal()`, the same single sentence `TeamJoinController`
-gives for every other join refusal. The proof gate's refusals, the upload's
+cause reaches them later. The join form names the reason once the code
+matches a team (D-CMP-60, #776, 0.45.0; this replaces the earlier opaque
+rule): an unknown invite code answers with `joinRefusal()`, one short sentence
+that says nothing about any team, and every other refusal of a join is
+answered by `CompetitionEntryException::joinMessage()` with the competition's
+name. The proof gate's refusals, the upload's
 image check, the dispute and verified-score refusals and the reason a
 counter-report writes into the match history are German as well. The desk's
 own heat refusal stays English.

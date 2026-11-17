@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Actions\Concerns;
 
+use Illuminate\Database\Eloquent\Collection;
 use Konventix\Competition\Actions\SyncEntrantCompleteness;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\LinkedProvider;
@@ -389,39 +390,58 @@ trait MaintainsTeamRoster
     }
 
     /**
-     * The contests this team currently holds a slot in (`incomplete`,
-     * `registered` or `checked_in`), which are what the roster bound, the
-     * interest retirement and the linked-account rule are measured against.
+     * The one question every roster check asks: which entries of this team
+     * still count (D-CMP-59, #775). An entry counts while it holds a slot
+     * (`incomplete`, `registered` or `checked_in`) **and** its competition is
+     * not `finished` or `cancelled`. A finished 1v1 is history: its team size
+     * must not cap the squad that now enters a 2v2, nor its closed signup
+     * turn every invite code away, nor its old opponents read as "already
+     * plays elsewhere". Oldest first, so refusals name the same entry twice.
+     *
+     * The competition is filtered in a subquery rather than by a status list
+     * in each caller, so the roster bound, the interest retirement, the
+     * linked-account rule, the signup guard and the ticket locks cannot
+     * disagree on what "live" means.
+     *
+     * @return Collection<int, Entrant>
+     */
+    protected function liveSlotsOf(CompetitionTeam $team): Collection
+    {
+        return Entrant::withoutBrandScope()
+            ->where('brand_id', $team->brand_id)
+            ->where('competition_team_id', $team->getKey())
+            ->whereIn('state', Entrant::slotHoldingStates())
+            ->whereIn('competition_id', Competition::withoutBrandScope()
+                ->whereNotIn('status', [CompetitionStatus::Finished->value, CompetitionStatus::Cancelled->value])
+                ->select('id'))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * The contests this team currently holds a live slot in
+     * (`liveSlotsOf()`), which are what the roster bound, the interest
+     * retirement, the signup guard and the linked-account rule are measured
+     * against.
      *
      * @return list<string>
      */
     protected function slotHeldCompetitionIds(CompetitionTeam $team): array
     {
-        return array_values(array_map(strval(...), Entrant::withoutBrandScope()
-            ->where('brand_id', $team->brand_id)
-            ->where('competition_team_id', $team->getKey())
-            ->whereIn('state', Entrant::slotHoldingStates())
-            ->pluck('competition_id')
-            ->all()));
+        return array_values(array_map(strval(...), $this->liveSlotsOf($team)->pluck('competition_id')->all()));
     }
 
     /**
-     * The team's entries whose tickets are locked (`LocksEntryTickets`): a
-     * slot held in a competition that is not over. Each carries its
-     * competition as the `competition` relation, read without the brand
-     * scope.
+     * The team's live entries whose tickets are locked
+     * (`LocksEntryTickets`). Each carries its competition as the
+     * `competition` relation, read without the brand scope.
      *
      * @return list<Entrant>
      */
     protected function liveEntrantsOf(CompetitionTeam $team): array
     {
-        $entrants = Entrant::withoutBrandScope()
-            ->where('brand_id', $team->brand_id)
-            ->where('competition_team_id', $team->getKey())
-            ->whereIn('state', Entrant::slotHoldingStates())
-            ->orderBy('created_at')
-            ->orderBy('id')
-            ->get();
+        $entrants = $this->liveSlotsOf($team);
 
         if ($entrants->isEmpty()) {
             return [];
@@ -429,7 +449,6 @@ trait MaintainsTeamRoster
 
         $competitions = Competition::withoutBrandScope()
             ->whereIn('id', $entrants->pluck('competition_id')->unique()->values()->all())
-            ->whereNotIn('status', [CompetitionStatus::Finished->value, CompetitionStatus::Cancelled->value])
             ->get()
             ->keyBy('id');
 

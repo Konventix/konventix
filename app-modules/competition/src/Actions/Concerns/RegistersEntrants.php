@@ -45,6 +45,7 @@ trait RegistersEntrants
             throw CompetitionEntryException::wrongEvent($competition->id, $team->id);
         }
 
+        $this->guardSameTeamSize($competition, $team);
         $this->guardParticipantLimit($competition);
 
         foreach ($memberUserIds as $userId) {
@@ -144,6 +145,37 @@ trait RegistersEntrants
         });
 
         return $entrant;
+    }
+
+    /**
+     * D-CMP-61 (#777): a team that holds a live slot (D-CMP-59, `liveSlotsOf()`)
+     * in another competition of a **different** team size is refused, with
+     * the name of that competition. `guardRosterBounds()` caps the roster at
+     * the smallest of the team's contests, so such an entry would never be
+     * fillable and the captain would learn it only when a teammate could not
+     * join. The same team size stays allowed, and so does a team whose other
+     * competitions are finished or cancelled. A slot in this very competition
+     * is not a mismatch; the unique index answers that one.
+     */
+    private function guardSameTeamSize(Competition $competition, CompetitionTeam $team): void
+    {
+        $teamSize = $this->teamSizeFor($competition);
+
+        foreach ($this->rosterBounds($team) as $otherId => $otherSize) {
+            if ($otherId === (string) $competition->getKey() || $otherSize === $teamSize) {
+                continue;
+            }
+
+            $name = (string) Competition::withoutBrandScope()->whereKey($otherId)->value('name');
+
+            throw CompetitionEntryException::teamSizeMismatch(
+                (string) $team->getKey(),
+                (string) $competition->getKey(),
+                $name,
+                $otherSize,
+                $teamSize,
+            );
+        }
     }
 
     /**

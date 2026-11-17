@@ -155,13 +155,14 @@ it('refuses a join beyond the discipline team size', function (): void {
         ->toThrow(CompetitionEntryException::class);
 });
 
-it('bounds a roster per competition, not by the widest contest it entered', function (): void {
-    // The bug the first round shipped. Taking the LARGEST team_size a team is
+it('never lets a team sit in contests of two team sizes, so the roster has one bound', function (): void {
+    // The bug the first round shipped: taking the LARGEST team_size a team was
     // entered under let a squad in both a 5v5 and a 1v1 grow to five, and
-    // `SyncEntrantCompleteness` then read `roster >= team_size` as *complete*
-    // for the 1v1 too — five member ULIDs behind a one-player side. The bound
-    // is per competition now: a join is refused when ANY contest the team
-    // holds a slot in could not field the result.
+    // `SyncEntrantCompleteness` read `roster >= team_size` as complete for the
+    // 1v1 too. `guardRosterBounds()` is per competition for that reason, and
+    // since D-CMP-61 (#777) the state cannot arise through an entry at all: a
+    // team that holds a live slot in a 5v5 is refused for a 1v1, naming the
+    // 5v5, and the roster stays free to grow to five.
     $brand = $this->withBrand();
     $eventId = (string) Str::ulid();
 
@@ -174,18 +175,15 @@ it('bounds a roster per competition, not by the widest contest it entered', func
     $team = app(CreateTeam::class)->handle($brand->id, $eventId, 'Beides', $captain);
 
     $bigEntry = app(EnterCompetition::class)->handle($fiveOnFive, $team);
-    $soloEntry = app(EnterCompetition::class)->handle($solo, $team->refresh());
+    expect($bigEntry->state)->toBe(EntrantState::Incomplete);
 
-    expect($bigEntry->state)->toBe(EntrantState::Incomplete)
-        ->and($soloEntry->state)->toBe(EntrantState::Registered);
+    expect(fn () => app(EnterCompetition::class)->handle($solo, $team->refresh()))
+        ->toThrow(CompetitionEntryException::class, 'D-CMP-61');
 
-    // The 1v1 is the tightest bound, and it is the one that refuses — by
-    // name, and naming the competition that cannot field the roster.
-    expect(fn () => app(JoinTeamByCode::class)->handle($brand->id, $team->refresh()->invite_code, $second))
-        ->toThrow(CompetitionEntryException::class, (string) $solo->getKey());
+    app(JoinTeamByCode::class)->handle($brand->id, $team->refresh()->invite_code, $second);
 
-    expect($team->refresh()->memberUserIds())->toBe([$captain])
-        ->and($soloEntry->refresh()->state)->toBe(EntrantState::Registered);
+    expect($team->refresh()->memberUserIds())->toBe([$captain, $second])
+        ->and(Entrant::withoutBrandScope()->where('competition_id', $solo->getKey())->count())->toBe(0);
 });
 
 it('refuses an entry whose roster is already too large for that contest', function (): void {

@@ -1049,6 +1049,17 @@ Source: GitLab #772. Some games have no server Konventix can run, start or watch
 |---|---|---|---|
 | D-GOP-28 | Manual engine | **A game engine without server control:** games with engine `manual` (e.g. Minecraft Varo) have no match handler; their matches are played without TMT2 and results are entered by hand; the tournament desk offers no server start for them. `cs2` unchanged. | #772 |
 
+## Round 36 — 0.45.0: teams across competitions (2026-11-17, operator)
+
+Source: GitLab #775–#778, from the organizers' run-through of the tournament section on staging (2026-11-13 to 11-15).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CMP-59 | Entries that no longer bind a roster | **An entry counts for every roster check only while its competition is not `finished` or `cancelled`.** One shared query for the roster bound, one-team-per-person (D-CMP-48), the join's signup guard, the linked-account rule, interest and the ticket locks; it holds for the code join, the desk's add, fill from the interested list, move and leave. | #775 |
+| D-CMP-60 | What the join form says | **Once the code matches a team, the form names the real reason** with the competition's name where there is one (team full, already playing for another team in X, no ticket in your own name, signup of X closed, already on the team); an unknown code gets one short sentence with no details. Supersedes the one-sentence part of design §5.2. The join is throttled per account and a code has 40 bits. | #776 |
+| D-CMP-61 | Entering with a team of another team size | **Refused with a hint** when the team holds a live slot (D-CMP-59) in a competition of a different team size: "Dein Team spielt schon in <Turnier> mit Teamgröße 1. Lege für dieses Turnier ein neues Team an." The player page offers a new team beside it; the desk and the token API give the same refusal in their own sentence. The same team size stays allowed. | #777 |
+| D-CMP-62 | Incomplete teams at signup close | **No "start anyway" with incomplete teams:** the organizer fills them up or declines them. | #778 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

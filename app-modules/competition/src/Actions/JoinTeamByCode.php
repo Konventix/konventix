@@ -65,7 +65,28 @@ final class JoinTeamByCode implements AuthorizesRows, AuthorizingAction
             && $this->actsAsThemselves($actor, $this->argument($arguments, 2, 'userId'));
     }
 
+    /**
+     * A refusal that concerns a competition leaves here carrying its name
+     * (D-CMP-60), so the join form can say which one without reading a model.
+     */
     public function handle(string $brandId, string $inviteCode, string $userId): CompetitionTeamMember
+    {
+        try {
+            return $this->join($brandId, $inviteCode, $userId);
+        } catch (CompetitionEntryException $e) {
+            $competitionId = $e->joinCompetitionId();
+
+            if ($competitionId !== null) {
+                $name = Competition::withoutBrandScope()->whereKey($competitionId)->value('name');
+
+                $e->namingCompetition(is_string($name) ? $name : null);
+            }
+
+            throw $e;
+        }
+    }
+
+    private function join(string $brandId, string $inviteCode, string $userId): CompetitionTeamMember
     {
         return DB::transaction(function () use ($brandId, $inviteCode, $userId): CompetitionTeamMember {
             $normalized = CompetitionTeam::normalizeInviteCode($inviteCode);

@@ -148,8 +148,11 @@ it('tells every member of a team that entered with a full roster, and nobody abo
     expect(preSignupMailRecipients($sent, 'competition.entry-confirmed'))->toBe([$captain, $mate])
         ->and(preSignupMailOf($sent, 'competition.entry-confirmed')[0]->payload->detail)->toBe('Your team is signed up for this tournament.');
 
-    // Two of three: incomplete, so nothing is confirmed yet.
-    $entrant = app(EnterCompetition::class)->handle($other, $team->refresh());
+    // Two of three: incomplete, so nothing is confirmed yet. Another team: this one now plays a
+    // two-player contest and cannot enter a three-player one (D-CMP-61).
+    $short = app(CreateTeam::class)->handle($brand->id, $eventId, 'Drei kurz', $captain);
+    app(JoinTeamByCode::class)->handle($brand->id, (string) $short->refresh()->invite_code, $mate);
+    $entrant = app(EnterCompetition::class)->handle($other, $short->refresh());
 
     expect($entrant->state)->toBe(EntrantState::Incomplete)
         ->and(preSignupMailOf($sent, 'competition.entry-confirmed'))->toHaveCount(2);
