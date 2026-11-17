@@ -15,6 +15,7 @@ use Konventix\GameOps\Data\GameEditData;
 use Konventix\GameOps\Data\GameEngineOptionData;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameRowData;
+use Konventix\GameOps\Data\ProvisioningOptionData;
 use Konventix\GameOps\Http\Controllers\Admin\Concerns\ScopesToOperator;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Queries\GamesQuery;
@@ -95,6 +96,7 @@ final class GameAdminController
         return Inertia::render('admin/game-ops/games/Edit', [
             'game' => GameEditData::ofModel($model, $scope->brandNames()[$model->brand_id] ?? '—')->toArray(),
             'engines' => GameEngineOptionData::ofCases(),
+            'provisionings' => ProvisioningOptionData::ofCases(),
             'media' => $library->pickableImages($model->brand_id),
             // The brand's live Spawnpoint templates for the mode picker, asked
             // after the page is up; null when Spawnpoint is not there.

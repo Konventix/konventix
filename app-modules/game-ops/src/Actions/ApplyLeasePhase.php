@@ -8,7 +8,6 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Actions\Concerns\LocksSessions;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
@@ -67,7 +66,8 @@ final class ApplyLeasePhase implements AuthorizesRows, AuthorizingAction
         DB::transaction(function () use ($deployment, $lease): void {
             [$session, $deployment] = $this->lockDeployment($deployment);
 
-            if ($deployment->provider === DeploymentProvider::Manual) {
+            // A server GameOps holds as a row has no lease phase (A5, #783).
+            if (! $deployment->provider->holdsLeases()) {
                 return;
             }
 

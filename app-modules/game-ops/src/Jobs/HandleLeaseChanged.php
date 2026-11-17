@@ -9,15 +9,13 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
 use Konventix\GameOps\Actions\ApplyLeasePhase;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Jobs\Concerns\HonoursRetryAfter;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerProviderResolver;
-use Konventix\GameOps\Sessions\BrandConnections;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 
@@ -51,11 +49,11 @@ final class HandleLeaseChanged implements ShouldBeUniqueUntilProcessing, ShouldQ
         return [5, 20, 60];
     }
 
-    public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers): void
+    public function handle(ActionDispatcher $dispatcher, ServerProviders $providers): void
     {
         $deployment = Deployment::withoutBrandScope()->find($this->deploymentId);
 
-        if ($deployment === null || $deployment->provider === DeploymentProvider::Manual) {
+        if ($deployment === null || ! $deployment->provider->holdsLeases()) {
             return;
         }
 
@@ -71,14 +69,8 @@ final class HandleLeaseChanged implements ShouldBeUniqueUntilProcessing, ShouldQ
             return;
         }
 
-        $connection = BrandConnections::spawnpoint($deployment->brand_id);
-
-        if ($connection === null) {
-            return;
-        }
-
         try {
-            $lease = $providers->for($connection)->status($connection, $deployment->lease_id);
+            $lease = $providers->forDeployment($deployment)->status($deployment);
         } catch (ProviderMisconfigured|ProviderRejected $exception) {
             Log::warning('GameOps could not read a Spawnpoint lease.', ['deployment_id' => $deployment->id, 'problem' => $exception->getMessage()]);
 

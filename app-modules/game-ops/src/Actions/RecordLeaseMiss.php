@@ -8,7 +8,6 @@ use BackedEnum;
 use Illuminate\Support\Facades\DB;
 use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Actions\Concerns\LocksSessions;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -44,7 +43,7 @@ final class RecordLeaseMiss implements AuthorizesRows, AuthorizingAction
         DB::transaction(function () use ($deployment): void {
             [, $deployment] = $this->lockDeployment($deployment);
 
-            if ($deployment->provider === DeploymentProvider::Manual || $deployment->state->isTerminal()) {
+            if (! $deployment->provider->holdsLeases() || $deployment->state->isTerminal()) {
                 return;
             }
 

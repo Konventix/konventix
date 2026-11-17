@@ -83,17 +83,18 @@ final readonly class EngineDefinition
     /**
      * What a mode of a game on this engine offers, as scalars for the
      * catalogue event (A2 publishes them; Competition reads them instead of
-     * the engine string). Every mode of an engine offers the same today;
-     * the mode is the argument because provisioning becomes a mode setting
-     * (A5, D-GOP-29), and a mode without provisioning automates nothing.
+     * the engine string). Provisioning is a mode setting (A5, D-GOP-29,
+     * D-GOP-32): a mode without it automates nothing, so it is not
+     * `automated` and nothing reports its results, whatever the engine can
+     * do. The other facts describe the game and stay the engine's.
      *
      * @return array{automated: bool, reportsResults: bool, maps: string, sides: int|null, requiredAccount: string|null, joinScheme: string|null}
      */
     public function capabilities(GameMode $mode): array
     {
         return [
-            'automated' => $this->controlsServers(),
-            'reportsResults' => $this->handler !== null && $this->resultUnit !== null,
+            'automated' => $this->controlsServers() && $mode->provisioning->provisions(),
+            'reportsResults' => $mode->provisioning->provisions() && $this->handler !== null && $this->resultUnit !== null,
             'maps' => $this->mapRule->value,
             'sides' => $this->sides,
             'requiredAccount' => $this->accountProvider,

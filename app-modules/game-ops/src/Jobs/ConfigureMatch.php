@@ -11,7 +11,6 @@ use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Konventix\GameOps\Actions\FailSession;
 use Konventix\GameOps\Actions\MarkSessionLive;
 use Konventix\GameOps\Actions\ReleaseDeployment;
-use Konventix\GameOps\Enums\DeploymentProvider;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
 use Konventix\GameOps\Enums\MatchSessionState;
@@ -28,9 +27,7 @@ use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerCredentials;
-use Konventix\GameOps\Servers\ServerEndpoint;
-use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\GameOps\Sessions\HandlerWebhookUrl;
 use Konventix\GameOps\Sessions\SessionMovedOn;
@@ -52,9 +49,10 @@ use Throwable;
  * 1. Rosters → SteamID64s from `game_ops_player_accounts`; members without
  *    one fail the session (`missing_game_accounts`) unless the desk chose
  *    "configure anyway".
- * 2. The server: a manual deployment's endpoint and encrypted passwords, or
- *    the lease's endpoint and `GET …/credentials` (only now, only in
- *    memory; the job carries the session id and nothing else).
+ * 2. The server, from the deployment's provider (`ServerProvider::server()`,
+ *    A5 #783): a held server's endpoint and encrypted passwords, or the
+ *    lease's endpoint and `GET …/credentials` (only now, only in memory; the
+ *    job carries the session id and nothing else).
  * 3. A new webhook token; TMT2 creates and starts the match.
  * 4. `MarkSessionLive` re-checks under lock. If the session moved on in the
  *    meantime, the new TMT2 match is stopped and a server the session no
@@ -109,7 +107,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return [(new WithoutOverlapping($this->sessionId))->dontRelease()->expireAfter(300)];
     }
 
-    public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers, MatchHandlerResolver $handlers): void
+    public function handle(ActionDispatcher $dispatcher, ServerProviders $providers, MatchHandlerResolver $handlers): void
     {
         $session = MatchSession::withoutBrandScope()->find($this->sessionId);
 
@@ -163,7 +161,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         try {
-            [$endpoint, $credentials] = $this->server($providers, $deployment);
+            [$endpoint, $credentials] = $providers->forDeployment($deployment)->server($deployment);
             [$token, $hash] = SessionWebhookToken::issue();
             $handlerMatchId = $handler->configure(
                 $tmt2,
@@ -282,36 +280,6 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
         }
 
         return new MatchSpec($session->id, $sides, $session->best_of, $session->map_pool);
-    }
-
-    /**
-     * @return array{0: ServerEndpoint, 1: ServerCredentials}
-     */
-    private function server(ServerProviderResolver $providers, Deployment $deployment): array
-    {
-        if ($deployment->provider === DeploymentProvider::Manual) {
-            $secrets = $deployment->manual_secrets ?? [];
-
-            if (($secrets['rcon_password'] ?? '') === '') {
-                throw new ProviderMisconfigured('The manual server has no RCON password.');
-            }
-
-            return [
-                new ServerEndpoint((string) $deployment->host, (int) $deployment->port, $deployment->tv_port),
-                new ServerCredentials($secrets['rcon_password'], (string) ($secrets['server_password'] ?? '')),
-            ];
-        }
-
-        $spawnpoint = BrandConnections::spawnpoint($deployment->brand_id)
-            ?? throw new ProviderMisconfigured('No Spawnpoint connection is configured for this brand.');
-        $provider = $providers->for($spawnpoint);
-        $leaseId = (string) $deployment->lease_id;
-
-        $endpoint = $deployment->host !== null && $deployment->port !== null
-            ? new ServerEndpoint($deployment->host, $deployment->port, $deployment->tv_port)
-            : ($provider->status($spawnpoint, $leaseId)->endpoint ?? throw new ProviderRejected('The ready lease has no endpoint.'));
-
-        return [$endpoint, $provider->credentials($spawnpoint, $leaseId)];
     }
 
     private function wentLiveWith(string $handlerMatchId): bool

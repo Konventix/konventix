@@ -17,7 +17,7 @@ Game Ops looks after the technology behind a match. For Counter-Strike 2 it can 
 
 ## Key terms
 
-- **Game** and **mode**: an entry in the game catalogue with variants (e.g. 5v5), each with **Team size**, **Spawnpoint template**, **Server lifetime (seconds)** and **Lead time (minutes)**.
+- **Game** and **mode**: an entry in the game catalogue with variants (e.g. 5v5), each with **Team size** and **Servers** (where its servers come from: a Spawnpoint lease, a free server from the catalogue, or none). A lease mode also has a **Spawnpoint template** and **Server lifetime (seconds)**; a lease or catalogue mode has a **Lead time (minutes)**.
 - **Connection**: where the brand leases servers (Spawnpoint) and sets up matches (TMT2).
 - **Session**: the server run for exactly one match. Stages: **Waiting**, **Getting a server**, **Setting up**, **Live**, **Ended**; plus **Cancelled** and **Needs the desk**.
 - **Game server**: a server of your own that you keep ready with address and passwords; the desk attaches it to a match when needed.
@@ -32,7 +32,8 @@ Game Ops looks after the technology behind a match. For Counter-Strike 2 it can 
 
 ## Good to know
 
-- Automatic servers need both connections and a **Spawnpoint template** per mode. Without them you attach servers by hand (**Attach manual server**).
+- A mode with **Spawnpoint lease** needs both connections and a **Spawnpoint template**. A mode with **Free server from the catalogue** takes a free enabled CS2 server of the brand's catalogue (one assigned to the match's event first) and needs only the TMT2 connection; when all are taken the match keeps waiting and is retried every minute. A mode with **No server, played by hand** gets no session. Otherwise you attach servers by hand (**Attach manual server**).
+- **Retry** keeps a server you attached by hand or the catalogue gave and sets the match up on it again; only a Spawnpoint lease is given back and asked for again.
 - There are two **Engines**: `cs2` with automatic servers and **No server control**. Games of the second kind have no session and no server per match; results are reported or entered by hand.
 - Everyone on the team needs a linked Steam account. If one is missing, the session waits for the tournament desk with "Players without Steam linked"; **Set up anyway** moves it on.
 - A match whose time is more than an hour in the past no longer starts by itself ("Too late for automatic start"); the desk can still start it.

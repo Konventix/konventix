@@ -27,6 +27,7 @@ use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Queries\SessionDetailQuery;
 use Konventix\GameOps\Queries\SessionsQuery;
 use Konventix\GameOps\Queries\StaticServerOptionsQuery;
+use Konventix\GameOps\Servers\ServerPoolBusy;
 use Konventix\GameOps\Sessions\DeskActions;
 use Konventix\GameOps\Sessions\ServerTimeLimit;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -223,7 +224,17 @@ final class SessionAdminController
         $model = $this->findSession($dispatcher, $session);
         $back = to_route('admin.game-ops.sessions.show', $model->getKey());
 
-        if (! DeskActions::run($model, $affordance, $run)) {
+        try {
+            $ran = DeskActions::run($model, $affordance, $run);
+        } catch (ServerPoolBusy $busy) {
+            // A catalogue mode with every server taken (A5, #783): nothing
+            // changed, so say what to wait for instead of a form error.
+            Inertia::flash('toast', ['type' => 'error', 'message' => (string) collect($busy->errors())->flatten()->first()]);
+
+            return $back;
+        }
+
+        if (! $ran) {
             Inertia::flash('toast', ['type' => 'error', 'message' => __('This session has moved on. Reload and try again.')]);
 
             return $back;

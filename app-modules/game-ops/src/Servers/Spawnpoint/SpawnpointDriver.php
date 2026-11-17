@@ -10,6 +10,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\Lease;
+use Konventix\GameOps\Servers\LeaseApi;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
 use Konventix\GameOps\Servers\LeaseUnconfirmed;
@@ -19,11 +20,10 @@ use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\RenewsLeases;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
-use Konventix\GameOps\Servers\ServerProvider;
 use Konventix\GameOps\Servers\TemplateInfo;
 
 /**
- * GameOps' server provider over Spawnpoint's lease API (contract
+ * GameOps' lease driver over Spawnpoint's lease API (contract
  * `api-v0.2.2`, guide §4–§7):
  * - `acquire` → `POST /v1/leases` with the session's Idempotency-Key; a
  *   replay answers 200 with the lease in its current phase.
@@ -42,7 +42,7 @@ use Konventix\GameOps\Servers\TemplateInfo;
  * into a path, so nothing Spawnpoint or a webhook hands us can walk the
  * URL.
  */
-final class SpawnpointDriver implements RenewsLeases, ServerProvider
+final class SpawnpointDriver implements LeaseApi, RenewsLeases
 {
     private const string LEASE_ID = '/^lease-[0-9a-f]{16}$/';
 

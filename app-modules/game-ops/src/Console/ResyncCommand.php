@@ -16,10 +16,10 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Providers\GameOpsServiceProvider;
 use Konventix\GameOps\Servers\Lease;
+use Konventix\GameOps\Servers\LeaseApi;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerProvider;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointWebhookInbox;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -124,7 +124,7 @@ final class ResyncCommand extends Command
      * An unconfirmed 404 (`LeaseUnconfirmed`, a `ProviderUnavailable`) is
      * logged and skipped: the same read is no second witness (C2).
      */
-    private function confirmMissing(GameOpsConnection $connection, ServerProvider $provider, ActionDispatcher $system, Deployment $deployment): void
+    private function confirmMissing(GameOpsConnection $connection, LeaseApi $provider, ActionDispatcher $system, Deployment $deployment): void
     {
         try {
             $lease = $provider->status($connection, (string) $deployment->lease_id);
@@ -137,7 +137,7 @@ final class ResyncCommand extends Command
         $system->dispatch(ApplyLeasePhase::class, $deployment, $lease);
     }
 
-    private function reconcileLease(GameOpsConnection $connection, ServerProvider $provider, SpawnpointWebhookInbox $inbox, ActionDispatcher $system, string $brandId, Lease $lease): void
+    private function reconcileLease(GameOpsConnection $connection, LeaseApi $provider, SpawnpointWebhookInbox $inbox, ActionDispatcher $system, string $brandId, Lease $lease): void
     {
         // The server-side label filter is not trusted with a destructive call:
         // a lease of another brand (or without the label) is never touched.

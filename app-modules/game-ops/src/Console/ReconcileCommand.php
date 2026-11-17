@@ -33,9 +33,8 @@ use Konventix\GameOps\Servers\LeaseUnconfirmed;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\RenewsLeases;
-use Konventix\GameOps\Servers\ServerProvider;
-use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
+use Konventix\GameOps\Servers\SpawnpointProvider;
 use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -90,7 +89,7 @@ final class ReconcileCommand extends Command
     /** @var array<string, bool> brand ULID => module on, per run */
     private array $active = [];
 
-    public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers, MatchHandlerResolver $handlers, ModuleGate $gate, BrandContext $brands): int
+    public function handle(ActionDispatcher $dispatcher, ServerProviders $providers, MatchHandlerResolver $handlers, ModuleGate $gate, BrandContext $brands): int
     {
         $now = CarbonImmutable::now();
         $system = $dispatcher->as(Actor::system('game-ops:reconcile'));
@@ -179,16 +178,10 @@ final class ReconcileCommand extends Command
         $system->dispatch(RecordHandlerReport::class, $session, $report);
     }
 
-    private function readLease(ActionDispatcher $system, ServerProviderResolver $providers, Deployment $deployment): void
+    private function readLease(ActionDispatcher $system, ServerProviders $providers, Deployment $deployment): void
     {
-        $connection = BrandConnections::spawnpoint($deployment->brand_id);
-
-        if ($connection === null) {
-            return;
-        }
-
         try {
-            $lease = $providers->for($connection)->status($connection, (string) $deployment->lease_id);
+            $lease = $providers->forDeployment($deployment)->status($deployment);
         } catch (LeaseUnconfirmed $exception) {
             // A 404 not in Spawnpoint's words: one observation, never proof
             // (C2). Two ticks in a row and the lease counts as gone.
@@ -205,25 +198,31 @@ final class ReconcileCommand extends Command
         $system->dispatch(ApplyLeasePhase::class, $deployment, $lease);
     }
 
-    private function renew(ActionDispatcher $system, ServerProviderResolver $providers, Deployment $deployment, CarbonImmutable $now): void
+    private function renew(ActionDispatcher $system, ServerProviders $providers, Deployment $deployment, CarbonImmutable $now): void
     {
-        $connection = BrandConnections::spawnpoint($deployment->brand_id);
         $session = MatchSession::withoutBrandScope()->find($deployment->match_session_id);
 
-        if ($connection === null || $session === null || $deployment->allocated_at === null) {
+        if ($session === null || $deployment->allocated_at === null) {
             return;
         }
 
-        $provider = $providers->for($connection);
+        $provider = $providers->forDeployment($deployment);
 
-        if (! $provider instanceof RenewsLeases) {
+        if (! $provider instanceof SpawnpointProvider || ! $provider->canRenew()) {
             return;
         }
 
         /** @var GameMode $mode */
         $mode = GameMode::withoutBrandScope()->findOrFail($session->game_mode_id);
-        $total = $this->renewalTotal($deployment, $mode, $now);
-        $max = $this->templateMaximum($provider, $connection, $mode->spawnpoint_template);
+
+        // A mode switched away from Spawnpoint while its lease runs names no
+        // TTL to renew by: the lease runs out as it was asked for.
+        if ($mode->ttl_seconds === null || $mode->spawnpoint_template === null) {
+            return;
+        }
+
+        $total = $this->renewalTotal($deployment, $mode->ttl_seconds, $now);
+        $max = $provider->templateMaximum($mode->spawnpoint_template);
 
         if ($max !== null) {
             $total = min($total, $max);
@@ -238,7 +237,7 @@ final class ReconcileCommand extends Command
         }
 
         try {
-            $renewed = $provider->renew($connection, (string) $deployment->lease_id, $total);
+            $renewed = $provider->renew($deployment, $total);
         } catch (ProviderUnavailable|ProviderMisconfigured|ProviderRejected $exception) {
             Log::warning('GameOps could not renew a lease.', ['deployment_id' => $deployment->id, 'problem' => $exception->getMessage()]);
 
@@ -251,32 +250,12 @@ final class ReconcileCommand extends Command
     /**
      * The new total TTL, counted from allocation (spec §6.6): the time the
      * server has run plus the mode's TTL, before the template's cap
-     * (`templateMaximum()`, applied in `renew()` next to the no-gain guard).
+     * (`SpawnpointProvider::templateMaximum()`, applied in `renew()` next to
+     * the no-gain guard).
      */
-    private function renewalTotal(Deployment $deployment, GameMode $mode, CarbonImmutable $now): int
+    private function renewalTotal(Deployment $deployment, int $modeTtlSeconds, CarbonImmutable $now): int
     {
-        return ($now->getTimestamp() - (int) $deployment->allocated_at?->getTimestamp()) + $mode->ttl_seconds;
-    }
-
-    /**
-     * Spec §6.6: a renewal never asks for more than the template allows
-     * (Spawnpoint answers 422 `ttl-exceeds-max` instead of capping). The
-     * driver caches the template list for ten minutes. Unknown template or
-     * no answer: no cap, and Spawnpoint's own answer decides.
-     */
-    private function templateMaximum(ServerProvider $provider, GameOpsConnection $connection, string $template): ?int
-    {
-        try {
-            foreach ($provider->templates($connection) as $info) {
-                if ($info->name === $template && $info->maxTtlSeconds > 0) {
-                    return $info->maxTtlSeconds;
-                }
-            }
-        } catch (ProviderUnavailable|ProviderMisconfigured|ProviderRejected) {
-            return null;
-        }
-
-        return null;
+        return ($now->getTimestamp() - (int) $deployment->allocated_at?->getTimestamp()) + $modeTtlSeconds;
     }
 
     private function reclaim(ActionDispatcher $system, MatchSession $session): void
@@ -302,7 +281,7 @@ final class ReconcileCommand extends Command
     private function heldDeployments(): iterable
     {
         return Deployment::withoutBrandScope()
-            ->where('provider', DeploymentProvider::Spawnpoint)
+            ->whereIn('provider', DeploymentProvider::leaseProviders())
             ->whereNotNull('lease_id')
             ->whereIn('state', [DeploymentState::Allocating, DeploymentState::Ready, DeploymentState::InUse, DeploymentState::Releasing])
             ->lazyById();
@@ -314,7 +293,7 @@ final class ReconcileCommand extends Command
     private function expiringDeployments(CarbonImmutable $now): iterable
     {
         return Deployment::withoutBrandScope()
-            ->where('provider', DeploymentProvider::Spawnpoint)
+            ->whereIn('provider', DeploymentProvider::leaseProviders())
             ->where('state', DeploymentState::InUse)
             ->whereNotNull('lease_id')
             ->where('expires_at', '<=', $now->addMinutes((int) config('game-ops.renew_below_minutes', 30)))
@@ -353,7 +332,7 @@ final class ReconcileCommand extends Command
     private function stalledLeaseRequests(CarbonImmutable $now): iterable
     {
         return Deployment::withoutBrandScope()
-            ->where('provider', DeploymentProvider::Spawnpoint)
+            ->whereIn('provider', DeploymentProvider::leaseProviders())
             ->where('state', DeploymentState::Requested)
             ->whereNull('lease_id')
             ->where('created_at', '<=', $now->subMinutes($this->resumeAfterMinutes()))

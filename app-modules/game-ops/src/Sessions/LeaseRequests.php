@@ -9,6 +9,7 @@ use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\LeaseKeys;
 use Konventix\GameOps\Servers\LeaseRequest;
+use Konventix\GameOps\Servers\ProviderMisconfigured;
 
 /**
  * The lease request for one deployment (spec §6.2, D-GOP-17): key
@@ -22,6 +23,13 @@ final class LeaseRequests
     {
         /** @var GameMode $mode */
         $mode = GameMode::withoutBrandScope()->findOrFail($session->game_mode_id);
+
+        // Only a `spawnpoint` mode has them. A mode switched to another
+        // provisioning between the start and this job fails the allocation
+        // (not retryable), like a connection that is not there.
+        if ($mode->spawnpoint_template === null || $mode->ttl_seconds === null) {
+            throw new ProviderMisconfigured('This mode no longer names a Spawnpoint template.');
+        }
 
         return new LeaseRequest(
             idempotencyKey: LeaseKeys::idempotencyKey($session, $deployment->attempt),

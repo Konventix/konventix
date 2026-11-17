@@ -91,9 +91,10 @@ declare namespace Konventix {
                 readonly key: string;
                 readonly name: string;
                 readonly teamSize: number;
-                readonly spawnpointTemplate: string;
-                readonly ttlSeconds: number;
-                readonly leadMinutes: number;
+                readonly provisioning: Konventix.GameOps.Enums.Provisioning | null;
+                readonly spawnpointTemplate: string | null;
+                readonly ttlSeconds: number | null;
+                readonly leadMinutes: number | null;
                 readonly id: string | null;
             };
             export type GameOptionData = {
@@ -133,6 +134,10 @@ declare namespace Konventix {
                 readonly join: Konventix.GameOps.Data.ServerJoinData;
                 readonly status: Konventix.GameOps.Data.ServerStatusData | null;
                 readonly clientVersion: string | null;
+            };
+            export type ProvisioningOptionData = {
+                readonly value: Konventix.GameOps.Enums.Provisioning;
+                readonly label: string;
             };
             export type ServerChatLineData = {
                 readonly id: string;
@@ -331,7 +336,8 @@ declare namespace Konventix {
         namespace Enums {
             export type ClientVersionMode = 'game' | 'latest' | 'specific';
             export type ConnectionKind = 'spawnpoint' | 'tmt2';
-            export type DeploymentProvider = 'spawnpoint' | 'manual';
+            export type DeploymentProvider =
+                'spawnpoint' | 'manual' | 'catalogue';
             export type DeploymentState =
                 | 'requested'
                 | 'allocating'
@@ -364,6 +370,7 @@ declare namespace Konventix {
                 | 'game-ops.manage-servers'
                 | 'game-ops.view-sessions'
                 | 'game-ops.operate-sessions';
+            export type Provisioning = 'none' | 'spawnpoint' | 'catalogue';
             export type ServerKind = 'cs2' | 'minecraft_java';
         }
     }

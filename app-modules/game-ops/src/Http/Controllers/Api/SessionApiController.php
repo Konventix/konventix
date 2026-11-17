@@ -80,14 +80,14 @@ final class SessionApiController
         return $this->answer($this->session($request, $dispatcher, $session), $dispatcher, $limit);
     }
 
-    #[Endpoint(summary: 'Ask for a server for a waiting session', errors: ['http_409'])]
+    #[Endpoint(summary: 'Ask for a server for a waiting session, from its mode\'s provisioning: a Spawnpoint lease, or a free catalogue server (422 when none is free)', errors: ['validation_failed', 'http_409'])]
     #[Returns(data: SessionApiData::class)]
     public function start(Request $request, string $session, ActionDispatcher $dispatcher, ServerTimeLimit $limit): JsonResponse
     {
         return $this->command($request, $session, $dispatcher, $limit, 'start', AcquireServer::class, static fn (MatchSession $model): mixed => $dispatcher->dispatch(AcquireServer::class, $model));
     }
 
-    #[Endpoint(summary: 'Retry a failed session with a new server; whatever server it still holds goes back', errors: ['http_409'])]
+    #[Endpoint(summary: 'Retry a failed session: a lease it holds goes back and a new server is asked for; a catalogue or hand-run server it holds is kept and the match is set up on it again', errors: ['validation_failed', 'http_409'])]
     #[Returns(data: SessionApiData::class)]
     public function retry(Request $request, string $session, ActionDispatcher $dispatcher, ServerTimeLimit $limit): JsonResponse
     {

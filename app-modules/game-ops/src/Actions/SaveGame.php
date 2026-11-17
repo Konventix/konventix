@@ -13,6 +13,7 @@ use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameModeInput;
 use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\Permission;
+use Konventix\GameOps\Enums\Provisioning;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
@@ -217,18 +218,43 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
 
         foreach (array_values($modes) as $position => $input) {
             $mode = $input->id !== null ? $existing[$input->id] : new GameMode;
+            $provisioning = $input->effectiveProvisioning();
 
+            $this->guardProvisioning($mode, $provisioning, $position);
+
+            // Only a lease has a template and a TTL; a catalogue mode may name
+            // its own lead, a mode played by hand has nothing to lead (A5).
             $mode->forceFill([
                 'brand_id' => $game->brand_id,
                 'game_id' => $game->getKey(),
                 'key' => $mode->exists ? $mode->key : $input->key,
                 'name' => $input->name,
                 'team_size' => $input->teamSize,
-                'spawnpoint_template' => $input->spawnpointTemplate,
-                'ttl_seconds' => $input->ttlSeconds,
-                'lead_minutes' => $input->leadMinutes,
+                'provisioning' => $provisioning,
+                'spawnpoint_template' => $provisioning->needsLease() ? $input->spawnpointTemplate : null,
+                'ttl_seconds' => $provisioning->needsLease() ? $input->ttlSeconds : null,
+                'lead_minutes' => $provisioning->provisions() ? $input->leadMinutes : null,
                 'sort_order' => $position,
             ])->save();
+        }
+    }
+
+    /**
+     * A mode cannot be switched to `none` while an open session of it still
+     * waits for, holds or runs on a server: the session would be left with a
+     * server nobody provisions or watches the way the desk expects. The same
+     * rule as the engine's (C1): finish or abandon them first.
+     */
+    private function guardProvisioning(GameMode $mode, Provisioning $next, int $position): void
+    {
+        if (! $mode->exists || $next->provisions() || ! $mode->provisioning->provisions()) {
+            return;
+        }
+
+        if (MatchSession::withoutBrandScope()->where('game_mode_id', $mode->getKey())->open()->exists()) {
+            throw ValidationException::withMessages([
+                "modes.{$position}.provisioning" => __('This mode still has open match sessions. Finish or abandon them before switching it to no server.'),
+            ]);
         }
     }
 

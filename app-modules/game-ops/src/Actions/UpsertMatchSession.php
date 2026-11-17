@@ -80,9 +80,10 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
             return null;
         }
 
-        // A game without server control (D-GOP-28) gets no session at all: its
-        // matches are played by hand, the desk sees nothing to start or attach.
-        if (! $game->engine->controlsServers()) {
+        // A game without server control (D-GOP-28), or a mode without
+        // provisioning (A5, D-GOP-32), gets no session at all: its matches are
+        // played by hand, the desk sees nothing to start or attach.
+        if (! $game->engine->controlsServers() || ! $mode->provisioning->provisions()) {
             $this->retract($snapshot, RetractMatchSession::PLAYED_BY_HAND);
 
             return null;

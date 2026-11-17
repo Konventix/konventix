@@ -20,7 +20,7 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
-use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Modules\ModuleGate;
@@ -104,7 +104,7 @@ it('fails a session that somehow holds a manual game instead of configuring it',
     $session = MatchSession::factory()->create(['game_id' => $manual->id, 'state' => MatchSessionState::Configuring]);
     Deployment::factory()->create(['match_session_id' => $session->id, 'state' => 'ready']);
 
-    (new ConfigureMatch($session->id))->handle(app(ActionDispatcher::class), app(ServerProviderResolver::class), app(MatchHandlerResolver::class));
+    (new ConfigureMatch($session->id))->handle(app(ActionDispatcher::class), app(ServerProviders::class), app(MatchHandlerResolver::class));
 
     expect($session->fresh()->state)->toBe(MatchSessionState::Failed)
         ->and($session->fresh()->failure_detail)->toContain('no server control');

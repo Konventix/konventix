@@ -17,7 +17,7 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
-use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\GameOps\Sessions\SessionSnapshot;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
@@ -140,7 +140,7 @@ it('fails a configuring cs2 session on the engine rules without calling the hand
     ]);
     Deployment::factory()->ready()->create(['match_session_id' => $session->id]);
 
-    (new ConfigureMatch($session->id))->handle(app(ActionDispatcher::class), app(ServerProviderResolver::class), app(MatchHandlerResolver::class));
+    (new ConfigureMatch($session->id))->handle(app(ActionDispatcher::class), app(ServerProviders::class), app(MatchHandlerResolver::class));
 
     expect($session->fresh()->state)->toBe(MatchSessionState::Failed)
         ->and($session->fresh()->failure_detail)->toBe('The map pool has 1 maps, fewer than best of 3 needs.')

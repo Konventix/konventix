@@ -29,6 +29,7 @@ import ModeEditor from '../../../../components/admin/ModeEditor.vue';
 const props = defineProps<{
     game: Konventix.GameOps.Data.GameEditData;
     engines: Konventix.GameOps.Data.GameEngineOptionData[];
+    provisionings: Konventix.GameOps.Data.ProvisioningOptionData[];
     media: Konventix.Platform.Data.MediaItemData[];
     /** The brand's live Spawnpoint templates; `null` when Spawnpoint is not there. */
     templates?: Konventix.GameOps.Data.TemplateOptionData[] | null;
@@ -205,6 +206,7 @@ async function retire(): Promise<void> {
                 <CardContent>
                     <ModeEditor
                         v-model="form.modes"
+                        :provisionings="props.provisionings"
                         :templates="props.templates"
                         :errors="form.errors as Record<string, string>"
                     />

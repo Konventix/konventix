@@ -27,8 +27,11 @@ and it couples to the rest of the platform through nothing but events.
   a typed `engine` (`cs2`, or `manual` for a game without server control, D-GOP-28) that selects the match handler (D-GOP-06).
 - **GameMode** (`game_ops_game_modes`): a playable variant of a game. Its
   `key` is the `game_mode` string Competition stores on a discipline. Its
-  provisioning settings are the Spawnpoint template, the lease TTL and the
-  lead time (minutes before `scheduled_at` a server is leased; D-GOP-09).
+  `provisioning` says where its servers come from (`none`, `spawnpoint`,
+  `catalogue`; A5, D-GOP-29, D-GOP-32, D-GOP-37..39). A `spawnpoint` mode names
+  the Spawnpoint template, the lease TTL and the lead time (minutes before
+  `scheduled_at` a server is taken; D-GOP-09); a `catalogue` mode claims a free
+  catalogue server and may name a lead; a `none` mode gets no session.
   `team_size` is a suggestion Competition's form may prefill (ADR-0062).
 - **GameOpsConnection** (`game_ops_connections`, brand-owned, one per kind):
   the base URL and the encrypted secrets of the brand's Spawnpoint and TMT2

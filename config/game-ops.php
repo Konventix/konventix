@@ -52,6 +52,10 @@ return [
     // healthy server is live by the match time (the lead is ten minutes).
     'overdue_grace_minutes' => (int) env('GAME_OPS_OVERDUE_GRACE_MINUTES', 5),
     'renew_below_minutes' => (int) env('GAME_OPS_RENEW_BELOW_MINUTES', 30),
+    // The lead of a mode that names none (provisioning `none` or `catalogue`,
+    // A5 #783): minutes before the match its server is taken. A Spawnpoint
+    // mode always names its own.
+    'default_lead_minutes' => (int) env('GAME_OPS_DEFAULT_LEAD_MINUTES', 10),
     'acquire_retries' => (int) env('GAME_OPS_ACQUIRE_RETRIES', 2),
     'acquire_retry_delays' => [30, 120],
     'http_timeout' => (int) env('GAME_OPS_HTTP_TIMEOUT', 10),

@@ -15,8 +15,7 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerProviderResolver;
-use Konventix\GameOps\Sessions\BrandConnections;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Throwable;
@@ -53,7 +52,7 @@ final class ReleaseLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return [5, 20, 60];
     }
 
-    public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers): void
+    public function handle(ActionDispatcher $dispatcher, ServerProviders $providers): void
     {
         $deployment = Deployment::withoutBrandScope()->find($this->deploymentId);
 
@@ -61,16 +60,8 @@ final class ReleaseLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $connection = BrandConnections::spawnpoint($deployment->brand_id);
-
-        if ($connection === null) {
-            $this->warn($deployment, 'No Spawnpoint connection is configured for this brand.');
-
-            return;
-        }
-
         try {
-            $providers->for($connection)->release($connection, $deployment->lease_id);
+            $providers->forDeployment($deployment)->release($deployment);
         } catch (ProviderMisconfigured|ProviderRejected $exception) {
             $this->warn($deployment, $exception->getMessage());
 

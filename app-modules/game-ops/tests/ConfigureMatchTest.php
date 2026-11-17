@@ -31,7 +31,7 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\GameOps\Sessions\IllegalSessionTransition;
 use Konventix\GameOps\Sessions\SessionWebhookToken;
@@ -315,7 +315,7 @@ it('releases the job for the delay Spawnpoint named while it fetches the credent
     $queued->shouldReceive('release')->once()->with(7);
     $job->setJob($queued);
 
-    $job->handle(app(ActionDispatcher::class), app(ServerProviderResolver::class), app(MatchHandlerResolver::class));
+    $job->handle(app(ActionDispatcher::class), app(ServerProviders::class), app(MatchHandlerResolver::class));
 
     expect($this->session->refresh()->state)->toBe(MatchSessionState::Configuring)
         ->and($this->handler->configured)->toBe([]);

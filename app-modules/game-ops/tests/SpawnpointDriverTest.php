@@ -15,7 +15,7 @@ use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Spawnpoint\SpawnpointDriver;
 
 /*
- * `ServerProvider` + `RenewsLeases` over Spawnpoint (guide §4, §5, §7),
+ * `LeaseApi` + `RenewsLeases` over Spawnpoint (guide §4, §5, §7),
  * every exchange validated against the pinned contract.
  */
 

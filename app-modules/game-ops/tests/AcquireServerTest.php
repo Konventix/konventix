@@ -27,14 +27,15 @@ use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\Lease;
+use Konventix\GameOps\Servers\LeaseApi;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\ServerCredentials;
-use Konventix\GameOps\Servers\ServerProvider;
 use Konventix\GameOps\Servers\ServerProviderResolver;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
@@ -308,9 +309,9 @@ function gameOpsUnavailableAfter(int $seconds): ProviderUnavailable
  *
  * @param  list<int>  $levels
  */
-function gameOpsLevelSpy(FakeServerProvider $inner, array &$levels): ServerProvider
+function gameOpsLevelSpy(FakeServerProvider $inner, array &$levels): LeaseApi
 {
-    return new class($inner, $levels) implements ServerProvider
+    return new class($inner, $levels) implements LeaseApi
     {
         /** @param list<int> $levels */
         public function __construct(private readonly FakeServerProvider $inner, private array &$levels) {}
@@ -371,7 +372,7 @@ it('gives a retried request the same key and body, and the lease is requested on
     $this->session->forceFill(['state' => MatchSessionState::Provisioning])->save();
 
     $job = new RequestLease($deployment->id);
-    $arguments = [app(ActionDispatcher::class), app(ServerProviderResolver::class)];
+    $arguments = [app(ActionDispatcher::class), app(ServerProviders::class)];
 
     expect(fn () => $job->handle(...$arguments))->toThrow(ProviderUnavailable::class);
     $job->handle(...$arguments);
@@ -388,7 +389,7 @@ it('releases a job for the delay Spawnpoint asked for instead of its own backoff
     $releasing = Deployment::factory()->create(['match_session_id' => $this->session->id, 'state' => DeploymentState::Releasing]);
     $allocating = Deployment::factory()->create(['match_session_id' => $this->session->id]);
     $dispatcher = app(ActionDispatcher::class);
-    $resolver = app(ServerProviderResolver::class);
+    $providers = app(ServerProviders::class);
 
     foreach ([new RequestLease($requested->id), new ReleaseLease($releasing->id), new HandleLeaseChanged($allocating->id)] as $job) {
         $queued = Mockery::mock(QueueJob::class);
@@ -396,7 +397,7 @@ it('releases a job for the delay Spawnpoint asked for instead of its own backoff
         $job->setJob($queued);
         $this->provider->failNext(gameOpsUnavailableAfter(7));
 
-        $job->handle($dispatcher, $resolver);
+        $job->handle($dispatcher, $providers);
     }
 
     expect($requested->refresh()->state)->toBe(DeploymentState::Requested)
@@ -412,7 +413,7 @@ it('lets an unavailable provider without a delay fall back to the job backoff', 
     $queued->shouldNotReceive('release');
     $job->setJob($queued);
 
-    expect(fn () => $job->handle(app(ActionDispatcher::class), app(ServerProviderResolver::class)))->toThrow(ProviderUnavailable::class)
+    expect(fn () => $job->handle(app(ActionDispatcher::class), app(ServerProviders::class)))->toThrow(ProviderUnavailable::class)
         ->and($job->backoff())->toBe([5, 20, 60]);
 });
 

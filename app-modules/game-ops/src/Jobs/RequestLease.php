@@ -19,9 +19,7 @@ use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
-use Konventix\GameOps\Servers\ServerProviderResolver;
-use Konventix\GameOps\Sessions\BrandConnections;
-use Konventix\GameOps\Sessions\LeaseRequests;
+use Konventix\GameOps\Servers\ServerProviders;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Throwable;
@@ -62,7 +60,7 @@ final class RequestLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return [5, 20, 60];
     }
 
-    public function handle(ActionDispatcher $dispatcher, ServerProviderResolver $providers): void
+    public function handle(ActionDispatcher $dispatcher, ServerProviders $providers): void
     {
         $deployment = Deployment::withoutBrandScope()->find($this->deploymentId);
 
@@ -73,16 +71,9 @@ final class RequestLease implements ShouldBeUniqueUntilProcessing, ShouldQueue
         /** @var MatchSession $session */
         $session = MatchSession::withoutBrandScope()->findOrFail($deployment->match_session_id);
         $system = $dispatcher->as(Actor::system('game-ops:jobs'));
-        $connection = BrandConnections::spawnpoint($deployment->brand_id);
-
-        if ($connection === null) {
-            $system->dispatch(RecordAllocationFailed::class, $deployment, 'No Spawnpoint connection is configured for this brand.', false);
-
-            return;
-        }
 
         try {
-            $lease = $providers->for($connection)->acquire($connection, LeaseRequests::for($session, $deployment));
+            $lease = $providers->forDeployment($deployment)->acquire($session, $deployment);
         } catch (ProviderMisconfigured|ProviderRejected $exception) {
             $system->dispatch(RecordAllocationFailed::class, $deployment, $exception->getMessage(), false);
 
