@@ -38,6 +38,7 @@ final class PlanOccupancyPlaceData extends Data
         public readonly ?string $registrationId,
         public readonly ?string $bookingId,
         public readonly ?string $holderName = null,
+        public readonly ?string $holderUsername = null,
         public readonly ?string $registrationUrl = null,
         #[DataCollectionOf(SeatCompetitionEntryData::class)]
         public readonly array $competitionEntries = [],

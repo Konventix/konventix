@@ -16,6 +16,7 @@ import type {
     Paginated,
 } from '@/composables/useDataTable';
 import { seedSelectionFilter, useDataTable } from '@/composables/useDataTable';
+import { personLabel } from '@/lib/personLabel';
 import {
     edit as editEntry,
     index as contentIndex,
@@ -158,7 +159,8 @@ const columns: ColumnDef<EntryRow>[] = [
     col.text<EntryRow>('authorName', {
         label: trans('Author'),
         muted: true,
-        text: (entry) => entry.authorName ?? '—',
+        text: (entry) =>
+            personLabel(entry.authorName, entry.authorUsername) || '—',
     }),
     col.date<EntryRow>('publishedAt', {
         label: trans('Published'),

@@ -19,10 +19,11 @@ final class RoleMemberData extends Data
         public readonly string $id,
         public readonly ?string $name,
         public readonly ?string $email,
+        public readonly ?string $username = null,
     ) {}
 
     /**
-     * @param  array{name?: string, email?: string}|null  $entry  the directory's answer for the account
+     * @param  array{name?: string, email?: string, username?: string}|null  $entry  the directory's answer for the account
      */
     public static function ofDirectoryEntry(string $id, ?array $entry): self
     {
@@ -30,6 +31,7 @@ final class RoleMemberData extends Data
             $id,
             ($entry['name'] ?? '') !== '' ? $entry['name'] : null,
             $entry['email'] ?? null,
+            ($entry['username'] ?? '') !== '' ? $entry['username'] : null,
         );
     }
 }

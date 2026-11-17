@@ -73,6 +73,7 @@ function viewData(
                     registrationId: null,
                     bookingId: null,
                     holderName: null,
+                    holderUsername: null,
                     registrationUrl: null,
                     competitionEntries: [],
                     seatRow: null,
@@ -302,6 +303,7 @@ describe('the seat overlay (F3d, D-RES-05)', () => {
                     registrationId: 'r1',
                     bookingId: 'b1',
                     holderName: 'Anna',
+                    holderUsername: null,
                     registrationUrl: null,
                     competitionEntries: [
                         {

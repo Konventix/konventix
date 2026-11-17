@@ -46,6 +46,7 @@ final class PickupOrderData extends Data
         /** ISO-8601 instant. */
         public readonly ?string $paidAt,
         public readonly ?string $buyerName,
+        public readonly ?string $buyerUsername,
         public readonly ?bool $ticketCheckedIn,
         public readonly array $lines,
         public readonly bool $open,

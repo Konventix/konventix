@@ -30,6 +30,7 @@ final class UnplacedClaimRowData extends Data
         public readonly string $registrationId,
         public readonly ?string $registrationUrl,
         public readonly ?string $registrantName,
+        public readonly ?string $registrantUsername,
         public readonly int $quantity,
         #[LiteralTypeScriptType("'pick' | 'assign'")]
         public readonly string $seatingMode,
@@ -59,6 +60,7 @@ final class UnplacedClaimRowData extends Data
                 registrationId: $claimData->registrationId,
                 registrationUrl: $mayOpenRegistrations ? route('admin.registrations.show', $claim->registration_id) : null,
                 registrantName: $claimData->registrantName,
+                registrantUsername: $claimData->registrantUsername,
                 quantity: $claimData->quantity,
                 seatingMode: $claimData->seatingMode,
                 categoryNames: $claimData->categoryNames,

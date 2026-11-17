@@ -59,7 +59,7 @@ it('renders the account page with memberships and roles', function (): void {
     $operator = Operator::query()->where('admin_host', 'admin.useredit.test')->sole();
 
     $brand = Brand::factory()->for($operator)->create(['name' => 'SXLan', 'slug' => 'ue-sxlan']);
-    $user = User::factory()->create(['name' => 'Erika Muster']);
+    $user = User::factory()->create(['name' => 'Erika Muster', 'username' => 'erika-m']);
 
     (new BrandMembership([
         'user_id' => $user->getKey(),
@@ -72,6 +72,7 @@ it('renders the account page with memberships and roles', function (): void {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->component('admin/users/Edit')
             ->where('user.name', 'Erika Muster')
+            ->where('user.username', 'erika-m')
             ->where('user.state', 'active')
             ->where('memberships.0.brand', 'SXLan')
             ->has('roles'));

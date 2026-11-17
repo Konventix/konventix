@@ -86,6 +86,7 @@ function order(id: string, overrides: Partial<Order> = {}): Order {
         eventId: 'e1',
         paidAt: '2026-10-21T10:00:00+00:00',
         buyerName: `Buyer ${id}`,
+        buyerUsername: null,
         ticketCheckedIn: true,
         lines: [
             {

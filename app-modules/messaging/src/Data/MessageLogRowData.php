@@ -36,9 +36,12 @@ final class MessageLogRowData extends Data
         // refused (`suppressed`/`skipped`); null otherwise.
         public readonly ?string $correlationKey,
         public readonly ?string $statusReason,
+        // #788: the recipient's handle where the account resolves within the
+        // reader's reach; null for a bare address or an out-of-reach account.
+        public readonly ?string $recipientUsername = null,
     ) {}
 
-    public static function ofModel(MessageRecord $record, string $brandName): self
+    public static function ofModel(MessageRecord $record, string $brandName, ?string $recipientUsername = null): self
     {
         return new self(
             id: $record->getKey(),
@@ -57,6 +60,7 @@ final class MessageLogRowData extends Data
             resentFromId: $record->resent_from_id,
             correlationKey: $record->correlation_key,
             statusReason: $record->status_reason,
+            recipientUsername: $recipientUsername,
         );
     }
 }

@@ -48,6 +48,7 @@ final class AssigneeOptions
             $id,
             $names[$id]['name'] ?? null,
             $names[$id]['email'] ?? null,
+            $names[$id]['username'] ?? null,
         ), $ids);
 
         usort($options, fn (SupportAssigneeOptionData $a, SupportAssigneeOptionData $b): int => match (true) {

@@ -3,6 +3,7 @@ import { Link, useHttp } from '@inertiajs/vue3';
 import { Bookmark, BookmarkX } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { computed, ref } from 'vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import { reserve, unreserve } from '@/routes/admin/plans';
 
@@ -92,6 +93,11 @@ function releasePlace(): void {
             <span v-else class="font-mono text-xs">{{
                 entry?.holderName ?? entry?.registrationId
             }}</span>
+            <PersonName
+                v-if="entry?.holderUsername"
+                class="text-text-muted"
+                :username="entry.holderUsername"
+            />
             <span
                 v-if="entry?.holderName"
                 class="font-mono text-xs text-text-muted"

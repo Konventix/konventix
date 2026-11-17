@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -189,9 +190,13 @@ function confirm(): void {
                                 <TableCell class="font-mono">{{
                                     order.reference
                                 }}</TableCell>
-                                <TableCell>{{
-                                    order.payerName ?? '—'
-                                }}</TableCell>
+                                <TableCell>
+                                    <PersonName
+                                        :name="order.payerName"
+                                        :username="order.payerUsername"
+                                        fallback="—"
+                                    />
+                                </TableCell>
                                 <TableCell class="text-right">
                                     {{
                                         formatMoney(

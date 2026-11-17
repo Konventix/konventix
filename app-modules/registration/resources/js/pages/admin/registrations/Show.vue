@@ -2,6 +2,7 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { ArrowLeft } from '@lucide/vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import PersonName from '@/components/PersonName.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/datetime';
@@ -28,6 +29,7 @@ defineProps<{
         id: string;
         registrant: string;
         registrantEmail: string | null;
+        registrantUsername: string | null;
         organization: string | null;
         typeName: string;
         eventName: string;
@@ -86,6 +88,11 @@ defineProps<{
                     <CardTitle>{{ $t('The act') }}</CardTitle>
                 </CardHeader>
                 <CardContent class="flex flex-col gap-2 text-sm">
+                    <p v-if="registration.registrantUsername">
+                        <PersonName
+                            :username="registration.registrantUsername"
+                        />
+                    </p>
                     <p
                         v-if="registration.registrantEmail"
                         class="wrap-anywhere text-text-muted"

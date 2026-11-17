@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Seeding;
 
-use Konventix\Competition\Brackets\Formats\SwissGenerator;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -44,10 +43,7 @@ final class StageCompletion
         }
 
         if ($stage->format === StageFormat::Swiss->value) {
-            $total = (int) (($stage->settings ?? [])['total_rounds'] ?? 0)
-                ?: SwissGenerator::roundsFor(count($stage->drawn_entrant_ids ?? []));
-
-            if ((int) (clone $matches)->max('round') < $total) {
+            if ((int) (clone $matches)->max('round') < (new SwissRounds)->totalRounds($stage)) {
                 return false;
             }
         }

@@ -96,6 +96,7 @@ const bookedRows = computed<Record<string, RowState>>(() => {
             claimId: row.claimId,
             registrationId: null,
             holderName: null,
+            holderUsername: null,
             registrationUrl: null,
             groupName: row.groupName,
         };

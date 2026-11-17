@@ -3,6 +3,7 @@ import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { DataTable, col } from '@/components/admin/data-table';
 import { formatCalendarDate } from '@/lib/datetime';
+import { personLabel } from '@/lib/personLabel';
 
 /**
  * The organiser's list of open row tickets (#614, D-RES-10, R8): rows that are
@@ -54,7 +55,12 @@ const columns: ColumnDef<Pending>[] = [
     }),
     col.number<Pending>('seats', { label: trans('Seats') }),
     col.text<Pending>('groupName', { label: trans('Group'), muted: true }),
-    col.text<Pending>('buyerName', { label: trans('Buyer'), muted: true }),
+    col.text<Pending>('buyerName', {
+        label: trans('Buyer'),
+        muted: true,
+        text: (ticket) =>
+            personLabel(ticket.buyerName, ticket.buyerUsername) || '—',
+    }),
     col.badge<Pending>('awaiting', {
         label: trans('Waiting for'),
         variant: () => 'outline',

@@ -30,7 +30,7 @@ use Konventix\Platform\Authorization\Query;
  * `resolveFilters()` returned them, `[2]` / `[3]` the `from` / `to` instants
  * or null.
  *
- * @phpstan-type LogRow object{id: string, admission_id: ?string, scanned_at: string, direction: string, result: string, reason_code: ?string, entry_conditions: mixed, conditions_checked: mixed, operator_label: ?string, cancelled_at: ?string, cancelled_by_operator_label: ?string, checkpoint_name: ?string, checkpoint_kind: string, device_label: ?string, cancelled_device_label: ?string, holder_name: ?string, actor_name: ?string, tag_name: ?string, cancel_tag_name: ?string}
+ * @phpstan-type LogRow object{id: string, admission_id: ?string, scanned_at: string, direction: string, result: string, reason_code: ?string, entry_conditions: mixed, conditions_checked: mixed, operator_label: ?string, cancelled_at: ?string, cancelled_by_operator_label: ?string, checkpoint_name: ?string, checkpoint_kind: string, device_label: ?string, cancelled_device_label: ?string, holder_name: ?string, holder_username: ?string, actor_name: ?string, actor_username: ?string, tag_name: ?string, cancel_tag_name: ?string}
  *
  * @implements Query<CheckIn>
  */
@@ -74,7 +74,8 @@ final class CheckInLogQuery implements Query
                 'check_ins.cancelled_at', 'check_ins.cancelled_by_operator_label', 'adm.entry_conditions',
                 'cp.name as checkpoint_name', 'cp.kind as checkpoint_kind',
                 'dev.label as device_label', 'cancel_dev.label as cancelled_device_label',
-                'holder.display_name as holder_name', 'actor.display_name as actor_name',
+                'holder.display_name as holder_name', 'holder.username as holder_username',
+                'actor.display_name as actor_name', 'actor.username as actor_username',
                 'tag.display_name as tag_name', 'cancel_tag.display_name as cancel_tag_name',
             ])
             ->orderByDesc('check_ins.scanned_at')

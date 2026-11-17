@@ -4,10 +4,12 @@ import { AlertTriangle } from '@lucide/vue';
 import { trans } from 'laravel-vue-i18n';
 import { reactive } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import PersonName from '@/components/PersonName.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatEventDateTime, formatEventRange } from '@/lib/datetime';
+import { personLabel } from '@/lib/personLabel';
 import {
     index as chainsIndex,
     members as membersRoute,
@@ -42,6 +44,7 @@ for (const slot of props.slots) {
         info[member.id] = {
             name: member.name,
             email: member.email,
+            username: member.username,
             lacksAccess: [],
         };
     }
@@ -54,13 +57,17 @@ function remember(hit: {
     id: string;
     name: string;
     email: string;
+    username?: string;
     lacksAccess?: string[];
 }): void {
     Object.assign(info, rememberMember(info, hit));
 }
 
 function nameOf(userId: string): string {
-    return info[userId]?.name ?? trans('Deleted account');
+    return (
+        personLabel(info[userId]?.name, info[userId]?.username) ||
+        trans('Deleted account')
+    );
 }
 </script>
 
@@ -94,9 +101,13 @@ function nameOf(userId: string): string {
                         class="flex flex-col gap-1"
                     >
                         <li v-for="member in onCall.members" :key="member.id">
-                            <span class="font-medium">{{
-                                member.name ?? $t('Deleted account')
-                            }}</span>
+                            <span class="font-medium">
+                                <PersonName
+                                    :name="member.name"
+                                    :username="member.username"
+                                    :fallback="$t('Deleted account')"
+                                />
+                            </span>
                             <span
                                 v-if="member.email"
                                 class="ml-2 text-xs text-text-muted"

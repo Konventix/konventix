@@ -25,7 +25,7 @@ beforeEach(function (): void {
 function checkInLogFixture(Brand $brand): array
 {
     $event = attendeeFixture($brand);
-    $holder = ticketPerson(['display_name' => 'Erika Musterfrau']);
+    $holder = ticketPerson(['display_name' => 'Erika Musterfrau', 'username' => 'erika-m']);
     $admission = Admission::factory()->create(['event_id' => $event['eventId'], 'holder_user_id' => $holder->id]);
     $profile = EntranceEventProfile::withoutBrandScope()->where('event_id', $event['eventId'])->sole();
     $profile->door_checks = [['key' => 'wristband', 'label' => 'Wristband handed out', 'scope' => 'first_entry']];
@@ -67,6 +67,8 @@ it('lists every row of the event, newest first, with names, device, name tag, an
             ->where('rows.data.1.id', $f['rejected']->id)
             ->where('rows.data.2.id', $f['accepted']->id)
             ->where('rows.data.2.holderName', 'Erika Musterfrau')
+            // #788
+            ->where('rows.data.2.holderUsername', 'erika-m')
             ->where('rows.data.2.ticketReference', TicketReference::of($f['admission']->id))
             ->where('rows.data.2.deviceLabel', 'Gate A tablet')
             ->where('rows.data.2.nameTag', 'Kim')

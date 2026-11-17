@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import GrandPrixSettingsFields from './GrandPrixSettingsFields.vue';
 
 /**
@@ -14,6 +15,10 @@ import GrandPrixSettingsFields from './GrandPrixSettingsFields.vue';
  * `modelValue` is the stage's raw `settings` JSON (or null); this only ever
  * touches the keys it renders and leaves everything else — including a
  * format's other settings, such as leaderboard's — untouched.
+ *
+ * A Swiss stage also takes its late-entry rules and whether a game may end
+ * level (#793, D-CMP-64): these stay editable once the stage is drawn, the
+ * organizer decides them while the event runs.
  */
 const props = defineProps<{
     format: string;
@@ -33,7 +38,7 @@ const emit = defineEmits<{
     'update:modelValue': [value: Record<string, any> | null];
 }>();
 
-function set(key: string, value: number | null): void {
+function set(key: string, value: number | boolean | null): void {
     const next: Record<string, any> = { ...(props.modelValue ?? {}) };
 
     if (value === null) {
@@ -67,6 +72,16 @@ const groupSize = computed(
 const groupCount = computed(
     () => (props.modelValue?.group_count as number | undefined) ?? null,
 );
+
+const lateEntryUntil = computed(
+    () =>
+        (props.modelValue?.late_entry_until_round as number | undefined) ??
+        null,
+);
+const missedRoundPoints = computed(() =>
+    String((props.modelValue?.missed_round_points as number | undefined) ?? 0),
+);
+const allowsDraws = computed(() => props.modelValue?.allow_draws === true);
 
 const showsBestOf = computed(() => props.format !== 'leaderboard');
 const showsSwissRounds = computed(() => props.format === 'swiss');
@@ -112,6 +127,86 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
             />
             <InputError :message="error('total_rounds')" />
         </div>
+        <template v-if="showsSwissRounds">
+            <div class="grid gap-1">
+                <Label :for="`${format}-late-entry`">{{
+                    $t('Late entry until round')
+                }}</Label>
+                <Input
+                    :id="`${format}-late-entry`"
+                    type="number"
+                    min="2"
+                    :placeholder="$t('Off')"
+                    :model-value="lateEntryUntil"
+                    @update:model-value="
+                        (value) =>
+                            set('late_entry_until_round', asNumber(value))
+                    "
+                />
+                <p class="text-sm text-text-muted">
+                    {{
+                        $t(
+                            'Somebody added at the desk after the draw joins from the next round that is not paired yet, up to this round. Empty means nobody joins late.',
+                        )
+                    }}
+                </p>
+                <InputError :message="error('late_entry_until_round')" />
+            </div>
+            <div class="grid gap-1">
+                <Label :for="`${format}-missed-points`">{{
+                    $t('Points for a missed round')
+                }}</Label>
+                <NativeSelect
+                    :id="`${format}-missed-points`"
+                    class="h-8 px-2"
+                    :model-value="missedRoundPoints"
+                    @update:model-value="
+                        (value) => set('missed_round_points', Number(value))
+                    "
+                >
+                    <option value="0">{{ $t('0 points') }}</option>
+                    <option value="0.5">{{ $t('Half a point') }}</option>
+                </NativeSelect>
+                <p class="text-sm text-text-muted">
+                    {{
+                        $t(
+                            'What a late entrant scores for each round they missed. For the tiebreak a missed round counts like an unplayed bye.',
+                        )
+                    }}
+                </p>
+                <InputError :message="error('missed_round_points')" />
+            </div>
+            <div class="grid gap-1 sm:col-span-2">
+                <label
+                    :for="`${format}-allow-draws`"
+                    class="flex items-center gap-2 text-sm"
+                >
+                    <input
+                        :id="`${format}-allow-draws`"
+                        type="checkbox"
+                        :checked="allowsDraws"
+                        @change="
+                            (event) =>
+                                set(
+                                    'allow_draws',
+                                    (event.target as HTMLInputElement).checked
+                                        ? true
+                                        : null,
+                                )
+                        "
+                    />
+                    {{ $t('A game may end in a draw') }}
+                </label>
+                <p class="text-sm text-text-muted">
+                    {{
+                        $t(
+                            'A draw is half a point. It also needs the discipline to allow draws.',
+                        )
+                    }}
+                </p>
+                <InputError :message="error('allow_draws')" />
+            </div>
+        </template>
         <div v-if="showsGroupShape" class="grid gap-1">
             <Label :for="`${format}-group-size`">{{ $t('Group size') }}</Label>
             <Input

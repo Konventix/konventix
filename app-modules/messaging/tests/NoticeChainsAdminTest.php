@@ -113,6 +113,7 @@ it('lists the stages with names, brand filter, on call and the per-brand access 
 
     $this->actingAs($this->manager)->get($this->url.'?type=messaging-test.incident')->assertInertia(fn (AssertableInertia $page) => $page
         ->where('stages.0.members.0.name', $this->a->name)
+        ->where('stages.0.members.0.username', $this->a->username)
         ->where('stages.0.members.0.lacksAccess', fn ($lacks): bool => ! in_array('Sxlan', collect($lacks)->all(), true))
         ->where('stages.0.brandIds', null)
         ->where('stages.1.delayMinutes', 30)

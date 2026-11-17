@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Konventix\Identity\Models\BrandMembership;
+use Konventix\Identity\Models\User;
 use Konventix\Messaging\Enums\MessageStatus;
 use Konventix\Messaging\Models\BrandMailSettings;
 use Konventix\Messaging\Models\MessageRecord;
@@ -72,9 +74,29 @@ it('lists the delivery log newest first as metadata, with the recipient as the c
 
     // The row is the console list's: exactly its keys, the error cut short.
     expect(array_keys($response->json('data.0')))->toBe([
-        'id', 'brandName', 'recipientEmail', 'recipientId', 'templateKey', 'channel', 'status', 'queuedAt', 'sentAt', 'failedAt', 'lastError', 'resentFromId', 'correlationKey', 'statusReason',
+        'id', 'brandName', 'recipientEmail', 'recipientId', 'templateKey', 'channel', 'status', 'queuedAt', 'sentAt', 'failedAt', 'lastError', 'resentFromId', 'correlationKey', 'statusReason', 'recipientUsername',
     ])->and(mb_strlen($response->json('data.0.lastError')))->toBe(120);
     messagingApiAssertNoSecrets($response->getContent());
+});
+
+it('gives the recipient\'s username for a person of the brand and none for a stranger (#788)', function (): void {
+    ['secret' => $secret, 'brand' => $brand, 'other' => $other] = messagingApiWorld();
+    $member = User::factory()->create(['username' => 'countess']);
+    BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $member->getKey()]);
+    $stranger = User::factory()->create(['username' => 'stranger']);
+    BrandMembership::factory()->create(['brand_id' => $other->getKey(), 'user_id' => $stranger->getKey()]);
+
+    $mine = messagingApiMessage($brand, ['recipient_id' => $member->getKey(), 'queued_at' => now()]);
+    messagingApiMessage($brand, ['recipient_id' => $stranger->getKey(), 'queued_at' => now()->subMinute()]);
+
+    $this->getJson(messagingApiPath('messages'), apiHeaders($secret))
+        ->assertOk()
+        ->assertJsonPath('data.0.recipientUsername', 'countess')
+        ->assertJsonPath('data.1.recipientUsername', null);
+
+    $this->getJson(messagingApiPath("messages/{$mine->getKey()}"), apiHeaders($secret))
+        ->assertOk()
+        ->assertJsonPath('data.recipientUsername', 'countess');
 });
 
 it('filters the log by status, channel and template, and refuses an unknown status', function (): void {
@@ -158,7 +180,7 @@ it('shows one delivery as metadata with its resends, never subject, text, payloa
         ->assertJsonPath('data.resends.0.id', $resend->getKey());
 
     expect(array_keys($response->json('data')))->toBe([
-        'id', 'brandName', 'recipientEmail', 'recipientId', 'templateKey', 'channel', 'status', 'queuedAt', 'sentAt', 'failedAt', 'lastError', 'resentFromId', 'correlationKey', 'statusReason', 'attempts', 'topicKey', 'urgent', 'resends',
+        'id', 'brandName', 'recipientEmail', 'recipientId', 'templateKey', 'channel', 'status', 'queuedAt', 'sentAt', 'failedAt', 'lastError', 'resentFromId', 'correlationKey', 'statusReason', 'attempts', 'topicKey', 'urgent', 'resends', 'recipientUsername',
     ]);
     messagingApiAssertNoSecrets($response->getContent());
 });

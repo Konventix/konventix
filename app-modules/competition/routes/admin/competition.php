@@ -171,6 +171,8 @@ Route::post('/competition-stages/{stage}/generate', [TournamentDeskController::c
     ->name('admin.competition-stages.generate');
 Route::post('/competition-stages/{stage}/regenerate', [TournamentDeskController::class, 'regenerate'])
     ->name('admin.competition-stages.regenerate');
+Route::post('/competition-stages/{stage}/pair-next-round', [TournamentDeskController::class, 'pairNextRound'])
+    ->name('admin.competition-stages.pair-next-round');
 Route::post('/competition-stages/{stage}/reset', [TournamentDeskController::class, 'reset'])
     ->name('admin.competition-stages.reset');
 Route::post('/competition-stages/{stage}/schedule-round', [TournamentDeskController::class, 'scheduleRound'])

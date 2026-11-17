@@ -32,6 +32,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property int $losses
  * @property int $draws
  * @property int $points
+ * @property float|null $score a Swiss table's exact score (half points); null on every other format
  * @property float|null $tiebreaker null on a leaderboard for an entrant with no verified entry
  * @property Carbon $computed_at
  * @property Carbon|null $created_at
@@ -46,7 +47,7 @@ class Standing extends Model
 
     protected $fillable = [
         'competition_id', 'stage_id', 'entrant_id', 'group', 'placement',
-        'wins', 'losses', 'draws', 'points', 'tiebreaker', 'computed_at',
+        'wins', 'losses', 'draws', 'points', 'score', 'tiebreaker', 'computed_at',
     ];
 
     /**
@@ -76,6 +77,7 @@ class Standing extends Model
             'losses' => 'integer',
             'draws' => 'integer',
             'points' => 'integer',
+            'score' => 'float',
             'tiebreaker' => 'float',
             'computed_at' => 'datetime',
         ];

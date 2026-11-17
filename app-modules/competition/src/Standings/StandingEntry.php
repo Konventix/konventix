@@ -34,6 +34,8 @@ final readonly class StandingEntry
          */
         public ?float $tiebreaker = 0.0,
         public ?string $group = null,
+        /** A Swiss table's exact score, half points included (#793); null on every other format. */
+        public ?float $score = null,
     ) {}
 
     public function played(): int

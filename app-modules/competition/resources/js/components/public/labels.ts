@@ -170,6 +170,17 @@ export function proofPolicyLabel(policy: string): string {
     return labels[policy] ?? policy;
 }
 
+/** A competition's rank on the tournament board (`CompetitionPriority`, #790). */
+export function priorityLabel(priority: string): string {
+    const labels: Record<string, string> = {
+        high: trans('High'),
+        normal: trans('Normal'),
+        low: trans('Low'),
+    };
+
+    return labels[priority] ?? priority;
+}
+
 export function formatLabel(format: string | null): string {
     return format === null ? '—' : (formats()[format] ?? format);
 }

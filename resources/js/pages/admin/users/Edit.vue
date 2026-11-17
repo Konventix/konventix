@@ -60,9 +60,14 @@ useUnsavedChanges(() => form.isDirty);
         <AdminPageHeader
             :title="user.name"
             :description="
-                $t('Account since :date', {
-                    date: user.createdAt ?? $t('unknown'),
-                })
+                [
+                    user.username ? `@${user.username}` : null,
+                    $t('Account since :date', {
+                        date: user.createdAt ?? $t('unknown'),
+                    }),
+                ]
+                    .filter(Boolean)
+                    .join(' · ')
             "
         >
             <Badge

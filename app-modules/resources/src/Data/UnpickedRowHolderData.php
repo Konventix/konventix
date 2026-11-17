@@ -27,7 +27,9 @@ final class UnpickedRowHolderData extends Data
         public readonly string $rowLabel,
         public readonly ?string $groupName,
         public readonly ?string $holderName,
+        public readonly ?string $holderUsername,
         public readonly ?string $buyerName,
+        public readonly ?string $buyerUsername,
         public readonly ?string $registrationUrl,
         public readonly ?string $lastReminderAt,
     ) {}

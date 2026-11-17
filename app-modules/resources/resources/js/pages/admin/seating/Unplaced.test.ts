@@ -64,6 +64,7 @@ const anna = {
     registrationId: 'r1',
     registrationUrl: null,
     registrantName: 'Anna Beispiel',
+    registrantUsername: null,
     quantity: 2,
     seatingMode: 'assign' as const,
     categoryNames: ['Standard'],
@@ -78,6 +79,7 @@ const clan = {
     id: 'c3',
     registrationId: 'r3',
     registrantName: 'Clan',
+    registrantUsername: null,
     seatingMode: 'pick' as const,
     isRowTicket: true,
 };

@@ -70,6 +70,8 @@ final class BoardProjection
             ->where('brand_id', $brandId)
             ->where('event_id', $eventId)
             ->where('status', '!=', CompetitionStatus::Cancelled->value)
+            // CompetitionPriority's order, high first (#790); an unknown value sorts as normal.
+            ->orderByRaw("CASE priority WHEN 'high' THEN 0 WHEN 'low' THEN 2 ELSE 1 END")
             ->orderByRaw('starts_at IS NULL')
             ->orderBy('starts_at')
             ->orderBy('name')
@@ -316,6 +318,8 @@ final class BoardProjection
             slug: $competition->slug,
             disciplineName: $disciplineName,
             status: $competition->status,
+            signupOpensAt: $competition->signup_opens_at?->toIso8601String(),
+            signupClosesAt: $competition->signup_closes_at?->toIso8601String(),
             startsAt: $competition->starts_at?->toIso8601String(),
             mustFinishBy: $competition->must_finish_by?->toIso8601String(),
             deadline: $deadline?->toIso8601String(),

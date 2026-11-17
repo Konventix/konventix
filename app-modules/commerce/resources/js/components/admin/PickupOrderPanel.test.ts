@@ -67,6 +67,7 @@ function order(overrides: Partial<Order> = {}): Order {
         eventId: 'e1',
         paidAt: '2026-10-21T10:00:00+00:00',
         buyerName: 'Erika Musterfrau',
+        buyerUsername: null,
         ticketCheckedIn: false,
         lines,
         open: lines.some((l) => l.leftQuantity > 0),

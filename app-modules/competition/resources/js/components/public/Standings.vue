@@ -63,7 +63,19 @@ const grouped = computed(() =>
             />
             <TableRow v-for="row in props.standings" :key="row.entrantId">
                 <TableCell><TableNumber :value="row.placement" /></TableCell>
-                <TableCell>{{ row.teamName }}</TableCell>
+                <TableCell>
+                    {{ row.teamName }}
+                    <span
+                        v-if="row.joinedRound !== null"
+                        class="ml-1 text-xs text-text-muted"
+                    >
+                        {{
+                            $t('Late entry, from round :round', {
+                                round: String(row.joinedRound),
+                            })
+                        }}
+                    </span>
+                </TableCell>
                 <TableCell v-if="props.unit !== null">
                     {{
                         formatScore(
@@ -80,7 +92,11 @@ const grouped = computed(() =>
                     <TableCell><TableNumber :value="row.wins" /></TableCell>
                     <TableCell><TableNumber :value="row.losses" /></TableCell>
                     <TableCell><TableNumber :value="row.draws" /></TableCell>
-                    <TableCell><TableNumber :value="row.points" /></TableCell>
+                    <TableCell
+                        ><TableNumber
+                            :value="row.score ?? row.points"
+                            format="decimal"
+                    /></TableCell>
                 </template>
             </TableRow>
         </TableBody>

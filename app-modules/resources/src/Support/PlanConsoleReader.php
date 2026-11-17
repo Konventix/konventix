@@ -229,6 +229,7 @@ final class PlanConsoleReader
                 registrationId: $booking?->registration_id,
                 bookingId: $booking === null ? null : (string) $booking->getKey(),
                 holderName: $occupantId === null ? null : ($names[$occupantId]['name'] ?? null),
+                holderUsername: $occupantId === null ? null : ($names[$occupantId]['username'] ?? null),
                 registrationUrl: $booking?->registration_id === null || ! $mayOpenRegistrations ? null : route('admin.registrations.show', $booking->registration_id),
                 competitionEntries: $occupantId === null ? [] : ($entries[$occupantId] ?? []),
                 seatRow: $seatRowId === null || $claim === null ? null : new PlanOccupancySeatRowData(
@@ -293,6 +294,7 @@ final class PlanConsoleReader
                 claimId: $claim->id,
                 registrationId: $claim->registration_id,
                 holderName: $claim->registrant_user_id === null ? null : ($names[$claim->registrant_user_id]['name'] ?? null),
+                holderUsername: $claim->registrant_user_id === null ? null : ($names[$claim->registrant_user_id]['username'] ?? null),
                 registrationUrl: $mayOpenRegistrations ? route('admin.registrations.show', $claim->registration_id) : null,
                 groupName: $claim->group_name,
             );

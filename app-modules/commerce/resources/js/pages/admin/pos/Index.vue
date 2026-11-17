@@ -8,6 +8,7 @@ import { formatMoney } from '@/lib/money';
 import { book, index as posIndex, status } from '@/routes/admin/events/pos';
 import CancelUncollectedDialog from '../../../components/admin/CancelUncollectedDialog.vue';
 import PosBookedRow from '../../../components/admin/PosBookedRow.vue';
+import PosOrderSummary from '../../../components/admin/PosOrderSummary.vue';
 
 /**
  * Kasse (#360, ADR-0018): the door cash desk. Every row is an order that
@@ -247,20 +248,7 @@ onBeforeUnmount(() => {
                 :data-test="`order-${order.id}`"
             >
                 <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div class="flex min-w-0 flex-col">
-                        <span class="font-medium break-words">{{
-                            order.buyerName ?? '—'
-                        }}</span>
-                        <span class="text-sm break-words text-text-muted">
-                            <span class="font-mono">{{ order.reference }}</span>
-                            <span v-if="order.email" class="break-all">
-                                · {{ order.email }}</span
-                            >
-                            <span v-if="order.reversed" class="text-warning">
-                                · {{ $t('Payment reversed') }}
-                            </span>
-                        </span>
-                    </div>
+                    <PosOrderSummary :order="order" />
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="font-semibold">{{
                             formatMoney(order.totalGross, order.currency)

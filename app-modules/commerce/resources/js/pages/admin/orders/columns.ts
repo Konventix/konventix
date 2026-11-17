@@ -3,6 +3,7 @@ import { trans } from 'laravel-vue-i18n';
 import type { VNode } from 'vue';
 import { h } from 'vue';
 import { col } from '@/components/admin/data-table';
+import PersonName from '@/components/PersonName.vue';
 import { Badge } from '@/components/ui/badge';
 import type { BadgeVariants } from '@/components/ui/badge';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
@@ -269,7 +270,12 @@ export function awaitingSettlementColumns(): ColumnDef<OrderListRow>[] {
         }),
         col.custom<OrderListRow>('payerName', {
             label: trans('Buyer'),
-            cell: (row) => h('span', {}, row.payerName ?? '—'),
+            cell: (row) =>
+                h(PersonName, {
+                    name: row.payerName,
+                    username: row.payerUsername,
+                    fallback: '—',
+                }),
         }),
         col.money<OrderListRow>('totalGross', {
             label: trans('Amount'),

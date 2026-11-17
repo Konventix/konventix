@@ -19,6 +19,7 @@ final class UserEditData extends Data
     public function __construct(
         public readonly string $id,
         public readonly string $name,
+        public readonly ?string $username,
         public readonly string $email,
         public readonly ?string $locale,
         public readonly ?string $timezone,
@@ -36,6 +37,7 @@ final class UserEditData extends Data
         return new self(
             (string) $account->getKey(),
             $account->name,
+            $account->username,
             $account->email,
             $account->locale,
             $account->timezone,

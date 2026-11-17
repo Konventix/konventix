@@ -5,7 +5,7 @@ import { activeLanguage } from "@/lib/renderContext"
 
 const props = withDefaults(defineProps<{
   value: number | null
-  format?: "int" | "money" | "percent"
+  format?: "int" | "decimal" | "money" | "percent"
   currency?: string
 }>(), { format: "int", currency: "EUR" })
 
@@ -14,6 +14,7 @@ const text = computed(() => {
   const options: Intl.NumberFormatOptions =
     props.format === "money" ? { style: "currency", currency: props.currency }
     : props.format === "percent" ? { style: "percent", maximumFractionDigits: 1 }
+    : props.format === "decimal" ? { maximumFractionDigits: 1 }
     : { maximumFractionDigits: 0 }
   const locale = numberLocale(activeLanguage())
   try {

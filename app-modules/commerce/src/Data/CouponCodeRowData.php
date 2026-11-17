@@ -16,6 +16,7 @@ final class CouponCodeRowData extends Data
         public readonly string $code,
         public readonly bool $personal,
         public readonly ?string $ownerName,
+        public readonly ?string $ownerUsername,
         public readonly ?string $ownerEmail,
         public readonly ?int $maxUses,
         public readonly int $uses,

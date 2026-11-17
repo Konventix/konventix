@@ -96,7 +96,8 @@ it('warns of no gap when the week is covered round the clock', function (): void
 
     $this->actingAs($this->manager)->get($this->url)->assertInertia(fn (AssertableInertia $page) => $page
         ->where('gaps', [])
-        ->where('onCall.members.0.id', $this->a->id));
+        ->where('onCall.members.0.id', $this->a->id)
+        ->where('onCall.members.0.username', $this->a->username));
 });
 
 it('shows an empty plan as a gap with nobody on call', function (): void {

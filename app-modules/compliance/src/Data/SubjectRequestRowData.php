@@ -23,6 +23,7 @@ final class SubjectRequestRowData extends Data
         public readonly ?string $subjectId,
         public readonly ?string $subjectName,
         public readonly ?string $subjectEmail,
+        public readonly ?string $subjectUsername,
         public readonly string $brandName,
         public readonly DataSubjectRequestType $type,
         public readonly DataSubjectRequestState $state,
@@ -32,7 +33,7 @@ final class SubjectRequestRowData extends Data
     ) {}
 
     /**
-     * @param  array<string, array{name?: string, email?: string}>  $people  the directory's answer by account id
+     * @param  array<string, array{name?: string, email?: string, username?: string}>  $people  the directory's answer by account id
      * @param  array<string, string>  $brandNames  brand names by id
      * @param  array<string, int|string>  $pending  open module responses per request id
      */
@@ -43,6 +44,7 @@ final class SubjectRequestRowData extends Data
             $request->subject_id ?? $request->subject_email,
             $people[$request->subject_id ?? '']['name'] ?? null,
             $request->subject_email ?? ($people[$request->subject_id ?? '']['email'] ?? null),
+            $people[$request->subject_id ?? '']['username'] ?? null,
             $brandNames[$request->filed_on_brand_id] ?? '—',
             $request->type,
             $request->state,

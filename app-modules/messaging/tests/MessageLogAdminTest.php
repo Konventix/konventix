@@ -170,6 +170,22 @@ it('searches the log by a recipient\'s name and username as well as the e-mail',
         ->and($emails('nobody-by-that-name'))->toBe([]);
 });
 
+it('shows the recipient\'s username on a row of the list (#788)', function (): void {
+    [$operator, $admin] = messageLogOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'ml-handle']);
+    $ada = messageLogAda($brand);
+
+    messageLogOf($brand, ['recipient_id' => $ada->getKey(), 'recipient_email' => 'ada@example.test']);
+    messageLogOf($brand, ['recipient_id' => null, 'recipient_email' => 'bare@example.test']);
+
+    $rows = collect($this->actingAs($admin)
+        ->get('http://admin.messages.test/admin/messages?brand='.$brand->getKey())
+        ->assertOk()
+        ->viewData('page')['props']['messages']['data'])->pluck('recipientUsername', 'recipientEmail')->all();
+
+    expect($rows)->toBe(['ada@example.test' => 'countess', 'bare@example.test' => null]);
+});
+
 it('does not resolve a person outside the viewer\'s brands when searching', function (): void {
     [$operator] = messageLogOperator();
     $mine = Brand::factory()->for($operator)->create(['slug' => 'ml-mine']);

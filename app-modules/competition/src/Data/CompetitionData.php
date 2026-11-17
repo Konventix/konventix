@@ -6,6 +6,7 @@ namespace Konventix\Competition\Data;
 
 use Carbon\CarbonImmutable;
 use Konventix\Competition\Enums\CheckInMode;
+use Konventix\Competition\Enums\CompetitionPriority;
 use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\ProofPolicy;
 use Konventix\Competition\Enums\ResultSubmissionMode;
@@ -115,6 +116,9 @@ final class CompetitionData extends Data
         #[Nullable, Date]
         public readonly ?string $mustFinishBy = null,
 
+        /** Cosmetic (#790, D-CMP-63): orders the rows on the tournament board and does nothing else. */
+        public readonly CompetitionPriority $priority = CompetitionPriority::Normal,
+
         /** Spec A8: null follows the discipline. */
         #[Nullable]
         public readonly ?GameServerResultMode $gameServerResults = null,
@@ -172,6 +176,7 @@ final class CompetitionData extends Data
             startsAt: $competition->starts_at?->toIso8601String(),
             stageSettings: $stage?->settings,
             mustFinishBy: $competition->must_finish_by?->toIso8601String(),
+            priority: $competition->priority,
             gameServerResults: $competition->game_server_results,
             gameServerConfirmMinutes: $competition->game_server_confirm_minutes,
         );

@@ -75,7 +75,7 @@ it('offers a tool for every planning endpoint but the entry for a person, and no
         ->map(fn ($route): string => (string) $route->getName())
         ->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.competition.'))
         ->sort()->values()->all())
-        ->and($tools)->toHaveCount(26)
+        ->and($tools)->toHaveCount(27)
         ->and($tools->pluck('name')->implode(','))->not->toMatch('/result|bracket|call_to_play|disqualify|withdraw/');
 });
 
@@ -83,7 +83,7 @@ it('marks every overwrite, removal and lifecycle move as destructive, and only t
     $specs = collect(app(McpToolRegistry::class)->all())->where('module', 'competition')->keyBy('name');
 
     expect($specs->filter->destructive->keys()->sort()->values()->all())->toBe([
-        'cancel_competition', 'close_competition_signup', 'delete_competition_pause', 'finish_competition', 'publish_competition', 'remove_competition_stage', 'reopen_competition_signup',
+        'cancel_competition', 'close_competition_signup', 'delete_competition_pause', 'finish_competition', 'pair_next_swiss_round', 'publish_competition', 'remove_competition_stage', 'reopen_competition_signup',
         'replace_competition_prizes', 'replace_competition_stage_plan', 'start_competition', 'unpublish_competition', 'update_competition', 'update_competition_discipline',
         'update_competition_pause', 'update_competition_stage',
     ])->and($specs->filter->personalData->keys()->all())->toBe(['list_competition_entrants'])

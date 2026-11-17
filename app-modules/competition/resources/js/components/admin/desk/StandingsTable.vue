@@ -62,7 +62,19 @@ const props = defineProps<{
                     <TableCell
                         ><TableNumber :value="row.placement"
                     /></TableCell>
-                    <TableCell>{{ row.teamName }}</TableCell>
+                    <TableCell>
+                        {{ row.teamName }}
+                        <span
+                            v-if="row.joinedRound !== null"
+                            class="ml-1 text-xs text-text-muted"
+                        >
+                            {{
+                                $t('Late entry, from round :round', {
+                                    round: String(row.joinedRound),
+                                })
+                            }}
+                        </span>
+                    </TableCell>
                     <template v-if="props.unit !== null">
                         <TableCell>
                             {{
@@ -82,7 +94,9 @@ const props = defineProps<{
                             ><TableNumber :value="row.draws"
                         /></TableCell>
                         <TableCell
-                            ><TableNumber :value="row.points"
+                            ><TableNumber
+                                :value="row.score ?? row.points"
+                                format="decimal"
                         /></TableCell>
                     </template>
                 </TableRow>

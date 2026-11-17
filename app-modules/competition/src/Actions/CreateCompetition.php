@@ -89,6 +89,7 @@ final class CreateCompetition implements AuthorizesRows, AuthorizingAction, DryR
                 'signup_closes_at' => $data->signupClosesAtInstant(),
                 'starts_at' => $data->startsAtInstant(),
                 'must_finish_by' => $data->mustFinishByInstant(),
+                'priority' => $data->priority,
                 'check_in_mode' => $data->checkInMode,
                 'check_in_opens_minutes_before' => $data->checkInOpensMinutesBefore,
                 'requires_event_check_in' => $data->requiresEventCheckIn,

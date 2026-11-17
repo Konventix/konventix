@@ -44,3 +44,31 @@ export function statusLabel(status: string): string {
 
     return labels[status] ?? status;
 }
+
+/**
+ * The signup window of one board row in a line (#789): both ends, one end
+ * ("from" / "until") or, with neither, that nobody set a bound. `format`
+ * renders an instant on the event's clock.
+ */
+export function signupWindowLabel(
+    opensAt: string | null,
+    closesAt: string | null,
+    format: (instant: string) => string,
+): string {
+    if (opensAt && closesAt) {
+        return trans('Signup :from – :to', {
+            from: format(opensAt),
+            to: format(closesAt),
+        });
+    }
+
+    if (opensAt) {
+        return trans('Signup from :from', { from: format(opensAt) });
+    }
+
+    if (closesAt) {
+        return trans('Signup until :to', { to: format(closesAt) });
+    }
+
+    return trans('Signup has no time window');
+}

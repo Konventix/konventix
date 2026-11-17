@@ -75,6 +75,7 @@ final class PickupOrderViews
                 eventId: $order->event_id,
                 paidAt: $order->paid_at?->toIso8601String(),
                 buyerName: $this->buyerName($order, $names),
+                buyerUsername: $order->payer_user_id === null ? null : ($names[$order->payer_user_id]['username'] ?? null),
                 ticketCheckedIn: $order->admission_id === null ? null : isset($checkedIn[$order->admission_id]),
                 lines: $orderLines,
                 open: $open,

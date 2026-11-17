@@ -1,5 +1,6 @@
 import { trans } from 'laravel-vue-i18n';
 import { col } from '@/components/admin/data-table';
+import { personLabel } from '@/lib/personLabel';
 import { edit as editUser } from '@/routes/admin/users';
 
 export type UserRow = Konventix.Identity.Data.UserRowData;
@@ -21,7 +22,7 @@ export function accountStateLabel(state: string): string {
 
 /**
  * Sort/search-eligible columns must stay in sync with the allowlist in
- * `UserAdminController::index()` (`name`, `email`).
+ * `UserAdminController::index()` (`name`, `username`, `email`).
  *
  * A function, not a constant: the headers are catalog lookups, and the
  * catalog is loaded after this module is imported (ADR-0068).
@@ -41,6 +42,12 @@ export function userColumns() {
                     ? row.email
                     : `${row.email} · ${trans('unverified')}`;
             },
+        }),
+        col.text<UserRow>('username', {
+            label: trans('Username'),
+            muted: true,
+            sortable: true,
+            text: (row) => personLabel(null, row.username) || '—',
         }),
         col.text<UserRow>('email', {
             label: trans('Email'),

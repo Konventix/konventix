@@ -156,6 +156,7 @@ declare namespace Konventix {
                 readonly subjectId: string | null;
                 readonly subjectName: string | null;
                 readonly subjectEmail: string | null;
+                readonly subjectUsername: string | null;
                 readonly brandName: string;
                 readonly type: Konventix.Compliance.Enums.DataSubjectRequestType;
                 readonly state: Konventix.Compliance.Enums.DataSubjectRequestState;
@@ -177,6 +178,7 @@ declare namespace Konventix {
                 readonly subjectId: string | null;
                 readonly subjectName: string | null;
                 readonly subjectEmail: string | null;
+                readonly subjectUsername: string | null;
                 readonly brandName: string;
                 readonly type: Konventix.Compliance.Enums.DataSubjectRequestType;
                 readonly state: Konventix.Compliance.Enums.DataSubjectRequestState;

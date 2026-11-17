@@ -29,6 +29,7 @@ const transfer: Pending = {
     seats: 8,
     groupName: 'Die Kellerkinder',
     buyerName: 'Käthe Käuferin',
+    buyerUsername: null,
     awaiting: 'bank_transfer',
     dueOn: '2027-05-09',
     overdue: true,

@@ -57,6 +57,11 @@ final class ConsoleScope
     /** Resolved without a user (the login page on the admin host). */
     private bool $guest = false;
 
+    private ?Authenticatable $user = null;
+
+    /** Memo of {@see operatorMayEnter()}; null until asked. */
+    private ?bool $operatorMayEnter = null;
+
     /** @var Collection<int, Brand>|null */
     private ?Collection $brands = null;
 
@@ -69,6 +74,8 @@ final class ConsoleScope
         $this->enterableBrandIds = [];
         $this->activeBrandId = null;
         $this->guest = $user === null;
+        $this->user = $user;
+        $this->operatorMayEnter = null;
 
         // One read of id and name: the picker, the name map and the options
         // all derive from it.
@@ -112,25 +119,56 @@ final class ConsoleScope
         $this->kind = self::KIND_BRAND;
         $this->heldBrandIds = $held;
 
+        $this->enterableBrandIds = array_values(array_intersect($held, $this->scopesGrantingEntry($user, $held)));
+    }
+
+    /**
+     * Which of `$scopeIds` hold a role of `$user` that grants console entry:
+     * one query over model_has_roles → role_has_permissions → permissions
+     * (#163, I3).
+     *
+     * @param  list<string>  $scopeIds
+     * @return list<string>
+     */
+    private function scopesGrantingEntry(Authenticatable $user, array $scopeIds): array
+    {
+        $teamKey = (string) config('permission.column_names.team_foreign_key');
         $tables = config('permission.table_names');
         $roleKey = (string) (config('permission.column_names.role_pivot_key') ?? 'role_id');
         $permissionKey = (string) (config('permission.column_names.permission_pivot_key') ?? 'permission_id');
 
-        // Where the user's own roles grant console entry: one query over
-        // model_has_roles → role_has_permissions → permissions (#163, I3).
-        $enterable = DB::table((string) $tables['model_has_roles'].' as mhr')
+        return array_values(DB::table((string) $tables['model_has_roles'].' as mhr')
             ->join((string) $tables['role_has_permissions'].' as rhp', "rhp.{$roleKey}", '=', "mhr.{$roleKey}")
             ->join((string) $tables['permissions'].' as p', 'p.id', '=', "rhp.{$permissionKey}")
             ->where('mhr.model_type', $user->getMorphClass())
             ->where('mhr.model_id', $user->getAuthIdentifier())
             ->where('p.name', 'platform.access-admin')
-            ->whereIn("mhr.{$teamKey}", $held)
+            ->whereIn("mhr.{$teamKey}", $scopeIds)
             ->distinct()
             ->pluck("mhr.{$teamKey}")
             ->map(strval(...))
-            ->all();
+            ->all());
+    }
 
-        $this->enterableBrandIds = array_values(array_intersect($held, $enterable));
+    /**
+     * Whether the resolved user may open the console for `$brandId` — the
+     * answer the console's own gate would give, asked from outside it (the
+     * brand site's profile menu, #791). An operator user needs the
+     * capability on an operator-scope role; a brand user needs it on a role
+     * in that very brand. Resolves no team id and changes nothing: it is
+     * meant for a scope instance that is not the request's console scope.
+     */
+    public function mayEnter(string $brandId): bool
+    {
+        if ($this->user === null || $this->operatorId === null) {
+            return false;
+        }
+
+        if ($this->kind === self::KIND_OPERATOR) {
+            return $this->operatorMayEnter ??= $this->scopesGrantingEntry($this->user, [$this->operatorId]) !== [];
+        }
+
+        return $this->kind === self::KIND_BRAND && in_array($brandId, $this->enterableBrandIds, true);
     }
 
     /**

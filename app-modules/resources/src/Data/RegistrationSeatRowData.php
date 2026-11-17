@@ -21,5 +21,6 @@ final class RegistrationSeatRowData extends Data
         public readonly ?string $zone,
         public readonly ?string $admissionId,
         public readonly ?string $holderName,
+        public readonly ?string $holderUsername,
     ) {}
 }

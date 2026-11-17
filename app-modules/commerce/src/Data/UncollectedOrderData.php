@@ -18,6 +18,7 @@ final class UncollectedOrderData extends Data
         public readonly string $id,
         public readonly string $reference,
         public readonly ?string $payerName,
+        public readonly ?string $payerUsername,
         public readonly string $currency,
         public readonly string $totalGross,
     ) {}
@@ -33,6 +34,7 @@ final class UncollectedOrderData extends Data
             id: (string) $order->getKey(),
             reference: SettlementInstructions::orderReference($order),
             payerName: $accounts[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+            payerUsername: $accounts[$order->payer_user_id]['username'] ?? null,
             currency: $order->currency,
             totalGross: $order->total_gross,
         ))->all());

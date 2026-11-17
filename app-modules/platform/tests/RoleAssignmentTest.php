@@ -353,7 +353,7 @@ it('shows role members by name and email, and falls back to the ULID for a delet
     [$operator, $admin] = rolesOperator();
     $brand = $this->withBrand(Brand::factory()->for($operator)->create());
     $role = brandRole($brand->id);
-    $member = User::factory()->create(['name' => 'Mona Member', 'email' => 'mona@example.test']);
+    $member = User::factory()->create(['name' => 'Mona Member', 'email' => 'mona@example.test', 'username' => 'mona-m']);
     $ghost = (string) Str::ulid();
 
     foreach ([$member->id, $ghost] as $id) {
@@ -369,8 +369,8 @@ it('shows role members by name and email, and falls back to the ULID for a delet
         ->get("http://admin.roles.test/admin/roles?brand={$brand->id}")
         ->assertInertia(function (AssertableInertia $page) use ($member, $ghost): void {
             $members = collect($page->toArray()['props']['roles'][0]['members'])->keyBy('id');
-            expect($members[$member->id])->toMatchArray(['name' => 'Mona Member', 'email' => 'mona@example.test'])
-                ->and($members[$ghost])->toMatchArray(['name' => null, 'email' => null]);
+            expect($members[$member->id])->toMatchArray(['name' => 'Mona Member', 'email' => 'mona@example.test', 'username' => 'mona-m'])
+                ->and($members[$ghost])->toMatchArray(['name' => null, 'email' => null, 'username' => null]);
         });
 });
 

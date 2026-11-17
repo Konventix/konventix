@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
+import PersonName from '@/components/PersonName.vue';
 import { formatMoney } from '@/lib/money';
 import { index as attendeesIndex } from '@/routes/admin/events/attendees';
 import { checkIn as scannerIndex } from '@/routes/admin/events/entrance';
@@ -22,9 +23,13 @@ defineProps<{
         :data-test="`booked-${order.id}`"
     >
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="min-w-0 font-medium break-words">{{
-                order.buyerName ?? order.reference
-            }}</span>
+            <span class="min-w-0 font-medium break-words">
+                <PersonName
+                    :name="order.buyerName"
+                    :username="order.buyerUsername"
+                    :fallback="order.reference"
+                />
+            </span>
             <span>{{ formatMoney(order.totalGross, order.currency) }}</span>
         </div>
         <p v-if="state === 'confirming'" class="mt-2 text-sm text-text-muted">

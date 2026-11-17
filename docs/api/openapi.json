@@ -2545,6 +2545,128 @@
                 }
             }
         },
+        "/brands/{brand}/competition-stages/{stage}:pair-next-round": {
+            "post": {
+                "operationId": "competition.stages.pair-next-round",
+                "summary": "Pair the next round of a Swiss stage from its standings; refused while the round is still being played, after the last round, and on any other format",
+                "tags": [
+                    "Competition"
+                ],
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "brand",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The brand slug."
+                    },
+                    {
+                        "name": "stage",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "dryRun",
+                        "in": "query",
+                        "required": false,
+                        "description": "Run the request in a transaction that is rolled back; the answer carries `Konventix-Dry-Run: true`. May also be sent as `dryRun` in the JSON body.",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "description": "Replays the stored answer for the same key and body within 24 hours.",
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Success.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/StageApiData"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Problem: `invalid_token`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Problem: `api_disabled`, `forbidden`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Problem: `not_found`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Problem: `http_409`, `idempotency_key_in_flight`, `idempotency_key_reused`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Problem: `rate_limited`.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/brands/{brand}/competitions": {
             "get": {
                 "operationId": "competition.competitions.index",
@@ -2705,7 +2827,7 @@
             },
             "post": {
                 "operationId": "competition.competitions.store",
-                "summary": "Create a draft competition with its first stage; stageSettings.best_of (1 to 99) sets the first stage's best-of, and total_rounds, group_size and group_count its Swiss and group shape",
+                "summary": "Create a draft competition with its first stage; stageSettings.best_of (1 to 99) sets the first stage's best-of, and total_rounds, group_size and group_count its Swiss and group shape; a Swiss stage also takes late_entry_until_round (2 or more, null for off), missed_round_points (0 or 0.5) and allow_draws",
                 "tags": [
                     "Competition"
                 ],
@@ -2930,7 +3052,7 @@
             },
             "put": {
                 "operationId": "competition.competitions.update",
-                "summary": "Replace a competition's settings and first stage (stageSettings.best_of as on create; frozen once the bracket is drawn)",
+                "summary": "Replace a competition's settings and first stage (stageSettings as on create; best_of, total_rounds and the group shape are frozen once the bracket is drawn, the Swiss late-entry settings and allow_draws are not)",
                 "tags": [
                     "Competition"
                 ],
@@ -3143,7 +3265,7 @@
             },
             "post": {
                 "operationId": "competition.entrants.store",
-                "summary": "Enter a person who holds a ticket in their own name, solo or as captain of a new team; the person is told",
+                "summary": "Enter a person who holds a ticket in their own name, solo or as captain of a new team; the person is told. Also on a running Swiss stage, as a single player, while its late_entry_until_round allows it (they play from the next unpaired round)",
                 "tags": [
                     "Competition"
                 ],
@@ -46404,6 +46526,12 @@
                             "null"
                         ]
                     },
+                    "actorUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "cancelledAt": {
                         "type": [
                             "string",
@@ -46492,6 +46620,12 @@
                             "null"
                         ]
                     },
+                    "consoleUserUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "nameTag": {
                         "type": [
                             "string",
@@ -46499,6 +46633,12 @@
                         ]
                     },
                     "holderName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "holderUsername": {
                         "type": [
                             "string",
                             "null"
@@ -47871,6 +48011,14 @@
                             "null"
                         ]
                     },
+                    "priority": {
+                        "type": "string",
+                        "enum": [
+                            "high",
+                            "normal",
+                            "low"
+                        ]
+                    },
                     "gameServerResults": {
                         "type": [
                             "string",
@@ -47904,6 +48052,7 @@
                     "requiresEventCheckIn",
                     "resultSubmissionMode",
                     "proofPolicy",
+                    "priority",
                     "gameServerConfirmMinutes"
                 ]
             },
@@ -48004,6 +48153,14 @@
                         "type": [
                             "string",
                             "null"
+                        ]
+                    },
+                    "priority": {
+                        "type": "string",
+                        "enum": [
+                            "high",
+                            "normal",
+                            "low"
                         ]
                     },
                     "gameServerResults": {
@@ -51275,6 +51432,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "recipientUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -51385,6 +51548,12 @@
                         "items": {
                             "$ref": "#/components/schemas/MessageResendRowData"
                         }
+                    },
+                    "recipientUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -51963,6 +52132,12 @@
                         ]
                     },
                     "holderName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "holderUsername": {
                         "type": [
                             "string",
                             "null"
@@ -53528,6 +53703,12 @@
                             "null"
                         ]
                     },
+                    "registrantUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
                     "organizationName": {
                         "type": [
                             "string",
@@ -53625,6 +53806,12 @@
                         ]
                     },
                     "registrantEmail": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "registrantUsername": {
                         "type": [
                             "string",
                             "null"
@@ -56224,6 +56411,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "username": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -56841,6 +57034,12 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "holderUsername": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -56857,6 +57056,12 @@
                         "type": "string"
                     },
                     "registrantName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "registrantUsername": {
                         "type": [
                             "string",
                             "null"

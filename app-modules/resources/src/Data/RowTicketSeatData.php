@@ -20,6 +20,7 @@ final class RowTicketSeatData extends Data
         public readonly string $admissionId,
         public readonly int $number,
         public readonly ?string $holderName,
+        public readonly ?string $holderUsername,
         public readonly ?string $placeId,
         public readonly ?string $placeRef,
         public readonly ?string $bookingId,

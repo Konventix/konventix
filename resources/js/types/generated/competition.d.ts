@@ -153,6 +153,8 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly disciplineName: string;
                 readonly status: Konventix.Competition.Enums.CompetitionStatus;
+                readonly signupOpensAt: string | null;
+                readonly signupClosesAt: string | null;
                 readonly startsAt: string | null;
                 readonly mustFinishBy: string | null;
                 readonly deadline: string | null;
@@ -247,6 +249,7 @@ declare namespace Konventix {
                 readonly startsAt: string | null;
                 readonly stageSettings: Record<string, any> | null;
                 readonly mustFinishBy: string | null;
+                readonly priority: Konventix.Competition.Enums.CompetitionPriority;
                 readonly gameServerResults: Konventix.Competition.Enums.GameServerResultMode | null;
                 readonly gameServerConfirmMinutes: number;
             };
@@ -461,6 +464,7 @@ declare namespace Konventix {
                 readonly closed: boolean;
                 readonly done: boolean;
                 readonly grandPrix: Konventix.Competition.Data.GrandPrixDetailData | null;
+                readonly swiss: Konventix.Competition.Data.DeskSwissData | null;
             };
             export type DeskStandingData = {
                 readonly entrantId: string;
@@ -473,6 +477,18 @@ declare namespace Konventix {
                 readonly points: number;
                 readonly tiebreaker: number | null;
                 readonly advance: string | null;
+                readonly score: number | null;
+                readonly joinedRound: number | null;
+            };
+            export type DeskSwissData = {
+                readonly round: number;
+                readonly totalRounds: number;
+                readonly canPair: boolean;
+                readonly reason: string | null;
+                readonly openMatches: number;
+                readonly lateEntryUntil: number | null;
+                readonly lateEntryOpen: boolean;
+                readonly lateEntryNextRound: number | null;
             };
             export type DisciplineData = {
                 readonly kind: Konventix.Competition.Enums.DisciplineKind;
@@ -940,6 +956,7 @@ declare namespace Konventix {
             export type BlockStatus =
                 'not_started' | 'running' | 'stalled' | 'done';
             export type CheckInMode = 'none' | 'self_service' | 'desk';
+            export type CompetitionPriority = 'high' | 'normal' | 'low';
             export type CompetitionStatus =
                 | 'draft'
                 | 'published'

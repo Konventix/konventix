@@ -22,6 +22,7 @@ function occupied(overrides: Partial<OccupancyPlace> = {}): OccupancyPlace {
         registrationId: 'r1',
         bookingId: 'b1',
         holderName: 'Berta Beispiel',
+        holderUsername: null,
         registrationUrl: null,
         seatRow: null,
         competitionEntries: [
@@ -40,6 +41,7 @@ const occupancy: Record<string, OccupancyPlace> = {
     a1: occupied(),
     a2: occupied({
         holderName: 'Carl Contoso',
+        holderUsername: null,
         competitionEntries: [],
     }),
 };

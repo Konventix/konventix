@@ -348,6 +348,19 @@ final class CompetitionEntryException extends RuntimeException
         return $exception;
     }
 
+    /**
+     * #793, D-CMP-64: the desk adds an entry to a running Swiss stage only
+     * while its "late entry until round N" allows it; `$reason` is the
+     * sentence saying which rule stopped it (`SwissLateEntry::refusal()`).
+     */
+    public static function lateEntryRefused(string $competitionId, string $reason): self
+    {
+        $exception = new self(sprintf('Competition [%s] is running; a late entry is refused: %s', $competitionId, $reason));
+        $exception->deskMessage = $reason;
+
+        return $exception;
+    }
+
     /** #680: once any stage is drawn, the field is the bracket's; the desk resets the draw first. */
     public static function bracketAlreadyDrawn(string $competitionId): self
     {

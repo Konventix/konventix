@@ -24,6 +24,8 @@ final class BoardRowData extends Data
         public readonly string $slug,
         public readonly string $disciplineName,
         public readonly CompetitionStatus $status,
+        public readonly ?string $signupOpensAt,
+        public readonly ?string $signupClosesAt,
         public readonly ?string $startsAt,
         public readonly ?string $mustFinishBy,
         public readonly ?string $deadline,

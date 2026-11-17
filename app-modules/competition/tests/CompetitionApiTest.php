@@ -158,6 +158,21 @@ it('creates a draft competition with its first stage and reads back what an upda
         ->and(competitionApiAudited())->toBe(['competition.created', 'competition.updated']);
 });
 
+it('reads and writes a competition\'s board priority through the API (#790)', function (): void {
+    ['secret' => $secret, 'eventId' => $eventId, 'discipline' => $discipline] = competitionApiWorld();
+    $headers = apiHeaders($secret);
+
+    $created = $this->postJson(competitionApiPath('competitions'), competitionApiBody($eventId, $discipline->getKey(), ['priority' => 'high']), $headers)
+        ->assertCreated()->assertJsonPath('data.priority', 'high')->json('data');
+
+    $this->putJson(competitionApiPath("competitions/{$created['id']}"), [...Arr::except($created, ['id', 'status', 'publishedAt', 'entrantCount', 'stageGenerated']), 'priority' => 'low'], $headers)
+        ->assertOk()->assertJsonPath('data.priority', 'low');
+    $this->getJson(competitionApiPath("competitions/{$created['id']}"), $headers)->assertOk()->assertJsonPath('data.priority', 'low');
+
+    $this->putJson(competitionApiPath("competitions/{$created['id']}"), [...Arr::except($created, ['id', 'status', 'publishedAt', 'entrantCount', 'stageGenerated']), 'priority' => 'urgent'], $headers)
+        ->assertUnprocessable();
+});
+
 it('refuses what the console refuses: cross-field stage rules, the deadline, the slug, a foreign discipline or event', function (): void {
     ['secret' => $secret, 'eventId' => $eventId, 'discipline' => $discipline, 'operator' => $operator] = competitionApiWorld();
     $other = competitionApiOtherBrand($operator);
@@ -486,7 +501,7 @@ it('leaves one audit entry for every write, naming the token and the subject, an
         ->and(json_decode((string) $entries->last()->context, true))->toMatchArray(['from' => 'published']);
 });
 
-it('opens no endpoint of the tournament desk or of the entrant desk beyond the list and the add (#687)', function (): void {
+it('opens no endpoint of the tournament desk or of the entrant desk beyond the list, the add and the Swiss round pairing (#687, #792)', function (): void {
     $names = collect(Route::getRoutes()->getRoutes())->map(fn ($route): string => (string) $route->getName())->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.competition.'))->sort()->values()->all();
 
     expect($names)->toBe([
@@ -497,7 +512,7 @@ it('opens no endpoint of the tournament desk or of the entrant desk beyond the l
         'api.v1.competition.disciplines.update', 'api.v1.competition.entrants.index', 'api.v1.competition.entrants.store', 'api.v1.competition.pauses.destroy', 'api.v1.competition.pauses.index',
         'api.v1.competition.pauses.store', 'api.v1.competition.pauses.update', 'api.v1.competition.prizes.show',
         'api.v1.competition.prizes.update', 'api.v1.competition.stages.destroy', 'api.v1.competition.stages.index',
-        'api.v1.competition.stages.plan', 'api.v1.competition.stages.store', 'api.v1.competition.stages.update',
+        'api.v1.competition.stages.pair-next-round', 'api.v1.competition.stages.plan', 'api.v1.competition.stages.store', 'api.v1.competition.stages.update',
     ]);
 });
 

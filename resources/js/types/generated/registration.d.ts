@@ -202,6 +202,7 @@ declare namespace Konventix {
                 readonly eventId: string;
                 readonly registrant: string;
                 readonly registrantEmail: string | null;
+                readonly registrantUsername: string | null;
                 readonly organization: string | null;
                 readonly status: string;
                 readonly paymentStatus: string;

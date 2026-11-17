@@ -6,7 +6,7 @@ import { consoleStatusLabel } from '../../public/labels';
 import type { AxisRange } from './boardAxis';
 import { bandGeometry } from './boardAxis';
 import BoardBlock from './BoardBlock.vue';
-import { slackChip, slackClass } from './boardLabels';
+import { signupWindowLabel, slackChip, slackClass } from './boardLabels';
 
 type Block = Konventix.Competition.Data.BoardBlockData;
 type Row = Konventix.Competition.Data.BoardRowData;
@@ -49,14 +49,48 @@ const emit = defineEmits<{
                 >
                     {{ slackChip(props.row.slackMinutes) }}
                 </span>
-                <span v-if="props.row.deadline" class="text-text-muted">
-                    {{ $t('Must finish by') }}
-                    {{ formatEventDateTime(props.row.deadline, props.zone) }}
-                </span>
             </span>
+            <dl
+                class="grid grid-cols-[auto_1fr] gap-x-2 text-xs text-text-muted"
+                data-testid="board-row-times"
+            >
+                <dt>{{ $t('Signup') }}</dt>
+                <dd data-testid="board-row-signup">
+                    {{
+                        signupWindowLabel(
+                            props.row.signupOpensAt,
+                            props.row.signupClosesAt,
+                            (instant) =>
+                                formatEventDateTime(instant, props.zone),
+                        )
+                    }}
+                </dd>
+                <dt>{{ $t('Starts') }}</dt>
+                <dd data-testid="board-row-start">
+                    {{
+                        props.row.startsAt
+                            ? formatEventDateTime(
+                                  props.row.startsAt,
+                                  props.zone,
+                              )
+                            : '—'
+                    }}
+                </dd>
+                <dt>{{ $t('Must finish by') }}</dt>
+                <dd data-testid="board-row-deadline">
+                    {{
+                        props.row.mustFinishBy
+                            ? formatEventDateTime(
+                                  props.row.mustFinishBy,
+                                  props.zone,
+                              )
+                            : $t('End of the event')
+                    }}
+                </dd>
+            </dl>
         </div>
         <div
-            class="relative h-16 shrink-0"
+            class="relative min-h-16 shrink-0"
             :style="{ width: `${props.width}px` }"
         >
             <template v-for="phase in props.row.phases" :key="phase.kind">

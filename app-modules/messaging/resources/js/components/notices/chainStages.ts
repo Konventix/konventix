@@ -237,19 +237,31 @@ export function toPayload(
 
 export type MemberInfoMap = Record<
     string,
-    { name: string | null; email: string | null; lacksAccess: string[] }
+    {
+        name: string | null;
+        email: string | null;
+        username?: string | null;
+        lacksAccess: string[];
+    }
 >;
 
 /** Stores a picked search hit (with its access warning) by id; a repeat pick refreshes it. */
 export function rememberMember(
     info: MemberInfoMap,
-    hit: { id: string; name: string; email: string; lacksAccess?: string[] },
+    hit: {
+        id: string;
+        name: string;
+        email: string;
+        username?: string;
+        lacksAccess?: string[];
+    },
 ): MemberInfoMap {
     return {
         ...info,
         [hit.id]: {
             name: hit.name,
             email: hit.email,
+            username: hit.username ?? null,
             lacksAccess: hit.lacksAccess ?? [],
         },
     };

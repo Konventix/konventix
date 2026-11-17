@@ -34,7 +34,7 @@ final class RoleRowData extends Data
     /**
      * @param  Collection<int, Role>|iterable<Role>  $roles
      * @param  array<string, list<string>>  $memberIdsByRole  holder ids per role id
-     * @param  array<string, array{name?: string, email?: string}>  $directory  `UserDirectory::namesFor()`
+     * @param  array<string, array{name?: string, email?: string, username?: string}>  $directory  `UserDirectory::namesFor()`
      * @return list<array<string, mixed>>
      */
     public static function ofRoles(iterable $roles, array $memberIdsByRole, array $directory): array

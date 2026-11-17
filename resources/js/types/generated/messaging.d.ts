@@ -30,6 +30,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly name: string | null;
                 readonly email: string | null;
+                readonly username: string | null;
                 readonly lacksAccess: string[];
             };
             export type ChainRoleData = {
@@ -192,6 +193,7 @@ declare namespace Konventix {
                 readonly resentFromId: string | null;
                 readonly correlationKey: string | null;
                 readonly statusReason: string | null;
+                readonly recipientUsername: string | null;
             };
             export type MessageResendRowData = {
                 readonly id: string;

@@ -61,6 +61,7 @@ for (const stage of props.stages) {
         info[member.id] = {
             name: member.name,
             email: member.email,
+            username: member.username,
             lacksAccess: member.lacksAccess,
         };
     }

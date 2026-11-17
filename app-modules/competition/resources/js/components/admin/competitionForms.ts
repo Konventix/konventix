@@ -11,6 +11,7 @@ export type CompetitionEditFields = {
     signupClosesAt: string;
     startsAt: string;
     mustFinishBy: string;
+    priority: Konventix.Competition.Enums.CompetitionPriority;
     stageName: string;
     stageFormat: string;
     stageSettings: Konventix.Competition.Data.CompetitionData['stageSettings'];

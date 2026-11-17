@@ -743,9 +743,10 @@ final class TournamentPages
             ->get();
 
         $marks = GrandPrixAdvancement::marksFor($stage, $rows);
+        $entryRounds = $stage->entry_rounds ?? [];
 
         return array_values($rows
-            ->map(function (Standing $row) use ($teamOf, $teams, $marks): DeskStandingData {
+            ->map(function (Standing $row) use ($teamOf, $teams, $marks, $entryRounds): DeskStandingData {
                 /** @var Entrant|null $entrant */
                 $entrant = $teamOf->get($row->entrant_id);
 
@@ -760,6 +761,8 @@ final class TournamentPages
                     points: $row->points,
                     tiebreaker: $row->tiebreaker,
                     advance: $marks[$row->entrant_id] ?? null,
+                    score: $row->score,
+                    joinedRound: isset($entryRounds[$row->entrant_id]) ? (int) $entryRounds[$row->entrant_id] : null,
                 );
             })
             ->all());

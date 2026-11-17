@@ -5,6 +5,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatCalendarDate, formatDateTime } from '@/lib/datetime';
+import { personLabel } from '@/lib/personLabel';
 import {
     download as downloadArchive,
     index as requestsIndex,
@@ -34,6 +35,7 @@ const props = defineProps<{
         subjectId: string;
         subjectName: string | null;
         subjectEmail: string | null;
+        subjectUsername: string | null;
         brandName: string;
         type: Konventix.Compliance.Enums.DataSubjectRequestType;
         state: Konventix.Compliance.Enums.DataSubjectRequestState;
@@ -52,7 +54,7 @@ const props = defineProps<{
 }>();
 
 const subjectLabel = props.request.subjectName
-    ? `${props.request.subjectName} · ${props.request.subjectEmail}`
+    ? `${personLabel(props.request.subjectName, props.request.subjectUsername)} · ${props.request.subjectEmail}`
     : (props.request.subjectEmail ?? props.request.subjectId);
 
 const responseClasses: Record<

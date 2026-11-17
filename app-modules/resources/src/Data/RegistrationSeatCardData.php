@@ -22,6 +22,7 @@ final class RegistrationSeatCardData extends Data
          * The buyer's name, for `PlaceClaimDialog`'s header.
          */
         public readonly ?string $registrantName,
+        public readonly ?string $registrantUsername,
         public readonly bool $canMove,
         public readonly bool $canRelease,
         public readonly bool $canPlace,

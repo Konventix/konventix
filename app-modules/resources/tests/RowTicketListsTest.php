@@ -82,7 +82,7 @@ function rowListsTicket(ResourceClaim $claim, ?string $holderId, ?string $buyerI
 
 function rowListsMember(Brand $brand, string $name): User
 {
-    $user = User::factory()->create(['name' => $name]);
+    $user = User::factory()->create(['name' => $name, 'username' => Str::slug($name)]);
     BrandMembership::factory()->create(['brand_id' => $brand->getKey(), 'user_id' => $user->getKey()]);
 
     return $user;
@@ -131,6 +131,9 @@ it('lists the tickets of a row ticket that nobody has picked a seat for, with wh
             ->where('unpickedRowHolders.0.groupName', 'Die Kellerkinder')
             ->where('unpickedRowHolders.0.holderName', 'Hans Halter')
             ->where('unpickedRowHolders.0.buyerName', 'Käthe Käuferin')
+            // #788
+            ->where('unpickedRowHolders.0.holderUsername', 'hans-halter')
+            ->where('unpickedRowHolders.0.buyerUsername', 'kathe-kauferin')
             ->where('unpickedRowHolders.0.registrationUrl', null)
             ->where('unpickedRowHolders.0.lastReminderAt', '2027-05-03T07:00:00+00:00')
             // Not handed out: the buyer is the one who was asked, and last on 9 May.

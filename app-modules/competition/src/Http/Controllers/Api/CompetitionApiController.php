@@ -92,7 +92,7 @@ final class CompetitionApiController
         return response()->json(['data' => $assembler->one($this->competition($request, $dispatcher, $competition))->toArray()]);
     }
 
-    #[Endpoint(summary: 'Create a draft competition with its first stage; stageSettings.best_of (1 to 99) sets the first stage\'s best-of, and total_rounds, group_size and group_count its Swiss and group shape', errors: ['validation_failed'], request: CompetitionData::class)]
+    #[Endpoint(summary: 'Create a draft competition with its first stage; stageSettings.best_of (1 to 99) sets the first stage\'s best-of, and total_rounds, group_size and group_count its Swiss and group shape; a Swiss stage also takes late_entry_until_round (2 or more, null for off), missed_round_points (0 or 0.5) and allow_draws', errors: ['validation_failed'], request: CompetitionData::class)]
     #[Returns(data: CompetitionApiData::class, status: 201)]
     public function store(Request $request, ActionDispatcher $dispatcher, CompetitionAssembler $assembler, BrandEvents $events): JsonResponse
     {
@@ -106,7 +106,7 @@ final class CompetitionApiController
         return response()->json(['data' => $assembler->one($competition)->toArray()], 201);
     }
 
-    #[Endpoint(summary: 'Replace a competition\'s settings and first stage (stageSettings.best_of as on create; frozen once the bracket is drawn)', errors: ['validation_failed'], request: CompetitionData::class)]
+    #[Endpoint(summary: 'Replace a competition\'s settings and first stage (stageSettings as on create; best_of, total_rounds and the group shape are frozen once the bracket is drawn, the Swiss late-entry settings and allow_draws are not)', errors: ['validation_failed'], request: CompetitionData::class)]
     #[Returns(data: CompetitionApiData::class)]
     public function update(Request $request, string $competition, ActionDispatcher $dispatcher, CompetitionAssembler $assembler, BrandEvents $events): JsonResponse
     {

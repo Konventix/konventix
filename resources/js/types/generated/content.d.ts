@@ -30,6 +30,7 @@ declare namespace Konventix {
                 readonly title: string;
                 readonly slug: string;
                 readonly authorName: string | null;
+                readonly authorUsername: string | null;
                 readonly type: Konventix.Content.Enums.ContentType;
                 readonly state: Konventix.Content.Enums.PublicationState;
                 readonly publishedAt: string | null;

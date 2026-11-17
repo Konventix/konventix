@@ -254,6 +254,7 @@ class OrderAdminController
                     $today,
                     $pendingProviderByOrder[$order->id] ?? null,
                     $payerNames[$order->payer_user_id]['name'] ?? $order->billing_party?->displayName(),
+                    $payerNames[$order->payer_user_id]['username'] ?? null,
                 )->toArray();
             }),
             'canDownloadDocuments' => $this->canDownloadDocuments($request),

@@ -33,6 +33,7 @@ final class PendingRowTicketData extends Data
         public readonly int $seats,
         public readonly ?string $groupName,
         public readonly ?string $buyerName,
+        public readonly ?string $buyerUsername,
         public readonly RowAwaiting $awaiting,
         public readonly ?string $dueOn,
         public readonly bool $overdue,

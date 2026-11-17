@@ -33,6 +33,8 @@ function standing(
         points,
         tiebreaker: 0,
         advance: null,
+        score: null,
+        joinedRound: null,
     };
 }
 

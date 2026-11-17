@@ -277,6 +277,7 @@ declare namespace Konventix {
                 readonly code: string;
                 readonly personal: boolean;
                 readonly ownerName: string | null;
+                readonly ownerUsername: string | null;
                 readonly ownerEmail: string | null;
                 readonly maxUses: number | null;
                 readonly uses: number;
@@ -321,6 +322,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly code: string;
                 readonly payerName: string | null;
+                readonly payerUsername: string | null;
                 readonly orderId: string | null;
                 readonly orderUrl: string | null;
                 readonly discountGross: string;
@@ -565,6 +567,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly reference: string;
                 readonly payerName: string | null;
+                readonly payerUsername: string | null;
                 readonly pendingProvider: string | null;
                 readonly pendingProviderLabel: string | null;
                 readonly settlementDueOn: string | null;
@@ -600,6 +603,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly reference: string;
                 readonly payerName: string | null;
+                readonly payerUsername: string | null;
                 readonly currency: string;
                 readonly totalGross: string;
                 readonly settlementDueOn: string | null;
@@ -725,6 +729,7 @@ declare namespace Konventix {
                 readonly eventId: string | null;
                 readonly paidAt: string | null;
                 readonly buyerName: string | null;
+                readonly buyerUsername: string | null;
                 readonly ticketCheckedIn: boolean | null;
                 readonly lines: Konventix.Commerce.Data.PickupLineData[];
                 readonly open: boolean;
@@ -758,6 +763,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly reference: string;
                 readonly buyerName: string | null;
+                readonly buyerUsername: string | null;
                 readonly email: string | null;
                 readonly currency: string;
                 readonly totalGross: string;
@@ -1015,6 +1021,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly reference: string;
                 readonly payerName: string | null;
+                readonly payerUsername: string | null;
                 readonly currency: string;
                 readonly totalGross: string;
             };

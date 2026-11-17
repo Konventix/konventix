@@ -3,6 +3,7 @@ import { trans } from 'laravel-vue-i18n';
 import { h } from 'vue';
 import { col } from '@/components/admin/data-table';
 import type { BadgeVariants } from '@/components/ui/badge';
+import { personLabel } from '@/lib/personLabel';
 import { show as showMessage } from '@/routes/admin/messages';
 import { channelLabel, messageStatusLabel } from '../../../lib/labels';
 
@@ -40,6 +41,7 @@ export function messageColumns(): ColumnDef<MessageRow>[] {
         col.primary<MessageRow>('recipientEmail', {
             label: trans('Recipient'),
             href: (row) => showMessage(row.id),
+            sub: (row) => personLabel(null, row.recipientUsername) || null,
         }),
         col.text<MessageRow>('brandName', {
             label: trans('Brand'),

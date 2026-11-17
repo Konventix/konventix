@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { UserCheck, UserX } from '@lucide/vue';
+import PersonName from '@/components/PersonName.vue';
 import { Badge } from '@/components/ui/badge';
 import { formatDateTime } from '@/lib/datetime';
 import { pickupProgressLabel } from '../../lib/labels';
@@ -41,9 +42,13 @@ function summary(order: Konventix.Commerce.Data.PickupOrderData): string {
         :data-test="`order-${order.orderId}`"
     >
         <span class="flex flex-wrap items-center justify-between gap-2">
-            <span class="min-w-0 font-medium break-words text-text">{{
-                order.buyerName ?? order.orderReference
-            }}</span>
+            <span class="min-w-0 font-medium break-words text-text">
+                <PersonName
+                    :name="order.buyerName"
+                    :username="order.buyerUsername"
+                    :fallback="order.orderReference"
+                />
+            </span>
             <Badge variant="outline" :class="progressClass[order.progress]">
                 {{ pickupProgressLabel(order.progress) }}
             </Badge>

@@ -100,7 +100,7 @@ class UserAdminController
     public function index(Request $request, ConsoleSelection $selection, ActionDispatcher $dispatcher, UserConsoleReader $reader): Response
     {
         $perPage = $this->resolvePerPage($request);
-        $sort = $this->resolveSort($request, allowedSorts: ['name', 'email', 'created_at'], default: 'name');
+        $sort = $this->resolveSort($request, allowedSorts: ['name', 'username', 'email', 'created_at'], default: 'name');
 
         // Accounts are operator-global (ADR-0016), so the console's pick
         // narrows this list through brand membership rather than through the

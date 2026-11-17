@@ -11,6 +11,7 @@ use Inertia\Response;
 use Konventix\Competition\Actions\CloseLeaderboardStage;
 use Konventix\Competition\Actions\DecideStageTie;
 use Konventix\Competition\Actions\GenerateBracket;
+use Konventix\Competition\Actions\PairNextSwissRound;
 use Konventix\Competition\Actions\RegenerateBracket;
 use Konventix\Competition\Actions\ResetStage;
 use Konventix\Competition\Actions\ScheduleMatch;
@@ -102,6 +103,16 @@ class TournamentDeskController
         $this->attempt(fn () => $dispatcher->dispatch(RegenerateBracket::class, $model));
 
         return $this->done(__('Bracket drawn again.'));
+    }
+
+    /** The next round of a Swiss stage, drawn from the standings once the last one is played (#792). */
+    public function pairNextRound(string $stage, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $model = $this->stageRow($dispatcher, $stage);
+
+        $this->attempt(fn () => $dispatcher->dispatch(PairNextSwissRound::class, $model));
+
+        return $this->done(__('Next round drawn.'));
     }
 
     /** Back to undrawn; allowed until the first recorded result (§7.5). */

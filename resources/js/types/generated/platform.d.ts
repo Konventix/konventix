@@ -387,6 +387,7 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly name: string | null;
                 readonly email: string | null;
+                readonly username: string | null;
             };
             export type RoleRowData = {
                 readonly id: string;

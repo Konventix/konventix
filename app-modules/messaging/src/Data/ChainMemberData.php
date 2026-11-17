@@ -22,6 +22,7 @@ final class ChainMemberData extends Data
         public readonly string $id,
         public readonly ?string $name,
         public readonly ?string $email,
+        public readonly ?string $username,
         public readonly array $lacksAccess,
     ) {}
 }

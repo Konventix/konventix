@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Competition\Data;
 
 use Konventix\Competition\Enums\CheckInMode;
+use Konventix\Competition\Enums\CompetitionPriority;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\ProofPolicy;
@@ -54,6 +55,7 @@ final class CompetitionApiData extends Data
         public readonly ?string $startsAt,
         public readonly ?array $stageSettings,
         public readonly ?string $mustFinishBy,
+        public readonly CompetitionPriority $priority,
         public readonly ?GameServerResultMode $gameServerResults,
         public readonly int $gameServerConfirmMinutes,
     ) {}
@@ -91,6 +93,7 @@ final class CompetitionApiData extends Data
             startsAt: $form->startsAt,
             stageSettings: $form->stageSettings,
             mustFinishBy: $form->mustFinishBy,
+            priority: $form->priority,
             gameServerResults: $form->gameServerResults,
             gameServerConfirmMinutes: $form->gameServerConfirmMinutes,
         );
