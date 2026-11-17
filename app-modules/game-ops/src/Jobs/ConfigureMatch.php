@@ -34,7 +34,6 @@ use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\GameOps\Sessions\HandlerWebhookUrl;
 use Konventix\GameOps\Sessions\SessionMovedOn;
-use Konventix\GameOps\Sessions\SessionSnapshot;
 use Konventix\GameOps\Sessions\SessionWebhookToken;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -44,12 +43,12 @@ use Throwable;
  * Configures the match on the session's ready server and goes live (spec
  * §6.3). Outside every transaction:
  *
- * 0. The map pool must still carry the best-of (a re-announced pool can
- *    have shrunk while the server was provisioning); otherwise the session
- *    fails `configure_failed` with the announce-time detail, the handler is
- *    never called and the server waits for the desk or the reclaim rule.
- * 0b. The session must still have exactly two sides (#424); otherwise it
- *    fails the same way.
+ * 0. The session must still meet its engine's rules (A1, #779): for CS2
+ *    exactly two sides (#424), and a map pool that carries the best-of (a
+ *    re-announced pool can have shrunk while the server was provisioning);
+ *    otherwise the session fails `configure_failed` with the announce-time
+ *    detail, the handler is never called and the server waits for the desk
+ *    or the reclaim rule.
  * 1. Rosters → SteamID64s from `game_ops_player_accounts`; members without
  *    one fail the session (`missing_game_accounts`) unless the desk chose
  *    "configure anyway".
@@ -144,18 +143,11 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $sidesProblem = SessionSnapshot::sidesProblemFor($session->sides);
+        // The engine's rules again, on what the session holds now (A1, #779).
+        $problem = $handlers->engineOf($session)->definition()->problemsWithSession($session);
 
-        if ($sidesProblem !== null) {
-            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $sidesProblem);
-
-            return;
-        }
-
-        $poolProblem = SessionSnapshot::mapPoolProblemFor($session->map_pool, $session->best_of);
-
-        if ($poolProblem !== null) {
-            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $poolProblem);
+        if ($problem !== null) {
+            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, $problem);
 
             return;
         }

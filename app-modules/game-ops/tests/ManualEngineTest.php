@@ -41,9 +41,9 @@ it('answers "no automatic match" for the manual engine, never an exception or a 
     expect(GameEngine::Manual->controlsServers())->toBeFalse()
         ->and(GameEngine::Cs2->controlsServers())->toBeTrue();
 
-    // A bare resolver has no driver for it and still does not throw.
+    // The definition names no handler for it, so no resolver can find one.
     expect((new MatchHandlerResolver(app()))->for(GameEngine::Manual))->toBeNull()
-        // The provider's map has TMT2 for cs2 only.
+        // TMT2 is cs2's handler only.
         ->and(app(MatchHandlerResolver::class)->for(GameEngine::Manual))->toBeNull()
         ->and(app(MatchHandlerResolver::class)->for(GameEngine::Cs2))->not->toBeNull();
 

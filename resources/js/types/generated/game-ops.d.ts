@@ -74,6 +74,10 @@ declare namespace Konventix {
                 readonly clientVersion: string | null;
                 readonly modes: Konventix.GameOps.Data.GameModeInput[];
             };
+            export type GameEngineOptionData = {
+                readonly value: Konventix.GameOps.Enums.GameEngine;
+                readonly label: string;
+            };
             export type GameInput = {
                 readonly name: string;
                 readonly slug: string;
@@ -340,6 +344,7 @@ declare namespace Konventix {
                 | 'handler_lost'
                 | 'server_lost';
             export type GameEngine = 'cs2' | 'manual';
+            export type MapRule = 'none' | 'pool_at_least_best_of';
             export type MatchSessionState =
                 | 'waiting'
                 | 'provisioning'

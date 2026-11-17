@@ -95,7 +95,10 @@ and it couples to the rest of the platform through nothing but events.
     `ServerProviderResolver` picks the driver by connection kind.
   - `Matches\MatchHandler` — `configure`, `state`, `abort`, `parseWebhook`.
     Driver: `Tmt2MatchHandler`; `Testing\FakeMatchHandler` for tests.
-  - `MatchHandlerResolver` picks the handler by `GameEngine`.
+  - `MatchHandlerResolver` takes the handler from the engine's definition
+    (`GameEngine::definition()`, A1 #779): handler, server kind, account
+    provider, sides, map rule and result unit in one exhaustive `match`; the
+    announce-time rules are the definition's `problemsWith()`.
   - There is no `DeploymentStrategyResolver`: CS2/TMT2 is always one
     server per match, and Spawnpoint gives a fresh server per lease, so
     there is no reuse and no reset hook.

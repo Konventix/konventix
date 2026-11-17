@@ -42,7 +42,8 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  *   side).
  * - Terminal: reopened for the next attempt (void-and-replay).
  * - A map pool that cannot carry the best-of, or a match without exactly two
- *   sides (#424), fails a waiting session at once. A session that failed
+ *   sides (#424), the engine's rules (`EngineDefinition::problemsWith()`,
+ *   A1), fails a waiting session at once. A session that failed
  *   that way at announce time, before ever holding a server, returns to
  *   waiting when the match is announced again with a snapshot that carries
  *   the match; announced again with a different problem it stays failed and
@@ -93,7 +94,7 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 SessionTransitions::reopen($session);
             }
 
-            $problem = $snapshot->sidesProblem() ?? $snapshot->mapPoolProblem();
+            $problem = $game->engine->definition()->problemsWith($snapshot);
 
             if ($problem === null && $this->failedAtAnnounce($session)) {
                 SessionTransitions::move($session, MatchSessionState::Waiting);

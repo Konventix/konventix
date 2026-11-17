@@ -10,33 +10,34 @@ use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\MatchSession;
 
 /**
- * Picks the handler for a game's engine (spec §5.2): a typed `engine` on the
- * game, never a metadata guess (the LanCore defect). The TMT2 handler joins
- * the map in slice 4. `using()` is the test seam.
+ * Picks the handler for a game's engine (spec §5.2) from the engine's
+ * definition (A1, #779): a typed `engine` on the game, never a metadata
+ * guess (the LanCore defect), and no driver map of its own, so an engine
+ * cannot have a definition here and a different handler there. `using()` is
+ * the test seam.
  */
 final class MatchHandlerResolver
 {
-    /**
-     * @param  array<string, class-string<MatchHandler>>  $drivers  GameEngine value => handler
-     */
     public function __construct(
         private readonly Container $container,
-        private readonly array $drivers = [],
         private readonly ?MatchHandler $override = null,
     ) {}
 
     public static function using(MatchHandler $handler): self
     {
-        return new self(app(), [], $handler);
+        return new self(app(), $handler);
     }
 
     /**
-     * Null for an engine without server control (`manual`, D-GOP-28): there is
-     * no automatic match, never an exception and never a fallback to TMT2.
+     * Null for an engine without a handler (`manual`, D-GOP-28): there is no
+     * automatic match, never an exception and never a fallback to TMT2. Not
+     * even the test override turns such an engine into an automatic one.
      */
     public function for(GameEngine $engine): ?MatchHandler
     {
-        if (! $engine->controlsServers()) {
+        $handler = $engine->definition()->handler;
+
+        if ($handler === null) {
             return null;
         }
 
@@ -44,11 +45,7 @@ final class MatchHandlerResolver
             return $this->override;
         }
 
-        $driver = $this->drivers[$engine->value]
-            ?? throw new HandlerRejected("No match handler is installed for the {$engine->value} engine.");
-
-        /** @var MatchHandler */
-        return $this->container->make($driver);
+        return $this->container->make($handler);
     }
 
     /**
@@ -56,9 +53,19 @@ final class MatchHandlerResolver
      */
     public function forSession(MatchSession $session): ?MatchHandler
     {
+        return $this->for($this->engineOf($session));
+    }
+
+    /**
+     * The engine a session's match runs on: its game's, read without the
+     * brand scope. The rules a stored session is checked against before the
+     * handler is called come from the same engine (`ConfigureMatch`).
+     */
+    public function engineOf(MatchSession $session): GameEngine
+    {
         /** @var Game $game */
         $game = Game::withoutBrandScope()->findOrFail($session->game_id);
 
-        return $this->for($game->engine);
+        return $game->engine;
     }
 }

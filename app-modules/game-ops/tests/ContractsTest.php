@@ -5,13 +5,13 @@ declare(strict_types=1);
 use Carbon\CarbonImmutable;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\GameEngine;
-use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
 use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\Testing\FakeMatchHandler;
+use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
 use Konventix\GameOps\Matches\WebhookTarget;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
@@ -118,7 +118,7 @@ it('records what the fake provider was asked and replays an acquire for the same
     expect($fake->status($connection, $first->id)?->id)->toBe($first->id);
 });
 
-it('answers the installed fakes through the resolvers and refuses an engine or kind with no driver', function (): void {
+it('answers the installed fakes through the resolvers, refuses a kind with no driver and takes the handler from the engine definition', function (): void {
     $connection = GameOpsConnection::factory()->create(['kind' => ConnectionKind::Spawnpoint]);
     $provider = gameOpsFakeProvider();
     $handler = gameOpsFakeHandler();
@@ -129,8 +129,8 @@ it('answers the installed fakes through the resolvers and refuses an engine or k
     $bare = new ServerProviderResolver(app());
     expect(fn () => $bare->for($connection))->toThrow(ProviderMisconfigured::class);
 
-    $bareHandlers = new MatchHandlerResolver(app());
-    expect(fn () => $bareHandlers->for(GameEngine::Cs2))->toThrow(HandlerRejected::class);
+    // No driver map to forget (A1, #779): a bare resolver knows every engine's handler.
+    expect((new MatchHandlerResolver(app()))->for(GameEngine::Cs2))->toBeInstanceOf(Tmt2MatchHandler::class);
 });
 
 it('lets a test run code in the middle of a fake configure, to stage a desk action in flight', function (): void {
@@ -161,11 +161,8 @@ it('derives the idempotency key of a session attempt and resolves its handler th
     expect(LeaseKeys::idempotencyKey($session, 3))->toBe('konventix-'.$session->id.'-3')
         ->and(app(MatchHandlerResolver::class)->forSession($session))->toBe($handler);
 
-    $bare = new MatchHandlerResolver(app(), ['cs2' => FakeMatchHandler::class]);
-    expect($bare->forSession($session))->toBeInstanceOf(FakeMatchHandler::class);
-
-    $unknown = new MatchHandlerResolver(app());
-    expect(fn () => $unknown->forSession($session))->toThrow(HandlerRejected::class);
+    expect((new MatchHandlerResolver(app()))->forSession($session))->toBeInstanceOf(Tmt2MatchHandler::class)
+        ->and((new MatchHandlerResolver(app()))->engineOf($session))->toBe(GameEngine::Cs2);
 });
 
 it('records a configure attempt even when the scripted failure throws', function (): void {

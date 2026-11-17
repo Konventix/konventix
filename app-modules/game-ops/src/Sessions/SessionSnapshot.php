@@ -10,7 +10,9 @@ use Konventix\Competition\Events\MatchScheduled;
 /**
  * What one `MatchScheduled` told GameOps (spec §6.1), in the shape the
  * session stores. GameOps may never ask Competition later (ADR-0004), so the
- * sides travel with their names and rosters, in slot order.
+ * sides travel with their names and rosters, in slot order. Whether it can
+ * become a match is the engine's question, not the snapshot's
+ * (`EngineDefinition::problemsWith()`, A1).
  */
 final readonly class SessionSnapshot
 {
@@ -63,60 +65,6 @@ final readonly class SessionSnapshot
             mapPool: self::list($event->mapPool),
             sides: $sides,
         );
-    }
-
-    /**
-     * Why this snapshot can never become a TMT2 match, or null. Checked at
-     * announce time so the desk sees it hours ahead, not at match time.
-     */
-    public function mapPoolProblem(): ?string
-    {
-        return self::mapPoolProblemFor($this->mapPool, $this->bestOf);
-    }
-
-    /**
-     * The same rule for a stored session: a provisioning session can take a
-     * re-announced pool that no longer carries its best-of, so `ConfigureMatch`
-     * asks again before it calls the handler.
-     *
-     * @param  list<string>  $mapPool
-     */
-    public static function mapPoolProblemFor(array $mapPool, int $bestOf): ?string
-    {
-        if ($mapPool === []) {
-            return 'The discipline has no map pool.';
-        }
-
-        if (count($mapPool) < $bestOf) {
-            return sprintf('The map pool has %d maps, fewer than best of %d needs.', count($mapPool), $bestOf);
-        }
-
-        return null;
-    }
-
-    /**
-     * Why this snapshot can never become a TMT2 match, the other half
-     * (#424): GameOps configures exactly two sides. Checked at announce time
-     * beside the map pool, so the desk sees it hours ahead and a server is
-     * never leased for a match that cannot be set up.
-     */
-    public function sidesProblem(): ?string
-    {
-        return self::sidesProblemFor($this->sides);
-    }
-
-    /**
-     * The same rule for a stored session: a re-announcement can change the
-     * sides of a provisioning session, so `ConfigureMatch` asks again before
-     * it calls the handler.
-     *
-     * @param  array<array-key, mixed>  $sides
-     */
-    public static function sidesProblemFor(array $sides): ?string
-    {
-        return count($sides) === 2
-            ? null
-            : sprintf('A match needs exactly two sides; this one has %d.', count($sides));
     }
 
     /**

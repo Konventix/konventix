@@ -26,7 +26,7 @@ import { store as storeGame } from '@/routes/admin/game-ops/games';
  */
 const props = defineProps<{
     brands: { id: string; name: string }[];
-    engines: string[];
+    engines: Konventix.GameOps.Data.GameEngineOptionData[];
 }>();
 
 const open = ref(false);
@@ -37,7 +37,7 @@ const form = useForm({
     brand_id: preselectBrandId(props.brands, selection.value?.brandId),
     name: '',
     slug: '',
-    engine: props.engines[0] ?? 'cs2',
+    engine: props.engines[0]?.value ?? 'cs2',
 });
 
 function slugify(value: string): string {
@@ -114,14 +114,10 @@ function submit(): void {
                     <NativeSelect id="game-engine" v-model="form.engine">
                         <option
                             v-for="engine in props.engines"
-                            :key="engine"
-                            :value="engine"
+                            :key="engine.value"
+                            :value="engine.value"
                         >
-                            {{
-                                engine === 'manual'
-                                    ? $t('No server control')
-                                    : engine
-                            }}
+                            {{ engine.label }}
                         </option>
                     </NativeSelect>
                     <InputError :message="form.errors.engine" />

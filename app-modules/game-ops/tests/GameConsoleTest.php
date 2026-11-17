@@ -83,7 +83,10 @@ it('offers the manual engine and creates a game on it (D-GOP-28)', function (): 
 
     $this->actingAs($admin)->get("http://{$operator->admin_host}/admin/game-ops/games")
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('engines', ['cs2', 'manual']));
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('engines', [
+            ['value' => 'cs2', 'label' => 'CS2'],
+            ['value' => 'manual', 'label' => 'Played by hand, no server'],
+        ]));
 
     $this->actingAs($admin)->post("http://{$operator->admin_host}/admin/game-ops/games", [
         'brand_id' => $brand->getKey(),
