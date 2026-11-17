@@ -43,4 +43,14 @@ class GameCatalogueEntry extends Model
             'retired_at' => 'datetime',
         ];
     }
+
+    /**
+     * Whether the game's engine runs game servers (GameOps' `GameEngine`,
+     * which Competition must not import, ADR-0004). `manual` (D-GOP-28) does
+     * not: no veto, no map pool.
+     */
+    public function controlsServers(): bool
+    {
+        return $this->engine !== 'manual';
+    }
 }

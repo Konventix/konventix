@@ -35,6 +35,10 @@ const newMap = ref('');
 const selectedGame = computed<Option | null>(
     () => props.catalogue.find((game) => game.id === gameId.value) ?? null,
 );
+// A game on the `manual` engine runs no veto, so it has no map pool (#773).
+const showMapPool = computed(
+    () => gameMode.value !== null && selectedGame.value?.engine !== 'manual',
+);
 const unknownGame = computed(
     () => gameId.value !== '' && selectedGame.value === null,
 );
@@ -54,6 +58,10 @@ const modeKey = computed<string | null>({
         gameMode.value = key;
 
         if (key === null) {
+            mapPool.value = [];
+        }
+
+        if (selectedGame.value?.engine === 'manual') {
             mapPool.value = [];
         }
 
@@ -136,7 +144,7 @@ const mapErrors = computed(() =>
             <InputError :message="props.errors.gameMode" />
         </div>
 
-        <div v-if="gameMode !== null" class="grid gap-2">
+        <div v-if="showMapPool" class="grid gap-2">
             <Label for="discipline-new-map">{{ $t('Map pool') }}</Label>
             <ul class="flex flex-wrap gap-2" data-test="map-pool">
                 <li

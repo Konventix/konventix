@@ -262,3 +262,37 @@ it('stores no map pool without a game mode, and a retired game keeps its mode on
     expect($discipline->refresh()->game_mode)->toBeNull()
         ->and($discipline->map_pool)->toBeNull();
 });
+
+it('needs no map pool for a game on the manual engine, over the console and the token API (#773)', function (): void {
+    ['secret' => $secret, 'brand' => $brand] = competitionApiWorld();
+    $manual = pickerTestAnnounce((string) $brand->getKey(), null, 'Table Tennis', 'manual');
+    $cs2 = pickerTestAnnounce((string) $brand->getKey());
+    [, $admin] = competitionOperator();
+
+    $body = fn (string $slug, string $gameId, array $extra = []): array => [
+        'kind' => 'video_game', 'name' => $slug, 'slug' => $slug, 'teamSize' => 2, 'avgMatchMinutes' => 20,
+        'allowDraws' => false, 'gameId' => $gameId, 'gameMode' => 'wingman', 'brand_id' => (string) $brand->getKey(), ...$extra,
+    ];
+
+    // Console: no pool is accepted, and a pool sent anyway is not stored.
+    $this->actingAs($admin)->post('http://admin.tournaments.test/admin/disciplines', $body('pong', $manual))
+        ->assertSessionHasNoErrors();
+    $this->actingAs($admin)->post('http://admin.tournaments.test/admin/disciplines', $body('pong-2', $manual, ['mapPool' => ['de_mirage']]))
+        ->assertSessionHasNoErrors();
+
+    expect(Discipline::withoutBrandScope()->where('slug', 'pong')->sole()->map_pool)->toBeNull()
+        ->and(Discipline::withoutBrandScope()->where('slug', 'pong')->sole()->game_mode)->toBe('wingman')
+        ->and(Discipline::withoutBrandScope()->where('slug', 'pong-2')->sole()->map_pool)->toBeNull();
+
+    // Token API: the same Action.
+    $this->postJson(competitionApiPath('disciplines'), $body('pong-api', $manual), apiHeaders($secret))
+        ->assertCreated()
+        ->assertJsonPath('data.mapPool', null);
+
+    // A game that controls servers still needs its maps.
+    $this->postJson(competitionApiPath('disciplines'), $body('cs-api', $cs2), apiHeaders($secret))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors(['mapPool']);
+    $this->actingAs($admin)->post('http://admin.tournaments.test/admin/disciplines', $body('cs-console', $cs2))
+        ->assertSessionHasErrors('mapPool');
+});

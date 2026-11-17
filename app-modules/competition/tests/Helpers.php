@@ -657,7 +657,7 @@ function competitionRoomGrant(User $user, string $brandId, string $permission): 
  * Announces a game the way GameOps does (`GameCatalogued`), so Competition's
  * catalogue projection holds it; returns the game id.
  */
-function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $name = 'Counter-Strike 2'): string
+function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $name = 'Counter-Strike 2', string $engine = 'cs2'): string
 {
     $gameId ??= (string) Str::ulid();
 
@@ -667,7 +667,7 @@ function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $nam
         name: $name,
         slug: Str::slug($name),
         iconMediaId: null,
-        engine: 'cs2',
+        engine: $engine,
         modes: [
             ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
             ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
