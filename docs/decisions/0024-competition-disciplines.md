@@ -2,6 +2,15 @@
 
 **Status:** accepted
 
+> **Amended 2026-11-17 (D-GOP-30, D-GOP-31; #780).** "GameOps handles only
+> the disciplines that are video games" no longer holds as a gate: the kind
+> is a label for filters and copy. A match is announced to GameOps with its
+> game when the discipline's game mode is `automated`, as GameOps' catalogue
+> publishes it, whatever the kind; a tabletop discipline on an automated
+> mode is run on a server, a video game played by hand is not. What a mode
+> needs (map pool, linked account) also comes from the published
+> capabilities (D-GOP-31), never from the kind or the engine string.
+
 ## Context
 
 Konventix is event-agnostic, so a quiz, a pinball tournament and a judged

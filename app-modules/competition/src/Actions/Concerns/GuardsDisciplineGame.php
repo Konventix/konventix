@@ -10,8 +10,9 @@ use Konventix\Competition\Models\GameCatalogueEntry;
 
 /**
  * A discipline's game mode must be a mode of its game as Competition's
- * catalogue knows it, and a mode needs maps for the veto to run over
- * when its game's engine controls servers (GameOps design §9.1, #773). A game id without a mode is not checked: a
+ * catalogue knows it, and a mode needs maps for the veto to run over when
+ * its capabilities say so (`maps = pool_at_least_best_of`, A2, #780; was
+ * the engine string, #773). A game id without a mode is not checked: a
  * video-game discipline may exist before its GameOps game does (ADR-0062).
  */
 trait GuardsDisciplineGame
@@ -20,8 +21,8 @@ trait GuardsDisciplineGame
      * Trimmed, empty entries dropped, first occurrence kept; null for none,
      * and always null without a game mode: a map pool belongs to a mode, so
      * one the form can no longer show must not stay stored. The same goes
-     * for a game whose engine controls no servers (`manual`, #773): there is
-     * no veto to run over maps.
+     * for a mode whose capabilities ask for no maps (`maps = none`, #773,
+     * #780): there is no veto to run over maps.
      *
      * @return list<string>|null
      */
@@ -33,7 +34,7 @@ trait GuardsDisciplineGame
 
         $entry = $this->catalogueEntry($brandId, $data);
 
-        if ($entry instanceof GameCatalogueEntry && ! $entry->controlsServers()) {
+        if ($entry instanceof GameCatalogueEntry && ! $entry->capabilities($data->gameMode)->needsMapPool()) {
             return null;
         }
 
@@ -67,7 +68,7 @@ trait GuardsDisciplineGame
             ]);
         }
 
-        if ($mapPool === null && $entry instanceof GameCatalogueEntry && $entry->controlsServers()) {
+        if ($mapPool === null && $entry instanceof GameCatalogueEntry && $entry->capabilities($data->gameMode)->needsMapPool()) {
             throw ValidationException::withMessages([
                 'mapPool' => __('A game mode needs a map pool.'),
             ]);

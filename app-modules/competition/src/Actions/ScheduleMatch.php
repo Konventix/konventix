@@ -21,6 +21,7 @@ use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Models\GameCatalogueEntry;
 use Konventix\Competition\Models\MatchSlot;
 use Konventix\Competition\Models\Stage;
 use Konventix\Platform\Authorization\Actor;
@@ -46,11 +47,13 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * known: a reschedule, and a correction that re-routes a side (§8.5).
  * Consumers treat it as an upsert keyed on `matchId`.
  *
- * The game reference on the payload comes from the discipline and is null for
- * anything that is not a video game (ADR-0024). GameOps hearing a scheduled
- * quiz simply finds nothing to provision, which is the plugin-shaped
- * behaviour the ADR is after. So do the mode and the map pool, and the best-of
- * comes from the stage (GameOps 0.20.0, D-GOP-08).
+ * The game reference on the payload comes from the discipline and is null
+ * unless its game's mode is automated, as GameOps' catalogue publishes it
+ * (D-GOP-30, amends ADR-0024: the kind is a label, not the gate). GameOps
+ * hearing a scheduled quiz, or a game played by hand, finds nothing to
+ * provision, which is the plugin-shaped behaviour the ADR is after. So do the
+ * mode and the map pool, and the best-of comes from the stage (GameOps
+ * 0.20.0, D-GOP-08).
  *
  * The rosters travel with it (#297): a server is configured with players, and
  * GameOps resolving entrant ids back into people would mean reading this
@@ -173,9 +176,11 @@ final class ScheduleMatch implements AuthorizesRows, AuthorizingAction
 
         $entrantIds = array_values(array_map(strval(...), $slots->pluck('entrant_id')->all()));
 
-        // Null for every discipline that is not a video game, and no maps
-        // without a mode: the pool is the mode's veto (D-GOP-08).
-        $automatable = $discipline->kind->isAutomatable();
+        // The game travels only when its mode is run on a server: the
+        // published capability is the one automation gate, whatever the
+        // discipline's kind (D-GOP-30, A2 #780). No maps without a mode: the
+        // pool is the mode's veto (D-GOP-08).
+        $automatable = GameCatalogueEntry::capabilitiesFor($discipline->brand_id, $discipline->game_id, $discipline->game_mode)->automated;
         $gameMode = $automatable ? $discipline->game_mode : null;
 
         $scheduled = new MatchScheduled(

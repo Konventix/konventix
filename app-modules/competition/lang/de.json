@@ -954,5 +954,7 @@
     "this tournament": "diesem Turnier",
     "Your team already plays in :competition with team size :size. Create a new team for this tournament.": "Dein Team spielt schon in „:competition“ mit Teamgröße :size. Lege für dieses Turnier ein neues Team an.",
     "This team already plays in :competition with team size :size, and this competition has team size :wanted. Create a new team for it.": "Dieses Team spielt schon in „:competition“ mit Teamgröße :size, dieses Turnier hat Teamgröße :wanted. Lege dafür ein neues Team an.",
-    "Start a new team for this tournament": "Neues Team für dieses Turnier anlegen"
+    "Start a new team for this tournament": "Neues Team für dieses Turnier anlegen",
+    "The game places players by their :provider account. Players without one can still enter; the desk then has to start their match with \"Set up anyway\".": "Das Spiel ordnet Spieler über ihr :provider-Konto zu. Wer keins hat, kann trotzdem antreten; die Turnierleitung muss das Match dann mit \"Trotzdem einrichten\" starten.",
+    "Best of :bestOf needs at least :bestOf maps, and the discipline's map pool has :maps. Its matches cannot be set up on a game server until the pool is larger.": "Best of :bestOf braucht mindestens :bestOf Maps, der Map-Pool der Disziplin hat :maps. Die Matches lassen sich erst auf einem Gameserver einrichten, wenn der Pool größer ist."
 }

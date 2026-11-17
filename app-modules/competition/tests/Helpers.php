@@ -654,12 +654,28 @@ function competitionRoomGrant(User $user, string $brandId, string $permission): 
 }
 
 /**
+ * What GameOps' engine definition publishes per mode (A2, #780): a `cs2`
+ * mode is run on a server, needs a pool and Steam; a `manual` one offers
+ * nothing.
+ *
+ * @return array{automated: bool, reportsResults: bool, maps: string, sides: int|null, requiredAccount: string|null, joinScheme: string|null}
+ */
+function pickerTestCapabilities(string $engine = 'cs2'): array
+{
+    return $engine === 'cs2'
+        ? ['automated' => true, 'reportsResults' => true, 'maps' => 'pool_at_least_best_of', 'sides' => 2, 'requiredAccount' => 'steam', 'joinScheme' => 'steam_connect']
+        : ['automated' => false, 'reportsResults' => false, 'maps' => 'none', 'sides' => null, 'requiredAccount' => null, 'joinScheme' => null];
+}
+
+/**
  * Announces a game the way GameOps does (`GameCatalogued`), so Competition's
- * catalogue projection holds it; returns the game id.
+ * catalogue projection holds it, each mode with the engine's capabilities;
+ * returns the game id.
  */
 function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $name = 'Counter-Strike 2', string $engine = 'cs2'): string
 {
     $gameId ??= (string) Str::ulid();
+    $capabilities = pickerTestCapabilities($engine);
 
     event(new GameCatalogued(
         gameId: $gameId,
@@ -669,8 +685,8 @@ function pickerTestAnnounce(string $brandId, ?string $gameId = null, string $nam
         iconMediaId: null,
         engine: $engine,
         modes: [
-            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
-            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
+            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5, 'capabilities' => $capabilities],
+            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'capabilities' => $capabilities],
         ],
     ));
 

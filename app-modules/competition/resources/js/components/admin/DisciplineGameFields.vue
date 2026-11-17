@@ -35,9 +35,17 @@ const newMap = ref('');
 const selectedGame = computed<Option | null>(
     () => props.catalogue.find((game) => game.id === gameId.value) ?? null,
 );
-// A game on the `manual` engine runs no veto, so it has no map pool (#773).
+// A mode whose capabilities ask for no maps runs no veto, so it has no map
+// pool (#773; the capability, not the engine string, A2 #780).
+function needsMapPool(key: string | null): boolean {
+    return (
+        selectedGame.value?.modes.find((mode) => mode.key === key)?.capabilities
+            .maps === 'pool_at_least_best_of'
+    );
+}
+
 const showMapPool = computed(
-    () => gameMode.value !== null && selectedGame.value?.engine !== 'manual',
+    () => gameMode.value !== null && needsMapPool(gameMode.value),
 );
 const unknownGame = computed(
     () => gameId.value !== '' && selectedGame.value === null,
@@ -61,7 +69,7 @@ const modeKey = computed<string | null>({
             mapPool.value = [];
         }
 
-        if (selectedGame.value?.engine === 'manual') {
+        if (!needsMapPool(key)) {
             mapPool.value = [];
         }
 

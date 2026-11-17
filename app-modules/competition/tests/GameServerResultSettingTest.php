@@ -109,7 +109,7 @@ it('refuses an unknown mode and a confirm window outside 1..120 minutes', functi
 it('offers the four modes and tells the form which disciplines run a game', function (): void {
     $brand = $this->withBrand();
     $gameId = pickerTestAnnounce((string) $brand->getKey());
-    $withGame = Discipline::factory()->videoGame($gameId)->create(['game_server_results' => 'off']);
+    $withGame = Discipline::factory()->videoGame($gameId)->create(['game_server_results' => 'off', 'game_mode' => 'competitive']);
     $competition = Competition::factory()->create(['discipline_id' => $withGame->id]);
     competitionConsoleEvent($brand, 'SXLan 27', $competition->event_id);
     [, $admin] = competitionOperator();
@@ -122,6 +122,6 @@ it('offers the four modes and tells the form which disciplines run a game', func
             ->where('competition.gameServerResults', null)
             ->where('competition.gameServerConfirmMinutes', 10)
             ->where('disciplines', fn ($disciplines): bool => collect($disciplines)->contains(
-                fn (array $option): bool => $option['id'] === $withGame->id && $option['hasGame'] === true && $option['gameServerResults'] === 'off',
+                fn (array $option): bool => $option['id'] === $withGame->id && $option['reportsResults'] === true && $option['gameServerResults'] === 'off',
             )));
 });

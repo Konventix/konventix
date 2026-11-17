@@ -19,6 +19,9 @@ use Konventix\GameOps\Events\GameRetired;
  * replayed backfill or two workers at once leave one row holding the newest
  * statement. Ungated, like every projection in this module: a brand that
  * switches tournaments on finds its games already there.
+ *
+ * The modes are stored as announced, each with its `capabilities` (A2,
+ * #780), which `GameCatalogueEntry::capabilities()` reads.
  */
 final class ProjectGameCatalogue
 {

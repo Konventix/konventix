@@ -246,8 +246,10 @@ final class TournamentDesk
     /**
      * Whether GameOps runs servers for this competition's matches: the module
      * is on for the brand, and the discipline is announced to GameOps with a
-     * game and mode (`ScheduleMatch`) whose engine controls servers in
-     * Competition's catalogue (D-GOP-28: `manual` gets no session).
+     * game and mode (`ScheduleMatch`) whose capabilities in Competition's
+     * catalogue say `automated` (D-GOP-28: `manual` gets no session; D-GOP-30:
+     * the capability is the only gate, the discipline's kind is a label). A
+     * match has no mode of its own, so the discipline's mode is the one asked.
      */
     private function runsGameServers(Competition $competition): bool
     {
@@ -260,7 +262,7 @@ final class TournamentDesk
             ->whereKey($competition->discipline_id)
             ->first();
 
-        if (! $discipline instanceof Discipline || ! $discipline->kind->isAutomatable() || $discipline->game_id === null || $discipline->game_mode === null) {
+        if (! $discipline instanceof Discipline || $discipline->game_id === null || $discipline->game_mode === null) {
             return false;
         }
 
@@ -270,7 +272,7 @@ final class TournamentDesk
             ->whereNull('retired_at')
             ->first();
 
-        return $entry instanceof GameCatalogueEntry && $entry->controlsServers();
+        return $entry instanceof GameCatalogueEntry && $entry->capabilities($discipline->game_mode)->automated;
     }
 
     /**

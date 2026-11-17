@@ -49001,6 +49001,12 @@
                             "desk_confirm",
                             "off"
                         ]
+                    },
+                    "warnings": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [

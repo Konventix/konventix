@@ -14,6 +14,10 @@ use Konventix\GameOps\Models\GameMode;
  * and the backfill can never describe the same game two ways. Modes are read
  * outside the brand scope: the save runs on the admin host and the backfill
  * from the command line, where the scope hardens or has no brand.
+ *
+ * Every mode carries its capabilities from the engine definition (A2,
+ * #780), so the backfill (`game-ops:announce-catalogue`) is also how a
+ * projection written before them catches up.
  */
 final class CatalogueAnnouncement
 {
@@ -22,6 +26,8 @@ final class CatalogueAnnouncement
         if (! $game->is_active) {
             return new GameRetired(gameId: (string) $game->getKey(), brandId: $game->brand_id);
         }
+
+        $definition = $game->engine->definition();
 
         $modes = array_values(GameMode::withoutBrandScope()
             ->where('game_id', $game->getKey())
@@ -32,6 +38,7 @@ final class CatalogueAnnouncement
                 'key' => $mode->key,
                 'name' => $mode->name,
                 'teamSize' => $mode->team_size,
+                'capabilities' => $definition->capabilities($mode),
             ])
             ->all());
 

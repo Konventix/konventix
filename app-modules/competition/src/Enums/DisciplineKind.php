@@ -13,9 +13,11 @@ namespace Konventix\Competition\Enums;
  * scoring hang off `Discipline` uniformly, so there is no null-game case to
  * fall back from and no null-safe chain in every consumer.
  *
- * Only `VideoGame` ever carries a GameOps reference. The rest are entirely
- * self-contained, which is why Competition stays useful with GameOps switched
- * off — or, as now, not yet built.
+ * The kind is a label for filters and copy (D-GOP-30, amends ADR-0024 and
+ * ADR-0062): whether a match is run on a server is the game mode's
+ * published capability (`GameCatalogueEntry::capabilities()`), never the
+ * kind. A discipline without a game is entirely self-contained, which is why
+ * Competition stays useful with GameOps switched off.
  */
 enum DisciplineKind: string
 {
@@ -23,13 +25,4 @@ enum DisciplineKind: string
     case Tabletop = 'tabletop';
     case Quiz = 'quiz';
     case Judged = 'judged';
-
-    /**
-     * Whether this kind can be automated by GameOps. Only video games have a
-     * server to provision.
-     */
-    public function isAutomatable(): bool
-    {
-        return $this === self::VideoGame;
-    }
 }

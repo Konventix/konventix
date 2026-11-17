@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { InertiaForm } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -11,14 +12,32 @@ import type { DisciplineFormFields } from './disciplineForm';
  * The "Contest defaults" card of the discipline form. Team size freezes once a
  * competition runs this discipline; `UpdateDiscipline` is the authority and
  * refuses it server-side, the form only disables what it can see.
+ *
+ * `engineAccount` is the account the selected game mode places players by
+ * (its `requiredAccount` capability, D-GOP-31). A weaker rule stays
+ * saveable, for walk-ins the desk configures anyway, but says so.
  */
 const props = defineProps<{
     disciplineForm: InertiaForm<DisciplineFormFields>;
     frozen: boolean;
     linkedProviders: { value: string; label: string }[];
+    engineAccount?: string | null;
 }>();
 // The form is the page's to mutate; this card only binds its own fields.
 const form = props.disciplineForm;
+const weakerThanEngine = computed(
+    () =>
+        (props.engineAccount ?? null) !== null &&
+        form.requiresLinkedProvider !== props.engineAccount,
+);
+const engineAccountLabel = computed(
+    () =>
+        props.linkedProviders.find(
+            (provider) => provider.value === props.engineAccount,
+        )?.label ??
+        props.engineAccount ??
+        '',
+);
 </script>
 
 <template>
@@ -94,6 +113,18 @@ const form = props.disciplineForm;
                     {{
                         $t(
                             'Everyone who enters or joins a team must have linked this account. Switching it on does not touch teams that are already in; it applies to the next entry or join.',
+                        )
+                    }}
+                </p>
+                <p
+                    v-if="weakerThanEngine"
+                    class="text-xs text-warning"
+                    data-test="linked-provider-weaker"
+                >
+                    {{
+                        $t(
+                            'The game places players by their :provider account. Players without one can still enter; the desk then has to start their match with "Set up anyway".',
+                            { provider: engineAccountLabel },
                         )
                     }}
                 </p>

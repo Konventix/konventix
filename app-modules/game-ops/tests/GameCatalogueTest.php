@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Konventix\Competition\Models\GameCatalogueEntry;
 use Konventix\GameOps\Actions\AnnounceCatalogue;
 use Konventix\GameOps\Actions\RetireGame;
 use Konventix\GameOps\Actions\SaveGame;
@@ -30,6 +31,17 @@ function gameCatalogueSystem(): ActionDispatcher
     return app(ActionDispatcher::class)->as(Actor::system('game-ops:test'));
 }
 
+/**
+ * What a CS2 mode publishes (A2, #780): the contract Competition reads
+ * instead of the engine string.
+ *
+ * @return array<string, mixed>
+ */
+function gameCatalogueCs2Capabilities(): array
+{
+    return ['automated' => true, 'reportsResults' => true, 'maps' => 'pool_at_least_best_of', 'sides' => 2, 'requiredAccount' => 'steam', 'joinScheme' => 'steam_connect'];
+}
+
 it('saves a game with its modes and announces it with ADR-0062\'s payload', function (): void {
     $brand = $this->withBrand();
     Event::fake([GameCatalogued::class, GameRetired::class]);
@@ -49,8 +61,8 @@ it('saves a game with its modes and announces it with ADR-0062\'s payload', func
         && $event->iconMediaId === null
         && $event->engine === 'cs2'
         && $event->modes === [
-            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
-            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
+            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5, 'capabilities' => gameCatalogueCs2Capabilities()],
+            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'capabilities' => gameCatalogueCs2Capabilities()],
         ]);
     Event::assertNotDispatched(GameRetired::class);
 });
@@ -148,7 +160,7 @@ it('re-announces the whole catalogue from the command, one event per game, retir
     Event::assertDispatchedTimes(GameCatalogued::class, 2);
     Event::assertDispatchedTimes(GameRetired::class, 1);
     Event::assertDispatched(GameCatalogued::class, fn (GameCatalogued $event): bool => $event->gameId === (string) $active->getKey()
-        && $event->modes === [['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5]]);
+        && $event->modes === [['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5, 'capabilities' => gameCatalogueCs2Capabilities()]]);
 
     Event::fake([GameCatalogued::class, GameRetired::class]);
 
@@ -217,7 +229,46 @@ it('lets a save drop a mode and add the same key again, announcing it once', fun
         ->and($modes[0]->getKey())->not->toBe($wingman->getKey())
         ->and($modes[0]->name)->toBe('Wingman again');
 
-    Event::assertDispatched(GameCatalogued::class, fn (GameCatalogued $event): bool => $event->modes === [['key' => 'wingman', 'name' => 'Wingman again', 'teamSize' => 2]]);
+    Event::assertDispatched(GameCatalogued::class, fn (GameCatalogued $event): bool => $event->modes === [['key' => 'wingman', 'name' => 'Wingman again', 'teamSize' => 2, 'capabilities' => gameCatalogueCs2Capabilities()]]);
+});
+
+// A2 (#780): a projection written before capabilities existed catches up
+// through the backfill, which `konventix:migrate` runs on every deploy.
+it('backfills each mode\'s capabilities into Competition\'s catalogue from the command, and a manual game offers nothing', function (): void {
+    $brand = $this->withBrand();
+    $cs2 = Game::factory()->create(['slug' => 'cs2']);
+    GameMode::factory()->create(['game_id' => $cs2->getKey(), 'key' => 'competitive']);
+    $manual = Game::factory()->create(['slug' => 'varo', 'name' => 'Minecraft Varo', 'engine' => GameEngine::Manual]);
+    GameMode::factory()->create(['game_id' => $manual->getKey(), 'key' => 'varo']);
+
+    // As 0.44 projected it: modes without capabilities.
+    event(new GameCatalogued(
+        gameId: (string) $cs2->getKey(),
+        brandId: (string) $brand->getKey(),
+        name: $cs2->name,
+        slug: $cs2->slug,
+        iconMediaId: null,
+        engine: 'cs2',
+        modes: [['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5]],
+    ));
+    $entry = fn (Game $game): GameCatalogueEntry => GameCatalogueEntry::withoutBrandScope()->where('game_id', $game->getKey())->sole();
+
+    expect($entry($cs2)->capabilities('competitive')->automated)->toBeFalse();
+
+    $this->artisan('game-ops:announce-catalogue')->assertSuccessful();
+
+    $capabilities = $entry($cs2)->capabilities('competitive');
+
+    expect($entry($cs2)->modes[0]['capabilities'])->toBe(gameCatalogueCs2Capabilities())
+        ->and($capabilities->automated)->toBeTrue()
+        ->and($capabilities->needsMapPool())->toBeTrue()
+        ->and($capabilities->requiredAccount)->toBe('steam')
+        ->and($capabilities->sides)->toBe(2)
+        ->and($entry($cs2)->capabilities('wingman')->automated)->toBeFalse()
+        ->and($entry($cs2)->capabilities(null)->automated)->toBeFalse()
+        ->and($entry($manual)->capabilities('varo')->toArray())->toBe([
+            'automated' => false, 'reportsResults' => false, 'maps' => 'none', 'sides' => null, 'requiredAccount' => null, 'joinScheme' => null,
+        ]);
 });
 
 it('refuses a person re-announcing the whole catalogue, and still lets the command do it', function (): void {

@@ -12,6 +12,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 /**
  * A game the discipline editor may pick (ADR-0062). A retired game is
  * offered only to the discipline that already chose it, marked as such.
+ * `engine` is for display; what a mode offers is on its `capabilities`
+ * (A2, #780).
  */
 #[TypeScript]
 final class GameCatalogueOptionData extends Data
@@ -40,6 +42,7 @@ final class GameCatalogueOptionData extends Data
                     key: (string) $mode['key'],
                     name: (string) $mode['name'],
                     teamSize: (int) $mode['teamSize'],
+                    capabilities: ModeCapabilities::ofProjected($mode['capabilities'] ?? null),
                 ),
                 $entry->modes,
             ),

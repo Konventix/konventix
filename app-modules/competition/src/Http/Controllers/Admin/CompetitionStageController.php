@@ -12,6 +12,7 @@ use Konventix\Competition\Actions\UpdateStage;
 use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\AnswersTheDesk;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
+use Konventix\Competition\Support\StageMapPoolWarning;
 use Konventix\Platform\Authorization\ActionDispatcher;
 
 /**
@@ -20,6 +21,8 @@ use Konventix\Platform\Authorization\ActionDispatcher;
  * rows through the view finders, the writes dispatched; `AddStage`,
  * `UpdateStage` and `RemoveStage` carry `manage-competitions`, like
  * the rest of the competition form (ADR-0015 step 4). Console copy is English.
+ * A save whose best-of outgrows the discipline's map pool answers with a
+ * warning, not an error (`StageMapPoolWarning`, #780).
  */
 final class CompetitionStageController
 {
@@ -33,7 +36,7 @@ final class CompetitionStageController
 
         $this->attempt(fn () => $dispatcher->dispatch(AddStage::class, $model, $data));
 
-        return $this->done(__('Stage added.'));
+        return $this->done(__('Stage added.'), StageMapPoolWarning::forCompetition($model));
     }
 
     public function update(Request $request, string $stage, ActionDispatcher $dispatcher): RedirectResponse
@@ -43,7 +46,7 @@ final class CompetitionStageController
 
         $this->attempt(fn () => $dispatcher->dispatch(UpdateStage::class, $model, $data));
 
-        return $this->done(__('Stage saved.'));
+        return $this->done(__('Stage saved.'), StageMapPoolWarning::forStage($model));
     }
 
     public function destroy(string $stage, ActionDispatcher $dispatcher): RedirectResponse

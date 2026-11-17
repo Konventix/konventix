@@ -29,8 +29,8 @@ it('projects a catalogued game once however often it is announced, and keeps the
     expect($entry->brand_id)->toBe($brand->getKey())
         ->and($entry->name)->toBe('Counter-Strike 2 (LAN)')
         ->and($entry->modes)->toBe([
-            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5],
-            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2],
+            ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5, 'capabilities' => pickerTestCapabilities()],
+            ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'capabilities' => pickerTestCapabilities()],
         ])
         ->and($entry->retired_at)->toBeNull();
 });
@@ -74,6 +74,9 @@ it('offers the brand\'s live games and the discipline\'s own retired one, never 
             ->where('catalogue.0.id', $live)
             ->where('catalogue.0.retired', false)
             ->where('catalogue.0.modes.1.key', 'wingman')
+            // A2 (#780): the editor reads what a mode offers, not the engine.
+            ->where('catalogue.0.modes.1.capabilities.maps', 'pool_at_least_best_of')
+            ->where('catalogue.0.modes.1.capabilities.requiredAccount', 'steam')
             ->where('catalogue.1.id', $retired)
             ->where('catalogue.1.retired', true));
 });

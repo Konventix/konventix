@@ -41,9 +41,11 @@ trait AnswersTheDesk
         }
     }
 
-    private function done(string $message): RedirectResponse
+    private function done(string $message, ?string $warning = null): RedirectResponse
     {
-        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+        Inertia::flash('toast', $warning === null
+            ? ['type' => 'success', 'message' => $message]
+            : ['type' => 'warning', 'message' => $message.' '.$warning]);
 
         return back();
     }

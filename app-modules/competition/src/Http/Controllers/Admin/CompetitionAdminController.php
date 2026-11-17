@@ -42,6 +42,7 @@ use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\ConsoleCompetitionsQuery;
 use Konventix\Competition\Queries\DisciplineChoicesQuery;
 use Konventix\Competition\Support\BrandEvents;
+use Konventix\Competition\Support\StageMapPoolWarning;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -150,7 +151,7 @@ class CompetitionAdminController
 
         $competition = $dispatcher->dispatch(CreateCompetition::class, $brandId, $data);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Competition created as a draft.')]);
+        $this->flashSaved(__('Competition created as a draft.'), $competition);
 
         return to_route('admin.competitions.edit', $competition->getKey());
     }
@@ -216,7 +217,7 @@ class CompetitionAdminController
 
         $dispatcher->dispatch(UpdateCompetition::class, $model, $data);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Competition saved.')]);
+        $this->flashSaved(__('Competition saved.'), $model);
 
         return to_route('admin.competitions.edit', $model->getKey());
     }
@@ -298,5 +299,18 @@ class CompetitionAdminController
             'proofPolicy' => array_column(ProofPolicy::cases(), 'value'),
             'gameServerResults' => array_column(GameServerResultMode::cases(), 'value'),
         ];
+    }
+
+    /**
+     * The first stage is saved with the competition (#774): a best-of the
+     * discipline's map pool cannot carry is a warning, not an error (#780).
+     */
+    private function flashSaved(string $message, Competition $competition): void
+    {
+        $warning = StageMapPoolWarning::forCompetition($competition);
+
+        Inertia::flash('toast', $warning === null
+            ? ['type' => 'success', 'message' => $message]
+            : ['type' => 'warning', 'message' => $message.' '.$warning]);
     }
 }

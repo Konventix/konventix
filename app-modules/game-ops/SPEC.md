@@ -160,7 +160,7 @@ after commit, timestamps ISO-8601.
 
 | Event | Emitted when | Payload |
 |---|---|---|
-| `GameCatalogued` | A game or one of its modes is saved; re-emitted by `game-ops:announce-catalogue` | `gameId`, `brandId`, `name`, `slug`, `iconMediaId`, `engine`, `modes` (list of `key`, `name`, `teamSize`) |
+| `GameCatalogued` | A game or one of its modes is saved; re-emitted by `game-ops:announce-catalogue` | `gameId`, `brandId`, `name`, `slug`, `iconMediaId`, `engine`, `modes` (list of `key`, `name`, `teamSize`, `capabilities`: `automated`, `reportsResults`, `maps`, `sides`, `requiredAccount`, `joinScheme` from `EngineDefinition::capabilities()`, #780) |
 | `GameRetired` | A game is deactivated (`RetireGame`; games are never deleted) | `gameId`, `brandId` |
 | `MatchSessionLive` | TMT2 accepted the match on a ready server | `matchSessionId`, `competitionMatchId`, `brandId`, `deploymentId`, `connectHost`, `connectPort`, `tvPort`, `serverPassword`, `startedAt` |
 | `MatchSessionFailed` | The session entered `failed` | `matchSessionId`, `competitionMatchId`, `brandId`, `reason` (`provisioning_failed`, `configure_failed`, `missing_game_accounts`, `lease_expired`, `server_lost`, `handler_lost`), `failedAt` |

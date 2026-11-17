@@ -8,16 +8,23 @@ use Konventix\Competition\Enums\DisciplineKind;
 use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\LinkedProvider;
 use Konventix\Competition\Models\Discipline;
+use Konventix\Competition\Models\GameCatalogueEntry;
 use Spatie\LaravelData\Data;
 
 /**
  * A discipline as the token API answers it (#666): its id and every field of
  * `DisciplineData`, so what a read returns can be edited and sent back.
+ *
+ * `warnings` are the console's soft hints, never refusals (D-GOP-31, #780):
+ * a signup rule weaker than the account the game mode places players by
+ * stays saveable (walk-ins, "Set up anyway"), and says so. Empty when there
+ * is nothing to say; read-only, ignored when sent back.
  */
 final class DisciplineApiData extends Data
 {
     /**
      * @param  list<string>|null  $mapPool
+     * @param  list<string>  $warnings
      */
     public function __construct(
         public readonly string $id,
@@ -32,6 +39,7 @@ final class DisciplineApiData extends Data
         public readonly ?string $gameMode,
         public readonly ?array $mapPool,
         public readonly GameServerResultMode $gameServerResults,
+        public readonly array $warnings = [],
     ) {}
 
     public static function ofDiscipline(Discipline $discipline): self
@@ -49,6 +57,23 @@ final class DisciplineApiData extends Data
             gameMode: $discipline->game_mode,
             mapPool: $discipline->map_pool,
             gameServerResults: $discipline->game_server_results,
+            warnings: self::warningsFor($discipline),
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function warningsFor(Discipline $discipline): array
+    {
+        $account = GameCatalogueEntry::capabilitiesFor($discipline->brand_id, $discipline->game_id, $discipline->game_mode)->requiredAccount;
+
+        if ($account === null || $discipline->requires_linked_provider?->value === $account) {
+            return [];
+        }
+
+        return [__('The game places players by their :provider account. Players without one can still enter; the desk then has to start their match with "Set up anyway".', [
+            'provider' => LinkedProvider::tryFrom($account)?->label() ?? $account,
+        ])];
     }
 }

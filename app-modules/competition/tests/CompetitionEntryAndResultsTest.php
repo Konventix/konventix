@@ -190,9 +190,9 @@ it('treats a solo player as a team of one', function (): void {
 });
 
 it('emits MatchScheduled with the game reference for a video-game discipline', function (): void {
-    $this->withBrand();
+    $brand = $this->withBrand();
 
-    $gameId = (string) Str::ulid();
+    $gameId = pickerTestAnnounce((string) $brand->getKey());
     $competition = compTestCompetition(Discipline::factory()->videoGame($gameId)->create(['game_mode' => 'competitive', 'map_pool' => ['de_mirage']]));
     $match = compTestMatchWithSlots($competition);
 
@@ -209,8 +209,8 @@ it('emits MatchScheduled with the game reference for a video-game discipline', f
 });
 
 it('emits MatchScheduled with no game for a discipline that is not a video game', function (): void {
-    // ADR-0024: GameOps handles only the disciplines that are video games, so
-    // a scheduled quiz gives it nothing to provision.
+    // ADR-0024, D-GOP-30: a quiz without a game gives GameOps nothing to
+    // provision.
     $this->withBrand();
 
     $competition = compTestCompetition(Discipline::factory()->create(['game_mode' => 'competitive']));
