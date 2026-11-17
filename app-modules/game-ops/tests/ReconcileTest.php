@@ -21,6 +21,7 @@ use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Matches\HandlerUnavailable;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Servers\LeaseUnconfirmed;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
 use Konventix\Platform\Modules\ModuleGate;
 use Laravel\Pennant\Feature;
@@ -360,4 +361,65 @@ it('runs the liveness probe after the lease, renewal and reclaim passes, so a sl
     expect($seen)->not->toBeNull()
         ->and($seen['statusReads'])->toBeGreaterThan(0)
         ->and($seen['renewals'])->toBe(1);
+});
+
+it('keeps a live match on a single 404 that is not Spawnpoint\'s own answer (C2)', function (): void {
+    $this->provider->failNext(new LeaseUnconfirmed('Spawnpoint status: a 404 that is not Spawnpoint\'s own "lease not found".'));
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->inUse->refresh()->state)->toBe(DeploymentState::InUse)
+        ->and($this->inUse->lease_misses)->toBe(1)
+        ->and($this->live->refresh()->state)->toBe(MatchSessionState::Live)
+        ->and($this->handler->aborted)->toBe([]);
+});
+
+it('ends a live match at once on Spawnpoint\'s own lease-not-found, as a lost server before the stored expiry (C2)', function (): void {
+    $this->provider->setStatus((string) $this->inUse->lease_id, null);
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->inUse->refresh()->state)->toBe(DeploymentState::Failed)
+        ->and($this->live->refresh()->state)->toBe(MatchSessionState::Failed)
+        ->and($this->live->failure_reason)->toBe(FailureReason::ServerLost)
+        ->and($this->handler->aborted)->toBe([$this->live->handler_match_id]);
+});
+
+it('ends a live match on two unconfirmed 404s on two ticks in a row (C2)', function (): void {
+    $this->provider->failNext(new LeaseUnconfirmed('unconfirmed'));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->live->refresh()->state)->toBe(MatchSessionState::Live);
+
+    $this->provider->failNext(new LeaseUnconfirmed('unconfirmed'));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->inUse->refresh()->state->holdsServer())->toBeFalse()
+        ->and($this->live->refresh()->state)->toBe(MatchSessionState::Failed)
+        ->and($this->live->failure_reason)->toBe(FailureReason::ServerLost);
+});
+
+it('starts counting again when the lease answers between two unconfirmed 404s (C2)', function (): void {
+    $this->provider->failNext(new LeaseUnconfirmed('unconfirmed'));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->inUse->refresh()->lease_misses)->toBe(0);
+
+    $this->provider->failNext(new LeaseUnconfirmed('unconfirmed'));
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->inUse->refresh()->state)->toBe(DeploymentState::InUse)
+        ->and($this->inUse->lease_misses)->toBe(1)
+        ->and($this->live->refresh()->state)->toBe(MatchSessionState::Live);
+});
+
+it('calls a vanished lease expired only once its stored expiry has passed (C2)', function (): void {
+    $this->inUse->forceFill(['expires_at' => now()->subMinute()])->save();
+    $this->provider->setStatus((string) $this->inUse->lease_id, null);
+
+    $this->artisan('game-ops:reconcile')->assertSuccessful();
+
+    expect($this->inUse->refresh()->state)->toBe(DeploymentState::Expired)
+        ->and($this->live->refresh()->failure_reason)->toBe(FailureReason::LeaseExpired);
 });

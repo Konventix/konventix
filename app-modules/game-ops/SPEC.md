@@ -403,7 +403,10 @@ scheduler has no brand) and `withoutOverlapping(10)`:
   answers fail it `handler_lost`; no sign for `unhealthy_after_minutes`
   flags `SessionUnhealthy`, never a teardown); lease status for every
   deployment that holds, awaits or is returning a server (including
-  `releasing`), fed through the same `ApplyLeasePhase` as a webhook;
+  `releasing`), fed through the same `ApplyLeasePhase` as a webhook (a
+  lease is gone only on Spawnpoint's own "lease not found" or on two other
+  404s on two ticks in a row, and a server in use counts as expired only
+  once its stored `expires_at` has passed, a lost server before; C2, #785);
   renewal of a lease in use with under `renew_below_minutes` left, to the
   time used plus the mode's TTL **capped at the template's `maxTTLSeconds`**
   (a lease at the cap is not asked again, and the session page warns that
@@ -412,7 +415,7 @@ scheduler has no brand) and `withoutOverlapping(10)`:
 - `game-ops:resync` (every five minutes): lists every lease labelled with
   the brand, reconciles both ways (a live lease no open deployment owns is
   released; a deployment whose lease is missing is confirmed by a status
-  read, only a `404` meaning gone; a brand whose list could not be read to
+  read, only Spawnpoint's own `404` meaning gone; a brand whose list could not be read to
   the end is skipped whole) and prunes old webhook receipts.
 - `game-ops:announce-catalogue`: the catalogue backfill.
 

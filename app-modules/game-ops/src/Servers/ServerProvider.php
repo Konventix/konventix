@@ -22,7 +22,11 @@ interface ServerProvider
     /** Idempotent per request key; returns the lease in its current phase. */
     public function acquire(GameOpsConnection $connection, LeaseRequest $request): Lease;
 
-    /** Null when the lease no longer exists (404), treated as released. */
+    /**
+     * Null when the provider itself says the lease no longer exists, treated
+     * as released. A "not found" the provider did not answer itself (an
+     * ingress, a proxy) throws `LeaseUnconfirmed` (C2).
+     */
     public function status(GameOpsConnection $connection, string $leaseId): ?Lease;
 
     /** Only for a Ready lease. Never logged, persisted or put in a job payload. */

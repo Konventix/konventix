@@ -6,11 +6,13 @@ namespace Konventix\GameOps\Servers\Spawnpoint;
 
 use Carbon\CarbonImmutable;
 use Carbon\Exceptions\InvalidFormatException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\Lease;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
+use Konventix\GameOps\Servers\LeaseUnconfirmed;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
@@ -25,7 +27,9 @@ use Konventix\GameOps\Servers\TemplateInfo;
  * `api-v0.2.2`, guide §4–§7):
  * - `acquire` → `POST /v1/leases` with the session's Idempotency-Key; a
  *   replay answers 200 with the lease in its current phase.
- * - `status` → `GET /v1/leases/{id}`; 404 means gone, answered as null.
+ * - `status` → `GET /v1/leases/{id}`; Spawnpoint's own "lease not found"
+ *   means gone, answered as null. Any other 404 (an ingress default
+ *   backend, a proxy) is `LeaseUnconfirmed`, never gone (C2, RUN-02).
  * - `credentials` → only in `Ready`; the values go straight into
  *   `ServerCredentials` and nowhere else.
  * - `release` → `DELETE`; 202, 204 and 404 are all "done".
@@ -74,7 +78,15 @@ final class SpawnpointDriver implements RenewsLeases, ServerProvider
     {
         $response = $this->client->send($connection, 'status', 'GET', $this->path($leaseId), accept: [404]);
 
-        return $response->status() === 404 ? null : $this->lease($response->json());
+        if ($response->status() !== 404) {
+            return $this->lease($response->json());
+        }
+
+        if (! $this->isLeaseNotFound($response, $leaseId)) {
+            throw new LeaseUnconfirmed('Spawnpoint status: a 404 that is not Spawnpoint\'s own "lease not found" (an ingress or a proxy answered); the lease is not taken as gone.');
+        }
+
+        return null;
     }
 
     public function credentials(GameOpsConnection $connection, string $leaseId): ServerCredentials
@@ -187,6 +199,36 @@ final class SpawnpointDriver implements RenewsLeases, ServerProvider
         }
 
         return $request;
+    }
+
+    /**
+     * Spawnpoint's own answer for a lease it does not have (its API's
+     * `leaseNotFound`, read past its cache): `application/problem+json`,
+     * status 404, type `about:blank` and detail `lease <id> not found`, or a
+     * dedicated `.../lease-not-found` type should Spawnpoint ever add one.
+     * An ingress or a proxy answers 404 with HTML, plain text or a problem
+     * that does not name this lease. The detail is only compared, never
+     * passed on (`SpawnpointProblem`'s rule: it echoes the request).
+     */
+    private function isLeaseNotFound(Response $response, string $leaseId): bool
+    {
+        if (! str_contains(strtolower((string) $response->header('Content-Type')), 'application/problem+json')) {
+            return false;
+        }
+
+        $json = $response->json();
+
+        if (! is_array($json) || ($json['status'] ?? null) !== 404) {
+            return false;
+        }
+
+        $type = $json['type'] ?? null;
+
+        if ($type === 'https://spawnpoint.sxcs.de/problems/lease-not-found') {
+            return true;
+        }
+
+        return $type === 'about:blank' && ($json['detail'] ?? null) === "lease {$leaseId} not found";
     }
 
     private function path(string $leaseId): string

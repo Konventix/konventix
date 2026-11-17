@@ -11,6 +11,7 @@ use Konventix\GameOps\Actions\ApplyLeasePhase;
 use Konventix\GameOps\Actions\FlagUnhealthy;
 use Konventix\GameOps\Actions\MarkHandlerSeen;
 use Konventix\GameOps\Actions\RecordHandlerMiss;
+use Konventix\GameOps\Actions\RecordLeaseMiss;
 use Konventix\GameOps\Actions\ReleaseDeployment;
 use Konventix\GameOps\Actions\RenewDeployment;
 use Konventix\GameOps\Enums\DeploymentProvider;
@@ -26,6 +27,7 @@ use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Providers\GameOpsServiceProvider;
+use Konventix\GameOps\Servers\LeaseUnconfirmed;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
@@ -49,6 +51,8 @@ use Throwable;
  *    exactly as a webhook would. A `releasing` deployment whose lease is
  *    still held gets its `ReleaseLease` queued again, one whose lease is gone
  *    ends: this pass owns the retry of a release the provider could not take.
+ *    A 404 that is not Spawnpoint's own "lease not found" is counted
+ *    (`RecordLeaseMiss`): gone only on the second tick in a row (C2).
  * 2. **Renewal.** A lease in use with less than `renew_below_minutes` left
  *    grows to the time used plus the mode's TTL, capped at the template's
  *    `maxTTLSeconds`. A lease already at the cap is not asked again.
@@ -145,6 +149,13 @@ final class ReconcileCommand extends Command
 
         try {
             $lease = $providers->for($connection)->status($connection, (string) $deployment->lease_id);
+        } catch (LeaseUnconfirmed $exception) {
+            // A 404 not in Spawnpoint's words: one observation, never proof
+            // (C2). Two ticks in a row and the lease counts as gone.
+            Log::warning('GameOps read a lease as not found, but not from Spawnpoint itself, during reconcile.', ['deployment_id' => $deployment->id, 'problem' => $exception->getMessage()]);
+            $system->dispatch(RecordLeaseMiss::class, $deployment);
+
+            return;
         } catch (ProviderUnavailable|ProviderMisconfigured|ProviderRejected $exception) {
             Log::warning('GameOps could not read a lease during reconcile.', ['deployment_id' => $deployment->id, 'problem' => $exception->getMessage()]);
 

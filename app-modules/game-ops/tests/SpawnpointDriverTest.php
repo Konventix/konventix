@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Konventix\GameOps\Servers\LeasePhase;
 use Konventix\GameOps\Servers\LeaseRequest;
+use Konventix\GameOps\Servers\LeaseUnconfirmed;
 use Konventix\GameOps\Servers\ProviderRejected;
 use Konventix\GameOps\Servers\ProviderUnavailable;
 use Konventix\GameOps\Servers\ServerProviderResolver;
@@ -100,17 +102,38 @@ it('returns a replayed lease in whatever phase it is now', function (): void {
         ->and(spawnpointAssertContract())->toBe(2);
 });
 
-it('reads a lease and answers null once it is gone', function (): void {
+it('reads a lease and answers null once Spawnpoint itself says it is gone', function (): void {
     spawnpointDriverTestFake([
         SPAWNPOINT_TEST_BASE_URL.'/v1/leases/'.SPAWNPOINT_DRIVER_TEST_LEASE => Http::sequence()
             ->push(spawnpointLeaseJson(SPAWNPOINT_DRIVER_TEST_LEASE, 'Allocating', $this->labels))
-            ->pushResponse(spawnpointProblemResponse(404, 'about:blank', 'Not Found')),
+            ->pushResponse(spawnpointProblemResponse(404, 'about:blank', 'Not Found', ['detail' => 'lease '.SPAWNPOINT_DRIVER_TEST_LEASE.' not found', 'instance' => '/v1/leases/'.SPAWNPOINT_DRIVER_TEST_LEASE])),
     ]);
 
     expect($this->driver->status($this->connection, SPAWNPOINT_DRIVER_TEST_LEASE)?->phase)->toBe(LeasePhase::Allocating)
         ->and($this->driver->status($this->connection, SPAWNPOINT_DRIVER_TEST_LEASE))->toBeNull()
         ->and(spawnpointAssertContract())->toBe(2);
 });
+
+it('takes a dedicated lease-not-found problem for gone as well', function (): void {
+    spawnpointDriverTestFake([
+        SPAWNPOINT_TEST_BASE_URL.'/v1/leases/'.SPAWNPOINT_DRIVER_TEST_LEASE => spawnpointProblemResponse(404, 'lease-not-found', 'Lease not found'),
+    ]);
+
+    expect($this->driver->status($this->connection, SPAWNPOINT_DRIVER_TEST_LEASE))->toBeNull();
+});
+
+it('never takes a 404 that is not Spawnpoint\'s own answer for gone (C2)', function (PromiseInterface $answer): void {
+    spawnpointDriverTestFake([SPAWNPOINT_TEST_BASE_URL.'/v1/leases/'.SPAWNPOINT_DRIVER_TEST_LEASE => $answer]);
+
+    expect(fn () => $this->driver->status($this->connection, SPAWNPOINT_DRIVER_TEST_LEASE))
+        ->toThrow(LeaseUnconfirmed::class);
+})->with([
+    'an ingress default backend' => fn (): PromiseInterface => Http::response('<html><head><title>404 Not Found</title></head><body>nginx</body></html>', 404, ['Content-Type' => 'text/html']),
+    'a plain-text proxy' => fn (): PromiseInterface => Http::response('404 page not found', 404, ['Content-Type' => 'text/plain; charset=utf-8']),
+    'a route Spawnpoint does not know' => fn (): PromiseInterface => spawnpointProblemResponse(404, 'about:blank', 'Not Found', ['detail' => 'GET /v1/leases/'.SPAWNPOINT_DRIVER_TEST_LEASE.' is not an operation of this API']),
+    'another lease named' => fn (): PromiseInterface => spawnpointProblemResponse(404, 'about:blank', 'Not Found', ['detail' => 'lease lease-0000000000000000 not found']),
+    'a bare problem without detail' => fn (): PromiseInterface => spawnpointProblemResponse(404, 'about:blank', 'Not Found'),
+]);
 
 it('fetches credentials without exposing them to dumps or serialization', function (): void {
     spawnpointDriverTestFake([SPAWNPOINT_TEST_BASE_URL.'/v1/leases/'.SPAWNPOINT_DRIVER_TEST_LEASE.'/credentials' => Http::response(['rconPassword' => 'c2VjcmV0LXJjb24tcGFzc3dvcmQ', 'serverPassword' => ''], 200, ['Cache-Control' => 'no-store'])]);

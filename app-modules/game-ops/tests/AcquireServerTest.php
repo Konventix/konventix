@@ -217,17 +217,26 @@ it('returns a deployment once and announces its end once', function (): void {
         && $e->competitionMatchId === $this->session->competition_match_id);
 });
 
-it('treats a vanished lease as released while releasing and as expired while in use', function (): void {
+it('treats a vanished lease as released while releasing and as expired while in use past its expiry', function (): void {
     $releasing = Deployment::factory()->create(['match_session_id' => $this->session->id, 'state' => DeploymentState::Releasing]);
     gameOpsDispatch(ApplyLeasePhase::class, $releasing, null);
     expect($releasing->refresh()->state)->toBe(DeploymentState::Released);
 
     $this->session->forceFill(['state' => MatchSessionState::Live])->save();
-    $inUse = Deployment::factory()->inUse()->create(['match_session_id' => $this->session->id]);
+    $inUse = Deployment::factory()->inUse()->create(['match_session_id' => $this->session->id, 'expires_at' => now()->subMinute()]);
     gameOpsDispatch(ApplyLeasePhase::class, $inUse, null);
 
     expect($inUse->refresh()->state)->toBe(DeploymentState::Expired)
         ->and($this->session->refresh()->failure_reason)->toBe(FailureReason::LeaseExpired);
+});
+
+it('never calls a lease that vanished before its stored expiry expired: the server was lost (C2)', function (): void {
+    $this->session->forceFill(['state' => MatchSessionState::Live])->save();
+    $inUse = Deployment::factory()->inUse()->create(['match_session_id' => $this->session->id, 'expires_at' => now()->addHour()]);
+    gameOpsDispatch(ApplyLeasePhase::class, $inUse, null);
+
+    expect($inUse->refresh()->state)->toBe(DeploymentState::Failed)
+        ->and($this->session->refresh()->failure_reason)->toBe(FailureReason::ServerLost);
 });
 
 it('hands a live match to the desk when its lease expires, and stops its TMT2 match', function (): void {
