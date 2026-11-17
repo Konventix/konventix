@@ -103,6 +103,7 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction, DryR
                 'signup_closes_at' => $data->signupClosesAtInstant(),
                 'starts_at' => $startsAt,
                 'must_finish_by' => $data->mustFinishByInstant(),
+                'priority' => $data->priority,
                 'check_in_mode' => $data->checkInMode,
                 'check_in_opens_minutes_before' => $data->checkInOpensMinutesBefore,
                 'requires_event_check_in' => $data->requiresEventCheckIn,
@@ -167,10 +168,12 @@ final class UpdateCompetition implements AuthorizesRows, AuthorizingAction, DryR
 
             // `BoardProjection` reads `must_finish_by` as the deadline it
             // measures slack against: a change to it needs no contract
-            // event, only the board's own ping.
+            // event, only the board's own ping. The same goes for the row's
+            // priority (its order, #790) and signup window (shown, #789).
             $mustFinishByChanged = $previousMustFinishBy?->toIso8601String() !== $competition->must_finish_by?->toIso8601String();
+            $boardRowChanged = $competition->wasChanged(['priority', 'signup_opens_at', 'signup_closes_at']);
 
-            if ($mustFinishByChanged) {
+            if ($mustFinishByChanged || $boardRowChanged) {
                 DB::afterCommit(static function () use ($competition): void {
                     event(new BoardInputChanged($competition->brand_id, $competition->event_id));
                 });

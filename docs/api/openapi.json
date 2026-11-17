@@ -47871,6 +47871,14 @@
                             "null"
                         ]
                     },
+                    "priority": {
+                        "type": "string",
+                        "enum": [
+                            "high",
+                            "normal",
+                            "low"
+                        ]
+                    },
                     "gameServerResults": {
                         "type": [
                             "string",
@@ -47904,6 +47912,7 @@
                     "requiresEventCheckIn",
                     "resultSubmissionMode",
                     "proofPolicy",
+                    "priority",
                     "gameServerConfirmMinutes"
                 ]
             },
@@ -48004,6 +48013,14 @@
                         "type": [
                             "string",
                             "null"
+                        ]
+                    },
+                    "priority": {
+                        "type": "string",
+                        "enum": [
+                            "high",
+                            "normal",
+                            "low"
                         ]
                     },
                     "gameServerResults": {

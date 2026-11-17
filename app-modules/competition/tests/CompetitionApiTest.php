@@ -158,6 +158,21 @@ it('creates a draft competition with its first stage and reads back what an upda
         ->and(competitionApiAudited())->toBe(['competition.created', 'competition.updated']);
 });
 
+it('reads and writes a competition\'s board priority through the API (#790)', function (): void {
+    ['secret' => $secret, 'eventId' => $eventId, 'discipline' => $discipline] = competitionApiWorld();
+    $headers = apiHeaders($secret);
+
+    $created = $this->postJson(competitionApiPath('competitions'), competitionApiBody($eventId, $discipline->getKey(), ['priority' => 'high']), $headers)
+        ->assertCreated()->assertJsonPath('data.priority', 'high')->json('data');
+
+    $this->putJson(competitionApiPath("competitions/{$created['id']}"), [...Arr::except($created, ['id', 'status', 'publishedAt', 'entrantCount', 'stageGenerated']), 'priority' => 'low'], $headers)
+        ->assertOk()->assertJsonPath('data.priority', 'low');
+    $this->getJson(competitionApiPath("competitions/{$created['id']}"), $headers)->assertOk()->assertJsonPath('data.priority', 'low');
+
+    $this->putJson(competitionApiPath("competitions/{$created['id']}"), [...Arr::except($created, ['id', 'status', 'publishedAt', 'entrantCount', 'stageGenerated']), 'priority' => 'urgent'], $headers)
+        ->assertUnprocessable();
+});
+
 it('refuses what the console refuses: cross-field stage rules, the deadline, the slug, a foreign discipline or event', function (): void {
     ['secret' => $secret, 'eventId' => $eventId, 'discipline' => $discipline, 'operator' => $operator] = competitionApiWorld();
     $other = competitionApiOtherBrand($operator);

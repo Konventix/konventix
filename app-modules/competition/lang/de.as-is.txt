@@ -13,3 +13,4 @@ mario
 kart
 lobby
 dnf
+normal

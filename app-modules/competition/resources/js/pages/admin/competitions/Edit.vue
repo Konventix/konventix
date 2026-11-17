@@ -54,6 +54,7 @@ const props = defineProps<{
         checkInMode: string[];
         resultSubmissionMode: string[];
         proofPolicy: string[];
+        priority: string[];
         gameServerResults: string[];
     };
     transitions: { status: string; label: string }[];
@@ -75,6 +76,7 @@ const form = useForm<CompetitionEditFields>({
     signupClosesAt: toLocalDateTimeInput(props.competition.signupClosesAt),
     startsAt: toLocalDateTimeInput(props.competition.startsAt),
     mustFinishBy: toLocalDateTimeInput(props.competition.mustFinishBy),
+    priority: props.competition.priority,
     stageName: props.competition.stageName,
     stageFormat: props.competition.stageFormat,
     stageSettings: props.competition.stageSettings,
@@ -167,6 +169,7 @@ function submit(): void {
                 <CompetitionEditWhenCard
                     :competition-form="form"
                     :event-starts="props.eventStarts"
+                    :priorities="props.options.priority"
                 />
             </div>
 

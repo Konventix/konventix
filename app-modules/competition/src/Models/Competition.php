@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Konventix\Competition\Database\Factories\CompetitionFactory;
 use Konventix\Competition\Enums\CheckInMode;
+use Konventix\Competition\Enums\CompetitionPriority;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\ProofPolicy;
@@ -47,6 +48,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property int $check_in_opens_minutes_before
  * @property bool $requires_event_check_in
  * @property ResultSubmissionMode $result_submission_mode
+ * @property CompetitionPriority $priority cosmetic board order (#790)
  * @property ProofPolicy $proof_policy
  * @property GameServerResultMode|null $game_server_results the competition's own mode; null follows the discipline's (spec A8)
  * @property int $game_server_confirm_minutes how long both sides have to confirm a game-server result before the desk gets it
@@ -72,7 +74,7 @@ class Competition extends Model
         // No `status`: the lifecycle Actions are its only writer, through
         // `TransitionsCompetitionStatus` and `forceFill()` (final review, M7).
         'discipline_id', 'event_id', 'name', 'slug', 'description', 'rules',
-        'max_entrants', 'signup_opens_at', 'signup_closes_at', 'starts_at', 'must_finish_by', 'published_at',
+        'max_entrants', 'signup_opens_at', 'signup_closes_at', 'starts_at', 'must_finish_by', 'priority', 'published_at',
         'check_in_mode', 'check_in_opens_minutes_before', 'requires_event_check_in',
         'result_submission_mode', 'proof_policy', 'game_server_results', 'game_server_confirm_minutes',
     ];
@@ -232,6 +234,7 @@ class Competition extends Model
             'check_in_opens_minutes_before' => 'integer',
             'requires_event_check_in' => 'boolean',
             'result_submission_mode' => ResultSubmissionMode::class,
+            'priority' => CompetitionPriority::class,
             'proof_policy' => ProofPolicy::class,
             'game_server_results' => GameServerResultMode::class,
             'game_server_confirm_minutes' => 'integer',

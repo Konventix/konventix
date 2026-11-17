@@ -249,6 +249,7 @@ declare namespace Konventix {
                 readonly startsAt: string | null;
                 readonly stageSettings: Record<string, any> | null;
                 readonly mustFinishBy: string | null;
+                readonly priority: Konventix.Competition.Enums.CompetitionPriority;
                 readonly gameServerResults: Konventix.Competition.Enums.GameServerResultMode | null;
                 readonly gameServerConfirmMinutes: number;
             };
@@ -942,6 +943,7 @@ declare namespace Konventix {
             export type BlockStatus =
                 'not_started' | 'running' | 'stalled' | 'done';
             export type CheckInMode = 'none' | 'self_service' | 'desk';
+            export type CompetitionPriority = 'high' | 'normal' | 'low';
             export type CompetitionStatus =
                 | 'draft'
                 | 'published'

@@ -28,6 +28,7 @@ use Konventix\Competition\Data\DisciplineOptionData;
 use Konventix\Competition\Data\PrizeRowData;
 use Konventix\Competition\Data\PrizesPanelData;
 use Konventix\Competition\Enums\CheckInMode;
+use Konventix\Competition\Enums\CompetitionPriority;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\GameServerResultMode;
 use Konventix\Competition\Enums\ProofPolicy;
@@ -297,6 +298,7 @@ class CompetitionAdminController
             'checkInMode' => array_column(CheckInMode::cases(), 'value'),
             'resultSubmissionMode' => array_column(ResultSubmissionMode::cases(), 'value'),
             'proofPolicy' => array_column(ProofPolicy::cases(), 'value'),
+            'priority' => array_column(CompetitionPriority::cases(), 'value'),
             'gameServerResults' => array_column(GameServerResultMode::cases(), 'value'),
         ];
     }
