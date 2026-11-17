@@ -50,10 +50,22 @@ function a11yScan(AwaitableWebpage $page): array
 
     $json = $page->page()->evaluate(<<<'JS'
         async () => {
+            // Scan the settled page: a button enabled on mount fades in from
+            // half opacity, and a scan inside that fade read white on a
+            // half-transparent primary as 3.05:1 (main pipeline 4635).
+            const settle = document.createElement('style');
+            settle.textContent = '*, *::before, *::after { transition: none !important; animation: none !important; }';
+            document.head.appendChild(settle);
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const result = await window.axe.run();
             const first = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
                 .find((el) => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length > 0 || (el.classList.contains('sr-only') && el.tabIndex >= 0));
-            const nameOf = (el) => (el.getAttribute('aria-label') || el.getAttribute('aria-labelledby') && document.getElementById(el.getAttribute('aria-labelledby'))?.textContent || el.textContent || el.getAttribute('title') || el.querySelector('img[alt]')?.getAttribute('alt') || '').trim();
+            // A <label for> names a control too (the consent checkbox is a
+            // button the label points at); without it the check called that
+            // checkbox unnamed whenever the picked type asked for consent.
+            const labelledBy = (el) => (el.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent || '').join(' ');
+            const labels = (el) => [...(el.labels || [])].map((label) => label.textContent || '').join(' ');
+            const nameOf = (el) => (el.getAttribute('aria-label') || labelledBy(el).trim() || labels(el).trim() || el.textContent || el.getAttribute('title') || el.querySelector('img[alt]')?.getAttribute('alt') || '').trim();
             return JSON.stringify({
                 title: document.title,
                 h1: document.querySelectorAll('h1').length,
