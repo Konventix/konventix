@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Matches;
 
 use Illuminate\Contracts\Container\Container;
+use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Models\MatchSession;
 
@@ -45,6 +46,44 @@ final class MatchHandlerResolver
         }
 
         return $this->container->make($handler);
+    }
+
+    /**
+     * The handler whose connection is of this kind, or null when no engine
+     * uses one (a provider's connection, say). The console's connection test
+     * asks here instead of naming a handler (A4, #782).
+     */
+    public function forConnection(ConnectionKind $kind): ?MatchHandler
+    {
+        foreach (GameEngine::cases() as $engine) {
+            $handler = $this->for($engine);
+
+            if ($handler !== null && $handler->connectionKind() === $kind) {
+                return $handler;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Every connection kind some engine's handler talks through.
+     *
+     * @return list<ConnectionKind>
+     */
+    public function connectionKinds(): array
+    {
+        $kinds = [];
+
+        foreach (GameEngine::cases() as $engine) {
+            $kind = $this->for($engine)?->connectionKind();
+
+            if ($kind !== null && ! in_array($kind, $kinds, true)) {
+                $kinds[] = $kind;
+            }
+        }
+
+        return $kinds;
     }
 
     /**

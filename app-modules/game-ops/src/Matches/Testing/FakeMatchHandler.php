@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Matches\Testing;
 
 use Closure;
+use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerState;
 use Konventix\GameOps\Matches\MatchHandler;
@@ -38,7 +39,7 @@ final class FakeMatchHandler implements MatchHandler
     /** @var list<string> */
     public array $stateCalls = [];
 
-    /** @var list<array{sessionId: string, line: string}> */
+    /** @var list<array{sessionId: string, line: string, connectionId: string}> */
     public array $said = [];
 
     /** @var list<SayOutcome> scripted answers, one per `say()`; `Sent` once empty */
@@ -46,6 +47,12 @@ final class FakeMatchHandler implements MatchHandler
 
     /** @var list<string> */
     public array $resultCalls = [];
+
+    /** @var list<string> connection ids `probe()` was asked about */
+    public array $probed = [];
+
+    /** @var 'ok'|'unauthorized'|'unreachable'|'failed' what `probe()` answers */
+    public string $probeOutcome = 'ok';
 
     /** @var array<string, HandlerState> */
     private array $states = [];
@@ -87,6 +94,19 @@ final class FakeMatchHandler implements MatchHandler
     public function onConfigure(Closure $callback): void
     {
         $this->onConfigure = $callback;
+    }
+
+    public function connectionKind(): ConnectionKind
+    {
+        return ConnectionKind::Tmt2;
+    }
+
+    public function probe(GameOpsConnection $connection): string
+    {
+        $this->probed[] = (string) $connection->getKey();
+        $this->throwIfScripted();
+
+        return $this->probeOutcome;
     }
 
     public function configure(GameOpsConnection $connection, MatchSpec $spec, ServerEndpoint $server, ServerCredentials $credentials, WebhookTarget $webhook): string
@@ -148,9 +168,9 @@ final class FakeMatchHandler implements MatchHandler
         return isset($payload['kind'], $payload['occurredAt']) ? HandlerReport::ofArray($payload) : null;
     }
 
-    public function say(MatchSession $session, string $line): SayOutcome
+    public function say(GameOpsConnection $connection, MatchSession $session, string $line): SayOutcome
     {
-        $this->said[] = ['sessionId' => (string) $session->getKey(), 'line' => $line];
+        $this->said[] = ['sessionId' => (string) $session->getKey(), 'line' => $line, 'connectionId' => (string) $connection->getKey()];
 
         // After recording, like every other fake method.
         $this->throwIfScripted();

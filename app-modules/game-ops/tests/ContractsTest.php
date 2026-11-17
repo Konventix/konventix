@@ -23,6 +23,7 @@ use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
 use Konventix\GameOps\Servers\ServerProviderResolver;
 use Konventix\GameOps\Servers\Testing\FakeServerProvider;
+use Konventix\GameOps\Sessions\BrandConnections;
 
 beforeEach(function (): void {
     $this->brand = $this->withBrand();
@@ -178,4 +179,32 @@ it('records a configure attempt even when the scripted failure throws', function
         ->and($handler->configured)->toHaveCount(1);
 
     expect($handler->configure($connection, $spec, $server, new ServerCredentials('r', ''), $webhook))->toBe('tmt-2');
+});
+
+it('lets a handler name its connection kind, and finds the handler from a kind (A4, #782)', function (): void {
+    $resolver = new MatchHandlerResolver(app());
+
+    expect($resolver->for(GameEngine::Cs2)?->connectionKind())->toBe(ConnectionKind::Tmt2)
+        ->and($resolver->forConnection(ConnectionKind::Tmt2))->toBeInstanceOf(Tmt2MatchHandler::class)
+        ->and($resolver->forConnection(ConnectionKind::Spawnpoint))->toBeNull()
+        ->and($resolver->connectionKinds())->toBe([ConnectionKind::Tmt2])
+        ->and((new FakeMatchHandler)->connectionKind())->toBe(ConnectionKind::Tmt2);
+});
+
+it('keeps TMT2 and Steam out of the generic code: the handler owns its connection and the engine its account (A4, #782)', function (): void {
+    // The connection lookup by name is gone; every caller asks the handler.
+    expect(method_exists(BrandConnections::class, 'tmt2'))->toBeFalse();
+
+    $generic = [
+        'Actions/TestConnection.php', 'Actions/SayInMatch.php', 'Jobs/AbortHandlerMatch.php',
+        'Jobs/ConfigureMatch.php', 'Console/ReconcileCommand.php', 'Matches/MatchHandlerResolver.php',
+    ];
+
+    foreach ($generic as $file) {
+        $source = (string) file_get_contents(dirname(__DIR__).'/src/'.$file);
+
+        expect($source)->not->toContain('ConnectionKind::Tmt2')
+            ->and($source)->not->toContain('Tmt2MatchHandler')
+            ->and($source)->not->toContain("'steam'");
+    }
 });

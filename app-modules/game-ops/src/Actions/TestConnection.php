@@ -10,7 +10,7 @@ use Konventix\GameOps\Actions\Concerns\AuthorizesBrandRows;
 use Konventix\GameOps\Data\ConnectionTestData;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\Permission;
-use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
+use Konventix\GameOps\Matches\MatchHandlerResolver;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
 use Konventix\GameOps\Servers\ProviderRejected;
@@ -33,7 +33,8 @@ use RuntimeException;
  *
  * `testableKinds()` is the one list of kinds this Action can test; the
  * route constraint and the console's `testable` prop both read it, so a
- * kind joins the console by joining here (TMT2 in slice 4).
+ * kind joins the console by joining here: a match handler's connection kind
+ * is tested through the handler's own `probe()` (A4, #782).
  *
  * The external calls run outside any transaction; the one write after
  * them is a single-row update.
@@ -45,6 +46,7 @@ final class TestConnection implements AuthorizesRows, AuthorizingAction
     public function __construct(
         private readonly SpawnpointToken $tokens,
         private readonly SpawnpointClient $client,
+        private readonly MatchHandlerResolver $handlers,
     ) {}
 
     public static function capability(): BackedEnum
@@ -57,14 +59,17 @@ final class TestConnection implements AuthorizesRows, AuthorizingAction
      */
     public static function testableKinds(): array
     {
-        return [ConnectionKind::Spawnpoint->value, ConnectionKind::Tmt2->value];
+        return [
+            ConnectionKind::Spawnpoint->value,
+            ...array_map(static fn (ConnectionKind $kind): string => $kind->value, app(MatchHandlerResolver::class)->connectionKinds()),
+        ];
     }
 
     public function handle(GameOpsConnection $connection): ConnectionTestData
     {
         [$outcome, $message] = match ($connection->kind) {
             ConnectionKind::Spawnpoint => $this->spawnpoint($connection),
-            ConnectionKind::Tmt2 => $this->tmt2($connection),
+            default => $this->handler($connection),
         };
 
         $testedAt = CarbonImmutable::now();
@@ -96,17 +101,23 @@ final class TestConnection implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * TMT2's probe: the token against `GET /api/matches`. The message names
-     * what to fix; it never repeats the token or the URL's credentials.
+     * A match handler's probe (TMT2: the token against `GET /api/matches`).
+     * The message names what to fix; it never repeats the token or the URL's credentials.
      * `handle()` records the outcome on the row.
      *
      * @return array{0: string, 1: string}
      */
-    private function tmt2(GameOpsConnection $connection): array
+    private function handler(GameOpsConnection $connection): array
     {
+        $handler = $this->handlers->forConnection($connection->kind);
+
+        if ($handler === null) {
+            return ['error', __('No match handler uses this connection.')];
+        }
+
         // The probe's words, in the vocabulary `ConnectionTestData` documents
         // (the card renders only those).
-        return match (app(Tmt2MatchHandler::class)->probe($connection)) {
+        return match ($handler->probe($connection)) {
             'ok' => ['ok', __('TMT2 answered and accepted the token.')],
             'unauthorized' => ['misconfigured', __('TMT2 refused the token.')],
             'unreachable' => ['unreachable', __('TMT2 did not answer at this address.')],

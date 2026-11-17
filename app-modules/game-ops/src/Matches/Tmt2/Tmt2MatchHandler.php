@@ -11,6 +11,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Konventix\GameOps\Chat\ChatLineSanitizer;
+use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Matches\HandlerRejected;
 use Konventix\GameOps\Matches\HandlerReport;
 use Konventix\GameOps\Matches\HandlerReportKind;
@@ -26,7 +27,6 @@ use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Servers\ServerCredentials;
 use Konventix\GameOps\Servers\ServerEndpoint;
-use Konventix\GameOps\Sessions\BrandConnections;
 use Konventix\Platform\Observability\UnrecordedBodies;
 use Throwable;
 
@@ -77,6 +77,11 @@ final class Tmt2MatchHandler implements MatchHandler
      * state we do not know, counts as running: such a match is never PATCHed.
      */
     private const array PRE_ELECTION_STATES = ['ELECTION'];
+
+    public function connectionKind(): ConnectionKind
+    {
+        return ConnectionKind::Tmt2;
+    }
 
     public function configure(
         GameOpsConnection $connection,
@@ -371,7 +376,7 @@ final class Tmt2MatchHandler implements MatchHandler
     /**
      * `POST /api/matches/{id}/server/rcon` with exactly one command,
      * `say <line>` (TMT2 OpenAPI 2.0.0, operation `Rcon`), on the brand's
-     * TMT2 connection — same client, timeouts and no redirects as every
+     * TMT2 connection the caller hands over — same client, timeouts and no redirects as every
      * other call. The line is sanitised here too, whatever the caller did:
      * this is the last place before rcon. Neither the line nor TMT2's answer
      * reaches a log or an exception: `send()` names method, path and status
@@ -383,17 +388,11 @@ final class Tmt2MatchHandler implements MatchHandler
      * every caller prefixes `[Web]`/`[Orga] <handle>: ` (see
      * `ChatLineSanitizer` for why `#` and `%` are harmless only then).
      */
-    public function say(MatchSession $session, string $line): SayOutcome
+    public function say(GameOpsConnection $connection, MatchSession $session, string $line): SayOutcome
     {
         $safe = ChatLineSanitizer::forRcon($line);
 
         if ($safe === null || $session->handler_match_id === null) {
-            return SayOutcome::Unsupported;
-        }
-
-        $connection = BrandConnections::tmt2($session->brand_id);
-
-        if ($connection === null) {
             return SayOutcome::Unsupported;
         }
 

@@ -135,10 +135,12 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $tmt2 = BrandConnections::tmt2($session->brand_id);
+        // The connection the handler names (A4, #782), not a literal TMT2.
+        $kind = $handler->connectionKind();
+        $tmt2 = BrandConnections::of($session->brand_id, $kind);
 
         if ($tmt2 === null) {
-            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, 'No TMT2 connection is configured for this brand.');
+            $system->dispatch(FailSession::class, $session, FailureReason::ConfigureFailed, 'No '.$kind->label().' connection is configured for this brand.');
 
             return;
         }
@@ -152,7 +154,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $spec = $this->spec($session);
+        $spec = $this->spec($session, $handlers->engineOf($session)->definition()->accountProvider);
 
         if (is_string($spec)) {
             $system->dispatch(FailSession::class, $session, FailureReason::MissingGameAccounts, $spec);
@@ -234,13 +236,15 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     /**
      * The match spec, or why it cannot be built yet (players without a
-     * linked Steam account, counted per side, no names).
+     * linked account of the engine's provider, counted per side, no names).
      */
-    private function spec(MatchSession $session): MatchSpec|string
+    private function spec(MatchSession $session, ?string $accountProvider): MatchSpec|string
     {
+        // The engine names the account its handler places players by (A4,
+        // #782); an engine that names none needs no accounts.
         /** @var array<string, string> $steam */
-        $steam = PlayerGameAccount::query()
-            ->where('provider', 'steam')
+        $steam = $accountProvider === null ? [] : PlayerGameAccount::query()
+            ->where('provider', $accountProvider)
             ->whereIn('user_id', $session->memberUserIds())
             ->pluck('provider_user_id', 'user_id')
             ->all();
@@ -264,7 +268,8 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $sides[] = new MatchSide($side['entrant_id'], $side['name'], $steamIds);
         }
 
-        $total = array_sum($missing);
+        // No account provider, no account to be missing.
+        $total = $accountProvider === null ? 0 : array_sum($missing);
 
         if ($total > 0 && ! $session->allow_missing_accounts) {
             $perSide = implode(', ', array_map(
@@ -273,7 +278,7 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
                 array_keys($missing),
             ));
 
-            return "{$total} players have no linked Steam account ({$perSide}).";
+            return "{$total} players have no linked ".ucfirst((string) $accountProvider)." account ({$perSide}).";
         }
 
         return new MatchSpec($session->id, $sides, $session->best_of, $session->map_pool);

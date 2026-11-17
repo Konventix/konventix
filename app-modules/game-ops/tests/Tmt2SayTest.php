@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Konventix\GameOps\Actions\SayInMatch;
 use Konventix\GameOps\Chat\ChatLineSanitizer;
 use Konventix\GameOps\Matches\SayOutcome;
 use Konventix\GameOps\Matches\Tmt2\Tmt2MatchHandler;
@@ -136,11 +137,11 @@ it('reads its relay budget and line length from the config', function (): void {
 });
 
 it('says the sanitised line as exactly one rcon command on the match', function (): void {
-    gameOpsTmt2Connection();
+    $connection = gameOpsTmt2Connection();
     Http::fake(['tmt2.cs2.svc.cluster.local:8080/api/matches/tmt-7f3a9c/server/rcon' => Http::response([], 200)]);
     $session = MatchSession::factory()->live()->create(['handler_match_id' => 'tmt-7f3a9c']);
 
-    $outcome = app(Tmt2MatchHandler::class)->say($session, '[Web] alpha1: "; quit');
+    $outcome = app(Tmt2MatchHandler::class)->say($connection, $session, '[Web] alpha1: "; quit');
 
     expect($outcome)->toBe(SayOutcome::Sent);
     Http::assertSentCount(1);
@@ -152,11 +153,11 @@ it('says the sanitised line as exactly one rcon command on the match', function 
 });
 
 it('sends exactly the sanitised command whatever the line tries', function (string $line, string $command): void {
-    gameOpsTmt2Connection();
+    $connection = gameOpsTmt2Connection();
     Http::fake(['*' => Http::response([], 200)]);
     $session = MatchSession::factory()->live()->create(['handler_match_id' => 'tmt-7f3a9c']);
 
-    expect(app(Tmt2MatchHandler::class)->say($session, $line))->toBe(SayOutcome::Sent);
+    expect(app(Tmt2MatchHandler::class)->say($connection, $session, $line))->toBe(SayOutcome::Sent);
 
     Http::assertSentCount(1);
     Http::assertSent(fn (Request $request): bool => $request->url() === TMT2_SAY_URL && $request->data() === [$command]);
@@ -178,7 +179,7 @@ it('sends exactly the sanitised command whatever the line tries', function (stri
 ]);
 
 it('answers Failed when TMT2 is down or refuses, and logs and reports nothing', function (string $answer): void {
-    gameOpsTmt2Connection();
+    $connection = gameOpsTmt2Connection();
     $session = MatchSession::factory()->live()->create(['handler_match_id' => 'tmt-7f3a9c']);
     Log::spy();
     Exceptions::fake();
@@ -195,7 +196,7 @@ it('answers Failed when TMT2 is down or refuses, and logs and reports nothing', 
         'unexpected error' => fn () => throw new RuntimeException('TLS handshake failed, token tmt2-test-token'),
     });
 
-    expect(app(Tmt2MatchHandler::class)->say($session, 'gg; quit'))->toBe(SayOutcome::Failed);
+    expect(app(Tmt2MatchHandler::class)->say($connection, $session, 'gg; quit'))->toBe(SayOutcome::Failed);
 
     Exceptions::assertNothingReported();
 
@@ -204,25 +205,35 @@ it('answers Failed when TMT2 is down or refuses, and logs and reports nothing', 
     }
 })->with(['server error', 'token refused', 'unreachable', 'unexpected error']);
 
-it('answers Unsupported without calling TMT2 when there is no connection or no TMT2 match', function (): void {
+it('answers Unsupported without calling TMT2 when the match has no TMT2 id', function (): void {
     Http::fake();
-    $noConnection = MatchSession::factory()->live()->create();
-
-    expect(app(Tmt2MatchHandler::class)->say($noConnection, 'gg'))->toBe(SayOutcome::Unsupported);
-
-    gameOpsTmt2Connection();
+    $connection = gameOpsTmt2Connection();
     $noMatch = MatchSession::factory()->live()->create(['handler_match_id' => null]);
 
-    expect(app(Tmt2MatchHandler::class)->say($noMatch, 'gg'))->toBe(SayOutcome::Unsupported);
+    expect(app(Tmt2MatchHandler::class)->say($connection, $noMatch, 'gg'))->toBe(SayOutcome::Unsupported);
 
     Http::assertNothingSent();
 });
 
+it('answers Unsupported from the action, without calling the handler, when the brand has no connection of the handler\'s kind (A4)', function (): void {
+    Http::fake();
+    $fake = gameOpsFakeHandler();
+    $session = MatchSession::factory()->live()->create(['handler_match_id' => 'tmt-7f3a9c']);
+
+    expect(app(SayInMatch::class)->handle($session, 'gg'))->toBe(SayOutcome::Unsupported)
+        ->and($fake->said)->toBe([]);
+
+    $connection = gameOpsTmt2Connection();
+
+    expect(app(SayInMatch::class)->handle($session, 'gg'))->toBe(SayOutcome::Sent)
+        ->and($fake->said)->toBe([['sessionId' => $session->id, 'line' => 'gg', 'connectionId' => (string) $connection->getKey()]]);
+});
+
 it('sends nothing when nothing safe is left of the line', function (string $line): void {
     Http::fake();
-    gameOpsTmt2Connection();
+    $connection = gameOpsTmt2Connection();
 
-    expect(app(Tmt2MatchHandler::class)->say(MatchSession::factory()->live()->create(), $line))->toBe(SayOutcome::Unsupported);
+    expect(app(Tmt2MatchHandler::class)->say($connection, MatchSession::factory()->live()->create(), $line))->toBe(SayOutcome::Unsupported);
 
     Http::assertNothingSent();
 })->with([
@@ -238,12 +249,13 @@ it('sends nothing when nothing safe is left of the line', function (string $line
 it('records what the fake handler was asked to say and plays scripted outcomes', function (): void {
     $fake = gameOpsFakeHandler();
     $session = MatchSession::factory()->live()->create();
+    $connection = gameOpsTmt2Connection();
     $fake->sayOutcomes = [SayOutcome::Failed];
 
-    expect($fake->say($session, 'one'))->toBe(SayOutcome::Failed)
-        ->and($fake->say($session, 'two'))->toBe(SayOutcome::Sent)
+    expect($fake->say($connection, $session, 'one'))->toBe(SayOutcome::Failed)
+        ->and($fake->say($connection, $session, 'two'))->toBe(SayOutcome::Sent)
         ->and($fake->said)->toBe([
-            ['sessionId' => $session->id, 'line' => 'one'],
-            ['sessionId' => $session->id, 'line' => 'two'],
+            ['sessionId' => $session->id, 'line' => 'one', 'connectionId' => (string) $connection->getKey()],
+            ['sessionId' => $session->id, 'line' => 'two', 'connectionId' => (string) $connection->getKey()],
         ]);
 });

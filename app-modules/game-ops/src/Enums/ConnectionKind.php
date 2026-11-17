@@ -13,6 +13,17 @@ enum ConnectionKind: string
     case Tmt2 = 'tmt2';
 
     /**
+     * The system's name as the desk and failure details say it.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::Spawnpoint => 'Spawnpoint',
+            self::Tmt2 => 'TMT2',
+        };
+    }
+
+    /**
      * The keys stored in `secrets` for this kind, each with the
      * `ConnectionInput` property the console sends it in. The client id and
      * the URLs are configuration rather than secrets, but live in the same

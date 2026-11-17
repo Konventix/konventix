@@ -19,12 +19,12 @@ final class BrandConnections
         return self::of($brandId, ConnectionKind::Spawnpoint);
     }
 
-    public static function tmt2(string $brandId): ?GameOpsConnection
-    {
-        return self::of($brandId, ConnectionKind::Tmt2);
-    }
-
-    private static function of(string $brandId, ConnectionKind $kind): ?GameOpsConnection
+    /**
+     * Whatever kind a caller asks for: a match handler names its own
+     * (`MatchHandler::connectionKind()`, A4 #782), so generic code never
+     * spells out a handler's system.
+     */
+    public static function of(string $brandId, ConnectionKind $kind): ?GameOpsConnection
     {
         /** @var GameOpsConnection|null */
         return GameOpsConnection::withoutBrandScope()->forBrand($brandId)->where('kind', $kind)->first();
