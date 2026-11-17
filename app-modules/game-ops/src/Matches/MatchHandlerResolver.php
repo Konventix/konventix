@@ -6,7 +6,6 @@ namespace Konventix\GameOps\Matches;
 
 use Illuminate\Contracts\Container\Container;
 use Konventix\GameOps\Enums\GameEngine;
-use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\MatchSession;
 
 /**
@@ -49,7 +48,7 @@ final class MatchHandlerResolver
     }
 
     /**
-     * The handler for the session's game, read without the brand scope.
+     * The handler for the engine the session was set up for.
      */
     public function forSession(MatchSession $session): ?MatchHandler
     {
@@ -57,15 +56,14 @@ final class MatchHandlerResolver
     }
 
     /**
-     * The engine a session's match runs on: its game's, read without the
-     * brand scope. The rules a stored session is checked against before the
-     * handler is called come from the same engine (`ConfigureMatch`).
+     * The engine a session's match runs on: the one pinned on the session
+     * (A3, #781), never the game's current one, so an engine change on the
+     * game cannot reroute a running match's webhooks, chat or abort to
+     * another handler. The rules a stored session is checked against before
+     * the handler is called come from the same engine (`ConfigureMatch`).
      */
     public function engineOf(MatchSession $session): GameEngine
     {
-        /** @var Game $game */
-        $game = Game::withoutBrandScope()->findOrFail($session->game_id);
-
-        return $game->engine;
+        return $session->engine;
     }
 }

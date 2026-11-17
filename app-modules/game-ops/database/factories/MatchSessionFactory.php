@@ -7,6 +7,7 @@ namespace Konventix\GameOps\Database\Factories;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 use Konventix\GameOps\Enums\FailureReason;
+use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\Game;
 use Konventix\GameOps\Models\GameMode;
@@ -34,6 +35,8 @@ class MatchSessionFactory extends Factory
             'event_id' => (string) Str::ulid(),
             'game_id' => Game::factory(),
             'game_mode_id' => fn (array $attributes): string => (string) GameMode::factory()->create(['game_id' => $attributes['game_id']])->getKey(),
+            // The session keeps its game's engine, as UpsertMatchSession pins it (A3).
+            'engine' => fn (array $attributes): GameEngine => Game::withoutBrandScope()->findOrFail((string) $attributes['game_id'])->engine,
             'state' => MatchSessionState::Waiting,
             'scheduled_at' => now()->addHour(),
             'best_of' => 1,

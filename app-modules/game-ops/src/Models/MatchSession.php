@@ -15,13 +15,15 @@ use Illuminate\Support\Arr;
 use Konventix\GameOps\Database\Factories\MatchSessionFactory;
 use Konventix\GameOps\Enums\DeploymentState;
 use Konventix\GameOps\Enums\FailureReason;
+use Konventix\GameOps\Enums\GameEngine;
 use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\Platform\Models\Concerns\BelongsToBrand;
 
 /**
  * The handler-side lifecycle of one Competition match (spec §4.4). Written by
  * Actions only (`forceFill` under `lockForUpdate()`); `state` changes through
- * `SessionTransitions`.
+ * `SessionTransitions`. `engine` is the engine the session was set up for
+ * (A3, #781): its handler comes from it, not from the game's current engine.
  *
  * @property string $id
  * @property string $brand_id
@@ -30,6 +32,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string $event_id
  * @property string $game_id
  * @property string $game_mode_id
+ * @property GameEngine $engine
  * @property MatchSessionState $state
  * @property CarbonImmutable $scheduled_at
  * @property int $best_of
@@ -84,6 +87,7 @@ class MatchSession extends Model
     protected function casts(): array
     {
         return [
+            'engine' => GameEngine::class,
             'state' => MatchSessionState::class,
             'failure_reason' => FailureReason::class,
             'scheduled_at' => 'immutable_datetime',

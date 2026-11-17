@@ -90,11 +90,15 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($session->state->isTerminal()) {
+            $reopened = $session->state->isTerminal();
+
+            if ($reopened) {
                 SessionTransitions::reopen($session);
             }
 
-            $problem = $game->engine->definition()->problemsWith($snapshot);
+            $this->refresh($session, $snapshot, $game, $mode, $reopened);
+
+            $problem = $session->engine->definition()->problemsWith($snapshot);
 
             if ($problem === null && $this->failedAtAnnounce($session)) {
                 SessionTransitions::move($session, MatchSessionState::Waiting);
@@ -114,8 +118,6 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 $session->forceFill(['failure_detail' => $problem]);
             }
 
-            $this->refresh($session, $snapshot, $game, $mode);
-
             $session->save();
 
             if ($problem !== null && $session->state === MatchSessionState::Waiting) {
@@ -130,10 +132,19 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
      * The whole snapshot while no TMT2 match exists (waiting, provisioning,
      * failed); only the sides once one may (configuring, live), because the
      * running match was built from the rest (spec §6.1).
+     *
+     * The engine stays the one the session was set up for (A3, #781). It is
+     * taken from the game again only where nothing runs on the old one yet
+     * and the session starts over: a reopened attempt, or a match moved to
+     * another game.
      */
-    private function refresh(MatchSession $session, SessionSnapshot $snapshot, Game $game, GameMode $mode): void
+    private function refresh(MatchSession $session, SessionSnapshot $snapshot, Game $game, GameMode $mode, bool $reopened): void
     {
         if (in_array($session->state, [MatchSessionState::Waiting, MatchSessionState::Provisioning, MatchSessionState::Failed], true)) {
+            if ($reopened || $session->game_id !== $game->id) {
+                $session->forceFill(['engine' => $game->engine]);
+            }
+
             $session->forceFill([
                 'game_id' => $game->id,
                 'game_mode_id' => $mode->id,
@@ -158,6 +169,7 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
             'event_id' => $snapshot->eventId,
             'game_id' => $game->id,
             'game_mode_id' => $mode->id,
+            'engine' => $game->engine->value,
             'state' => MatchSessionState::Waiting->value,
             'scheduled_at' => $snapshot->scheduledAt,
             'best_of' => $snapshot->bestOf,
