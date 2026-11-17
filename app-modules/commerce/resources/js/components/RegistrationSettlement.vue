@@ -66,7 +66,7 @@ const statusTone: Record<string, string> = {
     cancelled: 'bg-danger/15 text-danger',
     refunded: 'bg-danger/15 text-danger',
     payment_reversed: 'bg-danger/15 text-danger',
-    pending: 'bg-warning/15 text-warning-contrast',
+    pending: 'bg-warning/15 text-warning',
 };
 
 /**

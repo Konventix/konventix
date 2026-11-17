@@ -176,11 +176,9 @@ function submit(): void {
                         <span v-if="row.groupsOnly" class="text-text-muted">{{
                             $t('Groups only')
                         }}</span>
-                        <span
-                            v-if="!row.fitsRange"
-                            class="text-warning-contrast"
-                            >{{ $t("Outside the ticket's row size") }}</span
-                        >
+                        <span v-if="!row.fitsRange" class="text-warning">{{
+                            $t("Outside the ticket's row size")
+                        }}</span>
                     </label>
                 </fieldset>
 

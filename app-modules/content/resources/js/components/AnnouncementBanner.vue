@@ -91,7 +91,7 @@ onMounted(async () => {
                 >
                     {{ announcement.title }}
                 </Link>
-                <p v-if="announcement.teaser" class="text-text-muted">
+                <p v-if="announcement.teaser" class="text-text">
                     {{ announcement.teaser }}
                 </p>
             </div>

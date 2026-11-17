@@ -119,7 +119,7 @@ final class TokenCatalog
                     ['name' => 'danger-surface', 'label' => 'Danger (surface)', 'light' => 'hsl(0 86% 97%)', 'dark' => 'hsl(0 60% 12%)'],
                     ['name' => 'success', 'label' => 'Success', 'light' => 'hsl(142 72% 26%)', 'dark' => 'hsl(142 60% 45%)'],
                     ['name' => 'success-contrast', 'label' => 'Success (contrast)', 'light' => 'hsl(0 0% 98%)', 'dark' => 'hsl(0 0% 9%)'],
-                    ['name' => 'warning', 'label' => 'Warning', 'light' => 'hsl(30 92% 34%)', 'dark' => 'hsl(38 92% 55%)'],
+                    ['name' => 'warning', 'label' => 'Warning', 'light' => 'hsl(30 92% 31%)', 'dark' => 'hsl(38 92% 55%)'],
                     ['name' => 'warning-contrast', 'label' => 'Warning (contrast)', 'light' => 'hsl(0 0% 98%)', 'dark' => 'hsl(0 0% 9%)'],
                 ],
             ],

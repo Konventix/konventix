@@ -267,7 +267,7 @@ defineExpose({
                 <p
                     v-if="live.failed.value"
                     role="status"
-                    class="text-sm text-warning-contrast"
+                    class="text-sm text-warning"
                 >
                     {{
                         $t(

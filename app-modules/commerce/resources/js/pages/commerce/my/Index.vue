@@ -32,7 +32,7 @@ const props = defineProps<{
 
 const statusTone: Record<string, string> = {
     paid: 'bg-success/15 text-success',
-    pending: 'bg-warning/15 text-warning-contrast',
+    pending: 'bg-warning/15 text-warning',
     cancelled: 'bg-danger/15 text-danger',
     refunded: 'bg-subtle text-text',
     abandoned: 'bg-subtle text-text-muted',

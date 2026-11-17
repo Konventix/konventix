@@ -52,7 +52,7 @@ const statusTone: Record<string, string> = {
 const paymentTone: Record<string, string> = {
     paid: 'bg-success/15 text-success',
     overdue: 'bg-danger/15 text-danger',
-    pending: 'bg-warning/15 text-warning-contrast',
+    pending: 'bg-warning/15 text-warning',
 };
 
 /**
