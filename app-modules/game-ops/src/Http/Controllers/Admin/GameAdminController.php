@@ -6,6 +6,7 @@ namespace Konventix\GameOps\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\GameOps\Actions\RetireGame;
@@ -119,7 +120,15 @@ final class GameAdminController
     {
         $model = $this->findGame($dispatcher, $game);
 
-        $dispatcher->dispatch(RetireGame::class, $model);
+        try {
+            $dispatcher->dispatch(RetireGame::class, $model);
+        } catch (ValidationException $exception) {
+            // The page retires with a plain visit, not a form, so the refusal
+            // (open match sessions, C1) is a toast.
+            Inertia::flash('toast', ['type' => 'error', 'message' => (string) collect($exception->errors())->flatten()->first()]);
+
+            return to_route('admin.game-ops.games.edit', $model->getKey());
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Game retired.')]);
 

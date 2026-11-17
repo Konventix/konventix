@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Listeners;
 
 use Konventix\Competition\Events\MatchScheduled;
+use Konventix\GameOps\Actions\RetractMatchSession;
 use Konventix\GameOps\Actions\UpsertMatchSession;
 use Konventix\GameOps\Providers\GameOpsServiceProvider;
 use Konventix\GameOps\Sessions\SessionSnapshot;
@@ -29,14 +30,17 @@ final class UpsertSessionOnMatchScheduled
         }
 
         $snapshot = SessionSnapshot::ofMatchScheduled($event);
+        $system = app(ActionDispatcher::class)->as(Actor::system('game-ops:match-scheduled'));
 
+        // The match no longer names a game and mode (the discipline left its
+        // game): an open session of an earlier announcement gives up (C1, #784).
         if ($snapshot === null) {
+            $system->dispatch(RetractMatchSession::class, $event->brandId, $event->matchId, RetractMatchSession::NO_GAME);
+
             return;
         }
 
-        app(ActionDispatcher::class)
-            ->as(Actor::system('game-ops:match-scheduled'))
-            ->dispatch(UpsertMatchSession::class, $snapshot);
+        $system->dispatch(UpsertMatchSession::class, $snapshot);
     }
 
     protected function moduleName(): string

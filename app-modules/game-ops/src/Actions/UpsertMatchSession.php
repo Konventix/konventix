@@ -32,6 +32,9 @@ use Konventix\Platform\Authorization\AuthorizingAction;
  * - Unknown or retired game or mode for the event's brand (a game id of
  *   another brand counts as unknown): ignored with a warning (the "no
  *   automation" state; the desk sees no session).
+ * - In both cases an open session of an earlier announcement is retracted
+ *   (C1, #784, `RetractMatchSession`): it would otherwise lease and start the
+ *   match on data that is gone.
  * - New: inserted `ON CONFLICT DO NOTHING` on the unique match id, then read
  *   under lock: a duplicate or concurrent delivery can never make a second
  *   row or a unique-violation 500 (Review Focus 1).
@@ -72,12 +75,16 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
                 'game_mode' => $snapshot->gameMode,
             ]);
 
+            $this->retract($snapshot, $game === null ? RetractMatchSession::GAME_UNUSABLE : RetractMatchSession::MODE_GONE);
+
             return null;
         }
 
         // A game without server control (D-GOP-28) gets no session at all: its
         // matches are played by hand, the desk sees nothing to start or attach.
         if (! $game->engine->controlsServers()) {
+            $this->retract($snapshot, RetractMatchSession::PLAYED_BY_HAND);
+
             return null;
         }
 
@@ -155,6 +162,15 @@ final class UpsertMatchSession implements AuthorizesRows, AuthorizingAction
         }
 
         $session->forceFill(['sides' => $snapshot->sides]);
+    }
+
+    /**
+     * The match was announced again without a game GameOps can run: an open
+     * session of an earlier announcement gives up (C1, #784).
+     */
+    private function retract(SessionSnapshot $snapshot, string $reason): void
+    {
+        app(RetractMatchSession::class)->handle($snapshot->brandId, $snapshot->competitionMatchId, $reason);
     }
 
     private function insertIfMissing(SessionSnapshot $snapshot, Game $game, GameMode $mode): void

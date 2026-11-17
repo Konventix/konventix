@@ -151,6 +151,20 @@ class MatchSession extends Model
     }
 
     /**
+     * Not ended and not cancelled: a session that still holds a match, a
+     * failed one included (the desk may still attach or retry it).
+     *
+     * @param  Builder<MatchSession>  $query
+     */
+    public function scopeOpen(Builder $query): void
+    {
+        $query->whereNotIn('state', array_map(
+            static fn (MatchSessionState $state): string => $state->value,
+            array_filter(MatchSessionState::cases(), static fn (MatchSessionState $state): bool => $state->isTerminal()),
+        ));
+    }
+
+    /**
      * Sessions whose snapshot lists the user on either side (GDPR export and
      * erasure). A ULID has no characters JSON or LIKE would treat specially,
      * so the text match on the quoted id is exact; anything else matches

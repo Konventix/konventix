@@ -12,7 +12,6 @@ use Konventix\GameOps\Catalogue\CatalogueAnnouncement;
 use Konventix\GameOps\Data\GameInput;
 use Konventix\GameOps\Data\GameModeInput;
 use Konventix\GameOps\Enums\GameEngine;
-use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Enums\Permission;
 use Konventix\GameOps\Events\GameOpsActionRecorded;
 use Konventix\GameOps\Models\Game;
@@ -77,6 +76,7 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
 
             $previousIcon = $game?->icon_media_id;
             $previousVersion = $game?->client_version;
+            $previousEngine = $game?->engine->value;
             $clientVersion = $input->clientVersion === null || trim($input->clientVersion) === '' ? null : trim($input->clientVersion);
 
             $created = $game === null;
@@ -99,7 +99,8 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 'name' => $game->name,
                 'slug' => $game->slug,
                 'client_version' => $game->client_version,
-                ...($created ? [] : ['client_version_before' => $previousVersion]),
+                'engine' => $game->engine->value,
+                ...($created ? [] : ['client_version_before' => $previousVersion, 'engine_before' => $previousEngine]),
             ]));
 
             return $game;
@@ -122,24 +123,20 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
     }
 
     /**
-     * A game cannot move to an engine without server control (D-GOP-28) while
-     * a session still runs on it: that session would be left with a server
-     * and no handler. Finished sessions do not count.
+     * A game's engine cannot change in either direction while a session still
+     * runs on it (D-GOP-28, C1 #784): to `manual` the session would be left
+     * with a server and no handler; to a controlling engine its matches would
+     * start leasing mid-event. Finished sessions do not count.
      */
     private function guardEngine(GameEngine $engine, ?Game $game): void
     {
-        if ($game === null || $engine->controlsServers() || $game->engine === $engine) {
+        if ($game === null || $game->engine === $engine) {
             return;
         }
 
-        $open = MatchSession::withoutBrandScope()
-            ->where('game_id', $game->getKey())
-            ->whereNotIn('state', array_map(static fn (MatchSessionState $state): string => $state->value, array_filter(MatchSessionState::cases(), static fn (MatchSessionState $state): bool => $state->isTerminal())))
-            ->exists();
-
-        if ($open) {
+        if (MatchSession::withoutBrandScope()->where('game_id', $game->getKey())->open()->exists()) {
             throw ValidationException::withMessages([
-                'engine' => __('This game still has open match sessions. Finish or abandon them before switching to an engine without server control.'),
+                'engine' => __('This game still has open match sessions. Finish or abandon them before changing its engine.'),
             ]);
         }
     }
