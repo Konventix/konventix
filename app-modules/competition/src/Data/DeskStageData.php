@@ -33,5 +33,7 @@ final class DeskStageData extends Data
         public readonly bool $done = false,
         /** A Grand Prix stage's ruleset (D-CMP-52), null on every other format. */
         public readonly ?GrandPrixDetailData $grandPrix = null,
+        /** A Swiss stage's round and whether the next can be paired (#792), null on every other format. */
+        public readonly ?DeskSwissData $swiss = null,
     ) {}
 }

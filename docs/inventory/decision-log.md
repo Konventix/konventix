@@ -1078,6 +1078,18 @@ Source: the read-only GameOps architecture review of v0.44.2 ([review](../review
 | D-GOP-38 | Retry and a server held as a row (A5) | **Retry keeps a server GameOps holds as a row** (desk-attached or claimed from the catalogue) and sets the match up on it again; only a lease goes back and is asked for again. Review §4.1's rule "Retry is the wrong button on catalogue servers" no longer holds. Without a held server Retry asks the mode's provisioning. | #783, review §4.1 |
 | D-GOP-39 | A mode without provisioning (A5) | **`provisioning = none` means no session:** the mode is published as not `automated` and not `reportsResults`, `UpsertMatchSession` retracts or never opens a session, the lead tick skips it, and a mode with open sessions cannot be switched to `none`. Template, TTL and lead are required only for `spawnpoint`; a `catalogue` mode may name its own lead (else `GAME_OPS_DEFAULT_LEAD_MINUTES`, 10); a mode saved with another setting stores no template or TTL. A form or integration that sends no `provisioning` means `spawnpoint` when it names a template, `none` when it does not. Backfill: every mode with a template is `spawnpoint`. | #783 |
 
+## Round 38 — 0.45.1: Swiss rounds and competition priority (2026-11-17, operator)
+
+Source: GitLab #790, #792 and #793. Chess in the Swiss system runs at SX31 on 2026-11-20, and a Swiss stage only ever paired round one: `PairNextSwissRound` had no caller.
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CMP-63 | Priority between competitions | **Cosmetic for now:** it orders the tournament board and has no effect on call-to-play, person conflicts or servers. Operator 2026-11-17. | #790 |
+| D-CMP-64 | Late entry into a Swiss stage | **Configurable per stage:** "late entry until round N" (default off) and "points for missed rounds" (0 or half a point); a late entrant is paired from the next unpaired round. Operator 2026-11-17. Built later. | #793 |
+| D-CMP-65 | Who pairs the next Swiss round | **The desk, by hand: "Pair the next round"** on a drawn Swiss stage, with a confirmation, once every match of the round is finished and rounds are left; the same action through the token API (`POST /competition-stages/{stage}:pair-next-round`) and the MCP tool `pair_next_swiss_round`, all under `competition.manage-schedule`. Refused while the round is open, after the last round, before the draw, on any other format and for a competition that is over. **Not automatic:** pairing after the last confirmed result needs a per-stage setting (default off) and a hook in every settle path; left for a later release. | #792 |
+| D-CMP-66 | The bye in a Swiss stage | **An odd field sits one entrant out per round, and the bye is a win** (a point on the table, and the virtual opponent in Buchholz). It goes to the lowest-placed entrant who has not had a bye yet, so nobody sits out twice before everybody has. Nothing is stored for it: the standings read it off the draw (a drawn entrant in no match of an existing round). | #792 |
+| D-CMP-67 | Rounds of a Swiss stage | **`total_rounds` when set, otherwise `ceil(log2 n)` of the field the stage was drawn from** (the drawn field, not the round-one matches: an odd field's bye is in none). Pairing, the stage's end and the desk read one rule. | #792 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

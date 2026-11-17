@@ -104,11 +104,34 @@ final class SwissGenerator implements FormatGenerator
      *
      * @param  list<string>  $standingsOrder  best-placed first
      * @param  list<string>  $alreadyPlayed  "idA|idB" keys, ids sorted
+     * @param  list<string>  $alreadyByed  entrants who have sat a round out
      */
-    public function pairNextRound(array $standingsOrder, array $alreadyPlayed, int $round): BracketPlan
+    public function pairNextRound(array $standingsOrder, array $alreadyPlayed, int $round, array $alreadyByed = []): BracketPlan
     {
         $remaining = $standingsOrder;
         $ordered = [];
+        $bye = [];
+
+        // An odd field sits one entrant out. Decided before the pairing walk,
+        // not left over from it: the lowest-placed entrant who has not had a
+        // bye yet (#792, D-CMP-65). Left to the walk, the bye fell on whoever
+        // it happened to strand, round after round on the same entrant.
+        if (count($remaining) % 2 !== 0) {
+            $candidate = null;
+
+            foreach (array_reverse($remaining, true) as $index => $id) {
+                if (! in_array($id, $alreadyByed, true)) {
+                    $candidate = $index;
+
+                    break;
+                }
+            }
+
+            $candidate ??= count($remaining) - 1;
+            $bye = [$remaining[$candidate]];
+            unset($remaining[$candidate]);
+            $remaining = array_values($remaining);
+        }
 
         while (count($remaining) > 1) {
             $current = array_shift($remaining);
@@ -138,7 +161,7 @@ final class SwissGenerator implements FormatGenerator
 
         return new BracketPlan(
             matches: $this->toMatches($ordered, $round),
-            byeEntrantIds: $remaining,
+            byeEntrantIds: $bye,
         );
     }
 

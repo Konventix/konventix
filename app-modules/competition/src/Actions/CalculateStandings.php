@@ -7,6 +7,7 @@ namespace Konventix\Competition\Actions;
 use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Enums\EntrantState;
 use Konventix\Competition\Enums\MatchState;
+use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchSlot;
@@ -127,17 +128,28 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
             ->where('brand_id', $stage->brand_id)
             ->where('stage_id', $stage->id)
             ->where('state', MatchState::Finished->value)
-            ->with('slots')
             ->orderBy('round')
             ->orderBy('position')
             ->get();
+
+        // Read through `withoutBrandScope()` like everything above, not through
+        // the `slots` relation: a desk request on the admin host resolves no
+        // brand, `BrandScope` empties the relation, and every match came back
+        // with no sides — a table of zero wins, and a Swiss round paired from it
+        // repeated round one (#792).
+        $slots = MatchSlot::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
+            ->whereIn('competition_match_id', $matches->pluck('id'))
+            ->orderBy('position')
+            ->get()
+            ->groupBy('competition_match_id');
 
         $outcomes = [];
 
         foreach ($matches as $match) {
             $sides = [];
 
-            foreach ($match->slots as $slot) {
+            foreach ($slots->get($match->id, []) as $slot) {
                 if ($slot->entrant_id === null) {
                     // An unfilled slot is a bye, not a side that scored zero.
                     continue;
@@ -155,7 +167,63 @@ final class CalculateStandings implements AuthorizesRows, AuthorizingAction
             );
         }
 
-        return $outcomes;
+        return $stage->format === StageFormat::Swiss->value
+            ? [...$outcomes, ...$this->swissByes($stage)]
+            : $outcomes;
+    }
+
+    /**
+     * The byes of a Swiss stage, as the one-sided wins the calculator scores
+     * (#792, D-CMP-65).
+     *
+     * An odd field leaves one entrant out of every round, and a bye is not a
+     * match: nothing is stored for it. It is read off the draw instead —
+     * whoever of the field the stage was drawn from sits in no match of a
+     * round that exists has the bye of that round, and it is a win. Without
+     * this the entrant who sat out scored nothing and, ranked last, sat out
+     * again.
+     *
+     * @return list<MatchOutcome>
+     */
+    private function swissByes(Stage $stage): array
+    {
+        $field = array_map(strval(...), $stage->drawn_entrant_ids ?? []);
+
+        if ($field === []) {
+            return [];
+        }
+
+        $matches = CompetitionMatch::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
+            ->where('stage_id', $stage->id)
+            ->pluck('round', 'id');
+
+        $playing = [];
+
+        MatchSlot::withoutBrandScope()
+            ->where('brand_id', $stage->brand_id)
+            ->whereIn('competition_match_id', $matches->keys())
+            ->whereNotNull('entrant_id')
+            ->get(['competition_match_id', 'entrant_id'])
+            ->each(function (MatchSlot $slot) use ($matches, &$playing): void {
+                $playing[(int) $matches[$slot->competition_match_id]][(string) $slot->entrant_id] = true;
+            });
+
+        $byes = [];
+
+        foreach ($matches->unique()->sort() as $round) {
+            foreach ($field as $entrantId) {
+                if (! isset($playing[(int) $round][$entrantId])) {
+                    $byes[] = new MatchOutcome(
+                        round: (int) $round,
+                        sides: [new MatchSide($entrantId)],
+                        winnerEntrantId: $entrantId,
+                    );
+                }
+            }
+        }
+
+        return $byes;
     }
 
     /**

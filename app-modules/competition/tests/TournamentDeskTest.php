@@ -143,6 +143,7 @@ it('403s the desk page and every desk write without a desk capability', function
         ['post', "/competition-stages/{$stage->id}/shuffle", []],
         ['post', "/competition-stages/{$stage->id}/generate", []],
         ['post', "/competition-stages/{$stage->id}/regenerate", []],
+        ['post', "/competition-stages/{$stage->id}/pair-next-round", []],
         ['post', "/competition-stages/{$stage->id}/reset", []],
         ['post', "/competition-stages/{$stage->id}/schedule-round", ['round' => 1, 'scheduledAt' => $at]],
         ['put', "/competition-matches/{$match->id}/schedule", ['scheduledAt' => $at]],
@@ -154,7 +155,7 @@ it('403s the desk page and every desk write without a desk capability', function
         ['post', "/competition-score-entries/{$entry->id}/reject", ['rejectionNote' => 'Nein']],
     ];
 
-    expect($endpoints)->toHaveCount(13);
+    expect($endpoints)->toHaveCount(14);
 
     foreach ($endpoints as [$method, $path, $payload]) {
         $this->actingAs($admin)->{$method}(deskTestUrl($path), $payload)->assertForbidden();

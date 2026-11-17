@@ -26,6 +26,7 @@ use Konventix\Competition\Enums\MatchHistoryKind;
 use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Enums\ReportSource;
 use Konventix\Competition\Enums\StageEntrySource;
+use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
@@ -43,6 +44,7 @@ use Konventix\Competition\Models\Standing;
 use Konventix\Competition\Seeding\PreviousStageField;
 use Konventix\Competition\Seeding\SignupField;
 use Konventix\Competition\Seeding\StageCompletion;
+use Konventix\Competition\Seeding\SwissRounds;
 use Konventix\Competition\Standings\GrandPrixAdvancement;
 use Konventix\Platform\Modules\ModuleGate;
 
@@ -86,6 +88,7 @@ final class TournamentDesk
         private readonly SignupField $signupField,
         private readonly PreviousStageField $previousStageField,
         private readonly StageCompletion $completion,
+        private readonly SwissRounds $swissRounds,
     ) {}
 
     public function for(Competition $competition, ?string $stageId = null, ?DeskPowers $powers = null): TournamentDeskData
@@ -323,6 +326,7 @@ final class TournamentDesk
             closed: $stage->closed_at !== null,
             done: $this->completion->isDone($stage),
             grandPrix: GrandPrixDetailData::ofStage($stage),
+            swiss: $stage->format === StageFormat::Swiss->value ? $this->swissRounds->progress($stage) : null,
         );
     }
 

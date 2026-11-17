@@ -62,6 +62,7 @@ Route::prefix('brands/{brand}')->group(function (): void {
     Route::post('competitions/{competition}/stages', [StageApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.competition.stages.store');
     Route::put('competition-stages/{stage}', [StageApiController::class, 'update'])->defaults('dryRunSafe', true)->name('api.v1.competition.stages.update');
     Route::delete('competition-stages/{stage}', [StageApiController::class, 'destroy'])->defaults('dryRunSafe', true)->name('api.v1.competition.stages.destroy');
+    Route::post('competition-stages/{stage}:pair-next-round', [StageApiController::class, 'pairNextRound'])->where('stage', '[^/:]+')->defaults('dryRunSafe', true)->name('api.v1.competition.stages.pair-next-round');
     Route::put('competition-stages/{stage}/plan', [StageApiController::class, 'plan'])->defaults('dryRunSafe', true)->name('api.v1.competition.stages.plan');
 
     Route::get('competitions/{competition}/entrants', [EntrantApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.competition.entrants.index');

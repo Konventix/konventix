@@ -501,7 +501,7 @@ it('leaves one audit entry for every write, naming the token and the subject, an
         ->and(json_decode((string) $entries->last()->context, true))->toMatchArray(['from' => 'published']);
 });
 
-it('opens no endpoint of the tournament desk or of the entrant desk beyond the list and the add (#687)', function (): void {
+it('opens no endpoint of the tournament desk or of the entrant desk beyond the list, the add and the Swiss round pairing (#687, #792)', function (): void {
     $names = collect(Route::getRoutes()->getRoutes())->map(fn ($route): string => (string) $route->getName())->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.competition.'))->sort()->values()->all();
 
     expect($names)->toBe([
@@ -512,7 +512,7 @@ it('opens no endpoint of the tournament desk or of the entrant desk beyond the l
         'api.v1.competition.disciplines.update', 'api.v1.competition.entrants.index', 'api.v1.competition.entrants.store', 'api.v1.competition.pauses.destroy', 'api.v1.competition.pauses.index',
         'api.v1.competition.pauses.store', 'api.v1.competition.pauses.update', 'api.v1.competition.prizes.show',
         'api.v1.competition.prizes.update', 'api.v1.competition.stages.destroy', 'api.v1.competition.stages.index',
-        'api.v1.competition.stages.plan', 'api.v1.competition.stages.store', 'api.v1.competition.stages.update',
+        'api.v1.competition.stages.pair-next-round', 'api.v1.competition.stages.plan', 'api.v1.competition.stages.store', 'api.v1.competition.stages.update',
     ]);
 });
 

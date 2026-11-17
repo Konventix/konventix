@@ -464,6 +464,7 @@ declare namespace Konventix {
                 readonly closed: boolean;
                 readonly done: boolean;
                 readonly grandPrix: Konventix.Competition.Data.GrandPrixDetailData | null;
+                readonly swiss: Konventix.Competition.Data.DeskSwissData | null;
             };
             export type DeskStandingData = {
                 readonly entrantId: string;
@@ -476,6 +477,13 @@ declare namespace Konventix {
                 readonly points: number;
                 readonly tiebreaker: number | null;
                 readonly advance: string | null;
+            };
+            export type DeskSwissData = {
+                readonly round: number;
+                readonly totalRounds: number;
+                readonly canPair: boolean;
+                readonly reason: string | null;
+                readonly openMatches: number;
             };
             export type DisciplineData = {
                 readonly kind: Konventix.Competition.Enums.DisciplineKind;

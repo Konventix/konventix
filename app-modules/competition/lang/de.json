@@ -967,5 +967,14 @@
     "This team already plays in :competition with team size :size, and this competition has team size :wanted. Create a new team for it.": "Dieses Team spielt schon in „:competition“ mit Teamgröße :size, dieses Turnier hat Teamgröße :wanted. Lege dafür ein neues Team an.",
     "Start a new team for this tournament": "Neues Team für dieses Turnier anlegen",
     "The game places players by their :provider account. Players without one can still enter; the desk then has to start their match with \"Set up anyway\".": "Das Spiel ordnet Spieler über ihr :provider-Konto zu. Wer keins hat, kann trotzdem antreten; die Turnierleitung muss das Match dann mit \"Trotzdem einrichten\" starten.",
-    "Best of :bestOf needs at least :bestOf maps, and the discipline's map pool has :maps. Its matches cannot be set up on a game server until the pool is larger.": "Best of :bestOf braucht mindestens :bestOf Maps, der Map-Pool der Disziplin hat :maps. Die Matches lassen sich erst auf einem Gameserver einrichten, wenn der Pool größer ist."
+    "Best of :bestOf needs at least :bestOf maps, and the discipline's map pool has :maps. Its matches cannot be set up on a game server until the pool is larger.": "Best of :bestOf braucht mindestens :bestOf Maps, der Map-Pool der Disziplin hat :maps. Die Matches lassen sich erst auf einem Gameserver einrichten, wenn der Pool größer ist.",
+    "Next round drawn.": "Nächste Runde ausgelost.",
+    "Swiss rounds": "Schweizer System",
+    "Round :round of :total": "Runde :round von :total",
+    "Pair the next round": "Nächste Runde auslosen",
+    "Pair round :round?": "Runde :round auslosen?",
+    "Round :round is drawn from the current standings and cannot be drawn again.": "Runde :round wird aus der aktuellen Tabelle ausgelost und lässt sich nicht neu auslosen.",
+    "Round :round is not finished: :count open.": "Runde :round ist nicht beendet: :count Partie(n) offen.",
+    "All :total rounds are played.": "Alle :total Runden sind gespielt.",
+    "Draw the stage first.": "Lose zuerst die Stage aus."
 }

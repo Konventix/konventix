@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Konventix\Competition\Actions\AddStage;
+use Konventix\Competition\Actions\PairNextSwissRound;
 use Konventix\Competition\Actions\RemoveStage;
 use Konventix\Competition\Actions\UpdateStage;
 use Konventix\Competition\Actions\UpdateStagePlan;
@@ -97,6 +98,18 @@ final class StageApiController
         $this->refusing(fn () => $dispatcher->dispatch(RemoveStage::class, $model));
 
         return response()->noContent();
+    }
+
+    #[Endpoint(summary: 'Pair the next round of a Swiss stage from its standings; refused while the round is still being played, after the last round, and on any other format', errors: ['http_409'])]
+    #[Returns(data: StageApiData::class)]
+    public function pairNextRound(Request $request, string $stage, ActionDispatcher $dispatcher): JsonResponse
+    {
+        $model = $this->stage($request, $dispatcher, $stage);
+
+        // The console's desk button (#792): the Action holds the rules, a refusal is a 409.
+        $this->refusing(fn () => $dispatcher->dispatch(PairNextSwissRound::class, $model));
+
+        return response()->json(['data' => $this->row($dispatcher, $model)->toArray()]);
     }
 
     #[Endpoint(summary: 'Replace a stage\'s plan; fields and round overrides not sent are cleared', errors: ['validation_failed', 'http_409'], request: StagePlanData::class)]

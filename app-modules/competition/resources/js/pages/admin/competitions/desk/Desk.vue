@@ -21,6 +21,7 @@ import ScheduleMatchDialog from '../../../../components/admin/desk/ScheduleMatch
 import SeedingPanel from '../../../../components/admin/desk/SeedingPanel.vue';
 import ServerResultQueue from '../../../../components/admin/desk/ServerResultQueue.vue';
 import StandingsTable from '../../../../components/admin/desk/StandingsTable.vue';
+import SwissRoundPanel from '../../../../components/admin/desk/SwissRoundPanel.vue';
 import VerificationQueue from '../../../../components/admin/desk/VerificationQueue.vue';
 import GrandPrixStandings from '../../../../components/grandprix/GrandPrixStandings.vue';
 import { consoleStatusLabel } from '../../../../components/public/labels';
@@ -193,6 +194,13 @@ const stage = computed(() => props.desk.stage);
                 "
                 :stage="stage"
                 :field="props.desk.field"
+                :can-manage="props.desk.powers.manageSchedule"
+            />
+
+            <SwissRoundPanel
+                v-if="stage.swiss && stage.generated"
+                :stage-id="stage.id"
+                :swiss="stage.swiss"
                 :can-manage="props.desk.powers.manageSchedule"
             />
 
