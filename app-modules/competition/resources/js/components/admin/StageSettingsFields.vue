@@ -19,7 +19,15 @@ const props = defineProps<{
     format: string;
     modelValue: Record<string, any> | null;
     errors?: Record<string, string | undefined>;
+    /** `settings` on the add-stage form, `stageSettings` on the competition form. */
+    errorPrefix?: string;
+    /** A drawn bracket's settings are frozen (#774). */
+    disabled?: boolean;
 }>();
+
+function error(key: string): string | undefined {
+    return props.errors?.[`${props.errorPrefix ?? 'settings'}.${key}`];
+}
 
 const emit = defineEmits<{
     'update:modelValue': [value: Record<string, any> | null];
@@ -70,6 +78,7 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
         v-if="props.format === 'grand_prix'"
         :model-value="props.modelValue"
         :errors="props.errors"
+        :error-prefix="props.errorPrefix"
         @update:model-value="(value) => emit('update:modelValue', value)"
     />
     <div
@@ -82,10 +91,11 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
                 :id="`${format}-best-of`"
                 type="number"
                 min="1"
+                :disabled="props.disabled"
                 :model-value="bestOf"
                 @update:model-value="(value) => set('best_of', asNumber(value))"
             />
-            <InputError :message="errors?.['settings.best_of']" />
+            <InputError :message="error('best_of')" />
         </div>
         <div v-if="showsSwissRounds" class="grid gap-1">
             <Label :for="`${format}-total-rounds`">{{ $t('Rounds') }}</Label>
@@ -94,12 +104,13 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
                 type="number"
                 min="1"
                 :placeholder="$t('Automatic')"
+                :disabled="props.disabled"
                 :model-value="totalRounds"
                 @update:model-value="
                     (value) => set('total_rounds', asNumber(value))
                 "
             />
-            <InputError :message="errors?.['settings.total_rounds']" />
+            <InputError :message="error('total_rounds')" />
         </div>
         <div v-if="showsGroupShape" class="grid gap-1">
             <Label :for="`${format}-group-size`">{{ $t('Group size') }}</Label>
@@ -107,12 +118,13 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
                 :id="`${format}-group-size`"
                 type="number"
                 min="2"
+                :disabled="props.disabled"
                 :model-value="groupSize"
                 @update:model-value="
                     (value) => set('group_size', asNumber(value))
                 "
             />
-            <InputError :message="errors?.['settings.group_size']" />
+            <InputError :message="error('group_size')" />
         </div>
         <div v-if="showsGroupShape" class="grid gap-1">
             <Label :for="`${format}-group-count`">{{
@@ -123,12 +135,13 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
                 type="number"
                 min="1"
                 :placeholder="$t('Automatic')"
+                :disabled="props.disabled"
                 :model-value="groupCount"
                 @update:model-value="
                     (value) => set('group_count', asNumber(value))
                 "
             />
-            <InputError :message="errors?.['settings.group_count']" />
+            <InputError :message="error('group_count')" />
         </div>
     </div>
 </template>
