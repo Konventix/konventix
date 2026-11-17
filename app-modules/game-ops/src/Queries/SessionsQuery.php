@@ -16,7 +16,8 @@ use Konventix\Platform\Authorization\Query;
 /**
  * The desk's session list (spec §11). Arguments: `[0]` the brands the
  * console user may see with GameOps on (`operatorBrandIds()`), `[1]` the
- * resolved filters — `brand`, `event`, `state`, `search`, each nullable.
+ * resolved filters — `brand`, `event`, `state`, `search`, and `match` (the
+ * Competition match a desk badge links from, C4), each nullable.
  *
  * Runs on the admin host, where `BrandScope` hardens to zero rows
  * (ADR-0029): it escapes the scope and narrows to the given brands itself,
@@ -63,6 +64,10 @@ final class SessionsQuery implements Query
 
         if (($filters['state'] ?? null) !== null) {
             $query->where('game_ops_match_sessions.state', $filters['state']);
+        }
+
+        if (($filters['match'] ?? null) !== null) {
+            $query->where('game_ops_match_sessions.competition_match_id', $filters['match']);
         }
 
         if (($filters['search'] ?? null) !== null) {

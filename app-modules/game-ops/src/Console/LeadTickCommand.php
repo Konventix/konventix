@@ -26,8 +26,9 @@ use Throwable;
  * time and block servers. Gated per session brand (the scheduler has no
  * brand); each Action runs in its brand's context; one session's failure
  * never stops the rest. Every minute, `withoutOverlapping(10)`. A session
- * scheduled more than `lead_floor_minutes` ago is left alone
- * (`Sessions\LeadFloor`, #424); `0` switches the floor off.
+ * scheduled more than `lead_floor_minutes` ago and not announced since is
+ * left alone (`Sessions\LeadFloor`, #424, C4): a late round announced just
+ * now with its old time is leased; `0` switches the floor off.
  */
 final class LeadTickCommand extends Command
 {
@@ -51,7 +52,9 @@ final class LeadTickCommand extends Command
             ->join('game_ops_game_modes', 'game_ops_game_modes.id', '=', 'game_ops_match_sessions.game_mode_id')
             ->where('game_ops_match_sessions.state', MatchSessionState::Waiting)
             ->whereRaw("game_ops_match_sessions.scheduled_at - (game_ops_game_modes.lead_minutes * interval '1 minute') <= ?", [$now])
-            ->when($floor !== null, fn ($query) => $query->where('game_ops_match_sessions.scheduled_at', '>=', $floor))
+            ->when($floor !== null, fn ($query) => $query->where(fn ($recent) => $recent
+                ->where('game_ops_match_sessions.scheduled_at', '>=', $floor)
+                ->orWhere('game_ops_match_sessions.updated_at', '>=', $floor)))
             ->orderBy('game_ops_match_sessions.scheduled_at')
             ->get();
 

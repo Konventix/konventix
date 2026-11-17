@@ -37,9 +37,16 @@ final class DeskMatchData extends Data
         public readonly ?string $startedAt = null,
         /**
          * GameOps' session state for the badge (board design §8.4 point 3):
-         * `live`, `unhealthy` or a failure reason; null without GameOps.
+         * `live`, `unhealthy` or a failure reason; `no_server` for a match
+         * past its time that GameOps has reported nothing on yet (C4,
+         * `TournamentDesk::NO_SERVER`); null without GameOps.
          */
         public readonly ?string $sessionState = null,
+        /**
+         * Where the badge leads (RUN-17): GameOps' session list for this
+         * match, which opens its session. Null without a badge.
+         */
+        public readonly ?string $sessionUrl = null,
         /**
          * The join password of the match's game server (#424, GameOps design
          * §9.5 "und in den Desk-Ansichten"), for holders of

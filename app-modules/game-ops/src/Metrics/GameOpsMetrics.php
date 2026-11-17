@@ -29,6 +29,9 @@ final class GameOpsMetrics
 
     public const array PROVIDERS = ['spawnpoint', 'authentik', 'tmt2'];
 
+    /** The states an overdue session can be stuck in (C4), every brand × every state. */
+    public const array OVERDUE_STATES = ['waiting', 'provisioning', 'configuring'];
+
     /** @return list<MetricDefinition> */
     public static function definitions(): array
     {
@@ -43,6 +46,7 @@ final class GameOpsMetrics
             new MetricDefinition('game_ops_probes_total', MetricKind::Counter, 'Status probes of game servers (#760) by kind (cs2, minecraft_java), brand and outcome: online, timeout (no answer in time), refused (nothing listens), invalid (not the protocol, or too much), blocked (the host does not resolve or may not be probed).', ['kind', 'brand', 'outcome']),
             new MetricDefinition('game_ops_probe_round_seconds', MetricKind::Histogram, 'How long one status poll round took, all probes together; it should stay near the probe timeout however many servers are dead.', [], [0.05, 0.1, 0.25, 0.5, 1, 2, 3, 5, 8]),
             new MetricDefinition('game_ops_sessions', MetricKind::Gauge, 'Match sessions by state and by where their server came from (spawnpoint, static, manual, none), non-terminal states only, every brand.', ['brand', 'state', 'provisioner']),
+            new MetricDefinition('game_ops_sessions_overdue', MetricKind::Gauge, 'Match sessions more than the grace past their scheduled time that are still waiting, provisioning or configuring: the match should be running and has no server (C4). A waiting session counts only while the lead tick would still lease it (not past the lead floor). Every brand and state, zero included.', ['brand', 'state']),
             new MetricDefinition('game_ops_sessions_unhealthy', MetricKind::Gauge, 'Live match sessions TMT2 has not been heard from for longer than the threshold (D-GOP-03).', ['brand']),
             new MetricDefinition('game_ops_webhook_last_received_timestamp_seconds', MetricKind::Gauge, 'When a Spawnpoint webhook last arrived; seeded with the first scrape after deploy. Only on the instance Spawnpoint posts to.', ['source']),
         ];

@@ -3421,10 +3421,16 @@ ignore foreign leases is deferred (#424).
 ### A match nobody leased a server for
 
 The lead tick leases no server for a session scheduled more than
-`GAME_OPS_LEAD_FLOOR_MINUTES` (60) ago, so switching GameOps on late does not
-lease servers for matches that were due hours ago. Such a session stays
-*Waiting* and its page says *Too late for automatic start*. If the match is
-still to be played, press **Start server now**; otherwise abandon it.
+`GAME_OPS_LEAD_FLOOR_MINUTES` (60) ago **and not announced since**, so
+switching GameOps on again does not lease servers for matches that were due
+hours ago. A late round is not stopped: Competition announces it when its
+last side arrives, with the time the desk set before, and that announcement
+counts as recent, so it gets a server on the next tick. Such a stale session
+stays *Waiting* and its page says *Too late for automatic start*. If the match
+is still to be played, press **Start server now**; otherwise abandon it.
+Raising the floor (720 for SX31, D-GOP-35) keeps more of the past eligible:
+abandon stale *Waiting* sessions first, or they all get servers on the next
+tick.
 
 ## Merging two accounts
 
@@ -4231,11 +4237,16 @@ playing: a long tactical pause is harmless. If TMT2 lost the match (it
 restarted), the session moves to *TMT2 lost or stopped the match* after two
 consecutive "unknown match" answers and **Retry** sets it up on a fresh
 server. A match someone stopped in TMT2's own UI (`MATCH_STOP`) lands there
-at once, with its server already released. A match TMT2 still lists as
-finished or stopped while the session is live means its `MATCH_END` or
-`MATCH_STOP` webhook never arrived: it counts as silence and raises this
-alert. Check the result in TMT2 and record it on the match in the
-tournament desk; that ends the session and gives the server back.
+at once, with its server already released. A match TMT2 lists as
+finished while the session is live lost its `MATCH_END` webhook: the
+reconcile reads the result from TMT2 within a minute and records it like the
+webhook would (D-GOP-34), so it never reaches this alert unless TMT2's answer
+does not name the session's two teams. A match TMT2 lists as stopped lost its
+`MATCH_STOP`: it counts as silence and raises this alert. Check the result in
+TMT2 and record it on the match in the tournament desk; that ends the session
+and gives the server back. A result TMT2 reports after the session has
+failed is shown on the session page (*Result reported late*), never recorded:
+enter it at the desk.
 
 ### KonventixGameOpsChatRelayFailing
 
@@ -4247,6 +4258,50 @@ connection's **Test connection** in the console and TMT2's own logs: a 401
 means the brand's TMT2 token was rotated; a 5xx or no answer means TMT2 or
 the game server's rcon is down. Nothing needs replaying: lost lines are
 still in the match room.
+
+### KonventixGameOpsSessionsOverdue
+
+A match of the brand is more than ten minutes past its time (five minutes
+of grace, `GAME_OPS_OVERDUE_GRACE_MINUTES`, then five for the alert) and its
+session is still *Waiting*, *Provisioning* or *Configuring*
+(`konventix_game_ops_sessions_overdue{state}`): the teams are waiting for a
+server. The tournament desk shows *No server yet* on the match; the badge
+opens the session. *Waiting*: the lead tick did not lease (GameOps switched
+off for the brand, the scheduler is down, or the session is past the lead
+floor, see **A match nobody leased a server for**) — press **Start server
+now**, or on a catalogue server **Attach manual server**. *Provisioning*:
+Spawnpoint has not handed out a server yet (no free one, see
+KonventixGameOpsProvisioningFailing). *Configuring*: TMT2 has not accepted
+the match; the session page's note says why. When nothing helps, play on any
+server, enter the result by hand and **Abandon** the session. A waiting
+session past the lead floor is not counted, so leftovers do not keep this
+firing after an event.
+
+### KonventixGameOpsTmt2Silent
+
+Matches are live, but no TMT2 webhook was accepted for 15 minutes (and 5 more
+for the alert): results, map ends and in-game chat are not reaching
+Konventix (RUN-01). The matches keep running and the reconcile still reads a
+finished match's result from TMT2 every minute (D-GOP-34), so results arrive
+late rather than never; chat from the game does not arrive at all. Check the
+TMT2 connection's `webhook_base_url` (it falls back to `APP_URL` when empty),
+that TMT2 can reach it (the chart's `networkPolicy.extraIngress` for the TMT2
+namespace), and `konventix_game_ops_webhooks_total{source="tmt2"}` by outcome:
+`rejected` means the session tokens do not match (see
+KonventixGameOpsWebhookRejected), nothing at all means delivery broke.
+
+### KonventixGameOpsProviderUnreachable
+
+More than half of GameOps' calls to one provider (`spawnpoint`, `authentik`
+or `tmt2`) failed with no answer or a 5xx for five minutes, with at least
+three failures (`konventix_game_ops_provider_calls_total{outcome}`).
+Spawnpoint or Authentik down: no new servers, no renewals; a running match
+is not ended by it — a lease counts as gone only on Spawnpoint's own "lease
+not found" or two unconfirmed 404s in a row (C2). TMT2 down: no new matches
+can be set up, running ones are not probed (no sign of life, so they turn
+*Server not responding* after ten minutes). Check the provider's pods and
+ingress, and the connection's **Test connection** in the console; attach
+catalogue servers by hand while Spawnpoint is out.
 
 ### KonventixRoleUnavailable
 

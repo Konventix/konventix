@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\GameOps\Metrics;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Konventix\GameOps\Enums\ConnectionKind;
 use Konventix\GameOps\Enums\DeploymentProvider;
@@ -12,6 +13,7 @@ use Konventix\GameOps\Enums\MatchSessionState;
 use Konventix\GameOps\Models\Deployment;
 use Konventix\GameOps\Models\GameOpsConnection;
 use Konventix\GameOps\Models\MatchSession;
+use Konventix\GameOps\Sessions\LeadFloor;
 use Konventix\Platform\Models\Brand;
 use Konventix\Platform\Observability\GaugeSnapshots;
 use Spatie\Prometheus\Collectors\Collector;
@@ -45,6 +47,7 @@ final class GameOpsGauges implements Collector
         $snapshots->define('game-ops', fn (): array => [
             'game_ops_sessions' => $this->sessionRows(),
             'game_ops_sessions_unhealthy' => $this->unhealthyRows(),
+            'game_ops_sessions_overdue' => $this->overdueRows(),
         ]);
 
         Prometheus::addGauge('GameOps sessions')
@@ -58,6 +61,12 @@ final class GameOpsGauges implements Collector
             ->label('brand')
             ->helpText('Live match sessions TMT2 has not been heard from for longer than the threshold (D-GOP-03).')
             ->value($snapshots->reader('game-ops', 'game_ops_sessions_unhealthy'));
+
+        Prometheus::addGauge('GameOps sessions overdue')
+            ->name('game_ops_sessions_overdue')
+            ->labels(['brand', 'state'])
+            ->helpText('Match sessions more than the grace past their scheduled time that are still waiting, provisioning or configuring: the match should be running and has no server (C4). A waiting session counts only while the lead tick would still lease it (not past the lead floor). Every brand and state, zero included.')
+            ->value($snapshots->reader('game-ops', 'game_ops_sessions_overdue'));
 
         Prometheus::addGauge('GameOps webhook last received')
             ->name('game_ops_webhook_last_received_timestamp_seconds')
@@ -151,6 +160,45 @@ final class GameOpsGauges implements Collector
 
         foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
             $rows[] = [(float) ($counts[$brandId] ?? 0), [(string) $slug]];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Sessions past `scheduled_at` plus `overdue_grace_minutes` that are not
+     * live yet (C4, RUN-04, RUN-08), by state, every brand, zero included.
+     * A `waiting` session past the lead floor (`LeadFloor::passed()`) is left
+     * out: the tick will never lease it, the session page says so, and a
+     * stale leftover must not keep the alert firing after an event.
+     *
+     * @return list<array{0: float, 1: list<string>}>
+     */
+    private function overdueRows(): array
+    {
+        $now = CarbonImmutable::now();
+        $floor = LeadFloor::cutoff($now);
+
+        $counts = MatchSession::withoutBrandScope()
+            ->toBase()
+            ->whereIn('state', GameOpsMetrics::OVERDUE_STATES)
+            ->where('scheduled_at', '<=', $now->subMinutes(max(0, (int) config('game-ops.overdue_grace_minutes', 5))))
+            ->when($floor !== null, fn ($query) => $query->where(fn ($current) => $current
+                ->where('state', '!=', MatchSessionState::Waiting->value)
+                ->orWhere('scheduled_at', '>=', $floor)
+                ->orWhere('updated_at', '>=', $floor)))
+            ->selectRaw('brand_id, state, count(*) as aggregate')
+            ->groupBy('brand_id', 'state')
+            ->get()
+            ->mapWithKeys(static fn (object $row): array => [$row->brand_id.'|'.$row->state => (int) $row->aggregate])
+            ->all();
+
+        $rows = [];
+
+        foreach (Brand::query()->pluck('slug', 'id') as $brandId => $slug) {
+            foreach (GameOpsMetrics::OVERDUE_STATES as $state) {
+                $rows[] = [(float) ($counts[$brandId.'|'.$state] ?? 0), [(string) $slug, $state]];
+            }
         }
 
         return $rows;

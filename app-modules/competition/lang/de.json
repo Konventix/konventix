@@ -780,6 +780,7 @@
     "The game server was lost during the match.": "Der Gameserver ist während des Matches ausgefallen.",
     "The match tracker stopped or lost the match.": "Der Match-Tracker hat das Match gestoppt oder verloren.",
     "Server not responding": "Server antwortet nicht",
+    "No server yet": "Noch kein Server",
     "No game server": "Kein Gameserver",
     "Server setup failed": "Server-Einrichtung fehlgeschlagen",
     "Steam accounts missing": "Steam-Konten fehlen",

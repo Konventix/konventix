@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Konventix\Competition\Board\Events\BoardInputChanged;
+use Konventix\Competition\Data\DeskMatchData;
 use Konventix\Competition\Desk\TournamentDesk;
 use Konventix\Competition\Enums\CompetitionStatus;
 use Konventix\Competition\Enums\MatchHistoryKind;
@@ -14,6 +15,7 @@ use Konventix\Competition\Events\MatchCancelled;
 use Konventix\Competition\Events\MatchFinished;
 use Konventix\Competition\Listeners\ProjectSessionState;
 use Konventix\Competition\Models\CompetitionMatch;
+use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchServer;
 use Konventix\GameOps\Events\DeploymentDestroyed;
@@ -23,6 +25,7 @@ use Konventix\GameOps\Events\MatchSessionLive;
 use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\GameOps\Events\SessionRecovered;
 use Konventix\GameOps\Events\SessionUnhealthy;
+use Konventix\Platform\Models\Brand;
 
 /**
  * Competition's side of GameOps (spec §9.4, board design §8.4): GameOps
@@ -570,3 +573,69 @@ it('remembers which session flagged the match unhealthy (#423)', function (): vo
     expect($server->session_state)->toBe('unhealthy')
         ->and($server->match_session_id)->toBe('01JSESSION0000000000000000');
 });
+
+/**
+ * The match's competition runs on a GameOps game of `$engine`: the discipline
+ * is a video game with that game and a mode, as `ScheduleMatch` announces it.
+ */
+function gameOpsConsumersOnServers(CompetitionMatch $match, string $engine = 'cs2'): void
+{
+    $competition = $match->competition()->withoutGlobalScopes()->firstOrFail();
+    $gameId = pickerTestAnnounce($match->brand_id, engine: $engine);
+
+    Discipline::withoutBrandScope()->whereKey($competition->discipline_id)->firstOrFail()
+        ->forceFill(['kind' => 'video_game', 'game_id' => $gameId, 'game_mode' => 'competitive', 'map_pool' => ['de_mirage', 'de_nuke', 'de_inferno']])
+        ->save();
+    $match->forceFill(['announced_at' => now()->subHour()])->save();
+}
+
+function gameOpsConsumersDesk(CompetitionMatch $match): ?DeskMatchData
+{
+    $competition = $match->competition()->withoutGlobalScopes()->firstOrFail();
+
+    return collect(app(TournamentDesk::class)->for($competition->fresh())->matches)->firstWhere('id', $match->id);
+}
+
+it('says "No server yet" and links to the session for a match past its time that GameOps reported nothing on (C4)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $this->activateModule('game-ops', Brand::query()->findOrFail($match->brand_id));
+    gameOpsConsumersOnServers($match);
+    $link = route('admin.game-ops.sessions.index', ['match' => $match->id], absolute: false);
+
+    // Before its time, and inside the five minutes of grace: nothing.
+    $before = gameOpsConsumersDesk($match);
+    $match->forceFill(['scheduled_at' => now()->subMinutes(4)])->save();
+    $grace = gameOpsConsumersDesk($match);
+    $match->forceFill(['scheduled_at' => now()->subMinutes(6)])->save();
+    $late = gameOpsConsumersDesk($match);
+
+    expect($before?->sessionState)->toBeNull()
+        ->and($grace?->sessionState)->toBeNull()
+        ->and($late?->sessionState)->toBe(TournamentDesk::NO_SERVER)
+        ->and($late?->sessionUrl)->toBe($link);
+
+    // A failure takes over the badge and keeps the link; going live clears both.
+    event(new MatchSessionFailed('01JSESSION0000000000000000', $match->id, $match->brand_id, 'provisioning_failed', now()->toIso8601String()));
+    $failed = gameOpsConsumersDesk($match);
+    event(gameOpsConsumersLive($match, now()->toIso8601String()));
+    $live = gameOpsConsumersDesk($match);
+
+    expect($failed?->sessionState)->toBe('provisioning_failed')
+        ->and($failed?->sessionUrl)->toBe($link)
+        ->and($live?->sessionState)->toBe('live')
+        ->and($live?->sessionUrl)->toBeNull();
+});
+
+it('says nothing about servers where GameOps runs none: module off, a hand-played game, or a match never announced (C4)', function (string $case): void {
+    [$match] = gameOpsConsumersMatch();
+
+    if ($case !== 'module off') {
+        $this->activateModule('game-ops', Brand::query()->findOrFail($match->brand_id));
+    }
+
+    gameOpsConsumersOnServers($match, $case === 'manual engine' ? 'manual' : 'cs2');
+    $match->forceFill(['scheduled_at' => now()->subMinutes(30), 'announced_at' => $case === 'not announced' ? null : $match->announced_at])->save();
+
+    expect(gameOpsConsumersDesk($match)?->sessionState)->toBeNull()
+        ->and(gameOpsConsumersDesk($match)?->sessionUrl)->toBeNull();
+})->with(['module off', 'manual engine', 'not announced']);

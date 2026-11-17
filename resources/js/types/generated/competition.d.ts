@@ -393,6 +393,7 @@ declare namespace Konventix {
                 readonly sides: Konventix.Competition.Data.DeskSideData[];
                 readonly startedAt: string | null;
                 readonly sessionState: string | null;
+                readonly sessionUrl: string | null;
                 readonly serverPassword: string | null;
             };
             export type DeskPowersData = {
