@@ -14,6 +14,7 @@ use Illuminate\Cache\RedisStore;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
@@ -963,35 +964,57 @@ class IdentityServiceProvider extends ModuleServiceProvider
             // its own, and ours is registered first — `getByName()` here still
             // answers null for a route that is very much registered.
             foreach (Route::getRoutes()->getRoutes() as $route) {
-                $middleware = $additions[$route->getName()] ?? null;
-
-                if ($middleware !== null) {
-                    $route->middleware($middleware);
-                }
-
-                if (in_array($route->getName(), $openToSignedIn, true)) {
-                    // `Route::middleware()` only ever appends, so the array is
-                    // rewritten in place; the cached resolution is dropped
-                    // with it in case anything gathered it already.
-                    $route->action['middleware'] = array_values(array_filter(
-                        (array) ($route->action['middleware'] ?? []),
-                        fn (string $name): bool => $name !== $guest,
-                    ));
-                    $route->computedMiddleware = null;
-                }
-
-                if ($route->getName() === 'register.store') {
-                    $route->uses([AccountRegistrationController::class, 'store']);
-                }
-
-                // Same swap for the same reason: the package's `destroy`
-                // says 403 for another account's passkey, this module's
-                // says 404 (`PasskeyController`'s docblock).
-                if ($route->getName() === 'passkey.destroy') {
-                    $route->uses([PasskeyController::class, 'destroy']);
-                }
+                self::adjustRoute($route, $additions, $guest, $openToSignedIn);
             }
         });
+    }
+
+    /**
+     * One route of the walk above. Every adjustment is by name, so a route
+     * without one (`/up`, `broadcasting/auth`, the `.well-known` documents)
+     * is left alone: looking it up as `$additions[null]` is a PHP 8.5
+     * deprecation, logged once per unnamed route on every boot (#794).
+     *
+     * @internal public for the test only
+     *
+     * @param  array<string, list<string>>  $additions
+     * @param  list<string>  $openToSignedIn
+     */
+    public static function adjustRoute(RoutingRoute $route, array $additions, string $guest, array $openToSignedIn): void
+    {
+        $name = $route->getName();
+
+        if ($name === null) {
+            return;
+        }
+
+        $middleware = $additions[$name] ?? null;
+
+        if ($middleware !== null) {
+            $route->middleware($middleware);
+        }
+
+        if (in_array($name, $openToSignedIn, true)) {
+            // `Route::middleware()` only ever appends, so the array is
+            // rewritten in place; the cached resolution is dropped with it
+            // in case anything gathered it already.
+            $route->action['middleware'] = array_values(array_filter(
+                (array) ($route->action['middleware'] ?? []),
+                fn (string $middlewareName): bool => $middlewareName !== $guest,
+            ));
+            $route->computedMiddleware = null;
+        }
+
+        if ($name === 'register.store') {
+            $route->uses([AccountRegistrationController::class, 'store']);
+        }
+
+        // Same swap for the same reason: the package's `destroy` says 403 for
+        // another account's passkey, this module's says 404
+        // (`PasskeyController`'s docblock).
+        if ($name === 'passkey.destroy') {
+            $route->uses([PasskeyController::class, 'destroy']);
+        }
     }
 
     /**
