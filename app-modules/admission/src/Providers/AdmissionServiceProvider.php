@@ -85,6 +85,7 @@ use Konventix\Admission\Queries\EventAdmissionStatsQuery;
 use Konventix\Admission\Queries\HeldAdmissionsQuery;
 use Konventix\Admission\Queries\TurnoutQuery;
 use Konventix\Admission\Reconciliation\AdmissionDriftSource;
+use Konventix\Admission\Search\TicketFootprintSource;
 use Konventix\Admission\Search\TicketSearchSource;
 use Konventix\Admission\Support\BuildTicketManager;
 use Konventix\Compliance\Enums\RetentionClockStart;
@@ -133,6 +134,7 @@ use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Reconciliation\DriftSource;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Slots\SlotRegistry;
+use Konventix\Platform\Users\AccountFootprints;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
@@ -599,6 +601,14 @@ class AdmissionServiceProvider extends ModuleServiceProvider
     protected function registerSearchSources(SearchRegistry $registry): void
     {
         $registry->add(new TicketSearchSource);
+    }
+
+    /**
+     * The account page's counted line for this module (#800).
+     */
+    protected function registerAccountFootprints(AccountFootprints $registry): void
+    {
+        $registry->add(new TicketFootprintSource);
     }
 
     /**

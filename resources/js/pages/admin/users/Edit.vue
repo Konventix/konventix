@@ -4,9 +4,14 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConsoleOidcIdentityCard from '@/components/admin/ConsoleOidcIdentityCard.vue';
 import MergeAccountsCard from '@/components/admin/MergeAccountsCard.vue';
 import UndeliverableEmailCard from '@/components/admin/UndeliverableEmailCard.vue';
+import UserAccountActionsCard from '@/components/admin/users/UserAccountActionsCard.vue';
 import UserAccountStateCard from '@/components/admin/users/UserAccountStateCard.vue';
 import UserBrandsRolesCard from '@/components/admin/users/UserBrandsRolesCard.vue';
+import UserFootprintCard from '@/components/admin/users/UserFootprintCard.vue';
+import UserLinkedAccountsCard from '@/components/admin/users/UserLinkedAccountsCard.vue';
 import UserProfileCard from '@/components/admin/users/UserProfileCard.vue';
+import UserSecurityCard from '@/components/admin/users/UserSecurityCard.vue';
+import UserSettingsCard from '@/components/admin/users/UserSettingsCard.vue';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
@@ -25,8 +30,15 @@ import { accountStateLabel } from './columns';
  */
 const props = defineProps<{
     user: Konventix.Identity.Data.UserEditData;
+    /** #800: what the person set, how they sign in, what is linked and what they did. */
+    details: Konventix.Identity.Data.UserAccountDetailData;
+    /** #800: which of the account's operations this viewer may run. */
+    abilities: Konventix.Identity.Data.UserAccountAbilitiesData;
     memberships: Konventix.Identity.Data.UserMembershipLineData[];
     roles: Konventix.Identity.Data.UserRoleLineData[];
+    /** #800: what this viewer may give the person, and whether they hold `platform.manage-roles`. */
+    roleOptions: Konventix.Identity.Data.UserRoleOptionData[];
+    canManageRoles: boolean;
     mergedAccounts: Konventix.Identity.Data.UserMergedAccountData[];
     /** #285: the merge card is only for operators who may merge (`ManageUsers`). */
     canMerge: boolean;
@@ -94,10 +106,35 @@ useUnsavedChanges(() => form.isDirty);
         </AdminPageHeader>
 
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <UserProfileCard :form="form" :user="user" />
+            <div class="flex flex-col gap-6">
+                <UserProfileCard :form="form" :user="user" />
+                <UserSettingsCard
+                    :user-id="user.id"
+                    :profile="details.profile"
+                    :settings="details.settings"
+                    :can-edit="abilities.editProfile"
+                />
+                <UserSecurityCard
+                    :user-id="user.id"
+                    :security="details.security"
+                    :abilities="abilities"
+                />
+                <UserLinkedAccountsCard
+                    :user-id="user.id"
+                    :accounts="details.linkedAccounts"
+                    :can-unlink="abilities.unlinkSocialAccount"
+                />
+            </div>
 
             <div class="flex flex-col gap-6">
                 <UserAccountStateCard :user="user" />
+
+                <UserAccountActionsCard
+                    v-if="user.state !== 'merged'"
+                    :user="user"
+                    :abilities="abilities"
+                    :can-merge="canMerge"
+                />
 
                 <UndeliverableEmailCard
                     v-if="
@@ -148,8 +185,15 @@ useUnsavedChanges(() => form.isDirty);
                 </Card>
 
                 <UserBrandsRolesCard
+                    :user-id="user.id"
                     :memberships="memberships"
                     :roles="roles"
+                    :can-manage-roles="canManageRoles"
+                    :role-options="roleOptions"
+                />
+                <UserFootprintCard
+                    :lines="details.footprint"
+                    :username="user.username"
                 />
             </div>
         </div>

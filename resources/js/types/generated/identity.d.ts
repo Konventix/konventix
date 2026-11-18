@@ -35,6 +35,16 @@ declare namespace Konventix {
                 timezone: string | null;
                 markVerified: boolean;
             };
+            export type AdminUpdateUserProfileData = {
+                readonly tagline: string | null;
+                readonly statusEmoji: string | null;
+                readonly socialLinks: Record<string, string> | null;
+                readonly visibility: string;
+                readonly listedInAttendees: boolean;
+                readonly showSeatPublicly: boolean;
+                readonly emailNotifications: boolean;
+                readonly consoleShortcuts: boolean;
+            };
             export type BotGuardData = {
                 readonly stamp: string;
                 readonly honeypot: string;
@@ -233,6 +243,23 @@ declare namespace Konventix {
                 readonly effective: boolean;
                 readonly source: Konventix.Identity.Enums.SwitchSource;
             };
+            export type UserAccountAbilitiesData = {
+                readonly editProfile: boolean;
+                readonly resendVerification: boolean;
+                readonly markVerified: boolean;
+                readonly sendPasswordReset: boolean;
+                readonly resetTwoFactor: boolean;
+                readonly removePasskey: boolean;
+                readonly unlinkSocialAccount: boolean;
+                readonly revokeSessions: boolean;
+            };
+            export type UserAccountDetailData = {
+                readonly profile: Konventix.Identity.Data.UserProfileDetailData;
+                readonly settings: Konventix.Identity.Data.UserSettingsDetailData;
+                readonly security: Konventix.Identity.Data.UserSecurityDetailData;
+                readonly linkedAccounts: Konventix.Identity.Data.UserLinkedAccountLineData[];
+                readonly footprint: Konventix.Platform.Data.AccountFootprintLine[];
+            };
             export type UserEditData = {
                 readonly id: string;
                 readonly name: string;
@@ -248,6 +275,15 @@ declare namespace Konventix {
                 readonly createdAt: string | null;
                 readonly mergedInto: Konventix.Identity.Data.UserMergedIntoData | null;
             };
+            export type UserLinkedAccountLineData = {
+                readonly id: string;
+                readonly provider: string;
+                readonly label: string;
+                readonly nickname: string | null;
+                readonly providerUserId: string;
+                readonly profileUrl: string | null;
+                readonly linkedAt: string;
+            };
             export type UserMembershipLineData = {
                 readonly brand: string;
                 readonly firstSeenAt: string;
@@ -261,7 +297,28 @@ declare namespace Konventix {
                 readonly id: string;
                 readonly email: string;
             };
+            export type UserPasskeyLineData = {
+                readonly id: string;
+                readonly name: string;
+                readonly authenticator: string | null;
+                readonly lastUsedAt: string | null;
+                readonly createdAt: string;
+            };
+            export type UserProfileDetailData = {
+                readonly tagline: string | null;
+                readonly statusEmoji: string | null;
+                readonly socialLinks: Konventix.Identity.Data.UserSocialLinkData[];
+                readonly profileVisibility: string;
+                readonly listedInAttendees: boolean;
+                readonly showSeatPublicly: boolean;
+            };
             export type UserRoleLineData = {
+                readonly name: string;
+                readonly brand: string;
+                readonly id: string;
+            };
+            export type UserRoleOptionData = {
+                readonly id: string;
                 readonly name: string;
                 readonly brand: string;
             };
@@ -274,6 +331,29 @@ declare namespace Konventix {
                 readonly verified: boolean;
                 readonly undeliverable: boolean;
                 readonly brandCount: number;
+            };
+            export type UserSecurityDetailData = {
+                readonly passwordSet: boolean;
+                readonly twoFactorEnabled: boolean;
+                readonly twoFactorPending: boolean;
+                readonly passkeys: Konventix.Identity.Data.UserPasskeyLineData[];
+                readonly sessionsAvailable: boolean;
+                readonly sessions: Konventix.Identity.Data.UserSessionLineData[];
+            };
+            export type UserSessionLineData = {
+                readonly device: string;
+                readonly ipAddress: string | null;
+                readonly lastActiveAt: string;
+            };
+            export type UserSettingsDetailData = {
+                readonly locale: string | null;
+                readonly timezone: string | null;
+                readonly emailNotifications: boolean;
+                readonly consoleShortcuts: boolean;
+            };
+            export type UserSocialLinkData = {
+                readonly network: string;
+                readonly url: string;
             };
             export type VerifyEmailChangeMailData = {
                 readonly verifyUrl: string;
@@ -299,7 +379,15 @@ declare namespace Konventix {
                 | 'identity.lock-user'
                 | 'identity.unlock-user'
                 | 'identity.manage-social-providers'
-                | 'identity.manage-console-sso';
+                | 'identity.manage-console-sso'
+                | 'identity.edit-user-profile'
+                | 'identity.resend-user-verification'
+                | 'identity.verify-user-email'
+                | 'identity.send-user-password-reset'
+                | 'identity.reset-user-two-factor'
+                | 'identity.remove-user-passkey'
+                | 'identity.unlink-user-social-account'
+                | 'identity.revoke-user-sessions';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
             export type SocialAction = 'signup' | 'login' | 'link';
             export type SwitchSource = 'brand' | 'operator' | 'config';

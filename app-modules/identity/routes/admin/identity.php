@@ -14,7 +14,9 @@ use Konventix\Identity\Http\Controllers\Admin\BrandSocialProviderOverridesAdminC
 use Konventix\Identity\Http\Controllers\Admin\ConsoleOidcIdentityAdminController;
 use Konventix\Identity\Http\Controllers\Admin\ConsoleSsoSettingsController;
 use Konventix\Identity\Http\Controllers\Admin\SocialProviderSettingsAdminController;
+use Konventix\Identity\Http\Controllers\Admin\UserAccountManagementController;
 use Konventix\Identity\Http\Controllers\Admin\UserAdminController;
+use Konventix\Identity\Http\Controllers\Admin\UserRoleAdminController;
 
 Route::get('/users', [UserAdminController::class, 'index'])->name('admin.users.index');
 Route::get('/users/search', [UserAdminController::class, 'search'])->middleware('throttle:platform-user-search')->name('admin.users.search');
@@ -26,6 +28,20 @@ Route::post('/users/{user}/merge', [UserAdminController::class, 'merge'])->name(
 Route::post('/users/{user}/merge/preview', [UserAdminController::class, 'previewMerge'])->name('admin.users.merge.preview');
 Route::post('/users/{user}/undeliverable', [UserAdminController::class, 'markUndeliverable'])->name('admin.users.mark-undeliverable');
 Route::delete('/users/{user}/undeliverable', [UserAdminController::class, 'clearUndeliverable'])->name('admin.users.clear-undeliverable');
+
+// #800: the account page's operations, each its own capability and audit entry.
+Route::put('/users/{user}/profile-fields', [UserAccountManagementController::class, 'updateProfile'])->name('admin.users.profile-fields.update');
+Route::post('/users/{user}/verification/resend', [UserAccountManagementController::class, 'resendVerification'])->name('admin.users.verification.resend');
+Route::post('/users/{user}/verification', [UserAccountManagementController::class, 'markVerified'])->name('admin.users.verification.mark');
+Route::post('/users/{user}/password-reset', [UserAccountManagementController::class, 'sendPasswordReset'])->middleware('throttle:10,1')->name('admin.users.password-reset.send');
+Route::delete('/users/{user}/two-factor', [UserAccountManagementController::class, 'resetTwoFactor'])->name('admin.users.two-factor.reset');
+Route::delete('/users/{user}/passkeys/{credential}', [UserAccountManagementController::class, 'removePasskey'])->name('admin.users.passkeys.destroy');
+Route::delete('/users/{user}/social-accounts/{identity}', [UserAccountManagementController::class, 'unlinkSocialAccount'])->name('admin.users.social-accounts.destroy');
+Route::delete('/users/{user}/sessions', [UserAccountManagementController::class, 'revokeSessions'])->name('admin.users.sessions.destroy');
+
+// #800: a role in a brand (or the operator's own), through Platform's role Actions and the rules of Konsole › Rollen.
+Route::post('/users/{user}/roles', [UserRoleAdminController::class, 'assign'])->name('admin.users.roles.assign');
+Route::delete('/users/{user}/roles/{role}', [UserRoleAdminController::class, 'revoke'])->name('admin.users.roles.revoke');
 
 // #533 (ADR-0082): Sign-in providers — the operator's sign-in switches and
 // provider credentials. No operator parameter: one per host.

@@ -1192,7 +1192,7 @@ dashboard's "Badges and labels" row. There is no alert for "the rules print
 nothing": it is a state the operator chose, and the console says so.
 
 **Audit entries.** `admission.badge-rules-saved`, `admission.badge-pdf-set`,
-`admission.badge-pdf-removed`, `admission.a6-batch-printed`,
+`admission.badge-pdf-removed`, `admission.a6-batch-printed`, `admission.label-batch-requested`,
 `admission.a6-printed-against-rule`, and `against_rule` on
 `admission.label-station.reprint-requested` (the console printed what the rules
 would not have given).

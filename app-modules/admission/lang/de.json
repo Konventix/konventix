@@ -666,5 +666,21 @@
     "A6 from the printer": "A6 vom Drucker",
     "A6 from the stack": "A6 vom Stapel",
     "A6 printed by the guest": "A6 selbst gedruckt",
-    "Nothing to hand out": "Nichts auszugeben"
+    "Nothing to hand out": "Nichts auszugeben",
+    "Print missing labels": "Fehlende Etiketten drucken",
+    "Print labels for this list": "Etiketten für diese Liste drucken",
+    "One label for each ticket of this list that has no printed label yet, in the order of the list.": "Ein Etikett für jedes Ticket dieser Liste, das noch kein gedrucktes Etikett hat, in der Reihenfolge der Liste.",
+    "One label for each valid ticket of this list, in the order of the list, with what each holder has chosen to show.": "Ein Etikett für jedes gültige Ticket dieser Liste, in der Reihenfolge der Liste, mit dem, was die jeweilige Person anzeigen möchte.",
+    "Counting labels…": "Etiketten werden gezählt …",
+    "Labels to print: :count": "Zu druckende Etiketten: :count",
+    "The list is longer than one batch takes: only the first :limit are printed. Print again afterwards for the rest.": "Die Liste ist länger als ein Stapel: Gedruckt werden nur die ersten :limit. Danach noch einmal drucken für den Rest.",
+    "not seen recently": "zuletzt nicht gesehen",
+    "The station must be online to print. Jobs it has not printed within 30 minutes expire, and the labels have to be asked for again.": "Die Station muss zum Drucken online sein. Aufträge, die sie nicht innerhalb von 30 Minuten druckt, verfallen; die Etiketten müssen dann neu angefordert werden.",
+    "Print labels": "Etiketten drucken",
+    "Print :count labels": ":count Etiketten drucken",
+    "The labels are queued. Progress and failures show on the label stations page.": "Die Etiketten sind eingereiht. Fortschritt und Fehler zeigt die Seite der Etikettenstationen.",
+    "This station does not print labels.": "Diese Station druckt keine Etiketten.",
+    "There is no label to print for this list.": "Für diese Liste gibt es kein Etikett zu drucken.",
+    "{1} :count label sent to :station.|[2,*] :count labels sent to :station.": "{1} :count Etikett an :station gesendet.|[2,*] :count Etiketten an :station gesendet.",
+    "online now": "jetzt online"
 }

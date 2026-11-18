@@ -99,6 +99,7 @@ use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Rooms\RoomAnswerMemo;
 use Konventix\Competition\Search\CompetitionSearchSource;
 use Konventix\Competition\Search\DisciplineSearchSource;
+use Konventix\Competition\Search\EntryFootprintSource;
 use Konventix\Competition\Seeding\RandomSeedSource;
 use Konventix\Competition\Seeding\SeedSourceRegistry;
 use Konventix\Competition\Seeding\SignupField;
@@ -158,6 +159,7 @@ use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Rooms\RoomSubjectRegistry;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Sponsors\SponsorUsage;
+use Konventix\Platform\Users\AccountFootprints;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationConfirmed;
 use Konventix\Registration\Events\RegistrationPurged;
@@ -468,6 +470,14 @@ class CompetitionServiceProvider extends ModuleServiceProvider
     {
         $registry->add(new CompetitionSearchSource);
         $registry->add(new DisciplineSearchSource);
+    }
+
+    /**
+     * The account page's counted line for this module (#800).
+     */
+    protected function registerAccountFootprints(AccountFootprints $registry): void
+    {
+        $registry->add(new EntryFootprintSource);
     }
 
     /**

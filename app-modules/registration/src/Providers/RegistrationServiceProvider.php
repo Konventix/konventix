@@ -73,6 +73,7 @@ use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Konventix\Platform\Users\AccountFootprints;
 use Konventix\Registration\Attendees\PublicAttendees;
 use Konventix\Registration\Audience\ConfirmedRegistrantsAudience;
 use Konventix\Registration\Audience\RegistrationEventAudience;
@@ -142,6 +143,7 @@ use Konventix\Registration\Queries\TicketAvailabilityQuery;
 use Konventix\Registration\Reconciliation\RegistrationDriftSource;
 use Konventix\Registration\Search\EntryConditionSearchSource;
 use Konventix\Registration\Search\QuotaSearchSource;
+use Konventix\Registration\Search\RegistrationFootprintSource;
 use Konventix\Registration\Search\RegistrationSearchSource;
 use Konventix\Registration\Search\RegistrationTypeSearchSource;
 use Konventix\Registration\Seating\RegistrationSeatUnitLedger;
@@ -457,6 +459,14 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         $registry->add(new RegistrationTypeSearchSource);
         $registry->add(new QuotaSearchSource);
         $registry->add(new EntryConditionSearchSource);
+    }
+
+    /**
+     * The account page's counted line for this module (#800).
+     */
+    protected function registerAccountFootprints(AccountFootprints $registry): void
+    {
+        $registry->add(new RegistrationFootprintSource);
     }
 
     /**

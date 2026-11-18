@@ -30,7 +30,7 @@ final class UserConsoleReader
      * Role names across all brands — to an operator user; a brand user sees
      * the roles on their scope's brands only.
      *
-     * @return list<array{name: string, brandId: string}>
+     * @return list<array{id: string, name: string, brandId: string}>
      */
     public function roles(User $user, ConsoleScope $scope): array
     {
@@ -39,8 +39,9 @@ final class UserConsoleReader
             ->where('model_has_roles.model_id', $user->getKey())
             ->where('model_has_roles.model_type', $user->getMorphClass())
             ->when(! $scope->allBrandsAllowed(), fn ($query) => $query->whereIn('model_has_roles.brand_id', $scope->brandIds()))
-            ->get(['roles.name', 'roles.brand_id', 'roles.default_key', 'roles.customized_at'])
+            ->get(['roles.id', 'roles.name', 'roles.brand_id', 'roles.default_key', 'roles.customized_at'])
             ->map(fn (object $role): array => [
+                'id' => (string) $role->id,
                 'name' => Role::displayNameOf($role->name, $role->default_key, $role->customized_at),
                 'brandId' => (string) $role->brand_id,
             ])

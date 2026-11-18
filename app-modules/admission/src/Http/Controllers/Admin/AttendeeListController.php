@@ -9,14 +9,18 @@ use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Admission\Actions\ExportAttendees;
 use Konventix\Admission\Data\AttendeeRowData;
+use Konventix\Admission\Data\LabelBatchPlanData;
 use Konventix\Admission\Data\LabelStationOptionData;
 use Konventix\Admission\Enums\Permission;
 use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesConsoleRows;
+use Konventix\Admission\Http\Controllers\Admin\Concerns\ResolvesListedTicketIds;
 use Konventix\Admission\Lookups\AttendeeFilterOptions;
+use Konventix\Admission\Models\EventSummary;
 use Konventix\Admission\Queries\AttendeeEventQuery;
 use Konventix\Admission\Queries\AttendeeListQuery;
 use Konventix\Admission\Queries\ReprintStationsQuery;
 use Konventix\Admission\Support\BuildAttendeePage;
+use Konventix\Admission\Support\LabelBatchTargets;
 use Konventix\Admission\Support\LatestAcceptedCheckIn;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -43,6 +47,7 @@ final class AttendeeListController
 {
     use HasDataTableQuery;
     use ResolvesConsoleRows;
+    use ResolvesListedTicketIds;
 
     public function index(Request $request, string $event, ActionDispatcher $dispatcher, BuildAttendeePage $build, AttendeeFilterOptions $options): Response
     {
@@ -79,7 +84,27 @@ final class AttendeeListController
             'labelStations' => $canPrintBadge
                 ? LabelStationOptionData::ofModels($dispatcher->query(ReprintStationsQuery::class, $summary)->orderBy('label')->orderBy('id')->get())
                 : [],
+            // What the label batch dialog names (#801): read only when it
+            // opens, as a partial reload, so the list itself stays as cheap
+            // as it was.
+            'labelBatch' => Inertia::optional(fn (): ?LabelBatchPlanData => $canPrintBadge ? $this->labelBatchPlan($request, $dispatcher, $summary) : null),
         ]);
+    }
+
+    private function labelBatchPlan(Request $request, ActionDispatcher $dispatcher, EventSummary $summary): LabelBatchPlanData
+    {
+        $ids = $this->listedTicketIds($request, $dispatcher, $summary);
+        $targets = new LabelBatchTargets;
+        $listed = $targets->select($summary->brand_id, $summary->event_id, $ids, false, LabelBatchTargets::LIMIT + 1)->count();
+        $missing = $targets->select($summary->brand_id, $summary->event_id, $ids, true, LabelBatchTargets::LIMIT + 1)->count();
+
+        return new LabelBatchPlanData(
+            listed: min($listed, LabelBatchTargets::LIMIT),
+            listedLimited: $listed > LabelBatchTargets::LIMIT,
+            missing: min($missing, LabelBatchTargets::LIMIT),
+            missingLimited: $missing > LabelBatchTargets::LIMIT,
+            limit: LabelBatchTargets::LIMIT,
+        );
     }
 
     /**

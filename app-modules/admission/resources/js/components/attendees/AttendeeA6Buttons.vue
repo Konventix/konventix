@@ -3,12 +3,13 @@ import { Printer } from '@lucide/vue';
 import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { a6 as printA6 } from '@/routes/admin/events/attendees';
+import AttendeeLabelButtons from './AttendeeLabelButtons.vue';
 
 /**
  * The A6 batch print of the attendee list (#759, D-BDG-15): the tickets still
  * lacking a badge whose rules give the batch route, or everything the list
  * shows with its search and filters. Both open the PDF in a new tab, ready for
- * a duplex printer.
+ * a duplex printer. The label batch (#801) sits beside them.
  */
 const props = defineProps<{
     eventId: string;
@@ -49,4 +50,5 @@ const listedUrl = computed(
             {{ $t('Print A6 badges for this list') }}
         </a>
     </Button>
+    <AttendeeLabelButtons :event-id="eventId" :query="query" />
 </template>

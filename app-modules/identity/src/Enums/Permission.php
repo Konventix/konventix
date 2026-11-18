@@ -22,6 +22,18 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
     case ManageSocialProviders = 'identity.manage-social-providers';
     case ManageConsoleSso = 'identity.manage-console-sso';
 
+    // #800: the account page's own operations, each its own capability so a
+    // role can hold the one without the rest. All operator-only, like
+    // `ManageUsers`: accounts are operator-global (ADR-0016).
+    case EditUserProfile = 'identity.edit-user-profile';
+    case ResendUserVerification = 'identity.resend-user-verification';
+    case VerifyUserEmail = 'identity.verify-user-email';
+    case SendUserPasswordReset = 'identity.send-user-password-reset';
+    case ResetUserTwoFactor = 'identity.reset-user-two-factor';
+    case RemoveUserPasskey = 'identity.remove-user-passkey';
+    case UnlinkUserSocialAccount = 'identity.unlink-user-social-account';
+    case RevokeUserSessions = 'identity.revoke-user-sessions';
+
     /**
      * Cases only the operator may hold (#163, D-CON-05): never in a brand
      * default role, refused on any brand-scoped role.
@@ -31,6 +43,9 @@ enum Permission: string implements DeclaresOperatorOnlyCapabilities
         return [
             self::ManageUsers, self::LockUser, self::UnlockUser,
             self::ManageSocialProviders, self::ManageConsoleSso,
+            self::EditUserProfile, self::ResendUserVerification, self::VerifyUserEmail,
+            self::SendUserPasswordReset, self::ResetUserTwoFactor, self::RemoveUserPasskey,
+            self::UnlinkUserSocialAccount, self::RevokeUserSessions,
         ];
     }
 }
