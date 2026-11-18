@@ -31,7 +31,7 @@ const FOREIGN_KEYS_WITHOUT_INDEX_ALLOWED = [
     'match_result_reports', 'match_slots', 'media_items', 'media_usages', 'messaging_suppressions',
     'order_line_discounts', 'order_lines', 'platform_hub_layouts', 'policy_bindings', 'product_variants', 'quotas',
     'registration_amendments', 'registration_entry_condition_assertions', 'registration_held_tickets',
-    'registration_quantity_reductions', 'registration_types', 'resource_claim_reduction_receipts',
+    'registration_quantity_reductions', 'resource_claim_reduction_receipts',
     'resource_plan_versions', 'resource_plan_views', 'resource_row_reminders', 'shift_roles', 'themes',
     'waitlist_entries',
 ];
