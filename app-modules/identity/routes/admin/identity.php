@@ -16,6 +16,7 @@ use Konventix\Identity\Http\Controllers\Admin\ConsoleSsoSettingsController;
 use Konventix\Identity\Http\Controllers\Admin\SocialProviderSettingsAdminController;
 use Konventix\Identity\Http\Controllers\Admin\UserAccountManagementController;
 use Konventix\Identity\Http\Controllers\Admin\UserAdminController;
+use Konventix\Identity\Http\Controllers\Admin\UserRoleAdminController;
 
 Route::get('/users', [UserAdminController::class, 'index'])->name('admin.users.index');
 Route::get('/users/search', [UserAdminController::class, 'search'])->middleware('throttle:platform-user-search')->name('admin.users.search');
@@ -37,6 +38,10 @@ Route::delete('/users/{user}/two-factor', [UserAccountManagementController::clas
 Route::delete('/users/{user}/passkeys/{credential}', [UserAccountManagementController::class, 'removePasskey'])->name('admin.users.passkeys.destroy');
 Route::delete('/users/{user}/social-accounts/{identity}', [UserAccountManagementController::class, 'unlinkSocialAccount'])->name('admin.users.social-accounts.destroy');
 Route::delete('/users/{user}/sessions', [UserAccountManagementController::class, 'revokeSessions'])->name('admin.users.sessions.destroy');
+
+// #800: a role in a brand (or the operator's own), through Platform's role Actions and the rules of Konsole › Rollen.
+Route::post('/users/{user}/roles', [UserRoleAdminController::class, 'assign'])->name('admin.users.roles.assign');
+Route::delete('/users/{user}/roles/{role}', [UserRoleAdminController::class, 'revoke'])->name('admin.users.roles.revoke');
 
 // #533 (ADR-0082): Sign-in providers — the operator's sign-in switches and
 // provider credentials. No operator parameter: one per host.

@@ -36,6 +36,9 @@ const props = defineProps<{
     abilities: Konventix.Identity.Data.UserAccountAbilitiesData;
     memberships: Konventix.Identity.Data.UserMembershipLineData[];
     roles: Konventix.Identity.Data.UserRoleLineData[];
+    /** #800: what this viewer may give the person, and whether they hold `platform.manage-roles`. */
+    roleOptions: Konventix.Identity.Data.UserRoleOptionData[];
+    canManageRoles: boolean;
     mergedAccounts: Konventix.Identity.Data.UserMergedAccountData[];
     /** #285: the merge card is only for operators who may merge (`ManageUsers`). */
     canMerge: boolean;
@@ -182,8 +185,11 @@ useUnsavedChanges(() => form.isDirty);
                 </Card>
 
                 <UserBrandsRolesCard
+                    :user-id="user.id"
                     :memberships="memberships"
                     :roles="roles"
+                    :can-manage-roles="canManageRoles"
+                    :role-options="roleOptions"
                 />
                 <UserFootprintCard
                     :lines="details.footprint"

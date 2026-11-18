@@ -315,6 +315,12 @@ declare namespace Konventix {
             export type UserRoleLineData = {
                 readonly name: string;
                 readonly brand: string;
+                readonly id: string;
+            };
+            export type UserRoleOptionData = {
+                readonly id: string;
+                readonly name: string;
+                readonly brand: string;
             };
             export type UserRowData = {
                 readonly id: string;

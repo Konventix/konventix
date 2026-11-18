@@ -35,6 +35,8 @@ use Konventix\Identity\Queries\MergeCandidatesQuery;
 use Konventix\Identity\Queries\UsersAdminQuery;
 use Konventix\Identity\Support\UserAccountDetailReader;
 use Konventix\Identity\Support\UserConsoleReader;
+use Konventix\Identity\Support\UserRoleOptions;
+use Konventix\Platform\Actions\AssignRoleToUser;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
@@ -134,13 +136,17 @@ class UserAdminController
         ]);
     }
 
-    public function edit(User $user, ConsoleScope $scope, Request $request, ActionDispatcher $dispatcher, UserConsoleReader $reader, UserAccountDetailReader $details): Response
+    public function edit(User $user, ConsoleScope $scope, Request $request, ActionDispatcher $dispatcher, UserConsoleReader $reader, UserAccountDetailReader $details, UserRoleOptions $roleOptions): Response
     {
         $account = $this->account($dispatcher, $user);
 
         $brandNames = $scope->brandNames();
         $mergedInto = $reader->mergedInto($account);
         $actor = Actor::fromPrincipal($request->user());
+
+        // #800: the operator's own team names its roles too ("Operator"), not a bare ULID.
+        $teamNames = $scope->isOperatorUser() ? [...$brandNames, (string) $scope->operatorId() => __('Operator')] : $brandNames;
+        $roles = $reader->roles($account, $scope);
 
         return Inertia::render('admin/users/Edit', [
             'user' => UserEditData::ofUser($account, $mergedInto),
@@ -149,7 +155,10 @@ class UserAdminController
             'abilities' => UserAccountAbilitiesData::of($dispatcher, $account),
             'mergedAccounts' => UserMergedAccountData::ofModels($reader->mergedAccounts($account)),
             'memberships' => UserMembershipLineData::ofMemberships($reader->memberships($account), $brandNames),
-            'roles' => UserRoleLineData::ofRoles($reader->roles($account, $scope), $brandNames),
+            'roles' => UserRoleLineData::ofRoles($roles, $teamNames),
+            // #800: what the viewer may give this person, and whether they may take a role away at all.
+            'roleOptions' => $roleOptions->for($dispatcher, $actor, array_column($roles, 'id'), $teamNames),
+            'canManageRoles' => $actor->can(AssignRoleToUser::capability()),
             // #285: the preview the operator asked for, and after a merge
             // what moved — one request each, read from the session flash.
             'canMerge' => $actor->can(MergeUserAccounts::capability()),
