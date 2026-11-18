@@ -22,6 +22,7 @@ use Konventix\Identity\Data\AccountMergeReportData;
 use Konventix\Identity\Data\AdminUpdateUserData;
 use Konventix\Identity\Data\ConsoleOidcIdentityData;
 use Konventix\Identity\Data\MergeUserAccountData;
+use Konventix\Identity\Data\UserAccountAbilitiesData;
 use Konventix\Identity\Data\UserEditData;
 use Konventix\Identity\Data\UserMembershipLineData;
 use Konventix\Identity\Data\UserMergedAccountData;
@@ -145,6 +146,7 @@ class UserAdminController
             'user' => UserEditData::ofUser($account, $mergedInto),
             // #800: everything the person set, how they sign in, what is linked and what they did.
             'details' => $details->read($account, $actor, $scope),
+            'abilities' => UserAccountAbilitiesData::of($dispatcher, $account),
             'mergedAccounts' => UserMergedAccountData::ofModels($reader->mergedAccounts($account)),
             'memberships' => UserMembershipLineData::ofMemberships($reader->memberships($account), $brandNames),
             'roles' => UserRoleLineData::ofRoles($reader->roles($account, $scope), $brandNames),

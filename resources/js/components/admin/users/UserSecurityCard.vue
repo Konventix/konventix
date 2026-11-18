@@ -1,15 +1,86 @@
 <script setup lang="ts">
+import { router } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useConfirm } from '@/composables/useConfirm';
 import { formatDateTime } from '@/lib/datetime';
+import { destroy as removePasskey } from '@/routes/admin/users/passkeys';
+import { destroy as endSessions } from '@/routes/admin/users/sessions';
+import { reset as resetTwoFactor } from '@/routes/admin/users/two-factor';
 
 /**
  * #800: how the account signs in and how well it is secured, read-only. No
  * secrets: the page only says whether a password and a second factor exist.
  */
-defineProps<{
+const props = defineProps<{
+    userId: string;
     security: Konventix.Identity.Data.UserSecurityDetailData;
+    abilities: Konventix.Identity.Data.UserAccountAbilitiesData;
 }>();
+
+const ask = useConfirm();
+
+async function confirmThen(
+    options: Parameters<typeof ask>[0],
+    act: () => void,
+): Promise<void> {
+    if (await ask(options)) {
+        act();
+    }
+}
+
+function reset(): Promise<void> {
+    return confirmThen(
+        {
+            title: trans('Reset two-factor authentication?'),
+            body: trans(
+                'The second factor and its recovery codes are removed. The person can sign in with their password and set it up again.',
+            ),
+            confirmLabel: trans('Reset two-factor'),
+            destructive: true,
+        },
+        () =>
+            router.delete(resetTwoFactor(props.userId).url, {
+                preserveScroll: true,
+            }),
+    );
+}
+
+function remove(passkey: { id: string; name: string }): Promise<void> {
+    return confirmThen(
+        {
+            title: trans('Remove the passkey :name?', { name: passkey.name }),
+            body: trans('The person can no longer sign in with this passkey.'),
+            confirmLabel: trans('Remove passkey'),
+            destructive: true,
+        },
+        () =>
+            router.delete(
+                removePasskey({ user: props.userId, credential: passkey.id })
+                    .url,
+                { preserveScroll: true },
+            ),
+    );
+}
+
+function endAll(): Promise<void> {
+    return confirmThen(
+        {
+            title: trans('End all sessions?'),
+            body: trans(
+                'Every device is signed out and the person has to sign in again.',
+            ),
+            confirmLabel: trans('End all sessions'),
+            destructive: true,
+        },
+        () =>
+            router.delete(endSessions(props.userId).url, {
+                preserveScroll: true,
+            }),
+    );
+}
 </script>
 
 <template>
@@ -41,6 +112,19 @@ defineProps<{
                     </Badge>
                 </dd>
             </dl>
+            <Button
+                v-if="
+                    abilities.resetTwoFactor &&
+                    (security.twoFactorEnabled || security.twoFactorPending)
+                "
+                type="button"
+                variant="outline"
+                class="w-fit"
+                data-test="reset-two-factor"
+                @click="reset"
+            >
+                {{ $t('Reset two-factor') }}
+            </Button>
 
             <div>
                 <span class="text-xs font-medium text-text-muted">{{
@@ -72,6 +156,16 @@ defineProps<{
                                     date: formatDateTime(passkey.createdAt),
                                 })
                             }}
+                            <Button
+                                v-if="abilities.removePasskey"
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                data-test="remove-passkey"
+                                @click="remove(passkey)"
+                            >
+                                {{ $t('Remove passkey') }}
+                            </Button>
                         </span>
                     </li>
                 </ul>
@@ -117,6 +211,18 @@ defineProps<{
                         </span>
                     </li>
                 </ul>
+                <Button
+                    v-if="
+                        abilities.revokeSessions && security.sessionsAvailable
+                    "
+                    type="button"
+                    variant="outline"
+                    class="mt-2 w-fit"
+                    data-test="end-sessions"
+                    @click="endAll"
+                >
+                    {{ $t('End all sessions') }}
+                </Button>
             </div>
         </CardContent>
     </Card>

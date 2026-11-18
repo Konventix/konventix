@@ -4,6 +4,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConsoleOidcIdentityCard from '@/components/admin/ConsoleOidcIdentityCard.vue';
 import MergeAccountsCard from '@/components/admin/MergeAccountsCard.vue';
 import UndeliverableEmailCard from '@/components/admin/UndeliverableEmailCard.vue';
+import UserAccountActionsCard from '@/components/admin/users/UserAccountActionsCard.vue';
 import UserAccountStateCard from '@/components/admin/users/UserAccountStateCard.vue';
 import UserBrandsRolesCard from '@/components/admin/users/UserBrandsRolesCard.vue';
 import UserFootprintCard from '@/components/admin/users/UserFootprintCard.vue';
@@ -31,6 +32,8 @@ const props = defineProps<{
     user: Konventix.Identity.Data.UserEditData;
     /** #800: what the person set, how they sign in, what is linked and what they did. */
     details: Konventix.Identity.Data.UserAccountDetailData;
+    /** #800: which of the account's operations this viewer may run. */
+    abilities: Konventix.Identity.Data.UserAccountAbilitiesData;
     memberships: Konventix.Identity.Data.UserMembershipLineData[];
     roles: Konventix.Identity.Data.UserRoleLineData[];
     mergedAccounts: Konventix.Identity.Data.UserMergedAccountData[];
@@ -103,15 +106,32 @@ useUnsavedChanges(() => form.isDirty);
             <div class="flex flex-col gap-6">
                 <UserProfileCard :form="form" :user="user" />
                 <UserSettingsCard
+                    :user-id="user.id"
                     :profile="details.profile"
                     :settings="details.settings"
+                    :can-edit="abilities.editProfile"
                 />
-                <UserSecurityCard :security="details.security" />
-                <UserLinkedAccountsCard :accounts="details.linkedAccounts" />
+                <UserSecurityCard
+                    :user-id="user.id"
+                    :security="details.security"
+                    :abilities="abilities"
+                />
+                <UserLinkedAccountsCard
+                    :user-id="user.id"
+                    :accounts="details.linkedAccounts"
+                    :can-unlink="abilities.unlinkSocialAccount"
+                />
             </div>
 
             <div class="flex flex-col gap-6">
                 <UserAccountStateCard :user="user" />
+
+                <UserAccountActionsCard
+                    v-if="user.state !== 'merged'"
+                    :user="user"
+                    :abilities="abilities"
+                    :can-merge="canMerge"
+                />
 
                 <UndeliverableEmailCard
                     v-if="

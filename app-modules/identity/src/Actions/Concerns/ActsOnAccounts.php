@@ -61,6 +61,15 @@ trait ActsOnAccounts
         return $id === null ? null : (string) $id;
     }
 
+    /**
+     * Whether the account is still a live one: a merged or anonymized account
+     * has nothing left to edit or secure (#800).
+     */
+    private function openAccount(User $user): bool
+    {
+        return ! in_array($user->state, [AccountState::Anonymized, AccountState::Merged], true);
+    }
+
     private function accountInScope(User $user, ConsoleScope $scope): bool
     {
         return $this->whereAccountInScope(User::query()->whereKey($user->getKey()), $scope)->exists();

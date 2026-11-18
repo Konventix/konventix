@@ -35,6 +35,16 @@ declare namespace Konventix {
                 timezone: string | null;
                 markVerified: boolean;
             };
+            export type AdminUpdateUserProfileData = {
+                readonly tagline: string | null;
+                readonly statusEmoji: string | null;
+                readonly socialLinks: Record<string, string> | null;
+                readonly visibility: string;
+                readonly listedInAttendees: boolean;
+                readonly showSeatPublicly: boolean;
+                readonly emailNotifications: boolean;
+                readonly consoleShortcuts: boolean;
+            };
             export type BotGuardData = {
                 readonly stamp: string;
                 readonly honeypot: string;
@@ -233,6 +243,16 @@ declare namespace Konventix {
                 readonly effective: boolean;
                 readonly source: Konventix.Identity.Enums.SwitchSource;
             };
+            export type UserAccountAbilitiesData = {
+                readonly editProfile: boolean;
+                readonly resendVerification: boolean;
+                readonly markVerified: boolean;
+                readonly sendPasswordReset: boolean;
+                readonly resetTwoFactor: boolean;
+                readonly removePasskey: boolean;
+                readonly unlinkSocialAccount: boolean;
+                readonly revokeSessions: boolean;
+            };
             export type UserAccountDetailData = {
                 readonly profile: Konventix.Identity.Data.UserProfileDetailData;
                 readonly settings: Konventix.Identity.Data.UserSettingsDetailData;
@@ -353,7 +373,15 @@ declare namespace Konventix {
                 | 'identity.lock-user'
                 | 'identity.unlock-user'
                 | 'identity.manage-social-providers'
-                | 'identity.manage-console-sso';
+                | 'identity.manage-console-sso'
+                | 'identity.edit-user-profile'
+                | 'identity.resend-user-verification'
+                | 'identity.verify-user-email'
+                | 'identity.send-user-password-reset'
+                | 'identity.reset-user-two-factor'
+                | 'identity.remove-user-passkey'
+                | 'identity.unlink-user-social-account'
+                | 'identity.revoke-user-sessions';
             export type ProfileVisibility = 'event' | 'internal' | 'public';
             export type SocialAction = 'signup' | 'login' | 'link';
             export type SwitchSource = 'brand' | 'operator' | 'config';
