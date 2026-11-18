@@ -20,6 +20,7 @@ function seat(overrides: Record<string, unknown> = {}) {
         seatingMode: 'pick',
         noFreePlaces: false,
         eventClosed: false,
+        pickUrl: null,
         ...overrides,
     };
 }
@@ -58,5 +59,31 @@ describe('TicketSeatSlot', () => {
         );
         expect(wrapper.find('a').exists()).toBe(false);
         expect(wrapper.find('button').exists()).toBe(false);
+    });
+
+    it('leads a crew ticket into the registration picker, names the place and has no give-up', () => {
+        const wrapper = mountSlot(
+            seat({ pickUrl: '/my/registrations/reg-1/seat' }),
+        );
+
+        expect(wrapper.get('a').attributes('href')).toBe(
+            '/my/registrations/reg-1/seat',
+        );
+        expect(wrapper.text()).toContain('Change seat');
+        expect(wrapper.get('[data-test="crew-seat-place"]').text()).toContain(
+            'A-2',
+        );
+        expect(wrapper.find('button').exists()).toBe(false);
+    });
+
+    it('offers a choice to a crew ticket whose seat is not placed yet', () => {
+        const wrapper = mountSlot(
+            seat({ pickUrl: '/my/registrations/reg-1/seat', placeLabel: null }),
+        );
+
+        expect(wrapper.text()).toContain('Choose a seat');
+        expect(wrapper.find('[data-test="crew-seat-place"]').exists()).toBe(
+            false,
+        );
     });
 });

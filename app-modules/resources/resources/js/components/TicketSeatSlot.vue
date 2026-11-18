@@ -24,6 +24,10 @@ import {
  * `TicketSeatActionData` carries none — out of this task's scope — so this
  * surface renders the nameless variant of the sentence).
  *
+ * A crew ticket's seat (`pickUrl` set, #803 follow-up) leads into the crew-seat
+ * registration's picker, names the place itself (the holder band reads
+ * Admission's read model, which has no booking for it) and has no "Give up".
+ *
  * A closed event (`seat.eventClosed`, D-RES-15, ADR-0092) takes the buttons away:
  * nobody chooses, changes or gives up a seat any more, and the slot says why.
  */
@@ -73,6 +77,7 @@ function giveUp(): void {
         <template v-else>
             <Link
                 :href="
+                    props.seat.pickUrl ??
                     AdmissionSeatController.show.url({
                         admission: props.seat.admissionId,
                     })
@@ -86,8 +91,15 @@ function giveUp(): void {
                         : $t('Choose a seat')
                 }}
             </Link>
+            <p
+                v-if="props.seat.pickUrl && props.seat.placeLabel"
+                class="text-sm text-text-muted"
+                data-test="crew-seat-place"
+            >
+                {{ $t('Your seat') }}: {{ props.seat.placeLabel }}
+            </p>
             <Button
-                v-if="props.seat.placeLabel"
+                v-if="props.seat.placeLabel && !props.seat.pickUrl"
                 type="button"
                 variant="ghost"
                 :disabled="busy"

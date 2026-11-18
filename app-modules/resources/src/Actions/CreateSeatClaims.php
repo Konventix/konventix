@@ -29,6 +29,10 @@ use Konventix\Resources\Models\ResourceClaim;
  * yields one claim — Registration's guard refuses such a type, and this
  * Action does not second-guess an older payload by inventing a second key.
  *
+ * `source` (#803 follow-up) is the one scalar Registration adds to the grants
+ * of its system-managed crew-seat type: it is stored on the claim, so the
+ * crew member's ticket can find the claim without Resources knowing a type.
+ *
  * `brand_id` comes from the payload, not ambient context (ADR-0010): the
  * confirmation may arrive from a webhook or the scheduler with no brand.
  *
@@ -40,7 +44,7 @@ use Konventix\Resources\Models\ResourceClaim;
  * rollback then undoes. `AfterCommit` restores the brand and the
  * actor that are ambient now around the deferred dispatch (R13).
  *
- * @phpstan-type Grant array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids?: list<string>|null, seating_mode?: string|null, row_seats_min?: int|null, row_seats_max?: int|null}
+ * @phpstan-type Grant array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids?: list<string>|null, seating_mode?: string|null, row_seats_min?: int|null, row_seats_max?: int|null, source?: string|null}
  *
  * ADR-0015 step 3 (R7): an inner, system-only Action. No person dispatches it on
  * its own; the listeners, commands and other system code dispatch it as their
@@ -108,6 +112,7 @@ final class CreateSeatClaims implements AuthorizesRows, AuthorizingAction
                     'seating_mode' => SeatingMode::from($seatingMode),
                     'quantity' => $grant['quantity'],
                     'state' => ClaimState::Unplaced,
+                    'source' => $grant['source'] ?? null,
                 ]);
                 $claim->forceFill(['brand_id' => $brandId])->save();
 

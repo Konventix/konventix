@@ -111,6 +111,24 @@ it('hides My seat from a crew admission, which can never have a claim', function
         ->and($links)->toHaveKey('support.help');
 });
 
+it('offers My seat on a crew admission whose holder has a crew seat, into the registration picker (#803)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+
+    $eventId = (string) Str::ulid();
+    seatingWindow($eventId, $brand->getKey());
+    $type = seatingCategory($eventId);
+    $crew = User::factory()->create();
+    $registrationId = (string) Str::ulid();
+    $claim = seatingClaim($eventId, $registrationId, (string) $crew->getKey(), [$type->getKey()]);
+    $claim->forceFill(['source' => 'crew_seat'])->save();
+    $admission = hubCrewAdmission($brand, $eventId, $crew);
+
+    event(hubAdmitted($brand->id, $crew->id, $eventId, admissionId: $admission->id));
+
+    expect(hubRenderedLinks($crew)['resources.my-seat']['url'])->toBe('/my/registrations/'.$registrationId.'/seat');
+});
+
 /**
  * Support's is the other shape a link can take: no URL at all, a component
  * that opens the report dialog already on the page (ADR-0063 — the module

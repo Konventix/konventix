@@ -42,6 +42,7 @@ use Konventix\Resources\Enums\SeatingMode;
  * @property int|null $row_seats_min
  * @property int|null $row_seats_max
  * @property string|null $group_name
+ * @property string|null $source where the claim came from: `crew_seat` for a crew member's seat (#803), null otherwise
  * @property CarbonImmutable|null $operator_changed_at
  * @property CarbonImmutable|null $confirmed_at
  * @property RowAwaiting|null $awaiting why the row waits for its registration (#614)
@@ -52,6 +53,9 @@ use Konventix\Resources\Enums\SeatingMode;
  */
 class ResourceClaim extends Model
 {
+    /** The grant `source` Registration marks a crew member's seat with (#803). */
+    public const string SOURCE_CREW_SEAT = 'crew_seat';
+
     use BelongsToBrand;
 
     /** @use HasFactory<ResourceClaimFactory> */
@@ -70,6 +74,7 @@ class ResourceClaim extends Model
         'row_seats_min',
         'row_seats_max',
         'group_name',
+        'source',
     ];
 
     /**
