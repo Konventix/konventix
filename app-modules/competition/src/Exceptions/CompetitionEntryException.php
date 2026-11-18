@@ -232,6 +232,32 @@ final class CompetitionEntryException extends RuntimeException
         );
     }
 
+    /**
+     * #798, D-CMP-74: another entry of the competition already goes by this
+     * name. Names are unique per competition, not per event; the sentence
+     * offers a free variant.
+     */
+    public static function teamNameTaken(string $competitionId, string $teamId, string $name, string $suggestion): self
+    {
+        $sentence = self::teamNameTakenSentence($name, $suggestion);
+        $exception = self::refusal(
+            sprintf('Team [%s] cannot enter competition [%s]: another entry already uses the name "%s".', $teamId, $competitionId, $name),
+            $sentence,
+        );
+        $exception->deskMessage = $sentence;
+
+        return $exception;
+    }
+
+    /** The one sentence for a taken team name, in the console and on the player's page. */
+    public static function teamNameTakenSentence(string $name, string $suggestion): string
+    {
+        return __('Another team in this tournament is already called ":name". Choose a different name, for example ":suggestion".', [
+            'name' => $name,
+            'suggestion' => $suggestion,
+        ]);
+    }
+
     public static function alreadyEntered(string $competitionId, string $teamId): self
     {
         return self::refusal(

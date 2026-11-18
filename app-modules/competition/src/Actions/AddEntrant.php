@@ -24,6 +24,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\SwissLateEntry;
+use Konventix\Competition\Teams\TeamNames;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -65,7 +66,7 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * until its roster fills (§5.4), by "Add a player" or the invite code. The
  * solo name may stay empty and is then the person's handle, which is what the
  * showcase seed does too — a team's name is public (D-CMP-50), so never the
- * real name. A taken name comes back as a field error on `name`.
+ * real name. A name another entry of this competition already uses comes back as a field error on `name` (#798).
  *
  * **The person is told** (`competition.entry-confirmed`, after the commit):
  * nobody ends up in a tournament without knowing. Unlike self-service this is
@@ -145,13 +146,26 @@ final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 );
             }
 
+            // The name first, so the clash is a field error with a free
+            // variant (#798, D-CMP-74): unique within this competition only.
+            $name = $this->nameFor($teamName, $teamSize, $userId);
+            $names = app(TeamNames::class);
+
+            if ($names->isTaken($locked->brand_id, (string) $locked->getKey(), $name)) {
+                throw ValidationException::withMessages([
+                    'name' => CompetitionEntryException::teamNameTakenSentence(
+                        $name,
+                        $names->suggest($locked->brand_id, [(string) $locked->getKey()], $name),
+                    ),
+                ]);
+            }
+
             // The same founding as the player's own "Start team": the ticket
-            // gate, the invite code, the captain, the name clash as a field
-            // error. Rolled back with everything else if the entry refuses.
+            // gate, the invite code and the captain. Rolled back with everything else if the entry refuses.
             $team = app(CreateTeam::class)->handle(
                 $locked->brand_id,
                 $locked->event_id,
-                $this->nameFor($teamName, $teamSize, $userId),
+                $name,
                 $userId,
             );
 
