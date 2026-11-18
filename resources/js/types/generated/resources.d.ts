@@ -623,6 +623,7 @@ declare namespace Konventix {
                 readonly seatingMode: string;
                 readonly noFreePlaces: boolean;
                 readonly eventClosed: boolean;
+                readonly pickUrl: string | null;
             };
             export type UnpickedRowHolderData = {
                 readonly admissionId: string;

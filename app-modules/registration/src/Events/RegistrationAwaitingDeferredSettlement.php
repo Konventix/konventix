@@ -27,7 +27,7 @@ namespace Konventix\Registration\Events;
  * provider changes Registration's record, not this event, which is emitted
  * once.
  *
- * @phpstan-type GrantPayload array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null, row_seats_min: int|null, row_seats_max: int|null}
+ * @phpstan-type GrantPayload array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null, row_seats_min: int|null, row_seats_max: int|null, source?: string}
  */
 final class RegistrationAwaitingDeferredSettlement
 {

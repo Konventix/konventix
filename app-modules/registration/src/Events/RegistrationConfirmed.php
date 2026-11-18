@@ -41,7 +41,7 @@ namespace Konventix\Registration\Events;
  * active at emission): a queued listener has no `ImportContext` of its own,
  * so it re-enters one with this flag. Trailing and additive (ADR-0004).
  *
- * @phpstan-type GrantPayload array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null, row_seats_min: int|null, row_seats_max: int|null}
+ * @phpstan-type GrantPayload array{kind: string, role: string, quantity: int, resource_type_id: string|null, resource_type_ids: list<string>|null, seating_mode: string|null, row_seats_min: int|null, row_seats_max: int|null, source?: string}
  * @phpstan-type EntryConditionPayload array{key: string, label: string, verification: string, document_hint: string|null}
  */
 final class RegistrationConfirmed

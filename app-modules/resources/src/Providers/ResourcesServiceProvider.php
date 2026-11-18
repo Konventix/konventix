@@ -129,6 +129,7 @@ use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Observers\InvalidatePublicSeatplan;
 use Konventix\Resources\Queries\EventPlanSeatsQuery;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
+use Konventix\Resources\Queries\MyCrewTicketSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
 use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
@@ -353,7 +354,8 @@ class ResourcesServiceProvider extends ModuleServiceProvider
      * The closure answers null — and the link withdraws itself (`HubLink`)
      * — when this member has no seat claim behind the admission. That is
      * not an edge case: a crew admission has no `registration_id` and
-     * therefore never a claim, and a registration whose seats nobody
+     * therefore no claim of its own (its crew seat, if it has one, is found by
+     * `MyCrewTicketSeatQuery`, #803), and a registration whose seats nobody
      * claimed has none either. The picker's own answer for all of them is
      * a 404, so offering the link at all was offering a dead end. Asking
      * the same Query the controller asks (`MyAdmissionSeatQuery`, as the
@@ -365,12 +367,21 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             module: 'resources',
             key: 'resources.my-seat',
             label: 'My seat',
-            url: static fn (ActiveEventData $event, Authenticatable $user): ?string => app(ActionDispatcher::class)
-                ->as(Actor::fromPrincipal($user))
-                ->query(MyAdmissionSeatQuery::class, $event->admissionId)
-                ->exists()
-                    ? route('resources.admission-seat.show', $event->admissionId, absolute: false)
-                    : null,
+            url: static function (ActiveEventData $event, Authenticatable $user): ?string {
+                $as = app(ActionDispatcher::class)->as(Actor::fromPrincipal($user));
+
+                if ($as->query(MyAdmissionSeatQuery::class, $event->admissionId)->exists()) {
+                    return route('resources.admission-seat.show', $event->admissionId, absolute: false);
+                }
+
+                // A crew ticket's seat is the registration-level claim of the
+                // crew-seat registration (#803 follow-up): its own picker.
+                $crewClaim = $as->query(MyCrewTicketSeatQuery::class, $event->admissionId)->first();
+
+                return $crewClaim === null
+                    ? null
+                    : route('resources.seating.pick', ['registration' => $crewClaim->registration_id], absolute: false);
+            },
             icon: 'armchair',
             order: 10,
         ));

@@ -117,7 +117,9 @@ it('gives a seat: a free system registration with one seating grant, and the per
     $claim = seatingClaimFor($registration->id);
     expect($claim->state)->toBe(ClaimState::Unplaced)
         ->and($claim->resource_type_ids)->toBe([$w['orga']->id])
-        ->and($claim->registrant_user_id)->toBe($w['userId']);
+        ->and($claim->registrant_user_id)->toBe($w['userId'])
+        // The marker the crew ticket finds its seat by (#803 follow-up), from the grant payload.
+        ->and($claim->source)->toBe(ResourceClaim::SOURCE_CREW_SEAT);
 
     // The orga places are not blocked: the person picks one in the ordinary way.
     $place = $w['plan']['places'][0];
