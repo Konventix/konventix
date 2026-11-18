@@ -51186,6 +51186,12 @@
                     },
                     "label": {
                         "type": "string"
+                    },
+                    "online": {
+                        "type": "boolean"
+                    },
+                    "printsLabels": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
