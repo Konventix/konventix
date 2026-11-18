@@ -23,6 +23,7 @@ use Konventix\Admission\Http\Controllers\Admin\DoorCheckController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceCheckInController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceConsoleController;
 use Konventix\Admission\Http\Controllers\Admin\EntranceDeviceController;
+use Konventix\Admission\Http\Controllers\Admin\LabelBatchController;
 use Konventix\Admission\Http\Controllers\Admin\LabelReprintController;
 use Konventix\Admission\Http\Controllers\Admin\LabelStationController;
 use Konventix\Admission\Http\Controllers\Admin\TicketDetailController;
@@ -33,6 +34,11 @@ Route::get('/admissions/{admission}/a6', [A6BadgeController::class, 'show'])
     ->name('admin.admissions.a6');
 Route::get('/events/{event}/attendees/a6', [A6BadgeController::class, 'batch'])
     ->name('admin.events.attendees.a6');
+
+// The labels of the attendee list at one label station, in the list's order (#801).
+Route::post('/events/{event}/attendees/label-batch', [LabelBatchController::class, 'store'])
+    ->middleware('throttle:admission-console-check-in')
+    ->name('admin.events.attendees.label-batch');
 
 Route::get('/events/{event}/admission-stats', AdmissionStatsController::class)
     ->name('admin.events.admission-stats');

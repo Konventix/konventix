@@ -48,13 +48,7 @@ final class RequestLabelReprint implements AuthorizesRows, AuthorizingAction
      */
     public function handle(Admission $admission, LabelStation $station, string $requestedByUserId): LabelJob
     {
-        if ($station->brand_id !== $admission->brand_id
-            || $station->event_id !== $admission->event_id
-            || ! $station->isUsableAt(now())) {
-            throw ValidationException::withMessages([
-                'stationId' => __('Choose an active label station of this event.'),
-            ]);
-        }
+        $this->assertStationFits($admission->brand_id, $admission->event_id, $station);
 
         // A revoked or expired ticket gets no badge, whatever the client posts.
         // The single validity authority decides, so a crew badge outside its
@@ -66,15 +60,7 @@ final class RequestLabelReprint implements AuthorizesRows, AuthorizingAction
             ]);
         }
 
-        $job = new LabelJob([
-            'label_station_id' => $station->id,
-            'event_id' => $admission->event_id,
-            'admission_id' => $admission->id,
-            'kind' => LabelJobKind::Reprint,
-            'status' => LabelJobStatus::Pending,
-            'requested_by_user_id' => $requestedByUserId,
-        ]);
-        $job->forceFill(['brand_id' => $admission->brand_id])->save();
+        $job = $this->queue($admission, $station, $requestedByUserId);
 
         $this->announce(new LabelReprintRequested(
             admissionId: $admission->id,
@@ -86,6 +72,44 @@ final class RequestLabelReprint implements AuthorizesRows, AuthorizingAction
             label: $station->label,
             againstRule: ! app(BadgePolicy::class)->labelFor($admission),
         ));
+
+        return $job;
+    }
+
+    /**
+     * The station must be an active one of the ticket's own brand and event.
+     * Shared with {@see RequestLabelBatch} (#801), which checks it once for
+     * all its tickets.
+     *
+     * @throws ValidationException
+     */
+    public function assertStationFits(string $brandId, string $eventId, LabelStation $station): void
+    {
+        if ($station->brand_id !== $brandId
+            || $station->event_id !== $eventId
+            || ! $station->isUsableAt(now())) {
+            throw ValidationException::withMessages([
+                'stationId' => __('Choose an active label station of this event.'),
+            ]);
+        }
+    }
+
+    /**
+     * The `reprint` job itself, for a caller that has checked the station
+     * ({@see self::assertStationFits()}) and that the ticket is valid: the
+     * batch does both up front and skips what is not valid instead of failing.
+     */
+    public function queue(Admission $admission, LabelStation $station, string $requestedByUserId): LabelJob
+    {
+        $job = new LabelJob([
+            'label_station_id' => $station->id,
+            'event_id' => $admission->event_id,
+            'admission_id' => $admission->id,
+            'kind' => LabelJobKind::Reprint,
+            'status' => LabelJobStatus::Pending,
+            'requested_by_user_id' => $requestedByUserId,
+        ]);
+        $job->forceFill(['brand_id' => $admission->brand_id])->save();
 
         return $job;
     }

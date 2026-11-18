@@ -287,9 +287,18 @@ declare namespace Konventix {
                 readonly token: string;
                 readonly apiBase: string | null;
             };
+            export type LabelBatchPlanData = {
+                readonly listed: number;
+                readonly listedLimited: boolean;
+                readonly missing: number;
+                readonly missingLimited: boolean;
+                readonly limit: number;
+            };
             export type LabelStationOptionData = {
                 readonly id: string;
                 readonly label: string;
+                readonly online: boolean;
+                readonly printsLabels: boolean;
             };
             export type LabelStationRowData = {
                 readonly id: string;
