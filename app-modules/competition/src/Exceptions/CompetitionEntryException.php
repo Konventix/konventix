@@ -361,14 +361,20 @@ final class CompetitionEntryException extends RuntimeException
         return $exception;
     }
 
-    /** #680: once any stage is drawn, the field is the bracket's; the desk resets the draw first. */
-    public static function bracketAlreadyDrawn(string $competitionId): self
+    /**
+     * #680: once any stage is drawn, the field is the bracket's; the desk
+     * resets the draw first. A drawn Swiss stage has a second way (#797): late
+     * entry, which the message names.
+     */
+    public static function bracketAlreadyDrawn(string $competitionId, bool $swiss = false): self
     {
         $exception = new self(sprintf(
             'Competition [%s] has a drawn bracket; no entry is added behind it (#680).',
             $competitionId,
         ));
-        $exception->deskMessage = __('The bracket is already drawn, so no entry can be added. Reset the draw first.');
+        $exception->deskMessage = $swiss
+            ? __('The bracket is already drawn, so no entry can be added. Reset the draw, or switch on "Late entry until round" on the Swiss stage.')
+            : __('The bracket is already drawn, so no entry can be added. Reset the draw first.');
 
         return $exception;
     }

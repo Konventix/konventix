@@ -17,6 +17,8 @@ import StageSettingsFields from './StageSettingsFields.vue';
 const props = defineProps<{
     competitionForm: InertiaForm<CompetitionEditFields>;
     stageGenerated: boolean;
+    /** How many entries hold a place: the field a Swiss round count is read from (#797). */
+    entrants?: number;
     stageFormats: string[];
 }>();
 // The form is the page's to mutate; this card only binds its own fields.
@@ -59,6 +61,7 @@ const form = props.competitionForm;
                 v-model="form.stageSettings"
                 :errors="form.errors"
                 error-prefix="stageSettings"
+                :field-size="props.entrants ?? null"
                 :disabled="
                     props.stageGenerated && form.stageFormat !== 'grand_prix'
                 "

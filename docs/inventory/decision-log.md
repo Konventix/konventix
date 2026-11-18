@@ -1095,6 +1095,14 @@ Source: GitLab #790, #792 and #793. Chess in the Swiss system runs at SX31 on 20
 | D-CMP-71 | Withdrawn and disqualified entrants in a Swiss stage | **Out of the table and the pairing, never given a bye** (the draw keeps them in `drawn_entrant_ids`, the standings do not read them as sitting out). **Their games still count for the entrants who remain:** a win, a loss or a draw against them stays, and their final score is what their opponents' Buchholz sums. A forfeit is a recorded result like any other. | #793 |
 | D-CMP-72 | Draws in a chess stage | **A draw needs both** the discipline (`allow_draws`) **and** the stage (`allow_draws`, off by default for Swiss), and is half a point each. The stage setting had no field in the stage editor; a Swiss stage now has a "A game may end in a draw" checkbox, and the API takes `stageSettings.allow_draws`. | #793 |
 
+## Round 39 — 0.45.2: late entry after the draw, team names per competition (2026-11-18, operator)
+
+Source: GitLab #797 and #798, from the operator's staging test of the Swiss chess competition (brand `demo`, four players, late entry until round 4, no round count).
+
+| ID | Decision | Chosen | Status |
+|---|---|---|---|
+| D-CMP-73 | Late entry before the start | **A drawn Swiss first stage takes a late entry from the draw on, while the competition is still `SignupClosed`,** exactly as a running one does: the person joins `drawn_entrant_ids` from the next unpaired round (round two) with the missed-round points. Without late entry the old rule stays, and the message names both ways: reset the draw, or switch on late entry. **The reason is never silent:** the Entrants page and the desk's Swiss panel show why late entry is closed (off, ended with round N, all rounds paired) in the one sentence `SwissLateEntry::reason()` words, and the stage editor hints, without an error, when "late entry until round" reaches past the stage's round count (D-CMP-67). Resetting the draw forgets the late entrants' rounds. | #797 |
+
 ## Open
 
 **56 of the 68 inventory decisions remain open.** They are written up in the

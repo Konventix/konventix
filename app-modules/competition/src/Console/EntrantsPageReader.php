@@ -62,6 +62,8 @@ final class EntrantsPageReader
             $interests->pluck('user_id')->map(strval(...))->all(),
         )));
 
+        $late = $teamSize === 1 ? $this->lateEntryState($competition) : null;
+
         return [
             'competition' => [
                 'id' => (string) $competition->getKey(),
@@ -70,7 +72,9 @@ final class EntrantsPageReader
                 'teamSize' => $teamSize,
                 'maxEntrants' => $competition->max_entrants,
                 // #793: a running Swiss stage that still takes a late entry offers "Add an entry".
-                'lateEntryOpen' => $teamSize === 1 && $this->lateEntryIsOpen($competition),
+                'lateEntryOpen' => $late !== null && $late['reason'] === null,
+                // #797: why a drawn Swiss stage takes nobody, so the page says it instead of hiding the control.
+                'lateEntryReason' => $late['reason'] ?? null,
             ],
             'entrants' => array_values($entrants->map(function (Entrant $entrant) use ($teams, $names, $teamSize): array {
                 $team = $teams->get($entrant->competition_team_id);
@@ -104,15 +108,23 @@ final class EntrantsPageReader
         ];
     }
 
-    private function lateEntryIsOpen(Competition $competition): bool
+    /**
+     * Where late entry stands for a drawn Swiss first stage of a started or
+     * signup-closed competition: `reason` is null when a late entry would be
+     * taken, else the sentence `SwissLateEntry::refusal()` words. Null when
+     * there is no such stage, so there is nothing to explain.
+     *
+     * @return array{reason: string|null}|null
+     */
+    private function lateEntryState(Competition $competition): ?array
     {
-        if ($competition->status !== CompetitionStatus::Running) {
-            return false;
+        if (! in_array($competition->status, [CompetitionStatus::Running, CompetitionStatus::SignupClosed], true)) {
+            return null;
         }
 
         $stage = $this->lateEntry->stageOf($competition);
 
-        return $stage !== null && $this->lateEntry->refusal($stage) === null;
+        return $stage === null ? null : ['reason' => $this->lateEntry->refusal($stage)];
     }
 
     /**

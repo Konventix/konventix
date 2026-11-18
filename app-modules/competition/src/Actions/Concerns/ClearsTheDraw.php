@@ -66,7 +66,7 @@ trait ClearsTheDraw
 
         Standing::withoutBrandScope()->where('stage_id', $stage->id)->delete();
 
-        $stage->forceFill(['generated_at' => null, 'drawn_entrant_ids' => null])->save();
+        $stage->forceFill(['generated_at' => null, 'drawn_entrant_ids' => null, 'entry_rounds' => null])->save();
 
         return $stage;
     }

@@ -99,15 +99,23 @@ final class SwissLateEntry
      */
     public function refusal(Stage $stage): ?string
     {
-        $limit = self::untilRound($stage);
+        return self::reason(self::untilRound($stage), $this->nextRound($stage), $this->rounds->totalRounds($stage));
+    }
 
+    /**
+     * The one wording of "why not", from the three numbers it depends on: the
+     * stage's limit (null when off), the round a newcomer would first play in
+     * and the stage's round count. `SwissRounds::progress()` asks it for the
+     * desk's panel, `refusal()` for the door and the Entrants page, so the
+     * sentences cannot drift apart (#797).
+     */
+    public static function reason(?int $limit, int $next, int $total): ?string
+    {
         if ($limit === null) {
             return __('Late entry is not switched on for this stage. Set "Late entry until round" on the stage first.');
         }
 
-        $next = $this->nextRound($stage);
-
-        if ($next > $this->rounds->totalRounds($stage)) {
+        if ($next > $total) {
             return __('All rounds are paired; nobody can join any more.');
         }
 

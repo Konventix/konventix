@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import StageSettingsFields from './StageSettingsFields.vue';
 
 /**
@@ -71,5 +71,54 @@ describe('StageSettingsFields for a Swiss stage', () => {
         expect(wrapper.find('#single_elimination-late-entry').exists()).toBe(
             false,
         );
+    });
+});
+
+/** The hints word their numbers through `trans`, which needs the catalogue; a stub fills the placeholders. */
+vi.mock('laravel-vue-i18n', () => ({
+    trans: (key: string, replace: Record<string, string> = {}) =>
+        Object.entries(replace).reduce(
+            (text, [name, value]) => text.replaceAll(`:${name}`, value),
+            key,
+        ),
+}));
+
+describe('StageSettingsFields hints for a Swiss stage (#797)', () => {
+    function sized(
+        modelValue: Record<string, unknown> | null,
+        fieldSize: number | null,
+    ) {
+        return mount(StageSettingsFields, {
+            props: { format: 'swiss', modelValue, fieldSize },
+            global: {
+                mocks: { $t: (key: string) => key },
+                stubs: { InputError: true },
+            },
+        });
+    }
+
+    it('says how many rounds an automatic count gives', () => {
+        expect(sized(null, 4).text()).toContain(
+            '4 players: 2 rounds. Set the number of rounds for more.',
+        );
+    });
+
+    it('says nothing about rounds where the field size is unknown or the count is typed', () => {
+        expect(sized(null, null).text()).not.toContain('players:');
+        expect(sized({ total_rounds: 3 }, 4).text()).not.toContain('players:');
+    });
+
+    it('hints, without an error, when late entry reaches past the last round', () => {
+        const wrapper = sized({ late_entry_until_round: 4 }, 4);
+
+        expect(wrapper.text()).toContain(
+            'The stage has only 2 rounds, so late entry ends with round 2, not round 4.',
+        );
+        expect(sized({ late_entry_until_round: 2 }, 4).text()).not.toContain(
+            'The stage has only',
+        );
+        expect(
+            sized({ late_entry_until_round: 4, total_rounds: 5 }, 4).text(),
+        ).not.toContain('The stage has only');
     });
 });

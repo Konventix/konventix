@@ -11,12 +11,22 @@ const ENTRY_STATUSES = ['published', 'signup_closed'];
 /**
  * Whether the control is offered for a competition in this state. A running
  * competition offers it only while a Swiss stage still takes a late entry
- * (#793): the server says so, this follows.
+ * (#793): the server says so, this follows. A signup-closed competition whose
+ * Swiss stage is drawn is the same (#797): the server's `lateEntryReason` says
+ * why it refuses, and then the page shows the reason instead of the control.
  */
-export function mayAddEntry(status: string, lateEntryOpen = false): boolean {
+export function mayAddEntry(
+    status: string,
+    lateEntryOpen = false,
+    lateEntryReason: string | null = null,
+): boolean {
+    if (status === 'running') {
+        return lateEntryOpen;
+    }
+
     return (
-        ENTRY_STATUSES.includes(status) ||
-        (status === 'running' && lateEntryOpen)
+        ENTRY_STATUSES.includes(status) &&
+        !(status === 'signup_closed' && lateEntryReason !== null)
     );
 }
 

@@ -38,23 +38,22 @@ const reason = computed(() => {
     }
 });
 
-/** Where late entry stands: off, open (with the round a newcomer joins), or over. */
+/**
+ * Where late entry stands: open (with the round a newcomer joins), or why
+ * not, in the server's words (off, ended, all rounds paired; #797).
+ */
 const lateEntry = computed(() => {
-    if (props.swiss.lateEntryUntil === null) {
-        return null;
+    if (props.swiss.lateEntryOpen) {
+        return trans(
+            'Late entry is open until round :until: somebody added now plays from round :next.',
+            {
+                until: String(props.swiss.lateEntryUntil ?? ''),
+                next: String(props.swiss.lateEntryNextRound ?? ''),
+            },
+        );
     }
 
-    return props.swiss.lateEntryOpen
-        ? trans(
-              'Late entry is open until round :until: somebody added now plays from round :next.',
-              {
-                  until: String(props.swiss.lateEntryUntil),
-                  next: String(props.swiss.lateEntryNextRound ?? ''),
-              },
-          )
-        : trans('Late entry ended with round :until.', {
-              until: String(props.swiss.lateEntryUntil),
-          });
+    return props.swiss.lateEntryReason ?? null;
 });
 
 async function pair(): Promise<void> {

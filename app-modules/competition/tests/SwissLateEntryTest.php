@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Competition\Actions\CalculateStandings;
 use Konventix\Competition\Actions\DisqualifyEntrant;
 use Konventix\Competition\Actions\GenerateBracket;
+use Konventix\Competition\Actions\ResetStage;
 use Konventix\Competition\Actions\WithdrawEntrant;
 use Konventix\Competition\Data\StageData;
 use Konventix\Competition\Enums\CompetitionStatus;
@@ -420,6 +421,76 @@ it('offers "Add an entry" on a running competition only while a late entry is op
     swissLatePair($this, $stage, $admin)->assertSessionHasNoErrors();
 
     $this->actingAs($admin)->get($url)->assertInertia(fn ($page) => $page->where('competition.lateEntryOpen', false));
+});
+
+it('takes a late entry once the Swiss stage is drawn but the competition not started yet, from round two (#797, D-CMP-73)', function (): void {
+    $this->withBrand();
+    $admin = swissLateAdmin();
+    [$competition, $stage] = swissLateRunning(4, ['late_entry_until_round' => 2, 'total_rounds' => 3, 'missed_round_points' => 0.5]);
+    $competition->forceFill(['status' => CompetitionStatus::SignupClosed])->save();
+
+    swissLateAdd($this, $competition, $admin, 'nora')->assertSessionHasNoErrors();
+
+    $stage->refresh();
+    $nora = array_key_first($stage->entry_rounds);
+
+    expect($stage->entry_rounds)->toBe([$nora => 2])
+        ->and($stage->drawn_entrant_ids)->toHaveCount(5)
+        ->and(Entrant::withoutBrandScope()->where('competition_id', $competition->getKey())->count())->toBe(5)
+        ->and((float) swissLateTable($stage)[$nora]->score)->toBe(0.5);
+
+    // Resetting the draw forgets the late entrants' rounds with the field.
+    app(ResetStage::class)->handle($stage->refresh());
+    expect($stage->refresh()->entry_rounds)->toBeNull()->and($stage->drawn_entrant_ids)->toBeNull();
+});
+
+it('keeps the old rule for a drawn stage without late entry, and names both ways out (#797)', function (): void {
+    $this->withBrand();
+    $admin = swissLateAdmin();
+    [$competition] = swissLateRunning(4);
+    $competition->forceFill(['status' => CompetitionStatus::SignupClosed])->save();
+
+    // Not Swiss: only the reset helps, as before. Built first: a request drops the brand context.
+    $discipline = Discipline::factory()->teamSize(1)->create();
+    [$bracket] = competitionFieldWithRosters(4, ['discipline_id' => $discipline->getKey()]);
+    competitionGeneratedStage($bracket, 'single_elimination');
+    $bracket->forceFill(['status' => CompetitionStatus::SignupClosed])->save();
+
+    swissLateAdd($this, $competition, $admin, 'olga')
+        ->assertSessionHasErrors(['entrant' => 'The bracket is already drawn, so no entry can be added. Reset the draw, or switch on "Late entry until round" on the Swiss stage.']);
+
+    expect(Entrant::withoutBrandScope()->where('competition_id', $competition->getKey())->count())->toBe(4);
+
+    swissLateAdd($this, $bracket, $admin, 'bea')
+        ->assertSessionHasErrors(['entrant' => 'The bracket is already drawn, so no entry can be added. Reset the draw first.']);
+});
+
+it('explains on the Entrants page why late entry is closed instead of hiding the control (#797)', function (): void {
+    $this->withBrand();
+    $admin = swissLateAdmin();
+
+    // The operator's staging case: 4 players and no round count give 2 rounds (D-CMP-67), limit 4.
+    [$competition, $stage] = swissLateRunning(4, ['late_entry_until_round' => 4, 'allow_draws' => true]);
+    [$off] = swissLateRunning(4);
+    $off->forceFill(['status' => CompetitionStatus::SignupClosed])->save();
+    $url = swissLateUrl('/competitions/'.$competition->getKey().'/entrants');
+
+    $this->actingAs($admin)->get($url)->assertInertia(fn ($page) => $page
+        ->where('competition.lateEntryOpen', true)->where('competition.lateEntryReason', null));
+
+    swissLatePlayRound($this, $stage, 1, $admin);
+    swissLatePair($this, $stage, $admin)->assertSessionHasNoErrors();
+
+    $this->actingAs($admin)->get($url)->assertInertia(fn ($page) => $page
+        ->where('competition.lateEntryOpen', false)
+        ->where('competition.lateEntryReason', 'All rounds are paired; nobody can join any more.'));
+
+    expect(app(SwissRounds::class)->progress($stage->refresh())->lateEntryReason)->toBe('All rounds are paired; nobody can join any more.');
+
+    // Off, drawn and not started: the reason is there too.
+    $this->actingAs($admin)->get(swissLateUrl('/competitions/'.$off->getKey().'/entrants'))->assertInertia(fn ($page) => $page
+        ->where('competition.lateEntryOpen', false)
+        ->where('competition.lateEntryReason', 'Late entry is not switched on for this stage. Set "Late entry until round" on the stage first.'));
 });
 
 it('tells the desk where late entry stands', function (): void {

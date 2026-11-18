@@ -37,3 +37,13 @@ describe('mayAddEntry for a running Swiss stage (#793)', () => {
         expect(mayAddEntry('finished', true)).toBe(false);
     });
 });
+
+describe('mayAddEntry for a drawn Swiss stage before the start (#797)', () => {
+    it('is offered while signup is closed unless the server gives a reason', () => {
+        expect(mayAddEntry('signup_closed', false, null)).toBe(true);
+        expect(mayAddEntry('signup_closed', false, 'Late entry is off.')).toBe(
+            false,
+        );
+        expect(mayAddEntry('signup_closed', true, null)).toBe(true);
+    });
+});
