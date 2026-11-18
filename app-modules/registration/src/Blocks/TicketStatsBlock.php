@@ -151,7 +151,7 @@ final class TicketStatsBlock implements BlockType, HasBlockEditor, LimitsCacheTt
         }
 
         $types = RegistrationType::query()
-            ->select(['id', 'event_id', 'name', 'visibility', 'grants'])
+            ->select(['id', 'event_id', 'name', 'visibility', 'grants', 'crew_seat_resource_type_id'])
             ->whereIn('event_id', EventSummary::query()->whereNull('archived_at')->select('event_id'))
             ->orderBy('name')
             ->orderBy('id')

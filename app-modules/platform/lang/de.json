@@ -486,5 +486,6 @@
     "Counts visits and the ticket funnel on this brand’s public site, without cookies and without personal data. The console is never counted. Create one site per brand domain at :url, then paste the id of its tracker here.": "Zählt Besuche und den Ticket-Trichter auf der öffentlichen Seite dieser Brand, ohne Cookies und ohne personenbezogene Daten. Die Konsole wird nie gezählt. Lege unter :url pro Brand-Domain eine Site an und trage hier die Kennung ihres Trackers ein.",
     "Tracker id": "Tracker-Kennung",
     "The file name of the tracker, such as pa-AbCdEf123. Leave empty to switch statistics off for this brand.": "Der Dateiname des Trackers, etwa pa-AbCdEf123. Leer lassen, um die Statistik für diese Brand auszuschalten.",
-    "Save statistics settings": "Statistik-Einstellungen speichern"
+    "Save statistics settings": "Statistik-Einstellungen speichern",
+    "Removed page": "Entfernte Seite"
 }

@@ -54,6 +54,7 @@ use Spatie\LaravelData\Support\EloquentCasts\DataCollectionEloquentCast;
  * @property Carbon|null $sales_end
  * @property list<string> $payment_methods
  * @property string|null $default_payment_method
+ * @property string|null $crew_seat_resource_type_id set on the system-managed crew seat type of that category (#803), null for every other type
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -88,6 +89,8 @@ class RegistrationType extends Model
         // them.
         'payment_methods' => '[]',
         'default_payment_method' => null,
+        // #803: readable on an instance that never named it.
+        'crew_seat_resource_type_id' => null,
     ];
 
     protected $fillable = [
@@ -163,6 +166,16 @@ class RegistrationType extends Model
         return null;
     }
 
+    /**
+     * The system-managed type of the crew list's seats (#803): free, invite
+     * only, one seating grant for one category, kept by `GrantCrewSeat`.
+     * The console's lists and the sales figures treat it as what it is.
+     */
+    public function isCrewSeatType(): bool
+    {
+        return $this->crew_seat_resource_type_id !== null;
+    }
+
     /** A row ticket type: one whole row per registration (ADR-0090, D-REG-27). */
     public function isRowTicket(): bool
     {
@@ -178,6 +191,12 @@ class RegistrationType extends Model
      */
     public function occupiesCapacity(): bool
     {
+        // The crew's seats are nobody's purchase (#803): they draw on no quota
+        // and must not turn the event's public ceiling into "none".
+        if ($this->isCrewSeatType()) {
+            return false;
+        }
+
         foreach ($this->grants as $grant) {
             if ($grant->kind === GrantKind::Admission || $grant->kind === GrantKind::Seating) {
                 return true;

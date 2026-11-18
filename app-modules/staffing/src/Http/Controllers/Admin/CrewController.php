@@ -6,6 +6,7 @@ namespace Konventix\Staffing\Http\Controllers\Admin;
 
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 use Konventix\Platform\Authorization\ActionDispatcher;
@@ -15,10 +16,12 @@ use Konventix\Staffing\Actions\AddCrewMember;
 use Konventix\Staffing\Actions\CreateTeam;
 use Konventix\Staffing\Actions\RemoveCrewFromTeam;
 use Konventix\Staffing\Actions\RemoveCrewMember;
+use Konventix\Staffing\Actions\SetCrewSeat;
 use Konventix\Staffing\Actions\SetCrewTeamFunction;
 use Konventix\Staffing\Data\RosterEventData;
 use Konventix\Staffing\Exceptions\CrewTeamHeldByShifts;
 use Konventix\Staffing\Exceptions\NotABrandMember;
+use Konventix\Staffing\Exceptions\SeatCategoryGone;
 use Konventix\Staffing\Exceptions\TeamGone;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ResolvesActor;
 use Konventix\Staffing\Http\Controllers\Admin\Concerns\ScopesToOperator;
@@ -51,6 +54,7 @@ final class CrewController
             'event' => RosterEventData::fromSummary($summary)->toArray(),
             'teams' => array_map(static fn ($team): array => $team->toArray(), $matrix->teams),
             'members' => array_map(static fn ($row): array => $row->toArray(), $matrix->members),
+            'seatCategories' => array_map(static fn ($category): array => $category->toArray(), $matrix->seatCategories),
             'canManageCrew' => $dispatcher->can(AddCrewMember::class, $summary),
             'canManageTeams' => $dispatcher->can(CreateTeam::class, $summary),
         ]);
@@ -95,6 +99,57 @@ final class CrewController
         try {
             $dispatcher->dispatch(SetCrewTeamFunction::class, $model, $teamModel, $validated['function'] ?? null, self::actor($request));
         } catch (TeamGone $refusal) {
+            throw Refusals::validation($refusal) ?? $refusal;
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Saved.')]);
+
+        return back();
+    }
+
+    /**
+     * One person's seat (#803): a category of the event, or empty to take it back.
+     */
+    public function setSeat(Request $request, string $event, string $member, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $summary = $this->resolveEventSummary($dispatcher, $event);
+        $model = (new EventRows($dispatcher))->crewMember($summary, $member);
+        $validated = $request->validate(['resourceTypeId' => ['nullable', 'ulid']]);
+
+        try {
+            $dispatcher->dispatch(SetCrewSeat::class, $model, $validated['resourceTypeId'] ?? null, self::actor($request));
+        } catch (SeatCategoryGone $refusal) {
+            throw Refusals::validation($refusal) ?? $refusal;
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Saved.')]);
+
+        return back();
+    }
+
+    /**
+     * "Give a seat" for the selected rows (#803): all or none. Every row is
+     * pinned to the event first (404 for a foreign one), then the Action runs
+     * per person in one transaction, so a refused category changes nobody.
+     */
+    public function setSeats(Request $request, string $event, ActionDispatcher $dispatcher): RedirectResponse
+    {
+        $summary = $this->resolveEventSummary($dispatcher, $event);
+        $validated = $request->validate([
+            'memberIds' => ['required', 'array', 'min:1', 'max:500'],
+            'memberIds.*' => ['required', 'ulid', 'distinct'],
+            'resourceTypeId' => ['nullable', 'ulid'],
+        ]);
+        $rows = new EventRows($dispatcher);
+        $models = array_map(static fn (string $id) => $rows->crewMember($summary, $id), array_values($validated['memberIds']));
+
+        try {
+            DB::transaction(function () use ($dispatcher, $models, $validated, $request): void {
+                foreach ($models as $model) {
+                    $dispatcher->dispatch(SetCrewSeat::class, $model, $validated['resourceTypeId'] ?? null, self::actor($request));
+                }
+            });
+        } catch (SeatCategoryGone $refusal) {
             throw Refusals::validation($refusal) ?? $refusal;
         }
 

@@ -16,6 +16,8 @@ use Konventix\Platform\Caching\GuestPageCache;
 use Konventix\Platform\Data\RenderedBlockData;
 use Konventix\Platform\Hub\ActiveEventContext;
 use Konventix\Platform\Hub\HubPage;
+use Konventix\Platform\Interactions\InteractionsReader;
+use Konventix\Platform\Interactions\Subjects;
 use Konventix\Platform\Models\StaticPage;
 use Konventix\Platform\Operators\OperatorContext;
 use Konventix\Platform\Pages\PageAccess;
@@ -134,7 +136,41 @@ class StaticPageController
         return Inertia::render('StaticPage', [
             'title' => $page->title,
             'blocks' => RenderedBlockData::ofRendered($this->renderer->render($page)),
+            'interactions' => $this->interactions($request, $page),
         ])->toResponse($request);
+    }
+
+    /**
+     * The gallery's interactions block (like, report, comments) for a page
+     * whose editors switched the section on, else null (#802, ADR-0076).
+     *
+     * Everything in it that belongs to a viewer (`hasReacted`, `canReact`,
+     * `canReport`, a comment's `isMine`/`canDelete`, a pending comment shown
+     * to its author) is built for `$request->user()`. The guest page cache
+     * never stores or serves a request with a session or remember cookie
+     * (`ServeGuestPageCache`, #764), so a cached answer was built for no
+     * viewer and holds none of it; a page that is rendered for a signed-in
+     * viewer is also marked not-for-the-cache here, so that stays true should
+     * the middleware's rules ever change. A new comment reaches guests when
+     * the cached page expires: at most `platform.page_cache.ttl` seconds.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function interactions(Request $request, StaticPage $page): ?array
+    {
+        if (! $page->comments_enabled) {
+            return null;
+        }
+
+        $viewer = $request->user();
+
+        if ($viewer !== null) {
+            GuestPageCache::doNotCache($request);
+        }
+
+        $subject = app(Subjects::class)->resolve('platform', 'page', (string) $page->getKey(), $viewer);
+
+        return app(InteractionsReader::class)->summary($subject, $viewer)->toArray();
     }
 
     /** @return Builder<StaticPage> the public read, as the named public actor (step-5 R53) */

@@ -160,7 +160,7 @@ final class PublicTicketStats
         $types = RegistrationType::query()
             ->where('event_id', $eventId)
             ->orderBy('name')
-            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end', 'grants'])
+            ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end', 'grants', 'crew_seat_resource_type_id'])
             ->filter(static fn (RegistrationType $type): bool => $type->occupiesCapacity())
             ->values();
 

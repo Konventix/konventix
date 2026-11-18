@@ -14,6 +14,7 @@ declare namespace Konventix {
             export type CrewMatrixData = {
                 readonly teams: Konventix.Staffing.Data.RosterTeamData[];
                 readonly members: Konventix.Staffing.Data.CrewRowData[];
+                readonly seatCategories: Konventix.Staffing.Data.CrewSeatCategoryData[];
             };
             export type CrewMemberData = {
                 readonly handle: string;
@@ -29,6 +30,11 @@ declare namespace Konventix {
                 readonly addedManually: boolean;
                 readonly shiftCount: number;
                 readonly cells: Konventix.Staffing.Data.CrewCellData[];
+                readonly seatResourceTypeId: string | null;
+            };
+            export type CrewSeatCategoryData = {
+                readonly id: string;
+                readonly name: string;
             };
             export type CrewSectionData = {
                 readonly teams: Konventix.Staffing.Data.CrewTeamData[];

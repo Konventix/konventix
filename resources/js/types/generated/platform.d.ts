@@ -463,6 +463,7 @@ declare namespace Konventix {
                 readonly slug: string;
                 readonly published: boolean;
                 readonly visibility: Konventix.Platform.Enums.PageVisibility;
+                readonly commentsEnabled: boolean;
                 readonly inMenu: boolean;
                 readonly publicUrl: string | null;
                 readonly blocks: Konventix.Platform.Data.Blocks.BlockData[];
@@ -649,6 +650,7 @@ declare namespace Konventix {
                 readonly blocks: Konventix.Platform.Data.Blocks.BlockData[];
                 readonly visibility: Konventix.Platform.Enums.PageVisibility;
                 readonly showInMenu: boolean | null;
+                readonly commentsEnabled: boolean | null;
             };
             namespace Blocks {
                 export type BlockData = {

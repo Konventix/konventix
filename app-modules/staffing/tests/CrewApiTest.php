@@ -97,7 +97,7 @@ it('offers the crew tools, the read as a personal-data read', function (): void 
     $specs = collect(app(McpToolRegistry::class)->all())->where('module', 'staffing')->keyBy('name');
 
     expect($specs->keys()->filter(fn ($name) => str_contains($name, 'crew'))->sort()->values()->all())->toBe([
-        'add_staffing_crew_member', 'get_staffing_crew', 'remove_staffing_crew_from_team', 'remove_staffing_crew_member', 'set_staffing_crew_function',
+        'add_staffing_crew_member', 'get_staffing_crew', 'remove_staffing_crew_from_team', 'remove_staffing_crew_member', 'set_staffing_crew_function', 'set_staffing_crew_seat',
     ])->and($specs['get_staffing_crew']->personalData)->toBeTrue()
         ->and($specs['remove_staffing_crew_member']->destructive)->toBeTrue();
 });

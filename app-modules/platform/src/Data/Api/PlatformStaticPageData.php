@@ -22,6 +22,7 @@ final class PlatformStaticPageData extends Data
         public readonly string $title,
         public readonly bool $published,
         public readonly PageVisibility $visibility,
+        public readonly bool $commentsEnabled,
         public readonly array $blocks,
     ) {}
 
@@ -33,6 +34,7 @@ final class PlatformStaticPageData extends Data
             title: $page->title,
             published: $page->published_at !== null,
             visibility: $page->visibility,
+            commentsEnabled: $page->comments_enabled,
             blocks: array_values($page->blocks?->toArray() ?? []),
         );
     }

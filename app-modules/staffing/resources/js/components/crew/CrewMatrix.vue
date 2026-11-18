@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
+import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
     Table,
     TableBody,
@@ -13,21 +16,68 @@ import {
 } from '@/components/ui/table';
 import { useConfirm } from '@/composables/useConfirm';
 import { destroy } from '@/routes/admin/events/staffing/crew';
+import { update as updateSeat } from '@/routes/admin/events/staffing/crew/seat';
 
 type Row = Konventix.Staffing.Data.CrewRowData;
 type Team = Konventix.Staffing.Data.RosterTeamData;
+type Category = Konventix.Staffing.Data.CrewSeatCategoryData;
 /**
  * The crew as a matrix: a row per person, a column per team, and in each cell
  * what the person does there. A cell opens the page's cell dialog.
+ *
+ * With seating categories (#803) there is a "Seat" column too: a select per
+ * person (none, or a category of the event), and a checkbox column whose
+ * selection the page's bulk action works on. The column shows when the event
+ * has categories, or when somebody still has a seat in one that is gone.
  */
 const props = defineProps<{
     eventId: string;
     teams: Team[];
     rows: Row[];
     canManageCrew: boolean;
+    seatCategories: Category[];
+    selected: string[];
 }>();
 
-const emit = defineEmits<{ edit: [row: Row, team: Team] }>();
+const emit = defineEmits<{
+    edit: [row: Row, team: Team];
+    toggle: [id: string, checked: boolean];
+    toggleAll: [checked: boolean];
+}>();
+
+const showSeats = computed(
+    () =>
+        props.seatCategories.length > 0 ||
+        props.rows.some((row) => row.seatResourceTypeId !== null),
+);
+const selecting = computed(() => props.canManageCrew && showSeats.value);
+const allSelected = computed(
+    () =>
+        props.rows.length > 0 &&
+        props.rows.every((row) => props.selected.includes(row.id)),
+);
+
+function categoryName(id: string | null): string {
+    if (id === null) {
+        return trans('No seat');
+    }
+
+    return (
+        props.seatCategories.find((category) => category.id === id)?.name ??
+        trans('Category removed')
+    );
+}
+
+function changeSeat(row: Row, value: unknown): void {
+    const resourceTypeId =
+        value === '' || value === null ? null : String(value);
+
+    router.put(
+        updateSeat({ event: props.eventId, member: row.id }).url,
+        { resourceTypeId },
+        { preserveScroll: true },
+    );
+}
 
 const ask = useConfirm();
 
@@ -94,7 +144,21 @@ async function askRemove(row: Row): Promise<void> {
         <Table sticky-first data-test="crew-matrix">
             <TableHeader>
                 <TableRow>
+                    <TableHead v-if="selecting" class="w-10">
+                        <Checkbox
+                            :model-value="allSelected"
+                            :aria-label="$t('Select everyone shown')"
+                            data-test="crew-select-all"
+                            @update:model-value="
+                                (checked: boolean | 'indeterminate') =>
+                                    emit('toggleAll', checked === true)
+                            "
+                        />
+                    </TableHead>
                     <TableHead>{{ $t('Person') }}</TableHead>
+                    <TableHead v-if="showSeats" class="min-w-40">
+                        {{ $t('Crew seat') }}
+                    </TableHead>
                     <TableHead
                         v-for="team in teams"
                         :key="team.id"
@@ -120,6 +184,19 @@ async function askRemove(row: Row): Promise<void> {
             </TableHeader>
             <TableBody>
                 <TableRow v-for="row in rows" :key="row.id">
+                    <TableCell v-if="selecting">
+                        <Checkbox
+                            :model-value="selected.includes(row.id)"
+                            :aria-label="
+                                $t('Select :name', { name: row.displayName })
+                            "
+                            :data-test="`crew-select-${row.id}`"
+                            @update:model-value="
+                                (checked: boolean | 'indeterminate') =>
+                                    emit('toggle', row.id, checked === true)
+                            "
+                        />
+                    </TableCell>
                     <th
                         scope="row"
                         class="p-3 text-left align-middle font-normal whitespace-nowrap"
@@ -142,6 +219,44 @@ async function askRemove(row: Row): Promise<void> {
                             }}
                         </span>
                     </th>
+                    <TableCell v-if="showSeats">
+                        <NativeSelect
+                            v-if="canManageCrew"
+                            :model-value="row.seatResourceTypeId ?? ''"
+                            :aria-label="
+                                $t('Seat of :name', { name: row.displayName })
+                            "
+                            :data-test="`crew-seat-${row.id}`"
+                            @update:model-value="
+                                (value: unknown) => changeSeat(row, value)
+                            "
+                        >
+                            <option value="">{{ $t('No seat') }}</option>
+                            <option
+                                v-for="category in seatCategories"
+                                :key="category.id"
+                                :value="category.id"
+                            >
+                                {{ category.name }}
+                            </option>
+                            <option
+                                v-if="
+                                    row.seatResourceTypeId !== null &&
+                                    !seatCategories.some(
+                                        (category) =>
+                                            category.id ===
+                                            row.seatResourceTypeId,
+                                    )
+                                "
+                                :value="row.seatResourceTypeId"
+                            >
+                                {{ $t('Category removed') }}
+                            </option>
+                        </NativeSelect>
+                        <span v-else>{{
+                            categoryName(row.seatResourceTypeId)
+                        }}</span>
+                    </TableCell>
                     <TableCell v-for="team in teams" :key="team.id">
                         <button
                             type="button"

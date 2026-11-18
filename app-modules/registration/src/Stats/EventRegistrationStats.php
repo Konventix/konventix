@@ -93,7 +93,10 @@ final readonly class EventRegistrationStats
      */
     private function rows(Builder $registrations): Collection
     {
-        return (clone $registrations)->get(['registration_type_id', 'status', 'quantity', 'quota_units', 'confirmed_at']);
+        // The crew list's free seats are nobody's sale (#803): out of the figures.
+        return (clone $registrations)
+            ->whereNotIn('registration_type_id', RegistrationType::withoutBrandScope()->whereNotNull('crew_seat_resource_type_id')->select('id'))
+            ->get(['registration_type_id', 'status', 'quantity', 'quota_units', 'confirmed_at']);
     }
 
     /**
@@ -103,6 +106,7 @@ final readonly class EventRegistrationStats
     {
         return RegistrationType::withoutBrandScope()
             ->where('event_id', $eventId)
+            ->whereNull('crew_seat_resource_type_id')
             ->orderBy('name')
             ->get(['id', 'name', 'visibility', 'sales_start', 'sales_end', 'grants']);
     }

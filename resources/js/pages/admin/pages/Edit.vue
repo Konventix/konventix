@@ -69,6 +69,8 @@ const form = useForm<{
     visibility: Visibility;
     /** Whether the brand's menu should carry an entry for this page (Task 20). */
     showInMenu: boolean;
+    /** Likes, reports and comments under the blocks (#802). */
+    commentsEnabled: boolean;
     blocks: Block[];
 }>({
     title: props.page.title,
@@ -76,6 +78,7 @@ const form = useForm<{
     published: props.page.published,
     visibility: props.page.visibility,
     showInMenu: props.page.inMenu,
+    commentsEnabled: props.page.commentsEnabled,
     blocks: props.page.blocks.map((block) => ({
         ...block,
         data: { ...block.data },
@@ -229,6 +232,33 @@ const slugHint = computed(() =>
                             >
                                 {{ $t('Arrange the menu') }}
                             </Link>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <div class="flex items-center gap-2">
+                                <Checkbox
+                                    id="page-comments"
+                                    :model-value="form.commentsEnabled"
+                                    @update:model-value="
+                                        (value: boolean | 'indeterminate') =>
+                                            (form.commentsEnabled =
+                                                value === true)
+                                    "
+                                />
+                                <Label
+                                    for="page-comments"
+                                    class="font-normal"
+                                    >{{
+                                        $t('Allow comments and reactions')
+                                    }}</Label
+                                >
+                            </div>
+                            <p class="text-xs text-text-muted">
+                                {{
+                                    $t(
+                                        'Signed-in visitors who can see the page may like, report and comment under it. Guests read along.',
+                                    )
+                                }}
+                            </p>
                         </div>
                     </div>
                 </CardContent>

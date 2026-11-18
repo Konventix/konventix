@@ -65,6 +65,7 @@ use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Seating\RowSeating;
+use Konventix\Platform\Seating\SeatCategories;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Registration\Events\RegistrationAmended;
 use Konventix\Registration\Events\RegistrationApproved;
@@ -134,6 +135,7 @@ use Konventix\Resources\Queries\ResourceTypesAdminQuery;
 use Konventix\Resources\Search\PlanSearchSource;
 use Konventix\Resources\Search\ResourceTypeSearchSource;
 use Konventix\Resources\Seating\ResourcesRowSeating;
+use Konventix\Resources\Seating\ResourcesSeatCategories;
 use Konventix\Resources\Support\BuildRegistrationSeatCard;
 use Konventix\Resources\Support\BuildRowGroupForm;
 use Konventix\Resources\Support\BuildSeatLocatorSlot;
@@ -172,6 +174,9 @@ class ResourcesServiceProvider extends ModuleServiceProvider
         // Platform's `Seating\RowSeating` (#612, ADR-0090): a row ticket's
         // submission takes a whole fitting empty row here.
         $this->app->bind(RowSeating::class, ResourcesRowSeating::class);
+
+        // Platform's `Seating\SeatCategories` (#803): the crew list's seat column.
+        $this->app->bind(SeatCategories::class, ResourcesSeatCategories::class);
     }
 
     /**

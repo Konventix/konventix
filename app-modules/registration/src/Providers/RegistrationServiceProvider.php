@@ -102,6 +102,7 @@ use Konventix\Registration\Listeners\AdjustQuotaOnPlaceSupplyChanged;
 use Konventix\Registration\Listeners\CancelPendingRegistrationOnCartLineGone;
 use Konventix\Registration\Listeners\CancelRegistrationOnOrderLineCancelled;
 use Konventix\Registration\Listeners\CancelRegistrationOnOrderUndone;
+use Konventix\Registration\Listeners\GrantCrewSeatOnCrewSeatGranted;
 use Konventix\Registration\Listeners\MailOnRegistrationApproved;
 use Konventix\Registration\Listeners\MailOnRegistrationCancelled;
 use Konventix\Registration\Listeners\MailOnRegistrationConfirmed;
@@ -125,6 +126,7 @@ use Konventix\Registration\Listeners\RecordPaymentOnOrderLineSettled;
 use Konventix\Registration\Listeners\RecordPaymentOnOrderPaid;
 use Konventix\Registration\Listeners\RecordReversalOnOrderLineReversed;
 use Konventix\Registration\Listeners\RecordReversalOnPaymentReversed;
+use Konventix\Registration\Listeners\RevokeCrewSeatOnCrewSeatRevoked;
 use Konventix\Registration\Metrics\RegistrationMetrics;
 use Konventix\Registration\Models\EntryCondition;
 use Konventix\Registration\Models\EventSummary;
@@ -151,6 +153,8 @@ use Konventix\Registration\Stats\RegistrationEventCapacity;
 use Konventix\Registration\Stats\RegistrationEventTicketTypes;
 use Konventix\Registration\Targets\RegistrationTargetProvider;
 use Konventix\Resources\Events\PlaceSupplyChanged;
+use Konventix\Staffing\Events\CrewSeatGranted;
+use Konventix\Staffing\Events\CrewSeatRevoked;
 
 /**
  * Registers everything this module owns. Registration is unconditional and
@@ -380,6 +384,12 @@ class RegistrationServiceProvider extends ModuleServiceProvider
         // entries and declarations to the survivor, inside the merge
         // transaction. Ungated: the event names no brand.
         Event::listen(AccountsMerged::class, MoveRegistrationDataOnAccountsMerged::class);
+
+        // #803: Staffing's crew list gives a crew member a seat; the free,
+        // system-managed registration that carries it is Registration's to
+        // keep. Registration is a core module, so there is no gate to apply.
+        Event::listen(CrewSeatGranted::class, GrantCrewSeatOnCrewSeatGranted::class);
+        Event::listen(CrewSeatRevoked::class, RevokeCrewSeatOnCrewSeatRevoked::class);
     }
 
     protected function registerGdprExporters(): void

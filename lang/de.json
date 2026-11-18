@@ -513,5 +513,8 @@
     "Remove connection": "Verbindung lösen",
     "Remove the single sign-on connection?": "Single-Sign-On-Verbindung lösen?",
     "The next single sign-on links the account again by its confirmed e-mail address. Roles stay as they are until then.": "Der nächste Single-Sign-On-Login verknüpft das Konto wieder über die bestätigte E-Mail-Adresse. Bis dahin bleiben die Rollen, wie sie sind.",
-    "Edit": "Bearbeiten"
+    "Edit": "Bearbeiten",
+    "Discussion": "Diskussion",
+    "Allow comments and reactions": "Kommentare und Reaktionen erlauben",
+    "Signed-in visitors who can see the page may like, report and comment under it. Guests read along.": "Angemeldete Besucher, die die Seite sehen dürfen, können darunter liken, melden und kommentieren. Gäste lesen mit."
 }

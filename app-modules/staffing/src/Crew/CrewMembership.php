@@ -10,6 +10,7 @@ use Konventix\Staffing\Actions\Concerns\AnnouncesAfterCommit;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Events\CrewMemberAdded;
 use Konventix\Staffing\Events\CrewMemberRemoved;
+use Konventix\Staffing\Events\CrewSeatRevoked;
 use Konventix\Staffing\Models\Assignment;
 use Konventix\Staffing\Models\CrewMember;
 use Konventix\Staffing\Models\CrewTeamMembership;
@@ -97,6 +98,7 @@ final class CrewMembership
 
             if ($announce) {
                 $this->announceRemoved($member->id, $brandId, $eventId, $userId);
+                $this->announceSeatRevoked($member);
             }
 
             return;
@@ -166,6 +168,7 @@ final class CrewMembership
     {
         $member->delete();
         $this->announceRemoved($member->id, $member->brand_id, $member->event_id, $member->user_id);
+        $this->announceSeatRevoked($member);
     }
 
     public function find(string $brandId, string $eventId, string $userId, bool $lock = false): ?CrewMember
@@ -219,6 +222,20 @@ final class CrewMembership
             userId: $member->user_id,
             addedAt: now()->toIso8601String(),
         ));
+    }
+
+    /**
+     * A person who leaves the crew takes their seat with them (#803): said
+     * only when they had one, so Registration cancels the free registration
+     * that carried it.
+     */
+    private function announceSeatRevoked(CrewMember $member): void
+    {
+        if ($member->seat_resource_type_id === null) {
+            return;
+        }
+
+        $this->announce(new CrewSeatRevoked(brandId: $member->brand_id, eventId: $member->event_id, userId: $member->user_id));
     }
 
     private function announceRemoved(?string $crewMemberId, string $brandId, string $eventId, string $userId): void

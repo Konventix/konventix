@@ -29,6 +29,7 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * brand's menu has an entry for this page, `false` makes sure it has none,
  * and `null` — the default, and what a caller that never heard of the menu
  * sends — leaves the menu alone. Both explicit answers are idempotent.
+ * `$commentsEnabled` (#802) is the same three-way: null keeps the stored value.
  */
 #[TypeScript]
 final class UpdateStaticPageData extends Data
@@ -48,5 +49,8 @@ final class UpdateStaticPageData extends Data
         public readonly PageVisibility $visibility = PageVisibility::Public,
         #[Nullable, BooleanType]
         public readonly ?bool $showInMenu = null,
+        /** Null leaves the switch alone (a client that never heard of it must not reset it); a new page starts off. */
+        #[Nullable, BooleanType]
+        public readonly ?bool $commentsEnabled = null,
     ) {}
 }

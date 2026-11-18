@@ -161,3 +161,16 @@ it('refuses each write to a token without that capability, dry run or not', func
 
     expect(siteApiAudited())->toBe([]);
 });
+
+it('saves the switch from the token API and keeps it when a client does not send it', function (): void {
+    ['secret' => $secret] = siteApiWorld();
+    $headers = apiHeaders($secret);
+    $body = ['title' => 'Fun', 'slug' => 'fun', 'published' => true, 'blocks' => []];
+
+    $this->putJson(apiUrl('brands/sxlan/static-pages/fun'), $body, $headers)->assertOk()->assertJsonPath('data.commentsEnabled', false);
+    $this->putJson(apiUrl('brands/sxlan/static-pages/fun'), [...$body, 'commentsEnabled' => true], $headers)->assertOk()->assertJsonPath('data.commentsEnabled', true);
+    // A client that never heard of the switch must not reset it.
+    $this->putJson(apiUrl('brands/sxlan/static-pages/fun'), [...$body, 'title' => 'Fun 2'], $headers)->assertOk()->assertJsonPath('data.commentsEnabled', true);
+    $this->getJson(apiUrl('brands/sxlan/static-pages/fun'), $headers)->assertOk()->assertJsonPath('data.commentsEnabled', true);
+    $this->putJson(apiUrl('brands/sxlan/static-pages/fun'), [...$body, 'commentsEnabled' => false], $headers)->assertOk()->assertJsonPath('data.commentsEnabled', false);
+});
