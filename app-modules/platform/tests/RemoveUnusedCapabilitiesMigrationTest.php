@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Models\Permission as PermissionModel;
 use Konventix\Platform\Models\Role;
+use Konventix\Platform\Permissions\PermissionCatalog;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
@@ -52,5 +53,13 @@ it('leaves permissions:sync with nothing to recreate or report', function (): vo
         ->doesntExpectOutputToContain('Orphaned permission row')
         ->assertSuccessful();
 
-    expect(PermissionModel::query()->whereIn('name', $migration::REMOVED)->exists())->toBeFalse();
+    // #800 checks two of the fifteen again (the console's account page resets
+    // two-factor and ends sessions), so the sync rightly brings those back;
+    // every other removed name stays gone.
+    $declaredAgain = array_values(array_intersect($migration::REMOVED, app(PermissionCatalog::class)->all()));
+    sort($declaredAgain);
+
+    expect($declaredAgain)->toBe(['identity.reset-user-two-factor', 'identity.revoke-user-sessions'])
+        ->and(PermissionModel::query()->whereIn('name', array_diff($migration::REMOVED, $declaredAgain))->exists())->toBeFalse()
+        ->and(PermissionModel::query()->whereIn('name', $declaredAgain)->count())->toBe(2);
 });
