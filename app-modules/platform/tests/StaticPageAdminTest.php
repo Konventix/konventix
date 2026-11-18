@@ -383,3 +383,22 @@ it('shows a brand user only their brand\'s pages, and never creates one under a 
 
     expect(StaticPage::withoutBrandScope()->where('slug', 'sneaky')->exists())->toBeFalse();
 });
+
+it('saves the discussion switch from the page editor, off for a new page', function (): void {
+    [$operator, $admin] = pagesOperator();
+    $brand = Brand::factory()->for($operator)->create(['slug' => 'pg-discuss']);
+    $page = pageOf($brand, ['slug' => 'fun']);
+    $url = "http://admin.pages.test/admin/pages/{$page->getKey()}";
+    $fields = ['title' => 'Fun', 'slug' => 'fun', 'published' => true, 'blocks' => []];
+
+    expect($page->refresh()->comments_enabled)->toBeFalse();
+
+    $this->actingAs($admin)->put($url, [...$fields, 'commentsEnabled' => true])->assertRedirect();
+    expect($page->refresh()->comments_enabled)->toBeTrue();
+
+    $this->actingAs($admin)->get("http://admin.pages.test/admin/pages/{$page->getKey()}/edit")->assertOk()
+        ->assertInertia(fn ($inertia) => $inertia->where('page.commentsEnabled', true));
+
+    $this->actingAs($admin)->put($url, [...$fields, 'commentsEnabled' => false])->assertRedirect();
+    expect($page->refresh()->comments_enabled)->toBeFalse();
+});

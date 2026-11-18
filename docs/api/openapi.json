@@ -53183,6 +53183,9 @@
                             "registrants"
                         ]
                     },
+                    "commentsEnabled": {
+                        "type": "boolean"
+                    },
                     "blocks": {
                         "type": "array",
                         "items": {}
@@ -53194,6 +53197,7 @@
                     "title",
                     "published",
                     "visibility",
+                    "commentsEnabled",
                     "blocks"
                 ]
             },
@@ -57389,6 +57393,12 @@
                         ]
                     },
                     "showInMenu": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ]
+                    },
+                    "commentsEnabled": {
                         "type": [
                             "boolean",
                             "null"

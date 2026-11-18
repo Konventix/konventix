@@ -95,6 +95,7 @@ final class SaveStaticPage implements AuthorizesRows, AuthorizingAction, DryRunS
                 'blocks' => $blocks,
                 'published_at' => $data->published ? ($page->published_at ?? now()) : null,
                 'visibility' => $data->visibility,
+                'comments_enabled' => $data->commentsEnabled ?? $page->comments_enabled ?? false,
             ])->save();
 
             if ($creating) {

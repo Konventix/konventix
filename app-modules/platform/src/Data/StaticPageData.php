@@ -28,6 +28,8 @@ final class StaticPageData extends Data
         public readonly string $slug,
         public readonly bool $published,
         public readonly PageVisibility $visibility,
+        /** The interactions section under the blocks: likes, reports and comments (#802). */
+        public readonly bool $commentsEnabled,
         /** Whether the brand's menu already carries an entry for this page. */
         public readonly bool $inMenu,
         public readonly ?string $publicUrl,
@@ -44,6 +46,7 @@ final class StaticPageData extends Data
             slug: $page->slug,
             published: $page->published_at !== null,
             visibility: $page->visibility,
+            commentsEnabled: $page->comments_enabled,
             inMenu: $inMenu,
             publicUrl: $publicUrl,
             blocks: $page->blocks?->items() ?? [],

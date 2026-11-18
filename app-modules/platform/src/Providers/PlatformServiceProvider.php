@@ -89,6 +89,7 @@ use Konventix\Platform\Hub\HubCatalogue;
 use Konventix\Platform\Hub\HubLayoutResolver;
 use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Platform\Imports\ImportContext;
+use Konventix\Platform\Interactions\StaticPageSubjectType;
 use Konventix\Platform\Interactions\SubjectTypeRegistry;
 use Konventix\Platform\Legal\NoPublicLegalTexts;
 use Konventix\Platform\Legal\NoSignupLegalTexts;
@@ -763,6 +764,15 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $registry->register(new CardsBlock);
         $registry->register(new SocialLinksBlock);
         $registry->register(new InstanceVersionBlock($this->app->make(InstanceVersion::class)));
+    }
+
+    /**
+     * A static page takes the interactions section (likes, reports,
+     * comments) when its editors switch it on (#802, ADR-0076).
+     */
+    protected function registerSubjectTypes(): void
+    {
+        $this->app->make(SubjectTypeRegistry::class)->register(new StaticPageSubjectType);
     }
 
     /**

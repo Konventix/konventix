@@ -36,6 +36,7 @@ use Spatie\LaravelData\DataCollection;
  * @property DataCollection<int, BlockData>|null $blocks
  * @property Carbon|null $published_at
  * @property PageVisibility $visibility
+ * @property bool $comments_enabled
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -46,7 +47,7 @@ class StaticPage extends Model
     /** @use HasFactory<StaticPageFactory> */
     use HasFactory, HasUlids;
 
-    protected $fillable = ['slug', 'title', 'blocks', 'published_at', 'visibility'];
+    protected $fillable = ['slug', 'title', 'blocks', 'published_at', 'visibility', 'comments_enabled'];
 
     /**
      * @return array<string, string>
@@ -57,6 +58,7 @@ class StaticPage extends Model
             'blocks' => DataCollection::class.':'.BlockData::class,
             'published_at' => 'datetime',
             'visibility' => PageVisibility::class,
+            'comments_enabled' => 'boolean',
         ];
     }
 
