@@ -15,6 +15,7 @@ use Konventix\Platform\Http\Middleware\SyncSelectionFromEventRoute;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Search\SearchRegistry;
+use Konventix\Platform\Users\AccountFootprints;
 
 /**
  * Base class every module's ServiceProvider extends.
@@ -71,6 +72,7 @@ abstract class ModuleServiceProvider extends ServiceProvider
         $this->registerDashboardCards($this->app->make(DashboardCards::class));
         $this->registerAttentionProviders($this->app->make(AttentionRegistry::class));
         $this->registerSearchSources($this->app->make(SearchRegistry::class));
+        $this->registerAccountFootprints($this->app->make(AccountFootprints::class));
         $this->registerConsoleEventSources();
         $this->registerTargetProviders();
         $this->registerMessageTemplates();
@@ -364,6 +366,15 @@ abstract class ModuleServiceProvider extends ServiceProvider
      * and guards each source against failure.
      */
     protected function registerSearchSources(SearchRegistry $registry): void {}
+
+    /**
+     * The counted lines this module adds to the console's account page (#800),
+     * registered with Platform's `AccountFootprints`: `$registry->add(new …)`,
+     * one `AccountFootprintSource` per kind of record a person owns. Same
+     * unconditional boot-time pattern; the registry narrows the brands by the
+     * module's per-brand gate and guards each source against failure.
+     */
+    protected function registerAccountFootprints(AccountFootprints $registry): void {}
 
     /**
      * Options for the console's event selector — see

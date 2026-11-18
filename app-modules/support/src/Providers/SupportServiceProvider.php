@@ -37,6 +37,7 @@ use Konventix\Platform\Navigation\NavigationRegistry;
 use Konventix\Platform\Observability\MetricCatalog;
 use Konventix\Platform\Permissions\DefaultRole;
 use Konventix\Platform\Search\SearchRegistry;
+use Konventix\Platform\Users\AccountFootprints;
 use Konventix\Support\Captcha\CaptchaVerifier;
 use Konventix\Support\Captcha\NullCaptchaVerifier;
 use Konventix\Support\Console\PurgeSupportRequestsCommand;
@@ -60,6 +61,7 @@ use Konventix\Support\Models\SupportRequest;
 use Konventix\Support\Notices\RequestNoticeSubject;
 use Konventix\Support\Queries\MySupportRequestsQuery;
 use Konventix\Support\Queries\SupportRequestsQuery;
+use Konventix\Support\Search\RequestFootprintSource;
 use Konventix\Support\Search\SupportRequestSearchSource;
 use Spatie\Prometheus\Facades\Prometheus;
 
@@ -220,6 +222,14 @@ class SupportServiceProvider extends ModuleServiceProvider
     protected function registerSearchSources(SearchRegistry $registry): void
     {
         $registry->add(new SupportRequestSearchSource);
+    }
+
+    /**
+     * The account page's counted line for this module (#800).
+     */
+    protected function registerAccountFootprints(AccountFootprints $registry): void
+    {
+        $registry->add(new RequestFootprintSource);
     }
 
     /**

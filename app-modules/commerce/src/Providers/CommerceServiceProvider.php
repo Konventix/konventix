@@ -138,6 +138,7 @@ use Konventix\Commerce\Reconciliation\CommerceDriftSource;
 use Konventix\Commerce\Search\CouponCodeSearchSource;
 use Konventix\Commerce\Search\CouponSearchSource;
 use Konventix\Commerce\Search\InvoiceSearchSource;
+use Konventix\Commerce\Search\OrderFootprintSource;
 use Konventix\Commerce\Search\OrderSearchSource;
 use Konventix\Commerce\Search\ProductCategorySearchSource;
 use Konventix\Commerce\Search\ProductSearchSource;
@@ -227,6 +228,7 @@ use Konventix\Platform\Shop\ShopCatalogue;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Targets\TargetDirectory;
+use Konventix\Platform\Users\AccountFootprints;
 use Konventix\Platform\WaitingRoom\WaitingRoomGate;
 use Konventix\Registration\Events\RegistrationCancelled;
 use Konventix\Registration\Events\RegistrationPurged;
@@ -1310,6 +1312,14 @@ class CommerceServiceProvider extends ModuleServiceProvider
         $registry->add(new ProductCategorySearchSource);
         $registry->add(new CouponSearchSource);
         $registry->add(new CouponCodeSearchSource);
+    }
+
+    /**
+     * The account page's counted line for this module (#800).
+     */
+    protected function registerAccountFootprints(AccountFootprints $registry): void
+    {
+        $registry->add(new OrderFootprintSource);
     }
 
     protected function registerNavigation(): void

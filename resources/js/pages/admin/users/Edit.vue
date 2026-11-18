@@ -6,7 +6,11 @@ import MergeAccountsCard from '@/components/admin/MergeAccountsCard.vue';
 import UndeliverableEmailCard from '@/components/admin/UndeliverableEmailCard.vue';
 import UserAccountStateCard from '@/components/admin/users/UserAccountStateCard.vue';
 import UserBrandsRolesCard from '@/components/admin/users/UserBrandsRolesCard.vue';
+import UserFootprintCard from '@/components/admin/users/UserFootprintCard.vue';
+import UserLinkedAccountsCard from '@/components/admin/users/UserLinkedAccountsCard.vue';
 import UserProfileCard from '@/components/admin/users/UserProfileCard.vue';
+import UserSecurityCard from '@/components/admin/users/UserSecurityCard.vue';
+import UserSettingsCard from '@/components/admin/users/UserSettingsCard.vue';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useUnsavedChanges } from '@/composables/useUnsavedChanges';
@@ -25,6 +29,8 @@ import { accountStateLabel } from './columns';
  */
 const props = defineProps<{
     user: Konventix.Identity.Data.UserEditData;
+    /** #800: what the person set, how they sign in, what is linked and what they did. */
+    details: Konventix.Identity.Data.UserAccountDetailData;
     memberships: Konventix.Identity.Data.UserMembershipLineData[];
     roles: Konventix.Identity.Data.UserRoleLineData[];
     mergedAccounts: Konventix.Identity.Data.UserMergedAccountData[];
@@ -94,7 +100,15 @@ useUnsavedChanges(() => form.isDirty);
         </AdminPageHeader>
 
         <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <UserProfileCard :form="form" :user="user" />
+            <div class="flex flex-col gap-6">
+                <UserProfileCard :form="form" :user="user" />
+                <UserSettingsCard
+                    :profile="details.profile"
+                    :settings="details.settings"
+                />
+                <UserSecurityCard :security="details.security" />
+                <UserLinkedAccountsCard :accounts="details.linkedAccounts" />
+            </div>
 
             <div class="flex flex-col gap-6">
                 <UserAccountStateCard :user="user" />
@@ -150,6 +164,10 @@ useUnsavedChanges(() => form.isDirty);
                 <UserBrandsRolesCard
                     :memberships="memberships"
                     :roles="roles"
+                />
+                <UserFootprintCard
+                    :lines="details.footprint"
+                    :username="user.username"
                 />
             </div>
         </div>

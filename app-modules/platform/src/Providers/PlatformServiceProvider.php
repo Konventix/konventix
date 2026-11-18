@@ -187,6 +187,7 @@ use Konventix\Platform\Storage\StorageMigrationRegistry;
 use Konventix\Platform\Storage\ThemeFontStorageMigration;
 use Konventix\Platform\Targets\TargetDirectory;
 use Konventix\Platform\Theming\ThemeSelectionResolver;
+use Konventix\Platform\Users\AccountFootprints;
 use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Pennant\Events\AllFeaturesPurged;
 use Laravel\Pennant\Events\FeatureDeleted;
@@ -543,6 +544,7 @@ class PlatformServiceProvider extends ModuleServiceProvider
         $this->app->singleton(DashboardCards::class);
         $this->app->singleton(AttentionRegistry::class);
         $this->app->singleton(SearchRegistry::class);
+        $this->app->singleton(AccountFootprints::class);
         $this->app->scoped(DashboardSelection::class);
 
         // The default answer to "where is this brand's privacy policy?" is

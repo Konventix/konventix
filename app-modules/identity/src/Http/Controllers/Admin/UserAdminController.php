@@ -32,6 +32,7 @@ use Konventix\Identity\Profile\UndeliverableReason;
 use Konventix\Identity\Queries\AccountsInScopeQuery;
 use Konventix\Identity\Queries\MergeCandidatesQuery;
 use Konventix\Identity\Queries\UsersAdminQuery;
+use Konventix\Identity\Support\UserAccountDetailReader;
 use Konventix\Identity\Support\UserConsoleReader;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -132,7 +133,7 @@ class UserAdminController
         ]);
     }
 
-    public function edit(User $user, ConsoleScope $scope, Request $request, ActionDispatcher $dispatcher, UserConsoleReader $reader): Response
+    public function edit(User $user, ConsoleScope $scope, Request $request, ActionDispatcher $dispatcher, UserConsoleReader $reader, UserAccountDetailReader $details): Response
     {
         $account = $this->account($dispatcher, $user);
 
@@ -142,6 +143,8 @@ class UserAdminController
 
         return Inertia::render('admin/users/Edit', [
             'user' => UserEditData::ofUser($account, $mergedInto),
+            // #800: everything the person set, how they sign in, what is linked and what they did.
+            'details' => $details->read($account, $actor, $scope),
             'mergedAccounts' => UserMergedAccountData::ofModels($reader->mergedAccounts($account)),
             'memberships' => UserMembershipLineData::ofMemberships($reader->memberships($account), $brandNames),
             'roles' => UserRoleLineData::ofRoles($reader->roles($account, $scope), $brandNames),

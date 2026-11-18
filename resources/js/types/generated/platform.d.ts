@@ -1,6 +1,11 @@
 declare namespace Konventix {
     namespace Platform {
         namespace Data {
+            export type AccountFootprintLine = {
+                readonly key: string;
+                readonly label: string;
+                readonly count: number;
+            };
             export type ActiveEventData = {
                 readonly eventId: string;
                 readonly eventSlug: string | null;
