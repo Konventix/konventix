@@ -65,6 +65,8 @@ Route::prefix('/events/{event}/staffing')->name('admin.events.staffing.')->group
 
     // The crew list (#661): `manage-assignments`, like the shifts' people.
     Route::post('/crew', [CrewController::class, 'store'])->name('crew.store');
+    Route::post('/crew/seats', [CrewController::class, 'setSeats'])->name('crew.seats.update');
+    Route::put('/crew/{member}/seat', [CrewController::class, 'setSeat'])->name('crew.seat.update');
     Route::delete('/crew/{member}', [CrewController::class, 'destroy'])->name('crew.destroy');
     Route::put('/crew/{member}/teams/{team}', [CrewController::class, 'setFunction'])->name('crew.teams.update');
     Route::delete('/crew/{member}/teams/{team}', [CrewController::class, 'clearTeam'])->name('crew.teams.destroy');

@@ -13,11 +13,13 @@ use Konventix\Platform\Http\Api\Attributes\Returns;
 use Konventix\Staffing\Actions\AddCrewMember;
 use Konventix\Staffing\Actions\RemoveCrewFromTeam;
 use Konventix\Staffing\Actions\RemoveCrewMember;
+use Konventix\Staffing\Actions\SetCrewSeat;
 use Konventix\Staffing\Actions\SetCrewTeamFunction;
 use Konventix\Staffing\Data\CrewMatrixData;
 use Konventix\Staffing\Data\CrewRowData;
 use Konventix\Staffing\Exceptions\CrewTeamHeldByShifts;
 use Konventix\Staffing\Exceptions\NotABrandMember;
+use Konventix\Staffing\Exceptions\SeatCategoryGone;
 use Konventix\Staffing\Exceptions\TeamGone;
 use Konventix\Staffing\Http\Controllers\Api\Concerns\ResolvesEventRows;
 use Konventix\Staffing\Http\Refusals;
@@ -94,6 +96,23 @@ final class CrewApiController
         }
 
         return response()->json(['data' => $assembler->row($summary, $model)->toArray()]);
+    }
+
+    #[Endpoint(summary: 'Give a crew member a seat in a seating category of the event, change it, or take it back with null; they then pick their place in the seat picker; the same category twice changes nothing', errors: ['validation_failed'], requestShape: ['resourceTypeId' => '?string'])]
+    #[Returns(data: CrewRowData::class)]
+    public function setSeat(Request $request, string $event, string $member, ActionDispatcher $dispatcher, CrewMatrixAssembler $assembler): JsonResponse
+    {
+        $summary = $this->summary($request, $dispatcher, $event);
+        $model = (new EventRows($dispatcher))->crewMember($summary, $member);
+        $validated = $request->validate(['resourceTypeId' => ['nullable', 'ulid']]);
+
+        try {
+            $dispatcher->dispatch(SetCrewSeat::class, $model, $validated['resourceTypeId'] ?? null, $this->actorUserId());
+        } catch (SeatCategoryGone $refusal) {
+            throw Refusals::validation($refusal) ?? $refusal;
+        }
+
+        return response()->json(['data' => $assembler->row($summary, $model->refresh())->toArray()]);
     }
 
     #[Endpoint(summary: 'Take a crew member out of a team; they stay on the crew list and keep their ticket; refused while they hold a shift of that team', errors: ['validation_failed'])]

@@ -9,6 +9,7 @@ use Konventix\Staffing\Exceptions\CrewTeamHeldByShifts;
 use Konventix\Staffing\Exceptions\NotABrandMember;
 use Konventix\Staffing\Exceptions\RoleHasAssignments;
 use Konventix\Staffing\Exceptions\RoleNameTaken;
+use Konventix\Staffing\Exceptions\SeatCategoryGone;
 use Konventix\Staffing\Exceptions\ShiftOutsideEventSpan;
 use Konventix\Staffing\Exceptions\ShiftRoleUnavailableException;
 use Konventix\Staffing\Exceptions\StaffingRefused;
@@ -45,6 +46,7 @@ final class Refusals
             // Names swapped between two roles pass `distinct` but collide
             // row by row as the Action renames them in turn.
             $refusal instanceof RoleNameTaken => ['roles' => __('Two roles of a shift cannot share a name.')],
+            $refusal instanceof SeatCategoryGone => ['resourceTypeId' => __('That seating category no longer exists.')],
             $refusal instanceof NotABrandMember => ['userId' => __('That person is not a member of this brand.')],
             $refusal instanceof StaffingRefused => $refusal->reason === StaffingRefused::REASON_CANCELLED
                 ? ['shift' => __('This shift is cancelled.')]

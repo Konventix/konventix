@@ -173,8 +173,10 @@ use Konventix\Platform\Search\MediaSearchSource;
 use Konventix\Platform\Search\SearchRegistry;
 use Konventix\Platform\Search\StaticPageSearchSource;
 use Konventix\Platform\Seating\NoRowSeating;
+use Konventix\Platform\Seating\NoSeatCategories;
 use Konventix\Platform\Seating\NoSeatUnitLedger;
 use Konventix\Platform\Seating\RowSeating;
+use Konventix\Platform\Seating\SeatCategories;
 use Konventix\Platform\Seating\SeatUnitLedger;
 use Konventix\Platform\Slots\SlotRegistry;
 use Konventix\Platform\Sponsors\NoSponsorDisplay;
@@ -595,6 +597,10 @@ class PlatformServiceProvider extends ModuleServiceProvider
         // provider. Fails closed — a row ticket is sold out, never sold
         // without a row.
         $this->app->singletonIf(RowSeating::class, NoRowSeating::class);
+
+        // The categories a person can pick a place in start as "none" (#803):
+        // Resources binds the real answer for the crew list's seat column.
+        $this->app->singletonIf(SeatCategories::class, NoSeatCategories::class);
 
         // "How full is this event?" starts as "nobody can say" (D-EVT-16,
         // #623): Registration binds the real answer in its own provider, the

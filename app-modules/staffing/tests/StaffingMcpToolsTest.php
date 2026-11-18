@@ -56,7 +56,7 @@ it('offers a tool for every planning endpoint and none for a helper\'s own acts'
         ->map(fn ($route): string => (string) $route->getName())
         ->filter(fn (string $name): bool => str_starts_with($name, 'api.v1.staffing.'))
         ->sort()->values()->all())
-        ->and($tools)->toHaveCount(20)
+        ->and($tools)->toHaveCount(21)
         ->and($tools->contains(fn ($spec): bool => str_contains($spec->name, 'take') || str_contains($spec->name, 'give')))->toBeFalse();
 });
 
@@ -66,7 +66,7 @@ it('marks exactly the reads of people as personal data, and every delete, publis
     expect($specs->filter->personalData->keys()->sort()->values()->all())->toBe(['get_staffing_crew', 'get_staffing_roster', 'search_staffing_members'])
         ->and($specs->filter->destructive->keys()->sort()->values()->all())->toBe([
             'cancel_staffing_shift', 'decline_staffing_assignment', 'delete_staffing_team', 'publish_staffing_shift',
-            'release_staffing_assignment', 'remove_staffing_crew_from_team', 'remove_staffing_crew_member', 'set_staffing_crew_function',
+            'release_staffing_assignment', 'remove_staffing_crew_from_team', 'remove_staffing_crew_member', 'set_staffing_crew_function', 'set_staffing_crew_seat',
             'update_staffing_shift', 'update_staffing_team',
         ]);
 });

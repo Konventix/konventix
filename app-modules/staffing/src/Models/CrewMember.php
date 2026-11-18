@@ -25,6 +25,7 @@ use Konventix\Staffing\Database\Factories\CrewMemberFactory;
  * @property string $user_id
  * @property bool $added_manually
  * @property string|null $added_by_user_id
+ * @property string|null $seat_resource_type_id the seating category they sit in (#803), null for none
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -35,7 +36,7 @@ class CrewMember extends Model
     /** @use HasFactory<CrewMemberFactory> */
     use HasFactory, HasUlids;
 
-    protected $fillable = ['event_id', 'user_id', 'added_manually', 'added_by_user_id'];
+    protected $fillable = ['event_id', 'user_id', 'added_manually', 'added_by_user_id', 'seat_resource_type_id'];
 
     /**
      * @return HasMany<CrewTeamMembership, $this>

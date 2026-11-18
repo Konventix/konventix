@@ -25,5 +25,6 @@ final class CrewRowData extends Data
         public readonly int $shiftCount,
         /** @var list<CrewCellData> */
         public readonly array $cells,
+        public readonly ?string $seatResourceTypeId = null,
     ) {}
 }

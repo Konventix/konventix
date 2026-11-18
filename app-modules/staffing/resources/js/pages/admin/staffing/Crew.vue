@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
 import { ArrowLeft, Plus, Search, UserPlus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useFormField } from '@/composables/useFormField';
 import { index as rosterIndex } from '@/routes/admin/events/staffing';
+import { update as updateSeats } from '@/routes/admin/events/staffing/crew/seats';
 import CrewAddDialog from '../../../components/crew/CrewAddDialog.vue';
 import CrewCellDialog from '../../../components/crew/CrewCellDialog.vue';
 import CrewMatrix from '../../../components/crew/CrewMatrix.vue';
@@ -24,13 +26,18 @@ type Team = Konventix.Staffing.Data.RosterTeamData;
  *
  * Teams are optional: an event without any shows the list alone, and a team
  * can be created right here. With many people the filter narrows the rows, with
- * many teams the table scrolls sideways under a pinned name column; the scroll
+ * Seats (#803): when the event has seating categories each row has a "Seat"
+ * select, and the selected rows can be given a seat in one go. The crew ticket
+ * stays an entry ticket; the seat is picked later in the ordinary seat picker.
+ *
+ * With many teams the table scrolls sideways under a pinned name column; the scroll
  * area itself takes focus, so the keyboard reaches every column.
  */
 const props = defineProps<{
     event: Konventix.Staffing.Data.RosterEventData;
     teams: Team[];
     members: Row[];
+    seatCategories: Konventix.Staffing.Data.CrewSeatCategoryData[];
     canManageCrew: boolean;
     canManageTeams: boolean;
 }>();
@@ -40,6 +47,9 @@ const filter = ref('');
 const adding = ref(false);
 const creatingTeam = ref(false);
 const editing = ref<{ row: Row; team: Team } | null>(null);
+const selected = ref<string[]>([]);
+const bulkCategory = ref('');
+const bulkBusy = ref(false);
 
 const visible = computed(() => {
     const term = filter.value.trim().toLowerCase();
@@ -52,6 +62,42 @@ const visible = computed(() => {
                   .includes(term),
           );
 });
+
+function toggle(id: string, checked: boolean): void {
+    selected.value = checked
+        ? [...new Set([...selected.value, id])]
+        : selected.value.filter((entry) => entry !== id);
+}
+
+function toggleAll(checked: boolean): void {
+    const shown = visible.value.map((row) => row.id);
+
+    selected.value = checked
+        ? [...new Set([...selected.value, ...shown])]
+        : selected.value.filter((entry) => !shown.includes(entry));
+}
+
+/** "Give a seat" for the selection; an empty category takes the seats back. */
+function bulkSeat(resourceTypeId: string | null): void {
+    if (selected.value.length === 0 || bulkBusy.value) {
+        return;
+    }
+
+    bulkBusy.value = true;
+    router.post(
+        updateSeats(props.event.id).url,
+        { memberIds: selected.value, resourceTypeId },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                selected.value = [];
+            },
+            onFinish: () => {
+                bulkBusy.value = false;
+            },
+        },
+    );
+}
 </script>
 
 <template>
@@ -143,11 +189,69 @@ const visible = computed(() => {
                 </template>
             </p>
 
+            <div
+                v-if="
+                    canManageCrew &&
+                    selected.length > 0 &&
+                    seatCategories.length > 0
+                "
+                class="flex flex-wrap items-end gap-3"
+                data-test="crew-bulk-seat"
+            >
+                <div class="grid gap-2">
+                    <Label for="crew-bulk-category">
+                        {{
+                            $tChoice(
+                                '{1} Seat for :count selected person|[0,*] Seat for :count selected people',
+                                selected.length,
+                            )
+                        }}
+                    </Label>
+                    <NativeSelect
+                        id="crew-bulk-category"
+                        v-model="bulkCategory"
+                        class="min-w-48"
+                    >
+                        <option value="">{{ $t('Choose a category') }}</option>
+                        <option
+                            v-for="category in seatCategories"
+                            :key="category.id"
+                            :value="category.id"
+                        >
+                            {{ category.name }}
+                        </option>
+                    </NativeSelect>
+                </div>
+                <Button
+                    type="button"
+                    size="sm"
+                    :disabled="bulkCategory === '' || bulkBusy"
+                    data-test="crew-bulk-give"
+                    @click="bulkSeat(bulkCategory)"
+                >
+                    {{ $t('Give a seat') }}
+                </Button>
+                <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    :disabled="bulkBusy"
+                    data-test="crew-bulk-take"
+                    @click="bulkSeat(null)"
+                >
+                    {{ $t('Take the seat back') }}
+                </Button>
+            </div>
+
             <CrewMatrix
                 :event-id="event.id"
                 :teams="teams"
                 :rows="visible"
                 :can-manage-crew="canManageCrew"
+                :seat-categories="seatCategories"
+                :selected="selected"
+                @toggle="toggle"
+                @toggle-all="toggleAll"
                 @edit="(row: Row, team: Team) => (editing = { row, team })"
             />
 

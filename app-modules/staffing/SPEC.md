@@ -87,6 +87,8 @@ the intended contract and may still change while the module is built.
 | `AssignmentReleased` *(proposed)* | An accepted assignment is given back or withdrawn | `assignment_id`, `shift_id`, `user_id`, `released_at`, `reason` |
 | `CrewMemberAdded` (#661) | A person became crew of an event, by hand or through an active assignment; once per person and event | `crew_member_id`, `event_id`, `brand_id`, `user_id`, `added_at` |
 | `CrewMemberRemoved` (#661) | A person is no longer crew: removed by a lead, or their last assignment ended and nobody added them by hand | `crew_member_id` (nullable), `event_id`, `brand_id`, `user_id`, `removed_at` |
+| `CrewSeatGranted` (#803) | A crew member was given a seat in a seating category, or the category changed (after commit) | `brand_id`, `event_id`, `user_id`, `resource_type_id`, `resource_type_name` |
+| `CrewSeatRevoked` (#803) | A crew member's seat was taken back, or they left the crew while holding one | `brand_id`, `event_id`, `user_id` |
 | `ShiftUnderstaffed` *(proposed)* | Coverage for a shift role drops below demand inside the alert window | `shift_id`, `shift_role_id`, `required_headcount`, `accepted_headcount` |
 
 ## Consumes

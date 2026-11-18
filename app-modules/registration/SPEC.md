@@ -618,6 +618,10 @@ log Round 20 (D-CHK-03 … D-CHK-06).
 
 Registrations, types, quotas and entry conditions are searchable from the console (#677, `Search/`): each source reads its list's own Query under that list's capability, a registration is found by what the list searches (`MatchesRegistrations`, shared with the list) and is `personal`, and abandoned checkouts stay out as on the list.
 
+## Crew seats (0.45.4 — #803, D-CRW-12..15)
+
+A crew ticket is an admission with no registration, so a crew member's seat is a free, system-managed registration. Staffing's `CrewSeatGranted` makes `Actions\GrantCrewSeat` ensure one type per event and category ("Crew-Sitzplatz · <category>", `registration_types.crew_seat_resource_type_id`: `invite_only`, free, no quota, no admission grant, one `seating` grant of 1, `pick`) and a confirmed registration of it for the person, written like an import and inside the import context so nobody is mailed (`registration:crew-seat`). A changed category cancels the old registration; `CrewSeatRevoked` cancels it through `Actions\RevokeCrewSeat` (`registration:crew-seat-revoke`), which releases the place. Idempotent per person. The type does not occupy capacity (`RegistrationType::occupiesCapacity()`), so the public ticket stats and the console's registration figures leave it and its registrations out; `PublicOffers` never lists an invite-only type.
+
 ## Open questions
 
 1. ~~**Where the price lives.**~~ **Settled by ADR-0017:** `RegistrationType`

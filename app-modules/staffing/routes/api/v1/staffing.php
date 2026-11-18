@@ -49,6 +49,7 @@ Route::prefix('brands/{brand}/events/{event}/staffing')->group(function (): void
     Route::get('crew', [CrewApiController::class, 'index'])->defaults('personalData', true)->name('api.v1.staffing.crew.index');
     Route::post('crew', [CrewApiController::class, 'store'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.store');
     Route::delete('crew/{member}', [CrewApiController::class, 'destroy'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.destroy');
+    Route::put('crew/{member}/seat', [CrewApiController::class, 'setSeat'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.seat.update');
     Route::put('crew/{member}/teams/{team}', [CrewApiController::class, 'setFunction'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.teams.update');
     Route::delete('crew/{member}/teams/{team}', [CrewApiController::class, 'clearTeam'])->defaults('dryRunSafe', true)->name('api.v1.staffing.crew.teams.destroy');
 });

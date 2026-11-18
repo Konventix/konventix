@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Konventix\Staffing\Roster;
 
 use Konventix\Platform\Authorization\ActionDispatcher;
+use Konventix\Platform\Seating\SeatCategories;
 use Konventix\Staffing\Crew\CrewMembership;
 use Konventix\Staffing\Data\CrewCellData;
 use Konventix\Staffing\Data\CrewMatrixData;
 use Konventix\Staffing\Data\CrewRowData;
+use Konventix\Staffing\Data\CrewSeatCategoryData;
 use Konventix\Staffing\Data\RosterTeamData;
 use Konventix\Staffing\Enums\AssignmentState;
 use Konventix\Staffing\Models\Assignment;
@@ -45,7 +47,24 @@ final readonly class CrewMatrixAssembler
         return new CrewMatrixData(
             teams: array_values($teams->map(RosterTeamData::fromTeam(...))->all()),
             members: $this->rows($event, array_values($members->all())),
+            seatCategories: $this->seatCategories($event),
         );
+    }
+
+    /**
+     * The event's seating categories, through Platform's contract (#803).
+     *
+     * @return list<CrewSeatCategoryData>
+     */
+    public function seatCategories(EventSummary $event): array
+    {
+        $categories = [];
+
+        foreach (app(SeatCategories::class)->forEvent($event->brand_id, $event->event_id) as $id => $name) {
+            $categories[] = new CrewSeatCategoryData(id: (string) $id, name: $name);
+        }
+
+        return $categories;
     }
 
     /**
@@ -95,6 +114,7 @@ final readonly class CrewMatrixAssembler
             addedManually: $member->added_manually,
             shiftCount: (int) ($shiftCounts[$member->user_id] ?? 0),
             cells: array_values(($cells->get($member->id) ?? collect())->map(CrewCellData::fromCell(...))->all()),
+            seatResourceTypeId: $member->seat_resource_type_id,
         ), $members);
 
         usort($rows, static fn (CrewRowData $a, CrewRowData $b): int => [mb_strtolower($a->displayName), $a->id] <=> [mb_strtolower($b->displayName), $b->id]);
