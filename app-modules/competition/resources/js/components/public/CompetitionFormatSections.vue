@@ -10,6 +10,8 @@ import Standings from './Standings.vue';
  * What the competition's format shows: the leaderboard with its score form,
  * the Grand Prix races and standings, or the bracket, schedule and standings.
  * `shownIsCurrent` is decided by the page (a score goes to the running stage).
+ * A competition with one stage shows no hint of a next one (#799): the Grand
+ * Prix table drops its "Advances" marks.
  */
 const props = defineProps<{
     page: Konventix.Competition.Data.CompetitionPageData;
@@ -62,6 +64,7 @@ const props = defineProps<{
         <GrandPrixStandings
             :standings="props.page.standings"
             :grand-prix="props.page.competition.grandPrix"
+            :show-advance="props.page.stages.length > 1"
         />
     </template>
 

@@ -35,7 +35,15 @@ const props = defineProps<{
     /** Set on the desk only: the stage the tie ruling is posted to. */
     stageId?: string;
     canDecide?: boolean;
+    /**
+     * The "Advances" column. The public page turns it off for a competition
+     * with a single stage (#799): nobody advances anywhere, so the marks
+     * would hint at a stage that does not exist. The desk keeps it.
+     */
+    showAdvance?: boolean;
 }>();
+
+const advanceShown = computed(() => props.showAdvance !== false);
 
 const fixed = computed(() => props.grandPrix.lobbyMode === 'fixed');
 const lobbies = computed(() =>
@@ -114,7 +122,7 @@ function save(tie: Standing[]): void {
                         <abbr :title="$t('Race wins')">{{ $t('W') }}</abbr>
                     </TableHead>
                     <TableHead>{{ $t('Points') }}</TableHead>
-                    <TableHead>
+                    <TableHead v-if="advanceShown">
                         <span class="sr-only">{{ $t('Advancing') }}</span>
                     </TableHead>
                 </TableRow>
@@ -122,7 +130,7 @@ function save(tie: Standing[]): void {
             <TableBody>
                 <TableEmpty
                     v-if="props.standings.length === 0"
-                    :colspan="fixed ? 6 : 5"
+                    :colspan="(fixed ? 5 : 4) + (advanceShown ? 1 : 0)"
                     :message="$t('No standings yet.')"
                 />
                 <TableRow
@@ -137,7 +145,7 @@ function save(tie: Standing[]): void {
                     <TableCell v-if="fixed">{{ row.group ?? '' }}</TableCell>
                     <TableCell><TableNumber :value="row.wins" /></TableCell>
                     <TableCell><TableNumber :value="row.points" /></TableCell>
-                    <TableCell>
+                    <TableCell v-if="advanceShown">
                         <Badge
                             v-if="advanceLabel(row.advance)"
                             :variant="
