@@ -62,6 +62,24 @@ it('travels, nests and comes back to the clock it found', function () {
         ->and(now()->toIso8601String())->toBe('2026-10-25T12:00:00+00:00');
 });
 
+it('keeps one start instant for the whole run, across the midnight hour between UTC and Berlin (#796)', function () {
+    // 23:59:50 UTC on the 17th is already 00:59:50 on the 18th in Berlin.
+    $this->travelTo(CarbonImmutable::parse('2026-11-17 23:59:50', 'UTC'));
+    $clock = new ShowcaseClock;
+    $windowEdge = fn (CarbonImmutable $now): string => $now->subDays(8)->startOfDay()->toIso8601String();
+    $before = $windowEdge($clock->startedAt());
+
+    // A full run takes minutes: the wall clock crosses UTC midnight while it goes on.
+    $this->travelTo(CarbonImmutable::parse('2026-11-18 00:05:00', 'UTC'));
+
+    // Reading the wall clock again would move "eight days ago" by a day, and
+    // the early bird's end past the orders seeded into it; startedAt() cannot.
+    expect($windowEdge(CarbonImmutable::now()))->not->toBe($before)
+        ->and($windowEdge($clock->startedAt()))->toBe($before)
+        ->and($clock->startedAt()->toIso8601String())->toBe('2026-11-17T23:59:50+00:00')
+        ->and($clock->at(CarbonImmutable::parse('2026-01-01 08:00:00', 'UTC'), fn (): string => $clock->startedAt()->toIso8601String()))->toBe('2026-11-17T23:59:50+00:00');
+});
+
 it('lays out the seven events from the moment of the run', function () {
     // A Sunday afternoon in Stralsund: six weeks on is a Sunday too.
     $now = CarbonImmutable::parse('2026-10-25 15:00:00', 'Europe/Berlin');

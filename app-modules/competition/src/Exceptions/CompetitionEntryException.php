@@ -232,6 +232,32 @@ final class CompetitionEntryException extends RuntimeException
         );
     }
 
+    /**
+     * #798, D-CMP-74: another entry of the competition already goes by this
+     * name. Names are unique per competition, not per event; the sentence
+     * offers a free variant.
+     */
+    public static function teamNameTaken(string $competitionId, string $teamId, string $name, string $suggestion): self
+    {
+        $sentence = self::teamNameTakenSentence($name, $suggestion);
+        $exception = self::refusal(
+            sprintf('Team [%s] cannot enter competition [%s]: another entry already uses the name "%s".', $teamId, $competitionId, $name),
+            $sentence,
+        );
+        $exception->deskMessage = $sentence;
+
+        return $exception;
+    }
+
+    /** The one sentence for a taken team name, in the console and on the player's page. */
+    public static function teamNameTakenSentence(string $name, string $suggestion): string
+    {
+        return __('Another team in this tournament is already called ":name". Choose a different name, for example ":suggestion".', [
+            'name' => $name,
+            'suggestion' => $suggestion,
+        ]);
+    }
+
     public static function alreadyEntered(string $competitionId, string $teamId): self
     {
         return self::refusal(
@@ -361,14 +387,20 @@ final class CompetitionEntryException extends RuntimeException
         return $exception;
     }
 
-    /** #680: once any stage is drawn, the field is the bracket's; the desk resets the draw first. */
-    public static function bracketAlreadyDrawn(string $competitionId): self
+    /**
+     * #680: once any stage is drawn, the field is the bracket's; the desk
+     * resets the draw first. A drawn Swiss stage has a second way (#797): late
+     * entry, which the message names.
+     */
+    public static function bracketAlreadyDrawn(string $competitionId, bool $swiss = false): self
     {
         $exception = new self(sprintf(
             'Competition [%s] has a drawn bracket; no entry is added behind it (#680).',
             $competitionId,
         ));
-        $exception->deskMessage = __('The bracket is already drawn, so no entry can be added. Reset the draw first.');
+        $exception->deskMessage = $swiss
+            ? __('The bracket is already drawn, so no entry can be added. Reset the draw, or switch on "Late entry until round" on the Swiss stage.')
+            : __('The bracket is already drawn, so no entry can be added. Reset the draw first.');
 
         return $exception;
     }

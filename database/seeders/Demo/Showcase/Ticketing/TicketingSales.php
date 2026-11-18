@@ -187,7 +187,7 @@ final class TicketingSales
      */
     private function presale(ShowcaseEvent $showcase, ShowcaseContext $context): void
     {
-        $now = CarbonImmutable::now();
+        $now = $context->clock()->startedAt();
         $earlyBird = $this->type($showcase, TicketingNames::TYPE_EARLY_BIRD);
         $seat = $this->type($showcase, TicketingNames::TYPE_SEAT);
         $members = $this->membersJoinedBy($context, $now->subDays(29), skip: 30);
@@ -305,8 +305,8 @@ final class TicketingSales
             return;
         }
 
-        $first = $this->moment($showcase, 3, 10) ?? CarbonImmutable::now()->subDays(5)->setTime(19, 30);
-        $second = $this->moment($showcase, 6, 10) ?? CarbonImmutable::now()->subDays(2)->setTime(21, 10);
+        $first = $this->moment($showcase, 3, 10) ?? $context->clock()->startedAt()->subDays(5)->setTime(19, 30);
+        $second = $this->moment($showcase, 6, 10) ?? $context->clock()->startedAt()->subDays(2)->setTime(21, 10);
 
         $ben = $context->persona(Persona::Ben);
         [$bensMoment, $othersMoment] = $benFirst ? [$first, $second] : [$second, $first];

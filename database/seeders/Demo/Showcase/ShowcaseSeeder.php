@@ -144,7 +144,7 @@ final class ShowcaseSeeder
     private function seed(ShowcaseOptions $options, Closure $inBrand, Closure $note): ShowcaseReport
     {
         $clock = new ShowcaseClock;
-        $now = $clock->realNow();
+        $now = $clock->startedAt();
         $host = mb_strtolower(trim($options->host));
 
         $operator = $this->brands->operator($options->operatorId);

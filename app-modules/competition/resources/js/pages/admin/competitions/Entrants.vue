@@ -49,6 +49,8 @@ const props = defineProps<{
         maxEntrants: number | null;
         /** A running Swiss stage still takes a late entry (#793). */
         lateEntryOpen?: boolean;
+        /** Why a drawn Swiss stage takes no late entry, in the server's words (#797). */
+        lateEntryReason?: string | null;
     };
     entrants: Konventix.Competition.Data.EntrantRosterRowData[];
     interested: Konventix.Competition.Data.EntrantInterestedData[];
@@ -124,12 +126,21 @@ const gone = computed(() =>
                 mayAddEntry(
                     props.competition.status,
                     props.competition.lateEntryOpen,
+                    props.competition.lateEntryReason ?? null,
                 )
             "
             :competition-id="props.competition.id"
             :team-size="props.competition.teamSize"
             :people="props.people ?? []"
         />
+        <p
+            v-else-if="props.canManage && props.competition.lateEntryReason"
+            class="text-sm text-text-muted"
+            role="status"
+        >
+            {{ $t('No entry can be added now.') }}
+            {{ props.competition.lateEntryReason }}
+        </p>
 
         <InputError :message="refusal" role="alert" />
 

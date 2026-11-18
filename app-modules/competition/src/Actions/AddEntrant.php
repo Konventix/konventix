@@ -24,6 +24,7 @@ use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Seeding\SwissLateEntry;
+use Konventix\Competition\Teams\TeamNames;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\AuthorizesRows;
 use Konventix\Platform\Authorization\AuthorizingAction;
@@ -55,6 +56,8 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * player to the running competition: they join the stage's field from the next
  * unpaired round (`SwissLateEntry`) and the rounds before are missed rounds.
  * Past N, with late entry off, or for a team, it refuses with the reason.
+ * The same door is open from the draw on, before the competition is started
+ * (#797, D-CMP-73).
  *
  * **Shape of the entry.** A solo tournament gets a team of one with the
  * person as captain, as self-service creates it (D-CMP-13); the entry stands
@@ -63,7 +66,7 @@ use Konventix\Platform\Authorization\DryRunSafe;
  * until its roster fills (§5.4), by "Add a player" or the invite code. The
  * solo name may stay empty and is then the person's handle, which is what the
  * showcase seed does too — a team's name is public (D-CMP-50), so never the
- * real name. A taken name comes back as a field error on `name`.
+ * real name. A name another entry of this competition already uses comes back as a field error on `name` (#798).
  *
  * **The person is told** (`competition.entry-confirmed`, after the commit):
  * nobody ends up in a tournament without knowing. Unlike self-service this is
@@ -143,13 +146,26 @@ final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 );
             }
 
+            // The name first, so the clash is a field error with a free
+            // variant (#798, D-CMP-74): unique within this competition only.
+            $name = $this->nameFor($teamName, $teamSize, $userId);
+            $names = app(TeamNames::class);
+
+            if ($names->isTaken($locked->brand_id, (string) $locked->getKey(), $name)) {
+                throw ValidationException::withMessages([
+                    'name' => CompetitionEntryException::teamNameTakenSentence(
+                        $name,
+                        $names->suggest($locked->brand_id, [(string) $locked->getKey()], $name),
+                    ),
+                ]);
+            }
+
             // The same founding as the player's own "Start team": the ticket
-            // gate, the invite code, the captain, the name clash as a field
-            // error. Rolled back with everything else if the entry refuses.
+            // gate, the invite code and the captain. Rolled back with everything else if the entry refuses.
             $team = app(CreateTeam::class)->handle(
                 $locked->brand_id,
                 $locked->event_id,
-                $this->nameFor($teamName, $teamSize, $userId),
+                $name,
                 $userId,
             );
 
@@ -199,11 +215,17 @@ final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
     /**
      * The Swiss stage this entry joins late, or null for an entry before the
      * draw. A running competition is only ever open to a late entry: the
-     * refusal names the rule that stops it (#793, D-CMP-64).
+     * refusal names the rule that stops it (#793, D-CMP-64). So is a Swiss
+     * first stage that is drawn while the competition is not started yet
+     * (`SignupClosed`, #797, D-CMP-73): the person joins from the next
+     * unpaired round exactly as in a running one. Without late entry that case
+     * keeps the old rule, with a message that names both ways out.
      */
     private function lateEntryStage(Competition $competition): ?Stage
     {
-        if ($competition->status !== CompetitionStatus::Running) {
+        $running = $competition->status === CompetitionStatus::Running;
+
+        if (! $running && $competition->status !== CompetitionStatus::SignupClosed) {
             return null;
         }
 
@@ -211,16 +233,24 @@ final class AddEntrant implements AuthorizesRows, AuthorizingAction, DryRunSafe
         $stage = $late->stageOf($competition);
 
         if ($stage === null) {
-            throw CompetitionEntryException::entryNotOpenToTheDesk((string) $competition->getKey(), $competition->status->value);
+            if ($running) {
+                throw CompetitionEntryException::entryNotOpenToTheDesk((string) $competition->getKey(), $competition->status->value);
+            }
+
+            return null;
         }
 
         $refusal = $late->refusal($stage);
 
-        if ($refusal !== null) {
-            throw CompetitionEntryException::lateEntryRefused((string) $competition->getKey(), $refusal);
+        if ($refusal === null) {
+            return $stage;
         }
 
-        return $stage;
+        if (! $running && SwissLateEntry::untilRound($stage) === null) {
+            throw CompetitionEntryException::bracketAlreadyDrawn((string) $competition->getKey(), swiss: true);
+        }
+
+        throw CompetitionEntryException::lateEntryRefused((string) $competition->getKey(), $refusal);
     }
 
     /**

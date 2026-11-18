@@ -64,7 +64,7 @@ final class SwissRounds
 
         // The same two limits `SwissLateEntry::refusal()` words (#793).
         $limit = SwissLateEntry::untilRound($stage);
-        $lateOpen = $limit !== null && $round + 1 <= $limit && $round + 1 <= $total;
+        $lateReason = SwissLateEntry::reason($limit, $round + 1, $total);
 
         return new DeskSwissData(
             round: $round,
@@ -73,8 +73,9 @@ final class SwissRounds
             reason: $reason,
             openMatches: $open,
             lateEntryUntil: $limit,
-            lateEntryOpen: $lateOpen,
+            lateEntryOpen: $lateReason === null,
             lateEntryNextRound: $round + 1,
+            lateEntryReason: $lateReason,
         );
     }
 }

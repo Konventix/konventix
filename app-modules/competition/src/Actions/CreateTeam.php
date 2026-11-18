@@ -7,7 +7,6 @@ namespace Konventix\Competition\Actions;
 use BackedEnum;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\ValidationException;
 use Konventix\Competition\Actions\Concerns\ChecksParticipant;
 use Konventix\Competition\Actions\Concerns\MaintainsTeamRoster;
 use Konventix\Competition\Actions\Concerns\ReadsArguments;
@@ -32,8 +31,9 @@ use Konventix\Platform\Authorization\Capability;
  * (D-CMP-40). A team
  * founded by somebody who is not coming is a roster the desk has to unpick.
  *
- * The name clash comes back as a field error — names are unique per brand and
- * event, and "that name is taken" belongs in the form, not in a 500.
+ * The name is not checked here: it is unique per competition, not per event
+ * (#798, D-CMP-74), and a team that is entered nowhere holds no name against
+ * anybody. `RegistersEntrants` answers the clash where the team enters.
  *
  * ADR-0015 step 4 (R23): `platform.authenticated`; `authorize()` holds §11's
  * rule. Business refusals stay in `handle()` with their German sentences.
@@ -85,8 +85,7 @@ final class CreateTeam implements AuthorizesRows, AuthorizingAction
     }
 
     /**
-     * Uniqueness is the index's job. A code collision is retried; a name
-     * collision is the organizer's — or the player's — to resolve.
+     * Uniqueness of the invite code is the index's job: a collision is retried.
      */
     private function saveWithFreshCode(CompetitionTeam $team): void
     {
@@ -98,12 +97,6 @@ final class CreateTeam implements AuthorizesRows, AuthorizingAction
 
                 return;
             } catch (QueryException $e) {
-                if (str_contains($e->getMessage(), 'competition_teams_brand_id_event_id_name_unique')) {
-                    throw ValidationException::withMessages([
-                        'name' => __('This team name is already taken at this event.'),
-                    ]);
-                }
-
                 if (! str_contains($e->getMessage(), 'invite_code')) {
                     throw $e;
                 }

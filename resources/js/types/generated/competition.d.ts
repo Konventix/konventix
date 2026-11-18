@@ -489,6 +489,7 @@ declare namespace Konventix {
                 readonly lateEntryUntil: number | null;
                 readonly lateEntryOpen: boolean;
                 readonly lateEntryNextRound: number | null;
+                readonly lateEntryReason: string | null;
             };
             export type DisciplineData = {
                 readonly kind: Konventix.Competition.Enums.DisciplineKind;

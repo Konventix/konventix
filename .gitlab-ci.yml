@@ -1573,8 +1573,14 @@ build:image:
     # instead of passing on an unconfigured connection. REVERB_APP_ID/KEY/SECRET
     # are present-and-empty on purpose: routes/channels.php builds the Pusher
     # client at boot and its string parameters are a fatal TypeError on null.
+    # `--network none` (#795): every check below goes through `docker exec`
+    # and localhost, so the container needs no network. On the runner network
+    # the name `redis` resolves through the runner DNS's search domain to
+    # somebody else's Redis ("NOAUTH" when it answers); pipeline 4649 timed
+    # out against it once per logged line until /up missed its minute. Without
+    # a network every such lookup fails at once, and still loudly.
     - |
-      docker run -d --rm --name smoke \
+      docker run -d --rm --name smoke --network none \
         -e APP_KEY="base64:$(head -c 32 /dev/urandom | base64)" \
         -e APP_ENV=production -e APP_DEBUG=false \
         -e DB_HOST=postgres -e DB_DATABASE=konventix \

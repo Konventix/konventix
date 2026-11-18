@@ -52,6 +52,7 @@ function panel(
                 lateEntryUntil: null,
                 lateEntryOpen: false,
                 lateEntryNextRound: null,
+                lateEntryReason: null,
                 ...swiss,
             },
         },
@@ -114,8 +115,17 @@ describe('SwissRoundPanel', () => {
         expect(wrapper.text()).toContain('All 3 rounds are played.');
     });
 
-    it('says nothing about late entry while it is off', () => {
+    it('says nothing about late entry without a reason', () => {
         expect(panel({}).text()).not.toContain('Late entry');
+    });
+
+    it("says why late entry is closed, in the server's words (#797)", () => {
+        expect(
+            panel({
+                lateEntryReason:
+                    'Late entry is not switched on for this stage. Set "Late entry until round" on the stage first.',
+            }).text(),
+        ).toContain('Late entry is not switched on for this stage.');
     });
 
     it('says where a late entry would join while it is open, and when it ended (#793)', () => {
@@ -135,8 +145,12 @@ describe('SwissRoundPanel', () => {
                 lateEntryUntil: 2,
                 lateEntryOpen: false,
                 lateEntryNextRound: 3,
+                lateEntryReason:
+                    'Late entry ended with round 2; round 3 is the next to pair.',
             }).text(),
-        ).toContain('Late entry ended with round 2.');
+        ).toContain(
+            'Late entry ended with round 2; round 3 is the next to pair.',
+        );
     });
 
     it('offers no button without the schedule power', () => {

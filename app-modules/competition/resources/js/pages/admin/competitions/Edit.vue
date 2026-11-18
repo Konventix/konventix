@@ -177,6 +177,7 @@ function submit(): void {
                 <CompetitionEditStageCard
                     :competition-form="form"
                     :stage-generated="props.competition.stageGenerated"
+                    :entrants="props.competition.entrants"
                     :stage-formats="props.options.stageFormat"
                 />
 

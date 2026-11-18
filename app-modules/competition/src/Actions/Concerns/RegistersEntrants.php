@@ -15,6 +15,7 @@ use Konventix\Competition\Models\CompetitionTeam;
 use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\EligibleRegistration;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Teams\TeamNames;
 
 /**
  * Puts a team on a competition's field: every rule of an entry except *when*
@@ -46,6 +47,7 @@ trait RegistersEntrants
         }
 
         $this->guardSameTeamSize($competition, $team);
+        $this->guardTeamNameFree($competition, $team);
         $this->guardParticipantLimit($competition);
 
         foreach ($memberUserIds as $userId) {
@@ -176,6 +178,27 @@ trait RegistersEntrants
                 $teamSize,
             );
         }
+    }
+
+    /**
+     * #798, D-CMP-74: team names are unique within a competition, not within
+     * the event, so the check is made here, where a team takes its place, and
+     * not by an index on the team. The team's own entry (a retry) is no clash.
+     */
+    private function guardTeamNameFree(Competition $competition, CompetitionTeam $team): void
+    {
+        $names = app(TeamNames::class);
+
+        if (! $names->isTaken($competition->brand_id, (string) $competition->getKey(), $team->name, (string) $team->getKey())) {
+            return;
+        }
+
+        throw CompetitionEntryException::teamNameTaken(
+            (string) $competition->getKey(),
+            (string) $team->getKey(),
+            $team->name,
+            $names->suggest($competition->brand_id, [(string) $competition->getKey()], $team->name, (string) $team->getKey()),
+        );
     }
 
     /**

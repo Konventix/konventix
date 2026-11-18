@@ -36,9 +36,26 @@ final class ShowcaseClock
     /** The clock in force when the run began: null for the wall clock. */
     private readonly ?CarbonImmutable $realNow;
 
+    /** "T": the instant the run began, frozen for its whole length. */
+    private readonly CarbonImmutable $startedAt;
+
     public function __construct()
     {
-        $this->realNow = Carbon::hasTestNow() ? CarbonImmutable::now() : null;
+        $this->startedAt = CarbonImmutable::now();
+        $this->realNow = Carbon::hasTestNow() ? $this->startedAt : null;
+    }
+
+    /**
+     * "T", the instant the run began, the same value on every call. Anything
+     * that lays out the story in days relative to now (sales windows, coupon
+     * validity, "eight days ago") must derive it from here and never read
+     * `CarbonImmutable::now()` itself: a full run takes minutes, and two
+     * reads either side of midnight put "N days ago" on different days, so a
+     * type's sales window could close before the order seeded into it (#796).
+     */
+    public function startedAt(): CarbonImmutable
+    {
+        return $this->startedAt;
     }
 
     /**

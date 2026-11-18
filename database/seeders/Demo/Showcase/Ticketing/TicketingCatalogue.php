@@ -88,7 +88,7 @@ final class TicketingCatalogue
 
         $quotas = $this->quotas($context, $this->quotaPlan($showcase->stage));
 
-        foreach ($this->typePlan($showcase, $category) as $definition) {
+        foreach ($this->typePlan($context, $showcase, $category) as $definition) {
             $this->createType($context, $showcase, $definition, $quotas);
         }
 
@@ -129,11 +129,11 @@ final class TicketingCatalogue
      *
      * @return list<array<string, mixed>>
      */
-    private function typePlan(ShowcaseEvent $showcase, ?ResourceType $category): array
+    private function typePlan(ShowcaseContext $context, ShowcaseEvent $showcase, ?ResourceType $category): array
     {
         $start = $showcase->startsAt();
         $end = $showcase->endsAt();
-        $now = CarbonImmutable::now();
+        $now = $context->clock()->startedAt();
         $seatMethods = [SettlementProviders::BANK_TRANSFER, SettlementProviders::ON_SITE];
 
         $types = match ($showcase->stage) {
@@ -565,7 +565,7 @@ final class TicketingCatalogue
             return;
         }
 
-        $now = CarbonImmutable::now();
+        $now = $context->clock()->startedAt();
         $onSeat = [new CouponTargetData(kind: CouponTargetKind::RegistrationType, targetId: (string) $seat->getKey())];
 
         $active = $this->coupon($context, TicketingNames::COUPON_ACTIVE, CouponKind::Percent, '10', $now->subDays(8)->startOfDay(), $showcase->startsAt()->subDays(14), $onSeat, maxUsesPerPerson: 1);

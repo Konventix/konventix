@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trans } from 'laravel-vue-i18n';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,9 @@ import GrandPrixSettingsFields from './GrandPrixSettingsFields.vue';
  *
  * A Swiss stage also takes its late-entry rules and whether a game may end
  * level (#793, D-CMP-64): these stay editable once the stage is drawn, the
- * organizer decides them while the event runs.
+ * organizer decides them while the event runs. Where the form knows the field
+ * size it says how many rounds an automatic count gives, and warns (a hint,
+ * not an error) when late entry reaches past the last round (#797).
  */
 const props = defineProps<{
     format: string;
@@ -28,6 +31,8 @@ const props = defineProps<{
     errorPrefix?: string;
     /** A drawn bracket's settings are frozen (#774). */
     disabled?: boolean;
+    /** How many entries the stage will be drawn from, where the form knows (#797). */
+    fieldSize?: number | null;
 }>();
 
 function error(key: string): string | undefined {
@@ -83,6 +88,45 @@ const missedRoundPoints = computed(() =>
 );
 const allowsDraws = computed(() => props.modelValue?.allow_draws === true);
 
+/** The stage's round count as the server reads it (D-CMP-67): the setting, else ceil(log2 n). */
+const roundCount = computed<number | null>(() => {
+    if (totalRounds.value !== null && totalRounds.value > 0) {
+        return totalRounds.value;
+    }
+
+    const size = props.fieldSize ?? 0;
+
+    return size >= 2 ? Math.ceil(Math.log2(size)) : null;
+});
+
+/** Only the automatic count needs explaining; a typed one is in the field. */
+const automaticRoundsHint = computed(() =>
+    (totalRounds.value === null || totalRounds.value <= 0) &&
+    roundCount.value !== null
+        ? trans(
+              ':players players: :rounds rounds. Set the number of rounds for more.',
+              {
+                  players: String(props.fieldSize),
+                  rounds: String(roundCount.value),
+              },
+          )
+        : null,
+);
+
+const lateEntryHint = computed(() =>
+    lateEntryUntil.value !== null &&
+    roundCount.value !== null &&
+    lateEntryUntil.value > roundCount.value
+        ? trans(
+              'The stage has only :rounds rounds, so late entry ends with round :rounds, not round :until. Set the number of rounds for more.',
+              {
+                  rounds: String(roundCount.value),
+                  until: String(lateEntryUntil.value),
+              },
+          )
+        : null,
+);
+
 const showsBestOf = computed(() => props.format !== 'leaderboard');
 const showsSwissRounds = computed(() => props.format === 'swiss');
 const showsGroupShape = computed(() => props.format === 'group_stage');
@@ -125,6 +169,12 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
                     (value) => set('total_rounds', asNumber(value))
                 "
             />
+            <p
+                v-if="automaticRoundsHint !== null"
+                class="text-sm text-text-muted"
+            >
+                {{ automaticRoundsHint }}
+            </p>
             <InputError :message="error('total_rounds')" />
         </div>
         <template v-if="showsSwissRounds">
@@ -149,6 +199,13 @@ const showsGroupShape = computed(() => props.format === 'group_stage');
                             'Somebody added at the desk after the draw joins from the next round that is not paired yet, up to this round. Empty means nobody joins late.',
                         )
                     }}
+                </p>
+                <p
+                    v-if="lateEntryHint !== null"
+                    class="text-sm text-text-muted"
+                    role="status"
+                >
+                    {{ lateEntryHint }}
                 </p>
                 <InputError :message="error('late_entry_until_round')" />
             </div>

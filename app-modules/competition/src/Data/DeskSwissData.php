@@ -15,7 +15,8 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  *
  * Late entry (#793): `lateEntryUntil` is the stage's limit (null when off),
  * `lateEntryOpen` whether somebody added now would still join, and
- * `lateEntryNextRound` the round they would first play in.
+ * `lateEntryNextRound` the round they would first play in, `lateEntryReason`
+ * the sentence saying why not (null while open; #797).
  */
 #[TypeScript]
 final class DeskSwissData extends Data
@@ -29,5 +30,6 @@ final class DeskSwissData extends Data
         public readonly ?int $lateEntryUntil = null,
         public readonly bool $lateEntryOpen = false,
         public readonly ?int $lateEntryNextRound = null,
+        public readonly ?string $lateEntryReason = null,
     ) {}
 }
