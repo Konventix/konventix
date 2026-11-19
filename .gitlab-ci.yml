@@ -333,8 +333,9 @@ variables:
   # moves, and merge requests always run on the published one.
   TOOLCHAIN_IMAGE: $CI_REGISTRY_IMAGE/ci-toolchain
   # php8.5.12: the base moved for php2shell (2026-10-21), and every job must
-  # run the patched PHP at once, not after the next push to main.
-  TOOLCHAIN_TAG: php8.5.12-node22-exif
+  # run the patched PHP at once, not after the next push to main. -own: the
+  # same PHP from our own base image (konventix/php-base, 2026-11-19).
+  TOOLCHAIN_TAG: php8.5.12-own-node22-exif
 
   # ADR-0049 §1: immutable tags only. A moving `main` tag would make "which
   # image is running" unanswerable — a push to main is found by its sha.
