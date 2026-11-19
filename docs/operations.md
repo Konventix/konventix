@@ -3500,6 +3500,123 @@ The release carrying #163 needs one extra step: `permissions:sync` narrows
 Brand Admin to brand-grantable capabilities; move orga accounts from
 Operator Admin to brand roles afterwards.
 
+## Emergency hotfix (no tests, image only)
+
+The normal release path is a develop pipeline of 25 to 30 minutes, then a
+release merge request into `main` whose pipeline runs the suite again before
+the image is published and tagged. For a real emergency (a critical PHP or
+dependency CVE, a production break during an event) there is a shorter lane:
+a branch named `hotfix/<slug>` whose push pipeline **builds and publishes the
+image and does nothing else**: no tests, no image smoke test, no scans
+(`build:image:hotfix`, `publish:image:hotfix`). That is a decision to ship
+unproven code. It needs the operator's go for the specific fix, and nobody
+starts one on their own.
+
+### When it is allowed
+
+The operator says "hotfix" for this fix, and at least one of: production is
+broken for users (a failing purchase, admission or sign-in path, 5xx above the
+alert threshold), a CVE is exploitable in what runs in production and the fix
+is a small dependency or code change, or an event is running and the fix cannot
+wait for the regular release. Anything else goes through develop. If the
+fix is large (more than a handful of files), or needs a migration, say so
+before starting: the image-only path proves nothing about either.
+
+### The flow
+
+1. **Cut the branch from the production tag**, not from develop: develop holds
+   unreleased work. Find the tag production runs (the chart's `appVersion`
+   in the instance's pin, for example `v0.45.5` on `main`):
+
+    ```bash
+    git fetch origin --tags
+    git switch -c hotfix/<slug> v0.45.5
+    ```
+
+    Pick the **next free patch version** (`v0.45.6` if the tag does not exist,
+    and no release branch or open release merge request has taken it). Versions
+    live only in tags and in the chart (there is no version file in the app),
+    so a hotfix number collides with nothing in the code.
+2. **Make the smallest possible fix** (one commit, ideally a cherry-pick of a
+   fix that already exists on develop with `git cherry-pick -x`). Run the
+   affected test file locally if you can; the pipeline will not. Push the
+   branch. ~5 to 15 min of work, not counted below.
+3. **The branch pipeline** builds the image and publishes
+   `registry.example.org/konventix/konventix:sha-<short sha>` (about 10 to 15 min,
+   the Docker build with develop's layer cache; the copy to the sha tag is
+   seconds). Nothing in it can fail for a test reason, only for a build
+   reason.
+4. **Tag the branch head** `vX.Y.Z` (annotated, message `Release X.Y.Z`).
+   The tag pipeline is `release:image` alone: it retags that sha image as
+   `X.Y.Z` (under 2 min). No main pipeline is in between: that is the whole
+   saving. It fails with a clear message if the branch pipeline has not
+   published the sha image yet; wait and retry the job.
+5. **Chart, then staging pin**, as for any patch: a konventix-helm release
+   branch bumping `version` and `appVersion` to `X.Y.Z` (and re-syncing the
+   observability copy from the tag), merged, tagged `vX.Y.Z`; then a
+   fleet-workloads MR pinning the **staging** instance's chart to `X.Y.Z`
+   (about 15 min together, most of it the chart tag pipeline and Fleet's
+   reconcile). `run037/release-hotfix.sh <version> <branch>` does steps 4
+   and 5 and waits for the staging rollout; `--dry-run` prints the steps.
+6. **Look at staging by hand.** Nothing tested this image, so staging is the
+   smoke test: `/up`, sign in, the broken path itself, the horizon pod running
+   without restarts (`kubectl -n <ns> get pods`), the console version line
+   showing the hotfix commit. About 5 min.
+7. **Production pin only on the operator's go**, as a fleet-workloads MR for the
+   production instance (same one-line `version:` pin as staging; rollback is
+   the pin back, see **Rolling back a release**). The script never does this.
+   Run the post-rollout steps of the fix, if it has any.
+
+Estimated total from a pushed branch to staging serving the fix: about 30 to
+35 minutes, against about 50 for the regular patch path.
+
+### Bringing the fix back (the same day)
+
+The hotfix branch has the production tag as its base, so it carries only the
+fix on top of what `main` already is. Bring that *same commit* into both
+long-lived branches, by merging the branch (not by re-typing or cherry-picking
+the change), so that git sees one change and the next regular release neither
+loses nor duplicates it:
+
+- **`main`:** a merge request `hotfix/<slug>` into `main`, merged normally
+  (this also puts the tag's commit on `main`'s history, so `git describe` and
+  the chart's observability sync find it there). Its pipeline is an ordinary
+  train pipeline with the whole suite, and it is the first real test the fix
+  gets: ~30 min, after the fact. **Read it.** If it is red, the fix went to
+  production broken: decide between a follow-up fix on the same branch
+  (a new patch number, same flow) and rolling production back.
+- **`develop`:** `git switch develop && git merge --no-ff hotfix/<slug>`,
+  pushed the usual way. Resolve any conflict here, once. Use a merge, not a
+  cherry-pick, because the later release merge request from develop into `main`
+  would otherwise bring a second copy of the change and conflict with the
+  first on any file both touched.
+
+After both, the regular release proceeds as always from develop, and its
+version is the next patch number **after** the hotfix's (a hotfix `0.45.6`
+makes the next regular release `0.45.7`, even if `0.45.6` was planned for it:
+renumber the release branch, the chart and the milestone; the tag `v0.45.6`
+exists and is never reused). Delete the hotfix branch once both merges are
+in. Leave a note on the issue (or open one) saying what shipped untested and
+why.
+
+### Rules
+
+- The branch name decides the shape: only a push to `hotfix/*` runs the
+  image-only pipeline. A merge request from a hotfix branch, and every other
+  ref, runs exactly the pipelines it always did, and a version tag is
+  `release:image` alone whoever pushed it.
+- The Docker build still compiles the bundle and installs the dependencies, so
+  a syntax error or a missing dependency fails the build; a logic error does
+  not.
+- The pipeline definition is read from the branch, so the hotfix lane exists
+  only on a branch whose base contains it. That is true for every hotfix branch
+  once the production tag was cut from a `develop` that holds the commit adding
+  `build:image:hotfix` (the first regular release after it lands). Until then,
+  cut the branch from the production tag and make `git cherry-pick -x` of that
+  CI commit its first commit; git merges the identical change away when the
+  branch goes into `main` and `develop`. Check with `git show <tag>:.gitlab-ci.yml
+  | grep -c 'build:image:hotfix'` (1 or more means the tag has it).
+
 ## Backup and restore
 
 The targets, the accepted risk and the restore order are ADR-0070; the

@@ -129,7 +129,7 @@ use Konventix\Resources\Models\ResourceType;
 use Konventix\Resources\Observers\InvalidatePublicSeatplan;
 use Konventix\Resources\Queries\EventPlanSeatsQuery;
 use Konventix\Resources\Queries\MyAdmissionSeatQuery;
-use Konventix\Resources\Queries\MyCrewTicketSeatQuery;
+use Konventix\Resources\Queries\MyCrewSeatQuery;
 use Konventix\Resources\Queries\PlansAdminQuery;
 use Konventix\Resources\Queries\PlansViewQuery;
 use Konventix\Resources\Queries\ResourceTypesAdminQuery;
@@ -370,17 +370,20 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             url: static function (ActiveEventData $event, Authenticatable $user): ?string {
                 $as = app(ActionDispatcher::class)->as(Actor::fromPrincipal($user));
 
-                if ($as->query(MyAdmissionSeatQuery::class, $event->admissionId)->exists()) {
-                    return route('resources.admission-seat.show', $event->admissionId, absolute: false);
+                // A crew seat wins, whatever ticket the person checked in with
+                // (D-CRW-17): a crew member who also holds a guest ticket, a
+                // place in a row ticket say, sits where the crew seat is, and
+                // that ticket's own picker cannot lead there. The crew seat is
+                // the registration-level claim of the crew-seat registration.
+                $crewClaim = $as->query(MyCrewSeatQuery::class, $event->eventId)->first();
+
+                if ($crewClaim !== null) {
+                    return route('resources.seating.pick', ['registration' => $crewClaim->registration_id], absolute: false);
                 }
 
-                // A crew ticket's seat is the registration-level claim of the
-                // crew-seat registration (#803 follow-up): its own picker.
-                $crewClaim = $as->query(MyCrewTicketSeatQuery::class, $event->admissionId)->first();
-
-                return $crewClaim === null
-                    ? null
-                    : route('resources.seating.pick', ['registration' => $crewClaim->registration_id], absolute: false);
+                return $as->query(MyAdmissionSeatQuery::class, $event->admissionId)->exists()
+                    ? route('resources.admission-seat.show', $event->admissionId, absolute: false)
+                    : null;
             },
             icon: 'armchair',
             order: 10,

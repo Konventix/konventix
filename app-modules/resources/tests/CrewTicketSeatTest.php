@@ -6,6 +6,9 @@ use Illuminate\Support\Str;
 use Konventix\Identity\Models\User;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
+use Konventix\Platform\Data\ActiveEventData;
+use Konventix\Platform\Hub\HubLink;
+use Konventix\Platform\Hub\HubRegistry;
 use Konventix\Resources\Actions\CreateSeatClaims;
 use Konventix\Resources\Enums\ClaimState;
 use Konventix\Resources\Models\ResourceAdmission;
@@ -119,4 +122,24 @@ it('marks the claim of a crew seat grant from the payload source, and no other',
 
         expect(seatingClaimFor($registrationId)->source)->toBe($expected);
     }
+});
+
+it('leads the hub\'s "My seat" to the crew seat whatever ticket the crew member checked in with (D-CRW-17)', function (): void {
+    ['scene' => $scene, 'crew' => $crew] = crewTicketScene($this->brand);
+    $this->actingAs($crew);
+
+    // Checked in with another ticket of the same person, e.g. a place in a row ticket.
+    $event = new ActiveEventData(
+        eventId: $scene['eventId'], eventSlug: null, eventName: null, admissionId: (string) Str::ulid(),
+        dayLabel: null, admittedAt: now()->toIso8601String(), windowEndsAt: null, onSite: true,
+    );
+    $link = app(HubRegistry::class)->all()
+        ->first(fn (object $item): bool => $item instanceof HubLink && $item->key === 'resources.my-seat');
+
+    expect(($link->url)($event, $crew))
+        ->toBe(route('resources.seating.pick', ['registration' => $scene['registrationId']], absolute: false));
+
+    // Without a crew seat the hub falls back to the checked-in ticket's own seat, here none.
+    $scene['claim']->forceFill(['source' => null])->save();
+    expect(($link->url)($event, $crew))->toBeNull();
 });
