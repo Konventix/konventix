@@ -862,6 +862,10 @@ function dryRunQueryDefaults(RoutingRoute $route): array
             'year' => now()->year,
             'month' => now()->month,
         ],
+        // With an event picked in the console's selector, as the demo has,
+        // Staffing opens that event's roster (#808). The chooser itself is
+        // reached the explicit way.
+        'admin.staffing.index' => ['brand' => 'all'],
         default => [],
     };
 }
