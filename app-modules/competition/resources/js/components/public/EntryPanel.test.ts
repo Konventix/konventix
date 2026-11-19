@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { reactive } from 'vue';
+import { defineComponent, h, reactive } from 'vue';
 
 /**
  * D-CMP-49: a booking's tickets have no holder until somebody is named on
@@ -16,7 +16,13 @@ const page = reactive<{ props: { errors: Record<string, string> } }>({
 });
 
 vi.mock('@inertiajs/vue3', () => ({
-    Link: { render: () => null },
+    Link: defineComponent({
+        props: { href: { type: String, default: '' } },
+        setup(props, { slots, attrs }) {
+            return () =>
+                h('a', { ...attrs, href: props.href }, slots.default?.());
+        },
+    }),
     router: { post: (...args: unknown[]) => post(...args), delete: vi.fn() },
     useForm: (data: Record<string, unknown>) =>
         reactive({ ...data, errors: {}, processing: false, post: vi.fn() }),
@@ -38,6 +44,7 @@ vi.mock('@/routes/competition/interest', () => ({
 }));
 vi.mock('@/routes/competition/my', () => ({
     join: () => ({ url: '/my/tournaments/join' }),
+    tournaments: () => ({ url: '/my/tournaments' }),
 }));
 vi.mock('@/routes/competition/my/teams', () => ({
     store: () => ({ url: '/my/tournaments/teams' }),
@@ -63,13 +70,13 @@ function viewer(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function render(viewerProps: Record<string, unknown>) {
+function render(viewerProps: Record<string, unknown>, teamSize = 1) {
     return mount(EntryPanel, {
         props: {
             event: { id: 'event', slug: 'e', name: 'Event' } as never,
             competition: {
                 id: 'competition',
-                teamSize: 1,
+                teamSize,
                 signupOpen: true,
                 status: 'published',
                 requiredLinkedAccount: null,
@@ -124,5 +131,55 @@ describe('EntryPanel: an unnamed ticket of the viewer (D-CMP-49)', () => {
         expect(
             assignButton(render({ eligible: true, unnamedTicketId: null })),
         ).toBeUndefined();
+    });
+});
+
+/**
+ * #804: before the event the hub, the only page that linked "My tournaments",
+ * does not exist yet. Once the team is in, its captain gets the invite code and
+ * the join link right on this panel, and every member a link to "My
+ * tournaments"; a solo contest has nobody to invite.
+ */
+describe('EntryPanel: the entered team (#804)', () => {
+    const entered = {
+        eligible: true,
+        enteredTeamName: 'Kellerkinder',
+        teamInviteCode: 'K7Q2M9',
+        teamJoinUrl: 'https://sxlan.de/my/tournaments/join?code=K7Q2M9',
+    };
+
+    it('hands the captain the code, the join link and the way to manage the team', () => {
+        const wrapper = render(entered, 5);
+
+        expect(wrapper.find('[data-test="team-invite"]').text()).toContain(
+            'K7Q2M9',
+        );
+        expect(
+            wrapper.find('[data-test="team-join-link"]').attributes('href'),
+        ).toBe('https://sxlan.de/my/tournaments/join?code=K7Q2M9');
+        expect(
+            wrapper.find('[data-test="manage-team-link"]').attributes('href'),
+        ).toBe('/my/tournaments');
+    });
+
+    it('gives a teammate the way to "My tournaments" but no code', () => {
+        const wrapper = render(
+            { ...entered, teamInviteCode: null, teamJoinUrl: null },
+            5,
+        );
+
+        expect(wrapper.find('[data-test="team-invite"]').exists()).toBe(false);
+        expect(
+            wrapper.find('[data-test="manage-team-link"]').attributes('href'),
+        ).toBe('/my/tournaments');
+    });
+
+    it('shows neither in a solo contest', () => {
+        const wrapper = render(entered, 1);
+
+        expect(wrapper.find('[data-test="team-invite"]').exists()).toBe(false);
+        expect(wrapper.find('[data-test="manage-team-link"]').exists()).toBe(
+            false,
+        );
     });
 });
