@@ -63,6 +63,7 @@ use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Seeding\StageCompletion;
 use Konventix\Competition\Standings\GrandPrixAdvancement;
 use Konventix\Competition\Support\ParticipantHandles;
+use Konventix\Competition\Teams\JoinLink;
 use Konventix\Competition\Teams\UnnamedTicketOffer;
 use Konventix\Platform\Caching\BrandCache;
 
@@ -793,11 +794,26 @@ final class TournamentPages
             && in_array($entrant->state->value, Entrant::slotHoldingStates(), true));
 
         $enteredTeamName = null;
+        $teamInviteCode = null;
+        $teamJoinUrl = null;
 
         if ($entered !== null) {
             /** @var CompetitionTeam|null $enteredTeam */
             $enteredTeam = CompetitionTeam::query()->whereKey($entered->competition_team_id)->first();
             $enteredTeamName = $enteredTeam->name ?? '—';
+
+            // #804: the captain gets the code and the join link right here, the
+            // same two things "My tournaments" shows them (MyTournamentsPage).
+            $isCaptain = $enteredTeam !== null && CompetitionTeamMember::query()
+                ->where('competition_team_id', $enteredTeam->id)
+                ->where('user_id', $userId)
+                ->where('role', TeamRole::Captain->value)
+                ->exists();
+
+            if ($isCaptain) {
+                $teamInviteCode = $enteredTeam->invite_code;
+                $teamJoinUrl = app(JoinLink::class)->for($competition->brand_id, $enteredTeam->invite_code);
+            }
         }
 
         return new CompetitionViewerData(
@@ -820,6 +836,8 @@ final class TournamentPages
             missingLinkedAccount: $this->missingLinkedAccount($competition, $userId),
             entrantId: $entered !== null && $entered->isActive() ? $entered->id : null,
             unnamedTicketId: $eligible ? null : app(UnnamedTicketOffer::class)->forCompetition($competition, $userId),
+            teamInviteCode: $teamInviteCode,
+            teamJoinUrl: $teamJoinUrl,
         );
     }
 

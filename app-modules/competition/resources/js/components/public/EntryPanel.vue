@@ -13,7 +13,7 @@ import {
     destroy as interestDestroy,
     store as interestStore,
 } from '@/routes/competition/interest';
-import { join } from '@/routes/competition/my';
+import { join, tournaments } from '@/routes/competition/my';
 import { store as teamStore } from '@/routes/competition/my/teams';
 import { edit as editLinkedAccounts } from '@/routes/linked-accounts';
 
@@ -24,6 +24,11 @@ import { edit as editLinkedAccounts } from '@/routes/linked-accounts';
  * Which of them shows is the server's reading (`CompetitionViewerData`);
  * every one of them is decided again by its Action, and a refusal comes back
  * as the form error beside the button that caused it.
+ *
+ * Once the viewer's team is in, its captain finds the invite code and the
+ * join link here, and every member a link to "My tournaments" (#804): the
+ * hub that links that page opens only at check-in, so before the event this
+ * panel is the one place a captain is sure to come back to.
  *
  * A team is started here, where the event is known — "My tournaments" has no
  * such form on purpose — and then entered with the select beside it: a team
@@ -209,11 +214,58 @@ function withdrawInterest(): void {
         </div>
 
         <template v-else>
-            <p v-if="props.viewer.enteredTeamName" class="text-sm text-text">
-                {{ $t('You are playing for') }}
-                <strong>{{ props.viewer.enteredTeamName }}</strong
-                >.
-            </p>
+            <template v-if="props.viewer.enteredTeamName">
+                <p class="text-sm text-text">
+                    {{ $t('You are playing for') }}
+                    <strong>{{ props.viewer.enteredTeamName }}</strong
+                    >.
+                </p>
+
+                <div
+                    v-if="
+                        props.competition.teamSize > 1 &&
+                        props.viewer.teamInviteCode
+                    "
+                    class="flex flex-col gap-2 text-sm"
+                    data-test="team-invite"
+                >
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="text-text-muted">{{
+                            $t('Invite code')
+                        }}</span>
+                        <code
+                            class="rounded-controls-xs bg-surface px-2 py-1 font-mono tracking-[0.3em] text-text"
+                            >{{ props.viewer.teamInviteCode }}</code
+                        >
+                    </div>
+                    <p class="text-text-muted">
+                        {{
+                            $t(
+                                'Send the code or this link to your teammates so they can join your team.',
+                            )
+                        }}
+                    </p>
+                    <a
+                        v-if="props.viewer.teamJoinUrl"
+                        :href="props.viewer.teamJoinUrl"
+                        class="break-all text-text underline"
+                        data-test="team-join-link"
+                        >{{ props.viewer.teamJoinUrl }}</a
+                    >
+                </div>
+
+                <p
+                    v-if="props.competition.teamSize > 1"
+                    class="text-sm text-text-muted"
+                >
+                    <Link
+                        :href="tournaments().url"
+                        class="underline underline-offset-4"
+                        data-test="manage-team-link"
+                        >{{ $t('Manage your team in My tournaments') }}</Link
+                    >
+                </p>
+            </template>
 
             <template v-else-if="props.competition.signupOpen">
                 <form

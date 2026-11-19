@@ -344,6 +344,8 @@ declare namespace Konventix {
                 readonly missingLinkedAccount: boolean;
                 readonly entrantId: string | null;
                 readonly unnamedTicketId: string | null;
+                readonly teamInviteCode: string | null;
+                readonly teamJoinUrl: string | null;
             };
             export type DeskDisputeData = {
                 readonly matchId: string;

@@ -94,6 +94,7 @@ use Konventix\Competition\Prizes\PrizeSponsorUsage;
 use Konventix\Competition\Proofs\ProofUploadReferences;
 use Konventix\Competition\Queries\CompetitionsAdminQuery;
 use Konventix\Competition\Queries\DisciplinesAdminQuery;
+use Konventix\Competition\Queries\MyTeamsQuery;
 use Konventix\Competition\Rooms\CompetitionRoomSubject;
 use Konventix\Competition\Rooms\MatchRoomSubject;
 use Konventix\Competition\Rooms\RoomAnswerMemo;
@@ -458,6 +459,19 @@ class CompetitionServiceProvider extends ModuleServiceProvider
                 order: 52,
                 query: DisciplinesAdminQuery::class,
                 area: NavigationItem::AREA_ADMIN,
+            ),
+            // #804: "My tournaments" in the account menu beside "My tickets". It
+            // was linked from the live hub's cards alone, and the hub opens at
+            // check-in, so a team formed before the event had no way to its
+            // invite code. Its page's own Query, like every account entry.
+            new NavigationItem(
+                module: 'competition',
+                label: 'My tournaments',
+                url: '/my/tournaments',
+                icon: 'trophy',
+                order: 12,
+                query: MyTeamsQuery::class,
+                area: NavigationItem::AREA_ACCOUNT,
             ),
         );
     }
