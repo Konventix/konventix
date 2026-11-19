@@ -33,6 +33,20 @@ it('ships a runtime php.ini that closes the error-disclosure defaults', function
 });
 
 /**
+ * PHP 8.5.13 (2026-11-19): CVE-2026-129474 needs fatal-error backtraces with
+ * arguments, PHP 8.5's compiled-in defaults. The image carries the fixed PHP
+ * and keeps the advisory's workaround as the second lock; the session upload
+ * progress hook is off because nothing uses PHP's native sessions.
+ */
+it('keeps arguments out of backtraces, fatal-error backtraces off and the session upload hook off', function () use ($directives): void {
+    expect($directives())->toMatchArray([
+        'zend.exception_ignore_args' => 'On',
+        'fatal_error_backtraces' => 'Off',
+        'session.upload_progress.enabled' => 'Off',
+    ]);
+});
+
+/**
  * The ingress caps a request body at 12m
  * (`nginx.ingress.kubernetes.io/proxy-body-size`) everywhere except the
  * console's gallery upload route, which the chart lets through at 32m for
