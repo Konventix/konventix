@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Staffing\Http\Controllers\Admin;
 
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -11,6 +12,7 @@ use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Http\Concerns\HasDataTableQuery;
 use Konventix\Platform\Modules\ModuleInactiveInConsole;
 use Konventix\Platform\Operators\ConsoleScope;
+use Konventix\Platform\Operators\ConsoleSelection;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
 use Konventix\Staffing\Data\StaffingEventCardData;
@@ -35,13 +37,23 @@ final class StaffingIndexController
     use HasDataTableQuery;
     use ScopesToOperator;
 
-    public function __invoke(Request $request, ConsoleScope $scope, ActionDispatcher $dispatcher): Response
+    public function __invoke(Request $request, ConsoleScope $scope, ActionDispatcher $dispatcher): Response|RedirectResponse
     {
         $brandIds = $this->operatorBrandIds();
         // The Query first: it is the capability check, so a person without it
         // is told 403 before the module's "not enabled" page.
         $events = $dispatcher->query(StaffingEventsQuery::class, $brandIds);
         throw_if($brandIds === [], new ModuleInactiveInConsole(StaffingServiceProvider::moduleName()));
+
+        // An event picked in the console's global selector opens directly,
+        // like the other event pages. The chooser stays reachable through an
+        // explicit `brand`/`event` query, and is the fallback when nothing is
+        // selected or the selected event is not one of the scope's.
+        $selected = app(ConsoleSelection::class)->eventId();
+
+        if ($selected !== null && ! $request->hasAny(['brand', 'event']) && (clone $events)->where('event_id', $selected)->exists()) {
+            return redirect()->route('admin.events.staffing.index', ['event' => $selected]);
+        }
 
         // D-SEL-01: the brand filter defaults from the console selection.
         // Events are what this list shows, so there is no event filter.

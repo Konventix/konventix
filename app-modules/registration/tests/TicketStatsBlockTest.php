@@ -916,3 +916,20 @@ it('validates the stored payload: a list of type ULIDs, a mode, a display and a 
 
     expect($validator->run([['type' => 'ticket-stats', 'data' => [...$valid, 'mode' => 'event', 'registrationTypeIds' => []]]]))->toHaveCount(1);
 });
+
+it('adds up sold and available to the total when a type that takes no place draws on the same quota (#811)', function (): void {
+    $this->withBrand();
+    $summary = ticketStatsSummary();
+    $weekend = ticketStatsType($summary, 'Weekend');
+    // Grants neither an admission nor a seat, so the figures leave it out of
+    // "sold", yet it shares the quota and its sale consumes a unit there.
+    $booth = ticketStatsType($summary, 'Booth', ['grants' => ticketStatsGrants('claim')]);
+    ticketStatsSell($weekend, 9);
+    ticketStatsSell($booth, 1);
+    ticketStatsQuota(20, 10, [$weekend, $booth]);
+
+    $row = ticketStatsFigures(ticketStatsResolve($summary))['event'];
+
+    expect($row['sold'] + $row['available'])->toBe($row['total'])
+        ->and($row)->toMatchArray(['sold' => 9, 'available' => 10]);
+});

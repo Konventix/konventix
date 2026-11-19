@@ -421,3 +421,18 @@ describe("SeatPlanScene as the organiser's plan (F3b)", () => {
         ).toEqual({ panX: 5500, panY: 3000, zoom: 1 });
     });
 });
+
+describe('SeatPlanScene context menu', () => {
+    it('swallows the browser context menu so a right-button pan never opens it', () => {
+        const wrapper = mountScene();
+        const event = new MouseEvent('contextmenu', {
+            button: 2,
+            bubbles: true,
+            cancelable: true,
+        });
+
+        wrapper.get('svg').element.dispatchEvent(event);
+
+        expect(event.defaultPrevented).toBe(true);
+    });
+});
