@@ -234,6 +234,8 @@ final class SaveGame implements AuthorizesRows, AuthorizingAction, DryRunSafe
                 'spawnpoint_template' => $provisioning->needsLease() ? $input->spawnpointTemplate : null,
                 'ttl_seconds' => $provisioning->needsLease() ? $input->ttlSeconds : null,
                 'lead_minutes' => $provisioning->provisions() ? $input->leadMinutes : null,
+                // Only a provisioned match has a server to run them on (#806).
+                'server_commands' => $provisioning->provisions() ? $input->normalizedServerCommands() : null,
                 'sort_order' => $position,
             ])->save();
         }

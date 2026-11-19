@@ -506,3 +506,20 @@ it('fails a configure whose session no longer has two sides, without calling TMT
         ->and($this->session->failure_reason)->toBe(FailureReason::ConfigureFailed)
         ->and($this->session->failure_detail)->toContain('exactly two sides');
 });
+
+it('hands the handler the mode\'s server commands as they are when the match is configured (#806)', function (): void {
+    gameOpsLinkRosters($this->session);
+    $this->mode->forceFill(['server_commands' => ['game_type 0', 'game_mode 2', 'mp_maxrounds 16']])->save();
+
+    ConfigureMatch::dispatch($this->session->id);
+
+    expect($this->handler->configured[0]['spec']->serverCommands)->toBe(['game_type 0', 'game_mode 2', 'mp_maxrounds 16']);
+});
+
+it('hands the handler no server commands for a mode without any', function (): void {
+    gameOpsLinkRosters($this->session);
+
+    ConfigureMatch::dispatch($this->session->id);
+
+    expect($this->handler->configured[0]['spec']->serverCommands)->toBe([]);
+});

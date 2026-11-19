@@ -33,6 +33,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $spawnpoint_template
  * @property int|null $ttl_seconds
  * @property int|null $lead_minutes
+ * @property list<string>|null $server_commands
  * @property int $sort_order
  * @property CarbonInterface|null $created_at
  * @property CarbonInterface|null $updated_at
@@ -72,6 +73,7 @@ class GameMode extends Model
             'provisioning' => Provisioning::class,
             'ttl_seconds' => 'integer',
             'lead_minutes' => 'integer',
+            'server_commands' => 'array',
             'sort_order' => 'integer',
         ];
     }

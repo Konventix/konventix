@@ -68,4 +68,24 @@ describe('ModeEditor', () => {
                 .map((option) => option.text()),
         ).toEqual(provisionings.map((option) => option.label));
     });
+
+    it('edits server commands one per line for a provisioned mode, and offers none for a mode played by hand (#806)', async () => {
+        const wrapper = mountEditor('spawnpoint');
+        const box = wrapper.find('#mode-0-commands');
+
+        expect(box.exists()).toBe(true);
+
+        await box.setValue(' game_type 0 \n\ngame_mode 2\n');
+        await box.trigger('change');
+
+        const emitted = wrapper.emitted('update:modelValue') ?? [];
+        const last = emitted[emitted.length - 1]?.[0] as {
+            serverCommands: string[] | null;
+        }[];
+
+        expect(last[0].serverCommands).toEqual(['game_type 0', 'game_mode 2']);
+        expect(mountEditor('none').find('#mode-0-commands').exists()).toBe(
+            false,
+        );
+    });
 });

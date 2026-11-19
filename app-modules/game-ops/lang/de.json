@@ -28,6 +28,8 @@
     "Server lifetime (seconds)": "Server-Laufzeit (Sekunden)",
     "Lead time (minutes)": "Vorlauf (Minuten)",
     "Remove mode": "Modus entfernen",
+    "Server commands": "Server-Befehle",
+    "One console command per line, run on the game server for every match of this mode: game mode, round format, overtime. Empty keeps the match handler's defaults.": "Ein Konsolenbefehl pro Zeile; sie werden bei jedem Match dieses Modus auf dem Spielserver ausgeführt: Spielmodus, Rundenformat, Overtime. Leer lässt die Standards des Match-Handlers.",
     "Add mode": "Modus hinzufügen",
     "GameOps connections": "GameOps-Verbindungen",
     "Connection saved.": "Verbindung gespeichert.",

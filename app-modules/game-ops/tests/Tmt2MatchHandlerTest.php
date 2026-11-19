@@ -615,3 +615,33 @@ it('treats a null we would send as covered by a null TMT2 lists, so it is not se
         ->and($covers->invoke(null, ['a' => null], ['a' => 0]))->toBeFalse()
         ->and($covers->invoke(null, ['a' => null], []))->toBeFalse();
 });
+
+it('sends the mode\'s server commands as TMT2 rconCommands for init and every map start, and nothing without any (#806)', function (): void {
+    Http::fake([
+        TMT2_BASE.'/api/matches?*' => Http::response([], 200),
+        TMT2_BASE.'/api/matches' => Http::response(gameOpsTmt2Fixture('match-created'), 201),
+    ]);
+    $connection = gameOpsTmt2Connection();
+    [$spec, $server, $credentials, $webhook] = tmt2HandlerArguments();
+    $wingman = ['game_type 0', 'game_mode 2', 'mp_maxrounds 16', 'mp_overtime_enable 1', 'mp_overtime_maxrounds 6', 'mp_overtime_startmoney 10000'];
+
+    app(Tmt2MatchHandler::class)->configure(
+        $connection,
+        new MatchSpec($spec->sessionId, $spec->sides, $spec->bestOf, $spec->mapPool, $wingman),
+        $server,
+        $credentials,
+        $webhook,
+    );
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && $request->data()['rconCommands'] === ['init' => $wingman, 'match' => $wingman]);
+
+    Http::fake([
+        TMT2_BASE.'/api/matches?*' => Http::response([], 200),
+        TMT2_BASE.'/api/matches' => Http::response(gameOpsTmt2Fixture('match-created'), 201),
+    ]);
+    app(Tmt2MatchHandler::class)->configure($connection, $spec, $server, $credentials, $webhook);
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+        && ! array_key_exists('rconCommands', $request->data()));
+});
