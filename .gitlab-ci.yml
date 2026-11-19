@@ -1751,8 +1751,13 @@ build:image:hotfix:
   # a 25 minute develop pipeline plus a release merge request. Nothing proves
   # the commit here: the operator's go for a hotfix is the decision to ship
   # without it, and docs/operations.md says what to check by hand instead.
-  # The build command is `build:image`'s without `--load` (nothing boots the
-  # image) and without `--cache-to`; keep the build arguments in step.
+  # The build command is `build:image`'s without `--cache-to`; keep the build
+  # arguments in step. It loads and then pushes like `build:image` does rather
+  # than `buildx --push`: a direct push adds buildx's provenance attestation,
+  # an image index whose attestation blobs `imagetools create` could not copy
+  # into the main repository ("blob unknown to registry", hotfix demo pipeline
+  # 4722). The loaded image is pushed as the single manifest every other
+  # pipeline publishes.
   rules:
     - if: $PIPELINE_SHAPE == "hotfix"
   needs: []
@@ -1760,7 +1765,7 @@ build:image:hotfix:
     - |
       build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
       docker buildx build \
-        --push \
+        --load \
         --tag "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" \
         --build-arg "APP_VERSION=$CI_COMMIT_SHA" \
         --build-arg "SENTRY_RELEASE=$CI_COMMIT_SHA" \
@@ -1768,6 +1773,7 @@ build:image:hotfix:
         --build-arg "APP_BUILD_DATE=$build_date" \
         --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE/cache:build" \
         .
+      docker push "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG"
 
 container_scanning:
   stage: publish
