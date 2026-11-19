@@ -21,7 +21,10 @@
 # (dunglas/frankenphp:1.13.1-php8.5.12-bookworm@sha256:0e36938e...). A PHP
 # bump is PHP_VERSION and PHP_SHA256 there, one pipeline, then tag and digest
 # here from its PUBLISHED line.
-ARG PHP_IMAGE=registry.example.org/konventix/php-base:8.5.12-frankenphp1.13.1-bookworm@sha256:4e0c9ae205e2ae4be064a096a899bfb29d017ec77f7c33f50d9b284c626126e0
+# 2026-11-19: PHP 8.5.13, the security release of the same day (CVE-2026-129474
+# and 16 more), built by konventix/php-base pipeline 4758 an hour after
+# php.net published it.
+ARG PHP_IMAGE=registry.example.org/konventix/php-base:8.5.13-frankenphp1.13.1-bookworm@sha256:066c7a4c7a5006566b06d6f5edf48a62b80c8ca0d263472debd6a04d1e91c3d5
 
 # Node for the Vite build, taken from the official image and pinned to a
 # digest (#255). It used to be `curl -fsSL https://deb.nodesource.com/... |
