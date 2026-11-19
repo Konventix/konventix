@@ -503,6 +503,7 @@ defineExpose({ svgPoint, fitToBbox: fitToBboxExposed, currentView });
                 )
             "
             @pointerdown="onPointerDown"
+            @contextmenu.prevent
             @pointermove="onPointerMove"
             @pointerup="onPointerUp"
             @pointercancel="onPointerUp"
