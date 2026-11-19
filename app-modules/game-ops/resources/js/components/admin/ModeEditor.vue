@@ -48,6 +48,7 @@ function add(): void {
             spawnpointTemplate: 'cs2-competitive',
             ttlSeconds: 7200,
             leadMinutes: 10,
+            serverCommands: null,
         },
     ];
 }
@@ -62,6 +63,25 @@ function numberOrNull(value: string | number | null): number | null {
 }
 
 /** The generated mode type is read-only: replace the mode with the change. */
+/** One command per line in the form; an empty box is no commands at all. */
+function commandsOf(text: string | number | null): string[] | null {
+    const lines = String(text ?? '')
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line !== '');
+
+    return lines.length > 0 ? lines : null;
+}
+
+function commandsError(index: number): string | undefined {
+    const prefix = `modes.${index}.serverCommands`;
+    const key = Object.keys(props.errors).find(
+        (name) => name === prefix || name.startsWith(`${prefix}.`),
+    );
+
+    return key ? props.errors[key] : undefined;
+}
+
 function patch(index: number, change: Partial<Mode>): void {
     modes.value = modes.value.map((mode, position) =>
         position === index ? { ...mode, ...change } : mode,
@@ -256,6 +276,41 @@ function error(index: number, field: string): string | undefined {
                     }}
                 </p>
                 <InputError :message="error(index, 'leadMinutes')" />
+            </div>
+            <div
+                v-if="provisioningOf(mode) !== 'none'"
+                class="grid gap-1 sm:col-span-3"
+            >
+                <Label :for="`mode-${index}-commands`">{{
+                    $t('Server commands')
+                }}</Label>
+                <textarea
+                    :id="`mode-${index}-commands`"
+                    :value="(mode.serverCommands ?? []).join('\n')"
+                    rows="4"
+                    spellcheck="false"
+                    class="w-full rounded-controls-xs border border-border bg-surface px-3 py-2 font-mono text-sm text-text"
+                    :aria-describedby="`mode-${index}-commands-hint`"
+                    data-test="mode-server-commands"
+                    @change="
+                        patch(index, {
+                            serverCommands: commandsOf(
+                                ($event.target as HTMLTextAreaElement).value,
+                            ),
+                        })
+                    "
+                />
+                <p
+                    :id="`mode-${index}-commands-hint`"
+                    class="text-sm text-text-muted"
+                >
+                    {{
+                        $t(
+                            "One console command per line, run on the game server for every match of this mode: game mode, round format, overtime. Empty keeps the match handler's defaults.",
+                        )
+                    }}
+                </p>
+                <InputError :message="commandsError(index)" />
             </div>
             <div class="sm:col-span-3">
                 <Button

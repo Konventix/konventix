@@ -95,6 +95,7 @@ declare namespace Konventix {
                 readonly spawnpointTemplate: string | null;
                 readonly ttlSeconds: number | null;
                 readonly leadMinutes: number | null;
+                readonly serverCommands: string[] | null;
                 readonly id: string | null;
             };
             export type GameOptionData = {

@@ -55,6 +55,15 @@ final class GameModeInput extends Data
         public readonly ?int $ttlSeconds = null,
         #[Nullable, IntegerType, Min(0), Max(240)]
         public readonly ?int $leadMinutes = null,
+        /**
+         * Console commands the match handler runs on the game server for a
+         * match of this mode (#806, D-GOP-40), one per entry: Wingman's
+         * `game_mode 2`, the round format, the overtime rule. Null or empty
+         * means the handler's own defaults.
+         *
+         * @var list<string>|null
+         */
+        public readonly ?array $serverCommands = null,
         #[Nullable, Ulid]
         public readonly ?string $id = null,
     ) {}
@@ -77,6 +86,10 @@ final class GameModeInput extends Data
             'spawnpointTemplate' => [Rule::requiredIf($lease), 'nullable', 'string', 'max:63', 'regex:/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/'],
             'ttlSeconds' => [Rule::requiredIf($lease), 'nullable', 'integer', 'min:60', 'max:604800'],
             'leadMinutes' => [Rule::requiredIf($lease), 'nullable', 'integer', 'min:0', 'max:240'],
+            // One command per entry, as the handler sends them: no line break
+            // or other control character may smuggle a second command in.
+            'serverCommands' => ['nullable', 'array', 'max:40'],
+            'serverCommands.*' => ['required', 'string', 'max:200', 'regex:/^[^\x00-\x1F\x7F]+$/'],
         ];
     }
 
@@ -90,8 +103,25 @@ final class GameModeInput extends Data
             spawnpointTemplate: $mode->spawnpoint_template,
             ttlSeconds: $mode->ttl_seconds,
             leadMinutes: $mode->lead_minutes,
+            serverCommands: $mode->server_commands,
             id: (string) $mode->getKey(),
         );
+    }
+
+    /**
+     * The commands as they are stored: trimmed, blank entries dropped, null
+     * when nothing is left.
+     *
+     * @return list<string>|null
+     */
+    public function normalizedServerCommands(): ?array
+    {
+        $commands = array_values(array_filter(
+            array_map(static fn (string $command): string => trim($command), $this->serverCommands ?? []),
+            static fn (string $command): bool => $command !== '',
+        ));
+
+        return $commands === [] ? null : $commands;
     }
 
     /**

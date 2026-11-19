@@ -50772,6 +50772,15 @@
                             "null"
                         ]
                     },
+                    "serverCommands": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        }
+                    },
                     "id": {
                         "type": [
                             "string",

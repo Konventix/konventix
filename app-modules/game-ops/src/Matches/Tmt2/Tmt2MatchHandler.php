@@ -136,6 +136,7 @@ final class Tmt2MatchHandler implements MatchHandler
             'mode' => 'SINGLE',
             'canClinch' => true,
             'matchEndAction' => 'NONE',
+            ...$this->rconCommands($spec),
         ]);
 
         $id = $response->json('id');
@@ -467,6 +468,25 @@ final class Tmt2MatchHandler implements MatchHandler
             in_array($response->status(), [401, 403], true) => 'unauthorized',
             default => 'failed',
         };
+    }
+
+    /**
+     * The mode's server commands as TMT2's `rconCommands` (#806, D-GOP-40).
+     * `init` runs once when TMT2 sets the match up, before it loads the first
+     * map, which is when a game mode change (`game_mode 2` for Wingman) can
+     * take hold; `match` runs before every map start, after TMT2's own match
+     * config, so the round format and overtime rule win over its defaults.
+     * Nothing is sent for a mode without commands: TMT2's defaults stay.
+     *
+     * @return array{rconCommands?: array{init: list<string>, match: list<string>}}
+     */
+    private function rconCommands(MatchSpec $spec): array
+    {
+        if ($spec->serverCommands === []) {
+            return [];
+        }
+
+        return ['rconCommands' => ['init' => $spec->serverCommands, 'match' => $spec->serverCommands]];
     }
 
     /**

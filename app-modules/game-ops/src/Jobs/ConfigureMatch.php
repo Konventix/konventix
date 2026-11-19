@@ -22,6 +22,7 @@ use Konventix\GameOps\Matches\MatchSide;
 use Konventix\GameOps\Matches\MatchSpec;
 use Konventix\GameOps\Matches\WebhookTarget;
 use Konventix\GameOps\Models\Deployment;
+use Konventix\GameOps\Models\GameMode;
 use Konventix\GameOps\Models\MatchSession;
 use Konventix\GameOps\Models\PlayerGameAccount;
 use Konventix\GameOps\Servers\ProviderMisconfigured;
@@ -279,7 +280,17 @@ final class ConfigureMatch implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return "{$total} players have no linked ".ucfirst((string) $accountProvider)." account ({$perSide}).";
         }
 
-        return new MatchSpec($session->id, $sides, $session->best_of, $session->map_pool);
+        // Read when the match is configured, not when the session was made:
+        // a correction to the mode reaches the next match (#806, D-GOP-40).
+        $serverCommands = GameMode::withoutBrandScope()->whereKey($session->game_mode_id)->value('server_commands');
+
+        return new MatchSpec(
+            $session->id,
+            $sides,
+            $session->best_of,
+            $session->map_pool,
+            is_array($serverCommands) ? array_values(array_filter($serverCommands, is_string(...))) : [],
+        );
     }
 
     private function wentLiveWith(string $handlerMatchId): bool
