@@ -45,6 +45,12 @@
 #                                              while it was automatic here, is
 #                                              manual for the 0.34.0 cycle
 #                                              (#565)
+#   hotfix/ branch push           ~10-15 min   the emergency lane: the hotfix build
+#                                              and publish jobs only, no
+#                                              tests, no smoke, no scans; it names
+#                                              the sha image a hotfix tag's
+#                                              `release:image` retags (docs/
+#                                              operations.md, "Emergency hotfix")
 #   a tag                            <2 min    `release:image` alone (#345):
 #                                              it retags the sha image main
 #                                              already published, and fails
@@ -197,6 +203,16 @@ workflow:
     - if: $CI_COMMIT_BRANCH == "develop"
       auto_cancel:
         on_new_commit: none
+    # A hotfix/ branch push gets the hotfix shape (see the hotfix build job):
+    # build and publish the image, nothing else. Before the open-merge-request
+    # rule below on purpose: the fix-back merge request into main is a normal
+    # merge request with a normal pipeline (it matched the rules above), and
+    # the branch's own push pipeline, the one that publishes the image, must
+    # keep running beside it. Tags are not touched: a hotfix is released by an
+    # ordinary vX.Y.Z tag, whose pipeline is `release:image` alone.
+    - if: $CI_COMMIT_BRANCH =~ /^hotfix\//
+      variables:
+        PIPELINE_SHAPE: hotfix
     # Once a merge request is open its pipeline is the one anybody reads, and
     # running both would spend a runner twice on the same commit.
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
@@ -216,13 +232,13 @@ workflow:
   # here (#345): the tag pipeline runs only `release:image`, which has its
   # own hand-written rule, so none of these tiers matches $CI_COMMIT_TAG.
   everywhere: &tier-everywhere
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
   # Merge requests and the two long-lived branches — never a bare feature push.
   reviewed: &tier-reviewed
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "main"
@@ -230,7 +246,7 @@ workflow:
   # Where an image is published: integration onwards. A tag publishes nothing
   # any more — it retags the sha `publish:image` already published from main.
   published: &tier-published
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_COMMIT_BRANCH == "develop"
@@ -249,7 +265,7 @@ workflow:
   # `gl-sast-report.json` with the advanced analyzer and both must never be
   # automatic on the same ref.
   scan: &tier-scan
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
@@ -477,7 +493,7 @@ prepare:toolchain:
     # stage. Elsewhere the job is a manifest lookup that exits in about
     # thirty seconds. The documentation shape has no job that runs on the
     # image, so not even the lookup.
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     # A tag pipeline runs only `release:image` (#345); without this line the
     # rule below would still match it, since an unset $CI_COMMIT_BRANCH is
@@ -1037,7 +1053,7 @@ test:browser:
   # runners for every push of every branch, and the train already runs the
   # whole Pest suite.
   rules:
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
@@ -1171,6 +1187,8 @@ secret_detection:
   # entry (#345): a tag pipeline runs only `release:image`, and a release tag
   # is the same commit main already scanned.
   rules:
+    - if: $PIPELINE_SHAPE == "hotfix"
+      when: never
     - if: $PIPELINE_SHAPE == "docs"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH
@@ -1199,7 +1217,7 @@ gitlab-advanced-sast:
   # and the gate reads whichever landed last. `semgrep-sast` stays manual on
   # every ref, including main, so the two can never both be automatic there.
   rules:
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
@@ -1289,7 +1307,7 @@ semgrep-sast:
   # single-file pattern matching, no cross-file dataflow, about a minute —
   # stays a press-by-hand fallback.
   rules:
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       when: manual
@@ -1338,6 +1356,8 @@ scan:gate:
   # 1839 is the proof: with `needs:` on the manual scanners this job was
   # skipped and unplayable even after one of them had run.
   rules:
+    - if: $PIPELINE_SHAPE == "hotfix"
+      when: never
     - if: $PIPELINE_SHAPE == "docs"
       when: manual
       variables:
@@ -1465,7 +1485,7 @@ build:image:
     # take for a Dockerfile change — so the shape is read first. No tag entry
     # (#345): a release tag no longer builds anything, it retags the sha
     # image main already built and published.
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_COMMIT_BRANCH == "main"
       variables:
@@ -1722,6 +1742,33 @@ build:image:
         echo "merge request pipeline: image built and smoked, deliberately neither parked nor published."
       fi
 
+build:image:hotfix:
+  stage: build
+  extends: .docker
+  # The emergency lane (hotfix/ branches, `PIPELINE_SHAPE: hotfix`): build the
+  # image and park it, with no smoke test and no cache write, so a CVE fix or
+  # an event-day breakage reaches a registry tag in one build's time instead of
+  # a 25 minute develop pipeline plus a release merge request. Nothing proves
+  # the commit here: the operator's go for a hotfix is the decision to ship
+  # without it, and docs/operations.md says what to check by hand instead.
+  # The build command is `build:image`'s without `--load` (nothing boots the
+  # image) and without `--cache-to`; keep the build arguments in step.
+  rules:
+    - if: $PIPELINE_SHAPE == "hotfix"
+  needs: []
+  script:
+    - |
+      build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+      docker buildx build \
+        --push \
+        --tag "$UNVERIFIED_IMAGE:$IMAGE_SHA_TAG" \
+        --build-arg "APP_VERSION=$CI_COMMIT_SHA" \
+        --build-arg "SENTRY_RELEASE=$CI_COMMIT_SHA" \
+        --build-arg "APP_COMMIT=$CI_COMMIT_SHA" \
+        --build-arg "APP_BUILD_DATE=$build_date" \
+        --cache-from "type=registry,ref=$CI_REGISTRY_IMAGE/cache:build" \
+        .
+
 container_scanning:
   stage: publish
   # The published tag, so what is scanned is what a deployment can pull — and
@@ -1737,7 +1784,7 @@ container_scanning:
   # tag never runs `publish:image` any more, so there is nothing new here to
   # scan — press this on main's pipeline instead.
   rules:
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_COMMIT_BRANCH == "main"
       when: manual
@@ -1798,7 +1845,7 @@ scan:gate:image:
   stage: release
   image: alpine:3.22
   rules:
-    - if: $PIPELINE_SHAPE == "docs"
+    - if: $PIPELINE_SHAPE == "docs" || $PIPELINE_SHAPE == "hotfix"
       when: never
     - if: $CI_COMMIT_BRANCH == "main"
       when: manual
@@ -1938,6 +1985,17 @@ publish:image:
       fi
       # A 404 here is the ordinary case for the second pipeline on a commit:
       # the first one already deleted it. Hence the best-effort shape above.
+
+# The hotfix shape's publish: `publish:image`'s script (the manifest copy onto
+# $IMAGE_SHA_TAG and the tidy-up of the staging tag) behind `build:image:hotfix`
+# alone. The sha tag it writes is the one `release:image` retags when the
+# hotfix commit gets its vX.Y.Z tag, so no main pipeline sits in between.
+publish:image:hotfix:
+  extends: publish:image
+  rules:
+    - if: $PIPELINE_SHAPE == "hotfix"
+  needs:
+    - build:image:hotfix
 
 ########## release ##########
 
