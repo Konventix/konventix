@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3';
+import { Link, router } from '@inertiajs/vue3';
 import { Plus } from '@lucide/vue';
 import type { ColumnDef } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
