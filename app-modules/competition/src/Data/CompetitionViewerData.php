@@ -48,5 +48,14 @@ final class CompetitionViewerData extends Data
          * mir zuweisen" through Admission's `admission.holder.store`.
          */
         public readonly ?string $unnamedTicketId = null,
+        /**
+         * The invite code of the team the viewer entered with, for its captain
+         * only (#804): before the event the hub, which links "My tournaments",
+         * does not exist yet, so the page that took the entry hands the
+         * captain what the teammates need. Null for everyone else.
+         */
+        public readonly ?string $teamInviteCode = null,
+        /** The join link that carries that code (`JoinLink`), captain only (#804). */
+        public readonly ?string $teamJoinUrl = null,
     ) {}
 }

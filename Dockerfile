@@ -13,7 +13,15 @@
 # Debian release (bookworm) in step with NODE_IMAGE. 2026-10-21: PHP 8.5.12
 # for php2shell (CVE-2026-109618, CVE-2026-109619); the multi-arch index
 # digest of the tag FrankenPHP published that evening.
-ARG PHP_IMAGE=dunglas/frankenphp:1.13.1-php8.5.12-bookworm@sha256:0e36938ef0ec00d872c1cbadecf3fdcea15e445b9d86e0f2fc8ab07ed17686de
+# 2026-11-19: our own build of the same release (operator: never again wait
+# on upstream image maintainers for a PHP security fix). konventix/php-base
+# builds PHP ZTS from php.net's signed sources and FrankenPHP from its tag,
+# vendoring docker-library's and FrankenPHP's Dockerfiles; its parity job
+# diffs the result against the dunglas image this line pinned before
+# (dunglas/frankenphp:1.13.1-php8.5.12-bookworm@sha256:0e36938e...). A PHP
+# bump is PHP_VERSION and PHP_SHA256 there, one pipeline, then tag and digest
+# here from its PUBLISHED line.
+ARG PHP_IMAGE=registry.example.org/konventix/php-base:8.5.12-frankenphp1.13.1-bookworm@sha256:4e0c9ae205e2ae4be064a096a899bfb29d017ec77f7c33f50d9b284c626126e0
 
 # Node for the Vite build, taken from the official image and pinned to a
 # digest (#255). It used to be `curl -fsSL https://deb.nodesource.com/... |
