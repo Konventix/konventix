@@ -292,3 +292,35 @@ it('refuses a person re-announcing the whole catalogue, and still lets the comma
 
     Event::assertDispatchedTimes(GameCatalogued::class, 1);
 });
+
+it('stores a mode\'s server commands trimmed and without blank lines, and null when none are left (#806)', function (): void {
+    $brand = $this->withBrand();
+    Event::fake([GameCatalogued::class, GameRetired::class]);
+
+    $game = gameCatalogueSystem()->dispatch(SaveGame::class, (string) $brand->getKey(), gameOpsGameInput(modes: [
+        ['key' => 'competitive', 'name' => 'Competitive 5v5', 'teamSize' => 5, 'spawnpointTemplate' => 'cs2-competitive', 'ttlSeconds' => 7200, 'leadMinutes' => 10, 'serverCommands' => ['  ', '']],
+        ['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'spawnpointTemplate' => 'cs2-wingman', 'ttlSeconds' => 3600, 'leadMinutes' => 10, 'serverCommands' => [' game_type 0 ', '', 'game_mode 2', 'mp_maxrounds 16']],
+    ]));
+
+    $modes = GameMode::query()->where('game_id', $game->getKey())->get()->keyBy('key');
+
+    expect($modes['wingman']->server_commands)->toBe(['game_type 0', 'game_mode 2', 'mp_maxrounds 16'])
+        ->and($modes['competitive']->server_commands)->toBeNull();
+});
+
+it('refuses a server command that carries a line break or is too long (#806)', function (array $commands): void {
+    expect(fn () => GameInput::validateAndCreate([
+        'name' => 'Counter-Strike 2', 'slug' => 'cs2', 'engine' => 'cs2',
+        'modes' => [['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'spawnpointTemplate' => 'cs2-wingman', 'ttlSeconds' => 3600, 'leadMinutes' => 10, 'serverCommands' => $commands]],
+    ]))->toThrow(ValidationException::class);
+
+    // The same mode with a well-formed list passes.
+    expect(GameInput::validateAndCreate([
+        'name' => 'Counter-Strike 2', 'slug' => 'cs2', 'engine' => 'cs2',
+        'modes' => [['key' => 'wingman', 'name' => 'Wingman 2v2', 'teamSize' => 2, 'spawnpointTemplate' => 'cs2-wingman', 'ttlSeconds' => 3600, 'leadMinutes' => 10, 'serverCommands' => ['game_mode 2']]],
+    ])->modes[0]->serverCommands)->toBe(['game_mode 2']);
+})->with([
+    'a second command behind a line break' => [["game_mode 2\nquit"]],
+    'longer than 200 characters' => [[str_repeat('a', 201)]],
+    'more than 40 commands' => [array_fill(0, 41, 'mp_maxrounds 16')],
+]);
