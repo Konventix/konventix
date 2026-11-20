@@ -39,7 +39,7 @@ final class MailLayout
         ?string $heroImageUrl = null,
         ?string $heroImageAlt = null,
     ): array {
-        $plainBody = self::plainBody($rendered->body);
+        $plainBody = self::plainBody($rendered->body, withLinkTargets: true);
 
         $html = View::make('messaging::layouts.branded', [
             'subject' => $rendered->subject,
@@ -51,9 +51,10 @@ final class MailLayout
             'heroImageUrl' => $heroImageUrl,
             'heroImageAlt' => $heroImageAlt,
             'locale' => $rendered->locale,
-            // First 90 chars of the text part: the hidden preheader the
-            // inbox list shows beside the subject.
-            'preheader' => mb_substr($plainBody, 0, 90),
+            // First 90 chars of the body as text: the hidden preheader the
+            // inbox list shows beside the subject. Without link targets, so
+            // the list never shows a URL (or a reset token) mid-sentence.
+            'preheader' => mb_substr(self::plainBody($rendered->body, withLinkTargets: false), 0, 90),
         ])->render();
 
         return [
@@ -103,13 +104,60 @@ final class MailLayout
      * newlines before every other tag is stripped, so paragraph breaks and
      * list items survive into the text part instead of running every line
      * together.
+     *
+     * With `$withLinkTargets` every link keeps where it goes (#812): stripping
+     * the tags alone left "Passwort zurücksetzen" without its address, and a
+     * person whose mail program shows the text part had no way to reset.
      */
-    private static function plainBody(string $html): string
+    private static function plainBody(string $html, bool $withLinkTargets): string
     {
-        $normalized = preg_replace('/<br\s*\/?>/i', "\n", $html) ?? $html;
+        $normalized = $withLinkTargets ? self::spellOutLinks($html) : $html;
+        $normalized = preg_replace('/<br\s*\/?>/i', "\n", $normalized) ?? $normalized;
         $normalized = preg_replace('/<\/p>/i', "\n\n", $normalized) ?? $normalized;
         $normalized = preg_replace('/<\/li>/i', "\n", $normalized) ?? $normalized;
 
         return trim(html_entity_decode(strip_tags($normalized), ENT_QUOTES | ENT_HTML5));
+    }
+
+    /**
+     * Writes each link's target after its text, in angle brackets (RFC 3986,
+     * appendix C), so a mail program can still make it clickable and a full
+     * stop after it is not read as part of the address: `Reset password
+     * <https://…>`. The brackets go in as entities, so `strip_tags()` leaves
+     * them and `html_entity_decode()` turns them into the characters.
+     *
+     * A link whose text already is its target (or its address, for
+     * `mailto:`) stays as it is; a link going nowhere a reader could follow
+     * (no `href`, a fragment, `javascript:`) keeps its text only. A link with
+     * no text (an image) becomes the bracketed target alone.
+     */
+    private static function spellOutLinks(string $html): string
+    {
+        return preg_replace_callback(
+            '/<a\b([^>]*)>(.*?)<\/a\s*>/is',
+            static function (array $match): string {
+                if (preg_match('/\shref\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', ' '.$match[1], $href) !== 1) {
+                    return $match[2];
+                }
+
+                $target = trim(html_entity_decode($href[1].($href[2] ?? '').($href[3] ?? ''), ENT_QUOTES | ENT_HTML5));
+
+                if ($target === '' || str_starts_with($target, '#') || preg_match('/^\s*javascript:/i', $target) === 1) {
+                    return $match[2];
+                }
+
+                $shown = str_starts_with(strtolower($target), 'mailto:') ? substr($target, 7) : $target;
+                $text = trim(html_entity_decode(strip_tags($match[2]), ENT_QUOTES | ENT_HTML5));
+
+                if ($text === $shown) {
+                    return $match[2];
+                }
+
+                $bracketed = '&lt;'.htmlspecialchars($shown, ENT_QUOTES | ENT_HTML5).'&gt;';
+
+                return $text === '' ? $bracketed : $match[2].' '.$bracketed;
+            },
+            $html,
+        ) ?? $html;
     }
 }

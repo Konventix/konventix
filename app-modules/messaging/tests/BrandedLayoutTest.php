@@ -392,3 +392,69 @@ it('gives the links of the body copy a colour of their own and leaves a styled l
         return true;
     });
 });
+
+// #812: the text part keeps where every link goes. Stripping the tags alone
+// left "Reset password" without its address, so a mail program showing the
+// text part offered no way to reset at all.
+it('writes each link\'s target after its text in the text part', function (): void {
+    $this->withBrand();
+
+    app(TemplateRegistry::class)->register(new MessageTemplate(
+        key: 'branded-layout.link-targets',
+        subjects: ['en' => 'Hello {{ $name }}'],
+        bodies: ['en' => '<p>You requested to reset your password: <a href="https://example.test/reset-password/abc123?email=ada%40example.test&amp;brand=sx">Reset <strong>password</strong></a>.</p>'
+            .'<p><a href="https://example.test/help">https://example.test/help</a> '
+            .'<a href="mailto:help@example.test">help@example.test</a> '
+            .'<a href="mailto:help@example.test">Write to us</a> '
+            .'<a href="#top">Top</a> <a>Bare</a> '
+            ."<a href='https://example.test/single'>Single</a> "
+            .'<a href="https://example.test/banner"><img src="https://example.test/b.png" alt=""></a></p>'],
+        defaultLocale: 'en',
+    ));
+    Mail::fake();
+
+    app(SendMessage::class)->handle(brandedLayoutRequest('branded-layout.link-targets'));
+
+    Mail::assertSent(TemplatedMail::class, function (TemplatedMail $mail): bool {
+        $mail->assertSeeInText('You requested to reset your password: Reset password <https://example.test/reset-password/abc123?email=ada%40example.test&brand=sx>.')
+            // A link whose text is its target, or its address, stays once.
+            ->assertSeeInText("\nhttps://example.test/help help@example.test Write to us <help@example.test> ")
+            ->assertDontSeeInText('<https://example.test/help>')
+            ->assertDontSeeInText('mailto:')
+            // Nowhere to go: the text alone.
+            ->assertSeeInText(' Top Bare Single <https://example.test/single> <https://example.test/banner>')
+            ->assertDontSeeInText('#top')
+            // The HTML part is untouched.
+            ->assertSeeInHtml('Reset <strong>password</strong></a>.', false);
+
+        return true;
+    });
+});
+
+it('keeps link targets out of the hidden preheader', function (): void {
+    $this->withBrand();
+
+    app(TemplateRegistry::class)->register(new MessageTemplate(
+        key: 'branded-layout.preheader-link',
+        subjects: ['en' => 'Hello {{ $name }}'],
+        bodies: ['en' => '<p>Reset: <a href="https://example.test/reset-password/secret-token">Reset password</a>.</p>'],
+        defaultLocale: 'en',
+    ));
+    Mail::fake();
+
+    app(SendMessage::class)->handle(brandedLayoutRequest('branded-layout.preheader-link'));
+
+    Mail::assertSent(TemplatedMail::class, function (TemplatedMail $mail): bool {
+        $html = $mail->render();
+        $preheader = (string) preg_replace('/\s+/', ' ', (string) strstr(substr((string) strstr($html, 'mso-hide:all'), 0, 400), '</div>', true));
+
+        expect($preheader)->toContain('Reset: Reset password.')
+            ->not->toContain('secret-token')
+            // The link itself, in the body, is where it always was.
+            ->and($html)->toContain('href="https://example.test/reset-password/secret-token"');
+
+        $mail->assertSeeInText('Reset password <https://example.test/reset-password/secret-token>.');
+
+        return true;
+    });
+});
