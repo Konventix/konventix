@@ -85,6 +85,25 @@ it('defaults the staffing event list to the console selection and lets it deviat
             ->where('events', fn ($events) => $names($events) === ['Other Fest']));
 });
 
+it('opens the event of the console selection directly and keeps the chooser otherwise (#808)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('staffing', $brand);
+    [$operator, $admin] = staffingConsoleOperator($brand);
+    $summary = staffingSummary();
+    $url = "http://{$operator->admin_host}/admin/staffing";
+
+    $this->actingAs($admin)->withSession([ConsoleSelection::SESSION_BRAND => $brand->getKey(), ConsoleSelection::SESSION_EVENT => $summary->event_id]);
+
+    $this->get($url)->assertRedirect(route('admin.events.staffing.index', ['event' => $summary->event_id]));
+    $this->get($url.'?brand=all')->assertOk()->assertInertia(fn ($page) => $page->component('admin/staffing/Index'));
+
+    $this->withSession([ConsoleSelection::SESSION_EVENT => null]);
+    $this->get($url)->assertOk()->assertInertia(fn ($page) => $page->component('admin/staffing/Index'));
+
+    $this->withSession([ConsoleSelection::SESSION_EVENT => 'not-an-event-of-the-scope']);
+    $this->get($url)->assertOk()->assertInertia(fn ($page) => $page->component('admin/staffing/Index'));
+});
+
 it('counts only published, live shifts per event on the chooser', function (): void {
     $brand = $this->withBrand();
     $this->activateModule('staffing', $brand);

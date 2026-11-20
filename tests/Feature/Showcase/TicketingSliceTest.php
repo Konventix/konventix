@@ -404,7 +404,8 @@ it('sells the presale through the real checkout, in every order state', function
     // Crew applications: approved, rejected, waiting.
     $crew = Registration::query()->where('registration_type_id', ticketingTypeForTest(ShowcaseStage::Presale, 'Crew')->getKey())->pluck('status')->countBy(fn (RegistrationStatus $status): string => $status->value)->all();
 
-    expect($crew)->toBe(['confirmed' => 3, 'rejected' => 1, 'submitted' => 2]);
+    // toEqual, not toBe: the query has no order, so the key order is the database's to choose (pipeline 4785).
+    expect($crew)->toEqual(['confirmed' => 3, 'rejected' => 1, 'submitted' => 2]);
 
     // The sponsors: Hexatech by its personal invitation, paid, two booth
     // crew added free; Northwind by the open one, its Rechnung still open.

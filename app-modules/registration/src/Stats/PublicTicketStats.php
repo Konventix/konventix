@@ -38,8 +38,10 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  * - **Available** is what a visitor can still buy: `capacity - consumed` of
  *   the quota, so a blocked place is not available either.
  * - **Total** is what the quota can sell at all: the capacity minus the
- *   units it holds *without* a registration behind them (`consumed` minus the
- *   units of the active registrations of every type that draws on the quota).
+ *   units it holds *without* a ticket behind them (`consumed` minus the units
+ *   of the active registrations of the types counted as sold — so a sale of a
+ *   type that takes no place, or of another event on a shared quota, is held
+ *   like a block, and sold plus available is the total, #811).
  *   With no block or reservation that is the capacity itself; with ten
  *   blocked places a quota of 100 is a total of 90, so "sold" and "available"
  *   still add up to it and a sold-out event does not read "90 of 100".
@@ -60,9 +62,7 @@ use Konventix\Registration\Offers\RegistrationFormCache;
  * sum, and its lack of a quota does not turn the event's ceiling into null.
  * A selection of such types alone is an empty selection (`rows()` answers
  * nothing, the block reads `notFound`). A type that grants an admission or a
- * seat and draws on no quota still means "no ceiling". The quotas' own
- * figures are unchanged: a quota's total still counts the registrations of
- * every type that draws on it.
+ * seat and draws on no quota still means "no ceiling".
  *
  * - **Held** is the part of a quota's consumed units that sit in an open
  *   cart (`Registration::openUnpaid()` with a `cart_hold_expires_at`): places
@@ -188,7 +188,7 @@ final class PublicTicketStats
             ->selectRaw('registration_type_id, SUM(COALESCE(quota_units, quantity)) as sold')
             ->pluck('sold', 'registration_type_id');
 
-        $figures = $this->quotaFigures($brandId, $quotaIds, $active);
+        $figures = $this->quotaFigures($brandId, $quotaIds, $typeIds, $active);
 
         $quotaIdsByType = [];
 
@@ -236,10 +236,11 @@ final class PublicTicketStats
      * `available` as the class docblock defines them.
      *
      * @param  list<string>  $quotaIds
+     * @param  list<string>  $typeIds  the types the snapshot counts as sold (#811)
      * @param  list<string>  $active  the status values that hold a unit
      * @return array<string, SnapshotQuota>
      */
-    private function quotaFigures(string $brandId, array $quotaIds, array $active): array
+    private function quotaFigures(string $brandId, array $quotaIds, array $typeIds, array $active): array
     {
         if ($quotaIds === []) {
             return [];
@@ -247,15 +248,19 @@ final class PublicTicketStats
 
         $quotas = Quota::query()->whereIn('id', $quotaIds)->get(['id', 'capacity', 'consumed']);
 
-        // The units the active registrations of EVERY type on a quota account
-        // for, whichever event they are for: what `consumed` holds beyond it
-        // is a blocked place, a reservation or a waitlist offer. In the same
+        // The units the active registrations of the types the snapshot counts
+        // as sold account for: what `consumed` holds beyond it is a blocked
+        // place, a reservation, a waitlist offer, or a sale of a type that
+        // takes no place (a booth on the same quota, the crew's seats), which
+        // is no ticket either. Counting those as attributed would put the
+        // total one above sold plus available (#811). In the same
         // pass, the part that is an open cart hold: unpaid, not lapsed, not
         // on its way by transfer and with its hold still running, so the
         // quota gets those units back if the buyer walks away.
         $attributed = DB::table('registration_type_quota as link')
             ->join('registrations as registration', 'registration.registration_type_id', '=', 'link.registration_type_id')
             ->whereIn('link.quota_id', $quotaIds)
+            ->whereIn('link.registration_type_id', $typeIds)
             ->where('registration.brand_id', $brandId)
             ->whereIn('registration.status', $active)
             ->groupBy('link.quota_id')
