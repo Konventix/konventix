@@ -16,17 +16,20 @@ use BaconQrCode\Writer;
  * inlined. Both encode the same string — the admission's current KVX1
  * token (ADR-0061) — so a code scanned off a phone screen and one scanned
  * off paper are the same credential.
+ *
+ * Both forms carry the QR standard's quiet zone themselves (#813): the SVG's
+ * own white background runs four modules past the code on every side. The
+ * ticket page used to rely on its container for that border, and in dark
+ * mode the container is dark, so the door scanners found no edge to the code.
  */
 final class TicketQr
 {
     public const int SIZE_PX = 320;
 
-    /**
-     * `$margin` is the quiet zone in modules: 0 for the ticket page, whose
-     * container supplies its own, and 4 (the QR standard) where the SVG must
-     * carry its light border itself, as on a dark-themed page.
-     */
-    public function svg(string $token, int $margin = 0): string
+    /** The QR standard's quiet zone, in modules, painted by the image itself. */
+    public const int QUIET_ZONE_MODULES = 4;
+
+    public function svg(string $token, int $margin = self::QUIET_ZONE_MODULES): string
     {
         $writer = new Writer(new ImageRenderer(new RendererStyle(self::SIZE_PX, $margin), new SvgImageBackEnd));
 
@@ -37,7 +40,7 @@ final class TicketQr
 
     public function dataUri(string $token): string
     {
-        $writer = new Writer(new ImageRenderer(new RendererStyle(self::SIZE_PX, 0), new SvgImageBackEnd));
+        $writer = new Writer(new ImageRenderer(new RendererStyle(self::SIZE_PX, self::QUIET_ZONE_MODULES), new SvgImageBackEnd));
 
         return 'data:image/svg+xml;base64,'.base64_encode($writer->writeString($token));
     }

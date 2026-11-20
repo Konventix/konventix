@@ -3,7 +3,9 @@ import { Armchair } from '@lucide/vue';
 
 /**
  * The middle of the ticket (#292 §4.5): the scan code in an opaque,
- * fixed-size box so it never scales below scannable, the door code under
+ * fixed-size box so it never scales below scannable — the SVG paints its own
+ * white quiet zone, so the box has no padding or colour of its own that a
+ * dark theme could turn dark (#813) — the door code under
  * it for a hand-typed fallback, and who it admits as what. `qrSvg` is
  * server-rendered markup of the admission's current token (ADR-0061); the
  * box is `role="img"` named by the door code, since the SVG itself says
@@ -31,7 +33,7 @@ const props = defineProps<{
                 :aria-label="
                     $t('Scan code, door code :code', { code: props.doorCode })
                 "
-                class="size-44 shrink-0 rounded-surfaces-panel bg-surface p-2 [&>svg]:size-full"
+                class="size-64 max-w-full shrink-0 overflow-hidden rounded-surfaces-panel [&>svg]:size-full"
                 v-html="props.qrSvg"
             />
             <p class="font-mono text-sm tracking-widest text-text">

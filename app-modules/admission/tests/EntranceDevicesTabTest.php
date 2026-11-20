@@ -155,9 +155,10 @@ it('paints its own white quiet zone into the pairing QR', function (): void {
             $issued = $page->toArray()['props']['issued'];
 
             // Derivation: a margin of 4 modules changes the module offset
-            // against the ticket page's margin 0 for the same payload, and
-            // the SVG carries its own light background rect.
-            expect($issued['qrSvg'])->not->toBe(app(TicketQr::class)->svg($issued['pairUrl']))
+            // against a margin of 0 for the same payload, and the SVG
+            // carries its own light background rect.
+            expect($issued['qrSvg'])->toBe(app(TicketQr::class)->svg($issued['pairUrl'], TicketQr::QUIET_ZONE_MODULES))
+                ->not->toBe(app(TicketQr::class)->svg($issued['pairUrl'], 0))
                 ->and($issued['qrSvg'])->toMatch('/<rect[^>]*fill="#ffffff"/i');
         });
 });
