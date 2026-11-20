@@ -6,6 +6,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Konventix\Admission\Documents\TicketDocumentRenderer;
+use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionSeat;
 use Konventix\Platform\Documents\DocumentWatermark;
@@ -484,4 +485,17 @@ it('prints the ticket image in place of the banner when the event has one', func
     $bytes = app(TicketDocumentRenderer::class)->render($admissions);
 
     expect(str_starts_with($bytes, '%PDF'))->toBeTrue();
+});
+
+// #813: the paper ticket's code carries the QR standard's four-module quiet
+// zone inside its own image, so the 85 mm box and the page layout stay as
+// they were while the scanner gets its white edge.
+it('paints the four-module quiet zone into the scan code of the paper ticket', function (): void {
+    $qr = app(TicketQr::class);
+    $uri = $qr->dataUri('KVX1.test.'.str_repeat('a', 200));
+
+    expect($uri)->toStartWith('data:image/svg+xml;base64,')
+        ->and(base64_decode(substr($uri, strlen('data:image/svg+xml;base64,')), true))
+        ->toContain('fill="#ffffff"')
+        ->toContain('translate(4,4)');
 });
