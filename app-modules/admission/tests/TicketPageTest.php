@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Konventix\Admission\Documents\TicketQr;
 use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\AdmissionSeat;
@@ -63,7 +64,11 @@ it('shows the holder their ticket with the banner, the seat and the same code th
             ->where('checkedIn', false)
             ->where('seat.placeLabel', 'A12')
             ->has('slots')
-            ->where('qrSvg', fn (string $svg): bool => str_starts_with($svg, '<svg') && ! str_contains($svg, '<?xml'))
+            // #813: the SVG carries the QR standard's four-module quiet zone
+            // itself, so a dark theme around it cannot take the scanner's edge.
+            ->where('qrSvg', fn (string $svg): bool => str_starts_with($svg, '<svg') && ! str_contains($svg, '<?xml')
+                && $svg === app(TicketQr::class)->svg($token)
+                && str_contains($svg, 'translate(4,4)'))
             ->where('doorCode', fn (string $code): bool => preg_match('/^[A-Z0-9]{4}-[A-Z0-9]{4}$/', $code) === 1));
 
     // Opening the page did not rotate the code (`.ai/rules/tickets.md`).
