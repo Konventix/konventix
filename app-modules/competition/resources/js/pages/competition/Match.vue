@@ -26,6 +26,8 @@ const props = defineProps<{
     page: Konventix.Competition.Data.MatchPageData;
     /** Community's room panel, only for readers of the match room (spec A6). */
     chat: Konventix.Competition.Data.CompetitionSlotData[];
+    /** Resources' seat plan link with the match's players ringed, only for the sides (#815). */
+    seats?: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
 
 usePollWhile(() => props.page.pollSeconds);
@@ -147,6 +149,14 @@ function teamHref(teamId: string): string {
             <h2 id="server-heading" class="sr-only">{{ $t('Game server') }}</h2>
             <ConnectDetails :connect="props.page.connect" />
         </section>
+
+        <template v-for="slot in props.seats ?? []" :key="slot.component">
+            <component
+                :is="resolveRegisteredComponent(slot.component)"
+                v-if="resolveRegisteredComponent(slot.component)"
+                v-bind="slot.props"
+            />
+        </template>
 
         <template v-for="slot in props.chat" :key="slot.component">
             <component

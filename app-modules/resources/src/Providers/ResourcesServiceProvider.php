@@ -448,6 +448,32 @@ class ResourcesServiceProvider extends ModuleServiceProvider
             order: 70,
         );
 
+        // A match page's way to the seat plan with the match's players ringed
+        // (#815). Competition declares `competition.match.seats` and shows it
+        // to a member of either side only; the context carries the event and
+        // the handles on both rosters (what the team pages show anyway). No
+        // published plan, no link. `static fn` and route() at render time:
+        // the registry outlives the request under Octane.
+        $slots->add(
+            slot: 'competition.match.seats',
+            module: 'resources',
+            component: 'resources/MatchSeatplanLink',
+            props: static function (array $context): array {
+                $eventId = (string) ($context['eventId'] ?? '');
+                $handles = array_values(array_filter((array) ($context['handles'] ?? []), is_string(...)));
+
+                if ($eventId === '' || ! app(PublicSeatplanReader::class)->hasListedPlans($eventId)) {
+                    return ['url' => null, 'count' => 0];
+                }
+
+                return [
+                    'url' => route('resources.event-seatplan', ['event_ulid' => $eventId, 'highlight' => implode(',', $handles)], absolute: false),
+                    'count' => count($handles),
+                ];
+            },
+            order: 10,
+        );
+
         $slots->add(
             slot: 'registration.type-editor.seating-fields',
             module: 'resources',

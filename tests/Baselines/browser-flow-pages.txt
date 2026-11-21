@@ -3,3 +3,4 @@
 auth/McpConsent	No browser test: the consent screen of the MCP host needs the OAuth server on its own host, Passport keys and a client registered over that host (McpOAuthTest reaches it over HTTP).
 auth/CompleteSocialSignup	No browser test: it answers only to a provider identity stashed in the session by a real provider callback, with sign-up switched on for that provider (SocialAuthController tests reach it over HTTP).
 waiting-room/Show	No browser test: it needs a queue ticket in the Redis store for the visitor cookie, which only the gate in front of the shop hands out under load (the waiting room tests reach it over HTTP).
+seating/EventSeatplan	No browser test yet: opened from a match page's seat plan link (#815) for an event with a published plan, which the walk does not set up; EventSeatplanPageTest reaches it over HTTP, the block it draws is walked on the demo's /pages/seating.
