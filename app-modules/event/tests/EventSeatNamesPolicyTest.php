@@ -137,3 +137,28 @@ it('reads a form that does not mention the switch as off', function (): void {
 
     expect($event->fresh()->seat_names_public)->toBeFalse();
 });
+
+it('saves the attendees\' switch beside the public one and carries both on the same event (#817)', function (): void {
+    [$admin, $event, $payload] = eventsAdminEditable();
+
+    EventBus::fake([EventSeatNamesPolicyChanged::class]);
+
+    $this->actingAs($admin)
+        ->put("http://admin.eventsadmin.test/admin/events/{$event->id}", [...$payload, 'seatNamesAttendees' => true])
+        ->assertRedirect();
+
+    expect($event->fresh()->seat_names_attendees)->toBeTrue()
+        ->and($event->fresh()->seat_names_public)->toBeFalse();
+
+    EventBus::assertDispatched(
+        EventSeatNamesPolicyChanged::class,
+        fn (EventSeatNamesPolicyChanged $e): bool => $e->eventId === $event->id && $e->seatNamesPublic === false && $e->seatNamesAttendees === true,
+    );
+
+    $this->actingAs($admin)
+        ->get("http://admin.eventsadmin.test/admin/events/{$event->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('admin/events/Edit')
+            ->where('event.seatNamesAttendees', true));
+});

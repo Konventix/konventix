@@ -58,6 +58,8 @@ use Konventix\Resources\Models\ResourceEventWindow;
  * complete current value, so a replay converges. It only *names* a window that
  * exists, like the details; the same bump follows, which is how a switch
  * turned off takes the names out of the cached occupancy on the next read.
+ * Its sibling `seat_names_attendees` (#817, ADR-0089, amendment #817) rides on the same
+ * event: whether a signed-in attendee sees every occupied place's handle.
  *
  * The window also carries the event's zone (`timezone`, off `EventCreated` and
  * `EventRescheduled`, #614) and whether it was cancelled (`cancelled_at`, off
@@ -200,7 +202,10 @@ final class ProjectEventWindow
         ResourceEventWindow::withoutBrandScope()
             ->where('brand_id', $event->brandId)
             ->where('event_id', $event->eventId)
-            ->update(['seat_names_public' => $event->seatNamesPublic]);
+            ->update([
+                'seat_names_public' => $event->seatNamesPublic,
+                'seat_names_attendees' => $event->seatNamesAttendees,
+            ]);
 
         $this->bumpPublicSeatplan($event->brandId, $event->eventId);
     }

@@ -44,6 +44,7 @@ class EventFactory extends Factory
             'state' => EventLifecycleState::Draft,
             'reentry_policy' => ReentryPolicy::Unlimited,
             'seat_names_public' => false,
+            'seat_names_attendees' => false,
             'predecessor_event_id' => null,
             'visibility' => EventVisibility::Public,
             'published_at' => null,

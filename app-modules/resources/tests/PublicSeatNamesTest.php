@@ -396,12 +396,13 @@ it('leaves the cache alone for a profile save that changes nothing the plan woul
     $version = fn (): int => app(BrandCache::class)->scopeVersion($brand->getKey(), $scope);
     $before = $version();
 
-    // The same consent and handle again, and somebody who never opted in and is not on a row.
+    // The same consent and handle again, and somebody who never opted in and holds no place: their row (#817)
+    // keeps the handle for an attendees' view and touches no event's cache.
     seatNamesProfile($berta['user'], true);
     seatNamesProfile($stranger, false);
 
     expect($version())->toBe($before)
-        ->and(SeatPerson::query()->whereKey((string) $stranger->getKey())->exists())->toBeFalse();
+        ->and(SeatPerson::query()->whereKey((string) $stranger->getKey())->value('shows_seat_publicly'))->toBeFalse();
 
     seatNamesProfile($berta['user'], false);
 
@@ -599,4 +600,83 @@ it('exports what the seat plan may print of the person, and nobody else\'s', fun
     expect($export['public_seat_name'])->toHaveCount(1)
         ->and($export['public_seat_name'][0]['username'])->toBe('berta')
         ->and($export['public_seat_name'][0]['shown_on_public_seat_plans'])->toBeTrue();
+});
+
+/*
+ * #817 (ADR-0089, amendment #817): an event may let its signed-in attendees see the handle on every occupied place, whatever
+ * each occupant chose for the public plan. The handles ride on the viewer's own "my seat" answer, for a viewer
+ * with a claim or ticket of the event only, and never on a public answer.
+ */
+function seatNamesSwitches(array $scene, Brand $brand, bool $public, bool $attendees): void
+{
+    event(new EventSeatNamesPolicyChanged(eventId: $scene['eventId'], brandId: $brand->getKey(), seatNamesPublic: $public, seatNamesAttendees: $attendees));
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function seatNamesMine(object $test, array $scene, User $viewer): array
+{
+    return $test->actingAs($viewer)->getJson('/my/seatplans/'.$scene['eventId'].'/'.$scene['plan']->id)->assertOk()->json();
+}
+
+it('shows a signed-in attendee every occupied place\'s handle, whatever the occupant chose for the public plan', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = seatplanBlockScene($brand, places: 2);
+    seatNamesSwitches($scene, $brand, public: false, attendees: true);
+    $berta = seatNamesPerson('berta', shares: false);
+    $carl = seatNamesPerson('carl', shares: true, name: 'Carl Clausen');
+    seatNamesSit($scene, $brand, 0, $berta['id']);
+    seatNamesSit($scene, $brand, 1, $carl['id']);
+    [$bertaPlace, $carlPlace] = [(string) $scene['places'][0]->getKey(), (string) $scene['places'][1]->getKey()];
+
+    $mine = seatNamesMine($this, $scene, $carl['user']);
+
+    expect($mine['attendeeNames'][$bertaPlace]['username'])->toBe('berta')
+        ->and($mine['attendeeNames'][$carlPlace]['username'])->toBe('carl')
+        ->and(json_encode($mine))->not->toContain('Berta Beispiel')
+        ->and(json_encode($mine))->not->toContain('private-mail')
+        // The public answer still asks the public switch and each person's own consent.
+        ->and(seatNamesOccupancy($this, $scene)['names'])->toBe([]);
+
+    seatNamesSwitches($scene, $brand, public: true, attendees: true);
+
+    expect(array_column(seatNamesOccupancy($this, $scene)['names'], 'username'))->toBe(['carl']);
+});
+
+it('gives the attendees\' handles to nobody without a seat at the event, and to nobody while the event says no', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = seatplanBlockScene($brand, places: 2);
+    seatNamesSwitches($scene, $brand, public: false, attendees: true);
+    $berta = seatNamesPerson('berta', shares: false);
+    $carl = seatNamesPerson('carl', shares: false, name: 'Carl Clausen');
+    seatNamesSit($scene, $brand, 0, $berta['id']);
+    seatNamesSit($scene, $brand, 1, $carl['id']);
+    $stranger = User::factory()->create();
+
+    expect(seatNamesMine($this, $scene, $stranger)['attendeeNames'])->toBe([])
+        ->and(seatNamesMine($this, $scene, $carl['user'])['attendeeNames'])->toHaveCount(2);
+
+    // Off again: the next read, not the TTL.
+    seatNamesSwitches($scene, $brand, public: false, attendees: false);
+
+    expect(seatNamesMine($this, $scene, $carl['user'])['attendeeNames'])->toBe([]);
+});
+
+it('has a renamed handle of somebody who never opted in replace the old one in the attendees\' view on the next read', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('resources', $brand);
+    $scene = seatplanBlockScene($brand, places: 1);
+    seatNamesSwitches($scene, $brand, public: false, attendees: true);
+    $berta = seatNamesPerson('berta', shares: false);
+    seatNamesSit($scene, $brand, 0, $berta['id']);
+    $place = (string) $scene['places'][0]->getKey();
+
+    expect(seatNamesMine($this, $scene, $berta['user'])['attendeeNames'][$place]['username'])->toBe('berta');
+
+    seatNamesProfile($berta['user'], false, 'berta2');
+
+    expect(seatNamesMine($this, $scene, $berta['user'])['attendeeNames'][$place]['username'])->toBe('berta2');
 });

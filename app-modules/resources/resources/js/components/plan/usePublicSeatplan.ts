@@ -82,6 +82,7 @@ export function usePublicSeatplan(
     /** Whether the event lets people who agreed be named, and the people on places who did (ADR-0089). */
     namesEnabled: Ref<boolean>;
     names: Ref<SeatNames>;
+    attendeeNames: Ref<boolean>;
     /** Which blocked places are one row ticket's, with its group name where the event allows (ADR-0090). */
     rowBlocks: Ref<RowBlocks>;
     ownPlaceIds: Ref<string[]>;
@@ -101,6 +102,12 @@ export function usePublicSeatplan(
     const occupancy = shallowRef<Occupancy['places']>({});
     const namesEnabled = ref(false);
     const names = shallowRef<SeatNames>({});
+    // #817: the handles the viewer's own answer adds, for an attendee of an
+    // event that shows them; laid over the occupancy's names.
+    const attendeeNames = ref(false);
+    let publicNamesEnabled = false;
+    let publicNames: SeatNames = {};
+    let attendeeSeatNames: SeatNames = {};
     const rowBlocks = shallowRef<RowBlocks>([]);
     const ownPlaceIds = ref<string[]>([]);
     const ownRowPlaceIds = ref<string[]>([]);
@@ -127,6 +134,7 @@ export function usePublicSeatplan(
             ownPlaceIds.value = [];
             ownRowPlaceIds.value = [];
             pickerUrl.value = null;
+            attendeeSeatNames = {};
 
             return;
         }
@@ -143,13 +151,24 @@ export function usePublicSeatplan(
             ownPlaceIds.value = answer.data?.placeIds ?? [];
             ownRowPlaceIds.value = answer.data?.rowPlaceIds ?? [];
             pickerUrl.value = answer.data?.pickerUrl ?? null;
+            attendeeSeatNames = answer.data?.attendeeNames ?? {};
         } catch {
             if (!signal.aborted) {
                 ownPlaceIds.value = [];
                 ownRowPlaceIds.value = [];
                 pickerUrl.value = null;
+                attendeeSeatNames = {};
             }
         }
+    }
+
+    /** The occupancy's names with the attendees' handles (#817) laid over them. */
+    function showNames(): void {
+        const forAttendees = Object.keys(attendeeSeatNames).length > 0;
+
+        attendeeNames.value = forAttendees;
+        namesEnabled.value = publicNamesEnabled || forAttendees;
+        names.value = { ...publicNames, ...attendeeSeatNames };
     }
 
     /**
@@ -161,8 +180,9 @@ export function usePublicSeatplan(
      */
     function takeOccupancy(answer: Occupancy): void {
         occupancy.value = answer.places;
-        namesEnabled.value = answer.namesEnabled === true;
-        names.value = answer.namesEnabled === true ? (answer.names ?? {}) : {};
+        publicNamesEnabled = answer.namesEnabled === true;
+        publicNames = publicNamesEnabled ? (answer.names ?? {}) : {};
+        showNames();
         rowBlocks.value = answer.rowBlocks ?? [];
         // The viewer's links belong to the names they were asked for.
         linksEpoch += 1;
@@ -330,6 +350,7 @@ export function usePublicSeatplan(
         occupancy,
         namesEnabled,
         names,
+        attendeeNames,
         rowBlocks,
         ownPlaceIds,
         ownRowPlaceIds,

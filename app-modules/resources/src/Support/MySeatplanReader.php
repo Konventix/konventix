@@ -36,13 +36,21 @@ use Konventix\Resources\Queries\MyEventSeatTicketsQuery;
  * The link is the per-ticket picker of the first ticket they may seat, else
  * the registration-level picker of a claim the read model has no ticket for
  * (the same fallback `SPEC.md` names for that picker); none once the event is
- * closed (D-RES-15, ADR-0092), when nobody may seat anything any more. It lives in `Support`
+ * closed (D-RES-15, ADR-0092), when nobody may seat anything any more.
+ *
+ * A viewer with a claim or ticket of the event is its attendee for #817: while
+ * the event says so, the answer also carries the handle on every occupied
+ * place (`PublicSeatplanReader::attendeeNames()`). Nobody else ever gets them,
+ * and the early answer for a viewer without either reads no name. It lives in `Support`
  * for the reason {@see SeatPickerReader} does: it carries no capability of
  * its own, the two Queries it dispatches are the whole decision.
  */
 final class MySeatplanReader
 {
-    public function __construct(private readonly ActionDispatcher $dispatcher) {}
+    public function __construct(
+        private readonly ActionDispatcher $dispatcher,
+        private readonly PublicSeatplanReader $plans,
+    ) {}
 
     /**
      * Null for a plan that is unknown here or not published: the endpoint is
@@ -115,7 +123,12 @@ final class MySeatplanReader
             default => null,
         };
 
-        return new MySeatplanData(placeIds: $placeIds, pickerUrl: $pickerUrl, rowPlaceIds: $rowPlaceIds);
+        return new MySeatplanData(
+            placeIds: $placeIds,
+            pickerUrl: $pickerUrl,
+            rowPlaceIds: $rowPlaceIds,
+            attendeeNames: $this->plans->attendeeNames($plan->event_id, $plan->id) ?? [],
+        );
     }
 
     /**

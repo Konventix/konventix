@@ -21,5 +21,11 @@ final readonly class EventSeatNamesPolicyChanged
         public string $eventId,
         public string $brandId,
         public bool $seatNamesPublic,
+        /**
+         * #817 (ADR-0089, amendment #817): `true` when a signed-in attendee of the event
+         * sees the handle on every occupied place, whatever the occupant chose
+         * for the public plan. Defaults to off for a payload from before it.
+         */
+        public bool $seatNamesAttendees = false,
     ) {}
 }

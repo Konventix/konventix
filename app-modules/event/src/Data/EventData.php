@@ -68,6 +68,8 @@ final class EventData extends Data
         public readonly AttendeeListVisibility $attendeeListVisibility = AttendeeListVisibility::Off,
         /** ADR-0089 §2: names on the public seat plan, for people who opted in; off when the form does not say. */
         public readonly bool $seatNamesPublic = false,
+        /** #817 (ADR-0089, amendment #817): signed-in attendees see every occupied place's handle. */
+        public readonly bool $seatNamesAttendees = false,
         /**
          * #309: the slug an older system published this event under;
          * `/events/{legacySlug}` answers 301 onto the canonical `slug`.
@@ -132,6 +134,7 @@ final class EventData extends Data
             ticketImageMediaId: $event->ticket_image_media_id,
             attendeeListVisibility: $event->attendee_list_visibility,
             seatNamesPublic: $event->seat_names_public,
+            seatNamesAttendees: $event->seat_names_attendees,
             legacySlug: $event->legacy_slug,
         );
     }

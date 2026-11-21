@@ -74,7 +74,8 @@ final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction, Dry
 
             $reentryPolicyChanged = $event->reentry_policy !== $data->reentryPolicy;
             $attendeeListPolicyChanged = $event->attendee_list_visibility !== $data->attendeeListVisibility;
-            $seatNamesPolicyChanged = $event->seat_names_public !== $data->seatNamesPublic;
+            $seatNamesPolicyChanged = $event->seat_names_public !== $data->seatNamesPublic
+                || $event->seat_names_attendees !== $data->seatNamesAttendees;
 
             $event->forceFill([
                 'name' => $data->name,
@@ -90,6 +91,7 @@ final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction, Dry
                 'reentry_policy' => $data->reentryPolicy,
                 'attendee_list_visibility' => $data->attendeeListVisibility,
                 'seat_names_public' => $data->seatNamesPublic,
+                'seat_names_attendees' => $data->seatNamesAttendees,
                 'predecessor_event_id' => $data->predecessorEventId,
             ])->save();
 
@@ -143,6 +145,7 @@ final class UpdateEventDetails implements AuthorizesRows, AuthorizingAction, Dry
                     eventId: $event->id,
                     brandId: $event->brand_id,
                     seatNamesPublic: $event->seat_names_public,
+                    seatNamesAttendees: $event->seat_names_attendees,
                 ));
             }
 

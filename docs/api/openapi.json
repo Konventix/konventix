@@ -49823,6 +49823,9 @@
                     "seatNamesPublic": {
                         "type": "boolean"
                     },
+                    "seatNamesAttendees": {
+                        "type": "boolean"
+                    },
                     "legacySlug": {
                         "type": [
                             "string",
@@ -49859,7 +49862,8 @@
                     "visibility",
                     "reentryPolicy",
                     "attendeeListVisibility",
-                    "seatNamesPublic"
+                    "seatNamesPublic",
+                    "seatNamesAttendees"
                 ]
             },
             "EventCancelApiData": {
@@ -49954,6 +49958,9 @@
                         ]
                     },
                     "seatNamesPublic": {
+                        "type": "boolean"
+                    },
+                    "seatNamesAttendees": {
                         "type": "boolean"
                     },
                     "legacySlug": {

@@ -14,15 +14,17 @@ use Konventix\Resources\Support\PublicSeatNames;
  * `UserProfileUpdated` (ADR-0004; the `Konventix\Identity\Events\` import is
  * the sanctioned exception).
  *
- * A row exists only for a person who opted in at some point: an account that
- * never did has none, which reads as "has not agreed", and the many profile
- * saves of people who never touched the box write nothing. Upsert semantics
- * make it idempotent and replayable (`identity:replay-profiles`).
+ * A row exists for every account (#817): an event that lets its signed-in
+ * attendees see every occupied place's handle needs the handles of people who
+ * never opted in for the public plan, and `shows_seat_publicly` false is what
+ * "has not agreed" reads as. A save that changes neither value writes nothing.
+ * Upsert semantics make it idempotent and replayable
+ * (`identity:replay-profiles`, which fills the rows of accounts from before).
  *
- * When what the plan would print changes — the person agrees, withdraws or
- * renames themselves while agreeing — the cached answers of their events are
- * dropped (`PublicSeatNames::forgetEventsOf()`), so the new state is the next
- * read, not the next TTL. A save that changes nothing visible bumps nothing.
+ * When what a plan would print changes — the person agrees, withdraws, gets a
+ * row or a new handle — the cached answers of their events are dropped
+ * (`PublicSeatNames::forgetEventsOf()`), so the new state is the next read,
+ * not the next TTL. A save that changes nothing visible bumps nothing.
  *
  * **A tombstone is never revived**: an event already in flight when the
  * erasure landed, or a replay, must not give a name back
@@ -45,19 +47,17 @@ final class ProjectSeatPerson
             return;
         }
 
-        if ($row === null && ! $event->showSeatPublicly) {
-            return;
-        }
-
         $before = $row !== null && $row->shows_seat_publicly ? $row->username : null;
         $after = $event->showSeatPublicly ? $event->username : null;
+        // The attendees' view (#817) prints the handle whatever the consent says.
+        $handleChanged = $row === null || $row->username !== $event->username;
 
         SeatPerson::query()->updateOrCreate(
             ['user_id' => $event->userId],
             ['username' => $event->username, 'shows_seat_publicly' => $event->showSeatPublicly],
         );
 
-        if ($before !== $after) {
+        if ($before !== $after || $handleChanged) {
             $this->names->forgetEventsOf($event->userId);
         }
     }

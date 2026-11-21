@@ -9,6 +9,7 @@ use Konventix\Platform\Caching\BrandCache;
 use Konventix\Resources\Data\CategoryData;
 use Konventix\Resources\Data\PlanViewData;
 use Konventix\Resources\Data\PublicRowBlockData;
+use Konventix\Resources\Data\PublicSeatNameData;
 use Konventix\Resources\Data\PublicSeatplanBlockData;
 use Konventix\Resources\Data\PublicSeatplanData;
 use Konventix\Resources\Data\PublicSeatplanOccupancyData;
@@ -204,6 +205,90 @@ final class PublicSeatplanReader
     }
 
     /**
+     * The handle on every occupied place of an open plan, for the event's
+     * signed-in attendees (#817, ADR-0089, amendment #817): whatever each occupant chose
+     * for the public plan, but still only a confirmed booking, only the
+     * occupant the public answer would name and only the handle. Null while
+     * the event's switch is off or the plan is not open — the caller, the
+     * viewer's own "my seat" answer, decides who is an attendee.
+     *
+     * Cached beside the occupancy in `seating:{event}`, under the same TTL:
+     * every bump that drops a public name (consent, handle, erasure, the
+     * switches, a booking) drops this one too.
+     *
+     * @return array<string, PublicSeatNameData>|null
+     */
+    public function attendeeNames(string $eventId, string $planId): ?array
+    {
+        $brand = $this->brands->current();
+
+        if ($brand === null) {
+            return null;
+        }
+
+        $brandId = (string) $brand->getKey();
+
+        // One indexed read before the cache: most events never switch it on.
+        if (! $this->seatNames->enabledForAttendeesOf($brandId, $eventId)) {
+            return null;
+        }
+
+        /** @var array<string, array{username: string, profileUrl: string|null}>|null $names */
+        $names = app(BrandCache::class)->rememberIn(
+            $brandId,
+            'seating:'.$eventId,
+            'attendee-names:'.$planId,
+            fn (): ?array => $this->buildAttendeeNames($brandId, $eventId, $planId),
+            self::OCCUPANCY_TTL_SECONDS,
+        );
+
+        return $names === null ? null : array_map(
+            static fn (array $name): PublicSeatNameData => new PublicSeatNameData(username: $name['username'], profileUrl: $name['profileUrl']),
+            $names,
+        );
+    }
+
+    /**
+     * @return array<string, array{username: string, profileUrl: string|null}>|null
+     */
+    private function buildAttendeeNames(string $brandId, string $eventId, string $planId): ?array
+    {
+        if ($this->openPlan($eventId, $planId) === null) {
+            return null;
+        }
+
+        $states = $this->availability->publicStates($brandId, $eventId, $planId);
+        $rowClaims = $this->availability->publicRowClaims($brandId, $eventId, $planId);
+        $names = $this->seatNames->forPlaces($brandId, $this->namablePlaces($states, $rowClaims), everyone: true);
+        ksort($names, SORT_STRING);
+
+        return array_map(
+            static fn (PublicSeatNameData $name): array => ['username' => $name->username, 'profileUrl' => $name->profileUrl],
+            $names,
+        );
+    }
+
+    /**
+     * The places a name may stand on: the occupied ones, and a row ticket's
+     * places, whose picked seats carry a handle like any occupied place (an
+     * unpicked one never does — `PublicSeatNames` decides).
+     *
+     * @param  array<string, PublicPlaceState>  $states
+     * @param  array<string, list<string>>  $rowClaims  claim id => place ids
+     * @return list<string>
+     */
+    private function namablePlaces(array $states, array $rowClaims): array
+    {
+        return array_merge(
+            array_keys(array_filter(
+                $states,
+                static fn (PublicPlaceState $state): bool => $state === PublicPlaceState::Occupied,
+            )),
+            array_merge([], ...array_values($rowClaims)),
+        );
+    }
+
+    /**
      * @return array{etag: string, body: string}|null
      */
     private function buildPlan(string $eventId, string $planId): ?array
@@ -308,14 +393,7 @@ final class PublicSeatplanReader
 
         // A row ticket's places are blocked; their picked seats may carry a
         // handle like any occupied place (an unpicked one never does).
-        $rowPlaceIds = array_merge([], ...array_values($rowClaims));
-        $namable = array_merge(
-            array_keys(array_filter(
-                $states,
-                static fn (PublicPlaceState $state): bool => $state === PublicPlaceState::Occupied,
-            )),
-            $rowPlaceIds,
-        );
+        $namable = $this->namablePlaces($states, $rowClaims);
 
         $payload = (new PublicSeatplanOccupancyData(
             eventId: $eventId,

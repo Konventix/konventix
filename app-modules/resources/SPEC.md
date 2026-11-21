@@ -133,12 +133,16 @@ a plan; a **Kategorie** (category) is a `ResourceType`; a seat booking is a
   `resource_seat_people`, keyed by the account's own ULID (accounts are
   operator-wide, so no `brand_id`), holding the handle (`username`), the
   person's opt-in (`shows_seat_publicly`) and a tombstone (`anonymized_at`)
-  and nothing else of them — no display name, no e-mail. A row exists only
-  for a person who opted in at some point or was erased; no row reads as
-  "has not agreed". Written by `Listeners\ProjectSeatPerson` (from
+  and nothing else of them — no display name, no e-mail. A row exists for
+  every account Identity announced (#817; `identity:replay-profiles` fills
+  older ones), `shows_seat_publicly` false for those who never agreed, and
+  for a person who was erased. Written by `Listeners\ProjectSeatPerson` (from
   `UserProfileUpdated`) and, as a tombstone, by `Support\PublicSeatNames::
   forget()`; read by `Models\SeatPerson::handlesOfThoseSharing()` for the
-  public occupancy only.
+  public occupancy, and by `SeatPerson::handlesOf()` for the attendees' view
+  of an event that switched `seat_names_attendees` on (ADR-0089's amendment),
+  which reaches only a signed-in viewer with a seat claim or ticket of the
+  event, on their own "my seat" answer.
 - **Competition read models** (F3d, D-RES-05) — who plays where, for the
   plan view's team and status overlays, without reading Competition's
   tables (ADR-0004): `resource_competitions` (one row per competition, the
