@@ -327,14 +327,11 @@ describe('disqualification (part 1, I2)', function (): void {
             ->and(competitionSidesOf($final))->toBe([]);
 
         // C beats D and arrives in slot 2. Slot 1 is empty behind a finished
-        // feeder (match 1): a bye, which the desk settles for C.
+        // feeder (match 1): a bye, which C takes at once (#822).
         app(RecordResultAtDesk::class)->handle($second->fresh(), [1 => 2, 2 => 0], $c, $desk);
 
-        expect(competitionSidesOf($final->fresh()))->toBe([2 => $c]);
-
-        app(RecordResultAtDesk::class)->handle($final->fresh(), [2 => 1], $c, $desk);
-
-        expect($final->fresh()->state)->toBe(MatchState::Finished)
+        expect(competitionSidesOf($final->fresh()))->toBe([2 => $c])
+            ->and($final->fresh()->state)->toBe(MatchState::Finished)
             ->and($final->fresh()->winner_entrant_id)->toBe($c);
     });
 
@@ -370,17 +367,15 @@ describe('disqualification (part 1, I2)', function (): void {
             ->and(integrityTestOpenMatchesOf($a))->toBe(0);
 
         // B beats C: C drops into LB r1 p1 slot 2 and meets nobody — slot 1
-        // sits behind WB r1 p1, finished — so the desk gives C the bye and C
-        // moves on to LB r2 p1 slot 1.
+        // sits behind WB r1 p1, finished — so C takes the bye at once (#822)
+        // and moves on to LB r2 p1 slot 1.
         $desk = (string) Str::ulid();
 
         app(RecordResultAtDesk::class)->handle($wb2->fresh(), [1 => 2, 2 => 0], $b, $desk);
 
-        expect(competitionSidesOf($lb1->fresh()))->toBe([2 => $c]);
-
-        app(RecordResultAtDesk::class)->handle($lb1->fresh(), [2 => 1], $c, $desk);
-
-        expect(competitionSidesOf($lb2->fresh()))->toBe([1 => $c]);
+        expect(competitionSidesOf($lb1->fresh()))->toBe([2 => $c])
+            ->and($lb1->fresh()->winner_entrant_id)->toBe($c)
+            ->and(competitionSidesOf($lb2->fresh()))->toBe([1 => $c]);
     });
 
     it('recomputes the standings, and the disqualified entrant leaves them', function (): void {
@@ -984,37 +979,31 @@ describe('matches nobody can reach (round 2, N1)', function (): void {
         expect(competitionSidesOf($wb1))->toBe([1 => $a->id])
             ->and(competitionSidesOf($wb2))->toBe([1 => $b->id, 2 => $c->id]);
 
-        // B is disqualified before the desk has settled A's bye. Pass 1: WB r1
-        // p2 is forfeited to C; C goes to WB r2 p1 slot 2 and B, the loser, to
-        // LB r1 p1 slot 2. Pass 2: LB r1 p1's slot 1 is fed by WB r1 p1, still
-        // pending, so B is emptied out. LB r1 p1 now has no side.
+        // B is disqualified before anything was played: WB r1 p2 is forfeited
+        // to C, the stage's first result, which settles A's round-one bye
+        // (#822). WB r1 p1 has no loser and B, the other loser, is out: LB r1
+        // p1 is left with nobody who could play it, and both its feeders are
+        // finished — it is closed with no winner. Before N1 it stayed pending
+        // for ever, and LB r2 p1's slot 1 waited on it for ever.
         app(DisqualifyEntrant::class)->handle($b);
 
-        expect(competitionSidesOf($lb1->fresh()))->toBe([])
-            ->and($lb1->fresh()->state)->toBe(MatchState::Pending);
-
-        // The desk settles A's bye. WB r1 p1 has no loser, so its loser edge
-        // delivers nobody: LB r1 p1 has no side and both its feeders are
-        // finished — it is closed with no winner. Before the fix it stayed
-        // pending for ever, and LB r2 p1's slot 1 waited on it for ever.
-        integrityTestWin($wb1, $a->id);
-
-        expect($lb1->fresh()->state)->toBe(MatchState::Finished)
+        expect($wb1->fresh()->state)->toBe(MatchState::Finished)
+            ->and($wb1->fresh()->winner_entrant_id)->toBe($a->id)
+            ->and($lb1->fresh()->state)->toBe(MatchState::Finished)
             ->and($lb1->fresh()->winner_entrant_id)->toBeNull()
             ->and(competitionSidesOf($wbFinal->fresh()))->toBe([1 => $a->id, 2 => $c->id]);
 
         // A beats C: A to the grand final's slot 1, C drops to LB r2 p1 slot
-        // 2. Its slot 1 sits behind LB r1 p1, now finished: a bye for C.
+        // 2. Its slot 1 sits behind LB r1 p1, finished with nobody: a bye,
+        // which C now takes at once instead of waiting for the desk (#822).
         integrityTestWin($wbFinal, $a->id);
 
-        expect(competitionSidesOf($lb2->fresh()))->toBe([2 => $c->id]);
-
-        integrityTestWin($lb2, $c->id);
-
-        expect(competitionSidesOf($grandFinal->fresh()))->toBe([1 => $a->id, 2 => $c->id]);
+        expect($lb2->fresh()->state)->toBe(MatchState::Finished)
+            ->and($lb2->fresh()->winner_entrant_id)->toBe($c->id)
+            ->and(competitionSidesOf($grandFinal->fresh()))->toBe([1 => $a->id, 2 => $c->id]);
     });
 
-    it('closes a single-elimination match two disqualifications on converging paths left empty, and plays to the final', function (): void {
+    it('closes a disqualified seed\'s bye with nobody, settles the round-one byes with the first result, and plays to the final', function (): void {
         $this->withBrand();
 
         [$competition, [$s1, $s2, $s3, $s4, $s5]] = competitionFieldWithRosters(5);
@@ -1029,37 +1018,33 @@ describe('matches nobody can reach (round 2, N1)', function (): void {
             ->and(competitionSidesOf(competitionMatchAt($stage, 1, 3)))->toBe([1 => $s2->id])
             ->and(competitionSidesOf(competitionMatchAt($stage, 1, 4)))->toBe([1 => $s3->id]);
 
-        // s4 beats s5 and waits in r2 p1 slot 2.
-        integrityTestWin(competitionMatchAt($stage, 1, 2), $s4->id);
+        // s1 is disqualified before anything was played: nobody is coming to
+        // r1 p1, so it finishes with no winner. That is the stage's first
+        // result, which settles the other round-one byes for s2 and s3 (#822).
+        app(DisqualifyEntrant::class)->handle($s1->refresh());
 
-        // s4 is disqualified: r2 p1's slot 1 is fed by r1 p1, s1's unsettled
-        // bye, so s4 is emptied out — the awaited case. r2 p1 has no side.
-        app(DisqualifyEntrant::class)->handle($s4->refresh());
+        expect(competitionMatchAt($stage, 1, 1)->winner_entrant_id)->toBeNull()
+            ->and(competitionMatchAt($stage, 1, 3)->winner_entrant_id)->toBe($s2->id)
+            ->and(competitionMatchAt($stage, 1, 4)->winner_entrant_id)->toBe($s3->id)
+            ->and(competitionSidesOf(competitionMatchAt($stage, 2, 2)))->toBe([1 => $s2->id, 2 => $s3->id]);
 
+        // r2 p1 waits for r1 p2 only. s4 beats s5 and arrives; slot 1 sits
+        // behind r1 p1, finished with nobody: s4 takes the bye at once.
         $semi = competitionMatchAt($stage, 2, 1);
 
         expect(competitionSidesOf($semi))->toBe([])
             ->and($semi->state)->toBe(MatchState::Pending);
 
-        // s1 is disqualified before its bye is settled: nobody is coming to
-        // r1 p1, so it finishes with no winner. Now r2 p1 has no side and
-        // both feeders are finished: closed with no winner. Before the fix it
-        // stayed pending, and the final's slot 1 waited on it for ever.
-        app(DisqualifyEntrant::class)->handle($s1->refresh());
+        integrityTestWin(competitionMatchAt($stage, 1, 2), $s4->id);
 
         expect($semi->fresh()->state)->toBe(MatchState::Finished)
-            ->and($semi->fresh()->winner_entrant_id)->toBeNull();
+            ->and($semi->fresh()->winner_entrant_id)->toBe($s4->id);
 
-        // The other half plays out: s2 and s3 take their byes, s2 beats s3
-        // and reaches the final's slot 2. Slot 1 sits behind r2 p1, finished
-        // with nobody: a bye, which the desk gives s2.
-        integrityTestWin(competitionMatchAt($stage, 1, 3), $s2->id);
-        integrityTestWin(competitionMatchAt($stage, 1, 4), $s3->id);
         integrityTestWin(competitionMatchAt($stage, 2, 2), $s2->id);
 
         $final = competitionMatchAt($stage, 3, 1);
 
-        expect(competitionSidesOf($final))->toBe([2 => $s2->id]);
+        expect(competitionSidesOf($final))->toBe([1 => $s4->id, 2 => $s2->id]);
 
         integrityTestWin($final, $s2->id);
 
@@ -1092,33 +1077,32 @@ describe('matches nobody can reach (round 2, N1)', function (): void {
             ->and(competitionSidesOf($wb(1, 3)))->toBe([1 => $s2->id])
             ->and(competitionSidesOf($wb(1, 4)))->toBe([1 => $s3->id]);
 
-        // The three byes. WB r1 p3 and p4 have no loser, so LB r1 p2 gets
-        // nobody from either: once both are settled it has no side behind
-        // finished feeders and is closed. Before the fix it stayed pending
-        // with no side, and LB r2 p2 waited on it for ever.
+        // The three byes. The desk may still record one by hand — s1's — and
+        // that first result settles the other two (#822). WB r1 p3 and p4 have
+        // no loser, so LB r1 p2 gets nobody from either: no side behind
+        // finished feeders, closed. Before N1 it stayed pending with no side,
+        // and LB r2 p2 waited on it for ever.
         integrityTestWin($wb(1, 1), $s1->id);
-        integrityTestWin($wb(1, 3), $s2->id);
 
-        expect($lb(1, 2)->state)->toBe(MatchState::Pending);
-
-        integrityTestWin($wb(1, 4), $s3->id);
-
-        expect($lb(1, 2)->state)->toBe(MatchState::Finished)
+        expect($wb(1, 3)->winner_entrant_id)->toBe($s2->id)
+            ->and($wb(1, 4)->winner_entrant_id)->toBe($s3->id)
+            ->and($lb(1, 2)->state)->toBe(MatchState::Finished)
             ->and($lb(1, 2)->winner_entrant_id)->toBeNull()
             // LB r1 p1 got s1's bye's nobody, but WB r1 p2 is still to play:
             // it stays open.
             ->and($lb(1, 1)->state)->toBe(MatchState::Pending);
 
-        // s4 beats s5: s5 drops to LB r1 p1 slot 2, a bye behind WB r1 p1.
+        // s4 beats s5: s5 drops to LB r1 p1 slot 2, a bye behind WB r1 p1,
+        // which s5 takes at once (#822).
         integrityTestWin($wb(1, 2), $s4->id);
-        expect(competitionSidesOf($lb(1, 1)))->toBe([2 => $s5->id]);
-        integrityTestWin($lb(1, 1), $s5->id);
+        expect($lb(1, 1)->state)->toBe(MatchState::Finished)
+            ->and($lb(1, 1)->winner_entrant_id)->toBe($s5->id);
 
         // WB r2 p1: s1 beats s4; s4 drops to LB r2 p2 slot 2, a bye behind
-        // LB r1 p2 (closed).
+        // LB r1 p2 (closed), taken at once.
         integrityTestWin($wb(2, 1), $s1->id);
-        expect(competitionSidesOf($lb(2, 2)))->toBe([2 => $s4->id]);
-        integrityTestWin($lb(2, 2), $s4->id);
+        expect($lb(2, 2)->state)->toBe(MatchState::Finished)
+            ->and($lb(2, 2)->winner_entrant_id)->toBe($s4->id);
 
         // WB r2 p2: s2 beats s3; s3 drops to LB r2 p1 slot 2 against s5.
         integrityTestWin($wb(2, 2), $s2->id);
@@ -1273,14 +1257,11 @@ describe('the first result sweeps out a team that withdrew before it (round 3, M
         expect($competition->refresh()->status)->toBe(CompetitionStatus::Running);
 
         // s1 beats s4 and reaches the final, whose slot 2 sits behind m2,
-        // finished: a bye the desk gives s1.
+        // finished: a bye, which s1 takes at once (#822).
         integrityTestWin(competitionMatchAt($stage, 1, 1), $s1->id);
 
-        expect(competitionSidesOf($final->fresh()))->toBe([1 => $s1->id]);
-
-        integrityTestWin($final, $s1->id);
-
-        expect($final->fresh()->winner_entrant_id)->toBe($s1->id);
+        expect(competitionSidesOf($final->fresh()))->toBe([1 => $s1->id])
+            ->and($final->fresh()->winner_entrant_id)->toBe($s1->id);
     });
 
     it('sweeps the withdrawn team out when the desk records the first result', function (): void {
