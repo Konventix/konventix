@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -139,6 +140,8 @@ it('lets a console user with ViewCompetitions of the operator\'s brand join, nob
  * 65 + 80 + 95 minutes -> 22:00 (board design §8.3, `CompetitionEndProjectedTest`).
  */
 it('re-announces a competition\'s projected end when its start moves', function (): void {
+    // Before the competition's start: the projection reads the clock, and the event day has passed (SX31).
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
     $brand = $this->withBrand();
     $eventId = competitionPublicEvent($brand->getKey());
     Event::fake([CompetitionEndProjected::class]);
