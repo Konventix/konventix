@@ -6,10 +6,13 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Audience\TicketHoldingContributor;
+use Konventix\Registration\Actions\CancelPendingRegistrationForCart;
 use Konventix\Registration\Actions\SubmitRegistration;
 use Konventix\Registration\Data\MyRegistrationData;
 use Konventix\Registration\Data\PublicOfferData;
+use Konventix\Registration\Enums\CartHoldEnded;
 use Konventix\Registration\Enums\ConfirmationGate;
+use Konventix\Registration\Enums\PaymentStatus;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Enums\RegistrationStatus;
 use Konventix\Registration\Models\Registration;
@@ -115,4 +118,54 @@ it('tells the shop and "my registrations" which offer is an extra', function ():
     expect(PublicOfferData::ofType($table)->isAddOn)->toBeTrue()
         ->and(PublicOfferData::ofType($ticket)->isAddOn)->toBeFalse()
         ->and(MyRegistrationData::ofRegistrations([$extra])[0]->isAddOn)->toBeTrue();
+});
+
+/**
+ * #821, the cart: a ticket and its table bought together, both waiting in the cart.
+ *
+ * @return array{ticket: Registration, table: Registration}
+ */
+function addOnCart(RegistrationType $ticketType, RegistrationType $tableType, string $userId): array
+{
+    $pending = fn (RegistrationType $type) => Registration::factory()->create([
+        'registration_type_id' => $type->id, 'event_id' => $type->event_id, 'registrant_user_id' => $userId,
+        'status' => RegistrationStatus::Submitted, 'payment_status' => PaymentStatus::Pending,
+        'cart_hold_expires_at' => now()->addMinutes(10),
+    ]);
+
+    return ['ticket' => $pending($ticketType), 'table' => $pending($tableType)];
+}
+
+it('takes the unpaid table out of the cart with the ticket it was bought with', function (CartHoldEnded $how): void {
+    $brand = $this->withBrand();
+    ['ticket' => $ticketType, 'table' => $tableType] = addOnTypes();
+    $userId = (string) Str::ulid();
+    ['ticket' => $ticket, 'table' => $table] = addOnCart($ticketType, $tableType, $userId);
+
+    app(CancelPendingRegistrationForCart::class)->handle((string) $brand->getKey(), (string) $ticket->id, $how);
+
+    expect($ticket->fresh()->status)->toBe(RegistrationStatus::Cancelled)
+        ->and($table->fresh()->status)->toBe(RegistrationStatus::Cancelled);
+})->with([CartHoldEnded::Removed, CartHoldEnded::Expired]);
+
+it('keeps the table when the person still has a place at the event, and never touches a paid one', function (): void {
+    $brand = $this->withBrand();
+    ['ticket' => $ticketType, 'table' => $tableType] = addOnTypes();
+    $userId = (string) Str::ulid();
+    ['ticket' => $ticket, 'table' => $table] = addOnCart($ticketType, $tableType, $userId);
+    // A second, confirmed ticket of the same person.
+    addOnSubmit($ticketType, $userId);
+
+    app(CancelPendingRegistrationForCart::class)->handle((string) $brand->getKey(), (string) $ticket->id, CartHoldEnded::Removed);
+
+    expect($table->fresh()->status)->toBe(RegistrationStatus::Submitted);
+
+    // Without any other place, a paid table still stays: that is the operator's call, not the cart's.
+    $otherUser = (string) Str::ulid();
+    ['ticket' => $lonely, 'table' => $paid] = addOnCart($ticketType, $tableType, $otherUser);
+    $paid->forceFill(['status' => RegistrationStatus::Confirmed, 'payment_status' => PaymentStatus::Paid])->save();
+
+    app(CancelPendingRegistrationForCart::class)->handle((string) $brand->getKey(), (string) $lonely->id, CartHoldEnded::Removed);
+
+    expect($paid->fresh()->status)->toBe(RegistrationStatus::Confirmed);
 });
