@@ -60,5 +60,11 @@ final class DeskMatchData extends Data
          * time, because a server, not the desk, sets it live (#816).
          */
         public readonly bool $runsOnServer = false,
+        /**
+         * The way to the match's GameOps session (#818), for every match a
+         * server runs, not only one with a badge: GameOps' session list for
+         * this match, which opens its session. Null without GameOps.
+         */
+        public readonly ?string $gameOpsUrl = null,
     ) {}
 }

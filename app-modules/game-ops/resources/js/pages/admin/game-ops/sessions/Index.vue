@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, usePoll } from '@inertiajs/vue3';
+import { Head, Link, usePoll } from '@inertiajs/vue3';
 import type { ColumnDef, SortingState } from '@tanstack/vue-table';
 import { trans } from 'laravel-vue-i18n';
 import { computed, h } from 'vue';
@@ -176,6 +176,22 @@ const columns: ColumnDef<SessionRow>[] = [
         text: (session) => session.endpoint ?? '—',
     }),
     col.date<SessionRow>('expiresAt', { label: trans('Server until') }),
+    // #818: straight to the match on the tournament desk.
+    col.custom<SessionRow>('deskUrl', {
+        label: trans('Desk'),
+        cell: (session) =>
+            session.deskUrl
+                ? h(
+                      Link,
+                      {
+                          href: session.deskUrl,
+                          class: 'text-sm text-accent underline underline-offset-4',
+                          'data-test': 'session-row-desk-link',
+                      },
+                      () => trans('Desk'),
+                  )
+                : h('span', { class: 'text-text-muted' }, '—'),
+    }),
 ];
 </script>
 

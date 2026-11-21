@@ -241,6 +241,7 @@ declare namespace Konventix {
                 readonly serverEndsAt: string | null;
                 readonly serverTimeCapped: boolean;
                 readonly tooLateForAutomaticStart: boolean;
+                readonly deskUrl: string | null;
             };
             export type SessionRowData = {
                 readonly id: string;
@@ -255,6 +256,7 @@ declare namespace Konventix {
                 readonly provider: string | null;
                 readonly endpoint: string | null;
                 readonly expiresAt: string | null;
+                readonly deskUrl: string | null;
             };
             export type SessionSideData = {
                 readonly entrantId: string;

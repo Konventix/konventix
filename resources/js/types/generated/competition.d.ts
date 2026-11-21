@@ -401,6 +401,7 @@ declare namespace Konventix {
                 readonly sessionUrl: string | null;
                 readonly serverPassword: string | null;
                 readonly runsOnServer: boolean;
+                readonly gameOpsUrl: string | null;
             };
             export type DeskPowersData = {
                 readonly checkInEntrants: boolean;

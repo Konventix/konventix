@@ -63,6 +63,19 @@ function timesOnStart(match: Match): boolean {
 }
 
 /**
+ * #818: the way to the match's GameOps session on every match a server runs
+ * once GameOps knows it (a time set, or under way), unless the badge already
+ * leads there.
+ */
+function gameOpsLink(match: Match): boolean {
+    return (
+        match.gameOpsUrl !== null &&
+        match.sessionUrl === null &&
+        (match.scheduledAt !== null || match.state !== 'pending')
+    );
+}
+
+/**
  * GameOps' badge (board design §8.4 point 3): a failure, an unresponsive
  * server or a match past its time with no server yet (C4), in the desk's
  * words, linking to the GameOps session (`sessionUrl`). `live` and no GameOps
@@ -283,6 +296,14 @@ function canResolve(match: Match): boolean {
                             </Badge>
                         </component>
 
+                        <Link
+                            v-if="gameOpsLink(match)"
+                            :href="match.gameOpsUrl ?? ''"
+                            class="text-sm text-text-muted underline underline-offset-4 hover:text-text"
+                            data-test="game-ops-session-link"
+                        >
+                            {{ $t('GameOps session') }}
+                        </Link>
                         <Button
                             v-if="
                                 props.powers.manageSchedule &&

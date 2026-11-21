@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\GameOps\Data;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Route;
 use Konventix\GameOps\Models\MatchSession;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
@@ -30,6 +31,8 @@ final class SessionRowData extends Data
         public readonly ?string $provider,
         public readonly ?string $endpoint,
         public readonly ?string $expiresAt,
+        /** #818: the tournament desk at this session's match; null where Competition's console has no desk. */
+        public readonly ?string $deskUrl = null,
     ) {}
 
     public static function ofRow(MatchSession $session, string $brandName, ?string $eventName): self
@@ -51,7 +54,20 @@ final class SessionRowData extends Data
             provider: $session->getAttribute('deployment_provider'),
             endpoint: ($host !== null && $port !== null) ? $host.':'.$port : null,
             expiresAt: $expires === null ? null : CarbonImmutable::parse((string) $expires)->toIso8601String(),
+            deskUrl: self::deskUrlOf($session),
         );
+    }
+
+    /**
+     * #818: the tournament desk with this session's match in view. By route
+     * name behind `Route::has()`, the way Competition's desk links back to
+     * GameOps (RUN-17), so this module imports nothing of Competition.
+     */
+    public static function deskUrlOf(MatchSession $session): ?string
+    {
+        return Route::has('admin.competitions.desk')
+            ? route('admin.competitions.desk', ['competition' => $session->competition_id, 'match' => $session->competition_match_id], absolute: false)
+            : null;
     }
 
     /** "Team Rocket vs Team Aqua", in slot order. */

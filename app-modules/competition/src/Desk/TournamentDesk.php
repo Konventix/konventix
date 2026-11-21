@@ -89,11 +89,12 @@ final class TournamentDesk
         private readonly SwissRounds $swissRounds,
     ) {}
 
-    public function for(Competition $competition, ?string $stageId = null, ?DeskPowers $powers = null): TournamentDeskData
+    public function for(Competition $competition, ?string $stageId = null, ?DeskPowers $powers = null, ?string $matchId = null): TournamentDeskData
     {
         $powers ??= DeskPowers::none();
 
-        $stage = $this->stageOf($competition, $stageId);
+        // #818: GameOps' session page links here with its match; the desk opens that match's stage.
+        $stage = $this->stageOf($competition, $stageId ?? $this->stageOfMatch($competition, $matchId));
 
         /** @var Collection<int, Entrant> $entrants */
         $entrants = Entrant::withoutBrandScope()
@@ -212,6 +213,7 @@ final class TournamentDesk
                     sessionUrl: $sessionState !== null && $sessionState !== 'live' ? $sessionLink($match->id) : null,
                     serverPassword: $mayRecordResults ? $server?->server_password : null,
                     runsOnServer: $runsServers,
+                    gameOpsUrl: $runsServers ? $sessionLink($match->id) : null,
                     sides: array_values(($slots->get($match->id) ?? new Collection)->map(
                         fn (MatchSlot $slot): DeskSideData => new DeskSideData(
                             position: $slot->position,
@@ -264,6 +266,21 @@ final class TournamentDesk
      * The stage the desk shows: the one the switcher asked for, or the
      * field's first stage in sequence order (§7.3, board design §9.3).
      */
+    /** The stage a match of this competition belongs to; null for any other id. */
+    private function stageOfMatch(Competition $competition, ?string $matchId): ?string
+    {
+        if ($matchId === null) {
+            return null;
+        }
+
+        /** @var string|null */
+        return CompetitionMatch::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->where('competition_id', $competition->getKey())
+            ->whereKey($matchId)
+            ->value('stage_id');
+    }
+
     private function stageOf(Competition $competition, ?string $stageId): ?Stage
     {
         $stages = Stage::withoutBrandScope()

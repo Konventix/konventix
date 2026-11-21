@@ -106,6 +106,14 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
         />
 
         <div class="flex flex-wrap items-center gap-3">
+            <Link
+                v-if="session.deskUrl"
+                :href="session.deskUrl"
+                class="text-sm font-medium text-accent underline underline-offset-4"
+                data-test="session-desk-link"
+            >
+                {{ $t('Open the match on the desk') }}
+            </Link>
             <Badge :variant="sessionStateVariant(session.state)">
                 {{ sessionStateLabel(session.state) }}
             </Badge>

@@ -60,7 +60,7 @@ class TournamentDeskController
         Inertia::encryptHistory();
 
         return Inertia::render('admin/competitions/desk/Desk', [
-            'desk' => $desk->for($model, $request->string('stage')->toString() ?: null, $powers),
+            'desk' => $desk->for($model, $request->string('stage')->toString() ?: null, $powers, $request->string('match')->toString() ?: null),
         ]);
     }
 

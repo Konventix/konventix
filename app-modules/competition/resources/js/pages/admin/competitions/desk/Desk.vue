@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { formatDateTime } from '@/lib/datetime';
@@ -52,6 +52,34 @@ const props = defineProps<{
 }>();
 
 const page = usePage();
+
+/**
+ * #818: GameOps' session page links here with `?match=`; the desk has opened
+ * that match's stage, and this brings its row into view and marks it for a
+ * moment.
+ */
+onMounted(() => {
+    const matchId = new URLSearchParams(window.location.search).get('match');
+
+    if (matchId === null || matchId === '') {
+        return;
+    }
+
+    const row = document.querySelector<HTMLElement>(
+        `[data-match-id="${CSS.escape(matchId)}"]`,
+    );
+
+    if (row === null) {
+        return;
+    }
+
+    row.scrollIntoView({ block: 'center' });
+    row.classList.add('ring-2', 'ring-accent', 'rounded-sm');
+    window.setTimeout(
+        () => row.classList.remove('ring-2', 'ring-accent', 'rounded-sm'),
+        4000,
+    );
+});
 
 const deskError = computed(
     () => (page.props.errors as Record<string, string | undefined>).desk,
