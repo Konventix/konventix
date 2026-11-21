@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { formatDateTime } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { start as startMatch } from '@/routes/admin/competition-matches';
 import { close } from '@/routes/admin/competition-stages';
 import {
@@ -49,7 +50,33 @@ type Match = Konventix.Competition.Data.DeskMatchData;
 
 const props = defineProps<{
     desk: Konventix.Competition.Data.TournamentDeskData;
+    /** #819: other modules' panels for the desk (`competition.desk.check-in`: Resources' seat locator). */
+    slots: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
+
+/**
+ * #819: "Show seats" on a match hands both rosters to the seat locator, the
+ * way the check-in desk hands one team's. A second press on the same match
+ * closes it.
+ */
+const seatsMatchId = ref<string | null>(null);
+const seatsMatch = computed(
+    () =>
+        props.desk.matches.find((match) => match.id === seatsMatchId.value) ??
+        null,
+);
+const seatsMembers = computed(() =>
+    (seatsMatch.value?.sides ?? []).flatMap((side) => side.members),
+);
+const seatsTitle = computed(() =>
+    (seatsMatch.value?.sides ?? [])
+        .map((side) => side.teamName ?? '—')
+        .join(' vs '),
+);
+
+function toggleSeats(match: Match): void {
+    seatsMatchId.value = seatsMatchId.value === match.id ? null : match.id;
+}
 
 const page = usePage();
 
@@ -232,6 +259,31 @@ const stage = computed(() => props.desk.stage);
                 :can-manage="props.desk.powers.manageSchedule"
             />
 
+            <!-- #819: Resources' seat locator, as on the check-in desk, with both rosters of the chosen match. -->
+            <template
+                v-for="slot in props.slots"
+                :key="`${slot.module}-${slot.component}`"
+            >
+                <component
+                    :is="resolveRegisteredComponent(slot.component)"
+                    v-if="
+                        seatsMatch !== null &&
+                        resolveRegisteredComponent(slot.component)
+                    "
+                    v-bind="slot.props"
+                    :subject-ids="seatsMembers.map((member) => member.userId)"
+                    :subject-names="
+                        Object.fromEntries(
+                            seatsMembers.map((member) => [
+                                member.userId,
+                                member.displayName,
+                            ]),
+                        )
+                    "
+                    :heading="$t('Seats of :team', { team: seatsTitle })"
+                />
+            </template>
+
             <MatchBoard
                 v-if="stage.generated && props.desk.matches.length > 0"
                 :stage-id="stage.id"
@@ -239,9 +291,12 @@ const stage = computed(() => props.desk.stage);
                 :starts-at="props.desk.startsAt"
                 :powers="props.desk.powers"
                 :grand-prix="stage.grandPrix"
+                :seats-available="props.slots.length > 0"
+                :seats-match-id="seatsMatch?.id ?? null"
                 @result="openResult"
                 @schedule="openSchedule"
                 @start="start"
+                @seats="toggleSeats"
             />
 
             <VerificationQueue

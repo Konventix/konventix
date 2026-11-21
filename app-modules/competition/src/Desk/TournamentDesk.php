@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Route;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
+use Konventix\Competition\Data\CheckInDeskMemberData;
 use Konventix\Competition\Data\DeskDisputeData;
 use Konventix\Competition\Data\DeskEntrantData;
 use Konventix\Competition\Data\DeskMatchData;
@@ -36,6 +37,7 @@ use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
@@ -103,10 +105,26 @@ final class TournamentDesk
             ->get()
             ->keyBy('id');
 
-        $teamNames = CompetitionTeam::withoutBrandScope()
+        $teams = CompetitionTeam::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->whereIn('id', $entrants->pluck('competition_team_id')->unique())
-            ->pluck('name', 'id');
+            ->get()
+            ->keyBy('id');
+        $teamNames = $teams->map(static fn (CompetitionTeam $team): string => $team->name);
+
+        // #819: each side's roster for "Show seats", with the names the check-in desk shows.
+        /** @var array<string, list<string>> $rosters entrant id => user ids */
+        $rosters = [];
+
+        foreach ($entrants as $entrant) {
+            $rosters[(string) $entrant->getKey()] = $teams->get($entrant->competition_team_id)?->memberUserIds() ?? [];
+        }
+
+        $memberNames = ParticipantProfile::displayNamesFor(array_values(array_unique(array_merge([], ...array_values($rosters)))));
+        $membersOf = static fn (?string $entrantId): array => $entrantId === null ? [] : array_map(
+            static fn (string $userId): CheckInDeskMemberData => new CheckInDeskMemberData(userId: $userId, displayName: $memberNames[$userId] ?? '—', atTheDoor: false),
+            $rosters[$entrantId] ?? [],
+        );
 
         $nameOf = fn (?string $entrantId): string => $entrantId === null
             ? '—'
@@ -192,7 +210,7 @@ final class TournamentDesk
                 },
                 $this->fieldOf($stage),
             ),
-            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited, $runsServers, $noServerBy, $sessionLink): DeskMatchData {
+            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited, $runsServers, $noServerBy, $sessionLink, $membersOf): DeskMatchData {
                 $server = $serverOf($match->id);
                 $sessionState = $server?->session_state;
 
@@ -222,6 +240,7 @@ final class TournamentDesk
                             score: $slot->score,
                             winner: $slot->entrant_id !== null && $slot->entrant_id === $match->winner_entrant_id,
                             awaiting: $slot->entrant_id === null && $awaited->has($match->id.'|'.$slot->position),
+                            members: $membersOf($slot->entrant_id),
                         ),
                     )->all()),
                 );

@@ -453,6 +453,7 @@ declare namespace Konventix {
                 readonly score: number | null;
                 readonly winner: boolean;
                 readonly awaiting: boolean;
+                readonly members: Konventix.Competition.Data.CheckInDeskMemberData[];
             };
             export type DeskStageData = {
                 readonly id: string;

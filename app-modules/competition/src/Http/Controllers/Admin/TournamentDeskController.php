@@ -30,6 +30,7 @@ use Konventix\Competition\Seeding\ManualSeedSource;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
 use Konventix\Platform\Operators\SelectionClass;
+use Konventix\Platform\Slots\ConsoleSlots;
 
 /**
  * The tournament desk (design §9, D-CMP-20, D-CMP-21): the page, and the
@@ -48,7 +49,7 @@ class TournamentDeskController
     use AnswersTheDesk;
     use ScopesToOperator;
 
-    public function show(Request $request, string $competition, TournamentDesk $desk, ActionDispatcher $dispatcher): Response
+    public function show(Request $request, string $competition, TournamentDesk $desk, ActionDispatcher $dispatcher, ConsoleSlots $slots): Response
     {
         $powers = $this->deskPowers($request);
         abort_unless($powers->opensDesk(), 403);
@@ -61,6 +62,13 @@ class TournamentDeskController
 
         return Inertia::render('admin/competitions/desk/Desk', [
             'desk' => $desk->for($model, $request->string('stage')->toString() ?: null, $powers, $request->string('match')->toString() ?: null),
+            // #819: the check-in desk's panels (Resources' seat locator) for a match's "Show seats". The page binds
+            // the match's rosters; it knows nothing of what they show, and a desk account without the hall sees none.
+            'slots' => $slots->for('competition.desk.check-in', $model->brand_id, [
+                'eventId' => $model->event_id,
+                'brandId' => $model->brand_id,
+                'competitionId' => (string) $model->getKey(),
+            ]),
         ]);
     }
 

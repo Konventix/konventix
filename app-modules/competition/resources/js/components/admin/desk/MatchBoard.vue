@@ -40,12 +40,17 @@ const props = defineProps<{
     powers: Konventix.Competition.Data.DeskPowersData;
     /** A Grand Prix stage's ruleset: its matches are races with n drivers. */
     grandPrix?: Konventix.Competition.Data.GrandPrixDetailData | null;
+    /** #819: a seat locator panel exists on the page, so a row may offer "Show seats". */
+    seatsAvailable?: boolean;
+    /** #819: the match whose seats the page shows, for the toggle's state. */
+    seatsMatchId?: string | null;
 }>();
 
 const emit = defineEmits<{
     result: [match: Match, mode: ResultMode];
     schedule: [match: Match];
     start: [match: Match];
+    seats: [match: Match];
 }>();
 
 /**
@@ -296,6 +301,28 @@ function canResolve(match: Match): boolean {
                             </Badge>
                         </component>
 
+                        <Button
+                            v-if="
+                                props.seatsAvailable &&
+                                match.sides.some(
+                                    (side) => side.members.length > 0,
+                                )
+                            "
+                            size="sm"
+                            variant="ghost"
+                            :aria-pressed="props.seatsMatchId === match.id"
+                            :aria-label="
+                                $t('Show seats of :team', {
+                                    team: match.sides
+                                        .map((side) => side.teamName ?? '—')
+                                        .join(' vs '),
+                                })
+                            "
+                            data-test="match-show-seats"
+                            @click="emit('seats', match)"
+                        >
+                            {{ $t('Show seats') }}
+                        </Button>
                         <Link
                             v-if="gameOpsLink(match)"
                             :href="match.gameOpsUrl ?? ''"

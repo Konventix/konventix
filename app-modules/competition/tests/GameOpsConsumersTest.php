@@ -659,3 +659,12 @@ it('links every match a server runs to its GameOps session, and opens the stage 
         // An id of no match of this competition falls back to the first stage.
         ->and($desk->for($competition->fresh(), null, null, (string) Str::ulid())->stage?->id)->toBe($match->stage_id);
 });
+
+it('gives each side of a desk match its roster with the names the check-in desk shows, for "Show seats" (#819)', function (): void {
+    [$match] = gameOpsConsumersMatch();
+    $side = gameOpsConsumersDesk($match)?->sides[0];
+
+    expect($side?->members)->not->toBe([])
+        ->and($side?->members[0]->userId)->toBeString()
+        ->and($side?->members[0]->displayName)->not->toBe('');
+});

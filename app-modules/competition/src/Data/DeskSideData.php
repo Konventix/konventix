@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Competition\Data;
 
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -23,5 +24,14 @@ final class DeskSideData extends Data
         public readonly ?int $score,
         public readonly bool $winner,
         public readonly bool $awaiting,
+        /**
+         * #819: the side's roster, for the desk's "Show seats" (Resources'
+         * seat locator in the `competition.desk.check-in` slot): user ids
+         * and the display names the check-in desk shows, console-only.
+         *
+         * @var list<CheckInDeskMemberData>
+         */
+        #[DataCollectionOf(CheckInDeskMemberData::class)]
+        public readonly array $members = [],
     ) {}
 }
