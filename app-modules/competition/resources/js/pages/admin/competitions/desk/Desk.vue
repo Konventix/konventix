@@ -13,7 +13,6 @@ import {
     edit as editCompetition,
     entrants as competitionEntrants,
 } from '@/routes/admin/competitions';
-import DeskMatchSeats from '../../../../components/admin/desk/DeskMatchSeats.vue';
 import DisputeList from '../../../../components/admin/desk/DisputeList.vue';
 import MatchBoard from '../../../../components/admin/desk/MatchBoard.vue';
 import ResultDialog from '../../../../components/admin/desk/ResultDialog.vue';
@@ -57,11 +56,6 @@ const props = defineProps<{
 
 /** #819: the match whose seats the desk shows; a second press closes it. */
 const seatsMatchId = ref<string | null>(null);
-const seatsMatch = computed(
-    () =>
-        props.desk.matches.find((match) => match.id === seatsMatchId.value) ??
-        null,
-);
 
 function toggleSeats(match: Match): void {
     seatsMatchId.value = seatsMatchId.value === match.id ? null : match.id;
@@ -222,8 +216,6 @@ const stage = computed(() => props.desk.stage);
                 :can-manage="props.desk.powers.manageSchedule"
             />
 
-            <DeskMatchSeats :slots="props.slots" :match="seatsMatch" />
-
             <MatchBoard
                 v-if="stage.generated && props.desk.matches.length > 0"
                 :stage-id="stage.id"
@@ -231,8 +223,8 @@ const stage = computed(() => props.desk.stage);
                 :starts-at="props.desk.startsAt"
                 :powers="props.desk.powers"
                 :grand-prix="stage.grandPrix"
-                :seats-available="props.slots.length > 0"
-                :seats-match-id="seatsMatch?.id ?? null"
+                :slots="props.slots"
+                :seats-match-id="seatsMatchId"
                 @result="openResult"
                 @schedule="openSchedule"
                 @start="start"

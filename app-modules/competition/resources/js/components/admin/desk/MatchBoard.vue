@@ -10,6 +10,7 @@ import {
     toInstant,
     toLocalDateTimeInput,
 } from '@/lib/datetime';
+import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { scheduleRound } from '@/routes/admin/competition-stages';
 import { lobbyLetter } from '../../grandprix/grandPrix';
 import { matchStateLabel } from '../../public/labels';
@@ -40,11 +41,31 @@ const props = defineProps<{
     powers: Konventix.Competition.Data.DeskPowersData;
     /** A Grand Prix stage's ruleset: its matches are races with n drivers. */
     grandPrix?: Konventix.Competition.Data.GrandPrixDetailData | null;
-    /** #819: a seat locator panel exists on the page, so a row may offer "Show seats". */
-    seatsAvailable?: boolean;
+    /**
+     * #819: the page's `competition.desk.check-in` panels (Resources' seat
+     * locator). With one, a row offers "Show seats", and the board renders the
+     * locator for the chosen match above its rounds — inside this chunk, so
+     * the desk page loads no chunk of its own for it (#653).
+     */
+    slots?: Konventix.Competition.Data.CompetitionSlotData[];
     /** #819: the match whose seats the page shows, for the toggle's state. */
     seatsMatchId?: string | null;
 }>();
+
+const seatSlots = computed(() => props.slots ?? []);
+const seatsAvailable = computed(() => seatSlots.value.length > 0);
+const seatsMatch = computed(
+    () =>
+        props.matches.find((match) => match.id === props.seatsMatchId) ?? null,
+);
+const seatMembers = computed(() =>
+    (seatsMatch.value?.sides ?? []).flatMap((side) => side.members),
+);
+const seatTitle = computed(() =>
+    (seatsMatch.value?.sides ?? [])
+        .map((side) => side.teamName ?? '—')
+        .join(' vs '),
+);
 
 const emit = defineEmits<{
     result: [match: Match, mode: ResultMode];
@@ -179,6 +200,31 @@ function canResolve(match: Match): boolean {
             {{ $t('Matches') }}
         </h2>
 
+        <!-- #819: Resources' seat locator, as on the check-in desk, with both rosters of the chosen match. -->
+        <template
+            v-for="slot in seatSlots"
+            :key="`${slot.module}-${slot.component}`"
+        >
+            <component
+                :is="resolveRegisteredComponent(slot.component)"
+                v-if="
+                    seatsMatch !== null &&
+                    resolveRegisteredComponent(slot.component)
+                "
+                v-bind="slot.props"
+                :subject-ids="seatMembers.map((member) => member.userId)"
+                :subject-names="
+                    Object.fromEntries(
+                        seatMembers.map((member) => [
+                            member.userId,
+                            member.displayName,
+                        ]),
+                    )
+                "
+                :heading="$t('Seats of :team', { team: seatTitle })"
+            />
+        </template>
+
         <div
             v-for="(round, index) in rounds"
             :key="round.key"
@@ -303,7 +349,7 @@ function canResolve(match: Match): boolean {
 
                         <Button
                             v-if="
-                                props.seatsAvailable &&
+                                seatsAvailable &&
                                 match.sides.some(
                                     (side) => side.members.length > 0,
                                 )
