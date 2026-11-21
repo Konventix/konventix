@@ -128,7 +128,7 @@ final class TicketStatsBlock implements BlockType, HasBlockEditor, LimitsCacheTt
         $types = RegistrationType::query()
             ->where('event_id', $payload->eventId)
             ->when($payload->registrationTypeIds !== [], fn ($query) => $query->whereKey($payload->registrationTypeIds))
-            ->get(['id', 'sales_start', 'sales_end']);
+            ->get(['id', 'sales_start', 'sales_end', 'door_starts_at']);
 
         return PublicOffers::ttlFor($types, $maxSeconds);
     }

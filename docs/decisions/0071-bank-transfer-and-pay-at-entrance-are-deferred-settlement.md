@@ -47,7 +47,9 @@ decision, ADR-0060).
    provider by connecting its `SettlementAccount` row and stops offering it
    by disconnecting the row — the rule ADR-0046 and ADR-0058 already
    established, with nothing added: **no offering window, no timer, no
-   sweep decides for the brand admin.** The `manual` provider stays what it
+   sweep decides for the brand admin.** (Where a type wants methods only
+   from a moment on, that window is the *type's* door phase, ADR-0017's 2026-11-21
+   amendment, #823 — not an offering window of the payment method.) The `manual` provider stays what it
    is, the operator's fallback for a brand with no rows, never shown to a
    payer.
 

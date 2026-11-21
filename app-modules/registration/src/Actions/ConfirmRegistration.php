@@ -50,6 +50,11 @@ use Konventix\Registration\Settlement\RequestSettlement;
  * composed a few microseconds before the line it should have linked to
  * existed.
  *
+ * `$withDoorFee` is the fresh submission's alone (#823, see
+ * `RequestSettlement`): `SubmitRegistration` passes it for an `on_submit`
+ * gate, whose settlement request goes out from here. An approval or an
+ * order paid confirms at the type's normal terms.
+ *
  * Inner and system-only (ADR-0015 step 2 R7): Submit, Approve, the order-paid
  * path and the import call it with `->handle()`; no person dispatches it.
  */
@@ -71,9 +76,9 @@ final class ConfirmRegistration implements AuthorizesRows, AuthorizingAction
         RegistrationStatus::Approved,
     ];
 
-    public function handle(Registration $registration): Registration
+    public function handle(Registration $registration, bool $withDoorFee = false): Registration
     {
-        return DB::transaction(function () use ($registration): Registration {
+        return DB::transaction(function () use ($registration, $withDoorFee): Registration {
             $this->guardTransition($registration);
 
             $registration->forceFill([
@@ -94,7 +99,7 @@ final class ConfirmRegistration implements AuthorizesRows, AuthorizingAction
                 $registrationType->settlement->requestsSettlement()
                 && $registrationType->confirmation_gate !== ConfirmationGate::OnPayment
             ) {
-                $this->requestSettlement->handle($registration, $registrationType);
+                $this->requestSettlement->handle($registration, $registrationType, withDoorFee: $withDoorFee);
             }
 
             event(new RegistrationConfirmed(

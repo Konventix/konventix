@@ -179,6 +179,22 @@ class RegistrationTypeFactory extends Factory
     }
 
     /**
+     * The door phase (#823, "Abendkasse"): its start, the fee per unit net
+     * and the payment methods of the phase.
+     *
+     * @param  numeric-string|null  $feeNet
+     * @param  list<string>  $methods
+     */
+    public function doorPhase(?string $startsAt, ?string $feeNet = '10.00', array $methods = []): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'door_starts_at' => $startsAt,
+            'door_fee_net' => $feeNet,
+            'door_payment_methods' => $methods,
+        ]);
+    }
+
+    /**
      * A priced type (ADR-0017). Settlement stays whatever the other states
      * set it to — a price declaration and the settlement axis are
      * independent; combine with `->settlement(...)`.
