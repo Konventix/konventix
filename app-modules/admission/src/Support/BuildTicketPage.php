@@ -100,6 +100,8 @@ final class BuildTicketPage
             assign: $isManager ? $this->assignFor($admission, $viewerUserId) : null,
             badge: $isHolder && $this->badgePolicy->labelFor($admission) ? $this->badgeFor($admission, $holder?->username) : null,
             handout: $this->handoutFor($admission),
+            serial: $admission->serial,
+            serialLabel: TicketSerial::label($admission->serial, $event?->slug),
         ))->toArray() + [
             // Resources decides who may pick the seat (§6.3) and contributes
             // the button through this slot — Admission never asks its

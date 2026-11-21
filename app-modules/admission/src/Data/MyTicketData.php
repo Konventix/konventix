@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Konventix\Admission\Data;
 
 use Konventix\Admission\Models\Admission;
+use Konventix\Admission\Support\TicketSerial;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -34,6 +35,8 @@ final class MyTicketData extends Data
         public readonly ?string $holderUsername = null,
         /** Nobody holds it and its event is still open: the list offers "Assign" (#650). False once the event is over (ADR-0092). */
         public readonly bool $assignable = false,
+        /** The collector number as the ticket words it, "SX32 · Nr. 0042" (#824); null without a number. */
+        public readonly ?string $serialLabel = null,
     ) {}
 
     /**
@@ -50,6 +53,7 @@ final class MyTicketData extends Data
             state: $admission->state->value,
             holderUsername: $holderUsername,
             assignable: $assignable,
+            serialLabel: TicketSerial::label($admission->serial, $eventSlug),
         );
     }
 }

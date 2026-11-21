@@ -85,5 +85,7 @@ final class TicketDetailData extends Data
         /** Usable label stations of the event for the reprint button (#655); empty without `print-badge`. */
         #[DataCollectionOf(LabelStationOptionData::class)]
         public readonly array $labelStations = [],
+        /** The ticket's running number among the event's tickets (#824); null for a ticket issued before numbering. */
+        public readonly ?int $serial = null,
     ) {}
 }

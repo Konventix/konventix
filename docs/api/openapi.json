@@ -46169,6 +46169,12 @@
                         "items": {
                             "$ref": "#/components/schemas/DoorCheckData"
                         }
+                    },
+                    "serial": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -57161,6 +57167,12 @@
                         "items": {
                             "$ref": "#/components/schemas/LabelStationOptionData"
                         }
+                    },
+                    "serial": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ]
                     }
                 },
                 "required": [

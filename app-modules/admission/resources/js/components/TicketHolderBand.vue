@@ -9,7 +9,10 @@ import { Armchair } from '@lucide/vue';
  * it for a hand-typed fallback, and who it admits as what. `qrSvg` is
  * server-rendered markup of the admission's current token (ADR-0061); the
  * box is `role="img"` named by the door code, since the SVG itself says
- * nothing a screen reader can use. "Admits" is the holder's handle
+ * nothing a screen reader can use. The box sits above the card's holographic
+ * sheen (`z-30`, #824) so the code and its quiet zone are never tinted. The
+ * collector number (`serialLabel`, "SX32 · Nr. 0042") is printed under the door
+ * code. "Admits" is the holder's handle
  * (ADR-0065) — the real name is on the PDF the door reads, not here.
  */
 const props = defineProps<{
@@ -20,6 +23,7 @@ const props = defineProps<{
     validRange: string;
     seatLabel: string | null;
     checkedIn: boolean;
+    serialLabel?: string | null;
 }>();
 </script>
 
@@ -33,11 +37,18 @@ const props = defineProps<{
                 :aria-label="
                     $t('Scan code, door code :code', { code: props.doorCode })
                 "
-                class="size-64 max-w-full shrink-0 overflow-hidden rounded-surfaces-panel [&>svg]:size-full"
+                class="relative z-30 size-64 max-w-full shrink-0 overflow-hidden rounded-surfaces-panel [&>svg]:size-full"
                 v-html="props.qrSvg"
             />
             <p class="font-mono text-sm tracking-widest text-text">
                 {{ props.doorCode }}
+            </p>
+            <p
+                v-if="props.serialLabel"
+                class="text-sm font-semibold tracking-wide text-text"
+                data-test="ticket-serial"
+            >
+                {{ props.serialLabel }}
             </p>
         </div>
 

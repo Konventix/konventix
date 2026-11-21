@@ -9,6 +9,7 @@ use Konventix\Admission\Enums\AdmissionState;
 use Konventix\Admission\Events\AdmissionIssued;
 use Konventix\Admission\Models\Admission;
 use Konventix\Admission\Models\EntranceDeltaEntry;
+use Konventix\Admission\Support\NextAdmissionSerial;
 use Konventix\Admission\Support\OwedDoorChecks;
 use Konventix\Admission\Support\TicketReference;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -61,6 +62,8 @@ final class IssueAdmissionsForRegistration implements AuthorizesRows, Authorizin
     use SystemOnly;
 
     private const string ADMISSION_GRANT_KIND = 'admission';
+
+    public function __construct(private readonly NextAdmissionSerial $serials) {}
 
     /**
      * @param  list<array{kind: string, role: string, quantity: int, resource_type_id: string|null}>  $grants
@@ -139,7 +142,9 @@ final class IssueAdmissionsForRegistration implements AuthorizesRows, Authorizin
             'state' => AdmissionState::Issued,
         ]);
 
-        $admission->forceFill(['brand_id' => $brandId])->save();
+        // The collector number (#824), drawn inside the issuing transaction so
+        // the counter's row lock is held until this ticket is committed.
+        $admission->forceFill(['brand_id' => $brandId, 'serial' => $this->serials->forEvent($eventId, $brandId)])->save();
 
         $this->announceDoorChecks($admission, $entryConditions);
 
