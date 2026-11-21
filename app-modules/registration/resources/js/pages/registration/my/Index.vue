@@ -44,6 +44,29 @@ const props = defineProps<{
     cancelledCount: number;
 }>();
 
+/**
+ * #821: an extra ("+1 Tisch") right after the registrations of its event,
+ * marked as one, rather than as one more ticket in submission order.
+ */
+const orderedRegistrations = computed(() => {
+    const events: string[] = [];
+
+    for (const registration of props.registrations) {
+        if (!events.includes(registration.eventId)) {
+            events.push(registration.eventId);
+        }
+    }
+
+    return events.flatMap((eventId) => [
+        ...props.registrations.filter(
+            (r) => r.eventId === eventId && !r.isAddOn,
+        ),
+        ...props.registrations.filter(
+            (r) => r.eventId === eventId && r.isAddOn,
+        ),
+    ]);
+});
+
 const toggleUrl = computed(() =>
     props.showAll
         ? myRegistrations().url
@@ -132,7 +155,7 @@ const paymentTone: Record<string, string> = {
 
         <ul v-else class="flex flex-col gap-3">
             <li
-                v-for="registration in props.registrations"
+                v-for="registration in orderedRegistrations"
                 :key="registration.id"
                 class="flex items-center gap-4 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
             >
@@ -154,6 +177,13 @@ const paymentTone: Record<string, string> = {
                         </template>
                     </span>
                     <span class="flex flex-wrap items-center gap-2 pt-1">
+                        <span
+                            v-if="registration.isAddOn"
+                            class="rounded-controls-pill edge-controls-flat bg-subtle px-2 py-0.5 text-xs font-medium text-text shadow-controls-flat"
+                            data-test="registration-extra"
+                        >
+                            {{ $t('Extra to your registration') }}
+                        </span>
                         <span
                             class="rounded-controls-pill edge-controls-flat px-2 py-0.5 text-xs font-medium capitalize shadow-controls-flat"
                             :class="

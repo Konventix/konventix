@@ -106,3 +106,24 @@ it('carries nothing for a brand that switched Resources off', function (): void 
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('slots', []));
 });
+
+it('carries the same seat locator on the tournament desk, for a match\'s "Show seats" (#819)', function (): void {
+    $brand = $this->withBrand();
+    $this->activateModule('competition', $brand);
+    $this->activateModule('resources', $brand);
+    ['competition' => $competition] = checkInSeatSlotCompetition($brand);
+    [, $looks] = competitionOperator([...SEAT_SLOT_COMPETITION_DESK, 'resources.view-resources']);
+    [, $blind] = competitionOperator(SEAT_SLOT_COMPETITION_DESK);
+    $desk = 'http://admin.tournaments.test/admin/competitions/'.$competition->getKey().'/desk';
+
+    $this->actingAs($looks)->get($desk)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('admin/competitions/desk/Desk')
+            ->has('slots', 1)
+            ->where('slots.0.component', 'resources/SeatLocatorPanel'));
+
+    $this->actingAs($blind)->get($desk)
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('slots', []));
+});

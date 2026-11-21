@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Konventix\Resources\Data;
 
+use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Data;
 use Spatie\TypeScriptTransformer\Attributes\TypeScript;
 
@@ -18,6 +19,12 @@ use Spatie\TypeScriptTransformer\Attributes\TypeScript;
  * bought, or holds a ticket of, on that plan: the whole row, which the plan
  * outlines. `placeIds` stays the viewer's own seats — the places bound to a ticket
  * of theirs — so an unpicked place of the row is not claimed as theirs.
+ *
+ * `attendeeNames` (#817, ADR-0089, amendment #817): while the event lets its signed-in
+ * attendees see every occupied place's handle and the viewer is one (a seat
+ * claim or ticket of the event, the same reading as `placeIds`), the handle on
+ * each occupied place, whatever its occupant chose for the public plan. Empty
+ * for everybody else; the client lays them over the occupancy's `names`.
  */
 #[TypeScript]
 final class MySeatplanData extends Data
@@ -25,6 +32,7 @@ final class MySeatplanData extends Data
     /**
      * @param  list<string>  $placeIds
      * @param  list<string>  $rowPlaceIds
+     * @param  array<string, PublicSeatNameData>  $attendeeNames
      */
     public function __construct(
         /** @var list<string> */
@@ -32,5 +40,9 @@ final class MySeatplanData extends Data
         public readonly ?string $pickerUrl,
         /** @var list<string> */
         public readonly array $rowPlaceIds = [],
+
+        /** @var array<string, PublicSeatNameData> */
+        #[DataCollectionOf(PublicSeatNameData::class)]
+        public readonly array $attendeeNames = [],
     ) {}
 }

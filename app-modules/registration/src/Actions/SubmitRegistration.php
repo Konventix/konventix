@@ -41,6 +41,7 @@ use Konventix\Registration\Models\Quota;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
 use Konventix\Registration\Models\WaitlistEntry;
+use Konventix\Registration\Offers\AddOnBase;
 use Konventix\Registration\Settlement\RequestSettlement;
 use RuntimeException;
 
@@ -161,6 +162,7 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
             if ($fromWaitlist === null) {
                 $this->guardQuantity($registrationType, $quantity);
                 $this->guardOpenRegistrations($registrationType, $registrantUserId);
+                $this->guardBaseRegistration($registrationType, $registrantUserId);
             }
 
             $registration = Registration::create([
@@ -533,6 +535,26 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
      * come through here at all. A plain read like `guardQuantity()`: the
      * limit is about volume, not an invariant a race could break.
      */
+    /**
+     * #821: an add-on ("+1 Tisch") is an extra to the registrant's own place
+     * at the event, so it needs one (`AddOnBase`). An import replays history and
+     * is exempt, and so is a waitlist conversion (the spot was promised).
+     */
+    private function guardBaseRegistration(RegistrationType $registrationType, ?string $registrantUserId): void
+    {
+        if (! $registrationType->isAddOn() || app(ImportContext::class)->active()) {
+            return;
+        }
+
+        if ($registrantUserId !== null && AddOnBase::exists($registrantUserId, $registrationType->event_id)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'quantity' => __('This is an extra to your own registration for this event. Register yourself first, then add it.'),
+        ]);
+    }
+
     private function guardOpenRegistrations(RegistrationType $registrationType, ?string $registrantUserId): void
     {
         $max = (int) config('registration.max_open_unpaid_per_type', 5);

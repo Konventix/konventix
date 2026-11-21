@@ -5,11 +5,13 @@ import { trans } from 'laravel-vue-i18n';
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { formatTime } from '@/lib/datetime';
+import PlanHighlightRings from '../plan/PlanHighlightRings.vue';
 import PlanListView from '../plan/PlanListView.vue';
 import PlanPlacesOutline from '../plan/PlanPlacesOutline.vue';
 import PlanSeatLabels from '../plan/PlanSeatLabels.vue';
 import PublicSeatCard from '../plan/PublicSeatCard.vue';
 import {
+    highlightedSeats,
     ownPlaceLabels,
     placeCounts,
     rowBlockStateTexts,
@@ -104,6 +106,8 @@ const props = defineProps<{
     mineUrl: string | null;
     /** Absent on a page cached before the seat card: guests are unaffected, a member keeps the guest links. */
     profileLinksUrl?: string | null;
+    /** Handles to ring on the plan (#815, the match page's seat plan link): only seats the plan already names. */
+    highlightHandles?: string[];
 }>();
 
 const page = usePage();
@@ -193,6 +197,18 @@ const counts = computed(() =>
               seatplan.occupancy.value,
               seatplan.rowBlocks.value,
           ),
+);
+const highlighted = computed(() =>
+    plan.value === null || (props.highlightHandles ?? []).length === 0
+        ? []
+        : highlightedSeats(
+              plan.value,
+              seatNames.value,
+              props.highlightHandles ?? [],
+          ),
+);
+const highlightedPlaceIds = computed(() =>
+    highlighted.value.map((seat) => seat.placeId),
 );
 const ownLabels = computed(() =>
     plan.value === null
@@ -407,6 +423,13 @@ async function toggleList(): Promise<void> {
                         :px-per-unit="pxPerUnit"
                         :zoom="zoom"
                     />
+                    <PlanHighlightRings
+                        v-if="highlightedPlaceIds.length > 0"
+                        :document="plan.document"
+                        :place-ids="highlightedPlaceIds"
+                        :px-per-unit="pxPerUnit"
+                        :zoom="zoom"
+                    />
                     <PlanSeatLabels
                         v-if="seatplan.namesEnabled.value"
                         :document="plan.document"
@@ -424,7 +447,13 @@ async function toggleList(): Promise<void> {
                 data-seatplan-names-note
             >
                 {{
-                    $t('Usernames are shown only for guests who agreed to it.')
+                    seatplan.attendeeNames.value
+                        ? $t(
+                              'Signed-in attendees see the username on every occupied place, never a real name.',
+                          )
+                        : $t(
+                              'Usernames are shown only for guests who agreed to it.',
+                          )
                 }}
             </p>
 
@@ -433,6 +462,26 @@ async function toggleList(): Promise<void> {
                 aria-live="polite"
                 data-seatplan-own
             >
+                <p
+                    v-if="(props.highlightHandles ?? []).length > 0"
+                    class="text-sm font-medium text-accent"
+                    data-seatplan-highlighted
+                >
+                    {{
+                        highlighted.length > 0
+                            ? $t('Players of the match on this plan: :seats', {
+                                  seats: highlighted
+                                      .map(
+                                          (seat) =>
+                                              `@${seat.username} (${seat.label})`,
+                                      )
+                                      .join(', '),
+                              })
+                            : $t(
+                                  'None of the players of the match is shown on this plan.',
+                              )
+                    }}
+                </p>
                 <template v-if="ownLabels.length > 0">
                     <p class="text-sm font-medium text-success">
                         {{

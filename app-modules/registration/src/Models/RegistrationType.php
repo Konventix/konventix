@@ -55,6 +55,7 @@ use Spatie\LaravelData\Support\EloquentCasts\DataCollectionEloquentCast;
  * @property list<string> $payment_methods
  * @property string|null $default_payment_method
  * @property string|null $crew_seat_resource_type_id set on the system-managed crew seat type of that category (#803), null for every other type
+ * @property bool $is_addon an extra such as "+1 Tisch" (#821): no ticket, booked only with an own registration of the event
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -91,6 +92,8 @@ class RegistrationType extends Model
         'default_payment_method' => null,
         // #803: readable on an instance that never named it.
         'crew_seat_resource_type_id' => null,
+        // #821: readable on an instance that never named it.
+        'is_addon' => false,
     ];
 
     protected $fillable = [
@@ -109,6 +112,7 @@ class RegistrationType extends Model
         'sales_end',
         'payment_methods',
         'default_payment_method',
+        'is_addon',
     ];
 
     /**
@@ -174,6 +178,17 @@ class RegistrationType extends Model
     public function isCrewSeatType(): bool
     {
         return $this->crew_seat_resource_type_id !== null;
+    }
+
+    /**
+     * An add-on (#821): an extra such as "+1 Tisch" that grants no ticket and
+     * is booked only by somebody with an own registration of the same event
+     * (`SubmitRegistration::guardBaseRegistration()`). The shop lists it below
+     * the tickets, "my registrations" as an extra.
+     */
+    public function isAddOn(): bool
+    {
+        return $this->is_addon;
     }
 
     /** A row ticket type: one whole row per registration (ADR-0090, D-REG-27). */
@@ -388,6 +403,7 @@ class RegistrationType extends Model
             // ADR-0091: keys of `Platform\Pricing\PaymentMethodKeys`, read
             // through `allowedPaymentMethods()`.
             'payment_methods' => 'array',
+            'is_addon' => 'boolean',
         ];
     }
 

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Mail;
@@ -184,6 +185,10 @@ it('refuses a plan once the competition is over, as the console does', function 
 });
 
 it('tells Agenda a new projected end when a plan or a pause moves it: that is how they reach the public programme', function (): void {
+    // The competition starts 2026-11-21 14:00 UTC and the pause runs 15:00 to 20:00: once that day has passed, the
+    // pause lies behind "now" and moves no projected end any more (the date bomb of 2026-11-22). The clock stays
+    // before the start, as on the day this was written.
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
     ['secret' => $secret, 'eventId' => $eventId, 'discipline' => $discipline] = competitionBoardWorld();
     $headers = apiHeaders($secret);
     $id = $this->postJson(competitionApiPath('competitions'), competitionApiBody($eventId, $discipline->getKey(), ['startsAt' => '2026-11-21T14:00:00+00:00']), $headers)->assertCreated()->json('data.id');

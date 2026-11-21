@@ -27,6 +27,12 @@ return [
         'resources.public-seatplan.occupancy' => 'JSON answer of the public seat plan block, not a screen; covered by PublicSeatplanEndpointTest',
         'resources.public-seatplan.mine' => 'JSON answer of the public seat plan block, not a screen; covered by MySeatplanEndpointTest',
         'resources.public-seatplan.profile-links' => 'JSON answer of the public seat plan block\'s seat card, not a screen; covered by PublicSeatProfileLinksTest',
+
+        // The seat plan page a match page links to (#815): it needs an event
+        // with a listed, published plan, which the walk's event resolver does
+        // not pick; the page (plans, handles, 404s) and its link are
+        // EventSeatplanPageTest.
+        'resources.event-seatplan' => 'seat plan page behind a match page link, needs an event with a published plan; covered by EventSeatplanPageTest',
     ],
     'redirectAllowed' => [
         // The "Plan view" navigation entry (F3b): with an event selected in the

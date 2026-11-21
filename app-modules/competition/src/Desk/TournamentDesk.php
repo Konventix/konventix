@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Route;
 use Konventix\Competition\Actions\Concerns\RefusesOnceAResultIsRecorded;
+use Konventix\Competition\Data\CheckInDeskMemberData;
 use Konventix\Competition\Data\DeskDisputeData;
 use Konventix\Competition\Data\DeskEntrantData;
 use Konventix\Competition\Data\DeskMatchData;
@@ -30,14 +31,13 @@ use Konventix\Competition\Enums\StageFormat;
 use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\CompetitionTeam;
-use Konventix\Competition\Models\Discipline;
 use Konventix\Competition\Models\Entrant;
-use Konventix\Competition\Models\GameCatalogueEntry;
 use Konventix\Competition\Models\MatchConnection;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
 use Konventix\Competition\Models\MatchServer;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Models\ParticipantProfile;
 use Konventix\Competition\Models\ScoreEntry;
 use Konventix\Competition\Models\Stage;
 use Konventix\Competition\Models\Standing;
@@ -46,7 +46,7 @@ use Konventix\Competition\Seeding\SignupField;
 use Konventix\Competition\Seeding\StageCompletion;
 use Konventix\Competition\Seeding\SwissRounds;
 use Konventix\Competition\Standings\GrandPrixAdvancement;
-use Konventix\Platform\Modules\ModuleGate;
+use Konventix\Competition\Support\GameServerMatches;
 
 /**
  * The tournament desk's read side (design §9, D-CMP-21): one competition as
@@ -91,11 +91,12 @@ final class TournamentDesk
         private readonly SwissRounds $swissRounds,
     ) {}
 
-    public function for(Competition $competition, ?string $stageId = null, ?DeskPowers $powers = null): TournamentDeskData
+    public function for(Competition $competition, ?string $stageId = null, ?DeskPowers $powers = null, ?string $matchId = null): TournamentDeskData
     {
         $powers ??= DeskPowers::none();
 
-        $stage = $this->stageOf($competition, $stageId);
+        // #818: GameOps' session page links here with its match; the desk opens that match's stage.
+        $stage = $this->stageOf($competition, $stageId ?? $this->stageOfMatch($competition, $matchId));
 
         /** @var Collection<int, Entrant> $entrants */
         $entrants = Entrant::withoutBrandScope()
@@ -104,10 +105,26 @@ final class TournamentDesk
             ->get()
             ->keyBy('id');
 
-        $teamNames = CompetitionTeam::withoutBrandScope()
+        $teams = CompetitionTeam::withoutBrandScope()
             ->where('brand_id', $competition->brand_id)
             ->whereIn('id', $entrants->pluck('competition_team_id')->unique())
-            ->pluck('name', 'id');
+            ->get()
+            ->keyBy('id');
+        $teamNames = $teams->map(static fn (CompetitionTeam $team): string => $team->name);
+
+        // #819: each side's roster for "Show seats", with the names the check-in desk shows.
+        /** @var array<string, list<string>> $rosters entrant id => user ids */
+        $rosters = [];
+
+        foreach ($entrants as $entrant) {
+            $rosters[(string) $entrant->getKey()] = $teams->get($entrant->competition_team_id)?->memberUserIds() ?? [];
+        }
+
+        $memberNames = ParticipantProfile::displayNamesFor(array_values(array_unique(array_merge([], ...array_values($rosters)))));
+        $membersOf = static fn (?string $entrantId): array => $entrantId === null ? [] : array_map(
+            static fn (string $userId): CheckInDeskMemberData => new CheckInDeskMemberData(userId: $userId, displayName: $memberNames[$userId] ?? '—', atTheDoor: false),
+            $rosters[$entrantId] ?? [],
+        );
 
         $nameOf = fn (?string $entrantId): string => $entrantId === null
             ? '—'
@@ -156,7 +173,7 @@ final class TournamentDesk
         // GameOps session (RUN-17): GameOps' session list, which opens the
         // match's session itself. By route name behind `Route::has()`, so
         // this module imports nothing of GameOps.
-        $runsServers = $this->runsGameServers($competition);
+        $runsServers = GameServerMatches::runOnServers($competition);
         $noServerBy = now()->subMinutes(self::NO_SERVER_GRACE_MINUTES);
         $hasSessionList = Route::has('admin.game-ops.sessions.index');
         $sessionLink = static fn (string $matchId): ?string => $hasSessionList
@@ -193,7 +210,7 @@ final class TournamentDesk
                 },
                 $this->fieldOf($stage),
             ),
-            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited, $runsServers, $noServerBy, $sessionLink): DeskMatchData {
+            matches: $matches->map(static function (CompetitionMatch $match) use ($serverOf, $mayRecordResults, $slots, $nameOf, $awaited, $runsServers, $noServerBy, $sessionLink, $membersOf): DeskMatchData {
                 $server = $serverOf($match->id);
                 $sessionState = $server?->session_state;
 
@@ -213,6 +230,8 @@ final class TournamentDesk
                     sessionState: $sessionState,
                     sessionUrl: $sessionState !== null && $sessionState !== 'live' ? $sessionLink($match->id) : null,
                     serverPassword: $mayRecordResults ? $server?->server_password : null,
+                    runsOnServer: $runsServers,
+                    gameOpsUrl: $runsServers ? $sessionLink($match->id) : null,
                     sides: array_values(($slots->get($match->id) ?? new Collection)->map(
                         fn (MatchSlot $slot): DeskSideData => new DeskSideData(
                             position: $slot->position,
@@ -221,6 +240,7 @@ final class TournamentDesk
                             score: $slot->score,
                             winner: $slot->entrant_id !== null && $slot->entrant_id === $match->winner_entrant_id,
                             awaiting: $slot->entrant_id === null && $awaited->has($match->id.'|'.$slot->position),
+                            members: $membersOf($slot->entrant_id),
                         ),
                     )->all()),
                 );
@@ -247,38 +267,6 @@ final class TournamentDesk
     }
 
     /**
-     * Whether GameOps runs servers for this competition's matches: the module
-     * is on for the brand, and the discipline is announced to GameOps with a
-     * game and mode (`ScheduleMatch`) whose capabilities in Competition's
-     * catalogue say `automated` (D-GOP-28: `manual` gets no session; D-GOP-30:
-     * the capability is the only gate, the discipline's kind is a label). A
-     * match has no mode of its own, so the discipline's mode is the one asked.
-     */
-    private function runsGameServers(Competition $competition): bool
-    {
-        if (! app(ModuleGate::class)->isActiveForBrand('game-ops', (string) $competition->brand_id)) {
-            return false;
-        }
-
-        $discipline = Discipline::withoutBrandScope()
-            ->where('brand_id', $competition->brand_id)
-            ->whereKey($competition->discipline_id)
-            ->first();
-
-        if (! $discipline instanceof Discipline || $discipline->game_id === null || $discipline->game_mode === null) {
-            return false;
-        }
-
-        $entry = GameCatalogueEntry::withoutBrandScope()
-            ->where('brand_id', $competition->brand_id)
-            ->where('game_id', $discipline->game_id)
-            ->whereNull('retired_at')
-            ->first();
-
-        return $entry instanceof GameCatalogueEntry && $entry->capabilities($discipline->game_mode)->automated;
-    }
-
-    /**
      * A match GameOps was told about (`announced_at`, both sides known) that
      * is still only scheduled, `NO_SERVER_GRACE_MINUTES` past its time, and
      * on which GameOps has reported nothing yet (the caller checks the
@@ -297,6 +285,21 @@ final class TournamentDesk
      * The stage the desk shows: the one the switcher asked for, or the
      * field's first stage in sequence order (§7.3, board design §9.3).
      */
+    /** The stage a match of this competition belongs to; null for any other id. */
+    private function stageOfMatch(Competition $competition, ?string $matchId): ?string
+    {
+        if ($matchId === null) {
+            return null;
+        }
+
+        /** @var string|null */
+        return CompetitionMatch::withoutBrandScope()
+            ->where('brand_id', $competition->brand_id)
+            ->where('competition_id', $competition->getKey())
+            ->whereKey($matchId)
+            ->value('stage_id');
+    }
+
     private function stageOf(Competition $competition, ?string $stageId): ?Stage
     {
         $stages = Stage::withoutBrandScope()

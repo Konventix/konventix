@@ -400,6 +400,8 @@ declare namespace Konventix {
                 readonly sessionState: string | null;
                 readonly sessionUrl: string | null;
                 readonly serverPassword: string | null;
+                readonly runsOnServer: boolean;
+                readonly gameOpsUrl: string | null;
             };
             export type DeskPowersData = {
                 readonly checkInEntrants: boolean;
@@ -451,6 +453,7 @@ declare namespace Konventix {
                 readonly score: number | null;
                 readonly winner: boolean;
                 readonly awaiting: boolean;
+                readonly members: Konventix.Competition.Data.CheckInDeskMemberData[];
             };
             export type DeskStageData = {
                 readonly id: string;

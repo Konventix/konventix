@@ -70,6 +70,8 @@ final class PublicOfferData extends Data
         public readonly ?string $eventName = null,
         public readonly ?string $eventSlug = null,
         public readonly ?EndPriceData $endPrice = null,
+        /** #821: an extra such as "+1 Tisch", listed below the tickets and bookable only with an own registration. */
+        public readonly bool $isAddOn = false,
     ) {}
 
     /**
@@ -102,6 +104,7 @@ final class PublicOfferData extends Data
             eventName: $eventName,
             eventSlug: $eventSlug,
             endPrice: $endPrice,
+            isAddOn: $registrationType->isAddOn(),
         );
     }
 }

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Konventix\Competition\Actions\CreatePause;
 use Konventix\Competition\Actions\EnsureStagePlan;
@@ -42,6 +43,11 @@ function endTestPlan(int $turnaround, int $reserve): StagePlanData
         'turnaroundMinutes' => $turnaround, 'reserveMinutes' => $reserve, 'calibrate' => true, 'roundOverrides' => [],
     ]);
 }
+
+// The fixtures start on the SX31 event day; the projection reads the clock, so it is frozen before the start.
+beforeEach(function (): void {
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
+});
 
 it('projects an undrawn competition from its start through its stages', function (): void {
     $this->withBrand();

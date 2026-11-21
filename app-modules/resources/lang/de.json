@@ -666,5 +666,9 @@
     "Click or tap a place for its details. With the keyboard, move between places with the arrow keys and press Enter.": "Klicke oder tippe auf einen Platz für Details. Mit der Tastatur wechselst du mit den Pfeiltasten zwischen den Plätzen und öffnest die Details mit der Eingabetaste.",
     "Seating categories": "Sitzplatz-Kategorien",
     ":count bookable place|:count bookable places": ":count buchbarer Platz|:count buchbare Plätze",
-    ":count place|:count places": ":count Platz|:count Plätze"
+    ":count place|:count places": ":count Platz|:count Plätze",
+    "Where the players sit (seating plan)": "Wo die Spieler sitzen (Sitzplan)",
+    "Players of the match on this plan: :seats": "Spieler des Matches auf diesem Plan: :seats",
+    "None of the players of the match is shown on this plan.": "Keiner der Spieler des Matches wird auf diesem Plan angezeigt.",
+    "Signed-in attendees see the username on every occupied place, never a real name.": "Angemeldete Teilnehmende sehen den Benutzernamen auf jedem besetzten Platz, nie einen echten Namen."
 }

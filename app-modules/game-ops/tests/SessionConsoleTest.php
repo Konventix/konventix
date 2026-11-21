@@ -359,3 +359,16 @@ it('opens the session of a Competition match the desk badge links to, and lists 
         ->assertOk()
         ->assertInertia(fn ($page) => $page->has('sessions.data', 0));
 });
+
+it('links a session and its row in the list to the match on the tournament desk (#818)', function (): void {
+    $session = gameOpsConsoleSession($this);
+    $desk = '/admin/competitions/'.$session->competition_id.'/desk?match='.$session->competition_match_id;
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions/{$session->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('session.deskUrl', $desk));
+
+    $this->actingAs($this->desk)->get("{$this->admin}/game-ops/sessions?brand={$this->brand->getKey()}&event=all")
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('sessions.data.0.deskUrl', $desk));
+});

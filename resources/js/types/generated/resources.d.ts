@@ -67,6 +67,10 @@ declare namespace Konventix {
                 readonly placeIds: string[];
                 readonly pickerUrl: string | null;
                 readonly rowPlaceIds: string[];
+                readonly attendeeNames: Record<
+                    string,
+                    Konventix.Resources.Data.PublicSeatNameData
+                >;
             };
             export type OperatorPlacementData = {
                 readonly assignments: {

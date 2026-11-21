@@ -102,6 +102,7 @@ declare namespace Konventix {
                 readonly organizationName: string | null;
                 readonly submittedAt: string;
                 readonly confirmedAt: string | null;
+                readonly isAddOn: boolean;
             };
             export type MyRegistrationGrantData = {
                 readonly kind: string;
@@ -131,6 +132,7 @@ declare namespace Konventix {
                 readonly eventName: string | null;
                 readonly eventSlug: string | null;
                 readonly endPrice: Konventix.Platform.Data.EndPriceData | null;
+                readonly isAddOn: boolean;
             };
             export type QuotaData = {
                 readonly name: string;
@@ -229,6 +231,7 @@ declare namespace Konventix {
                 readonly salesEnd: string | null;
                 readonly paymentMethods: string[];
                 readonly defaultPaymentMethod: string | null;
+                readonly isAddOn: boolean;
             };
             export type RegistrationTypeOptionData = {
                 readonly id: string;

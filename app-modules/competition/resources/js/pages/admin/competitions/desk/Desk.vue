@@ -22,6 +22,7 @@ import SeedingPanel from '../../../../components/admin/desk/SeedingPanel.vue';
 import ServerResultQueue from '../../../../components/admin/desk/ServerResultQueue.vue';
 import StandingsTable from '../../../../components/admin/desk/StandingsTable.vue';
 import SwissRoundPanel from '../../../../components/admin/desk/SwissRoundPanel.vue';
+import { useMatchFocus } from '../../../../components/admin/desk/useMatchFocus';
 import VerificationQueue from '../../../../components/admin/desk/VerificationQueue.vue';
 import GrandPrixStandings from '../../../../components/grandprix/GrandPrixStandings.vue';
 import { consoleStatusLabel } from '../../../../components/public/labels';
@@ -49,9 +50,20 @@ type Match = Konventix.Competition.Data.DeskMatchData;
 
 const props = defineProps<{
     desk: Konventix.Competition.Data.TournamentDeskData;
+    /** #819: other modules' panels for the desk (`competition.desk.check-in`: Resources' seat locator). */
+    slots: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
 
+/** #819: the match whose seats the desk shows; a second press closes it. */
+const seatsMatchId = ref<string | null>(null);
+
+function toggleSeats(match: Match): void {
+    seatsMatchId.value = seatsMatchId.value === match.id ? null : match.id;
+}
+
 const page = usePage();
+
+useMatchFocus();
 
 const deskError = computed(
     () => (page.props.errors as Record<string, string | undefined>).desk,
@@ -211,9 +223,12 @@ const stage = computed(() => props.desk.stage);
                 :starts-at="props.desk.startsAt"
                 :powers="props.desk.powers"
                 :grand-prix="stage.grandPrix"
+                :slots="props.slots"
+                :seats-match-id="seatsMatchId"
                 @result="openResult"
                 @schedule="openSchedule"
                 @start="start"
+                @seats="toggleSeats"
             />
 
             <VerificationQueue

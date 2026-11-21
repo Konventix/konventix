@@ -54,5 +54,17 @@ final class DeskMatchData extends Data
          * once the server is gone (`ClearMatchServer`).
          */
         public readonly ?string $serverPassword = null,
+        /**
+         * GameOps runs this match on a game server (`GameServerMatches`):
+         * the desk offers "time it now" instead of "start" while it has no
+         * time, because a server, not the desk, sets it live (#816).
+         */
+        public readonly bool $runsOnServer = false,
+        /**
+         * The way to the match's GameOps session (#818), for every match a
+         * server runs, not only one with a badge: GameOps' session list for
+         * this match, which opens its session. Null without GameOps.
+         */
+        public readonly ?string $gameOpsUrl = null,
     ) {}
 }

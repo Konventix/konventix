@@ -75,6 +75,7 @@ final class EventStateAnnouncer
             // Cast: a row just created from a partial attribute list (the
             // import) has not read its column default back.
             seatNamesPublic: (bool) $event->seat_names_public,
+            seatNamesAttendees: (bool) $event->seat_names_attendees,
         ));
 
         // Every venue, the primary last: Resources' `resource_event_venues`

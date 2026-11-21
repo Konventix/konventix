@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core';
 import { trans } from 'laravel-vue-i18n';
-import { computed, reactive, ref, watch } from 'vue';
+import {
+    computed,
+    onBeforeUnmount,
+    onMounted,
+    reactive,
+    ref,
+    watch,
+} from 'vue';
 import type { Reason } from './eligibility';
 import {
     isSelectable,
@@ -300,9 +307,38 @@ const touchAction = computed(() =>
     props.readonly && !zoomedIn.value ? 'touch-pan-y' : 'touch-none',
 );
 
+/**
+ * #820: a page scroll that is still running when the pointer slides onto the
+ * plan belongs to the page, not to the zoom. Any scroll of the window or of a
+ * scrolling container (captured, as `scroll` does not bubble) holds the wheel
+ * off for this long after it; Ctrl or Cmd always zooms.
+ */
+const PAGE_SCROLL_GRACE_MS = 400;
+let pageScrolledAt = Number.NEGATIVE_INFINITY;
+
+function notePageScroll(): void {
+    pageScrolledAt = performance.now();
+}
+
+onMounted(() =>
+    window.addEventListener('scroll', notePageScroll, {
+        capture: true,
+        passive: true,
+    }),
+);
+onBeforeUnmount(() =>
+    window.removeEventListener('scroll', notePageScroll, { capture: true }),
+);
+
 /** The wheel zooms the plan; a read-only plan in a page leaves the page its scrolling unless Ctrl or Cmd is held. */
 function onSceneWheel(event: WheelEvent): void {
-    if (props.readonly && !event.ctrlKey && !event.metaKey) {
+    const zoomKey = event.ctrlKey || event.metaKey;
+
+    if (props.readonly && !zoomKey) {
+        return;
+    }
+
+    if (!zoomKey && performance.now() - pageScrolledAt < PAGE_SCROLL_GRACE_MS) {
         return;
     }
 

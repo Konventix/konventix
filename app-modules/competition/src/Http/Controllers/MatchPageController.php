@@ -15,10 +15,12 @@ use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Data\DisputeResultData;
 use Konventix\Competition\Data\MatchReportData;
+use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Http\Controllers\Concerns\AnswersTheParticipant;
 use Konventix\Competition\Http\Controllers\Concerns\ReadsPublicPages;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\Entrant;
+use Konventix\Competition\Pages\MatchSeatsSlot;
 use Konventix\Competition\Pages\TournamentPages;
 use Konventix\Competition\Queries\MySideQuery;
 use Konventix\Competition\Queries\PublicCompetitionsQuery;
@@ -47,7 +49,7 @@ final class MatchPageController
     use AnswersTheParticipant;
     use ReadsPublicPages;
 
-    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages, ChatSlots $chat, ActionDispatcher $dispatcher): Response
+    public function show(Request $request, string $slug, string $competition, string $match, TournamentPages $pages, ChatSlots $chat, MatchSeatsSlot $seats, ActionDispatcher $dispatcher): Response
     {
         $reader = $this->reader($request, $dispatcher);
         $event = $this->publicEvent($reader, $slug);
@@ -65,6 +67,8 @@ final class MatchPageController
         return Inertia::render('competition/Match', [
             'page' => $page,
             'chat' => $chat->forMatch($model, $request->user()),
+            // The way to the seat plan with the match's players ringed (#815), for the sides only.
+            'seats' => $seats->forMatch($model, (string) $owner->event_id, $page->viewer->position !== null),
         ]);
     }
 
@@ -72,7 +76,13 @@ final class MatchPageController
     {
         [$model, , $userId] = $this->resolveSide($request, $dispatcher, $competition, $match);
 
-        $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $userId), 'result');
+        /** @var CompetitionMatch $started */
+        $started = $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $userId), 'result');
+
+        // #816: a game-server match without a time is timed now; its server is being prepared.
+        if ($started->state === MatchState::Scheduled) {
+            return $this->done(__('The game server is being prepared. The match starts by itself once it is ready.'));
+        }
 
         return $this->done(__('Match started. Good luck!'));
     }

@@ -997,5 +997,12 @@
     ":players players: :rounds rounds. Set the number of rounds for more.": ":players Teilnehmende: :rounds Runden. Für mehr Runden die Rundenzahl festlegen.",
     "The stage has only :rounds rounds, so late entry ends with round :rounds, not round :until. Set the number of rounds for more.": "Die Stage hat nur :rounds Runden, die Nachmeldung endet also mit Runde :rounds, nicht mit Runde :until. Für mehr Runden die Rundenzahl festlegen.",
     "Late entry, from round :round": "Nachgemeldet, ab Runde :round",
-    "Competition entries": "Turniereinträge"
+    "Competition entries": "Turniereinträge",
+    "The game server is being prepared. The match starts by itself once it is ready.": "Der Gameserver wird vorbereitet. Das Match startet von selbst, sobald er bereit ist.",
+    "Match timed for now. The game server is being prepared; the match starts by itself once it is ready.": "Match auf jetzt angesetzt. Der Gameserver wird vorbereitet; das Match startet von selbst, sobald er bereit ist.",
+    "Runs on a game server: set a time (or time the round). The server starts the match by itself.": "Läuft über GameOps: Setz eine Zeit (oder setz die Runde an). Der Gameserver startet das Match von selbst.",
+    "Time it now": "Jetzt ansetzen",
+    "GameOps session": "GameOps-Session",
+    "No opponent can reach this match any more: the team moves on without playing (bye).": "Hier kann kein Gegner mehr ankommen: Das Team kommt kampflos weiter (Freilos).",
+    "No opponent can reach this match any more and the team has left the competition; the match is dropped.": "Hier kann kein Gegner mehr ankommen, und das Team ist aus dem Turnier ausgeschieden; das Match entfällt."
 }

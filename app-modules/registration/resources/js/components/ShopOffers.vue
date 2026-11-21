@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { ArrowRight } from '@lucide/vue';
+import { computed } from 'vue';
 import { formatDateTime } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 import OfferPrice from './OfferPrice.vue';
@@ -52,6 +53,12 @@ type Offer = Konventix.Registration.Data.PublicOfferData;
 const props = defineProps<{
     offers: Offer[];
 }>();
+
+/** #821: extras ("+1 Tisch") after the tickets, each saying it needs an own ticket. */
+const sortedOffers = computed(() => [
+    ...props.offers.filter((offer) => !offer.isAddOn),
+    ...props.offers.filter((offer) => offer.isAddOn),
+]);
 </script>
 
 <template>
@@ -65,12 +72,19 @@ const props = defineProps<{
         </h2>
 
         <ul class="grid gap-4 sm:grid-cols-2">
-            <li v-for="offer in props.offers" :key="offer.registrationTypeId">
+            <li v-for="offer in sortedOffers" :key="offer.registrationTypeId">
                 <div
                     v-if="offer.onSale"
                     class="flex h-full flex-col gap-2 rounded-surfaces edge-surfaces border-border bg-surface-raised p-4 shadow-surfaces-flat"
                 >
                     <span class="font-medium text-text">{{ offer.name }}</span>
+                    <span v-if="offer.isAddOn" class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'Extra: only together with your own ticket for this event.',
+                            )
+                        }}
+                    </span>
                     <span class="text-sm text-text-muted">
                         <Link
                             v-if="offer.eventSlug"
@@ -114,6 +128,13 @@ const props = defineProps<{
                     class="flex h-full flex-col gap-2 rounded-surfaces edge-surfaces-dashed border-border p-4"
                 >
                     <span class="font-medium text-text">{{ offer.name }}</span>
+                    <span v-if="offer.isAddOn" class="text-sm text-text-muted">
+                        {{
+                            $t(
+                                'Extra: only together with your own ticket for this event.',
+                            )
+                        }}
+                    </span>
                     <span class="text-sm text-text-muted">
                         <Link
                             v-if="offer.eventSlug"

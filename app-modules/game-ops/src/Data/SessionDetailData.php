@@ -64,6 +64,8 @@ final class SessionDetailData extends Data
         public readonly ?string $serverEndsAt,
         public readonly bool $serverTimeCapped,
         public readonly bool $tooLateForAutomaticStart,
+        /** #818: the tournament desk at this session's match (`SessionRowData::deskUrlOf()`). */
+        public readonly ?string $deskUrl = null,
     ) {}
 
     public static function ofSession(MatchSession $session, ?string $eventName, ?Deployment $current, bool $serverTimeCapped): self
@@ -117,6 +119,7 @@ final class SessionDetailData extends Data
             serverEndsAt: $current !== null && $current->state->holdsServer() ? $current->expires_at?->toIso8601String() : null,
             serverTimeCapped: $serverTimeCapped,
             tooLateForAutomaticStart: LeadFloor::passed($session),
+            deskUrl: SessionRowData::deskUrlOf($session),
         );
     }
 

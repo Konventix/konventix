@@ -57,7 +57,7 @@ it('gives a person with no ticket for the event nothing: no seat, no link', func
     $this->actingAs(User::factory()->create())
         ->getJson(mySeatplanUrl($scene))
         ->assertOk()
-        ->assertExactJson(['placeIds' => [], 'pickerUrl' => null, 'rowPlaceIds' => []]);
+        ->assertExactJson(['placeIds' => [], 'pickerUrl' => null, 'rowPlaceIds' => [], 'attendeeNames' => []]);
 });
 
 it('gives the buyer the places of the group and the picker of their first ticket', function (): void {
@@ -96,6 +96,7 @@ it('gives a ticket holder the place bound to their own ticket and nobody else\'s
             'placeIds' => [$friends->getKey()],
             'pickerUrl' => '/my/admissions/'.$scene['friendTicket']->id.'/seat',
             'rowPlaceIds' => [],
+            'attendeeNames' => [],
         ]);
 });
 
@@ -115,6 +116,7 @@ it('links a claim the read model has no ticket for to the registration picker', 
             'placeIds' => [$scene['places'][1]->getKey()],
             'pickerUrl' => '/my/registrations/'.$registrationId.'/seat',
             'rowPlaceIds' => [],
+            'attendeeNames' => [],
         ]);
 });
 
@@ -126,7 +128,7 @@ it('offers the link to a ticket holder who has not chosen yet, without a seat', 
     $this->actingAs($scene['friend'])
         ->getJson(mySeatplanUrl($scene))
         ->assertOk()
-        ->assertExactJson(['placeIds' => [], 'pickerUrl' => '/my/admissions/'.$scene['friendTicket']->id.'/seat', 'rowPlaceIds' => []]);
+        ->assertExactJson(['placeIds' => [], 'pickerUrl' => '/my/admissions/'.$scene['friendTicket']->id.'/seat', 'rowPlaceIds' => [], 'attendeeNames' => []]);
 });
 
 it('ignores released bookings, revoked tickets and released claims, and a seat on another plan', function (): void {
@@ -151,7 +153,7 @@ it('ignores released bookings, revoked tickets and released claims, and a seat o
     $this->actingAs($scene['buyer'])
         ->getJson(mySeatplanUrl($scene))
         ->assertOk()
-        ->assertExactJson(['placeIds' => [], 'pickerUrl' => null, 'rowPlaceIds' => []]);
+        ->assertExactJson(['placeIds' => [], 'pickerUrl' => null, 'rowPlaceIds' => [], 'attendeeNames' => []]);
 });
 
 it('answers 404 for an unpublished or unknown plan, another brand\'s plan and a module that is off', function (): void {

@@ -19,6 +19,8 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\Entrant;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchResultReport;
+use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Models\Stage;
 
 /**
  * Spec A8 (D-CHT-13): one feature test per mode, the discipline default
@@ -42,6 +44,23 @@ it('automatic: records the result directly, once (0.20.0 behaviour)', function (
         ->and($match->winner_entrant_id)->toBe($a)
         ->and(serverResultPending($match))->toBeNull();
     Event::assertDispatchedTimes(MatchFinished::class, 1);
+});
+
+// #814 (SX31): the automatic path finished the match but never advanced the
+// bracket, so the winner of every game-server result waited in round one.
+it('automatic: sends the winner on into the next round, like every other settle path (#814)', function (): void {
+    ['match' => $match, 'sides' => $sides] = serverResultMatch($this->brand);
+    [$a, $b] = array_values($sides);
+
+    event(serverResultReported($match, [$a => 2, $b => 1], $a));
+
+    $stage = Stage::withoutBrandScope()->whereKey($match->stage_id)->firstOrFail();
+    $next = competitionMatchAt($stage, 2, 1);
+
+    expect($match->refresh()->state)->toBe(MatchState::Finished)
+        ->and(MatchSlot::withoutBrandScope()->where('competition_match_id', $next->id)->pluck('entrant_id')->all())
+        ->toContain($a)
+        ->not->toContain($b);
 });
 
 it('automatic: a tied score with a named winner waits for the desk instead of settling silently (#429)', function (): void {

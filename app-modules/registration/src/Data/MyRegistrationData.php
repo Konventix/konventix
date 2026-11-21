@@ -35,6 +35,8 @@ final class MyRegistrationData extends Data
         public readonly ?string $organizationName,
         public readonly string $submittedAt,
         public readonly ?string $confirmedAt,
+        /** #821: an extra such as "+1 Tisch", which the page lists under "Extras" rather than as a ticket. */
+        public readonly bool $isAddOn = false,
     ) {}
 
     /**
@@ -42,7 +44,7 @@ final class MyRegistrationData extends Data
      * static `from*` method through its magic-creation resolver
      * (.ai/rules/data.md).
      */
-    public static function ofModel(Registration $registration, ?string $eventName, ?string $typeName, ?string $eventSlug = null): self
+    public static function ofModel(Registration $registration, ?string $eventName, ?string $typeName, ?string $eventSlug = null, bool $isAddOn = false): self
     {
         return new self(
             id: $registration->getKey(),
@@ -60,6 +62,7 @@ final class MyRegistrationData extends Data
             // Berlin as 21:55 rather than 23:55.
             submittedAt: $registration->submitted_at->toIso8601String(),
             confirmedAt: $registration->confirmed_at?->toIso8601String(),
+            isAddOn: $isAddOn,
         );
     }
 
@@ -80,6 +83,7 @@ final class MyRegistrationData extends Data
                 $registration->eventSummary?->name,
                 $registration->registrationType?->name,
                 $registration->eventSummary?->slug,
+                $registration->registrationType->is_addon,
             );
         }
 

@@ -8,8 +8,12 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * Who Resources may name on a public seat plan (ADR-0089): the account's
- * handle and its opt-in, and nothing else of the person.
+ * Who Resources may name on a seat plan (ADR-0089): the account's handle and
+ * its opt-in for the public plan, and nothing else of the person. A row exists
+ * for every account Identity announced (#817): an event that lets its
+ * signed-in attendees see every occupied place's handle needs the handles of
+ * people who never opted in for the public plan too — `shows_seat_publicly`
+ * stays the one consent a public answer asks.
  *
  * Maintained by `Listeners\ProjectSeatPerson` from `UserProfileUpdated`;
  * Resources may not import Identity's `User` (ADR-0004), and the real name,
@@ -51,6 +55,34 @@ class SeatPerson extends Model
     public static function isErased(string $userId): bool
     {
         return self::query()->whereKey($userId)->whereNotNull('anonymized_at')->exists();
+    }
+
+    /**
+     * The handle of each given person, whatever they chose for the public plan
+     * (#817, for an event's signed-in attendees only — never a public answer):
+     * not erased and with a handle at all.
+     *
+     * @param  list<string>  $userIds
+     * @return array<string, string> handle by user id
+     */
+    public static function handlesOf(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        /** @var array<string, string|null> $handles */
+        $handles = self::query()
+            ->whereIn('user_id', array_values(array_unique($userIds)))
+            ->whereNull('anonymized_at')
+            ->whereNotNull('username')
+            ->pluck('username', 'user_id')
+            ->all();
+
+        return array_filter(
+            $handles,
+            static fn (?string $username): bool => is_string($username) && trim($username) !== '',
+        );
     }
 
     /**

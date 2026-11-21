@@ -17,6 +17,7 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Konventix\Resources\Http\Controllers\AdmissionSeatController;
+use Konventix\Resources\Http\Controllers\EventSeatplanController;
 use Konventix\Resources\Http\Controllers\MySeatplanController;
 use Konventix\Resources\Http\Controllers\PublicSeatProfileLinksController;
 use Konventix\Resources\Http\Controllers\RowGroupNameController;
@@ -32,6 +33,12 @@ use Konventix\Resources\Http\Controllers\SeatPickController;
 // for the same reason `registration.mine.*` carries none: choosing a seat
 // for a contract already entered is not a new contract. The module gate
 // comes from the provider (gateable module), never from this file.
+// An event's published seat plans on a page of their own (#815), linked from a
+// match page with the match's players ringed. Public like the plan's block;
+// the controller 404s an unlisted event or one without a published plan.
+Route::get('/events/{event_ulid}/seatplan', [EventSeatplanController::class, 'show'])
+    ->name('resources.event-seatplan');
+
 Route::middleware(['auth'])->group(function (): void {
     Route::get('/my/registrations/{registration}/seat', [SeatPickController::class, 'show'])
         ->name('resources.seating.pick');
