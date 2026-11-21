@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { formatDateTime } from '@/lib/datetime';
-import { resolveRegisteredComponent } from '@/lib/moduleComponents';
 import { start as startMatch } from '@/routes/admin/competition-matches';
 import { close } from '@/routes/admin/competition-stages';
 import {
@@ -14,6 +13,7 @@ import {
     edit as editCompetition,
     entrants as competitionEntrants,
 } from '@/routes/admin/competitions';
+import DeskMatchSeats from '../../../../components/admin/desk/DeskMatchSeats.vue';
 import DisputeList from '../../../../components/admin/desk/DisputeList.vue';
 import MatchBoard from '../../../../components/admin/desk/MatchBoard.vue';
 import ResultDialog from '../../../../components/admin/desk/ResultDialog.vue';
@@ -23,6 +23,7 @@ import SeedingPanel from '../../../../components/admin/desk/SeedingPanel.vue';
 import ServerResultQueue from '../../../../components/admin/desk/ServerResultQueue.vue';
 import StandingsTable from '../../../../components/admin/desk/StandingsTable.vue';
 import SwissRoundPanel from '../../../../components/admin/desk/SwissRoundPanel.vue';
+import { useMatchFocus } from '../../../../components/admin/desk/useMatchFocus';
 import VerificationQueue from '../../../../components/admin/desk/VerificationQueue.vue';
 import GrandPrixStandings from '../../../../components/grandprix/GrandPrixStandings.vue';
 import { consoleStatusLabel } from '../../../../components/public/labels';
@@ -54,24 +55,12 @@ const props = defineProps<{
     slots: Konventix.Competition.Data.CompetitionSlotData[];
 }>();
 
-/**
- * #819: "Show seats" on a match hands both rosters to the seat locator, the
- * way the check-in desk hands one team's. A second press on the same match
- * closes it.
- */
+/** #819: the match whose seats the desk shows; a second press closes it. */
 const seatsMatchId = ref<string | null>(null);
 const seatsMatch = computed(
     () =>
         props.desk.matches.find((match) => match.id === seatsMatchId.value) ??
         null,
-);
-const seatsMembers = computed(() =>
-    (seatsMatch.value?.sides ?? []).flatMap((side) => side.members),
-);
-const seatsTitle = computed(() =>
-    (seatsMatch.value?.sides ?? [])
-        .map((side) => side.teamName ?? '—')
-        .join(' vs '),
 );
 
 function toggleSeats(match: Match): void {
@@ -80,33 +69,7 @@ function toggleSeats(match: Match): void {
 
 const page = usePage();
 
-/**
- * #818: GameOps' session page links here with `?match=`; the desk has opened
- * that match's stage, and this brings its row into view and marks it for a
- * moment.
- */
-onMounted(() => {
-    const matchId = new URLSearchParams(window.location.search).get('match');
-
-    if (matchId === null || matchId === '') {
-        return;
-    }
-
-    const row = document.querySelector<HTMLElement>(
-        `[data-match-id="${CSS.escape(matchId)}"]`,
-    );
-
-    if (row === null) {
-        return;
-    }
-
-    row.scrollIntoView({ block: 'center' });
-    row.classList.add('ring-2', 'ring-accent', 'rounded-sm');
-    window.setTimeout(
-        () => row.classList.remove('ring-2', 'ring-accent', 'rounded-sm'),
-        4000,
-    );
-});
+useMatchFocus();
 
 const deskError = computed(
     () => (page.props.errors as Record<string, string | undefined>).desk,
@@ -259,30 +222,7 @@ const stage = computed(() => props.desk.stage);
                 :can-manage="props.desk.powers.manageSchedule"
             />
 
-            <!-- #819: Resources' seat locator, as on the check-in desk, with both rosters of the chosen match. -->
-            <template
-                v-for="slot in props.slots"
-                :key="`${slot.module}-${slot.component}`"
-            >
-                <component
-                    :is="resolveRegisteredComponent(slot.component)"
-                    v-if="
-                        seatsMatch !== null &&
-                        resolveRegisteredComponent(slot.component)
-                    "
-                    v-bind="slot.props"
-                    :subject-ids="seatsMembers.map((member) => member.userId)"
-                    :subject-names="
-                        Object.fromEntries(
-                            seatsMembers.map((member) => [
-                                member.userId,
-                                member.displayName,
-                            ]),
-                        )
-                    "
-                    :heading="$t('Seats of :team', { team: seatsTitle })"
-                />
-            </template>
+            <DeskMatchSeats :slots="props.slots" :match="seatsMatch" />
 
             <MatchBoard
                 v-if="stage.generated && props.desk.matches.length > 0"

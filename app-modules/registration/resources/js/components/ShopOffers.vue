@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { ArrowRight } from '@lucide/vue';
+import { computed } from 'vue';
 import { formatDateTime } from '@/lib/datetime';
 import { show as showEvent } from '@/routes/event';
 import OfferPrice from './OfferPrice.vue';

@@ -11,6 +11,7 @@ import { formatDateTime, formatTime } from '@/lib/datetime';
 import { index as sessionsIndex } from '@/routes/admin/game-ops/sessions';
 import ServerStatusBadge from '../../../../components/admin/ServerStatusBadge.vue';
 import SessionActions from '../../../../components/admin/SessionActions.vue';
+import SessionDeskLink from '../../../../components/admin/SessionDeskLink.vue';
 import {
     deploymentStateLabel,
     failureReasonLabel,
@@ -106,14 +107,7 @@ const deploymentColumns: ColumnDef<DeploymentRow>[] = [
         />
 
         <div class="flex flex-wrap items-center gap-3">
-            <Link
-                v-if="session.deskUrl"
-                :href="session.deskUrl"
-                class="text-sm font-medium text-accent underline underline-offset-4"
-                data-test="session-desk-link"
-            >
-                {{ $t('Open the match on the desk') }}
-            </Link>
+            <SessionDeskLink :url="session.deskUrl" />
             <Badge :variant="sessionStateVariant(session.state)">
                 {{ sessionStateLabel(session.state) }}
             </Badge>
