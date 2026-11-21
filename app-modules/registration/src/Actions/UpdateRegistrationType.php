@@ -97,6 +97,7 @@ final class UpdateRegistrationType implements AuthorizesRows, AuthorizingAction
                 // already in a cart.
                 'payment_methods' => $data->storedPaymentMethods(),
                 'default_payment_method' => $data->storedDefaultPaymentMethod(),
+                'is_addon' => $data->isAddOn,
             ])->save();
 
             $this->syncQuotas($type, $data->quotaIds);

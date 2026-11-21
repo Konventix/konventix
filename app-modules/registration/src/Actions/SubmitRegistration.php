@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Konventix\Registration\Actions;
 
 use BackedEnum;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Konventix\Platform\Audience\TicketHolding;
 use Konventix\Platform\Authorization\Actor;
 use Konventix\Platform\Authorization\ActorType;
 use Konventix\Platform\Authorization\AuthorizesRows;
@@ -161,6 +163,7 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
             if ($fromWaitlist === null) {
                 $this->guardQuantity($registrationType, $quantity);
                 $this->guardOpenRegistrations($registrationType, $registrantUserId);
+                $this->guardBaseRegistration($registrationType, $registrantUserId);
             }
 
             $registration = Registration::create([
@@ -533,6 +536,52 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
      * come through here at all. A plain read like `guardQuantity()`: the
      * limit is about volume, not an invariant a race could break.
      */
+    /**
+     * #821: an add-on ("+1 Tisch") is an extra to the registrant's own place
+     * at the event, so it needs one: a ticket in their name (Platform's
+     * `TicketHolding`, answered by Admission, so a ticket somebody else
+     * bought them counts), or a registration of their own of an ordinary type
+     * of the same event that is confirmed, approved, or submitted and still
+     * held in the cart — which is how a ticket and its table bought together
+     * pass, the ticket being submitted first. An import replays history and
+     * is exempt, and so is a waitlist conversion (the spot was promised).
+     */
+    private function guardBaseRegistration(RegistrationType $registrationType, ?string $registrantUserId): void
+    {
+        if (! $registrationType->isAddOn() || app(ImportContext::class)->active()) {
+            return;
+        }
+
+        if ($registrantUserId !== null) {
+            if (app(TicketHolding::class)->holds($registrantUserId, $registrationType->event_id)) {
+                return;
+            }
+
+            $base = Registration::query()
+                ->where('registrant_user_id', $registrantUserId)
+                ->where('event_id', $registrationType->event_id)
+                ->whereHas('registrationType', fn (Builder $type) => $type->where('is_addon', false))
+                ->where(function (Builder $live): void {
+                    $live->whereIn('status', [RegistrationStatus::Confirmed, RegistrationStatus::Approved])
+                        ->orWhere(function (Builder $held): void {
+                            $held->where('status', RegistrationStatus::Submitted)
+                                ->where(function (Builder $hold): void {
+                                    $hold->whereNull('cart_hold_expires_at')->orWhere('cart_hold_expires_at', '>', now());
+                                });
+                        });
+                })
+                ->exists();
+
+            if ($base) {
+                return;
+            }
+        }
+
+        throw ValidationException::withMessages([
+            'quantity' => __('This is an extra to your own registration for this event. Register yourself first, then add it.'),
+        ]);
+    }
+
     private function guardOpenRegistrations(RegistrationType $registrationType, ?string $registrantUserId): void
     {
         $max = (int) config('registration.max_open_unpaid_per_type', 5);

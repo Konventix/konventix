@@ -91,6 +91,7 @@ final class CreateRegistrationType implements AuthorizesRows, AuthorizingAction,
                 // already in a cart.
                 'payment_methods' => $data->storedPaymentMethods(),
                 'default_payment_method' => $data->storedDefaultPaymentMethod(),
+                'is_addon' => $data->isAddOn,
             ]);
 
             $type->forceFill(['brand_id' => $brandId])->save();

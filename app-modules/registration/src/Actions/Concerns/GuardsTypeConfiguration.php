@@ -9,6 +9,7 @@ use Konventix\Platform\Pricing\PaymentMethodKeys;
 use Konventix\Registration\Data\GrantData;
 use Konventix\Registration\Data\RegistrationTypeData;
 use Konventix\Registration\Enums\ConfirmationGate;
+use Konventix\Registration\Enums\GrantKind;
 use Konventix\Registration\Enums\RegistrationSettlement;
 use Konventix\Registration\Models\Registration;
 use Konventix\Registration\Models\RegistrationType;
@@ -77,6 +78,26 @@ trait GuardsTypeConfiguration
         $this->guardDefaultPaymentMethod($data);
         $this->guardSeatingGrants($data->grants);
         $this->guardRowGrant($data->grants, $data);
+        $this->guardAddOn($data);
+    }
+
+    /**
+     * #821: an add-on is an extra to somebody's own ticket, so it grants no
+     * ticket itself — a seat or a resource claim, never an admission.
+     */
+    private function guardAddOn(RegistrationTypeData $data): void
+    {
+        if (! $data->isAddOn) {
+            return;
+        }
+
+        foreach ($data->grants as $grant) {
+            if ($grant->kind === GrantKind::Admission) {
+                throw ValidationException::withMessages([
+                    'isAddOn' => __('An add-on grants no ticket of its own: remove the admission grant or make it an ordinary type.'),
+                ]);
+            }
+        }
     }
 
     /**

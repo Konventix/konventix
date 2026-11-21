@@ -13,6 +13,7 @@ use Konventix\Registration\Enums\RegistrationVisibility;
 use Konventix\Registration\Models\RegistrationType;
 use Spatie\LaravelData\Attributes\DataCollectionOf;
 use Spatie\LaravelData\Attributes\Validation\ArrayType;
+use Spatie\LaravelData\Attributes\Validation\BooleanType;
 use Spatie\LaravelData\Attributes\Validation\Date;
 use Spatie\LaravelData\Attributes\Validation\IntegerType;
 use Spatie\LaravelData\Attributes\Validation\Max;
@@ -148,6 +149,14 @@ final class RegistrationTypeData extends Data
          */
         #[Nullable, StringType]
         public readonly ?string $defaultPaymentMethod = null,
+
+        /**
+         * #821: an add-on such as "+1 Tisch" — no ticket of its own, booked
+         * only by somebody with an own registration of the same event, listed
+         * as an extra. Absent (a caller that predates it) is false.
+         */
+        #[BooleanType]
+        public readonly bool $isAddOn = false,
     ) {}
 
     /**
@@ -266,6 +275,8 @@ final class RegistrationTypeData extends Data
             'paymentMethods' => ['sometimes', 'array'],
             'paymentMethods.*' => ['string', 'distinct', 'in:'.implode(',', PaymentMethodKeys::ALL)],
             'defaultPaymentMethod' => ['nullable', 'string', 'in:'.implode(',', PaymentMethodKeys::ALL)],
+            // #821: absent is an ordinary type.
+            'isAddOn' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -289,6 +300,7 @@ final class RegistrationTypeData extends Data
             salesEnd: $type->sales_end?->toIso8601String(),
             paymentMethods: $type->allowedPaymentMethods(),
             defaultPaymentMethod: $type->default_payment_method,
+            isAddOn: $type->is_addon,
         );
     }
 }

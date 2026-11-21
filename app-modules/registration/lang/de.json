@@ -412,5 +412,13 @@
     "The default payment method must be one of the methods this type allows.": "Die vorausgewählte Zahlungsart muss eine der Zahlungsarten sein, die dieser Typ erlaubt.",
     "This type already has registrations: invoice as the only method and a list with other methods settle differently, so switching between them needs a new type.": "Dieser Typ hat bereits Anmeldungen: Nur Rechnung und eine Auswahl mit weiteren Zahlungsarten werden unterschiedlich abgerechnet, für einen Wechsel braucht es einen neuen Typ.",
     "{0} No types|{1} :count type|[2,*] :count types": "{0} Keine Arten|{1} :count Art|[2,*] :count Arten",
-    "{0} No registrations|{1} :count registration|[2,*] :count registrations": "{0} Keine Anmeldungen|{1} :count Anmeldung|[2,*] :count Anmeldungen"
+    "{0} No registrations|{1} :count registration|[2,*] :count registrations": "{0} Keine Anmeldungen|{1} :count Anmeldung|[2,*] :count Anmeldungen",
+    "This is an extra to your own registration for this event. Register yourself first, then add it.": "Das ist ein Extra zu deiner eigenen Anmeldung für dieses Event. Melde dich zuerst selbst an und buch es dann dazu.",
+    "An add-on grants no ticket of its own: remove the admission grant or make it an ordinary type.": "Eine Zusatzoption gibt kein eigenes Ticket: Entferne den Eintritt aus den Leistungen oder mach daraus eine normale Anmeldeart.",
+    "Extras for your registration": "Extras zu deiner Anmeldung",
+    "Only together with your own ticket for this event.": "Nur zusammen mit deinem eigenen Ticket für dieses Event.",
+    "Extra: only together with your own ticket for this event.": "Extra: nur zusammen mit deinem eigenen Ticket für dieses Event.",
+    "Extra to your registration": "Extra zu deiner Anmeldung",
+    "Add-on to a registration": "Zusatzoption zu einer Anmeldung",
+    "For extras such as an extra table: no ticket of its own, booked only by somebody with an own registration of this event, and listed below the tickets as an extra.": "Für Extras wie einen Zusatztisch: kein eigenes Ticket, nur buchbar mit einer eigenen Anmeldung für dieses Event, und unter den Tickets als Extra gelistet."
 }

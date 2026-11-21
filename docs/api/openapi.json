@@ -54179,6 +54179,9 @@
                         "items": {
                             "type": "string"
                         }
+                    },
+                    "isAddOn": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -54297,6 +54300,9 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "isAddOn": {
+                        "type": "boolean"
                     }
                 },
                 "required": [

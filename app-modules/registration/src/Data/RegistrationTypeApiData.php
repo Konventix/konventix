@@ -27,6 +27,8 @@ final class RegistrationTypeApiData extends Data
         public readonly string $visibility,
         public readonly array $grants,
         public readonly array $quotaIds,
+        /** #821: an extra such as "+1 Tisch", booked only with an own registration of the event. */
+        public readonly bool $isAddOn = false,
     ) {}
 
     public static function ofModel(RegistrationType $type): self
@@ -41,6 +43,7 @@ final class RegistrationTypeApiData extends Data
             visibility: $type->visibility->value,
             grants: array_values($type->grants->toArray()),
             quotaIds: array_values($type->quotas->pluck('id')->all()),
+            isAddOn: $type->is_addon,
         );
     }
 }

@@ -95,6 +95,7 @@ const form = useForm({
     confirmationGate: props.type.confirmationGate,
     termsDays: props.type.termsDays,
     maxQuantityPerRegistration: props.type.maxQuantityPerRegistration,
+    isAddOn: props.type.isAddOn,
     grants: props.type.grants.map((grant) => ({ ...grant })) as Grant[],
     priceDeclaration: props.type.priceDeclaration
         ? { ...props.type.priceDeclaration }
@@ -190,6 +191,7 @@ function submit(): void {
                     v-model:max-quantity-per-registration="
                         form.maxQuantityPerRegistration
                     "
+                    v-model:is-add-on="form.isAddOn"
                     :terms-frozen="props.termsFrozen"
                     :events="props.events"
                     :options="props.options"
