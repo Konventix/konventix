@@ -112,6 +112,37 @@ final class PublicSeatplanReader
             return [];
         }
 
+        return $this->publishedPlanProps($eventId);
+    }
+
+    /**
+     * The props of every published plan of a publicly listed event, ended or
+     * not, for the seat plan page a match page links to (#815): during the
+     * event, where its players sit. The same block props as the ended event's
+     * page, so the page shows exactly what the plan's block shows anywhere.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listedEventPlans(string $eventId): array
+    {
+        return $this->hasListedPlans($eventId) ? $this->publishedPlanProps($eventId) : [];
+    }
+
+    /**
+     * Whether a publicly listed event has a published plan: the match page's
+     * link is offered only then. Two existence checks, no document read.
+     */
+    public function hasListedPlans(string $eventId): bool
+    {
+        return ResourceEventWindow::query()->listedPublicly()->where('event_id', $eventId)->exists()
+            && Plan::query()->where('event_id', $eventId)->whereNotNull('published_at')->exists();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function publishedPlanProps(string $eventId): array
+    {
         /** @var list<array<string, mixed>> */
         return Plan::query()
             ->select(['id', 'event_id', 'name', 'floor_label'])

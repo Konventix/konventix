@@ -265,6 +265,52 @@ export function ownPlaceLabels(
         .map(placeLabel);
 }
 
+/** A place of one of the people a link asked to highlight, with its words. */
+export type HighlightedSeat = {
+    placeId: string;
+    label: string;
+    username: string;
+};
+
+/**
+ * The places of the people a link names (#815, the match page's "where do the
+ * players sit"): of the places the plan already names (`shownSeatNames`,
+ * ADR-0089), those whose handle is one of `handles`, compared without case like
+ * handles everywhere, in plan order. A person the plan does not name is not
+ * found, so a highlight shows nothing the plan does not already show.
+ */
+export function highlightedSeats(
+    plan: PlanView,
+    shownNames: Record<string, SeatName>,
+    handles: readonly string[],
+): HighlightedSeat[] {
+    const wanted = new Set(handles.map((handle) => handle.toLowerCase()));
+
+    if (wanted.size === 0) {
+        return [];
+    }
+
+    const seats: HighlightedSeat[] = [];
+
+    for (const element of plan.document.elements) {
+        const name = shownNames[element.id];
+
+        if (
+            element.kind === 'place' &&
+            name !== undefined &&
+            wanted.has(name.username.toLowerCase())
+        ) {
+            seats.push({
+                placeId: element.id,
+                label: placeLabel(element),
+                username: name.username,
+            });
+        }
+    }
+
+    return seats;
+}
+
 /**
  * A place may carry a handle while it is occupied, or while it is blocked by a
  * row ticket (ADR-0090: the picked seats of a row). Whether the person agreed

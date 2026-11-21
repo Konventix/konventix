@@ -202,6 +202,8 @@ it('announces nothing when an unpublish is refused', function (): void {
  * imports another's model, tests included).
  */
 it('publishing a scheduled competition announces its projected end into Agenda\'s row', function (): void {
+    // Before the competition's start: the projection reads the clock, and the event day has passed (SX31).
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
     $this->withBrand();
     Event::fake([SignupOpened::class]);
 
@@ -219,6 +221,8 @@ it('publishing a scheduled competition announces its projected end into Agenda\'
 });
 
 it('clears the projected end marker on unpublish, and republishing restores Agenda\'s end', function (): void {
+    // Before the competition's start: the projection reads the clock, and the event day has passed (SX31).
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
     $this->withBrand();
     Event::fake([SignupOpened::class]);
 
@@ -243,6 +247,8 @@ it('clears the projected end marker on unpublish, and republishing restores Agen
 });
 
 it('competition:announce-competitions restores a projected end Agenda\'s row lost', function (): void {
+    // Before the competition's start: the projection reads the clock, and the event day has passed (SX31).
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
     $this->withBrand();
     Event::fake([SignupOpened::class]);
 
@@ -279,6 +285,8 @@ it('competition:announce-competitions restores a projected end Agenda\'s row los
  * direction the carried item named as untested.
  */
 it('moving a competition\'s start earlier re-announces a fresh end through the real listeners, not a stale one', function (): void {
+    // Before the competition's start: the projection reads the clock, and the event day has passed (SX31).
+    $this->travelTo(CarbonImmutable::parse('2026-11-20T10:00:00Z'));
     $this->withBrand();
     Event::fake([SignupOpened::class]);
 

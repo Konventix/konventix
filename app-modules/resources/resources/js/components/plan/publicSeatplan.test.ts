@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { category, element, hall } from './__fixtures__/orientationPlan';
 import {
+    highlightedSeats,
     ownPlaceLabels,
     placeCounts,
     rowBlockStateTexts,
@@ -520,5 +521,23 @@ describe('viewerSeatNames (D-RES-19)', () => {
                 ),
             );
         }
+    });
+});
+
+describe('highlightedSeats', () => {
+    const names = {
+        a1: { username: 'KarlA', profileUrl: null },
+        a2: { username: 'someone', profileUrl: null },
+    };
+
+    it('finds the named places of the handles a link asks for, without case, in plan order', () => {
+        expect(highlightedSeats(hall, names, ['karla', 'big.coda'])).toEqual([
+            { placeId: 'a1', label: 'A-1', username: 'KarlA' },
+        ]);
+    });
+
+    it('finds nobody the plan does not name, and nothing without handles', () => {
+        expect(highlightedSeats(hall, {}, ['KarlA'])).toEqual([]);
+        expect(highlightedSeats(hall, names, [])).toEqual([]);
     });
 });

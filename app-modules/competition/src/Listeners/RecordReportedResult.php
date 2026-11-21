@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace Konventix\Competition\Listeners;
 
 use Illuminate\Support\Facades\DB;
+use Konventix\Competition\Actions\AdvanceBracket;
+use Konventix\Competition\Actions\CalculateStandings;
 use Konventix\Competition\Actions\Concerns\GuardsMatchOutcome;
+use Konventix\Competition\Actions\DrawNextRace;
 use Konventix\Competition\Actions\FileServerResult;
+use Konventix\Competition\Actions\ForfeitRetiredEntrants;
 use Konventix\Competition\Actions\RecordMatchHistory;
 use Konventix\Competition\Actions\RecordMatchResult;
 use Konventix\Competition\Data\MatchHistoryPayload;
@@ -21,6 +25,7 @@ use Konventix\Competition\Models\Competition;
 use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Models\MatchHistoryEntry;
 use Konventix\Competition\Models\MatchSlot;
+use Konventix\Competition\Models\Stage;
 use Konventix\GameOps\Events\MatchSessionResultReported;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Authorization\Actor;
@@ -177,7 +182,17 @@ final class RecordReportedResult
         $tiedWithWinner = $winnerEntrantId !== null && $this->isTied($scores);
 
         if ($mode === GameServerResultMode::Automatic && ! $tiedWithWinner) {
-            $this->system()->dispatch(RecordMatchResult::class, $match, $scores, $winnerEntrantId);
+            // Recorded and then settled like every other path that settles a
+            // match (`SettlesAMatch::settleMatch()`), in one transaction:
+            // `RecordMatchResult` only finishes the match. Without the
+            // advance the winner and the loser never reached their next
+            // matches (#814, SX31: every game-server result of CS2 2v2).
+            DB::transaction(function () use ($match, $scores, $winnerEntrantId): void {
+                /** @var CompetitionMatch $settled */
+                $settled = $this->system()->dispatch(RecordMatchResult::class, $match, $scores, $winnerEntrantId);
+
+                $this->afterSettling($settled);
+            });
 
             return true;
         }
@@ -268,6 +283,36 @@ final class RecordReportedResult
         }
 
         return true;
+    }
+
+    /**
+     * What `SettlesAMatch::settleMatch()` does once a result is recorded, as
+     * this listener's system actor: the bracket moves on, a retired entrant
+     * still in an open match is forfeited (the first result takes the redraw
+     * away), the stage's standings follow, and the last race of a reshuffled
+     * Grand Prix round draws the next one.
+     */
+    private function afterSettling(CompetitionMatch $settled): void
+    {
+        $this->system()->dispatch(AdvanceBracket::class, $settled);
+        $this->system()->dispatch(ForfeitRetiredEntrants::class, (string) $settled->competition_id, (string) $settled->brand_id);
+
+        if ($settled->stage_id === null) {
+            return;
+        }
+
+        /** @var Stage|null $stage */
+        $stage = Stage::withoutBrandScope()->whereKey($settled->stage_id)->first();
+
+        if ($stage === null) {
+            return;
+        }
+
+        $this->system()->dispatch(CalculateStandings::class, $stage);
+
+        if ($stage->isGrandPrix()) {
+            $this->system()->dispatch(DrawNextRace::class, $stage);
+        }
     }
 
     private function system(): ActionDispatcher
