@@ -76,9 +76,55 @@ trait GuardsTypeConfiguration
         }
 
         $this->guardDefaultPaymentMethod($data);
+        $this->guardDoorPhase($data, $priced);
         $this->guardSeatingGrants($data->grants);
         $this->guardRowGrant($data->grants, $data);
         $this->guardAddOn($data);
+    }
+
+    /**
+     * #823: the door phase adds to a price and narrows the payment methods,
+     * so it needs a type that is paid for through the platform; its start may
+     * not lie behind the end of the sales window (the phase would never be
+     * reached); and its methods are accounts, not invoice, which settles as
+     * its own order and cannot be the way a cart line is paid.
+     */
+    private function guardDoorPhase(RegistrationTypeData $data, bool $priced): void
+    {
+        if ($data->storedDoorFeeNet() !== null && ($data->priceDeclaration === null || ! $priced)) {
+            throw ValidationException::withMessages([
+                'doorFeeNet' => __('A door fee needs a type that asks for payment and carries a price.'),
+            ]);
+        }
+
+        if ($data->doorPaymentMethods !== [] && ! $priced) {
+            throw ValidationException::withMessages([
+                'doorPaymentMethods' => __('Payment methods for the door phase need a type that asks for payment.'),
+            ]);
+        }
+
+        foreach ($data->doorPaymentMethods as $method) {
+            if (! in_array($method, PaymentMethodKeys::ACCOUNTS, true)) {
+                throw ValidationException::withMessages([
+                    'doorPaymentMethods' => __('The door phase offers payment accounts only, not invoice.'),
+                ]);
+            }
+        }
+
+        if ($data->storedDoorPaymentMethods() !== [] && $data->storedSettlement() === RegistrationSettlement::Invoice) {
+            throw ValidationException::withMessages([
+                'doorPaymentMethods' => __('A type that is paid by invoice only has no door payment methods.'),
+            ]);
+        }
+
+        $doorStart = $data->doorStartsAtInstant();
+        $salesEnd = $data->salesEndInstant();
+
+        if ($doorStart !== null && $salesEnd !== null && ! $doorStart->lessThan($salesEnd)) {
+            throw ValidationException::withMessages([
+                'doorStartsAt' => __('The door phase must start before the sales window ends.'),
+            ]);
+        }
     }
 
     /**

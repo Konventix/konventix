@@ -275,6 +275,9 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
                         // before the column existed — `RequestSettlement`
                         // then reads the type, exactly as before.
                         price: $fromWaitlist?->price_declaration,
+                        // #823: the door phase's fee and methods are a fresh
+                        // booking's. A conversion keeps what it was promised.
+                        withDoorFee: $fromWaitlist === null,
                     );
                 } catch (RuntimeException $exception) {
                     $this->convertSettlementRefusal($exception, $registrationType, $windowBound);
@@ -289,7 +292,7 @@ final class SubmitRegistration implements AuthorizesRows, AuthorizingAction
                 $registrationType->confirmation_gate === ConfirmationGate::OnSubmit
                 && $registrationType->approval === RegistrationApproval::None
             ) {
-                $registration = $this->confirmRegistration->handle($registration);
+                $registration = $this->confirmRegistration->handle($registration, withDoorFee: $fromWaitlist === null);
             }
 
             // Last on purpose (#454): the conditional UPDATE takes the

@@ -157,6 +157,34 @@ final class RegistrationTypeData extends Data
          */
         #[BooleanType]
         public readonly bool $isAddOn = false,
+
+        /**
+         * The door phase (#823, "Abendkasse"): from this instant on a fresh
+         * booking pays `doorFeeNet` more per unit and sees only
+         * `doorPaymentMethods`. An instant with an offset, in and out, like
+         * the sales window (#237) — `doorStartsAtInstant()` normalises it.
+         * Not a frozen axis: like the window it reinterprets no existing
+         * registration, only the bookings made after it.
+         */
+        #[Nullable, Date]
+        public readonly ?string $doorStartsAt = null,
+
+        /**
+         * What the door phase adds to the unit price, net, a decimal string
+         * ("10.00"), never a float. Needs a priced type
+         * (`GuardsTypeConfiguration`).
+         */
+        #[Nullable, StringType]
+        public readonly ?string $doorFeeNet = null,
+
+        /**
+         * The payment methods of the door phase, keys of
+         * `PaymentMethodKeys::ACCOUNTS` (invoice settles differently and is
+         * refused). Empty keeps the type's own list in the phase.
+         */
+        /** @var list<string> */
+        #[ArrayType]
+        public readonly array $doorPaymentMethods = [],
     ) {}
 
     /**
@@ -226,6 +254,40 @@ final class RegistrationTypeData extends Data
         return self::asInstant($this->salesEnd);
     }
 
+    /** The door phase's start as an absolute moment in UTC (see `salesStartInstant()`). */
+    public function doorStartsAtInstant(): ?CarbonImmutable
+    {
+        return self::asInstant($this->doorStartsAt);
+    }
+
+    /**
+     * The fee to store: null for none (absent or blank), otherwise a
+     * two-decimal string so the column and every reader agree on the shape.
+     *
+     * @return numeric-string|null
+     */
+    public function storedDoorFeeNet(): ?string
+    {
+        if ($this->doorFeeNet === null || trim($this->doorFeeNet) === '' || ! is_numeric($this->doorFeeNet)) {
+            return null;
+        }
+
+        return number_format((float) $this->doorFeeNet, 2, '.', '');
+    }
+
+    /**
+     * The door list to store, in `PaymentMethodKeys::ALL` order. A type
+     * nobody pays through the platform has none, like `storedPaymentMethods()`.
+     *
+     * @return list<string>
+     */
+    public function storedDoorPaymentMethods(): array
+    {
+        return $this->settlement->requestsSettlement()
+            ? PaymentMethodKeys::ordered($this->doorPaymentMethods)
+            : [];
+    }
+
     private static function asInstant(?string $value): ?CarbonImmutable
     {
         if ($value === null || $value === '') {
@@ -277,6 +339,11 @@ final class RegistrationTypeData extends Data
             'defaultPaymentMethod' => ['nullable', 'string', 'in:'.implode(',', PaymentMethodKeys::ALL)],
             // #821: absent is an ordinary type.
             'isAddOn' => ['sometimes', 'boolean'],
+            // #823: all three absent or null is "no door phase".
+            'doorStartsAt' => ['nullable', 'date'],
+            'doorFeeNet' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2'],
+            'doorPaymentMethods' => ['sometimes', 'array'],
+            'doorPaymentMethods.*' => ['string', 'distinct', 'in:'.implode(',', PaymentMethodKeys::ALL)],
         ];
     }
 
@@ -301,6 +368,9 @@ final class RegistrationTypeData extends Data
             paymentMethods: $type->allowedPaymentMethods(),
             defaultPaymentMethod: $type->default_payment_method,
             isAddOn: $type->is_addon,
+            doorStartsAt: $type->door_starts_at?->toIso8601String(),
+            doorFeeNet: $type->door_fee_net,
+            doorPaymentMethods: PaymentMethodKeys::ordered($type->door_payment_methods),
         );
     }
 }

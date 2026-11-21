@@ -54182,6 +54182,24 @@
                     },
                     "isAddOn": {
                         "type": "boolean"
+                    },
+                    "doorStartsAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorFeeNet": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorPaymentMethods": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [
@@ -54303,6 +54321,24 @@
                     },
                     "isAddOn": {
                         "type": "boolean"
+                    },
+                    "doorStartsAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorFeeNet": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "doorPaymentMethods": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 },
                 "required": [

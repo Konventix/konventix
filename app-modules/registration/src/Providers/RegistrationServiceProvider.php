@@ -56,7 +56,6 @@ use Konventix\Platform\Brands\BrandContext;
 use Konventix\Platform\Caching\BrandCache;
 use Konventix\Platform\Dashboard\DashboardCard;
 use Konventix\Platform\Dashboard\DashboardCards;
-use Konventix\Platform\Data\EndPriceData;
 use Konventix\Platform\Mcp\McpToolRegistry;
 use Konventix\Platform\Mcp\McpToolSpec;
 use Konventix\Platform\Modules\ModuleServiceProvider;
@@ -1094,22 +1093,24 @@ class RegistrationServiceProvider extends ModuleServiceProvider
                         // once for the whole list; the landing page and the
                         // `tickets-for-event` block get theirs the same way, from
                         // `PublicOffers::forEvent()`.
-                        $endPrices = PublicOffers::endPricesFor($types);
+                        $endPrices = PublicOffers::endPricesWithDoorFeeFor($types);
 
                         return [
+                            // The door phase's start is a boundary too (#823).
                             'ttl' => PublicOffers::ttlFor($types),
                             'offers' => array_map(
-                                fn (RegistrationType $type, ?EndPriceData $endPrice): array => PublicOfferData::ofType(
+                                fn (RegistrationType $type, int $index): array => PublicOfferData::ofType(
                                     $type,
                                     // Never null here: the subquery above already
                                     // dropped every type whose event has no listable
                                     // summary (review finding 3).
                                     (string) $summaries->get($type->event_id)?->name,
                                     $summaries->get($type->event_id)?->slug,
-                                    $endPrice,
+                                    $endPrices['current'][$index],
+                                    $endPrices['doorFee'][$index],
                                 )->toArray(),
                                 $types,
-                                $endPrices,
+                                array_keys($types),
                             ),
                         ];
                     },

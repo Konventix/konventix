@@ -108,6 +108,7 @@ const sortedOffers = computed(() => [
                         <OfferPrice
                             :price="offer.price"
                             :end-price="offer.endPrice"
+                            :door="offer.door"
                         />
                         <span class="flex-1" />
                         <Link
@@ -162,6 +163,7 @@ const sortedOffers = computed(() => [
                     <OfferPrice
                         :price="offer.price"
                         :end-price="offer.endPrice"
+                        :door="offer.door"
                         class="mt-auto pt-2 text-sm font-medium text-text"
                     />
                 </div>

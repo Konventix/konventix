@@ -81,3 +81,46 @@ way.
   path that both of these eventually need.
 - Phase 1, which offers free registrations only, ships without any Commerce
   entity at all.
+
+## Amendment (2026-11-21, #823): the door phase is a time-dependent element of the declaration
+
+"Early-bird and tiered pricing have no home" stays true for a catalogue of
+price tiers, but one tier is now wanted for a real reason: the Abendkasse.
+At SX31 every ticket type had a copy ("Standard (Abendkasse)", +10 EUR) with
+its own sales window and its own payment methods, so a ticket was two types,
+two quotas to keep in step and two lines in every statistic. The operator wants
+one type per offer with a *phase*.
+
+- A `RegistrationType` gets an optional door phase: `door_starts_at` (an
+  instant, like `sales_start`), `door_fee_net` (per unit, net) and
+  `door_payment_methods`. From the start on, a fresh booking pays the base
+  price plus the fee and sees only the door's payment methods. It is the first
+  price element beyond the single declaration, and it is deliberately *not* a
+  second declaration: the tax class and the display stay the type's, the fee
+  is an addition and never an alternative price, so there is no tier list to
+  grow into a catalogue.
+- Why per type: the phase belongs to what is sold. The same event sells a
+  weekend pass whose door fee is +10 EUR and an exhibitor package that has
+  none; an event-level switch would need a per-type exception for each of them.
+- The price still lives in one place for each moment. Registration works out
+  the unit net of a *fresh submission* (`RequestSettlement`'s opt-in
+  `withDoorFee`, passed only by `SubmitRegistration`); a waitlist conversion
+  keeps the price pinned when the registrant queued (D-0.8.2-2), an
+  amendment its delta, a confirmation after approval and "Pay now" the type's
+  normal terms. Commerce is told nothing new: the line's per-unit net is
+  simply higher.
+- Why the fee rides in the line label ("Standard (inkl. 10,00 EUR
+  Abendkassen-Gebuehr)") rather than as a second line: Commerce folds a
+  registration's lines into one cart line with the first line's label
+  (`PlaceRegistrationLineInCart`), so a second line would vanish from what the
+  buyer reads, and the amounts of one line stay one multiplication (per unit
+  times quantity). The label is the only place the buyer reads what the extra
+  is.
+- Public prices follow the same moment: `PublicOffers` computes the end price
+  of the base plus the fee from the start (and of the fee alone, for the
+  "from <date> Abendkasse: +10,00 EUR" hint, through the same
+  `EndPriceCalculator` pass), and every cache of offers expires on the start
+  like it does on a sales boundary.
+- Still true: no repricing history (what an offer cost last March) and no
+  tier catalogue. The fee is not frozen with the other terms: it reaches the
+  bookings made after the edit and reinterprets no registration that exists.
