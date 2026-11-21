@@ -22,8 +22,10 @@ use Konventix\Competition\Data\ScheduleMatchData;
 use Konventix\Competition\Data\ScheduleRoundData;
 use Konventix\Competition\Data\SeedOrderData;
 use Konventix\Competition\Desk\TournamentDesk;
+use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\AnswersTheDesk;
 use Konventix\Competition\Http\Controllers\Admin\Concerns\ScopesToOperator;
+use Konventix\Competition\Models\CompetitionMatch;
 use Konventix\Competition\Seeding\ManualSeedSource;
 use Konventix\Platform\Authorization\ActionDispatcher;
 use Konventix\Platform\Operators\ConsoleSelectionClass;
@@ -183,7 +185,13 @@ class TournamentDeskController
     {
         $model = $this->matchRow($dispatcher, $match);
 
-        $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $this->actorId($request)));
+        /** @var CompetitionMatch $started */
+        $started = $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $this->actorId($request)));
+
+        // #816: a game-server match without a time is timed now; GameOps starts it once its server is ready.
+        if ($started->state === MatchState::Scheduled) {
+            return $this->done(__('Match timed for now. The game server is being prepared; the match starts by itself once it is ready.'));
+        }
 
         return $this->done(__('Match started.'));
     }

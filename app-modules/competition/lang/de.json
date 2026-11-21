@@ -997,5 +997,7 @@
     ":players players: :rounds rounds. Set the number of rounds for more.": ":players Teilnehmende: :rounds Runden. Für mehr Runden die Rundenzahl festlegen.",
     "The stage has only :rounds rounds, so late entry ends with round :rounds, not round :until. Set the number of rounds for more.": "Die Stage hat nur :rounds Runden, die Nachmeldung endet also mit Runde :rounds, nicht mit Runde :until. Für mehr Runden die Rundenzahl festlegen.",
     "Late entry, from round :round": "Nachgemeldet, ab Runde :round",
-    "Competition entries": "Turniereinträge"
+    "Competition entries": "Turniereinträge",
+    "The game server is being prepared. The match starts by itself once it is ready.": "Der Gameserver wird vorbereitet. Das Match startet von selbst, sobald er bereit ist.",
+    "Match timed for now. The game server is being prepared; the match starts by itself once it is ready.": "Match auf jetzt angesetzt. Der Gameserver wird vorbereitet; das Match startet von selbst, sobald er bereit ist."
 }

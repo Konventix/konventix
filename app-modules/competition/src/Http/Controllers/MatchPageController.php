@@ -15,6 +15,7 @@ use Konventix\Competition\Actions\ReportMatchResult;
 use Konventix\Competition\Actions\StartMatch;
 use Konventix\Competition\Data\DisputeResultData;
 use Konventix\Competition\Data\MatchReportData;
+use Konventix\Competition\Enums\MatchState;
 use Konventix\Competition\Http\Controllers\Concerns\AnswersTheParticipant;
 use Konventix\Competition\Http\Controllers\Concerns\ReadsPublicPages;
 use Konventix\Competition\Models\CompetitionMatch;
@@ -75,7 +76,13 @@ final class MatchPageController
     {
         [$model, , $userId] = $this->resolveSide($request, $dispatcher, $competition, $match);
 
-        $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $userId), 'result');
+        /** @var CompetitionMatch $started */
+        $started = $this->attempt(fn () => $dispatcher->dispatch(StartMatch::class, $model, $userId), 'result');
+
+        // #816: a game-server match without a time is timed now; its server is being prepared.
+        if ($started->state === MatchState::Scheduled) {
+            return $this->done(__('The game server is being prepared. The match starts by itself once it is ready.'));
+        }
 
         return $this->done(__('Match started. Good luck!'));
     }
