@@ -108,6 +108,7 @@ final class AdmissionGdprHandler implements GdprHandler
                 ->map(fn (Admission $admission): array => [
                     'id' => $admission->getKey(),
                     'event_id' => $admission->event_id,
+                    'serial' => $admission->serial,
                     'role' => $admission->role,
                     'state' => $admission->state->value,
                     'valid_from' => $admission->valid_from?->toIso8601String(),

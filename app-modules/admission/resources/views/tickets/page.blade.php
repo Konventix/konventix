@@ -66,6 +66,9 @@
                 </div>
             @endforeach
             <div class="valid-range">{{ $page['validRange'] }}</div>
+            @if (($page['serialLabel'] ?? null) !== null)
+                <div class="serial">{{ $page['serialLabel'] }}</div>
+            @endif
             <div class="door-code">{{ __('Door code') }}: {{ $page['doorCode'] }}</div>
         </div>
 

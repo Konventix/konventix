@@ -146,6 +146,7 @@ final class BuildTicketDetail
                 ))
                 ->all()),
             labelStations: $labelStations,
+            serial: $admission->serial,
         );
     }
 

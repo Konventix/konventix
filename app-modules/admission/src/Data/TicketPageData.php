@@ -62,5 +62,9 @@ final class TicketPageData extends Data
         public readonly ?TicketBadgeData $badge = null,
         /** What the visitor gets at the entrance, and the A6 download where allowed (#759). */
         public readonly ?TicketHandoutData $handout = null,
+        /** The collector number among the event's tickets (#824); null for a ticket issued before numbering. */
+        public readonly ?int $serial = null,
+        /** The number as the ticket words it, "SX32 · Nr. 0042" (`Support\TicketSerial`); null without a serial. */
+        public readonly ?string $serialLabel = null,
     ) {}
 }

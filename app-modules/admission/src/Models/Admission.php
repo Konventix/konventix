@@ -36,6 +36,7 @@ use Konventix\Platform\Models\Concerns\BelongsToBrand;
  * @property string|null $holder_user_id
  * @property string|null $buyer_user_id
  * @property string $role
+ * @property int|null $serial the running number among the event's tickets (#824), never reused; null before the column
  * @property list<array{key: string, label: string, verification: string, document_hint: string|null}>|null $entry_conditions
  * @property Carbon|null $valid_from
  * @property Carbon|null $valid_until

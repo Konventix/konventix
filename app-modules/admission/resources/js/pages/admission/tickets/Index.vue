@@ -63,6 +63,12 @@ const props = defineProps<{
                         >
                             {{ ticket.role }}
                         </span>
+                        <span
+                            v-if="ticket.serialLabel"
+                            class="text-xs text-text-muted"
+                        >
+                            {{ ticket.serialLabel }}
+                        </span>
                     </span>
                 </span>
 
@@ -121,6 +127,9 @@ const props = defineProps<{
                             }}
                             ·
                             <span class="capitalize">{{ ticket.role }}</span>
+                            <template v-if="ticket.serialLabel">
+                                · {{ ticket.serialLabel }}
+                            </template>
                         </span>
                     </span>
 

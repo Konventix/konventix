@@ -682,5 +682,6 @@
     "This station does not print labels.": "Diese Station druckt keine Etiketten.",
     "There is no label to print for this list.": "Für diese Liste gibt es kein Etikett zu drucken.",
     "{1} :count label sent to :station.|[2,*] :count labels sent to :station.": "{1} :count Etikett an :station gesendet.|[2,*] :count Etiketten an :station gesendet.",
-    "online now": "jetzt online"
+    "online now": "jetzt online",
+    "No. :number": "Nr. :number"
 }
